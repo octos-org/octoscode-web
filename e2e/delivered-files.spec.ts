@@ -113,12 +113,9 @@ test("a keyboard download keeps focus on the button through success, repeat, and
     page,
     `/workspace/download-focus-${Date.now()}`,
   );
-  const { item } = await previewDelivery(
-    page,
-    sessionId,
-    "focus-check.md",
-    Buffer.from("focus check content"),
-  );
+  const { item } = await previewDelivery(page, sessionId, "focus-check.md", {
+    body: Buffer.from("focus check content"),
+  });
   const downloadButton = item.getByRole("button", {
     name: "Download focus-check.md",
   });

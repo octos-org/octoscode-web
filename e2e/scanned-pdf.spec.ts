@@ -12,12 +12,9 @@ const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/scanned/${name}`, import.meta.url));
 
 async function openScan(page: Page, sessionId: string, name: string) {
-  const { preview } = await previewDelivery(
-    page,
-    sessionId,
-    name,
-    fixture(name),
-  );
+  const { preview } = await previewDelivery(page, sessionId, name, {
+    body: fixture(name),
+  });
   const canvas = preview.getByRole("img", { name: `Page 1 of ${name}` });
   // Black-and-white (CCITT) and JPEG 2000 images need pdf.js's decoders.
   await expect

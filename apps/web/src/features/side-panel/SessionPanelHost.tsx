@@ -11,6 +11,7 @@ import {
   compareVersions,
 } from "../connection/core-requirements.tsx";
 import type {
+  DeliveredTextCommands,
   PlanUpdated,
   UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
@@ -90,6 +91,8 @@ export interface SessionPanelHostProps {
   delivered: readonly string[];
   access: AttachmentAccess | null;
   instructions: InstructionsTabProps | null;
+  editCommands?: DeliveredTextCommands | null;
+  mayEdit?: boolean;
   automation: {
     client: AutonomyClient;
     sessionId: string;
@@ -354,6 +357,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           delivered={props.delivered}
           workspaceRoot={props.workspaceRoot}
           access={props.access}
+          editCommands={props.editCommands ?? null}
+          mayEdit={Boolean(props.mayEdit)}
           workspaceListed={treeListed}
           folderEntries={treeListed ? (treePage?.entries ?? null) : null}
           tasks={props.tasks}

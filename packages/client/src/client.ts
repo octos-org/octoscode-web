@@ -11,6 +11,10 @@ import {
   parseInstructionSources,
 } from "./session-instructions.ts";
 import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
+import {
+  bindDeliveredText,
+  DELIVERED_TEXT_EDIT_FEATURE,
+} from "./delivered-text.ts";
 import { APPUI_MEMORY_SESSION_SCOPE_FEATURE } from "./memory-methods.ts";
 import {
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
@@ -139,6 +143,7 @@ export const EXTERNAL_DRIVER_V1_UI_FEATURE = "external_driver_v1";
 
 export const DEFAULT_UI_FEATURES = [
   "catalog.bootstrap.v1",
+  DELIVERED_TEXT_EDIT_FEATURE,
   CORE_UI_FEATURES.APPROVAL_TYPED_V1,
   CORE_UI_FEATURES.PANE_SNAPSHOTS_V1,
   CORE_UI_FEATURES.SESSION_WORKSPACE_CWD_V1,
@@ -263,6 +268,13 @@ export class OctosUiClient {
 
   get status(): ConnectionStatus {
     return this.currentStatus;
+  }
+
+  deliveredTextCommands(
+    sessionId: string,
+    capabilities: UiProtocolCapabilities,
+  ) {
+    return bindDeliveredText(this.invoke.request, sessionId, capabilities);
   }
 
   async contextCommands(

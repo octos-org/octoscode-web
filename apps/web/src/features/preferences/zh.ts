@@ -205,6 +205,33 @@ const catalog: Readonly<Record<string, string>> = {
     "Octos 会话中没有和“{query}”匹配的结果。",
   "Could not replace the saved selection. Your previous file is still selected.":
     "无法更换已保存的文件选择，仍保留原来的文件。",
+  "Save changes": "保存修改",
+  "Edit original": "编辑原文件",
+  "Saved to the workspace and recorded in this conversation.":
+    "已保存到工作区，此次修改已记入会话。",
+  "Workspace original": "工作区原文件",
+  "Markdown text": "Markdown 正文",
+  "Edit CSV cells": "编辑 CSV 单元格",
+  "Row {row}, column {column}": "第 {row} 行，第 {column} 列",
+  "Use UTF-8 text up to 256 KiB.": "请使用 256 KiB 以内的 UTF-8 文本。",
+  "The original changed. Your draft is still here. Copy your changes before reloading.":
+    "原文件已变更，草稿已保留。重新读取前可先复制你的修改。",
+  "The workspace is busy. Try saving again when the work finishes.":
+    "工作区正在使用中，等当前任务结束后再保存。",
+  "The server refused the edit. Your draft is still here.":
+    "服务器拒绝了此次修改，草稿已保留。",
+  "Save not confirmed. Retry the same save to check its outcome.":
+    "尚未确认保存结果。请重试这次保存以核对结果。",
+  "This file’s formatting cannot be preserved by the editor.":
+    "编辑器无法完整保留这个文件的格式。",
+  "Editing is unavailable. You can copy your draft.":
+    "当前无法编辑，你可以复制草稿。",
+  "Retry save": "重试保存",
+  "Reload original": "重新读取原文件",
+  "Couldn’t reopen the workspace original.": "无法重新读取工作区原文件。",
+  "Discard this draft and reload the original?":
+    "放弃这份草稿并重新读取原文件？",
+  "Discard this draft?": "放弃这份草稿？",
   // Chat / Code navigation (two-modes flag).
   "Work mode": "工作模式",
   Chats: "对话",
