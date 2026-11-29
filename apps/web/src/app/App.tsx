@@ -634,6 +634,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [commandError, setCommandError] = useState<string | null>(null);
   const [sendingNow, setSendingNow] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerBoxRef = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   // N12/T-0763: one honest, dismissible note per session when snapshots are
@@ -3337,6 +3338,33 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     const frame = requestAnimationFrame(() => composerRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [activeSessionKey, conversationTab, compact]);
+
+  // The approval card takes the composer's place, so closing it remounts the
+  // composer with nothing focused. A phone composer does not take focus on
+  // mount (that would raise the on-screen keyboard), so land it here: in the
+  // text box after a keyboard decision, else on the composer itself.
+  const lastInputRef = useRef<"keyboard" | "pointer">("pointer");
+  useEffect(() => {
+    const keyboard = () => (lastInputRef.current = "keyboard");
+    const pointer = () => (lastInputRef.current = "pointer");
+    document.addEventListener("keydown", keyboard, true);
+    document.addEventListener("pointerdown", pointer, true);
+    return () => {
+      document.removeEventListener("keydown", keyboard, true);
+      document.removeEventListener("pointerdown", pointer, true);
+    };
+  }, []);
+  const approvalId = interactions.approval?.approvalId ?? null;
+  const shownApprovalRef = useRef(approvalId);
+  useEffect(() => {
+    const closed = shownApprovalRef.current !== null && approvalId === null;
+    shownApprovalRef.current = approvalId;
+    if (!closed || !compact) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    if (lastInputRef.current === "keyboard") composerRef.current?.focus();
+    else composerBoxRef.current?.focus();
+  }, [approvalId, compact]);
 
   // Starter templates. A template only fills the composer; the user edits
   // and sends it. Chosen before any Session is open, it waits and fills the
@@ -6322,6 +6350,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     }
                   />
                   <div
+                    ref={composerBoxRef}
+                    tabIndex={-1}
                     className={
                       composerDropping
                         ? `composer ${productStyles.composerDropping}`
