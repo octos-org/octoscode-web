@@ -92,12 +92,12 @@ test("a reload never interleaves a later turn's prompt into the earlier turn", a
     timeout: 30_000,
   });
 
+  await page.getByText("Ran 1 step", { exact: true }).click();
   const rows = await page
     .locator('[role="log"] > *')
     .evaluateAll((els) => els.map((el) => el.textContent ?? ""));
   const user2 = rows.findIndex((text) => text.includes("Clean this CSV"));
   const turn1Tool = rows.findIndex((text) => text.includes("Found 1 file(s)"));
-  expect(user2).toBeGreaterThan(-1);
   expect(turn1Tool).toBeGreaterThan(-1);
   expect(user2).toBeGreaterThan(turn1Tool);
 });
