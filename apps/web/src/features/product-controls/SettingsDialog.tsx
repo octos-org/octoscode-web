@@ -8,6 +8,7 @@ import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import {
   ConnectorsIcon,
   GearIcon,
+  FolderIcon,
   MemoryIcon,
   ModelsIcon,
   SkillsIcon,
@@ -83,6 +84,7 @@ export function SettingsDialog({
   const skillsId = `${navId}-skills`;
   const memoryId = `${navId}-memory`;
   const connectorsId = `${navId}-connectors`;
+  const storageId = `${navId}-storage`;
   const closeRef = useRef<HTMLButtonElement>(null);
   if (!open) return null;
 
@@ -91,37 +93,14 @@ export function SettingsDialog({
   const hasMemory = slots.memory !== undefined;
   const hasConnectors = slots.connectors !== undefined;
   const effectiveSection =
-    (activeSection === "models" && !hasModels) ||
-    (activeSection === "skills" && !hasSkills) ||
-    (activeSection === "memory" && !hasMemory) ||
-    (activeSection === "connectors" && !hasConnectors)
-      ? "general"
-      : activeSection;
+    slots[activeSection] === undefined ? "general" : activeSection;
 
   const choose = (next: SettingsSectionId) => {
     const intent = settingsNavigationIntent(activeSection, next);
     if (intent !== null) onSectionChange(intent);
   };
-  const activeButtonId =
-    effectiveSection === "general"
-      ? generalId
-      : effectiveSection === "models"
-        ? modelsId
-        : effectiveSection === "skills"
-          ? skillsId
-          : effectiveSection === "memory"
-            ? memoryId
-            : connectorsId;
-  const content =
-    effectiveSection === "general"
-      ? slots.general
-      : effectiveSection === "models"
-        ? slots.models
-        : effectiveSection === "skills"
-          ? slots.skills
-          : effectiveSection === "memory"
-            ? slots.memory
-            : slots.connectors;
+  const activeButtonId = `${navId}-${effectiveSection}`;
+  const content = slots[effectiveSection];
 
   return (
     <ModalSurface
@@ -217,6 +196,22 @@ export function SettingsDialog({
               <span className={styles.navLabel}>{labels.connectors}</span>
             </button>
           ) : null}
+          {slots.storage !== undefined && (
+            <button
+              id={storageId}
+              type="button"
+              className={
+                effectiveSection === "storage"
+                  ? `${styles.navCell} ${styles.active}`
+                  : styles.navCell
+              }
+              aria-current={effectiveSection === "storage" ? "page" : undefined}
+              onClick={() => choose("storage")}
+            >
+              <FolderIcon />
+              <span className={styles.navLabel}>{labels.storage}</span>
+            </button>
+          )}
         </div>
       </nav>
       <div className={styles.content}>

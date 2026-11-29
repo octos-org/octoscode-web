@@ -1,0 +1,60 @@
+.storage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--dsw-space-3);
+  color: var(--dsw-alias-label-primary);
+  min-width: 0;
+}
+.storage h2,
+.storage p,
+.categories {
+  margin: 0;
+}
+.storage h2 {
+  font-size: 1.2rem;
+}
+.storage p {
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1.5;
+}
+.storage label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--dsw-space-2);
+  width: 100%;
+  min-width: 0;
+}
+.storage select,
+.storage button {
+  max-width: 100%;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--dsw-alias-button-elevated-fill);
+  font: inherit;
+}
+.storage select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.categories {
+  width: 100%;
+}
+.categories div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  padding: 0.75rem 0;
+}
+.categories dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

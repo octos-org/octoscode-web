@@ -90,7 +90,7 @@ export interface ModelControlLabels {
 }
 
 export type SettingsSectionId =
-  "general" | "models" | "skills" | "memory" | "connectors";
+  "general" | "models" | "skills" | "memory" | "connectors" | "storage";
 
 export interface SettingsLabels {
   title: string;
@@ -100,6 +100,7 @@ export interface SettingsLabels {
   skills: string;
   memory: string;
   connectors: string;
+  storage: string;
   close: string;
 }
 
@@ -109,4 +110,5 @@ export interface SettingsSlots {
   skills?: ReactNode;
   memory?: ReactNode;
   connectors?: ReactNode;
+  storage?: ReactNode;
 }

@@ -981,12 +981,8 @@ test("keeps the DSH-aligned dark product shell WCAG A/AA clean", async ({
       }),
     )
     .toBe(true);
-  const violations = await axeViolations(page, undefined, [
-    "wcag2a",
-    "wcag2aa",
-    "wcag21a",
-    "wcag21aa",
-  ]);
+  const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+  const violations = await axeViolations(page, undefined, tags);
   // axe's label-content-name-mismatch walks the whole subtree of an
   // aria-labelled element, so a workspace TREE CONTAINER (role=treeitem with
   // aria-expanded) is flagged even though its accessible name is exactly the
@@ -1006,13 +1002,8 @@ test("keeps the DSH-aligned dark product shell WCAG A/AA clean", async ({
   ).toEqual([]);
 
   const settings = await openSettingsPastPicker(page);
-  expect(
-    await axeViolations(page, '[role="dialog"]', [
-      "wcag2a",
-      "wcag2aa",
-      "wcag21a",
-      "wcag21aa",
-    ]),
-  ).toEqual([]);
+  expect(await axeViolations(page, '[role="dialog"]', tags)).toEqual([]);
+  await settings.getByRole("button", { name: "Storage" }).click();
+  await expect(settings.getByText("20 KiB in 2 listed files")).toBeVisible();
   await settings.getByRole("button", { name: "Close settings" }).click();
 });
