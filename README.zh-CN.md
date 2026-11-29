@@ -126,6 +126,9 @@ pnpm --filter @octos-org/octoscode-web exec vite preview --host 127.0.0.1
    `coding`。
 2. **第 2/2 步 · 连接**：贴上这个提供商的 API 密钥，点“测试、保存并打开”。保存前会先用这个密钥测试；密钥由 Octos 保存，浏览器不保存。
 
+如果服务器支持检测本地模型，向导和「设置 → 模型」中会显示「检测 Octos 所在电脑上的模型」。在那台电脑上启动 Ollama 或 LM
+Studio、下载聊天模型后，即可从清单选择、测试并保存。
+
 之后会打开对话。用 Kimi 编程套餐见
 [Kimi](docs/getting-started.md#kimi)（英文）。
 
