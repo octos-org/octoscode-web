@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   APPUI_SKILL_ACTION_METHODS,
   APPUI_SKILL_METHODS,
+  SKILLS_REVIEWED_INSTALL_FEATURE,
   SKILL_ACTIONS_UI_FEATURE,
   SKILL_ACTION_JOBS_UI_FEATURE,
   supportsFeature,
@@ -46,6 +47,9 @@ export function SkillsSettingsContent({
   onManage,
 }: SkillsSettingsContentProps) {
   const t = useUiText();
+  const reviewedInstallAvailable =
+    supportsFeature(capabilities, SKILLS_REVIEWED_INSTALL_FEATURE) &&
+    supportsMethod(capabilities, APPUI_SKILL_METHODS.INSTALL_REVIEWED);
   const actionsAvailable =
     supportsFeature(capabilities, SKILL_ACTIONS_UI_FEATURE) &&
     supportsMethod(capabilities, APPUI_SKILL_ACTION_METHODS.LIST) &&
@@ -197,18 +201,20 @@ export function SkillsSettingsContent({
           {t("Refresh skills")}
         </button>
       </header>
-      <p className={styles.notice}>
-        {t(
-          "Install is only offered when the server can prove it installs exactly the reviewed commit and checksum; everything else is reviewed read-only.",
-        )}{" "}
-        <a
-          href="https://github.com/octos-org/octos/issues/2321"
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          #2321
-        </a>
-      </p>
+      {!reviewedInstallAvailable && (
+        <p className={styles.notice}>
+          {t(
+            "Install is only offered when the server can prove it installs exactly the reviewed commit and checksum; everything else is reviewed read-only.",
+          )}{" "}
+          <a
+            href="https://github.com/octos-org/octos/issues/2321"
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            #2321
+          </a>
+        </p>
+      )}
       {supportsMethod(capabilities, APPUI_SKILL_METHODS.INSTALL) ? (
         <button type="button" className={styles.manage} onClick={onManage}>
           {t("Review skill sources")}

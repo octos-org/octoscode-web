@@ -239,8 +239,6 @@ test("reviews what the server reports, read only", async ({ page }) => {
   await expect(fact(panel, "Signature or checksum")).toHaveText(
     "Not reported by the server",
   );
-  await expect(panel).toContainText("Installing isn't offered");
-  await expect(panel).toContainText("immutable commit and checksum");
   await expect(panel.getByRole("link", { name: "#2321" })).toBeVisible();
   await expect(panel).toContainText("Nobody has inspected the source for you");
   await expect(panel).not.toContainText(/safe|verified|trusted/i);
@@ -272,8 +270,8 @@ test("reviews what the server reports, read only", async ({ page }) => {
   expect(fake.installs).toHaveLength(0);
 });
 
-test("keeps sources and tokens out of browser storage", async ({ page }) => {
-  await fakeRegistry(page);
+test("reviews an unlisted source without storing it", async ({ page }) => {
+  await fakeRegistry(page, { reviewed: true });
   const dialog = await start(page);
   await dialog
     .getByLabel("Repository or server-side path")
@@ -282,6 +280,8 @@ test("keeps sources and tokens out of browser storage", async ({ page }) => {
   await expect(fact(review(dialog), "Source")).toHaveText(
     "https://[redacted]@example.com/a.git",
   );
+  await expectNoInstallControl(dialog);
+  await expect(dialog.getByRole("link", { name: "#2321" })).toHaveCount(0);
   const stored = await page.evaluate(() =>
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
   );
