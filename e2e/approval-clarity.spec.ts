@@ -6,7 +6,9 @@ import {
   type PermissionSetResult,
 } from "./permission-receipt";
 
-async function prepareReadOnly(page: Page, network = "Network blocked") {
+const retryName = "Switch to write and continue";
+
+async function prepareReadOnly(page: Page) {
   await connectAndStartWorkspace(
     page,
     `/workspace/approval-clarity-${Date.now()}`,
@@ -22,12 +24,10 @@ async function prepareReadOnly(page: Page, network = "Network blocked") {
     .first()
     .click();
   await page
-    .getByRole("menuitemradio", { name: new RegExp(`^Read only · ${network}`) })
+    .getByRole("menuitemradio", { name: /^Read only · Network blocked/ })
     .click();
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Session settings" }),
-  ).toHaveCount(0);
+  await expect(settings).toHaveCount(0);
   await page.reload();
   const composer = page.getByRole("textbox", { name: "Message Octos" });
   await expect(composer).toBeEnabled();
@@ -38,11 +38,7 @@ async function prepareDeniedWrite(page: Page) {
   const composer = await prepareReadOnly(page);
   await composer.fill("Fail a write fixture");
   await composer.press("Enter");
-  const retry = page.getByRole("button", {
-    name: "Switch to write and continue",
-  });
-  await expect(retry).toBeVisible();
-  return { composer, retry };
+  return page.getByRole("button", { name: retryName });
 }
 
 test("switching stops the running workaround, then redoes the request with write access", async ({
@@ -55,9 +51,7 @@ test("switching stops the running workaround, then redoes the request with write
   await composer.press("Enter");
   // The approval card covers the dock, so the way out has to live inside it.
   const approval = page.getByRole("dialog", { name: "Run product checks?" });
-  const retry = approval.getByRole("button", {
-    name: "Switch to write and continue",
-  });
+  const retry = approval.getByRole("button", { name: retryName });
   await expect(retry).toBeVisible();
   await expect(approval.getByRole("status")).toContainText(
     "This stops the current response",
@@ -65,9 +59,11 @@ test("switching stops the running workaround, then redoes the request with write
   const before = frames.sent.length;
   await retry.click();
   await expect(approval).toBeHidden();
+  await page.getByText("Ran 1 step", { exact: true }).click();
+  await page.locator("summary", { hasText: "Write file report.md" }).click();
   await expect(
-    page.locator("details").filter({ hasText: "report.md written" }),
-  ).toHaveCount(1);
+    page.getByText("report.md written", { exact: true }),
+  ).toBeVisible();
   expect(
     frames.sent
       .slice(before)
@@ -98,7 +94,7 @@ for (const [answer, edit] of [
     page,
   }) => {
     const receipt = await holdPermissionReceipt(page);
-    const { retry } = await prepareDeniedWrite(page);
+    const retry = await prepareDeniedWrite(page);
     receipt.arm();
     await retry.click();
     await expect.poll(receipt.isHeld).toBe(true);

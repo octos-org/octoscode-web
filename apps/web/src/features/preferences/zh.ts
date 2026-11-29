@@ -2916,6 +2916,7 @@ const catalog: Readonly<Record<string, string>> = {
   "No output files": "无产物文件",
   "Completed with failed steps": "已完成，但有步骤失败",
   // Quieter turn close and folded steps (T-0076).
+  "Ran 1 step": "执行了 1 步",
   "Ran {count} steps": "执行了 {count} 步",
   "Retried automatically {count} times": "已自动重试 {count} 次",
   "{count} steps failed": "{count} 步失败",

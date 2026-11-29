@@ -109,10 +109,10 @@ import {
 import {
   collapseAll,
   expandAll,
-  initialFoldState,
   setFold,
   toggleFold,
 } from "../features/timeline/folds.ts";
+import { useTimelineFolds } from "../features/timeline/use-timeline-folds.ts";
 import { stepGroupIds } from "../features/timeline/step-groups.ts";
 import {
   latestTextPlan,
@@ -762,7 +762,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const setAdvancedOpenRemembered = (next: boolean) => setAdvancedOpen(next);
   // UX5 (transcript-04b): per-tab fold + turn-activity state, plus the
   // browser show-thinking preference that leads the session draft.
-  const [timelineFolds, setTimelineFolds] = useState(initialFoldState);
   const [turnActivityState, setTurnActivityState] =
     useState(initialActivityState);
   // Round 3 item 2 (judge #2): the Start sequencer's pending submit. Start is
@@ -2900,6 +2899,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     activeWorkspacePath,
     previousActiveSessionKeyRef.current,
     historyView !== null,
+  );
+  const [timelineFolds, setTimelineFolds] = useTimelineFolds(
+    connection.endpoint,
+    activeSessionKey,
   );
   const activeSessionKeyRef = useRef(activeSessionKey);
   const activeSessionClientRef = useRef(protocol.client);
@@ -5853,6 +5856,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <Timeline
                           key={activeSessionKey ?? undefined}
                           chat={chatOnScreen}
+                          approval={interactions.approval}
                           fileOutputRecovery={
                             recoverFileOutput
                               ? renderChatFileOutputs(true)

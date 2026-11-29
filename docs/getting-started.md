@@ -266,8 +266,10 @@ available; Stop remains available once Core has accepted the active turn.
 
 New output follows the end of the conversation while you are there. Scroll up to
 read history without being pulled down by streaming text. **Back to latest**
-resumes following. Reasoning and tool details start collapsed, support keyboard
-activation, and stay open when the tool finishes.
+resumes following. Tool calls in a turn share one expandable step count. Failed
+calls and tools awaiting approval show their details immediately. Replies stay
+visible. You can expand the steps with the keyboard. Reloading the same tab
+restores the disclosure choices for that session.
 
 On a phone, the header's navigation button opens Sessions and Workspaces in a
 drawer. Close it with Escape or by selecting a Session to return to the

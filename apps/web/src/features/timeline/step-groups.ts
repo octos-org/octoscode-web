@@ -1,19 +1,22 @@
+import type { ApprovalRequested } from "@octos-org/octoscode-client/protocol";
 import type { TimelineEntry } from "./entry-model.ts";
 
-/**
- * Once a turn has ended, its consecutive thinking and tool blocks read as one
- * "ran N steps" disclosure instead of a wall of cards. A live turn keeps every
- * block on its own so progress stays visible while it happens. A chat (`chat`)
- * folds every run, live or single, into its Activity: the answer comes first
- * and the one-line status below the transcript says what is happening.
- */
-export type TimelineRenderItem =
-  | { type: "entry"; entry: TimelineEntry }
-  | { type: "summary"; entry: TimelineEntry; turnId: string }
-  | { type: "steps"; id: string; turnId: string; entries: TimelineEntry[] };
+interface TurnSteps {
+  type: "steps";
+  id: string;
+  turnId: string;
+  entries: TimelineEntry[];
+  all: TimelineEntry[];
+}
 
-const isStep = (entry: TimelineEntry) =>
-  entry.kind === "reasoning" || entry.kind === "tool";
+export type TimelineRenderItem =
+  | { type: "entry"; entry: TimelineEntry; attention?: boolean }
+  | { type: "summary"; entry: TimelineEntry; turnId: string }
+  | TurnSteps;
+
+export function renderItemId(item: TimelineRenderItem) {
+  return item.type === "steps" ? item.id : item.entry.id;
+}
 
 export function endedTurnIds(entries: readonly TimelineEntry[]): Set<string> {
   const ended = new Set<string>();
@@ -24,65 +27,74 @@ export function endedTurnIds(entries: readonly TimelineEntry[]): Set<string> {
   return ended;
 }
 
-export function stepGroupId(first: TimelineEntry): string {
-  return `steps:${first.id}`;
-}
-
+/** One disclosure per turn, even across assistant messages or a hydrate. */
 export function timelineRenderItems(
   entries: readonly TimelineEntry[],
-  ended: ReadonlySet<string>,
-  chat = false,
+  chat: boolean,
+  approval?: Pick<ApprovalRequested, "turnId" | "toolName"> | null,
 ): TimelineRenderItem[] {
   const items: TimelineRenderItem[] = [];
-  let run: TimelineEntry[] = [];
-  const flush = () => {
-    if (!run.length) return;
-    const turnId = run[0]!.turnId;
-    const groupable =
-      turnId !== undefined &&
-      (chat ||
-        (run.length >= 2 &&
-          ended.has(turnId) &&
-          run.some((entry) => entry.kind === "tool")));
-    if (groupable) {
-      items.push({
-        type: "steps",
-        id: stepGroupId(run[0]!),
-        turnId,
-        entries: run,
-      });
-    } else {
-      for (const entry of run) items.push({ type: "entry", entry });
-    }
-    run = [];
-  };
+  const groups = new Map<string, TurnSteps>();
+  const toolTurns = new Set(
+    entries
+      .filter((entry) => entry.kind === "tool")
+      .map((entry) => entry.turnId),
+  );
   for (const entry of entries) {
-    if (isStep(entry) && (!run.length || run[0]!.turnId === entry.turnId)) {
-      run.push(entry);
-      continue;
+    const { turnId } = entry;
+    // Approvals identify the turn and tool name, but not a call id. Keep all
+    // matching in-flight calls readable; the actual decision stays on its card.
+    const attention =
+      entry.kind === "tool" &&
+      (entry.status === "error" ||
+        (entry.status === "running" &&
+          approval?.turnId === turnId &&
+          approval?.toolName === entry.title));
+    if (
+      turnId &&
+      (entry.kind === "tool" ||
+        (entry.kind === "reasoning" && (chat || toolTurns.has(turnId))))
+    ) {
+      let group = groups.get(turnId);
+      if (!group) {
+        group = {
+          type: "steps",
+          id: "steps:" + turnId,
+          turnId,
+          entries: [],
+          all: [],
+        };
+        groups.set(turnId, group);
+      }
+      group.all.push(entry);
+      if (!attention) {
+        if (group.entries.length === 0) items.push(group);
+        group.entries.push(entry);
+        continue;
+      }
     }
-    flush();
-    if (isStep(entry)) {
-      run.push(entry);
-    } else if (entry.kind === "system" && entry.id.startsWith("terminal:")) {
+    if (entry.kind === "system" && entry.id.startsWith("terminal:")) {
       items.push({
         type: "summary",
         entry,
         turnId: entry.id.slice("terminal:".length),
       });
     } else {
-      items.push({ type: "entry", entry });
+      items.push({ type: "entry", entry, attention });
     }
   }
-  flush();
   return items;
 }
 
-/** Every step-group id in the transcript, for "Expand all". */
+/** Group keys also work before the turn has ended. */
 export function stepGroupIds(entries: readonly TimelineEntry[]): string[] {
-  return timelineRenderItems(entries, endedTurnIds(entries)).flatMap((item) =>
-    item.type === "steps" ? [item.id] : [],
-  );
+  return [
+    ...new Set(
+      entries.flatMap((entry) =>
+        entry.turnId && entry.kind === "tool" ? ["steps:" + entry.turnId] : [],
+      ),
+    ),
+  ];
 }
 
 export interface StepGroupSummary {

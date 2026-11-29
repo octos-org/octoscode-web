@@ -319,7 +319,11 @@
   }
 }
 
-/* A finished turn's steps, folded as one row. */
+section.toolBlock > .toolHeader {
+  cursor: default;
+}
+
+/* A turn's ordinary steps, folded as one row. */
 .stepGroup,
 .planBlock {
   min-width: 0;
