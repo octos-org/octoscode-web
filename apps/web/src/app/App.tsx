@@ -125,6 +125,7 @@ import {
   INSTRUCTIONS_READ,
   INSTRUCTIONS_UPDATE,
   CORE_UI_FEATURES,
+  branchAtSessionOpen,
   CORE_UI_METHODS,
   supportsFeature,
   supportsMethod,
@@ -4101,6 +4102,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       tree={workspaceTree}
       changes={safety.changes}
       changesUndone={turnUndoAvailable && turnUndone}
+      branchAtOpen={branchAtSessionOpen(
+        session.opened?.panes,
+        activeWorkspacePath,
+      )}
       turnCommit={
         session.connected &&
         session.opened &&

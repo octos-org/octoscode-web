@@ -37,6 +37,7 @@ export {
   type SessionBrowserUnavailableReason,
   type SessionBrowserViewport,
 } from "./session-browser.ts";
+export { branchAtSessionOpen } from "./session.ts";
 export type {
   TurnCommitCommands,
   CommitReceipt,

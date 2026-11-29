@@ -116,6 +116,8 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     "Could not load the commit review. Try again.":
       "未能读取待提交的改动，请重试。",
     "Committed {commit} on {branch}.": "已在 {branch} 提交 {commit}。",
+    "Git branch when this session opened: {branch}":
+      "打开会话时的 Git 分支：{branch}",
     "Local Git commit": "本地 Git 提交",
     "Review this turn for commit": "核对本轮改动并准备提交",
     "Recorded changes in the latest turn": "最近一轮记录的改动",

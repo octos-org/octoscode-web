@@ -21,6 +21,7 @@ import { useUiText } from "../preferences/ui-text.tsx";
 import type { SessionFileChange } from "../side-panel/session-changes.ts";
 
 interface ChangesViewProps {
+  branchAtOpen?: string | null;
   turnCommit?: TurnCommitCommands | null;
   state: DiffReviewRuntimeState;
   /** Files this Session's tools touched, newest first. */
@@ -39,6 +40,7 @@ interface ChangesViewProps {
  * Core kept for it, beside the conversation rather than over it.
  */
 export function ChangesView({
+  branchAtOpen,
   turnCommit,
   state,
   changes,
@@ -122,6 +124,13 @@ export function ChangesView({
           {t("Refresh")}
         </button>
       </div>
+      {branchAtOpen && !commitCommands && (
+        <small>
+          {t("Git branch when this session opened: {branch}", {
+            branch: branchAtOpen,
+          })}
+        </small>
+      )}
       {commitCommands && (
         <TurnCommit key={commitCommands.turnId} commands={commitCommands} />
       )}

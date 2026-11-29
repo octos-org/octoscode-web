@@ -56,6 +56,20 @@ function parseSessionOpened(value: unknown): SessionOpened | null {
   };
 }
 
+/** The Git snapshot can describe another admitted directory. Only label the open workspace. */
+export function branchAtSessionOpen(
+  panes: unknown,
+  workspaceRoot: string,
+): string | null {
+  if (!isRecord(panes) || !isRecord(panes.git)) return null;
+  const { repo_root, branch } = panes.git;
+  return workspaceRoot &&
+    repo_root === workspaceRoot &&
+    isNonEmptyString(branch)
+    ? branch
+    : null;
+}
+
 export function parseSessionFileReadResult(
   value: unknown,
 ): SessionFileReadResult | null {
