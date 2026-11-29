@@ -654,7 +654,8 @@
 
 .sessionRow.selected,
 .searchResultRow.selected {
-  box-shadow: inset 2px 0 var(--dsw-alias-state-business-primary);
+  border-inline-start: 2px solid var(--dsw-alias-state-business-primary);
+  padding-inline-start: 6px;
   font-weight: 550;
 }
 
@@ -932,6 +933,11 @@
 .settingsActive {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.settingsActive {
+  border-inline-start: 2px solid var(--dsw-alias-state-business-primary);
+  padding-inline-start: 8px;
 }
 
 .settings:disabled {

@@ -80,9 +80,8 @@
   right: 9px;
   bottom: 0;
   left: 9px;
-  height: 2px;
+  border-bottom: 2px solid var(--dsw-alias-state-business-primary);
   border-radius: 2px 2px 0 0;
-  background: var(--dsw-alias-state-business-primary);
   content: "";
 }
 

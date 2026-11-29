@@ -589,6 +589,8 @@
 }
 
 .scene:has(input:checked) span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: var(--dsw-shadow-lv1);
   color: var(--dsw-alias-label-primary);
