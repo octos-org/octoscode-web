@@ -13,10 +13,12 @@ export function TurnSummary({
   turnId,
   entries,
   undo,
+  onContinue,
   quiet = false,
   workspaceRoot = "",
 }: {
   turnId: string;
+  onContinue?: ((prompt: string) => void) | undefined;
   entries: readonly TimelineEntry[];
   /** Undo / redo for this turn, given whether it changed or may have changed files. */
   undo?:
@@ -39,10 +41,18 @@ export function TurnSummary({
         ? "failed"
         : "ended";
   if (quiet && outcome === "complete") return null;
+  const restarted = terminal.terminalErrorCode === "orphaned_by_restart";
+  const limited =
+    terminal.terminalErrorCode === "rate_limited" ||
+    terminal.latestTurnOutcome === "rate_limited";
   const terminalSummary = t(
-    terminal.latestTurnOutcome === "interrupted"
-      ? "This turn was stopped before it completed."
-      : "This turn failed before it completed.",
+    restarted
+      ? "The server restarted before this response finished."
+      : limited
+        ? "The model provider is busy. You can continue this task when capacity returns."
+        : terminal.latestTurnOutcome === "interrupted"
+          ? "This turn was stopped before it completed."
+          : "This turn failed before it completed.",
   );
   const terminalDetail =
     terminal.body !== "This turn was stopped before it completed." &&
@@ -132,6 +142,40 @@ export function TurnSummary({
             </details>
           ) : null}
         </>
+      ) : null}
+      {onContinue && (failed || limited) ? (
+        <button
+          type="button"
+          className="button button-sm"
+          onClick={() => {
+            // A restarted Core replays partial text in the UI, but its model history
+            // may contain only the user's message. Include the visible reply tail.
+            const partial =
+              restarted &&
+              entries
+                .findLast(
+                  (entry) =>
+                    entry.turnId === turnId &&
+                    entry.kind === "assistant" &&
+                    entry.body.trim(),
+                )
+                ?.body.trim();
+            const request = t(
+              "Continue the last request from the work already completed in this conversation.",
+            );
+            onContinue(
+              partial
+                ? request +
+                    "\n\n" +
+                    t("End of the partial reply:") +
+                    "\n" +
+                    Array.from(partial).slice(-4000).join("")
+                : request,
+            );
+          }}
+        >
+          {t("Continue this task")}
+        </button>
       ) : null}
       {undo?.({ turnId, changed: recorded > 0 || summary.changesUnknown })}
     </section>
