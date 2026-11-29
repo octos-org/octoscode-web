@@ -11,14 +11,14 @@ DeepSeek Harness UI reference.
 
 - `@napi-rs/canvas-linux-x64-gnu@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
 - `@napi-rs/canvas@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
-- `@shikijs/core@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/engine-javascript@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/engine-oniguruma@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/langs@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/primitive@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/themes@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/types@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/vscode-textmate@10.0.2` — MIT — https://github.com/shikijs/vscode-textmate
+- `@shikijs/core@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/engine-javascript@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/engine-oniguruma@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/langs@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/primitive@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/themes@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/types@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/vscode-textmate@10.1.0` — MIT — https://github.com/shikijs/vscode-textmate
 - `@tesseract.js-data/chi_sim@1.0.0` — MIT — https://github.com/naptha/tessdata
 - `@tesseract.js-data/eng@1.0.0` — MIT — https://github.com/naptha/tessdata
 - `@types/debug@4.1.13` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/debug
@@ -28,7 +28,7 @@ DeepSeek Harness UI reference.
 - `@types/katex@0.16.8` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/katex
 - `@types/mdast@4.0.4` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/mdast
 - `@types/ms@2.1.0` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/ms
-- `@types/react@19.3.0` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react
+- `@types/react@19.3.3` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react
 - `@types/trusted-types@2.0.7` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types
 - `@types/unist@2.0.11` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/unist
 - `@types/unist@3.0.3` — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/unist
@@ -47,7 +47,7 @@ DeepSeek Harness UI reference.
 - `decode-named-character-reference@1.3.0` — MIT — https://github.com/wooorm/decode-named-character-reference
 - `dequal@2.0.3` — MIT — https://github.com/lukeed/dequal
 - `devlop@1.1.0` — MIT — https://github.com/wooorm/devlop
-- `dompurify@3.4.17` — (MPL-2.0 OR Apache-2.0) — https://github.com/cure53/DOMPurify
+- `dompurify@3.5.0` — (MPL-2.0 OR Apache-2.0) — https://github.com/cure53/DOMPurify
 - `entities@6.0.1` — BSD-2-Clause — https://github.com/fb55/entities
 - `escape-string-regexp@5.0.0` — MIT — https://github.com/sindresorhus/escape-string-regexp
 - `estree-util-is-identifier-name@3.0.0` — MIT — https://github.com/syntax-tree/estree-util-is-identifier-name
@@ -58,7 +58,7 @@ DeepSeek Harness UI reference.
 - `hast-util-from-parse5@8.0.3` — MIT — https://github.com/syntax-tree/hast-util-from-parse5
 - `hast-util-is-element@3.0.0` — MIT — https://github.com/syntax-tree/hast-util-is-element
 - `hast-util-parse-selector@4.0.0` — MIT — https://github.com/syntax-tree/hast-util-parse-selector
-- `hast-util-to-html@9.0.5` — MIT — https://github.com/syntax-tree/hast-util-to-html
+- `hast-util-to-html@9.0.7` — MIT — https://github.com/syntax-tree/hast-util-to-html
 - `hast-util-to-jsx-runtime@2.3.6` — MIT — https://github.com/syntax-tree/hast-util-to-jsx-runtime
 - `hast-util-to-text@4.0.2` — MIT — https://github.com/syntax-tree/hast-util-to-text
 - `hast-util-whitespace@3.0.0` — MIT — https://github.com/syntax-tree/hast-util-whitespace
@@ -126,10 +126,10 @@ DeepSeek Harness UI reference.
 - `oniguruma-parser@0.12.2` — MIT — https://github.com/slevithan/oniguruma-parser
 - `oniguruma-to-es@4.3.6` — MIT — https://github.com/slevithan/oniguruma-to-es
 - `opencollective-postinstall@2.0.3` — MIT — https://github.com/opencollective/opencollective-postinstall#readme
-- `papaparse@5.7.0` — MIT — https://www.papaparse.com/
+- `papaparse@5.7.1` — MIT — https://www.papaparse.com/
 - `parse-entities@4.0.2` — MIT — https://github.com/wooorm/parse-entities
 - `parse5@7.3.0` — MIT — https://parse5.js.org
-- `pdfjs-dist@6.4.299` — Apache-2.0 — https://mozilla.github.io/pdf.js/
+- `pdfjs-dist@6.5.438` — Apache-2.0 — https://mozilla.github.io/pdf.js/
 - `property-information@7.2.0` — MIT — https://github.com/wooorm/property-information
 - `react-dom@19.3.1` — MIT — https://react.dev/
 - `react-markdown@10.1.0` — MIT — https://github.com/remarkjs/react-markdown
@@ -145,7 +145,7 @@ DeepSeek Harness UI reference.
 - `remark-rehype@11.1.2` — MIT — https://github.com/remarkjs/remark-rehype
 - `remark-stringify@11.0.0` — MIT — https://remark.js.org
 - `scheduler@0.28.0` — MIT — https://react.dev/
-- `shiki@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
+- `shiki@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
 - `space-separated-tokens@2.0.2` — MIT — https://github.com/wooorm/space-separated-tokens
 - `stringify-entities@4.0.4` — MIT — https://github.com/wooorm/stringify-entities
 - `style-to-js@1.1.21` — MIT — https://github.com/remarkablemark/style-to-js
@@ -305,14 +305,14 @@ Applies to:
 
 Applies to:
 
-- `@shikijs/core@4.5.0`
-- `@shikijs/engine-javascript@4.5.0`
-- `@shikijs/engine-oniguruma@4.5.0`
-- `@shikijs/langs@4.5.0`
-- `@shikijs/primitive@4.5.0`
-- `@shikijs/themes@4.5.0`
-- `@shikijs/types@4.5.0`
-- `shiki@4.5.0`
+- `@shikijs/core@4.6.0`
+- `@shikijs/engine-javascript@4.6.0`
+- `@shikijs/engine-oniguruma@4.6.0`
+- `@shikijs/langs@4.6.0`
+- `@shikijs/primitive@4.6.0`
+- `@shikijs/themes@4.6.0`
+- `@shikijs/types@4.6.0`
+- `shiki@4.6.0`
 
     ===== LICENSE =====
     MIT License
@@ -342,7 +342,7 @@ Applies to:
 
 Applies to:
 
-- `@shikijs/vscode-textmate@10.0.2`
+- `@shikijs/vscode-textmate@10.1.0`
 
     ===== LICENSE.md =====
     The MIT License (MIT)
@@ -588,7 +588,7 @@ Applies to:
 - `@types/katex@0.16.8`
 - `@types/mdast@4.0.4`
 - `@types/ms@2.1.0`
-- `@types/react@19.3.0`
+- `@types/react@19.3.3`
 - `@types/trusted-types@2.0.7`
 - `@types/unist@2.0.11`
 - `@types/unist@3.0.3`
@@ -843,7 +843,7 @@ Applies to:
 
 - `decode-named-character-reference@1.3.0`
 - `hast-util-from-parse5@8.0.3`
-- `hast-util-to-html@9.0.5`
+- `hast-util-to-html@9.0.7`
 - `hast-util-to-jsx-runtime@2.3.6`
 - `hastscript@9.0.1`
 - `markdown-table@3.0.4`
@@ -965,7 +965,7 @@ Applies to:
 
 Applies to:
 
-- `dompurify@3.4.17`
+- `dompurify@3.5.0`
 
     ===== LICENSE =====
     Apache License
@@ -2134,7 +2134,7 @@ Applies to:
 
 Applies to:
 
-- `papaparse@5.7.0`
+- `papaparse@5.7.1`
 
     ===== LICENSE =====
     The MIT License (MIT)
@@ -2220,7 +2220,7 @@ Applies to:
 
 Applies to:
 
-- `pdfjs-dist@6.4.299`
+- `pdfjs-dist@6.5.438`
 
     ===== LICENSE =====
     Apache License
