@@ -108,6 +108,13 @@ export function ShortcutHelp({ chat, onClose }: ShortcutHelpProps) {
                 "Octos works in the folder you chose, with the permission shown under the message box. A change there applies to this session only.",
               )}
         </p>
+        {!chat ? (
+          <p className={styles.text}>
+            {t(
+              "Undo points: with automatic snapshots on, Octos records the folder before each turn so a change can be rolled back. They are off by default. To turn them on, set snapshots.enabled to true in the profile's config on the server, then reopen the session.",
+            )}
+          </p>
+        ) : null}
         <p className={styles.text}>
           {withLabels(
             t(

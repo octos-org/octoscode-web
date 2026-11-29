@@ -627,6 +627,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  // N12/T-0763: one honest, dismissible note per session when snapshots are
+  // off but available, so a Code change starts without a hidden surprise.
+  const [snapshotNotice, setSnapshotNotice] = useState<"hidden" | "show">(
+    "hidden",
+  );
   // Boolean (not the object) so effect deps stay stable across hydrates.
   const sessionOpenForShortcuts = Boolean(session.opened);
   const compact = useCompactLayout();
@@ -2990,6 +2995,40 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const turnUndoScope = activeSessionKey
     ? JSON.stringify([connection.endpoint, activeSessionKey])
     : null;
+  // N12/T-0763: read snapshot truth once per opened Code session. Only a
+  // server that lists snapshots (available) while reporting them off
+  // (enabled=false) earns the note; the write-permission check happens at
+  // render, so a read-only session never claims files will change.
+  useEffect(() => {
+    setSnapshotNotice("hidden");
+    const client = protocol.client;
+    const opened = session.opened;
+    const capabilities = session.capabilities;
+    if (!activeSessionKey || !client || !opened || !capabilities) return;
+    if (chatOnScreen) return;
+    if (!supportsMethod(capabilities, APPUI_SNAPSHOT_METHODS.LIST)) return;
+    if (sessionStorage.getItem(`snapshot-notice:${activeSessionKey}`)) return;
+    let cancelled = false;
+    void client
+      .historyCommands(opened.session_id, capabilities)
+      .then((commands) => commands.listSnapshots())
+      .then((list) => {
+        if (!cancelled && !list.enabled && list.available)
+          setSnapshotNotice("show");
+      })
+      .catch(() => {
+        // A refused read shows nothing; the undo control reports its own state.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeSessionKey,
+    chatOnScreen,
+    protocol.client,
+    session.capabilities,
+    session.opened,
+  ]);
   const turnUndoAvailable =
     supportsMethod(session.capabilities, APPUI_SNAPSHOT_METHODS.LIST) &&
     supportsMethod(session.capabilities, APPUI_SNAPSHOT_METHODS.RESTORE);
@@ -6029,6 +6068,37 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               ) : conversationTab === "trajectory" ? null : (
                 <>
                   {commandError ? <p role="alert">{commandError}</p> : null}
+                  {snapshotNotice === "show" &&
+                  !chatOnScreen &&
+                  currentPermission &&
+                  currentPermission.mode !== "read_only" ? (
+                    <p className="field-note" role="status">
+                      {t(
+                        "This turn's file changes have no undo point: automatic snapshots are off.",
+                      )}{" "}
+                      <button
+                        type="button"
+                        className="field-note-action"
+                        onClick={() => setShortcutHelpOpen(true)}
+                      >
+                        {t("How to turn them on")}
+                      </button>{" "}
+                      <button
+                        type="button"
+                        className="field-note-action"
+                        onClick={() => {
+                          setSnapshotNotice("hidden");
+                          if (activeSessionKey)
+                            sessionStorage.setItem(
+                              `snapshot-notice:${activeSessionKey}`,
+                              "1",
+                            );
+                        }}
+                      >
+                        {t("Dismiss")}
+                      </button>
+                    </p>
+                  ) : null}
                   {permissionDefaultGate?.phase === "failed" ? (
                     <p className="field-note" role="alert">
                       {chatOnScreen
