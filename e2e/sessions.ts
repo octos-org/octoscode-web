@@ -14,6 +14,9 @@ export function sessionRow(navigation: Locator, sessionId: string): Locator {
   );
 }
 
+export const expectCurrentRow = (row: Locator) =>
+  expect(row).toHaveAttribute("aria-current", "page");
+
 /** The selected Session's id. */
 export async function selectedSessionId(navigation: Locator): Promise<string> {
   const sessionId = await navigation
@@ -29,7 +32,7 @@ export async function selectSession(
 ): Promise<void> {
   const row = sessionRow(navigation, sessionId);
   await row.click();
-  await expect(row).toHaveAttribute("aria-current", "page");
+  await expectCurrentRow(row);
 }
 
 /**
