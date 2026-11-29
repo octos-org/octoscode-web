@@ -1,6 +1,8 @@
+import type { LocalModelChoice } from "../models/local-model-route.ts";
 import { useRef, useState } from "react";
 import {
   APPUI_ONBOARDING_METHODS,
+  LOCAL_MODELS_METHOD,
   supportsMethod,
   type LlmCatalogResult,
   type OctosUiClient,
@@ -35,6 +37,7 @@ export interface OnboardingRuntimeState {
 }
 
 export interface OnboardingSubmission {
+  localModel?: LocalModelChoice;
   profileId: string;
   profileName: string;
   makeDefault: boolean;
@@ -151,6 +154,13 @@ export function useOnboarding(options: UseOnboardingOptions) {
 
     const apiKey = submission.apiKey.trim();
     try {
+      if (
+        submission.localModel &&
+        !supportsMethod(options.capabilities(), LOCAL_MODELS_METHOD)
+      )
+        throw new Error(
+          "Local model discovery is no longer available on this connection.",
+        );
       const { submitOnboarding } = await import("./onboarding-submission.ts");
       const isCurrent = () =>
         requestsRef.current.isCurrent(generation) &&

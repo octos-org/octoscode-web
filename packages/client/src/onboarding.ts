@@ -677,3 +677,69 @@ function optionalText(value: unknown): string | null | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   return text(value);
 }
+
+export type LocalModelService = "ollama" | "lm_studio";
+export interface LocalModel {
+  id: string;
+  vision: boolean | null;
+  tools: boolean | null;
+}
+export interface LocalModelInventory {
+  service: LocalModelService;
+  status:
+    | "available"
+    | "unreachable"
+    | "authentication_required"
+    | "invalid_response";
+  models: LocalModel[];
+}
+
+/** UPCR-2026-R86FDE405. An empty inventory is different from a failed service. */
+export function parseLocalModelInventory(
+  value: unknown,
+): LocalModelInventory[] | null {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.services) ||
+    value.services.length !== 2
+  )
+    return null;
+  const services: LocalModelInventory[] = [];
+  for (const row of value.services) {
+    if (!isRecord(row)) return null;
+    const { service, status, models } = row;
+    if (
+      (service !== "ollama" && service !== "lm_studio") ||
+      services.some((previous) => previous.service === service) ||
+      (status !== "available" &&
+        status !== "unreachable" &&
+        status !== "authentication_required" &&
+        status !== "invalid_response") ||
+      !Array.isArray(models) ||
+      models.length > MAX_MODELS ||
+      (status !== "available" && models.length)
+    )
+      return null;
+    const inventory: LocalModel[] = [];
+    const ids = new Set<string>();
+    for (const model of models) {
+      if (
+        !isRecord(model) ||
+        typeof model.id !== "string" ||
+        !text(model.id) ||
+        ids.has(model.id) ||
+        (model.vision !== null && typeof model.vision !== "boolean") ||
+        (model.tools !== null && typeof model.tools !== "boolean")
+      )
+        return null;
+      inventory.push({
+        id: model.id,
+        vision: model.vision,
+        tools: model.tools,
+      });
+      ids.add(model.id);
+    }
+    services.push({ service, status, models: inventory });
+  }
+  return services;
+}
