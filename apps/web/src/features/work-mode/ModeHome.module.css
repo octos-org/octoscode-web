@@ -8,8 +8,20 @@
   align-content: center;
   justify-items: center;
   gap: var(--dsw-space-3);
+  min-height: 0;
+  overflow-y: auto;
   padding: var(--dsw-space-5) var(--dsw-space-4);
   text-align: center;
+}
+
+/* With examples below, the page starts at the top and scrolls. */
+.body[data-templates] {
+  align-content: start;
+}
+
+.body[data-templates] > :last-child {
+  justify-self: stretch;
+  text-align: start;
 }
 
 .body h1 {
@@ -19,7 +31,7 @@
   font-weight: 600;
 }
 
-.body p {
+.body > p {
   max-width: 36ch;
   margin: 0;
   color: var(--dsw-alias-label-secondary);
@@ -27,7 +39,7 @@
   line-height: 1.5;
 }
 
-.body button {
+.body > button {
   min-height: 36px;
   padding: 0 16px;
   border: 1px solid var(--dsw-alias-border-l1);
@@ -39,7 +51,7 @@
   cursor: pointer;
 }
 
-.body button:focus-visible {
+.body > button:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 2px;
 }

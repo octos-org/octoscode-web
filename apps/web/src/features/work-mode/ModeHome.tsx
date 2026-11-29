@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { WorkMode } from "@octos-org/octoscode-client/protocol";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
 import { WORK_MODE_NAMES } from "./work-mode.ts";
@@ -17,6 +18,8 @@ interface ModeHomeProps {
   /** Why starting one just failed. */
   notice?: string | null | undefined;
   navigationTriggerClassName: string;
+  /** Examples under the button; picking one starts with it filled in. */
+  templates?: ReactNode;
 }
 
 /**
@@ -33,6 +36,7 @@ export function ModeHome({
   onNewSession,
   notice,
   navigationTriggerClassName,
+  templates,
 }: ModeHomeProps) {
   const t = useUiText();
   const title = WORK_MODE_NAMES[useUiLanguage()][mode];
@@ -52,7 +56,11 @@ export function ModeHome({
           </button>
         ) : null}
       </header>
-      <section className={styles.body} aria-labelledby="mode-home-title">
+      <section
+        className={styles.body}
+        data-templates={templates ? "" : undefined}
+        aria-labelledby="mode-home-title"
+      >
         <h1 id="mode-home-title">{title}</h1>
         <p>
           {mode === "code"
@@ -71,6 +79,7 @@ export function ModeHome({
             {mode === "chat" ? t("New chat") : t("New session")}
           </button>
         ) : null}
+        {templates}
       </section>
     </div>
   );

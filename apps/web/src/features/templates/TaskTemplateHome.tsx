@@ -17,6 +17,7 @@ interface HomeCopy {
   chatLead: string;
   chooserHeading: string;
   chooserLead: string;
+  chatLandingLead: string;
   workspaceLead: string;
   workspacePending: string;
   categories: Record<TaskTemplateCategory, string>;
@@ -59,6 +60,8 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     chooserHeading: "Or start from a template",
     chooserLead:
       "Pick one, then choose a folder above. The request goes into the message box for you to edit.",
+    chatLandingLead:
+      "Pick one to start a new chat with the request in the message box. Edit it, then send.",
     workspaceLead:
       "Start a conversation in {workspace}. Choose a template, edit the request, then send.",
     workspacePending:
@@ -106,12 +109,13 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     chatLead: "挑一个模板，或者直接在下面提问。回答和草稿都写在对话里。",
     chooserHeading: "也可以先挑一个模板",
     chooserLead: "选好后在上面选文件夹，需求会填进输入框，改好再发送。",
+    chatLandingLead: "选一个会新开一个对话，并把需求填进输入框，改好再发送。",
     workspaceLead: "在 {workspace} 中新建会话。挑一个模板，编辑需求后再发送。",
     workspacePending: "已选「{title}」，再次使用会重试打开同一会话。",
     categories: { code: "编程", office: "办公", general: "通用" },
     access: { read: "只读", write: "会改文件", draft: "在对话里起草" },
     example: "示例结果",
-    use: "做同款",
+    use: "填入示例",
     resume: "继续上次的会话",
     applied: "已把「{title}」填进输入框，改好【】里的内容再发送。",
     appliedReadOnly:
@@ -247,7 +251,10 @@ export interface TaskTemplateHomeProps {
   onUse: (template: TaskTemplate, by: TemplateUseSource) => void;
   /** The catalog to show; the shipped one unless a test passes another. */
   catalog?: readonly TaskTemplate[] | undefined;
-  /** A chat's home (two-modes): no folder in the lead, no search or scenes. */
+  /**
+   * Chat's templates (two-modes): no folder in the lead, no search or scenes.
+   * As the chooser on Chat's home, a pick starts a new chat.
+   */
   chat?: boolean | undefined;
 }
 
@@ -412,7 +419,9 @@ export function TaskTemplateHome({
         <h2 id={headingId}>{session ? copy.heading : copy.chooserHeading}</h2>
         <p>
           {chat
-            ? copy.chatLead
+            ? session
+              ? copy.chatLead
+              : copy.chatLandingLead
             : session
               ? fill(copy.sessionLead, { workspace: workspaceName ?? "" })
               : variant === "workspace"
