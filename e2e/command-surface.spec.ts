@@ -46,6 +46,42 @@ test("fails closed for an unknown command and sends no model input", async ({
   expect(wire.calls("turn/start")).toHaveLength(0);
 });
 
+test("Escape after Ctrl+K clears the forced palette: an unknown command fails closed instead of opening /review", async ({
+  page,
+}) => {
+  const cwd = "/srv/work/palette-forced-reset";
+  const wire = observeFrames(page);
+  await connectAndStartWorkspace(page, cwd);
+  const input = composer(page);
+  const palette = page.getByRole("listbox", { name: "Commands" });
+
+  // Open the ALL-commands palette with Ctrl+K and dismiss it with Escape.
+  await input.focus();
+  await page.keyboard.press("Control+k");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+
+  // T-0749 F-01: the typed unknown command must fail closed — not re-select
+  // the stale forced list's first entry (/review), not clear the input via a
+  // review confirmation card.
+  await input.fill("/n13_unknown_749");
+  await input.press("Enter");
+  await expect(page.getByText("/n13_unknown_749 is unavailable")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(wire.calls("turn/start")).toHaveLength(0);
+  expect(wire.calls("review/start")).toHaveLength(0);
+
+  // The palette still works after the reset: Ctrl+K reopens, Escape closes,
+  // and an ordinary prompt sends.
+  await page.keyboard.press("Control+k");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await sendSlashCommand(page, "say exactly OK");
+  await expect.poll(() => wire.calls("turn/start").length).toBe(1);
+});
+
 test("queues a held gather synthesis only on busy A while B is selected and keeps blackboard refresh read-only", async ({
   page,
   request,
