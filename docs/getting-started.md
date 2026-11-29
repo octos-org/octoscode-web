@@ -275,6 +275,12 @@ conversation. The input stays inside the viewport and retains its draft.
 Settings scrolls within its dialog. Escape closes the topmost dialog; closing a
 Diff review above an approval returns to that approval without interrupting it.
 
+Type `@` in the composer to find a file in the open session’s workspace. Type
+part of its path, then tap a result or use the arrow keys and Enter. The quoted
+path stays editable in the draft and appears as a file label after sending.
+Escape closes the list so you can keep typing ordinary text. In a large
+workspace, choose **Search more folders** to continue the search.
+
 ## Session commands and local display preferences
 
 Type a slash command into the composer; unsupported commands and arguments fail
