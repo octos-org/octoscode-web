@@ -12,7 +12,9 @@ test("Help opens from the sidebar on desktop and phone and returns focus", async
 }) => {
   await connectAndStartWorkspace(page, "/srv/work/help");
   const dialog = page.getByRole("dialog", { name: "Help" });
-  const help = page.getByRole("button", { name: "Help", exact: true });
+  const help = page
+    .getByRole("complementary", { name: "Product navigation" })
+    .getByRole("button", { name: "Help", exact: true });
 
   // In the message box `?` is text, not a shortcut.
   const composer = page.locator(".composer textarea");
@@ -37,6 +39,20 @@ test("Help opens from the sidebar on desktop and phone and returns focus", async
   await dialog.getByRole("button", { name: "Close help" }).click();
   await expect(dialog).toHaveCount(0);
 
+  // The header carries its own visible Help entry beside the panel (N15);
+  // closing returns focus to that button and never touches the composer.
+  await composer.fill("draft keeps typed");
+  const headerHelp = page
+    .locator(".header-actions")
+    .getByRole("button", { name: "Help", exact: true });
+  await headerHelp.click();
+  await expect(dialog).toBeVisible();
+  await expect(composer).toHaveValue("draft keeps typed");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(headerHelp).toBeFocused();
+  await composer.fill("");
+
   // A phone opens it from the drawer, above it, and goes back to the drawer.
   await page.addInitScript(() =>
     localStorage.setItem("octoscode-web.two-modes", "on"),
@@ -53,4 +69,27 @@ test("Help opens from the sidebar on desktop and phone and returns focus", async
   await expect(dialog).toHaveCount(0);
   await expect(drawer).toBeVisible();
   await expect(drawerHelp).toBeFocused();
+
+  // The phone header's actions menu carries the same entry (N15), visible
+  // without knowing the drawer; closing Help returns to the menu trigger.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  const actionsTrigger = page
+    .locator(".header-actions")
+    .getByRole("button", { name: "More actions", exact: true });
+  await actionsTrigger.click();
+  const menuHelp = page
+    .getByRole("menu", { name: "Conversation actions" })
+    .getByRole("menuitem", { name: "Help", exact: true });
+  await menuHelp.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toBeInViewport();
+  await dialog.getByRole("button", { name: "Close help" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(actionsTrigger).toBeFocused();
+  // No horizontal overflow from the added header control.
+  await expect(page.locator("html")).toHaveJSProperty("clientWidth", 390);
+  await expect(
+    page.evaluate(() => document.documentElement.scrollWidth),
+  ).resolves.toBe(390);
 });

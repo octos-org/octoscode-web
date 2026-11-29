@@ -11,6 +11,8 @@ interface ConversationActionsMenuProps {
   copySource?: ConversationCopySource | undefined;
   /** Offered on phones: switch to the remote-control overview. */
   onOpenRemote?: (() => void) | undefined;
+  /** Open the shared Help dialog; offered on phones from the header menu. */
+  onOpenHelp?: (() => void) | undefined;
   phoneHandoff?: { endpoint: string; folders: readonly string[] } | undefined;
   triggerClassName: string;
 }
@@ -19,6 +21,7 @@ interface ConversationActionsMenuProps {
 export function ConversationActionsMenu({
   copySource,
   onOpenRemote,
+  onOpenHelp,
   phoneHandoff,
   triggerClassName,
 }: ConversationActionsMenuProps) {
@@ -116,6 +119,22 @@ export function ConversationActionsMenu({
               }}
             >
               {t("Continue on phone")}
+            </button>
+          ) : null}
+          {onOpenHelp ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => {
+                // Focus the trigger before the Help dialog captures its opener,
+                // so closing Help returns to the menu the item came from.
+                close();
+                triggerRef.current?.focus();
+                onOpenHelp();
+              }}
+            >
+              {t("Help")}
             </button>
           ) : null}
           {onOpenRemote ? (

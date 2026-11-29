@@ -303,7 +303,7 @@ import {
 } from "../features/templates/template-permission.ts";
 import { SkeletonRows } from "../ui/Skeleton.tsx";
 import { OctopusLogo } from "../ui/OctopusLogo.tsx";
-import { RefreshIcon, MenuIcon } from "../ui/ShellIcons.tsx";
+import { RefreshIcon, MenuIcon, HelpIcon } from "../ui/ShellIcons.tsx";
 import { ArrowLeftIcon, PanelRightIcon } from "../ui/Icon.tsx";
 import { CopySessionLinkButton } from "../features/session-links/CopySessionLinkButton.tsx";
 import {
@@ -5364,6 +5364,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 </nav>
               ) : null}
               <div className="header-actions">
+                {/* N15: a visible Help entry beside the panel, on the home and
+                    inside a session — `?` stays, the sidebar keeps its own. */}
+                <button
+                  className={
+                    compact
+                      ? (productStyles.compactReview ?? "")
+                      : (productStyles.headerAction ?? "")
+                  }
+                  type="button"
+                  aria-label={t("Help")}
+                  title={t("Help")}
+                  onClick={(event) => {
+                    event.currentTarget.focus();
+                    setShortcutHelpOpen(true);
+                  }}
+                >
+                  <HelpIcon size={compact ? 20 : 16} />
+                  {compact ? null : t("Help")}
+                </button>
                 {session.opened ? (
                   <button
                     className={
@@ -5405,6 +5424,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </button>
                 ) : null}
                 <ConversationActionsMenu
+                  // The phone's visible Help entry: the desktop header has
+                  // its own button, so the menu item stays compact-only.
+                  onOpenHelp={
+                    compact ? () => setShortcutHelpOpen(true) : undefined
+                  }
                   triggerClassName={
                     compact
                       ? (productStyles.compactReview ?? "")
