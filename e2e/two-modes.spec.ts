@@ -10,6 +10,7 @@ import {
 } from "./fixture-session";
 import { holdPermissionReceipt } from "./permission-receipt";
 import {
+  expectCurrentRow,
   productNavigation,
   selectedSessionId,
   selectSession,
@@ -81,32 +82,26 @@ test("Chat and Code keep their own lists and selections, across notifications, r
 
   const outline = chatRow(page, "Talk outline");
   await modeButton(page, "Code").click();
-  await expect(sessionRow(navigation, codeId)).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expectCurrentRow(sessionRow(navigation, codeId));
   // No chat leaks into Code: no folder of its own, no "continue" to it.
   await expect(navigation.locator("[data-session-id]")).toHaveCount(1);
   await expect(page.getByText(/chat-(notes|outline)/)).toHaveCount(0);
   await modeButton(page, "Chat").click();
-  await expect(outline).toHaveAttribute("aria-current", "page");
+  await expectCurrentRow(outline);
 
   // The notification from a hidden tab leads back to the completed chat.
   await hidden(page, true);
   await composer(page).fill("Continue this turn while I open another Session");
   await composer(page).press("Enter");
   await modeButton(page, "Code").click();
-  await expect(sessionRow(navigation, codeId)).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expectCurrentRow(sessionRow(navigation, codeId));
   await expect
     .poll(() => page.evaluate(() => window.__attentionProbe.notices.length))
     .toBe(1);
   // Chat rows are listed only in Chat, so this is Chat with its chat open.
   await page.evaluate(() => window.__attentionProbe.click(0));
   await hidden(page, false);
-  await expect(outline).toHaveAttribute("aria-current", "page");
+  await expectCurrentRow(outline);
 
   // The server's word decides the mode after a reload and a reconnect, and
   // every new socket asks for Chat's features again.
@@ -116,7 +111,7 @@ test("Chat and Code keep their own lists and selections, across notifications, r
   await disconnect(request);
   await expect.poll(() => frames.features.length).toBeGreaterThan(sockets);
   await expect(composer(page)).toBeEnabled();
-  await expect(outline).toHaveAttribute("aria-current", "page");
+  await expectCurrentRow(outline);
   for (const features of frames.features)
     expect(features).toEqual(expect.arrayContaining(CHAT_FEATURES));
 
@@ -142,10 +137,7 @@ test("Chat and Code keep their own lists and selections, across notifications, r
   await chatRow(phone, "Weekly notes draft").tap();
   await expect(modeSwitch(phone)).toBeHidden();
   await phone.getByRole("button", { name: "Open sessions" }).tap();
-  await expect(chatRow(phone, "Weekly notes draft")).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expectCurrentRow(chatRow(phone, "Weekly notes draft"));
   await phone.close();
 });
 
@@ -179,25 +171,16 @@ test("each mode reopens its own last Session after a reload, a reconnect and in 
   await page.reload();
   await expect(composer(page)).toBeEnabled();
   await modeButton(page, "Code").click();
-  await expect(sessionRow(navigation, codeRow)).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expectCurrentRow(sessionRow(navigation, codeRow));
   await expect(navigation.locator("[data-session-id]")).toHaveCount(1);
   await disconnect(request);
   await expect(composer(page)).toBeEnabled();
   await modeButton(page, "Chat").click();
-  await expect(sessionRow(navigation, chatRowId)).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expectCurrentRow(sessionRow(navigation, chatRowId));
   await expect(composer(page)).toHaveValue("An unsent chat draft");
   await modeButton(page, "Code").click();
   await expect(composer(page)).toHaveValue("");
-  await expect(sessionRow(navigation, codeRow)).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expectCurrentRow(sessionRow(navigation, codeRow));
   // Switching only navigated: one chat made, nothing sent, and the one SET
   // is its read-only default.
   expect(frames.calls("session/chat/create")).toHaveLength(1);
