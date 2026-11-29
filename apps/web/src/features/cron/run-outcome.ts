@@ -27,7 +27,7 @@ export type RunOutcome =
       reason: string | null;
       stopped: boolean;
     }
-  | { kind: "pending" | "unconfirmed"; at: number }
+  | { kind: "pending" | "unconfirmed" | "reserved"; at: number }
   | {
       kind: "unlinked";
       at: number;
@@ -172,6 +172,8 @@ export function runOutcomes(
         reason: job.lastError ?? null,
         stopped: job.lastStatus === "disabled",
       });
+    } else if (at !== null && job.lastStatus === "reserved") {
+      outcomes.set(job.id, { kind: "reserved", at });
     } else if (at === null) {
       outcomes.set(job.id, { kind: "never" });
     } else {
