@@ -557,6 +557,8 @@ const catalog: Readonly<Record<string, string>> = {
   "No active goal for this session.": "此会话没有活动目标。",
   "No agents running.": "没有运行中的智能体。",
   "No artifacts available.": "没有可用产物。",
+  "Could not read task output.": "无法读取任务输出。",
+  "Could not read the artifact list.": "无法读取产物列表。",
   "No artifacts were reported.": "未报告任何产物。",
   "No background tasks in this session.": "此会话没有后台任务。",
   "No loops in this session.": "此会话没有循环任务。",
