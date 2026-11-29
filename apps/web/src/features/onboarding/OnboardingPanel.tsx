@@ -336,24 +336,28 @@ export function OnboardingPanel({
               </label>
               {keyGuide?.keyless && !requiresApiKey ? null : null}
               {customEndpoint ? (
-                <label>
-                  <span>{t("Custom OpenAI-compatible base URL")}</span>
-                  <input
-                    name="base-url"
-                    type="url"
-                    value={baseUrl}
-                    placeholder="http://127.0.0.1:8080/v1"
-                    disabled={busy}
-                    autoComplete="off"
-                    spellCheck={false}
-                    onChange={(event) => setBaseUrl(event.target.value)}
-                  />
-                  <small>
+                <>
+                  <label>
+                    <span>{t("Custom OpenAI-compatible base URL")}</span>
+                    <input
+                      name="base-url"
+                      type="url"
+                      value={baseUrl}
+                      placeholder="http://127.0.0.1:8080/v1"
+                      disabled={busy}
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(event) => setBaseUrl(event.target.value)}
+                    />
+                  </label>
+                  {/* Sibling, not a label child: the field's accessible name
+                      must stay exactly the span text (existing e2e contract). */}
+                  <small className={styles.advancedHint}>
                     {t(
                       "Required only for self-hosted or proxy services. Paste the http(s)://…/v1 address of your OpenAI-compatible service; the key above becomes optional if this endpoint needs none.",
                     )}
                   </small>
-                </label>
+                </>
               ) : null}
               {state.createdProfileId ? (
                 <div className={styles.recovery} role="status">
