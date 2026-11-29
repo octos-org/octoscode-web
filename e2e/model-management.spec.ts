@@ -1,18 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { connectAndStartWorkspace } from "./fixture-session";
+import { startSession } from "./fixture-session";
 import { openSettings } from "./sessions";
 
 const WORKSPACE = "/workspace/model-management-e2e";
-
-async function openModelSettings(page: Page): Promise<Locator> {
-  const settings = await openSettings(page, "Models");
-  await expect(settings).toBeVisible();
-  await expect(settings.getByRole("tabpanel")).toHaveAttribute(
-    "data-settings-section",
-    "models",
-  );
-  return settings;
-}
 
 function configuredProvider(settings: Locator, modelId: string): Locator {
   return settings
@@ -21,19 +11,13 @@ function configuredProvider(settings: Locator, modelId: string): Locator {
     .filter({ hasText: modelId });
 }
 
-async function secretLeakState(
-  page: Page,
-  secret: string,
-): Promise<{ dom: boolean; local: boolean; session: boolean }> {
+async function secretLeakState(page: Page, secret: string) {
   return page.evaluate((candidate) => {
-    const storageContains = (storage: Storage) => {
-      for (let index = 0; index < storage.length; index += 1) {
-        const key = storage.key(index) ?? "";
-        if (key.includes(candidate)) return true;
-        if ((storage.getItem(key) ?? "").includes(candidate)) return true;
-      }
-      return false;
-    };
+    const storageContains = (storage: Storage) =>
+      Object.entries(storage).some(
+        ([key, value]) =>
+          key.includes(candidate) || String(value).includes(candidate),
+      );
 
     return {
       dom: document.documentElement.outerHTML.includes(candidate),
@@ -46,8 +30,12 @@ async function secretLeakState(
 test("manages a provider through the DSH-style Models settings flow", async ({
   page,
 }) => {
-  await connectAndStartWorkspace(page, WORKSPACE);
-  const settings = await openModelSettings(page);
+  await startSession(page, WORKSPACE, "workspace-browse-e2e-token");
+  const settings = await openSettings(page, "Models");
+  await expect(settings.getByRole("tabpanel")).toHaveAttribute(
+    "data-settings-section",
+    "models",
+  );
 
   const primary = configuredProvider(settings, "glm-5.3-flash");
   await expect(primary).toContainText("GLM-5.3-Flash");
@@ -155,4 +143,14 @@ test("manages a provider through the DSH-style Models settings flow", async ({
     settings.getByRole("status").filter({ hasText: "Provider deleted." }),
   ).toBeVisible();
   await expect(configuredProvider(settings, "deepseek-chat")).toHaveCount(0);
+  await settings
+    .getByRole("button", { name: "Find models on the Octos computer" })
+    .click();
+  await settings
+    .getByLabel("Installed model")
+    .selectOption({ label: "LM Studio · local-chat-q4" });
+  await settings
+    .getByRole("button", { name: "Test and save", exact: true })
+    .click();
+  await expect(configuredProvider(settings, "local-chat-q4")).toBeVisible();
 });
