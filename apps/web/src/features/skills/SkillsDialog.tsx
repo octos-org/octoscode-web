@@ -77,12 +77,28 @@ export function SkillsDialog({
   const requestPending = useRef(false);
   const mutationBlocked = useRef(profileBusy);
   mutationBlocked.current = profileBusy;
+  const installConfirmHeading = useRef<HTMLHeadingElement>(null);
+  const removalConfirmHeading = useRef<HTMLHeadingElement>(null);
   const available = (method: string) => supportsMethod(capabilities, method);
   /** The reviewed-install METHOD is strict opt-in behind this feature. */
   const reviewedInstallNegotiated = supportsFeature(
     capabilities,
     SKILLS_REVIEWED_INSTALL_FEATURE,
   );
+
+  useEffect(() => {
+    if (!installPlan) return;
+    const heading = installConfirmHeading.current;
+    heading?.closest("section")?.scrollIntoView({ block: "end" });
+    heading?.focus({ preventScroll: true });
+  }, [installPlan]);
+
+  useEffect(() => {
+    if (!removal) return;
+    const heading = removalConfirmHeading.current;
+    heading?.closest("section")?.scrollIntoView({ block: "end" });
+    heading?.focus({ preventScroll: true });
+  }, [removal]);
 
   /** A typed reviewed-install refusal, naming the package it refused. */
   function installErrorText(kind: string, name: string): string {
@@ -378,7 +394,10 @@ export function SkillsDialog({
                 <button
                   type="button"
                   disabled={busy || profileBusy}
-                  onClick={() => setRemoval(skill.name)}
+                  onClick={() => {
+                    setInstallPlan(null);
+                    setRemoval(skill.name);
+                  }}
                 >
                   {t("Remove") + " "}
                   {skill.name}
@@ -508,7 +527,10 @@ export function SkillsDialog({
               methodOffered: available(APPUI_SKILL_METHODS.INSTALL_REVIEWED),
               featureNegotiated: reviewedInstallNegotiated,
             });
-            if (decision.ok) setInstallPlan(decision.plan);
+            if (decision.ok) {
+              setRemoval(null);
+              setInstallPlan(decision.plan);
+            }
           }}
           onClose={closeReview}
         />
@@ -526,7 +548,9 @@ export function SkillsDialog({
           className={styles.confirmation}
           aria-label={t("Confirm skill change")}
         >
-          <h3>{t("Confirm reviewed install")}</h3>
+          <h3 ref={installConfirmHeading} tabIndex={-1}>
+            {t("Confirm reviewed install")}
+          </h3>
           <p>{installPlan.package}</p>
           <p>
             {t("The server installs exactly commit")}{" "}
@@ -567,7 +591,9 @@ export function SkillsDialog({
           className={styles.confirmation}
           aria-label={t("Confirm skill change")}
         >
-          <h3>{t("Confirm removal")}</h3>
+          <h3 ref={removalConfirmHeading} tabIndex={-1}>
+            {t("Confirm removal")}
+          </h3>
           <p>{removal}</p>
           <p>
             {t("Applies to Profile") + " "}
