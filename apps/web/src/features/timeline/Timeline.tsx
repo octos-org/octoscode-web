@@ -10,8 +10,9 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
+import { fileMentionParts } from "../composer/file-mentions.ts";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
-import { CheckIcon, ChevronDownIcon } from "../../ui/Icon.tsx";
+import { CheckIcon, ChevronDownIcon, FileIcon } from "../../ui/Icon.tsx";
 import styles from "./Timeline.module.css";
 import type { TimelineEntry } from "./model.ts";
 import { toolKind, type ToolKind } from "./tool-kind.ts";
@@ -817,7 +818,18 @@ function DefaultEntry({
               <pre>
                 {entry.kind === "system"
                   ? (terminalSummary ?? noticeText(t, markdown))
-                  : markdown}
+                  : entry.kind === "user" && markdown.includes('@"')
+                    ? fileMentionParts(markdown).map((part, i) =>
+                        part.path ? (
+                          <span key={i} className={styles.fileMention}>
+                            <FileIcon size={13} />
+                            {part.path}
+                          </span>
+                        ) : (
+                          part.text
+                        ),
+                      )
+                    : markdown}
               </pre>
               {terminalDetail ? (
                 <details>
