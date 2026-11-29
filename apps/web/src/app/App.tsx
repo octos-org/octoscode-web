@@ -1065,8 +1065,28 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     session.opened?.active_profile_id?.trim() || protocol.profileId.trim();
   const settingsProfileId =
     session.opened?.active_profile_id?.trim() || protocol.profileId.trim();
-  const [authenticatedMemoryProfileId, setAuthenticatedMemoryProfileId] =
-    useState<string | null>(null);
+  const [confirmedPrincipal, setConfirmedPrincipal] = useState<{
+    endpoint: string;
+    token: string;
+    id: string;
+  } | null>(null);
+  const authenticatedMemoryProfileId =
+    session.authenticated &&
+    confirmedPrincipal?.endpoint === connection.endpoint &&
+    confirmedPrincipal.token === connection.token
+      ? confirmedPrincipal.id
+      : null;
+  const archiveScope =
+    !remote && authenticatedMemoryProfileId
+      ? durableDraftScope(connection.endpoint, authenticatedMemoryProfileId)
+      : null;
+  const archiveSelection = useMemo(
+    () =>
+      archiveScope
+        ? { scope: archiveScope, tabFile: null as File | null }
+        : null,
+    [archiveScope],
+  );
   // Downloads for files delivered in the open Session, through the
   // authenticated blob API (`/api/files`) the composer uploads through.
   const attachmentSessionId = session.opened?.session_id ?? "";
@@ -1801,7 +1821,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   }, [session.authenticated]);
 
   useEffect(() => {
-    setAuthenticatedMemoryProfileId(null);
+    setConfirmedPrincipal(null);
     if (!session.authenticated) return;
     const request = new AbortController();
     principalRequestRef.current = request;
@@ -1818,7 +1838,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           return;
         }
         const migrateTabDrafts = draftPrincipalRef.current === null;
-        setAuthenticatedMemoryProfileId(principal);
+        setConfirmedPrincipal({
+          endpoint: connection.endpoint,
+          token: connection.token,
+          id: principal,
+        });
         draftPrincipalRef.current = principal;
         rememberDraftPrincipal(
           browserStorage("sessionStorage"),
@@ -5221,6 +5245,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 ) : null
               }
               onCollapsedChange={setSidebarCollapsed}
+              archiveSelection={archiveSelection}
               searchRequest={sessionSearchRequest}
               onNewSession={requestNewSession}
               onAddWorkspace={() => {

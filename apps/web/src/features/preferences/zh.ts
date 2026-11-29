@@ -29,6 +29,38 @@ const catalog: Readonly<Record<string, string>> = {
   "{period}: current spending is unknown. The last recorded amount ({amount}) reached the {limit} limit.":
     "{period}当前花费未知。上次记录为 {amount}，已达到当时的 {limit} 上限。",
   "Send this request anyway?": "仍要发送本次请求吗？",
+  "Imported history": "导入的历史对话",
+  "Read-only · {file}": "只读 · {file}",
+  "Choose an extracted ChatGPT conversations.json file. Its contents stay on this device.":
+    "请选择从 ChatGPT 导出包解压出的 conversations.json。内容仅在本机读取。",
+  "Choose the file again after reloading this page.":
+    "刷新页面后需要重新选择文件。",
+  "ChatGPT export file": "ChatGPT 导出文件",
+  "Reopen saved file": "重新打开已选文件",
+  "Choose another file": "选择其他文件",
+  "Import ChatGPT history": "导入 ChatGPT 历史对话",
+  "Forget file": "忘记所选文件",
+  "Reading local file…": "正在读取本机文件…",
+  "Skipped {count} unsupported conversations.":
+    "已跳过 {count} 个不支持的对话。",
+  "Untitled conversation": "未命名对话",
+  "No imported conversations match.": "导入的对话中没有匹配项。",
+  "No conversations in this file.": "此文件中没有对话。",
+  "Imported history · Read only": "导入的历史对话 · 只读",
+  "Attachment omitted": "附件已省略",
+  "Could not read this file. Choose it again.": "无法读取此文件，请重新选择。",
+  "Could not forget the saved selection. Try again.":
+    "无法清除已选文件记录，请重试。",
+  "Saved file selection is unavailable. Choose the file again.":
+    "无法打开先前所选的文件，请重新选择。",
+  "Choose a conversation JSON file up to 64 MiB.":
+    "请选择不超过 64 MiB 的对话 JSON 文件。",
+  "This file contains no supported ChatGPT conversation data.":
+    "此文件中没有可读取的 ChatGPT 对话数据。",
+  "No Octos sessions match “{query}”.":
+    "Octos 会话中没有和“{query}”匹配的结果。",
+  "Could not replace the saved selection. Your previous file is still selected.":
+    "无法更换已保存的文件选择，仍保留原来的文件。",
   // Chat / Code navigation (two-modes flag).
   "Work mode": "工作模式",
   Chats: "对话",
