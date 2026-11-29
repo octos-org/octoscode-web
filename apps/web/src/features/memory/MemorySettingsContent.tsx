@@ -106,6 +106,8 @@ export function MemorySettingsContent({
     sessionScoped ||
     (Boolean(authenticatedProfileId) &&
       authenticatedProfileId === sessionProfileId);
+  const memoryBodyRef = useRef<HTMLTextAreaElement>(null);
+  const memoryTitleRef = useRef<HTMLInputElement>(null);
   const canEntity = supportsMethod(capabilities, CORE_UI_METHODS.MEMORY_ENTITY);
   const canSearch = supportsMethod(capabilities, CORE_UI_METHODS.MEMORY_SEARCH);
   const canLoad = supportsMethod(capabilities, CORE_UI_METHODS.MEMORY_LOAD);
@@ -841,6 +843,34 @@ export function MemorySettingsContent({
           ? t("Deleting memories is not available in the current protocol.")
           : null;
 
+  const emptyLongTerm = (
+    <>
+      <p>
+        {t(
+          "No long-term memories yet. Notes Octos keeps across conversations appear here.",
+        )}
+      </p>
+      {canRequest || canIngest ? (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              (canRequest
+                ? memoryBodyRef.current
+                : memoryTitleRef.current
+              )?.focus();
+            }}
+          >
+            {canRequest
+              ? t("Draft a memory request")
+              : t("Write a reference document")}
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+
   const activeLeaveGuard = leaveIntent ?? (pendingRefresh ? "refresh" : null);
 
   return (
@@ -962,11 +992,14 @@ export function MemorySettingsContent({
                             totalBytes={overview.longTermTotalBytes}
                           />
                         </>
-                      ) : null
+                      ) : (
+                        emptyLongTerm
+                      )
                     }
                   />
                 ) : (
                   <MemoryDocument
+                    empty={emptyLongTerm}
                     title={t("Long-term memory")}
                     text={overview.longTerm}
                     truncated={overview.longTermTruncated}
@@ -1159,6 +1192,7 @@ export function MemorySettingsContent({
                   <>
                     <label htmlFor="memory-title">{t("Title")}</label>
                     <input
+                      ref={memoryTitleRef}
                       id="memory-title"
                       name="title"
                       autoComplete="off"
@@ -1181,6 +1215,7 @@ export function MemorySettingsContent({
                   <>
                     <label htmlFor="memory-body">{t("Memory content")}</label>
                     <textarea
+                      ref={memoryBodyRef}
                       id="memory-body"
                       name="body"
                       rows={4}
@@ -1467,16 +1502,22 @@ function MemoryDocument({
   text,
   truncated,
   totalBytes,
+  empty,
 }: {
+  empty?: React.ReactNode;
   title: string;
   text: string;
   truncated: boolean;
   totalBytes: number;
 }) {
   return (
-    <details className={styles.document} open={Boolean(text)}>
+    <details className={styles.document} open={Boolean(text || empty)}>
       <summary>{title}</summary>
-      <MemoryText text={text} truncated={truncated} totalBytes={totalBytes} />
+      {!text && empty ? (
+        empty
+      ) : (
+        <MemoryText text={text} truncated={truncated} totalBytes={totalBytes} />
+      )}
     </details>
   );
 }
