@@ -42,6 +42,7 @@ import {
 } from "./saved-connectors.ts";
 
 interface ConnectorsSettingsContentProps {
+  chatMode: boolean;
   client: OctosUiClient;
   profileId: string;
   sessionId: string;
@@ -136,6 +137,7 @@ function validHttpUrl(value: string): boolean {
 }
 
 export function ConnectorsSettingsContent({
+  chatMode,
   client,
   profileId,
   sessionId,
@@ -424,6 +426,11 @@ export function ConnectorsSettingsContent({
               ? t("Manage MCP connectors for this profile.")
               : t("Read-only MCP server status for this Session.")}
           </p>
+          {chatMode && (
+            <p>
+              {t("This chat can't use connectors. Switch to Code to use them.")}
+            </p>
+          )}
         </div>
         <div className={local.headingActions}>
           <button
