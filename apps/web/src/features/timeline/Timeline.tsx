@@ -24,11 +24,13 @@ import {
   type FoldState,
 } from "./folds.ts";
 import { toolTitle } from "./tool-presentation.ts";
+import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { TurnSummary } from "./TurnSummary.tsx";
 import { recoveredFailuresByTurn } from "./turn-summary.ts";
 import {
-  endedTurnIds,
+  terminalEntriesByTurn,
   renderItemId,
+  withHydratedReceipts,
   summarizeSteps,
   timelineRenderItems,
 } from "./step-groups.ts";
@@ -75,6 +77,9 @@ interface TimelineProps {
   emptyState?: ReactNode;
   /** Undo / redo inside an ended turn's summary; `latest` is the transcript's last turn. */
   turnUndo?: ((turn: TurnUndoSlot) => ReactNode) | undefined;
+  turnChanges?:
+    ReadonlyMap<string, ReadonlyMap<string, string | null>> | undefined;
+  receiptSource?: TurnReceiptSource;
   onContinueTask?: ((prompt: string) => void) | undefined;
   fileOutputRecovery?: ReactNode;
   /** Chat labels the usual turn steps as Activity. */
@@ -104,6 +109,8 @@ export const Timeline = memo(function Timeline({
   workspaceRoot = "",
   emptyState,
   turnUndo,
+  turnChanges,
+  receiptSource,
   onContinueTask,
   fileOutputRecovery,
   chat = false,
@@ -181,7 +188,17 @@ export const Timeline = memo(function Timeline({
       revealAnchor.current = null;
     }
   });
-  const endedTurns = endedTurnIds(entries);
+  const turnEntries = useMemo(() => {
+    const turns = new Map<string, TimelineEntry[]>();
+    for (const entry of entries) {
+      if (!entry.turnId) continue;
+      const turn = turns.get(entry.turnId) ?? [];
+      turn.push(entry);
+      turns.set(entry.turnId, turn);
+    }
+    return turns;
+  }, [entries]);
+  const terminals = useMemo(() => terminalEntriesByTurn(entries), [entries]);
   const latestTurnId = entries.findLast(
     (entry) => entry.turnId !== undefined,
   )?.turnId;
@@ -272,19 +289,22 @@ export const Timeline = memo(function Timeline({
           })}
         </button>
       ) : null}
-      {items.slice(startIndex).map((item) =>
+      {withHydratedReceipts(items.slice(startIndex), terminals).map((item) =>
         item.type === "summary" ? (
           <TurnSummary
             key={item.entry.id}
+            terminal={item.entry}
             turnId={item.turnId}
-            entries={visibleEntries}
-            quiet={chat}
+            entries={turnEntries.get(item.turnId)!}
+            changes={turnChanges?.get(item.turnId)}
+            source={receiptSource}
             onContinue={
               item.turnId === latestTurnId ? onContinueTask : undefined
             }
             workspaceRoot={workspaceRoot}
             undo={
-              turnUndo
+              turnUndo &&
+              (!chat || item.entry.latestTurnOutcome !== "completed")
                 ? (turn) =>
                     turnUndo({
                       ...turn,
@@ -326,7 +346,7 @@ export const Timeline = memo(function Timeline({
             planOpen={folds?.[`plan:${item.entry.id}`]}
             turnEnded={
               item.entry.turnId === undefined ||
-              endedTurns.has(item.entry.turnId)
+              terminals.has(item.entry.turnId)
             }
             workspaceFileReadAvailable={workspaceFileReadAvailable}
           />

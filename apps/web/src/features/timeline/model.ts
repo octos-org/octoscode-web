@@ -739,6 +739,7 @@ function foldProjection(
         id: `file-attached:${turnId}:${filePath}`,
         kind: "system",
         title: "File attached",
+        deliveredPath: filePath,
         body: fileName,
         status: "info",
         turnId,

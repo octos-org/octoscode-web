@@ -601,6 +601,7 @@ export interface TurnStateGetResult extends TurnStateGetParams {
   completed_at?: string;
   thread_id?: string;
   committed_seqs: number[];
+  completed_at_durable?: boolean;
 }
 
 export interface HydratedTurn {

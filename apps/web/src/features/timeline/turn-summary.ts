@@ -1,3 +1,4 @@
+import { turnSeconds } from "./turn-receipt-source.ts";
 import type { TimelineEntry } from "./entry-model.ts";
 import { toolTargetFull } from "./folds.ts";
 import { outputFileKey } from "./session-file-read.ts";
@@ -18,6 +19,7 @@ export interface TurnSummaryData {
 }
 
 const COMMAND_TOOLS = new Set(["exec_command", "write_stdin", "shell", "bash"]);
+const FILE_PATH_KEYS = ["path", "file_path", "filepath", "filePath", "file"];
 const FILE_TOOLS = new Set([
   "write_file",
   "edit_file",
@@ -84,10 +86,15 @@ export function summarizeTurn(
   entries: readonly TimelineEntry[],
   turnId: string,
   workspaceRoot = "",
+  changes?: ReadonlyMap<string, string | null>,
+  terminal = entries.find((entry) => entry.id === `terminal:${turnId}`),
 ): TurnSummaryData {
   const turn = entries.filter((entry) => entry.turnId === turnId);
-  const terminal = turn.find((entry) => entry.id === `terminal:${turnId}`);
-  const changed = new Set<string>();
+  const changed = new Set(
+    Array.from(changes?.keys() ?? [], (path) =>
+      outputFileKey(path, workspaceRoot),
+    ),
+  );
   // One entry per file: a file the turn wrote by its relative path and sent
   // by its absolute one (T-0629) is listed once, as the workspace names it.
   const output = new Set<string>();
@@ -100,7 +107,8 @@ export function summarizeTurn(
   let changesUnknown = false;
   for (const entry of turn) {
     // What the user attached is an input, however the turn used it.
-    if (entry.kind !== "user")
+    if (entry.deliveredPath) addOutput(entry.deliveredPath);
+    if (entry.kind === "assistant")
       for (const path of entry.media ?? []) addOutput(path);
     if (entry.kind !== "tool") continue;
     if (entry.status === "error") {
@@ -108,10 +116,14 @@ export function summarizeTurn(
       else failedSteps += 1;
     }
     const name = entry.title.toLowerCase();
-    const target = toolTargetFull(entry.toolArguments ?? entry.body);
+    const target =
+      entry.artifactPath ??
+      (FILE_TOOLS.has(name) || name === "send_file"
+        ? toolTargetFull(entry.toolArguments ?? "", FILE_PATH_KEYS)
+        : "");
     if (FILE_TOOLS.has(name)) {
       if (entry.status === "complete") {
-        if (target) changed.add(target);
+        if (target) changed.add(outputFileKey(target, workspaceRoot));
         else changesUnknown = true;
       }
     } else if (
@@ -125,43 +137,19 @@ export function summarizeTurn(
         ? commandReceipt(entry.body)
         : null;
       if (receipt) {
-        for (const path of receipt.paths) changed.add(path);
+        for (const path of receipt.paths)
+          changed.add(outputFileKey(path, workspaceRoot));
         unlistedChanges += Math.max(0, receipt.count - receipt.paths.length);
       }
     }
-    if (
-      entry.status === "complete" &&
-      (name === "write_file" || name === "send_file")
-    ) {
+    if (entry.status === "complete" && name === "send_file") {
       if (target) addOutput(target);
     }
   }
-  const starts = turn.flatMap((entry) =>
-    [entry.turnStartedAtMs, entry.startedAtMs].filter(
-      (value): value is number => value !== undefined,
-    ),
-  );
-  const ends = turn.flatMap((entry) =>
-    [entry.turnEndedAtMs, entry.endedAtMs].filter(
-      (value): value is number => value !== undefined,
-    ),
-  );
-  const hydratedTerminal =
-    terminal &&
-    (terminal.turnStartedAtMs !== undefined ||
-      terminal.turnEndedAtMs !== undefined);
-  const start = hydratedTerminal
-    ? terminal.turnStartedAtMs
-    : (terminal?.startedAtMs ??
-      (starts.length ? Math.min(...starts) : undefined));
-  const end = hydratedTerminal
-    ? terminal.turnEndedAtMs
-    : (terminal?.endedAtMs ?? (ends.length ? Math.max(...ends) : undefined));
+  const start = terminal?.turnStartedAtMs;
+  const end = terminal?.turnEndedAtMs;
   return {
-    seconds:
-      start === undefined || end === undefined
-        ? undefined
-        : Math.max(0, Math.round((end - start) / 1000)),
+    seconds: turnSeconds(start, end),
     changedFiles: [...changed],
     unlistedChanges,
     changesUnknown,

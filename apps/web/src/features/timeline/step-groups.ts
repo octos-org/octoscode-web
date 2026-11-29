@@ -18,13 +18,65 @@ export function renderItemId(item: TimelineRenderItem) {
   return item.type === "steps" ? item.id : item.entry.id;
 }
 
-export function endedTurnIds(entries: readonly TimelineEntry[]): Set<string> {
-  const ended = new Set<string>();
+export function terminalEntriesByTurn(entries: readonly TimelineEntry[]) {
+  const terminals = new Map<string, TimelineEntry>();
   for (const entry of entries) {
     if (entry.kind === "system" && entry.id.startsWith("terminal:"))
-      ended.add(entry.id.slice("terminal:".length));
+      terminals.set(entry.id.slice("terminal:".length), entry);
   }
-  return ended;
+  return terminals;
+}
+
+/** Attach receipts after tool grouping and pagination. A receipt reconstructed
+ * from lifecycle data must not displace a message or change the scroll anchor. */
+export function withHydratedReceipts(
+  items: readonly TimelineRenderItem[],
+  terminals: ReadonlyMap<string, TimelineEntry>,
+): TimelineRenderItem[] {
+  const anchors = new Map<string, TimelineRenderItem>();
+  const replies = new Map<string, TimelineRenderItem>();
+  for (const item of items) {
+    if (item.type === "summary") continue;
+    const entry = item.type === "steps" ? item.entries.at(-1)! : item.entry;
+    if (!entry.turnId) continue;
+    if (entry.kind === "assistant" && entry.title !== "Background agent")
+      replies.set(entry.turnId, item);
+    if (entry.textTerminal === "completed" && !terminals.has(entry.turnId))
+      anchors.set(entry.turnId, item);
+  }
+  // On reconnect the recorded terminal can precede the canonical reply, even
+  // outside the visible window. Keep its outcome and show it below the reply.
+  for (const [turnId, reply] of replies) {
+    if (terminals.has(turnId) || anchors.has(turnId))
+      anchors.set(turnId, reply);
+  }
+
+  return items.flatMap<TimelineRenderItem>((item) => {
+    const turnId = item.type === "entry" ? item.entry.turnId : item.turnId;
+    if (!turnId || !anchors.has(turnId)) return [item];
+    if (item.type === "summary") return [];
+    if (anchors.get(turnId) !== item) return [item];
+
+    const entry = item.type === "steps" ? item.entries.at(-1)! : item.entry;
+    const terminal =
+      terminals.get(turnId) ??
+      ({
+        id: `terminal:${turnId}`,
+        turnId,
+        kind: "system",
+        title: "Turn complete",
+        latestTurnOutcome: "completed",
+        body: "",
+        status: "complete",
+        ...(entry.turnStartedAtMs !== undefined
+          ? { turnStartedAtMs: entry.turnStartedAtMs }
+          : {}),
+        ...(entry.turnEndedAtMs !== undefined
+          ? { turnEndedAtMs: entry.turnEndedAtMs }
+          : {}),
+      } satisfies TimelineEntry);
+    return [item, { type: "summary", entry: terminal, turnId }];
+  });
 }
 
 /** One disclosure per turn, even across assistant messages or a hydrate. */

@@ -99,12 +99,15 @@ const TARGET_KEYS = [
 ] as const;
 
 /** Best-effort untruncated single-line target for identity and aggregation. */
-export function toolTargetFull(argumentsJson: string): string {
+export function toolTargetFull(
+  argumentsJson: string,
+  keys: readonly string[] = TARGET_KEYS,
+): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(argumentsJson);
   } catch {
-    for (const key of TARGET_KEYS) {
+    for (const key of keys) {
       const match = argumentsJson.match(
         new RegExp(`(?:^|[,\\s])${key}\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`),
       );
@@ -123,7 +126,7 @@ export function toolTargetFull(argumentsJson: string): string {
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
   const row = parsed as Record<string, unknown>;
-  for (const key of TARGET_KEYS) {
+  for (const key of keys) {
     const value = row[key];
     if (typeof value === "string" && value.trim()) {
       const first = value.trim().split("\n")[0] ?? "";

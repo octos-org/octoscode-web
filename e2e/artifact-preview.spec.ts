@@ -54,6 +54,7 @@ test("keeps a structured write artifact and its preview after reload", async ({
   // counts once in the summary and the panel, which keeps both sources.
   await sendPrompt(page, "Write and send an artifact fixture");
   const outputs = page.getByText("Output files: weekly.md", { exact: true });
+  await outputs.locator("xpath=ancestor::details/summary").click();
   await expect(outputs).toBeVisible();
   await expect(page.locator('[data-attachment="weekly.md"]')).toHaveCount(1);
   await sessionPanelToggle(page).click();

@@ -69,6 +69,7 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   )!;
   expect(preTurn).toBeTruthy();
 
+  await summary(page).locator("summary").first().click();
   await composer(page).fill("an unsent draft");
   // A double click on the entry opens one confirmation and sends nothing.
   await summary(page)
@@ -112,6 +113,7 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   expect(preRestore.label).toBe("pre-restore");
 
   await page.reload();
+  await summary(page).locator("summary").first().click();
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(1);
   await expect(
     summary(page).getByText(
@@ -131,6 +133,7 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   ]);
 
   await page.reload();
+  await summary(page).locator("summary").first().click();
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(1);
   await expect(
     summary(page).getByRole("button", { name: "Undo this turn" }),
@@ -169,6 +172,7 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(2);
   const summaries = page.getByRole("region", { name: "Turn summary" });
   await expect(summaries).toHaveCount(2);
+  await summaries.last().locator("summary").first().click();
   await expect(
     summaries.first().getByText("This turn's file changes were undone."),
   ).toBeVisible();
