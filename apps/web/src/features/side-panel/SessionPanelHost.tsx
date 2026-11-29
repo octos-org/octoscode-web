@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type {
   PlanUpdated,
   UiProtocolCapabilities,
@@ -37,6 +44,7 @@ export interface SessionPanelHostProps {
   onTabChange: (tab: SessionPanelTab) => void;
   onWidthChange: (width: number) => void;
   onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null> | undefined;
   className?: string | undefined;
   /** Only these tabs (a chat shows only Outputs). */
   only?: readonly SessionPanelTab[] | undefined;
@@ -207,6 +215,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       onTabChange={props.onTabChange}
       onWidthChange={props.onWidthChange}
       onClose={props.onClose}
+      returnFocusRef={props.returnFocusRef}
       className={props.className}
     >
       {props.selectedPath ? (

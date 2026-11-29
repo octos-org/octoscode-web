@@ -2989,6 +2989,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // The column's width lives in CSS (AppProduct.module.css); only the
   // remembered value is handed over, as a custom property on the grid.
   const workspaceMainRef = useRef<HTMLElement>(null);
+  const panelTriggerRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     workspaceMainRef.current?.style.setProperty(
       "--session-panel-width",
@@ -3105,6 +3106,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         setPanelLayout((current) => ({ ...current, width }))
       }
       onClose={presentation === "drawer" ? closePanelDrawer : closePanelColumn}
+      returnFocusRef={panelTriggerRef}
       workspaceRoot={activeWorkspacePath}
       selectedPath={panelSelection.path}
       onSelectPath={panelSelection.select}
@@ -5447,6 +5449,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 </button>
                 {session.opened ? (
                   <button
+                    ref={panelTriggerRef}
                     className={
                       compact
                         ? productStyles.compactReview
@@ -5883,27 +5886,28 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     !conversation.turnRecovery &&
                     !interactions.approval &&
                     !interactions.question ? (
-                      <div
-                        className={productStyles.thinkingIndicator}
-                        role="status"
-                      >
+                      <div className={productStyles.thinkingIndicator}>
                         <OctopusLogo
                           size={18}
                           className={productStyles.thinkingOctopus}
                         />
                         <span>
-                          {turnStarting
-                            ? t("Starting…")
-                            : localizedActivityLabel}
+                          <span role="status">
+                            {turnStarting
+                              ? t("Starting…")
+                              : localizedActivityLabel}
+                          </span>
                           {longWait ? (
                             <small data-waiting-feedback="true">
                               <br />
                               {t(longWait.phase)} ·{" "}
                               {t("Elapsed {value0}", { value0: waitDuration })}
                               <br />
-                              {t(
-                                "You can stop this turn, check the connection, or retry.",
-                              )}
+                              <span aria-live="polite">
+                                {t(
+                                  "You can stop this turn, check the connection, or retry.",
+                                )}
+                              </span>
                             </small>
                           ) : null}
                         </span>

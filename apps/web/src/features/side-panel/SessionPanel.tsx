@@ -1,9 +1,11 @@
 import {
+  useEffect,
   useId,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { CloseButton } from "../../ui/CloseButton.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
@@ -43,6 +45,8 @@ export interface SessionPanelProps {
   onTabChange: (tab: SessionPanelTab) => void;
   onWidthChange: (width: number) => void;
   onClose: () => void;
+  /** Focus fallback when closing the desktop column panel via keyboard. */
+  returnFocusRef?: RefObject<HTMLElement | null> | undefined;
   children: ReactNode;
   className?: string | undefined;
 }
@@ -56,12 +60,49 @@ export function SessionPanel(props: SessionPanelProps) {
   const headingId = useId();
   const tabIds = useId();
   const tabRefs = useRef(new Map<SessionPanelTab, HTMLButtonElement>());
+  const columnRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const drag = useRef<{ x: number; width: number } | null>(null);
   const tabs = SESSION_PANEL_TABS.filter(
     (tab) =>
       (tab !== "automation" || props.automationAvailable) &&
       (!props.only || props.only.includes(tab)),
   );
+
+  useEffect(() => {
+    if (props.presentation !== "column") return;
+    const active = document.activeElement;
+    openerRef.current =
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      !columnRef.current?.contains(active)
+        ? active
+        : null;
+  }, [props.presentation]);
+
+  const closeColumn = () => {
+    const opener = openerRef.current;
+    const restore =
+      opener?.isConnected && !columnRef.current?.contains(opener)
+        ? opener
+        : props.returnFocusRef?.current;
+    if (restore?.isConnected) restore.focus();
+    props.onClose();
+  };
+
+  const onColumnKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    closeColumn();
+  };
 
   const select = (tab: SessionPanelTab, focus = false) => {
     props.onTabChange(tab);
@@ -163,7 +204,12 @@ export function SessionPanel(props: SessionPanelProps) {
             );
           })}
         </div>
-        <CloseButton label={t("Close session panel")} onClick={props.onClose} />
+        <CloseButton
+          label={t("Close session panel")}
+          onClick={
+            props.presentation === "column" ? closeColumn : props.onClose
+          }
+        />
       </header>
       <div
         id={`${tabIds}-panel`}
@@ -193,8 +239,10 @@ export function SessionPanel(props: SessionPanelProps) {
 
   return (
     <aside
+      ref={columnRef}
       className={`${styles.column} ${props.className ?? ""}`}
       aria-labelledby={headingId}
+      onKeyDown={onColumnKeyDown}
     >
       <div
         className={styles.resizer}
