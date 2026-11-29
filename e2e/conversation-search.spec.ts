@@ -22,9 +22,12 @@ test("⌘F opens the search bar over an open session and matches transcript text
   await page.keyboard.press("Control+f");
   const search = page.getByPlaceholder("Search conversation");
   const count = page.locator("[role='search'] [class*='count']");
-  await search.fill("Durable");
-  // The heading is a live text node: the first of at least one match.
-  await expect(count).toHaveText(/^1\/[1-9]\d*$/);
+  await search.fill("the");
+  await expect(count).toHaveText(/^1\/(?:[2-9]|\d{2,})$/);
+  await search.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(count).toHaveText(/^1\//);
+  await search.press("Enter");
+  await expect(count).toHaveText(/^2\//);
   await search.fill("no-such-transcript-text");
   await page.getByRole("search").getByText("Clear search").click();
   await expect(search).toHaveValue("");
