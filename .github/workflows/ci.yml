@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue tests each queued PR on top of main and the PRs ahead of it,
+  # so a PR merges without first catching up with main.
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -159,3 +162,19 @@ jobs:
         run: node scripts/verify-core-integration.mjs
         env:
           OCTOS_BINARY: ${{ runner.temp }}/octos-core/octos
+
+  # The one check the main ruleset requires. Add new jobs to `needs` so the
+  # merge queue waits for them too.
+  required:
+    name: CI required
+    if: ${{ always() }}
+    needs: [contract, check, e2e, cross-browser, core-integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every job passed
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' >/dev/null
+        env:
+          NEEDS: ${{ toJSON(needs) }}
