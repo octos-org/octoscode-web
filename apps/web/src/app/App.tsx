@@ -128,6 +128,7 @@ import {
   CHAT_CREATE_METHOD,
   INSTRUCTIONS_READ,
   INSTRUCTIONS_UPDATE,
+  SAMPLE_WORKSPACE_PREPARE,
   CORE_UI_FEATURES,
   branchAtSessionOpen,
   CORE_UI_METHODS,
@@ -372,6 +373,7 @@ import {
 } from "../features/shell/SessionSidebar.tsx";
 import { backgroundSessionState } from "../features/session/background-session-status.ts";
 import { sessionTitleFromPrompt } from "../features/session/session-title.ts";
+import { SampleWorkspaceButton } from "../features/sample-workspace/SampleWorkspaceButton.tsx";
 import { ModeHome } from "../features/work-mode/ModeHome.tsx";
 import type { BackgroundTurnSessionScope } from "../features/session/background-turn-manager.ts";
 import { SaveMyTemplateDialog } from "../features/templates/SaveMyTemplateDialog.tsx";
@@ -4606,13 +4608,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // and sends it. Chosen before any Session is open, it waits and fills the
   // next opened Session, unless that Session already has text or history.
   const [templateNotice, setTemplateNotice] = useState<
-    | { kind: "pending"; templateId: string; launchId?: string }
+    | {
+        kind: "pending";
+        templateId: string;
+        launchId?: string;
+        sampleFile?: string;
+      }
     | {
         kind: "applied";
         templateId: string;
         sessionKey: string;
         text: string;
         previousDraft: string;
+        sampleFile?: string;
       }
     | null
   >(() => {
@@ -4818,8 +4826,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return promise;
   };
   const heroPickerRef = useRef<HTMLDivElement>(null);
-  const applyTemplate = (template: TaskTemplate, sessionKey: string) => {
-    const text = template.copy[preferences.language].prompt;
+  const applyTemplate = (
+    template: TaskTemplate,
+    sessionKey: string,
+    sampleFile?: string,
+  ) => {
+    const prompt = template.copy[preferences.language].prompt;
+    const blank = sampleFile && firstTemplateBlank(prompt);
+    const text = blank
+      ? prompt.slice(0, blank.start) + sampleFile + prompt.slice(blank.end)
+      : prompt;
     const previousDraft = draftRef.current;
     draftRef.current = text;
     setDraft(text);
@@ -4829,6 +4845,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       sessionKey,
       text,
       previousDraft,
+      ...(sampleFile ? { sampleFile } : {}),
     });
     if (template.access === "read") {
       if (!templatePermissionOriginRef.current && currentPermission) {
@@ -4917,7 +4934,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       setTemplateNotice(null);
       return;
     }
-    applyTemplate(template, activeSessionKey);
+    applyTemplate(template, activeSessionKey, templateNotice.sampleFile);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templateNotice, session.opened, activeSessionKey]);
   const templateHomeNotice: TemplateNotice | null =
@@ -4932,6 +4949,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         ? {
             kind: "applied",
             templateId: templateNotice.templateId,
+            sampleFile: templateNotice.sampleFile,
             // Undo only while the box still holds the untouched template.
             onUndo:
               draft === templateNotice.text
@@ -5973,6 +5991,61 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return decision.decision === "resume" || decision.decision === "activate"
       ? (decision.resolved_profile ?? null)
       : null;
+  };
+  const sampleWorkspaceButton = (workMode: WorkMode) => {
+    const client = protocol.client;
+    if (
+      !client ||
+      !twoModes ||
+      !codingCapabilities.sessionCreationAvailable ||
+      !supportsMethod(session.capabilities, SAMPLE_WORKSPACE_PREPARE) ||
+      !supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_DELETE) ||
+      (workMode === "chat" && !newChatAvailable)
+    )
+      return null;
+    return (
+      <SampleWorkspaceButton
+        key={protocol.authorityKey + workMode}
+        mode={workMode}
+        disabled={navigationBlocked || chatCreating}
+        onOpen={async (stillOnHome) => {
+          const { files } =
+            await import("../features/sample-workspace/sample-files.ts");
+          if (!stillOnHome() || activeSessionClientRef.current !== client)
+            return;
+          const sample = await client.prepareSampleWorkspace({
+            ...(catalogProfileId ? { profile_id: catalogProfileId } : {}),
+            work_mode: workMode,
+            files,
+          });
+          if (!stillOnHome() || activeSessionClientRef.current !== client)
+            return;
+          const outcome = await workspaceProduct.openSession({
+            sessionId: sample.sessionId,
+            cwd: sample.workspaceRoot,
+            profileId: sample.profileId,
+            resolveLaunch: false,
+          });
+          if (activeSessionClientRef.current !== client) return;
+          if (outcome !== "opened")
+            throw new Error(
+              t("Could not open the sample workspace. Try again."),
+            );
+          setWorkMode(workMode);
+          setProductRoute(null);
+          if (compact) setSidebarCollapsed(true);
+          setTemplateNotice({
+            kind: "pending",
+            launchId: sample.sessionId,
+            templateId:
+              workMode === "chat"
+                ? "chat-meeting-minutes"
+                : "explain-repository",
+            sampleFile: workMode === "chat" ? "meeting.md" : "ledger/",
+          });
+        }}
+      />
+    );
   };
   /** With a template, the new chat opens with it in the message box. */
   const createChat = async (template?: TaskTemplate) => {
@@ -7804,6 +7877,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         </button>
                       </section>
                     )}
+                    {sampleWorkspaceButton("code")}
                     {codingCapabilities.sessionCreationAvailable ? (
                       <TaskTemplateHome
                         variant="chooser"
@@ -9054,6 +9128,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </Suspense>
                 ) : null
               }
+              sample={sampleWorkspaceButton(mode)}
               templates={
                 mode === "chat" && newChatAvailable ? (
                   <TaskTemplateHome

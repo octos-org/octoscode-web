@@ -468,6 +468,17 @@ const catalog: Readonly<Record<string, string>> = {
   "Could not open the new chat. Try again.": "新对话没能打开，请重试。",
   "No usable model setup yet. Open a Code session once to finish setup, then start a chat.":
     "还没有可用的模型配置。先在「编码」里完成一次设置，再回来开对话。",
+  "Sample workspace": "示例工作区",
+  "Try meeting notes, an invoice and an expense sheet in a separate folder.":
+    "在独立文件夹里试用会议记录、发票和费用表。",
+  "Explore a small Python ledger in a separate folder.":
+    "在独立文件夹里读一读用 Python 写的小账本。",
+  "Delete the sample session to remove its files.":
+    "删除示例会话即可移除示例文件。",
+  "Try the meeting notes": "试着整理会议记录",
+  "Explore the sample code": "读读示例代码",
+  "Could not open the sample workspace. Try again.":
+    "没能打开示例工作区，请重试。",
   "Could not start a new chat. Try again.": "没能新建对话，请重试。",
   "Making this chat read-only with no network. Sending waits until the server confirms it.":
     "正在把这个对话设为只读、禁止联网，服务器确认后才能发送。",
