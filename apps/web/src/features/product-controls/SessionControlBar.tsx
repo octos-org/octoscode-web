@@ -485,8 +485,32 @@ export function PermissionControl(props: PermissionControlProps) {
     setAcknowledged(false);
   }, [locked, unavailable]);
 
+  // A choice unmounts the menu, and saving it disables the trigger for a
+  // moment. Keep focus in this control meanwhile and hand it back to the
+  // trigger once it is usable again, unless the user has moved on.
+  const refocusRef = useRef(false);
+  useEffect(() => {
+    if (!refocusRef.current || open || pending) return;
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== document.body &&
+      !rootRef.current?.contains(active)
+    ) {
+      refocusRef.current = false;
+    } else if (triggerDisabled) {
+      rootRef.current?.focus();
+    } else {
+      refocusRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [open, pending, triggerDisabled]);
+
   const choose = (option: SessionPermissionOption) => {
     const intent = permissionSelectionIntent(option, selectedId, locked);
+    // Before the item unmounts, so the risk dialog also returns focus here.
+    triggerRef.current?.focus();
+    refocusRef.current = true;
     closeMenu();
     if (intent.kind === "confirm") {
       setAcknowledged(false);
@@ -506,6 +530,7 @@ export function PermissionControl(props: PermissionControlProps) {
       <div
         ref={rootRef}
         className={styles.control}
+        tabIndex={-1}
         onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
           if (event.key !== "Escape" || !open) return;
           event.preventDefault();
