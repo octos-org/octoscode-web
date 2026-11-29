@@ -6029,7 +6029,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             session.connected && !editHistoryAvailable
                               ? t(
                                   managedChat
-                                    ? "Editing sent messages is unavailable in Chat because its original branch cannot be reopened."
+                                    ? "This server cannot open a branch of a managed Chat. Editing sent messages is unavailable here."
                                     : "Editing sent messages requires conversation rewind and branching on this server.",
                                 )
                               : undefined

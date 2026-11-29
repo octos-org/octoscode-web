@@ -32,8 +32,8 @@ const catalog: Readonly<Record<string, string>> = {
     "无法在可回退的历史中定位这条消息。",
   "Open edited branch": "打开编辑分支",
   "This conversation is read-only in this tab.": "此会话在本标签页中为只读。",
-  "Editing sent messages is unavailable in Chat because its original branch cannot be reopened.":
-    "此版本无法重新打开聊天的原分支，因此暂不支持编辑已发送的消息。",
+  "This server cannot open a branch of a managed Chat. Editing sent messages is unavailable here.":
+    "当前服务无法打开托管聊天的分支，因此暂不支持编辑已发送的消息。",
   "The full conversation is unavailable to save as a branch.":
     "无法取得完整对话来保存原分支。",
   "The branch copy could not be verified. Your original conversation is intact.":
