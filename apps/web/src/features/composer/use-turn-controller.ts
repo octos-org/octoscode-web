@@ -831,7 +831,7 @@ export function createQueueBackedTurnController(options: {
           reportSteer(
             turn,
             "Native steering started a new turn",
-            "The prior turn ended before admission. Core started the submitted text as a new turn.",
+            "The previous turn ended before your message arrived. Octos started it as a new turn.",
           );
         } else {
           // A valid steered=true receipt is acceptance, not proof of model

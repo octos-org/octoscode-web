@@ -154,10 +154,10 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   await refused.getByRole("button", { name: "Bring changes back" }).click();
   const alert = summary(page).getByRole("alert");
   await expect(alert).toContainText(
-    "Core did not bring this turn back. Check the files in Changes.",
+    "The server did not bring this turn back. Check the files in Changes.",
   );
   await expect(alert).toContainText(
-    "Core said: restore failed: restore refused: files were edited after the snapshot was taken",
+    "The server said: restore failed: restore refused: files were edited after the snapshot was taken",
   );
   await page.waitForTimeout(500);
   expect(protocol.calls("snapshot/restore")).toHaveLength(4);

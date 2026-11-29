@@ -150,7 +150,7 @@ export function ChangesView({
                   title={
                     change.previewId
                       ? change.path
-                      : t("Core kept no diff for this change.")
+                      : t("The server kept no diff for this change.")
                   }
                   onClick={() => onOpenChange(change)}
                 >

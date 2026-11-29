@@ -45,7 +45,8 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     "Changed in this session": "本会话改过的文件",
     "Files Octos changes in this session show here.":
       "本会话里 Octos 改过的文件会显示在这里。",
-    "Core kept no diff for this change.": "内核没有保留这次改动的差异。",
+    "The server kept no diff for this change.":
+      "服务器没有保留这次改动的差异。",
     Written: "写入",
     Edited: "修改",
     Deleted: "删除",
@@ -64,11 +65,11 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     // Outputs
     "Nothing yet. Files Octos writes or sends in this session show here.":
       "还没有产物。本会话里 Octos 写出或发给你的文件会显示在这里。",
-    "Written in this folder": "写在工作区里",
+    "Written in this folder": "写在这个文件夹里",
     "Already in this folder": "文件夹里已有",
     "Not written by Octos": "非本会话生成",
     "Sent to you": "发给你的",
-    "Also written in this folder": "也写在工作区里",
+    "Also written in this folder": "也写在这个文件夹里",
     "From background tasks": "后台任务产物",
     "All outputs": "全部产物",
     "Loading preview…": "正在加载预览…",

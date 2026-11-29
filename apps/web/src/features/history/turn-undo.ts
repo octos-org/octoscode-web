@@ -200,7 +200,7 @@ class TurnUndoController {
                 action,
                 kind: "moved",
                 detail:
-                  "Not sent: Core lists newer saved states than this page made, so the files may not be what this page last saw. No files were changed.",
+                  "Not sent: the server lists newer saved states than this page made, so the files may not be what this page last saw. No files were changed.",
               }
             : {
                 action,

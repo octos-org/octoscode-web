@@ -71,7 +71,7 @@ const catalog: Readonly<Record<string, string>> = {
   Activity: "活动",
   "Activity status": "活动状态",
   "Add & Start": "添加并启动",
-  "Add a provider route to make a model available to Core.":
+  "Add a provider route to make a model available to Octos.":
     "添加提供商路由，让 Octos 可以使用该模型。",
   "Add model provider": "添加模型提供商",
   "Add or replace a lane": "添加或替换通道",
@@ -140,7 +140,7 @@ const catalog: Readonly<Record<string, string>> = {
     "目录条目是未经验证的候选项，不是已确认的工作区会话。即使请求了指定工作区，服务器也可能返回旧版全局列表。仅凭短 ID 无法安全识别历史对话。",
   Change: "更改",
   "Check the origin, token, allowed Web origins, and reverse-proxy WebSocket forwarding.":
-    "请检查服务器地址、令牌、允许的网页来源及反向代理的 WebSocket 转发设置。",
+    "请检查服务器地址、访问令牌、允许的网页来源及反向代理的 WebSocket 转发设置。",
   "Choose a protocol": "选择协议",
   "Choose a workspace": "选择工作区",
   "Choose this workspace’s profile": "选择此工作区的配置档案",
@@ -193,7 +193,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Completed task": "已完成任务",
   "Configuration changes are paused while known Profile work is running.":
     "此配置档案有已知任务运行时，暂停更改配置。",
-  "Configure one Core model identity, endpoint route, and write-only credential.":
+  "Configure one Octos model identity, endpoint route, and write-only credential.":
     "配置一个 Octos 模型身份、服务端路由和只写凭据。",
   "Configured profile models": "配置档案中的模型",
   "Configured providers": "已配置提供商",
@@ -250,14 +250,14 @@ const catalog: Readonly<Record<string, string>> = {
   "Copy failed": "复制失败",
   "Copy the conversation into a new session in the same workspace. This does not create a Git worktree or a workspace copy.":
     "将对话复制到同一工作区的新会话。这不会创建 Git 工作树或工作区副本。",
-  "Core saves the choice when the next user turn starts. Profile default clears the Session override at that point. Providers may ignore effort for models without reasoning controls.":
+  "Octos saves the choice when the next user turn starts. Profile default clears the Session override at that point. Providers may ignore effort for models without reasoning controls.":
     "Octos 在下一轮用户请求开始时保存此选择。选择配置档案默认值会在那时清除会话覆盖设置。不支持推理控制的模型可能忽略此设置。",
-  "Core stores the write-only key under this environment-name reference; the value itself is never read back.":
+  "Octos stores the write-only key under this environment-name reference; the value itself is never read back.":
     "Octos 以此环境变量名称存储只写密钥；密钥值本身绝不会回读。",
   Cost: "费用",
   "Could not connect": "连接失败",
-  "Auth token is required.": "请输入认证令牌。",
-  "Re-enter the token": "重新输入令牌",
+  "Auth token is required.": "请输入访问令牌。",
+  "Re-enter the token": "重新输入访问令牌",
   "Can't reach {value0}": "连不上 {value0}",
   "check the address": "检查服务器地址",
   "Could not open the Octos UI Protocol connection":
@@ -520,7 +520,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Not reported": "未报告",
   "Not reported by this server": "此服务器未报告",
   Objective: "目标内容",
-  "Octos Core currently stores model identity, route, and credential only. Request parameters are read-only guidance here until Core advertises a writable parameter schema.":
+  "Octos currently stores model identity, route, and credential only. Request parameters are read-only guidance here until Octos advertises a writable parameter schema.":
     "Octos 当前只存储模型身份、路由和凭据。在 Octos 声明可写参数格式之前，此处的请求参数仅作为只读参考。",
   "Octos needs input": "Octos 需要输入",
   "Octos server": "Octos 服务器",
@@ -845,7 +845,7 @@ const catalog: Readonly<Record<string, string>> = {
     "此会话使用的编程智能体预设。",
   "The model reported by this Session runtime.": "此会话运行时报告的模型。",
   "The origin is remembered. The token stays in this tab so a refresh can reconnect without putting the credential in durable storage.":
-    "系统会记住服务器来源地址。令牌仅保留在此标签页，刷新后可重新连接，不会将凭据写入持久存储。",
+    "系统会记住服务器来源地址。访问令牌仅保留在此标签页，刷新后可重新连接，不会将凭据写入持久存储。",
   "The preview is ready, but it contains no changed files.":
     "预览已就绪，但没有变更文件。",
   "The prompt contained attachments; reattach them before resending.":
@@ -886,7 +886,7 @@ const catalog: Readonly<Record<string, string>> = {
   Thread: "线程",
   "Thread graph": "线程图",
   "Token budget (optional)": "token 预算（可选）",
-  "Token for this browser tab": "此浏览器标签页的令牌",
+  "Token for this browser tab": "此浏览器标签页的访问令牌",
   Tokens: "token",
   Trajectory: "轨迹",
   "Try again": "重试",
@@ -938,7 +938,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Workspace launch": "启动工作区",
   Workspaces: "工作区",
   "Workspaces and sessions": "工作区与会话",
-  "Write-only. Sent to Core only when you test, fetch, or save.":
+  "Write-only. Sent to Octos only when you test, fetch, or save.":
     "仅写入。仅在测试、获取或保存时发送至 Octos。",
   Yes: "是",
   "Z.AI requires thinking to stay enabled for this model and recommends preserving thinking across coding turns.":
@@ -961,7 +961,8 @@ const catalog: Readonly<Record<string, string>> = {
   here: "此处",
   "in ·": "输入 ·",
   is: "为",
-  "is marked keyless by the Core catalog.": "在 Octos 目录中被标记为无需密钥。",
+  "is marked keyless by the Octos catalog.":
+    "在 Octos 目录中被标记为无需密钥。",
   items: "项",
   "items ·": "项 ·",
   "its current runtime model": "其当前运行时模型",
@@ -1377,7 +1378,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Server's working directory": "服务器的工作目录",
   "Server's working directory (path not reported)":
     "服务器的工作目录（路径未报告）",
-  "The server refused this token": "令牌不对，请重新输入。",
+  "The server refused this token": "访问令牌不对，请重新输入。",
   "Streaming messages and tool activity will appear here.":
     "流式消息和工具活动将在此显示。",
   "Couldn't resume chat — nothing was sent": "无法恢复聊天 — 未发送任何内容",
@@ -1504,7 +1505,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Found Octos on {value0}.": "在 {value0} 发现了 Octos。",
   "Connect to {value0}": "连接到 {value0}",
   "Your token stays in this browser tab. Your server address is remembered.":
-    "令牌仅保存在此浏览器标签页中，服务器地址会被记住。",
+    "访问令牌仅保存在此浏览器标签页中，服务器地址会被记住。",
   "That link was already used. Start the server again for a fresh link.":
     "该链接已被使用。请重新启动服务器以获取新链接。",
   "That link expired. Start the server again for a fresh link.":
@@ -1516,7 +1517,7 @@ const catalog: Readonly<Record<string, string>> = {
   "That link points to a server that is not on this computer. Pairing links only work for an Octos server on localhost.":
     "该链接指向的服务器不在本机上。配对链接仅适用于本地 (localhost) 的 Octos 服务器。",
   "That server does not offer pairing links. Enter its token below.":
-    "该服务器不提供配对链接。请在下方输入它的令牌。",
+    "该服务器不提供配对链接。请在下方输入它的访问令牌。",
   "Could not reach that Octos server. Check that it is still running.":
     "无法连接到该 Octos 服务器。请检查它是否仍在运行。",
   "Match case": "区分大小写",
@@ -1594,9 +1595,9 @@ const catalog: Readonly<Record<string, string>> = {
     "没能确认服务器上的更改，它可能已经生效。请刷新配置档案后再试。",
   "Source review": "来源审查",
   "This server can install exactly this reviewed commit and its signed artifact, and will refuse if the registry or the download no longer matches.":
-    "这台服务器可以安装的就是这个审查过的 commit 及其签名产物，注册表或下载内容一旦不一致就会拒绝。",
+    "这台服务器可以安装的就是这个审查过的 commit 及其签名安装包，注册表或下载内容一旦不一致就会拒绝。",
   "Installing runs nothing: the server publishes the reviewed source tree and the signed artifact, and installs no shared dependencies. Once installed, Octos can run this skill's code on the server whenever it uses the skill.":
-    "安装这一步不运行任何东西：服务器只发布审查过的源码树和签名产物，不安装共享依赖。装好以后，Octos 用到这个技能时，可以在服务器上运行它的代码。",
+    "安装这一步不运行任何东西：服务器只发布审查过的源码树和签名安装包，不安装共享依赖。装好以后，Octos 用到这个技能时，可以在服务器上运行它的代码。",
   "Installing isn't offered: this server has no review-bound install, so it couldn't promise to install the commit reviewed below.":
     "这里不提供安装：这台服务器没有与审查绑定的安装能力，无法保证装上的就是下面审查的 commit。",
   "Installing isn't offered: the registry has no single reviewed entry for this source, so there is no immutable object to install.":
@@ -1606,11 +1607,11 @@ const catalog: Readonly<Record<string, string>> = {
   "Installing isn't offered: the registry entry does not report when the commit was reviewed.":
     "这里不提供安装：注册表条目没有报告该 commit 的审查时间。",
   "Installing isn't offered: the server did not report its host platform, so the artifact for it cannot be identified.":
-    "这里不提供安装：服务器没有报告宿主平台，无法确定该平台的产物。",
+    "这里不提供安装：服务器没有报告宿主平台，无法确定该平台的安装包。",
   "Installing isn't offered: the registry has no binary artifact for this server's platform.":
-    "这里不提供安装：注册表没有这台服务器平台的二进制产物。",
+    "这里不提供安装：注册表没有这台服务器平台的二进制安装包。",
   "Installing isn't offered: the platform artifact is missing its checksum or signature.":
-    "这里不提供安装：该平台的产物缺少校验值或签名。",
+    "这里不提供安装：该平台的安装包缺少校验值或签名。",
   "Reviewed commit": "审查的 commit",
   Outputs: "产物",
   "File outputs": "文件产物",
@@ -1628,7 +1629,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Install this reviewed object": "安装这个审查过的对象",
   "Confirm reviewed install": "确认安装审查过的对象",
   "The server installs exactly commit": "服务器安装的正是 commit",
-  "with signed artifact": "及其签名产物",
+  "with signed artifact": "及其签名安装包",
   "and refuses if the registry or download no longer matches.":
     "，注册表或下载内容不一致时拒绝。",
   "Confirm install": "确认安装",
@@ -1641,11 +1642,11 @@ const catalog: Readonly<Record<string, string>> = {
   "{name} wasn't installed: the registry changed since this review. Review the source again before installing.":
     "没有安装 {name}：审查之后注册表变了。请重新审查来源再安装。",
   "{name} wasn't installed: its artifact failed the signature or checksum check.":
-    "没有安装 {name}：产物没通过签名或校验值检查。",
+    "没有安装 {name}：安装包没通过签名或校验值检查。",
   "{name} wasn't installed: the reviewed source or artifact couldn't be fetched.":
-    "没有安装 {name}：无法获取审查过的来源或产物。",
+    "没有安装 {name}：无法获取审查过的来源或安装包。",
   "{name} wasn't installed: the registry has no artifact for this server's platform.":
-    "没有安装 {name}：注册表没有这台服务器平台的产物。",
+    "没有安装 {name}：注册表没有这台服务器平台的安装包。",
   "{name} is already installed from this review.":
     "{name} 已经按这次审查装过了。",
   "{name} wasn't installed: the review-bound installer doesn't support this package's layout.":
@@ -2627,8 +2628,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Confirm redo": "确认恢复",
   "Put the workspace files back to how they were before this turn? The conversation stays. Changes made by commands are undone too, including ones not counted above.":
     "把工作区文件恢复到这一轮开始前？对话会保留。命令行做的改动也会一起撤销，包括上面没统计到的。",
-  "Bring back this turn's file changes? If a file was edited after the undo, Core refuses instead of overwriting it.":
-    "恢复这一轮的文件改动？如果撤销后有文件又被改过，内核会拒绝恢复，不会覆盖它。",
+  "Bring back this turn's file changes? If a file was edited after the undo, the server refuses instead of overwriting it.":
+    "恢复这一轮的文件改动？如果撤销后有文件又被改过，服务器会拒绝恢复，不会覆盖它。",
   "Undo file changes": "撤销文件改动",
   "Bring changes back": "恢复改动",
   "Undone. The files are back to how they were before this turn.":
@@ -2638,19 +2639,19 @@ const catalog: Readonly<Record<string, string>> = {
   "This turn's file changes were undone. The conversation is kept.":
     "这一轮的文件改动已撤销，对话保留。",
   "This turn has no undo point on the server.": "服务器上没有这一轮的撤销点。",
-  "Core's answer did not single out the state before the undo, so it cannot be brought back here.":
-    "内核的答复里认不出撤销前的那个状态，所以这里没法恢复。",
+  "The server's answer did not single out the state before the undo, so it cannot be brought back here.":
+    "服务器的答复里认不出撤销前的那个状态，所以这里没法恢复。",
   "After this turn the workspace got saved states this page did not make (another tab or Session, or a restore whose answer never arrived), so undo is not offered here. Check Changes for the files as they are now.":
     "这一轮之后，工作区里又有了不是本页留下的保存点（另一个标签页或会话，或者一次没收到答复的恢复），所以这里不再提供撤销。文件现在的样子请到「改动」里看。",
-  "Not sent: Core lists newer saved states than this page made, so the files may not be what this page last saw. No files were changed.":
-    "没有发出：内核列出了比本页更新、又不是本页留下的保存点，文件可能已经不是本页上次看到的样子。没有改动任何文件。",
+  "Not sent: the server lists newer saved states than this page made, so the files may not be what this page last saw. No files were changed.":
+    "没有发出：服务器列出了比本页更新、又不是本页留下的保存点，文件可能已经不是本页上次看到的样子。没有改动任何文件。",
   "Not undone: a turn is running in this Session. Let it finish or stop it, then try again.":
     "没有撤销：这个会话里有一轮正在运行。等它结束或先停止，再试一次。",
   "Not brought back: a turn is running in this Session. Let it finish or stop it, then try again.":
     "没有恢复：这个会话里有一轮正在运行。等它结束或先停止，再试一次。",
   "The state before the undo is no longer on the server, so it cannot be brought back.":
     "服务器上已经没有撤销前的状态，没法恢复。",
-  "Core said: {detail}": "内核原话：{detail}",
+  "The server said: {detail}": "服务器原话：{detail}",
   "Details: {detail}": "详情：{detail}",
   "Not sent. Wait for running turns, queued prompts and questions in this workspace to finish, then try again.":
     "没有发出。等这个工作区里正在跑的轮次、排队的消息和待回答的问题都结束后再试。",
@@ -2660,18 +2661,18 @@ const catalog: Readonly<Record<string, string>> = {
     "服务器上已经没有撤销前的状态，没有改动任何文件。",
   "Not sent, and no files were changed. Check the connection and try again.":
     "没有发出，也没有改动任何文件。检查连接后再试。",
-  "Not undone: Core says files changed after its last undo or redo, and it will not overwrite them. The files are as they were.":
-    "没有撤销：内核说上次撤销或恢复之后又有文件被改过，它不会覆盖这些文件，文件保持原样。",
-  "Not brought back: files were edited after the undo, and Core will not overwrite them. Your edits are kept.":
-    "没有恢复：撤销之后有文件又被改过，内核不会覆盖它们，你的改动都还在。",
-  "Core did not undo this turn. Check the files in Changes.":
-    "内核没有撤销这一轮。去「改动」里看看文件。",
-  "Core did not bring this turn back. Check the files in Changes.":
-    "内核没有恢复这一轮的改动。去「改动」里看看文件。",
-  "No answer from Core, so it is unknown whether the files changed. Check the files in Changes before trying again; nothing is retried automatically.":
-    "没有收到内核的答复，不知道文件有没有变。先去「改动」里看看文件再决定；这里不会自动重试。",
-  "Core finished, but the conversation could not be refreshed. Reload the page to see the latest state.":
-    "内核已完成，但对话没能刷新。重新加载页面就能看到最新状态。",
+  "Not undone: the server says files changed after its last undo or redo, and it will not overwrite them. The files are as they were.":
+    "没有撤销：服务器说上次撤销或恢复之后又有文件被改过，它不会覆盖这些文件，文件保持原样。",
+  "Not brought back: files were edited after the undo, and the server will not overwrite them. Your edits are kept.":
+    "没有恢复：撤销之后有文件又被改过，服务器不会覆盖它们，你的改动都还在。",
+  "The server did not undo this turn. Check the files in Changes.":
+    "服务器没有撤销这一轮。去「改动」里看看文件。",
+  "The server did not bring this turn back. Check the files in Changes.":
+    "服务器没有恢复这一轮的改动。去「改动」里看看文件。",
+  "No answer from the server, so it is unknown whether the files changed. Check the files in Changes before trying again; nothing is retried automatically.":
+    "没有收到服务器的答复，不知道文件有没有变。先去「改动」里看看文件再决定；这里不会自动重试。",
+  "The server finished, but the conversation could not be refreshed. Reload the page to see the latest state.":
+    "服务器已完成，但对话没能刷新。重新加载页面就能看到最新状态。",
   "Switched to write, but your request could not be sent again.":
     "已切到写入，但没能重新发送你的请求。",
   "{input} tokens in · {output} tokens out":
@@ -2699,7 +2700,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Steering outcome unknown": "插话结果未知",
   "Steering delivery not confirmed": "未确认插话送达",
   "Native steering started a new turn": "插话开始了新的一轮",
-  "The prior turn ended before admission. Core started the submitted text as a new turn.":
+  "The previous turn ended before your message arrived. Octos started it as a new turn.":
     "上一轮在插话送达前已结束，这段话已作为新的一轮发出。",
   "Steering was not admitted. The text remains ahead of later pending prompts.":
     "插话没有被接受，这段话排在其他待发消息前面。",
@@ -2780,7 +2781,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Phone link": "手机接续链接",
   "Phone link copied.": "手机接续链接已复制。",
   "Open this link on your phone, then enter your server token. The link includes these folder paths, but no token.":
-    "在手机上打开链接，再输入服务器令牌。链接包含以下文件夹路径，不含令牌。",
+    "在手机上打开链接，再输入访问令牌。链接包含以下文件夹路径，不含访问令牌。",
   "Could not create a phone link. Check the server address and the number of folders.":
     "无法生成手机接续链接，请检查服务器地址和文件夹数量。",
   "This phone link is invalid. Copy a new link from your computer.":
@@ -3104,7 +3105,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Last 7 days": "近 7 天",
   "Last 30 days": "近 30 天",
   "All time": "全部",
-  "Profile {profile}": "档案 {profile}",
+  "Profile {profile}": "配置档案 {profile}",
   "Your account": "你的账号",
   "Reading usage…": "正在读取用量…",
   "Loading usage…": "正在加载用量…",
