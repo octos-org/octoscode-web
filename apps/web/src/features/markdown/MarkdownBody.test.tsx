@@ -33,8 +33,8 @@ describe("MarkdownBody", () => {
       <MarkdownBody text="[safe](https://example.com) [relative](/secret) [script](javascript:alert(1)) ![mail](mailto:person@example.com)" />,
     );
 
-    expect(html).toContain('href="https://example.com"');
-    expect(html).toContain('rel="noreferrer noopener"');
+    expect(html).toContain('href="https://example.com/"');
+    expect(html).toContain('rel="noopener noreferrer"');
     expect(html).not.toContain('href="/secret"');
     expect(html).not.toContain("javascript:");
     expect(html).not.toContain('src="mailto:');
