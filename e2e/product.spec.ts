@@ -792,16 +792,57 @@ test("onboards an empty solo server from workspace creation", async ({
     onboarding.getByText(/Default address: https:\/\/api\.deepseek\.com\/v1/),
   ).toBeVisible();
   const apiKey = onboarding.getByLabel("API key");
-  await apiKey.fill("sk-rejected-secret");
+
+  // T-0781: paste trims padding whitespace, and the key shows on demand.
+  await expect(apiKey).toHaveAttribute("type", "password");
+  await apiKey.evaluate((element, text) => {
+    const data = new DataTransfer();
+    data.setData("text", text);
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true }),
+    );
+  }, "  sk-rejected-secret  ");
+  await expect(apiKey).toHaveValue("sk-rejected-secret");
+  await onboarding.getByRole("button", { name: "Show" }).click();
+  await expect(apiKey).toHaveAttribute("type", "text");
+  await onboarding.getByRole("button", { name: "Hide" }).click();
+  await expect(apiKey).toHaveAttribute("type", "password");
+
+  // An unmatched rejection stays raw — no invented guidance (fail-open).
   await onboarding.getByRole("button", { name: "Test, save & open" }).click();
   const providerError = onboarding.locator('[role="alert"]');
   await expect(providerError).toContainText(
     "Provider rejected the supplied credential",
   );
   await expect(providerError).not.toContainText("sk-rejected-secret");
-  await expect(onboarding).toContainText(
-    "A retry only repeats provider test and save",
-  );
+  await expect(onboarding).toContainText("saved as profile");
+  await expect(onboarding).not.toContainText("exists. A retry");
+
+  // The three classified Core failures map to a next step in user language,
+  // with the raw error folded into Technical details — never dropped.
+  await apiKey.fill("sk-auth-401-secret");
+  await onboarding.getByRole("button", { name: "Test, save & open" }).click();
+  await expect(providerError).toContainText("The key was rejected");
+  await expect(providerError.getByText(/authentication failed/)).toBeHidden();
+  await providerError.locator("details").locator("summary").click();
+  await expect(providerError.getByText(/authentication failed/)).toBeVisible();
+  await apiKey.fill("sk-quota-402-secret");
+  await onboarding.getByRole("button", { name: "Test, save & open" }).click();
+  await expect(providerError).toContainText("no balance or no active plan");
+  await apiKey.fill("sk-network-secret");
+  await onboarding.getByRole("button", { name: "Test, save & open" }).click();
+  await expect(providerError).toContainText("could not be reached");
+
+  // Ultra-conservative recognition: a distinctive prefix hints without
+  // auto-selecting; a generic sk-… stays silent.
+  await apiKey.fill("sk-ant-example1234567890");
+  await expect(
+    onboarding.getByText(/looks like a key from Anthropic/),
+  ).toBeVisible();
+  await expect(
+    onboarding.getByRole("radio", { name: /DeepSeek 深度求索/ }),
+  ).toHaveCount(0); // step 2: provider unchanged, hint only
+  await apiKey.fill("sk-rejected-secret");
 
   // The retry goes to a custom endpoint, which may need no key (T-0676); the
   // official route still requires one. The server gets the keyless probe.
@@ -864,6 +905,45 @@ test("preserves Octoscode keyless-provider onboarding semantics", async ({
     page.getByText("/srv/work/no-profile", { exact: true }),
   ).toBeVisible();
   await expect(onboarding).toBeHidden();
+});
+
+test.describe("zh onboarding errors", () => {
+  test.use({ locale: "zh-CN" });
+
+  test("classified rejection reads as a Chinese next step, raw error folded", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
+    await page
+      .getByLabel("访问令牌", { exact: true })
+      .fill("tab-scoped-e2e-token");
+    await page.getByRole("button", { name: "连接", exact: true }).click();
+    const manual = page.getByRole("button", { name: "手动输入路径" });
+    const path = page.getByLabel("服务器工作区路径");
+    await expect(manual.or(path).first()).toBeVisible();
+    if (await manual.isVisible()) await manual.click();
+    await path.fill("/srv/work/no-profile");
+    await path.press("Enter");
+    const onboarding = page.getByRole("dialog", { name: "设置你的编程助手" });
+    await onboarding.getByRole("button", { name: "继续", exact: true }).click();
+    await onboarding.getByLabel("API 密钥").fill("sk-auth-401-secret");
+    await onboarding
+      .getByRole("button", { name: "测试、保存并打开", exact: true })
+      .click();
+    await expect(
+      onboarding.getByText(/密钥被拒绝：请回到上方的密钥页重新复制/),
+    ).toBeVisible();
+    await expect(onboarding.getByText(/authentication failed/)).toBeHidden();
+    await onboarding
+      .locator('[role="alert"]')
+      .locator("details")
+      .locator("summary")
+      .click();
+    await expect(onboarding.getByText(/authentication failed/)).toBeVisible();
+    await expect(onboarding.getByText(/已保存为配置档案/)).toBeVisible();
+    await expect(onboarding).not.toContainText("已存在");
+  });
 });
 
 test("keeps the DSH-aligned dark product shell WCAG A/AA clean", async ({

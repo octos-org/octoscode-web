@@ -4606,24 +4606,38 @@ sockets.on("connection", (socket, request) => {
       return;
     }
     if (request.method === "profile/llm/test") {
-      const rejected = request.params.api_key === "sk-rejected-secret";
+      const key = request.params.api_key;
+      const rejected = key === "sk-rejected-secret";
       const invalidKeylessProbe =
         request.params.selection?.family_id === "ollama" &&
-        request.params.api_key !== "octoscode-web-keyless-probe";
-      const applied = !rejected && !invalidKeylessProbe;
+        key !== "octoscode-web-keyless-probe";
+      // T-0781 patterned rejections: each stands in for a classified Core
+      // failure so the wizard's guidance mapping is covered without a pool.
+      const patterned =
+        key === "sk-auth-401-secret"
+          ? "API error: authentication failed — HTTP 401"
+          : key === "sk-quota-402-secret"
+            ? "API error: provider quota exhausted — HTTP 402"
+            : key === "sk-network-secret"
+              ? "failed to send request: tcp connect error: Connection refused (os error 111)"
+              : null;
+      const applied = !rejected && !invalidKeylessProbe && patterned === null;
       reply(socket, request.id, {
         profile_id: request.params.profile_id,
         applied,
         message: applied
           ? "Provider test succeeded"
-          : rejected
-            ? "Provider rejected the supplied credential"
-            : "Keyless compatibility probe missing",
+          : (patterned ??
+            (rejected
+              ? "Provider rejected the supplied credential"
+              : "Keyless compatibility probe missing")),
         ...(!applied
           ? {
-              error: rejected
-                ? "Provider rejected the supplied credential"
-                : "Keyless compatibility probe missing",
+              error:
+                patterned ??
+                (rejected
+                  ? "Provider rejected the supplied credential"
+                  : "Keyless compatibility probe missing"),
             }
           : {}),
       });

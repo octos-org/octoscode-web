@@ -8,9 +8,11 @@ import {
   OFFICIAL_ROUTE,
 } from "./onboarding-submission.ts";
 import {
+  onboardingErrorGuidance,
   orderedProviderFamilies,
   providerPresentation,
   providerKeyGuide,
+  recognizeProviderFromKey,
   type CatalogFamily,
 } from "./provider-presentation.ts";
 import styles from "./OnboardingPanel.module.css";
@@ -45,6 +47,7 @@ export function OnboardingPanel({
   const [familyId, setFamilyId] = useState(initialFamily?.id ?? "");
   const [modelId, setModelId] = useState(initialFamily?.models[0]?.id ?? "");
   const [apiKey, setApiKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const [customEndpoint, setCustomEndpoint] = useState(false);
   const [baseUrl, setBaseUrl] = useState("");
 
@@ -52,6 +55,11 @@ export function OnboardingPanel({
   const models = family?.models ?? [];
   const requiresApiKey = Boolean(family?.env);
   const keyGuide = family ? providerKeyGuide(family.id) : null;
+  const recognizedFamily = recognizeProviderFromKey(apiKey);
+  const recognitionHint =
+    recognizedFamily && recognizedFamily !== familyId
+      ? providerPresentation(recognizedFamily).name
+      : null;
   const provider = providerPresentation(familyId);
 
   useEffect(() => {
@@ -297,15 +305,43 @@ export function OnboardingPanel({
                   <span>
                     {customEndpoint ? t("API key (optional)") : t("API key")}
                   </span>
-                  <input
-                    name="api-key"
-                    type="password"
-                    value={apiKey}
-                    disabled={busy}
-                    autoComplete="new-password"
-                    spellCheck={false}
-                    onChange={(event) => setApiKey(event.target.value)}
-                  />
+                  <span className={styles.secretRow}>
+                    <input
+                      name="api-key"
+                      type={showKey ? "text" : "password"}
+                      value={apiKey}
+                      disabled={busy}
+                      autoComplete="new-password"
+                      spellCheck={false}
+                      onChange={(event) => setApiKey(event.target.value)}
+                      onPaste={(event) => {
+                        // T-0781: pasted keys often carry padding whitespace.
+                        const text = event.clipboardData.getData("text");
+                        setApiKey(text.trim());
+                        event.preventDefault();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={styles.showKey}
+                      disabled={busy}
+                      aria-pressed={showKey}
+                      onClick={() => setShowKey((value) => !value)}
+                    >
+                      {showKey ? t("Hide") : t("Show")}
+                    </button>
+                  </span>
+                  {recognitionHint ? (
+                    <small role="status">
+                      {t(
+                        "This looks like a key from {value0}; if it is not from {value1}, go back and pick its provider instead. Nothing was changed automatically.",
+                        {
+                          value0: recognitionHint,
+                          value1: t(provider.name),
+                        },
+                      )}
+                    </small>
+                  ) : null}
                   <small>
                     {customEndpoint
                       ? t(
@@ -361,15 +397,41 @@ export function OnboardingPanel({
               ) : null}
               {state.createdProfileId ? (
                 <div className={styles.recovery} role="status">
-                  {t("Profile") + " "}
+                  {t("Your settings are saved as profile") + " "}
                   <code>{state.createdProfileId}</code>
                   {" " +
-                    t("exists. A retry only repeats provider test and save.")}
+                    t(
+                      "in your Octos server. A retry only repeats provider test and save; it does not create it again.",
+                    )}
                 </div>
               ) : null}
               {state.error ? (
                 <div className={styles.error} role="alert">
-                  <span>{t(state.error)}</span>
+                  {(() => {
+                    const guidance = onboardingErrorGuidance(state.error);
+                    if (guidance === null) return <span>{t(state.error)}</span>;
+                    const step =
+                      guidance === "auth"
+                        ? t(
+                            "The key was rejected. Go back to the key page above, copy it again, and make sure there are no extra spaces.",
+                          )
+                        : guidance === "quota"
+                          ? t(
+                              "The provider says the account has no balance or no active plan. Recharge or subscribe on the provider's page, then retry.",
+                            )
+                          : t(
+                              "The model server could not be reached. Check your network, or check the address you entered.",
+                            );
+                    return (
+                      <>
+                        <span>{step}</span>
+                        <details className={styles.errorDetails}>
+                          <summary>{t("Technical details")}</summary>
+                          <code>{t(state.error)}</code>
+                        </details>
+                      </>
+                    );
+                  })()}
                   {state.errorKind === "chat_workspace_reserved" ? (
                     <>
                       <br />
