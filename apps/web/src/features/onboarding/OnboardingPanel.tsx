@@ -281,7 +281,7 @@ export function OnboardingPanel({
                   <strong>{t("No API key required")}</strong>
                   <span>
                     {t(provider.name)}
-                    {" " + t("is marked keyless by the Core catalog.")}
+                    {" " + t("is marked keyless by the Octos catalog.")}
                   </span>
                 </div>
               )}

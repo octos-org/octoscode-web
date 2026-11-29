@@ -371,7 +371,7 @@ function TreeFileRow({
         change
           ? change.previewId
             ? t("Show the change to {name}", { name })
-            : t("Core kept no diff for this change.")
+            : t("The server kept no diff for this change.")
           : t("Preview {name}", { name })
       }
       onClick={onOpen}
@@ -665,7 +665,7 @@ function TreeRow({
       title={
         node.change.previewId
           ? t("Show the change to {name}", { name: node.name })
-          : t("Core kept no diff for this change.")
+          : t("The server kept no diff for this change.")
       }
       onClick={onOpen}
     >

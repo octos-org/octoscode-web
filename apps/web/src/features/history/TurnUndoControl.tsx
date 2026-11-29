@@ -117,7 +117,7 @@ export function TurnUndoControl({
       {view.status === "undone" && view.redo === "unclear" ? (
         <p className={styles.note}>
           {t(
-            "Core's answer did not single out the state before the undo, so it cannot be brought back here.",
+            "The server's answer did not single out the state before the undo, so it cannot be brought back here.",
           )}
         </p>
       ) : null}
@@ -163,7 +163,7 @@ export function TurnUndoControl({
             {t(
               confirming === "undo"
                 ? "Put the workspace files back to how they were before this turn? The conversation stays. Changes made by commands are undone too, including ones not counted above."
-                : "Bring back this turn's file changes? If a file was edited after the undo, Core refuses instead of overwriting it.",
+                : "Bring back this turn's file changes? If a file was edited after the undo, the server refuses instead of overwriting it.",
             )}
           </p>
           <div className={styles.actions}>
@@ -208,7 +208,7 @@ export function TurnUndoControl({
           {failure.detail ? (
             <p className={styles.detail}>
               {failure.fromCore
-                ? t("Core said: {detail}", { detail: failure.detail })
+                ? t("The server said: {detail}", { detail: failure.detail })
                 : t("Details: {detail}", { detail: failure.detail })}
             </p>
           ) : null}
@@ -241,8 +241,8 @@ function failureText(failure: TurnUndoFailure): {
     case "conflict":
       return {
         lead: undo
-          ? "Not undone: Core says files changed after its last undo or redo, and it will not overwrite them. The files are as they were."
-          : "Not brought back: files were edited after the undo, and Core will not overwrite them. Your edits are kept.",
+          ? "Not undone: the server says files changed after its last undo or redo, and it will not overwrite them. The files are as they were."
+          : "Not brought back: files were edited after the undo, and the server will not overwrite them. Your edits are kept.",
         detail: failure.detail,
         fromCore: true,
       };
@@ -257,19 +257,19 @@ function failureText(failure: TurnUndoFailure): {
     case "refused":
       return {
         lead: undo
-          ? "Core did not undo this turn. Check the files in Changes."
-          : "Core did not bring this turn back. Check the files in Changes.",
+          ? "The server did not undo this turn. Check the files in Changes."
+          : "The server did not bring this turn back. Check the files in Changes.",
         detail: failure.detail,
         fromCore: true,
       };
     case "uncertain":
       return {
-        lead: "No answer from Core, so it is unknown whether the files changed. Check the files in Changes before trying again; nothing is retried automatically.",
+        lead: "No answer from the server, so it is unknown whether the files changed. Check the files in Changes before trying again; nothing is retried automatically.",
         detail: failure.detail,
       };
     case "refresh":
       return {
-        lead: "Core finished, but the conversation could not be refreshed. Reload the page to see the latest state.",
+        lead: "The server finished, but the conversation could not be refreshed. Reload the page to see the latest state.",
         detail: null,
       };
   }

@@ -578,7 +578,7 @@ function ModelProviderEditor({
           </h3>
           <p className={styles.editorIntro}>
             {t(
-              "Configure one Core model identity, endpoint route, and write-only credential.",
+              "Configure one Octos model identity, endpoint route, and write-only credential.",
             )}
           </p>
         </div>
@@ -738,7 +738,7 @@ function ModelProviderEditor({
             ) : (
               <span className={styles.fieldHint}>
                 {t(
-                  "Core stores the write-only key under this environment-name reference; the value itself is never read back.",
+                  "Octos stores the write-only key under this environment-name reference; the value itself is never read back.",
                 )}
               </span>
             )}
@@ -806,7 +806,7 @@ function ModelProviderEditor({
                     "Configured. Enter a value only to replace it; the stored key is never read back.",
                   )
                 : t(
-                    "Write-only. Sent to Core only when you test, fetch, or save.",
+                    "Write-only. Sent to Octos only when you test, fetch, or save.",
                   )}
             </span>
             {issueFor("apiKey") ? (
@@ -843,7 +843,7 @@ function ModelProviderEditor({
         <strong>{t("Model request parameters")}</strong>
         <p>
           {t(
-            "Octos Core currently stores model identity, route, and credential only. Request parameters are read-only guidance here until Core advertises a writable parameter schema.",
+            "Octos currently stores model identity, route, and credential only. Request parameters are read-only guidance here until Octos advertises a writable parameter schema.",
           )}
         </p>
       </div>
@@ -1407,7 +1407,7 @@ export function ModelManagementSection({
             <div className={styles.emptyState}>
               <strong>{t("No model providers configured")}</strong>
               <span>
-                {t("Add a provider route to make a model available to Core.")}
+                {t("Add a provider route to make a model available to Octos.")}
               </span>
             </div>
           )}

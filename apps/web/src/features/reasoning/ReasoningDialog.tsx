@@ -84,7 +84,7 @@ export function ReasoningDialog({
       </label>
       <p>
         {t(
-          "Core saves the choice when the next user turn starts. Profile default clears the Session override at that point. Providers may ignore effort for models without reasoning controls.",
+          "Octos saves the choice when the next user turn starts. Profile default clears the Session override at that point. Providers may ignore effort for models without reasoning controls.",
         )}
       </p>
     </ModalSurface>
