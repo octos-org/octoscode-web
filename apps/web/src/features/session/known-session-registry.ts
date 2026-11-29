@@ -8,11 +8,17 @@ const LIMITS = {
   workspaceRoot: 4_096,
 } as const;
 
+export interface ForkOrigin {
+  parentSessionId: string;
+  copiedMessages: number;
+  turn: number | null;
+}
+
 /**
  * A Session reference this browser tab has successfully opened.
  *
  * This is deliberately not a server catalog. It contains only the minimum
- * routing metadata echoed by session/open plus a local recency timestamp. In
+ * routing metadata from confirmed opens and forks, plus a recency timestamp. In
  * particular, conversation titles, prompts, credentials, and model output do
  * not belong in this cache.
  */
@@ -23,6 +29,7 @@ export interface KnownSessionRef {
   lastOpenedAt: number;
   /** Set only for a chat (server `work_mode`); a Code session omits it. */
   workMode?: "chat";
+  fork?: ForkOrigin;
 }
 
 /**
@@ -66,11 +73,14 @@ export function rememberKnownSession(
   current: readonly KnownSessionRef[],
   opened: SessionOpened,
   now = Date.now(),
+  fork?: ForkOrigin,
 ): KnownSessionRef[] {
   const next = knownSessionFromOpened(opened, now);
   if (!next) return canonicalize(current);
   const nextKey = knownSessionKey(next);
-  const existing = current.some((entry) => knownSessionKey(entry) === nextKey);
+  const existing = current.find((entry) => knownSessionKey(entry) === nextKey);
+  const origin = fork ?? existing?.fork;
+  if (origin) next.fork = origin;
   return canonicalize(
     existing
       ? current.map((entry) =>
@@ -118,13 +128,39 @@ function parseKnownSession(value: unknown): KnownSessionRef | null {
   if (!sessionId || !profileId || !workspaceRoot || lastOpenedAt === null) {
     return null;
   }
+  const fork = parseForkOrigin(value.fork, sessionId);
   return {
     sessionId,
     profileId,
     workspaceRoot,
     lastOpenedAt,
+    ...(fork ? { fork } : {}),
     ...(value.workMode === "chat" ? { workMode: "chat" as const } : {}),
   };
+}
+
+function parseForkOrigin(
+  origin: unknown,
+  sessionId: string,
+): ForkOrigin | undefined {
+  if (!isRecord(origin)) return undefined;
+  const parent = boundedText(origin.parentSessionId, LIMITS.sessionId);
+  return parent &&
+    parent !== sessionId &&
+    typeof origin.copiedMessages === "number" &&
+    Number.isSafeInteger(origin.copiedMessages) &&
+    origin.copiedMessages >= 0 &&
+    (origin.turn === null ||
+      (typeof origin.turn === "number" &&
+        Number.isSafeInteger(origin.turn) &&
+        origin.turn >= 0 &&
+        origin.turn <= origin.copiedMessages))
+    ? {
+        parentSessionId: parent,
+        copiedMessages: origin.copiedMessages,
+        turn: origin.turn,
+      }
+    : undefined;
 }
 
 function boundedText(value: unknown, limit: number): string | null {

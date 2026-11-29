@@ -61,3 +61,40 @@
   margin-top: 12px;
   border: 1px solid var(--dsw-alias-border-l2);
 }
+
+.branchTrigger {
+  flex: none;
+  padding: 4px 7px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.branches {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.branches button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.branches button[aria-current="page"] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  opacity: 1;
+  cursor: default;
+}
+.branches small {
+  flex-basis: 100%;
+  color: var(--dsw-alias-label-secondary);
+}

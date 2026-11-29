@@ -1,3 +1,4 @@
+import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
 import { randomUUID } from "../shared/uuid.ts";
 import { ModelsSettingsContent } from "../features/product-settings/ModelsSettingsContent.tsx";
@@ -2557,32 +2558,45 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       case "fork": {
         const authorityKey = protocol.authorityKey;
         void protocol
-          .historyBinding((scope, text) => {
-            const key = workspaceSessionKey(
-              scope.workspaceRoot,
-              scope.profileId,
-              scope.sessionId,
-            );
-            if (previousActiveSessionKeyRef.current === key) {
-              if (draftRef.current.trim()) return false;
-              draftRef.current = text;
-              setDraft(text);
-            } else {
-              const scope = durableDraftScopeRef.current;
-              const existing =
-                sessionDrafts.get(key) ??
-                (scope && !pendingDraftEditsRef.current.has(key)
-                  ? loadDurableDrafts(scope)?.find(
-                      ([storedKey]) => storedKey === key,
-                    )?.[1]
-                  : undefined);
-              if (existing?.trim()) return false;
-              if (!sessionDrafts.set(key, text)) return false;
-              pendingDraftEditsRef.current.add(key);
-              setDraftSaved(persistDraft(key, text));
-            }
-            return true;
-          })
+          .historyBinding(
+            (scope, text) => {
+              const key = workspaceSessionKey(
+                scope.workspaceRoot,
+                scope.profileId,
+                scope.sessionId,
+              );
+              if (previousActiveSessionKeyRef.current === key) {
+                if (draftRef.current.trim()) return false;
+                draftRef.current = text;
+                setDraft(text);
+              } else {
+                const scope = durableDraftScopeRef.current;
+                const existing =
+                  sessionDrafts.get(key) ??
+                  (scope && !pendingDraftEditsRef.current.has(key)
+                    ? loadDurableDrafts(scope)?.find(
+                        ([storedKey]) => storedKey === key,
+                      )?.[1]
+                    : undefined);
+                if (existing?.trim()) return false;
+                if (!sessionDrafts.set(key, text)) return false;
+                pendingDraftEditsRef.current.add(key);
+                setDraftSaved(persistDraft(key, text));
+              }
+              return true;
+            },
+            (opened, origin) => {
+              setKnownSessions(
+                rememberKnownSession(
+                  browserStorage("sessionStorage"),
+                  connection,
+                  opened,
+                  Date.now(),
+                  origin,
+                ),
+              );
+            },
+          )
           .then((binding) => {
             if (
               protocolAuthorityRef.current === authorityKey &&
@@ -5464,6 +5478,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         {activeWorkspacePath || t("Choose a workspace")}
                       </small>
                     </div>
+                  )}
+                  {session.connected && session.opened && (
+                    <SessionBranches
+                      active={session.opened}
+                      sessions={navigableSessions}
+                      disabled={Boolean(
+                        openingSessionKey || draftCapacityBlocked,
+                      )}
+                      sessionTitle={(ref) =>
+                        visibleCatalog
+                          .get(ref.workspaceRoot)
+                          ?.sessions.find(
+                            (row) =>
+                              row.sessionId === ref.sessionId &&
+                              row.profileId === ref.profileId,
+                          )?.title || knownSessionTitle(ref.sessionId, t)
+                      }
+                      onSelect={moveToProductSession}
+                    />
                   )}
                   {!compact &&
                   session.opened?.active_profile_id &&

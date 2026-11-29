@@ -37,7 +37,7 @@ type HistorySelection =
 interface AcceptedChange {
   lease: HistoryMutation;
   prefill?: string;
-  forkedSessionId?: string;
+  fork?: { new_session_id: string; copied_messages: number };
 }
 
 /** Dialog state only. The owning record remains the single queue and reducer. */
@@ -202,7 +202,7 @@ export class HistoryCoordinator {
           response.new_session_id === this.#binding.scope.sessionId
         )
           throw new Error("The fork response belongs to another Session.");
-        this.#accepted = { lease, forkedSessionId: response.new_session_id };
+        this.#accepted = { lease, fork: response };
         this.#publish({ forkedSessionId: response.new_session_id });
       }
       await this.#reconcileAccepted();
@@ -260,8 +260,11 @@ export class HistoryCoordinator {
       const thread = await accepted.lease.rehydrate();
       this.#assertLease(accepted.lease);
       this.#assertThread(thread);
-      if (accepted.forkedSessionId) {
-        await accepted.lease.openFork(accepted.forkedSessionId);
+      if (accepted.fork) {
+        await accepted.lease.openFork(
+          accepted.fork.new_session_id,
+          accepted.fork.copied_messages,
+        );
         this.#assertLease(accepted.lease);
       }
       let prefillApplied = false;

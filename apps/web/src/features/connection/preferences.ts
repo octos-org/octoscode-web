@@ -13,6 +13,7 @@ import {
   parseKnownSessionRegistry,
   rememberKnownSession as rememberRegistrySession,
   type KnownSessionRef,
+  type ForkOrigin,
 } from "../session/known-session-registry.ts";
 
 const DURABLE_KEY = "octoscode-web.connection.v2";
@@ -262,6 +263,7 @@ export function rememberKnownSession(
   identity: ConnectionIdentity,
   opened: SessionOpened,
   now = Date.now(),
+  fork?: ForkOrigin,
 ): KnownSessionRef[] {
   const current = readTabConnection(tabStorage);
   if (!current || !matchesIdentity(current, identity)) return [];
@@ -269,6 +271,7 @@ export function rememberKnownSession(
     current.knownSessions,
     opened,
     now,
+    fork,
   );
   writeTabConnection(tabStorage, { ...current, knownSessions });
   return knownSessions;
@@ -285,9 +288,13 @@ export function forgetKnownSession(
 ): KnownSessionRef[] {
   const current = readTabConnection(tabStorage);
   if (!current || !matchesIdentity(current, identity)) return [];
-  const knownSessions = current.knownSessions.filter(
-    (entry) => entry.sessionId !== sessionId,
-  );
+  const knownSessions = current.knownSessions
+    .filter((entry) => entry.sessionId !== sessionId)
+    .map((entry) => {
+      if (entry.fork?.parentSessionId !== sessionId) return entry;
+      const { fork: _fork, ...reference } = entry;
+      return reference;
+    });
   writeTabConnection(tabStorage, { ...current, knownSessions });
   return knownSessions;
 }

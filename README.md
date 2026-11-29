@@ -78,6 +78,9 @@ that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
 - On a phone, hold **Hold to talk** and release to add speech to the current
   draft. You can edit the text before sending. The composer identifies on-device
   recognition or your browser's speech service before you record.
+- After a conversation fork, choose **Branches** in the session header to see
+  the current session, its relatives recorded in this tab and the turn where
+  each fork began. Selecting a branch opens its conversation.
 - Session-local Chat and Trajectory views, safe Markdown/code rendering,
   approvals, questions, plans, tasks, output, artifacts, and diff review.
 - In-conversation search (⌘F/Ctrl+F): live in-place highlighting, match

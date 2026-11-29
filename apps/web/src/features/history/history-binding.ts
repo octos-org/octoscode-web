@@ -3,8 +3,10 @@ import {
   supportsMethod,
   type OctosUiClient,
   type SessionHydrateResult,
+  type SessionOpened,
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
+import type { ForkOrigin } from "../session/known-session-registry.ts";
 import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octoscode-client/history";
 import type {
   SessionRecord,
@@ -24,7 +26,7 @@ export interface HistoryMutation {
   isCurrent(): boolean;
   release(): void;
   rehydrate(): Promise<SessionHydrateResult>;
-  openFork(sessionId: string): Promise<void>;
+  openFork(sessionId: string, copiedMessages: number): Promise<void>;
   applyPrefill(text: string): boolean;
 }
 
@@ -43,6 +45,7 @@ export interface HistoryBinding {
 export interface HistoryBindingOptions {
   manager: SessionRecordManager<OctosUiClient>;
   record: SessionRecord<OctosUiClient>;
+  onForkOpened?: (opened: SessionOpened, origin: ForkOrigin) => void;
   /** Must write only this scope's empty draft; never the selected composer. */
   applyPrefill?: (
     scope: Readonly<SessionRuntimeScope>,
@@ -71,6 +74,7 @@ export function createHistoryBinding({
   manager,
   record,
   applyPrefill,
+  onForkOpened,
 }: HistoryBindingOptions): HistoryBinding {
   const authority = record.runtime.currentAuthority();
   if (!authority?.capabilities)
@@ -188,7 +192,7 @@ export function createHistoryBinding({
             throw new Error("Canonical refresh belongs to another Session.");
           return thread;
         },
-        async openFork(sessionId) {
+        async openFork(sessionId, copiedMessages) {
           assertLease();
           if (!sessionId || sessionId === scope.sessionId)
             throw new Error("The server returned an invalid fork identity.");
@@ -215,6 +219,25 @@ export function createHistoryBinding({
             throw new Error(
               "The fork opened outside its owning Session scope.",
             );
+          if (child.payload && onForkOpened) {
+            const messages = child.payload.hydrated.messages;
+            // A full fork copies its parent's available transcript. Count the
+            // user-rooted threads only when the child confirms the entire copy.
+            const users = messages?.filter(
+              (message) => message.role === "user",
+            );
+            const turn =
+              messages?.length === copiedMessages &&
+              messages.every((message, index) => message.seq === index) &&
+              users?.every((message) => message.thread_id)
+                ? new Set(users.map((message) => message.thread_id)).size
+                : null;
+            onForkOpened(child.payload.opened, {
+              parentSessionId: scope.sessionId,
+              copiedMessages,
+              turn,
+            });
+          }
           // No select(), turn start, or replacement queue: opening is background-only.
         },
         applyPrefill(text) {
