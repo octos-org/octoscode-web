@@ -315,7 +315,6 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   await composer(page).fill("Chat draft fixture");
   await composer(page).press("Enter");
   const activity = page.locator("details[data-step-group]");
-  await expect(activity).toHaveCount(1);
   await expect(stopButton(page)).toBeVisible();
   await expect(activity).not.toHaveAttribute("open", "");
   await expect(page.getByRole("heading", { name: "Next week" })).toBeVisible();
@@ -332,10 +331,10 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   // Read-only is the server's: a write fails there, and says so.
   await composer(page).fill("Fail a write fixture");
   await composer(page).press("Enter");
-  await expect(page.locator("details[data-step-group]")).toHaveCount(2);
-  await expect(page.locator("details[data-step-group]").last()).toContainText(
-    "1 steps failed",
-  );
+  await expect(activity).toHaveCount(1);
+  await expect(
+    page.getByText(/write_file is not permitted by read-only/),
+  ).toBeVisible();
   // Chat never offers the Code action that also replays the turn.
   await expect(stopButton(page)).toHaveCount(0);
   await expect(page.getByText("Switch to write and continue")).toHaveCount(0);
@@ -344,6 +343,7 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   await page.reload();
   await expect(composer(page)).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Next week" })).toBeVisible();
+  await expect(activity.getByText("Read file notes.md")).toBeVisible();
   await expectMode(page, "Chat");
 });
 
@@ -416,7 +416,7 @@ test("a denied Chat write offers file outputs and saves only on the user's next 
   await expect.poll(sets).toEqual([set("read_only")]);
   await expect(page.getByRole("button", allowButton).first()).toBeVisible();
   await send("Write to a full disk fixture");
-  await expect(page.getByText("1 steps failed")).toBeVisible();
+  await expect(page.getByText("No space left on device")).toBeVisible();
   await expect(allow).toHaveCount(0);
   await send("Fail a write fixture");
   await expect(allow).toBeEnabled();

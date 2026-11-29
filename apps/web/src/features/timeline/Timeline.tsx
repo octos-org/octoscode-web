@@ -11,6 +11,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { fileMentionParts } from "../composer/file-mentions.ts";
+import type { ApprovalRequested } from "@octos-org/octoscode-client/protocol";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { CheckIcon, ChevronDownIcon, FileIcon } from "../../ui/Icon.tsx";
 import styles from "./Timeline.module.css";
@@ -27,6 +28,7 @@ import { TurnSummary } from "./TurnSummary.tsx";
 import { recoveredFailuresByTurn } from "./turn-summary.ts";
 import {
   endedTurnIds,
+  renderItemId,
   summarizeSteps,
   timelineRenderItems,
 } from "./step-groups.ts";
@@ -75,8 +77,9 @@ interface TimelineProps {
   turnUndo?: ((turn: TurnUndoSlot) => ReactNode) | undefined;
   onContinueTask?: ((prompt: string) => void) | undefined;
   fileOutputRecovery?: ReactNode;
-  /** A chat: every step folds into its turn's Activity (see step-groups). */
+  /** Chat labels the usual turn steps as Activity. */
   chat?: boolean | undefined;
+  approval?: ApprovalRequested | null | undefined;
 }
 
 export interface TurnUndoSlot {
@@ -104,6 +107,7 @@ export const Timeline = memo(function Timeline({
   onContinueTask,
   fileOutputRecovery,
   chat = false,
+  approval,
 }: TimelineProps) {
   const t = useUiText();
   // An assistant row with no text still renders when it delivers files (a
@@ -149,21 +153,26 @@ export const Timeline = memo(function Timeline({
   const [firstVisibleId, setFirstVisibleId] = useState<string | null>(
     () => viewState?.firstVisibleId ?? null,
   );
-  const knownIndex = visibleEntries.findIndex(
-    (entry) => entry.id === firstVisibleId,
+  // Page the rendered turns and messages. Slicing raw tools first would
+  // discard the beginning of a long turn and change its count on reload.
+  const items = useMemo(
+    () => timelineRenderItems(visibleEntries, chat, approval),
+    [visibleEntries, chat, approval],
+  );
+  const knownIndex = items.findIndex(
+    (item) => renderItemId(item) === firstVisibleId,
   );
   const startIndex =
-    knownIndex < 0 ? Math.max(0, visibleEntries.length - 40) : knownIndex;
+    knownIndex < 0 ? Math.max(0, items.length - 40) : knownIndex;
   const timelineRef = useRef<HTMLDivElement>(null);
   const revealAnchor = useRef<{ element: Element; top: number } | null>(null);
   // Capture the old DOM before a Session/tab switch removes its entries.
   useLayoutEffect(() => onSaveViewState, [onSaveViewState]);
   useLayoutEffect(() => {
+    const first = items[startIndex];
     if (viewState)
-      viewState.firstVisibleId = visibleEntries[startIndex]?.id ?? null;
-    if (knownIndex < 0 && visibleEntries[startIndex]) {
-      setFirstVisibleId(visibleEntries[startIndex]!.id);
-    }
+      viewState.firstVisibleId = first ? renderItemId(first) : null;
+    if (knownIndex < 0 && first) setFirstVisibleId(renderItemId(first));
     const anchor = revealAnchor.current;
     const scroll = timelineRef.current?.closest(".conversation-scroll");
     if (anchor && scroll) {
@@ -254,7 +263,7 @@ export const Timeline = memo(function Timeline({
                 top: first.getBoundingClientRect().top,
               };
             setFirstVisibleId(
-              visibleEntries[Math.max(0, startIndex - 100)]!.id,
+              renderItemId(items[Math.max(0, startIndex - 100)]!),
             );
           }}
         >
@@ -263,11 +272,7 @@ export const Timeline = memo(function Timeline({
           })}
         </button>
       ) : null}
-      {timelineRenderItems(
-        visibleEntries.slice(startIndex),
-        endedTurns,
-        chat,
-      ).map((item) =>
+      {items.slice(startIndex).map((item) =>
         item.type === "summary" ? (
           <TurnSummary
             key={item.entry.id}
@@ -293,6 +298,7 @@ export const Timeline = memo(function Timeline({
             key={item.id}
             id={item.id}
             entries={item.entries}
+            all={item.all}
             failedTurn={failedTurns.has(item.turnId)}
             recovered={recovered}
             folds={folds}
@@ -300,6 +306,15 @@ export const Timeline = memo(function Timeline({
             onSetFold={setFold}
             workspaceFileReadAvailable={workspaceFileReadAvailable}
             label={chat ? t("Activity") : undefined}
+          />
+        ) : item.attention ? (
+          <ToolBlock
+            key={item.entry.id}
+            entry={item.entry}
+            pinned
+            expanded={true}
+            onToggleFold={toggleFold}
+            workspaceFileReadAvailable={workspaceFileReadAvailable}
           />
         ) : (
           <TimelineEntryView
@@ -390,22 +405,13 @@ interface FoldableBlockProps {
   onToggleFold: (id: string) => void;
 }
 
-/**
- * Native <details> keeps keyboard support and the motion layer. When a fold
- * state is supplied it is folded by default and mirrors the reader's toggles
- * back into that state; completion never closes it.
- */
-function disclosureProps({
-  entry,
-  expanded,
-  onToggleFold,
-}: FoldableBlockProps) {
-  if (expanded === undefined) return {};
-  return {
-    open: expanded,
-    onToggle: (event: SyntheticEvent<HTMLDetailsElement>) => {
-      if (event.currentTarget.open !== expanded) onToggleFold(entry.id);
-    },
+/** Keyboard and pointer activation both click summary. Save before navigation
+ * or reload, since the native toggle event is delivered in a later task. */
+function toggleOnActivation(expanded: boolean | undefined, toggle: () => void) {
+  if (expanded === undefined) return undefined;
+  return (event: SyntheticEvent) => {
+    event.preventDefault();
+    toggle();
   };
 }
 
@@ -425,9 +431,14 @@ function ReasoningBlock(props: FoldableBlockProps) {
       data-timeline-entry={entry.id}
       className={`${styles.reasoningBlock}${running ? ` ${styles.reasoningBlockLive}` : ""}`}
       data-live={running}
-      {...disclosureProps(props)}
+      open={props.expanded}
     >
-      <summary className={styles.reasoningHeader}>
+      <summary
+        className={styles.reasoningHeader}
+        onClick={toggleOnActivation(props.expanded, () =>
+          props.onToggleFold(entry.id),
+        )}
+      >
         <ActivityGlyph status={entry.status} />
         <strong>{running ? t("Thinking…") : t("Thought process")}</strong>
         {words > 0 ? (
@@ -456,9 +467,12 @@ function ToolBlock(
     workspaceFileReadAvailable: boolean;
     /** Inside a step group, which renders the files itself. */
     grouped?: boolean;
+    pinned?: boolean;
   },
 ) {
-  const { entry, grouped } = props;
+  const { entry, grouped, pinned } = props;
+  const Block = pinned ? "section" : "details";
+  const Header = pinned ? "div" : "summary";
   const t = useUiText();
   const running = entry.status === "running";
   const presentation = toolTitle(
@@ -471,13 +485,22 @@ function ToolBlock(
       : undefined;
   return (
     <>
-      <details
+      <Block
         data-timeline-entry={entry.id}
         className={`${styles.toolBlock}${running ? ` ${styles.toolBlockLive}` : ""}`}
         data-live={running}
-        {...disclosureProps(props)}
+        {...(pinned ? {} : { open: props.expanded })}
       >
-        <summary className={styles.toolHeader}>
+        <Header
+          className={styles.toolHeader}
+          onClick={
+            pinned
+              ? undefined
+              : toggleOnActivation(props.expanded, () =>
+                  props.onToggleFold(entry.id),
+                )
+          }
+        >
           <ActivityGlyph status={entry.status} tool={toolKind(entry.title)} />
           <strong>
             {presentation.key
@@ -502,8 +525,8 @@ function ToolBlock(
           {entry.status === "complete" ? (
             <CheckIcon size={14} className={styles.completedGlyph} />
           ) : null}
-          <ChevronDownIcon className={styles.chevron} />
-        </summary>
+          {pinned ? null : <ChevronDownIcon className={styles.chevron} />}
+        </Header>
         <div className={styles.toolBody}>
           <div className="muted">
             {t("Tool")}: <code>{entry.title}</code>
@@ -518,7 +541,7 @@ function ToolBlock(
             </span>
           )}
         </div>
-      </details>
+      </Block>
       {grouped ? null : (
         <StepFollowUps
           entries={[entry]}
@@ -592,10 +615,11 @@ function StepFollowUps({
   );
 }
 
-/** A finished turn's consecutive thinking and tool blocks, folded as one. */
+/** Ordinary steps share a disclosure while the turn runs and after it ends. */
 function StepGroup({
   id,
   entries,
+  all,
   failedTurn,
   recovered,
   folds,
@@ -606,17 +630,22 @@ function StepGroup({
 }: {
   id: string;
   entries: readonly TimelineEntry[];
+  all: readonly TimelineEntry[];
   failedTurn: boolean;
   recovered: ReadonlySet<string>;
   folds: FoldState | undefined;
   onToggleFold: (id: string) => void;
   onSetFold: (id: string, open: boolean) => void;
   workspaceFileReadAvailable: boolean;
-  /** Replaces "Ran N steps" (a chat's Activity). */
+  /** Chat names this group Activity, alongside its step count. */
   label?: string | undefined;
 }) {
   const t = useUiText();
-  const summary = summarizeSteps(entries, recovered);
+  const summary = summarizeSteps(all, recovered);
+  const countLabel =
+    summary.steps === 1
+      ? t("Ran 1 step")
+      : t("Ran {count} steps", { count: summary.steps });
   // A block the reader opened before the turn ended keeps its group open, so
   // ending a turn never hides what someone is reading.
   const expanded = folds
@@ -630,21 +659,16 @@ function StepGroup({
       <details
         className={styles.stepGroup}
         data-step-group={id}
+        data-timeline-entry={id}
         data-turn-id={entries[0]?.turnId}
-        {...(expanded === undefined
-          ? {}
-          : {
-              open: expanded,
-              onToggle: (event: SyntheticEvent<HTMLDetailsElement>) => {
-                if (event.currentTarget.open !== expanded)
-                  onSetFold(id, event.currentTarget.open);
-              },
-            })}
+        open={expanded}
       >
-        <summary className={styles.stepGroupHeader}>
-          <strong>
-            {label ?? t("Ran {count} steps", { count: summary.steps })}
-          </strong>
+        <summary
+          className={styles.stepGroupHeader}
+          onClick={toggleOnActivation(expanded, () => onSetFold(id, !expanded))}
+        >
+          <strong>{label ?? countLabel}</strong>
+          {label && summary.steps > 0 && <span>{countLabel}</span>}
           {summary.seconds ? (
             <span className={styles.toolStatusLabel}>
               {t("{seconds} s", { seconds: summary.seconds })}
@@ -676,27 +700,29 @@ function StepGroup({
           )}
           <ChevronDownIcon className={styles.chevron} />
         </summary>
-        <div className={styles.stepGroupBody}>
-          {entries.map((entry) =>
-            entry.kind === "tool" ? (
-              <ToolBlock
-                key={entry.id}
-                entry={entry}
-                expanded={entryExpanded(folds, entry.id)}
-                onToggleFold={onToggleFold}
-                workspaceFileReadAvailable={workspaceFileReadAvailable}
-                grouped
-              />
-            ) : (
-              <ReasoningBlock
-                key={entry.id}
-                entry={entry}
-                expanded={entryExpanded(folds, entry.id)}
-                onToggleFold={onToggleFold}
-              />
-            ),
-          )}
-        </div>
+        {expanded !== false && (
+          <div className={styles.stepGroupBody}>
+            {entries.map((entry) =>
+              entry.kind === "tool" ? (
+                <ToolBlock
+                  key={entry.id}
+                  entry={entry}
+                  expanded={entryExpanded(folds, entry.id)}
+                  onToggleFold={onToggleFold}
+                  workspaceFileReadAvailable={workspaceFileReadAvailable}
+                  grouped
+                />
+              ) : (
+                <ReasoningBlock
+                  key={entry.id}
+                  entry={entry}
+                  expanded={entryExpanded(folds, entry.id)}
+                  onToggleFold={onToggleFold}
+                />
+              ),
+            )}
+          </div>
+        )}
       </details>
       <StepFollowUps
         entries={entries}
