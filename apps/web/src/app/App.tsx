@@ -6945,6 +6945,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               {protocol.client && session.opened ? (
                 <Suspense fallback={<DeferredSurface label="Loading usage…" />}>
                   <UsageLedgerPage
+                    key={JSON.stringify([
+                      protocol.authorityKey,
+                      catalogProfileId,
+                    ])}
                     client={protocol.client}
                     profileId={catalogProfileId}
                     sessions={usageSessions}

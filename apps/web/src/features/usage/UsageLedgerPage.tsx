@@ -24,6 +24,7 @@ import {
   type UsageRange,
   type UsageSessionRow,
 } from "./usage-model.ts";
+import { DailySpendTrend } from "./DailySpendTrend.tsx";
 import styles from "./UsageLedgerPage.module.css";
 
 interface UsageLedgerPageProps {
@@ -346,6 +347,24 @@ export function UsageLedgerPage({
                 range={range}
                 filtered={Boolean(sessionFilter)}
                 onRetry={retry}
+                trend={
+                  range === "30d" &&
+                  !sessionFilter &&
+                  scopeState.status === "ready" &&
+                  serverNow &&
+                  shownSummary?.data ? (
+                    <DailySpendTrend
+                      key={summaryKey}
+                      client={client}
+                      profileId={profileId}
+                      scope={scopeState.scope}
+                      serverNow={serverNow}
+                      summary={shownSummary.data}
+                      sessions={ordered}
+                      locale={locale}
+                    />
+                  ) : null
+                }
               />
             </section>
             <section
@@ -465,7 +484,9 @@ function Summary({
   range,
   filtered,
   onRetry,
+  trend,
 }: {
+  trend: React.ReactNode;
   t: UiText;
   state: SummaryState | null;
   tokens: (value: number) => string;
@@ -531,6 +552,7 @@ function Summary({
           </dd>
         </div>
       </dl>
+      {trend}
       <Breakdown
         t={t}
         caption={t("By model")}
