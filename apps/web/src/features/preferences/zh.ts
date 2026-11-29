@@ -769,7 +769,23 @@ const catalog: Readonly<Record<string, string>> = {
   "Reload history": "重新加载历史",
   "Reload the client safely": "安全地重新加载客户端",
   "Remembered approval scopes": "已记住的批准范围",
-  "Remembered approvals": "已记住的批准",
+  "The session changed. Open the inspector again.":
+    "会话已切换，请重新打开查看。",
+  "Review the decisions remembered for this conversation.":
+    "查看仅对此会话生效的审批决定。",
+  "This server cannot list remembered approvals.":
+    "此服务器无法列出已记住的审批。",
+  "Open a conversation to see its remembered approvals.":
+    "打开会话后可查看其中已记住的审批。",
+  "View remembered approvals": "查看已记住的审批",
+  "These decisions apply only in this conversation.":
+    "这些审批决定仅在此会话中生效。",
+  "This server cannot revoke individual approvals.":
+    "此服务器暂不支持逐条撤销审批。",
+  Denied: "已拒绝",
+  "Tool: {name}": "工具：{name}",
+  "Turn: {id}": "回合：{id}",
+  "Remembered approvals": "已记住的审批",
   Remove: "移除",
   "Remove the selected user-rooted thread and all later user turns, then edit and resend its initial prompt. Workspace files and unthreaded system messages are not restored or removed.":
     "移除所选用户线程及之后的所有用户轮次，然后编辑并重新发送其初始请求。工作区文件和未归属线程的系统消息不会被恢复或移除。",
