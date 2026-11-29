@@ -303,9 +303,12 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
                 {copyState === "copied" ? t("Path copied") : t("Copy path")}
               </button>
             ) : null}
+            {/* Focus must survive the download: disabling the focused button
+                mid-download drops focus to <body> (T-0822). Re-entry is
+                guarded inside download() instead. */}
             <button
               type="button"
-              disabled={!canDownload || downloading}
+              disabled={!canDownload}
               onClick={() => void download()}
             >
               {downloading ? t("Downloading…") : t("Download")}

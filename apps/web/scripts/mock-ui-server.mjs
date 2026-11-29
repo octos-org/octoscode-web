@@ -1779,6 +1779,11 @@ const http = createServer(async (request, response) => {
       response.writeHead(403).end("access denied");
       return;
     }
+    // T-0822: failread=1 deliveries fail the download read as well.
+    if (file.failRead) {
+      response.writeHead(404).end("workspace file was not found");
+      return;
+    }
     response
       .writeHead(200, {
         "content-type": file.type,
@@ -2492,6 +2497,7 @@ const http = createServer(async (request, response) => {
               ? FIXTURE_PNG
               : Buffer.from(`fixture ${name}`),
       overReaderLimit,
+      failRead: url.searchParams.get("failread") === "1",
     };
     deliveredFiles.set(deliveredFileKey(sessionId, path), deliveredFile);
     const turnId = randomUUID();
@@ -6464,6 +6470,14 @@ sockets.on("connection", (socket, request) => {
         return;
       }
       const file = entry[1];
+      // T-0822: failread=1 deliveries fail every read, so a spec can drive a
+      // genuine download failure and check focus stays on the button.
+      if (file.failRead) {
+        replyError(socket, request.id, -32004, "workspace file was not found", {
+          kind: "workspace_file_not_found",
+        });
+        return;
+      }
       if (file.overReaderLimit) {
         replyError(
           socket,

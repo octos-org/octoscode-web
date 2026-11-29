@@ -3,6 +3,7 @@ import {
   connectAndStartWorkspace,
   FIXTURE_ORIGIN,
   openSessionId,
+  previewDelivery,
 } from "./fixture-session";
 import { sendPrompt } from "./sessions";
 import { sendError } from "./wire";
@@ -111,4 +112,55 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
   await expect(
     page.locator('[data-attachment="Single-Panel-Pilot-3p.pptx"]'),
   ).toBeVisible();
+});
+
+test("a keyboard download keeps focus on the button through success, repeat, and failure", async ({
+  page,
+}) => {
+  const sessionId = await openConversation(
+    page,
+    `/workspace/download-focus-${Date.now()}`,
+  );
+  const { item } = await previewDelivery(
+    page,
+    sessionId,
+    "focus-check.md",
+    Buffer.from("focus check content"),
+  );
+  const downloadButton = item.getByRole("button", {
+    name: "Download focus-check.md",
+  });
+  // Keyboard only: Tab from the preview toggle to Download, Enter activates.
+  await item
+    .getByRole("button", { name: "Hide preview for focus-check.md" })
+    .focus();
+  await page.keyboard.press("Tab");
+  await expect(downloadButton).toBeFocused();
+
+  const first = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  expect((await first).suggestedFilename()).toBe("focus-check.md");
+  await expect(downloadButton).toBeFocused();
+
+  // A repeated download keeps focus and re-fetches the same bytes.
+  const second = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  expect((await second).suggestedFilename()).toBe("focus-check.md");
+  await expect(downloadButton).toBeFocused();
+
+  // A failed download reports the error and still keeps focus (no BODY drop).
+  const failing = await page.request.post(
+    `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=focus-broken.md&failread=1`,
+  );
+  expect(failing.ok()).toBe(true);
+  const broken = page.locator('[data-attachment="focus-broken.md"]');
+  const brokenDownload = broken.getByRole("button", {
+    name: "Download focus-broken.md",
+  });
+  await brokenDownload.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    broken.getByText("This file could not be loaded."),
+  ).toBeVisible();
+  await expect(brokenDownload).toBeFocused();
 });
