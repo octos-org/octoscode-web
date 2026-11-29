@@ -287,6 +287,10 @@ const catalog: Readonly<Record<string, string>> = {
   "Current Session context: generation": "当前会话上下文：代次",
   "Current turn": "当前轮次",
   "Current workspace": "当前工作区",
+  "This chat's folder": "本对话的文件夹",
+  "Every chat has its own folder. Files you let Octos save in this chat go there.":
+    "每个对话都有自己的文件夹。你允许 Octos 在本对话里保存的文件会放在这里。",
+  "Folder path": "文件夹路径",
   "Decision:": "决定：",
   Default: "默认",
   "Read files without editing. Network allowed.": "只读文件，可联网。",

@@ -37,6 +37,8 @@ export interface OutputsTabProps {
   onOpenTask?: ((taskId: string) => void) | undefined;
   /** Chat's file-outputs permission entry (T-E); absent in Code. */
   headerNote?: React.ReactNode | undefined;
+  /** A chat's folder is "this folder", never a workspace. */
+  chat?: boolean | undefined;
 }
 
 /**
@@ -121,7 +123,13 @@ export function OutputsTab(props: OutputsTabProps) {
           ) : null}
         </div>
         {workspaceRead && !deleted ? (
-          <p className={styles.note}>{t("Current workspace file")}</p>
+          <p className={styles.note}>
+            {t(
+              props.chat
+                ? "Current version in this folder"
+                : "Current workspace file",
+            )}
+          </p>
         ) : null}
         {preview && access ? (
           <SentFilePreview

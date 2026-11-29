@@ -8,7 +8,8 @@
  */
 import { expect, test } from "@playwright/test";
 import { observeFrames } from "./turn-observers.ts";
-import { composer, newChat, turnFlagOn } from "./two-modes.ts";
+import { composer, modeButton, newChat, turnFlagOn } from "./two-modes.ts";
+import { openSettings } from "./sessions.ts";
 import { FIXTURE_ORIGIN } from "./fixture-session.ts";
 
 /** A genuine one-page PDF, so the in-page viewer renders rather than erroring. */
@@ -43,6 +44,16 @@ test("the outputs drawer lists and previews a folder input the model never wrote
   const frames = observeFrames(page);
   await newChat(page);
   const chatId = frames.calls("session/chat/create")[0]!.params!.session_id;
+  // Settings name this chat's folder; its internal path and profile wait in
+  // Technical details.
+  let settings = await openSettings(page);
+  await expect(settings.getByText("This chat's folder")).toBeVisible();
+  await expect(settings.getByText("Current workspace")).toHaveCount(0);
+  const chatPath = settings.getByText(/^\/srv\/chats\//);
+  await expect(chatPath).toBeHidden();
+  await settings.getByText("Technical details").click();
+  await expect(chatPath).toBeVisible();
+  await settings.getByRole("button", { name: "Close settings" }).click();
   // The user dropped an input document into this chat's folder beforehand.
   await request.post(`${FIXTURE_ORIGIN}/__test__/chat-folder/stage`, {
     data: {
@@ -74,6 +85,7 @@ test("the outputs drawer lists and previews a folder input the model never wrote
   const outputRow = writtenSection.getByRole("button", { name: /report\.md/ });
   await expect(outputRow).toBeVisible();
   await outputRow.click();
+  await expect(page.getByText("Current version in this folder")).toBeVisible();
   await expect(
     page.getByText("Saved into this chat's own folder."),
   ).toBeVisible();
@@ -96,6 +108,12 @@ test("the outputs drawer lists and previews a folder input the model never wrote
     page.getByText("The PDF couldn't be rendered.", { exact: false }),
   ).toHaveCount(0);
   await expect(page.getByText("PDF", { exact: true }).first()).toBeVisible();
+
+  // Code keeps the project's workspace and path.
+  await modeButton(page, "Code").click();
+  settings = await openSettings(page);
+  await expect(settings.getByText("Current workspace")).toBeVisible();
+  await expect(settings.getByText(/^\/srv\/work\//)).toBeVisible();
 });
 
 test("an ended plan with unticked items shows the count, not a misleading fraction", async ({

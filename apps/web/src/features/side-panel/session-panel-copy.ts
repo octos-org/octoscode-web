@@ -52,6 +52,7 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     Deleted: "删除",
     Renamed: "重命名",
     "Current workspace file": "当前工作区文件",
+    "Current version in this folder": "此文件夹中的当前版本",
     "Selected file": "选中的文件",
     "View changes": "查看改动",
     "Preview file": "预览文件",
