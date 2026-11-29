@@ -13,21 +13,16 @@ test("Files browses the real workspace tree and previews any file in it", async 
   await sessionPanelToggle(page).click();
   await panel(page).getByRole("tab", { name: "Files" }).click();
   const files = panel(page).getByRole("tabpanel");
-  await expect(files).toContainText(
-    "The workspace as the server lists it, one folder at a time.",
-  );
-  await expect(files.getByRole("button", { name: "README.md" })).toBeVisible();
-  await expect(
-    files.getByRole("button", { name: "src", exact: true }),
-  ).toHaveAttribute("aria-expanded", "false");
+  const draft = page.getByRole("textbox", { name: "Message Octos" });
+  const fileButton = (name: string) =>
+    files.getByRole("button", { name, exact: true });
+  await expect(fileButton("README.md")).toBeVisible();
+  await expect(fileButton("src")).toHaveAttribute("aria-expanded", "false");
 
   // Nested browse down to a leaf file, then preview it.
-  await files.getByRole("button", { name: "src", exact: true }).click();
-  await expect(
-    files.getByRole("button", { name: "nested", exact: true }),
-  ).toBeVisible();
-  await files.getByRole("button", { name: "nested", exact: true }).click();
-  await files.getByRole("button", { name: "deep.txt" }).click();
+  await fileButton("src").click();
+  await fileButton("nested").click();
+  await fileButton("deep.txt").click();
   await expect(panel(page).getByLabel("Selected file")).toContainText(
     "src/nested/deep.txt",
   );
@@ -37,24 +32,26 @@ test("Files browses the real workspace tree and previews any file in it", async 
 
   // Keyset pagination: docs lists two entries, "Show more" the third.
   await panel(page).getByRole("tab", { name: "Files" }).click();
-  await files.getByRole("button", { name: "docs", exact: true }).click();
-  await expect(files.getByRole("button", { name: "guide.md" })).toBeVisible();
-  await expect(files.getByRole("button", { name: "spec.md" })).toHaveCount(0);
-  await files.getByRole("button", { name: "Show more" }).click();
-  await expect(files.getByRole("button", { name: "spec.md" })).toBeVisible();
+  await fileButton("docs").click();
+  await expect(fileButton("guide.md")).toBeVisible();
+  await expect(fileButton("spec.md")).toHaveCount(0);
+  await fileButton("Show more").click();
+  await expect(fileButton("spec.md")).toBeVisible();
 
   // The selection and expanded folders survive a reload from server facts.
   await page.reload();
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeEnabled({ timeout: 30_000 });
+  await expect(draft).toBeEnabled({ timeout: 30_000 });
   await panel(page).getByRole("tab", { name: "Files" }).click();
+  await expect(fileButton("deep.txt")).toBeVisible();
+  await expect(fileButton("deep.txt")).toHaveAttribute("aria-current", "true");
+  await draft.fill("Compare @spec");
   await expect(
-    panel(page).getByRole("button", { name: "deep.txt" }),
+    page.getByRole("option", { name: "docs/spec.md" }),
   ).toBeVisible();
-  await expect(
-    panel(page).getByRole("button", { name: "deep.txt" }),
-  ).toHaveAttribute("aria-current", "true");
+  await draft.press("Enter");
+  await expect(draft).toHaveValue('Compare @"docs/spec.md" ');
+  await draft.press("Enter");
+  await expect(page.locator(".entry-user pre span")).toHaveText("docs/spec.md");
 });
 
 test("desktop Session panel closes on Escape and close button and returns focus to its toggle", async ({
