@@ -36,7 +36,7 @@ interface MemoryEntriesProps {
   onChanged: () => void;
   /** Reports whether an active long-term memory edit has unsaved changes. */
   onUnsavedChange?: (dirty: boolean) => void;
-  /** Shown when the server lists no entries but holds long-term memory. */
+  /** Content or guidance when the server lists no editable entries. */
   unlisted: ReactNode;
   /** The list on screen and whether it may be out of date, for its export. */
   onList?: (list: MemoryEntryList | null, stale: boolean) => void;
@@ -286,9 +286,7 @@ export function MemoryEntries({
           </div>
         </div>
       ) : null}
-      {list && !entries.length
-        ? (unlisted ?? <p>{t("No long-term memories yet.")}</p>)
-        : null}
+      {list && !entries.length ? unlisted : null}
       <ul className={styles.entries}>
         {entries.map((entry) => {
           const draft = editing?.id === entry.id ? editing.draft : null;

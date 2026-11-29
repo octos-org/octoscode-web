@@ -343,6 +343,9 @@ export function ScheduledTasksPage({
             {t("Refresh")}
           </button>
         </header>
+        {state?.jobs.length === 0 ? (
+          <p className={styles.empty}>{t("No scheduled tasks yet.")}</p>
+        ) : null}
         {canCreate ? (
           <details
             className={styles.create}
@@ -513,9 +516,6 @@ export function ScheduledTasksPage({
         {loading ? <p role="status">{t("Waiting for the server…")}</p> : null}
         {state ? (
           <>
-            {!state.jobs.length ? (
-              <p className={styles.empty}>{t("No scheduled tasks yet.")}</p>
-            ) : null}
             <div className={styles.rows}>
               {state.jobs.map((job) => (
                 <JobRow

@@ -64,6 +64,7 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     "This server cannot preview this file. You can review its retained diff if available.":
       "服务器无法预览这个文件；如有保留的改动，仍可查看。",
     // Outputs
+    "Write a request": "编写请求",
     "Nothing yet. Files Octos writes or sends in this session show here.":
       "还没有产物。本会话里 Octos 写出或发给你的文件会显示在这里。",
     "Written in this folder": "写在这个文件夹里",
