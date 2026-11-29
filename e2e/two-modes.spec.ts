@@ -155,12 +155,10 @@ test("each mode reopens its own last Session after a reload, a reconnect and in 
   await modeButton(page, "Chat").click();
   await page.getByText("More office templates", { exact: true }).click();
   await page
-    .getByRole("button", { name: "Use this: Check what a policy covers" })
+    .getByRole("button", { name: "Preview: Check what a policy covers" })
     .click();
-  await expect(composer(page)).toHaveAttribute(
-    "placeholder",
-    "Ask Octos anything…",
-  );
+  expect(frames.calls("session/chat/create")).toHaveLength(0);
+  await page.getByRole("button", { name: "Use template" }).click();
   await expect(composer(page)).toHaveValue(/^Using only \[policy documents/);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(composer(page)).toHaveValue("");
@@ -299,7 +297,11 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   await expect(page.getByText("/srv/chats/")).toHaveCount(0);
   await expect(page.locator("[data-access=draft]:visible")).toHaveCount(4);
   expect(await axeViolations(page, "main", WCAG_AA)).toEqual([]);
-  await page.getByRole("button", { name: "Use this" }).first().click();
+  await page
+    .getByRole("button", { name: /^Preview:/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Use template" }).click();
   await expect(composer(page)).toHaveValue(/Reply only here in the chat/);
   await expect(composer(page)).not.toHaveValue(/save it/);
 

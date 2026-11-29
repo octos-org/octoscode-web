@@ -20,6 +20,7 @@ export type TaskTemplateAccess = "read" | "write" | "draft";
 export interface TaskTemplateCopy {
   title: string;
   summary: string;
+  materials: string;
   prompt: string;
   example: string;
 }
@@ -28,6 +29,7 @@ export interface TaskTemplate {
   id: string;
   category: TaskTemplateCategory;
   access: TaskTemplateAccess;
+  network: "none" | "ask" | "sources";
   copy: Readonly<Record<UiLanguage, TaskTemplateCopy>>;
 }
 
@@ -36,8 +38,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "explain-repository",
     category: "code",
     access: "read",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Open the repository with its README, source and configuration. You can name a module to focus on.",
         title: "Understand this repository",
         summary: "A guided tour: purpose, structure, how to run it.",
         prompt:
@@ -46,6 +51,8 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "Purpose: browser workspace for coding agents\nStack: React 19 · Vite · TypeScript\nRead first: src/app/App.tsx, packages/client/…",
       },
       zh: {
+        materials:
+          "打开含 README、源码和配置文件的仓库。可以指定想了解的模块。",
         title: "读懂这个仓库",
         summary: "一份导览：做什么、怎么组织、怎么跑起来。",
         prompt:
@@ -59,8 +66,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "fix-bug",
     category: "code",
     access: "write",
+    network: "ask",
     copy: {
       en: {
+        materials:
+          "Open the affected project. Bring the steps that trigger the problem, what happened and what you expected.",
         title: "Fix a bug",
         summary: "Find the cause, make the smallest fix, add a test.",
         prompt:
@@ -69,6 +79,7 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "Cause: retry() never clears its timer after a timeout\nChanged: src/net/retry.ts (+6 −2), retry.test.ts (+1 case)\nTests: 48 passed",
       },
       zh: {
+        materials: "打开出现问题的项目，准备触发步骤、实际现象和预期结果。",
         title: "修一个 bug",
         summary: "先找原因，再做最小修改，补一个测试。",
         prompt:
@@ -82,8 +93,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "review-changes",
     category: "code",
     access: "read",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Open a Git repository with uncommitted changes or recent commits to review.",
         title: "Review recent changes",
         summary: "Issues ranked by severity, with file and line.",
         prompt:
@@ -92,6 +106,7 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "High · api/upload.ts:42 no size check on uploads\nMedium · Sidebar.tsx:118 no empty state for an empty list\nLow · two duplicate date formatters",
       },
       zh: {
+        materials: "打开有未提交改动或近期提交的 Git 仓库。",
         title: "审一遍最近的改动",
         summary: "按严重程度列问题，写清文件和行号。",
         prompt:
@@ -105,8 +120,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "repository-health",
     category: "code",
     access: "read",
+    network: "ask",
     copy: {
       en: {
+        materials:
+          "Name the module or workflow to check. Its source, configuration and existing tests should be in the project.",
         title: "Check repository health",
         summary: "Find concrete risks and missing tests without changing code.",
         prompt:
@@ -115,6 +133,8 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "High · import.ts:42 malformed rows abort the entire import\nEvidence: the parser throws before the per-row error handler\nSuggested test: valid row followed by a malformed row",
       },
       zh: {
+        materials:
+          "指出要检查的模块或流程，并准备项目中相关的源码、配置和已有测试。",
         title: "代码体检",
         summary: "找出有证据的风险和测试缺口，只审不改。",
         prompt:
@@ -128,8 +148,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "weekly-report",
     category: "office",
     access: "write",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Attach this week’s figures or notes, or name the source file in the working folder. The report is saved there.",
         title: "Write a weekly report",
         summary: "Turn data or notes into a report.",
         prompt:
@@ -138,6 +161,8 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "Week 43 report\n• Revenue $184,300, +12.4% week over week\n• 37 new customers, 9 from online channels",
       },
       zh: {
+        materials:
+          "上传本周的数据或记录，也可以写出工作文件夹里的源文件名。周报会保存在该文件夹。",
         title: "写周报",
         summary: "把数据或记录整理成一份周报。",
         prompt:
@@ -151,8 +176,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "tidy-spreadsheet",
     category: "office",
     access: "write",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Attach the spreadsheet or name it in the folder. Choose the sort column. Allow room for a separate cleaned copy.",
         title: "Clean up a spreadsheet",
         summary: "Dedupe, fix formats, save a cleaned copy.",
         prompt:
@@ -161,6 +189,8 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "Removed 23 duplicates · normalized 410 dates\n3 rows need a look\nSaved as customers-cleaned.csv",
       },
       zh: {
+        materials:
+          "上传表格或写出文件夹里的表格名，指定排序列。整理结果将另存为新文件。",
         title: "整理表格",
         summary: "去重、统一格式，另存一份干净的。",
         prompt:
@@ -174,8 +204,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "research-topic",
     category: "general",
     access: "read",
+    network: "sources",
     copy: {
       en: {
+        materials:
+          "State the question and decision. Provide the source documents, public links or both.",
         title: "Research a topic",
         summary: "Compare sources and separate evidence from open questions.",
         prompt:
@@ -184,6 +217,7 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "Option A: lower setup cost (source, date)\nOption B: supports offline work (source, date)\nStill unknown: support response time",
       },
       zh: {
+        materials: "写明调研问题和要支持的决策，提供参考文档、公开链接或两者。",
         title: "调研一个主题",
         summary: "对照资料列出结论、出处和待确认的问题。",
         prompt:
@@ -197,8 +231,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "polish-writing",
     category: "office",
     access: "write",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Paste or attach the draft, or name its file in the folder. Identify the audience and desired tone.",
         title: "Polish a draft",
         summary:
           "Improve structure and clarity while keeping your facts intact.",
@@ -208,6 +245,8 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "Structure: lead with the request, then give context\nWording: shorten repeated explanations\nNeeds confirmation: the delivery date",
       },
       zh: {
+        materials:
+          "粘贴或上传原稿，也可写出文件夹里的文件名。说明读者和希望采用的语气。",
         title: "文稿打磨",
         summary: "理顺结构、改进表达，保留事实和原稿。",
         prompt:
@@ -221,8 +260,11 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
     id: "slide-outline",
     category: "office",
     access: "write",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Gather the source material in the folder and specify the topic, audience and number of slides.",
         title: "Draft a slide outline",
         summary: "Slide-by-slide titles, points, and charts.",
         prompt:
@@ -231,6 +273,7 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
           "1. Q4 review\n2. Bottom line: revenue +18%, margin flat\n3. Results by region (bar chart)",
       },
       zh: {
+        materials: "把参考资料放进文件夹，说明主题、听众和页数。",
         title: "写演示提纲",
         summary: "逐页写标题、要点和建议的图表。",
         prompt:
@@ -260,8 +303,10 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-summarize-document",
     category: "general",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials: "Paste the text or attach the document you want summarized.",
         title: "Summarize a document",
         summary: "Key points and to-dos from material you paste or upload.",
         prompt:
@@ -270,6 +315,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "Covers: Q3 supplier review\n• Two suppliers missed delivery dates\nTo-do: confirm the new contract terms (owner unconfirmed)",
       },
       zh: {
+        materials: "粘贴需要概括的正文，或上传原文档。",
         title: "读懂一份材料",
         summary: "从你粘贴或上传的材料里提炼要点和待办。",
         prompt:
@@ -283,8 +329,11 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-weekly-report",
     category: "general",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Paste or attach this week’s notes and the figures you want included.",
         title: "Draft a weekly report",
         summary: "Turn pasted or uploaded notes into a report.",
         prompt:
@@ -293,6 +342,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "Week 43 report\n• Revenue $184,300, +12.4% week over week\n• 37 new customers, 9 from online channels",
       },
       zh: {
+        materials: "粘贴或上传本周工作记录，以及要写入周报的数据。",
         title: "把记录整理成周报",
         summary: "把粘贴或上传的记录整理成周报。",
         prompt:
@@ -306,8 +356,11 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-tidy-csv",
     category: "general",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Upload a CSV with column headers and name the column to sort by.",
         title: "Clean up a CSV table",
         summary:
           "Upload a CSV with headers and choose a sort column. If you need a download, specify CSV or Excel (.xlsx) when you ask for the file.",
@@ -317,6 +370,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "Removed 23 duplicates · normalized 410 dates\n3 rows need a look",
       },
       zh: {
+        materials: "上传带表头的 CSV，写明排序列。",
         title: "整理一张表格（CSV）",
         summary:
           "上传带列名的 CSV，指出按哪列排序。如需下载，在索取文件时写明要 CSV 还是 Excel（.xlsx）。",
@@ -330,8 +384,11 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-slide-outline",
     category: "general",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Paste or upload the source material. Give the topic, audience and slide count.",
         title: "Outline a presentation",
         summary: "Slide-by-slide titles, points and image ideas.",
         prompt:
@@ -340,6 +397,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "1. Q4 review\n2. Bottom line: revenue +18%, margin flat\n3. Results by region (bar chart)",
       },
       zh: {
+        materials: "粘贴或上传参考资料，写明主题、听众和页数。",
         title: "列一份演示提纲",
         summary: "逐页写标题、要点和可选的配图建议。",
         prompt:
@@ -353,8 +411,11 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-revise-notice",
     category: "office",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Paste the original notice. Specify who will read it and the desired length.",
         title: "Rewrite a notice",
         summary: "Paste the original notice and tell me who will read it.",
         prompt:
@@ -363,6 +424,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "Please save your work by 5 p.m. on Friday, before the power goes off.",
       },
       zh: {
+        materials: "粘贴原通知，说明发给谁看，以及期望字数。",
         title: "改写一则通知",
         summary: "贴出原通知，写明发给谁看。",
         prompt:
@@ -375,8 +437,11 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-sales-totals",
     category: "office",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Paste or attach sales rows with product names, quantities, prices and discounts.",
         title: "Total sales by product",
         summary:
           "Supply quantities, unit prices and discounts. To get a file afterward, enable “Allow file outputs” if available and ask for CSV or Excel (.xlsx).",
@@ -385,6 +450,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
         example: "Notebooks · 10 × $8.00 with 10% off = $72.00",
       },
       zh: {
+        materials: "粘贴或上传销售明细，列出商品、数量、单价和折扣。",
         title: "按商品汇总销售额",
         summary:
           "准备数量、单价和折扣。如需下载，在可用时打开「允许生成产物」，再指明要 CSV 还是 Excel（.xlsx）。",
@@ -398,8 +464,11 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-meeting-minutes",
     category: "office",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Paste the meeting notes or chat messages, including later corrections and assigned follow-ups.",
         title: "Turn notes into meeting minutes",
         summary:
           "Paste the notes, including corrections. To share a PDF afterward, enable “Allow file outputs” if available and ask for a PDF attachment.",
@@ -409,6 +478,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "Decision pending: choose the venue. Alex will send two quotes by Friday.",
       },
       zh: {
+        materials: "粘贴会议笔记或群消息，包括后续更正和已分派的待办。",
         title: "把记录整理成会议纪要",
         summary:
           "贴出会议记录和后续更正。如需转发 PDF，在可用时打开「允许生成产物」，再明确要求 PDF 附件。",
@@ -422,8 +492,11 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-one-page-brief",
     category: "office",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Bring the report or results table and describe the decision your reader needs to make.",
         title: "Brief a manager in one page",
         summary:
           "Bring a report or results table and name the decision your reader faces.",
@@ -433,6 +506,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "Returns rose from 3% to 4% this quarter. Decision needed: extend the pilot?",
       },
       zh: {
+        materials: "提供报告或业绩表，说明读者需要作出的决策。",
         title: "给领导写一页简报",
         summary: "准备报告或业绩表，写明读者要据此做什么决定。",
         prompt:
@@ -445,8 +519,11 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     id: "chat-check-policy",
     category: "office",
     access: "draft",
+    network: "none",
     copy: {
       en: {
+        materials:
+          "Attach the policy, dated amendments and the question you need answered.",
         title: "Check what a policy covers",
         summary:
           "Attach the policy and any updates with their effective dates.",
@@ -456,6 +533,8 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "Taxi receipts are required under Travel Policy §4. The policy gives no airport exception.",
       },
       zh: {
+        materials:
+          "上传制度原文和注明生效日期的补充条款，并写明想问的具体问题。",
         title: "按条款查一项规定",
         summary: "上传制度原文和后续通知，附上各自的生效日期。",
         prompt:

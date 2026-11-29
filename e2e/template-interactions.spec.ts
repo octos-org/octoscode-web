@@ -4,10 +4,8 @@ import { holdPermissionReceipt } from "./permission-receipt";
 import { observeSent } from "./turn-observers";
 
 async function useTemplate(page: Page, name: string) {
-  await page
-    .getByRole("region", { name: "What can Octos help with?" })
-    .getByRole("button", { name: `Use this: ${name}` })
-    .click();
+  await page.getByRole("button", { name: `Preview: ${name}` }).click();
+  await page.getByRole("button", { name: "Use template" }).click();
 }
 
 test("a write template blocks read-only sending and offers one-click write access", async ({

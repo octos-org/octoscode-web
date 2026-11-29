@@ -444,11 +444,12 @@ octoscode-web 1.0 or newer and Octos v2.1.0 or newer.
    server cannot give every chat its own folder, the server is older than
    v2.1.0: [install v2.1.0](#the-octos-server) and restart it. Code mode works
    either way.
-2. Pick a template on the chat's home or type a request. A new chat is read-only
-   with the network blocked: answers stay in the conversation and nothing is
-   written. You can attach pasted text, images, Markdown, CSV, and PDF files,
-   but not Office files. Attachments can be previewed and downloaded from the
-   conversation.
+2. Select **Preview** on a home template to see its materials, web access needs
+   and an example result. Choose **Use template** to put the request in the
+   message box, or type your own request. A new chat is read-only with the
+   network blocked: answers stay in the conversation and nothing is written. You
+   can attach pasted text, images, Markdown, CSV, and PDF files, but not Office
+   files. Attachments can be previewed and downloaded from the conversation.
 3. To let Octos save files, select **Allow file outputs**. This changes only
    this chat, to writing in its own folder with the network still blocked. The
    chat sends nothing until the server has confirmed the change; then it shows
