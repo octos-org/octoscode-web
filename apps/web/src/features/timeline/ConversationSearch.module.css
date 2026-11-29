@@ -65,6 +65,13 @@
   cursor: default;
 }
 
+.clear {
+  composes: navButton;
+  width: auto;
+  padding-inline: var(--dsw-space-2);
+  color: var(--dsw-alias-state-business-primary);
+}
+
 .closeButton {
   composes: navButton;
 }
