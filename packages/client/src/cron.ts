@@ -10,6 +10,7 @@ export const CRON_CREATE = "cron/create";
 export const CRON_DELETE = "cron/delete";
 
 export type CronCreateSchedule =
+  | { kind: "Folder"; path: string }
   | { kind: "At"; at_ms: number }
   | { kind: "Every"; every_ms: number }
   | { kind: "Cron"; expr: string };
@@ -42,6 +43,7 @@ export interface CronJob {
   originSessionId?: string | undefined;
 }
 export interface CronListResult {
+  folderTriggerSupported?: boolean;
   jobs: CronJob[];
   count: number;
   gatewayRunning: boolean;
@@ -107,6 +109,9 @@ export function parseCronList(value: unknown): CronListResult | null {
   return jobs.some((job) => job === null)
     ? null
     : {
+        ...(value.folder_trigger_supported === true
+          ? { folderTriggerSupported: true }
+          : {}),
         jobs: jobs as CronJob[],
         count: value.count,
         gatewayRunning: value.gateway_running,

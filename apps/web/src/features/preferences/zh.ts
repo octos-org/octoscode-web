@@ -314,6 +314,16 @@ const catalog: Readonly<Record<string, string>> = {
   "Download {name}": "下载 {name}",
   "Downloading…": "正在下载…",
   "This file could not be loaded.": "无法加载此文件。",
+  "Workspace files": "工作区文件",
+  "Searching workspace files…": "正在搜索工作区文件…",
+  "Workspace file search is unavailable.": "当前会话无法搜索工作区文件。",
+  "Couldn’t list workspace files.": "无法列出工作区文件。",
+  "Showing the first 30 matches. Type more to narrow the list.":
+    "已显示前 30 个结果，可继续输入以缩小范围。",
+  "No matching files in the folders searched.":
+    "已搜索的文件夹中没有匹配文件。",
+  "No matching files.": "没有匹配的文件。",
+  "Search more folders": "搜索更多文件夹",
   "Copy code block": "复制代码块",
   "Copy diagnostics": "复制诊断信息",
   "Copy failed": "复制失败",
@@ -2608,6 +2618,16 @@ const catalog: Readonly<Record<string, string>> = {
   "Could not start, so it was turned off": "启动失败，已自动停用",
   "Could not start; it will try again": "启动失败，稍后重试",
   "Turned off": "已停用，不会运行",
+  "When new files arrive": "有新文件时",
+  "Workspace subfolder": "工作区子文件夹",
+  "New files in {folder}": "{folder} 中的新文件",
+  "Files reserved; delivery unconfirmed": "已登记文件，尚未确认投递",
+  "e.g. inbox": "例如 inbox",
+  "Waiting for new files": "等待新文件",
+  "Enter an existing subfolder, such as inbox or invoices/new.":
+    "请输入已有子文件夹的路径，例如 inbox 或 invoices/new。",
+  "Only new files directly in this folder run the task, up to 10 at a time. Save results outside this folder.":
+    "只有直接放入此文件夹的新文件才会触发任务，每批最多 10 个。请将处理结果保存到其他文件夹。",
   "Not scheduled": "没有排期",
   "Within a minute": "1 分钟内",
   "In about {count} min": "约 {count} 分钟后",
