@@ -2150,6 +2150,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     null;
   const submit = async (override?: string, queueOnly = false) => {
     const text = (override ?? draftRef.current).trim();
+    // T-0753: a command picked from the Ctrl+K palette runs with an override,
+    // while the composer may hold unrelated text. Only the draft that IS the
+    // command (typed `/…`, or the prompt path) is consumed by dispatching it;
+    // a plain-text draft survives fork/rewind and any other palette command.
+    const consumesDraft =
+      override === undefined || draftRef.current.trimStart().startsWith("/");
     const attachedFiles = conversation.attachments?.getSnapshot().entries ?? [];
     if (!text) {
       conversation.btw?.dismiss();
@@ -2265,8 +2271,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       templatePermissionRequestRef.current = null;
       setTemplatePermission(null);
     }
-    draftRef.current = "";
-    setDraft("");
+    if (consumesDraft) {
+      draftRef.current = "";
+      setDraft("");
+    }
     setCommandPaletteForced(false);
     setCommandError(null);
 
