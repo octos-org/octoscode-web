@@ -29,6 +29,8 @@ export function ConversationSearch({
   const inputRef = useRef<HTMLInputElement>(null);
   const t = useUiText();
 
+  const noMatches = Boolean(query.trim()) && matchCount === 0;
+
   // Focus the input when the bar first mounts (⌘F open).
   useEffect(() => {
     inputRef.current?.focus();
@@ -87,35 +89,50 @@ export function ConversationSearch({
         Aa
       </button>
       <span
-        className={`${styles.count} ${query.trim() && matchCount === 0 ? styles.noMatch : ""}`}
+        className={`${styles.count} ${noMatches ? styles.noMatch : ""}`}
         aria-live="polite"
         aria-atomic="true"
       >
         {/* No count before a query exists — a bare "0" reads as failure. */}
         {query.trim()
           ? matchCount === 0
-            ? "0"
+            ? t("No matches")
             : `${activeIndex + 1}/${matchCount}`
           : ""}
       </span>
-      <button
-        type="button"
-        className={styles.navButton}
-        onClick={onPrevious}
-        disabled={matchCount === 0}
-        aria-label={t("Previous match")}
-      >
-        ↑
-      </button>
-      <button
-        type="button"
-        className={styles.navButton}
-        onClick={onNext}
-        disabled={matchCount === 0}
-        aria-label={t("Next match")}
-      >
-        ↓
-      </button>
+      {noMatches ? (
+        <button
+          type="button"
+          className={styles.clear}
+          onClick={() => {
+            onQueryChange("");
+            inputRef.current?.focus();
+          }}
+        >
+          {t("Clear search")}
+        </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            className={styles.navButton}
+            onClick={onPrevious}
+            disabled={matchCount === 0}
+            aria-label={t("Previous match")}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className={styles.navButton}
+            onClick={onNext}
+            disabled={matchCount === 0}
+            aria-label={t("Next match")}
+          >
+            ↓
+          </button>
+        </>
+      )}
       <button
         type="button"
         className={styles.closeButton}
