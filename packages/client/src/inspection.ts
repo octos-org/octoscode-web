@@ -4,13 +4,18 @@ import {
 } from "./generated/core-contract.ts";
 import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { isProtocolUuid } from "./protocol-id.ts";
+import { isRecord } from "./rpc.ts";
 import {
   parseInspectionThreadGraph,
   parseInspectionTurnState,
   parseInspectionApprovalScopes,
+  type InspectionApprovalScope,
 } from "./inspection-results.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 export * from "./inspection-results.ts";
+
+// UPCR-2026-R3F8ED0A0, negotiated independently of approval/scopes/list.
+const REVOKE_APPROVAL_SCOPE = "approval/scopes/revoke";
 
 export interface InspectionScope {
   sessionId: string;
@@ -45,10 +50,25 @@ export function createInspectionCommands(
       capabilities,
       CORE_UI_METHODS.APPROVAL_SCOPES_LIST,
     ),
+    revokeApprovalScope: supportsMethod(capabilities, REVOKE_APPROVAL_SCOPE),
   });
   return Object.freeze({
     scope,
     available,
+    async revokeApprovalScope(entry: InspectionApprovalScope) {
+      if (
+        !available.revokeApprovalScope ||
+        entry.session_id !== scope.sessionId
+      )
+        throw new Error("Cannot revoke this approval in the current Session.");
+      const receipt = await rpc.request(REVOKE_APPROVAL_SCOPE, {
+        session_id: scope.sessionId,
+        scope: entry.scope,
+        scope_match: entry.scope_match,
+      });
+      if (!isRecord(receipt) || typeof receipt.revoked !== "boolean")
+        throw new Error("Invalid approval revocation receipt.");
+    },
     async readApprovalScopes() {
       if (!available.approvalScopes)
         throw new Error(

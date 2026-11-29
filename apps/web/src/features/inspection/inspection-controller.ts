@@ -8,21 +8,29 @@ import type {
   InspectionThreadGraph,
   InspectionTurnState,
   InspectionApprovalScopes,
+  InspectionApprovalScope,
 } from "@octos-org/octoscode-client/inspection";
 import type { InspectionBinding } from "./inspection-binding.ts";
 import type { InspectionRequest } from "./intent.ts";
 
 export type InspectionResult =
   | { kind: "threads"; value: InspectionThreadGraph }
-  | { kind: "approval-scopes"; value: InspectionApprovalScopes }
+  | {
+      kind: "approval-scopes";
+      value: InspectionApprovalScopes;
+      canRevoke: boolean;
+    }
   | { kind: "turn"; value: InspectionTurnState };
 export interface InspectionSnapshot {
-  phase: "idle" | "loading" | "ready" | "error" | "retired";
+  phase: "idle" | "loading" | "revoking" | "ready" | "error" | "retired";
   result: InspectionResult | null;
   error: string | null;
 }
 
-/** Read-only, single-view state. It has no queue, selection, or hydrate writes. */
+type InspectionAction =
+  | InspectionRequest
+  | { kind: "revoke-approval"; entry: InspectionApprovalScope };
+
 export function createInspectionController(binding: InspectionBinding) {
   let snapshot: InspectionSnapshot = {
     phase: "idle",
@@ -70,8 +78,15 @@ export function createInspectionController(binding: InspectionBinding) {
       pending = undefined;
       snapshot = { phase: "idle", result: null, error: null };
     },
-    load(request: InspectionRequest): Promise<void> {
+    run(request: InspectionAction): Promise<void> {
       if (!check()) return Promise.resolve();
+      if (
+        request.kind === "revoke-approval" &&
+        (snapshot.result?.kind !== "approval-scopes" ||
+          !snapshot.result.canRevoke ||
+          !snapshot.result.value.scopes.includes(request.entry))
+      )
+        return Promise.resolve();
       const key = JSON.stringify(request);
       if (pending?.key === key) return pending.promise;
       const ticket = ++operation;
@@ -100,7 +115,11 @@ export function createInspectionController(binding: InspectionBinding) {
         });
         return Promise.resolve();
       }
-      publish({ phase: "loading", result: null, error: null });
+      publish({
+        phase: captured.kind === "revoke-approval" ? "revoking" : "loading",
+        result: null,
+        error: null,
+      });
       const promise = (async () => {
         try {
           const commands = await binding.commands();
@@ -110,6 +129,10 @@ export function createInspectionController(binding: InspectionBinding) {
             commands.scope.profileId !== binding.scope.profileId
           )
             throw new Error("Wrong inspection owner");
+          if (captured.kind === "revoke-approval") {
+            await commands.revokeApprovalScope(captured.entry);
+            if (!current()) return;
+          }
           const result: InspectionResult =
             captured.kind === "threads"
               ? { kind: "threads", value: await commands.readThreadGraph() }
@@ -120,6 +143,7 @@ export function createInspectionController(binding: InspectionBinding) {
                   }
                 : {
                     kind: "approval-scopes",
+                    canRevoke: commands.available.revokeApprovalScope,
                     value: await commands.readApprovalScopes(),
                   };
           if (!current()) return;
@@ -132,7 +156,9 @@ export function createInspectionController(binding: InspectionBinding) {
             phase: "error",
             result: null,
             error:
-              "The server could not return a valid inspection for this owner. Retry the read.",
+              captured.kind === "revoke-approval"
+                ? "Could not confirm the updated approvals. Refresh the list."
+                : "The server could not return a valid inspection for this owner. Retry the read.",
           });
         } finally {
           if (ticket === operation) pending = undefined;

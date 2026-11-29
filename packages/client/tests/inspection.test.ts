@@ -41,10 +41,12 @@ describe("native inspection contracts", () => {
         },
       ],
     };
-    const request = vi.fn(async () => value);
+    const request = vi.fn(async (method: string) =>
+      method === "approval/scopes/revoke" ? { revoked: true } : value,
+    );
     const capabilities = {
       ...caps(),
-      supported_methods: [M.APPROVAL_SCOPES_LIST],
+      supported_methods: [M.APPROVAL_SCOPES_LIST, "approval/scopes/revoke"],
       supported_features: [],
     };
     const commands = createInspectionCommands(
@@ -62,6 +64,12 @@ describe("native inspection contracts", () => {
     expect(request).toHaveBeenCalledWith(M.APPROVAL_SCOPES_LIST, {
       session_id: session,
     });
+    await commands.revokeApprovalScope(parsed.scopes[0]!);
+    expect(request).toHaveBeenLastCalledWith("approval/scopes/revoke", {
+      session_id: session,
+      scope: "turn",
+      scope_match: turn,
+    });
     expect(parseInspectionApprovalScopes({ scopes: [] }, session)).toEqual({
       scopes: [],
     });
@@ -73,7 +81,7 @@ describe("native inspection contracts", () => {
     await expect(unavailable.readApprovalScopes()).rejects.toThrow(
       "advertised",
     );
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(2);
   });
   it("rejects any foreign approval row, missing owner or malformed optional turn instead of partial lists", () => {
     const row = {
