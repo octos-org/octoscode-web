@@ -82,3 +82,27 @@
 .dictation button[aria-pressed="true"] {
   border-color: var(--dsw-alias-state-business-primary);
 }
+
+.filePicker p {
+  margin: 0;
+  padding: 9px 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-button);
+}
+
+.filePicker button[role="option"] {
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+}
+
+.filePicker svg {
+  flex-shrink: 0;
+}
+
+@media (pointer: coarse) {
+  .filePicker button[role="option"] {
+    min-height: 44px;
+  }
+}

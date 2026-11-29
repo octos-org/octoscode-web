@@ -6435,6 +6435,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           !workspaceProduct.launch.decision
                         }
                         recordKey={protocol.authorityKey}
+                        fileTree={
+                          supportsMethod(
+                            session.capabilities,
+                            CORE_UI_METHODS.SESSION_FILES_LIST,
+                          ) &&
+                          supportsMethod(
+                            session.capabilities,
+                            CORE_UI_METHODS.SESSION_FILES_READ,
+                          )
+                            ? workspaceTree
+                            : null
+                        }
                         inputRef={composerRef}
                         focusOnMount={
                           !compact && !settingsOpen && !workspacePicker.open
