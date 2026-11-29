@@ -23,6 +23,11 @@ export interface GeneralSettingsContentProps {
   workspacePath?: string | null;
   agentPreset?: string | null;
   displayProfile?: string | null;
+  /**
+   * The open session is a chat: its folder is one the server made for it, so
+   * the internal path and profile stay in technical details.
+   */
+  chat?: boolean;
   sessionReference?: SavedSessionReference;
   locked?: boolean;
   onDisconnect: () => void;
@@ -106,6 +111,7 @@ export function GeneralSettingsContent({
   workspacePath,
   agentPreset,
   displayProfile,
+  chat = false,
   sessionReference,
   locked = false,
   onDisconnect,
@@ -179,7 +185,37 @@ export function GeneralSettingsContent({
         </span>
       </div>
 
-      {workspaceLabel || workspacePath ? (
+      {chat ? (
+        <div className={styles.settingRow}>
+          <div className={styles.settingCopy}>
+            <div className={styles.settingTitle}>{t("This chat's folder")}</div>
+            <div className={styles.settingDescription}>
+              {t(
+                "Every chat has its own folder. Files you let Octos save in this chat go there.",
+              )}
+            </div>
+            {workspacePath || displayProfile ? (
+              <details className={styles.technicalDetails}>
+                <summary>{t("Technical details")}</summary>
+                <dl>
+                  {workspacePath ? (
+                    <>
+                      <dt>{t("Folder path")}</dt>
+                      <dd>{workspacePath}</dd>
+                    </>
+                  ) : null}
+                  {displayProfile ? (
+                    <>
+                      <dt>{t("Profile")}</dt>
+                      <dd>{displayProfile}</dd>
+                    </>
+                  ) : null}
+                </dl>
+              </details>
+            ) : null}
+          </div>
+        </div>
+      ) : workspaceLabel || workspacePath ? (
         <SettingRow
           title={t("Current workspace")}
           description={
@@ -198,7 +234,7 @@ export function GeneralSettingsContent({
         />
       ) : null}
 
-      {displayProfile ? (
+      {displayProfile && !chat ? (
         <SettingRow
           title={t("Profile")}
           description={t("The Octos profile backing this session.")}

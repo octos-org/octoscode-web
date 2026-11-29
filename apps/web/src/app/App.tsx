@@ -3086,6 +3086,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       className={productStyles.panelSlot}
       tab={chatOnScreen ? "outputs" : panelLayout.tab}
       only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
+      chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
       width={panelLayout.width}
       availableWidth={() =>
@@ -7391,6 +7392,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     }
                     workspacePath={activeWorkspacePath || null}
                     displayProfile={session.opened?.active_profile_id ?? null}
+                    chat={openedMode === "chat"}
                     locked={
                       workspaceProduct.transitioning ||
                       Boolean(navigationPending)
