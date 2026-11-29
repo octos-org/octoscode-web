@@ -64,6 +64,7 @@ export interface AttachmentDraft {
   readonly name: string;
   readonly bytes: number;
   readonly mime: string;
+  readonly previewUrl?: string;
   readonly status: "selected" | "uploading" | "ready" | "error";
   readonly error: string | null;
 }
@@ -97,10 +98,20 @@ function attachmentMime(file: File): string | AttachmentRejection {
   return mime;
 }
 
+/** Browsers commonly name every pasted screenshot "image.png". */
+function clipboardImageName(name: string, used: Set<string>): string {
+  const dot = name.lastIndexOf(".");
+  let candidate = name;
+  for (let number = 2; used.has(candidate); number++) {
+    candidate = `${name.slice(0, dot)} (${number})${name.slice(dot)}`;
+  }
+  return candidate;
+}
+
 /**
  * Keep ONE store on each persistent Session
  * record. Selection never reads a path. Files live only in this bounded,
- * in-memory draft; no storage, previews, object URLs or credentials.
+ * in-memory draft. Image previews belong to the same draft as the upload.
  * Keep the store on ordinary Session switches; invalidate it when its full
  * authenticated runtime authority is retired. Do not move drafts across scopes.
  */
@@ -170,13 +181,17 @@ export class AttachmentDraftStore {
    * Stage what can be attached and report the rest, so one unsupported file in
    * a dropped batch does not cost the others. No bytes are read or sent here.
    */
-  selectFiles(files: readonly File[]): RejectedAttachment[] {
+  selectFiles(
+    files: readonly File[],
+    source: "files" | "clipboard" = "files",
+  ): RejectedAttachment[] {
     this.#assertCurrent();
     if (!this.uploadAvailable)
       throw new Error("File uploads are unavailable on this server.");
     const drafts = [...this.#entries.values()].map((entry) => entry.draft);
-    // Re-adding a draft already on this Session is an idempotent no-op; only a
-    // genuinely new (name, size, mime) triple becomes a draft.
+    // Keep ordinary file selections idempotent. The clipboard can give
+    // different images the same name and byte count.
+    const names = new Set(drafts.map((draft) => draft.name));
     const seen = new Set(
       drafts.map((draft) =>
         JSON.stringify([draft.name, draft.bytes, draft.mime]),
@@ -197,36 +212,41 @@ export class AttachmentDraftStore {
         });
         continue;
       }
-      const key = JSON.stringify([file.name, file.size, mime]);
-      if (seen.has(key)) continue;
       const image = mime.startsWith("image/");
+      const name =
+        source === "clipboard" && image
+          ? clipboardImageName(file.name, names)
+          : file.name;
+      const key = JSON.stringify([name, file.size, mime]);
+      if (seen.has(key)) continue;
       if (count >= MAX_TURN_FILES || (image && images >= MAX_TURN_IMAGES)) {
         rejected.push({ name: file.name, reason: "too-many" });
         continue;
       }
       seen.add(key);
+      names.add(name);
       added = true;
       count += 1;
       if (image) images += 1;
       const id = randomUUID();
+      const uploadFile =
+        file.type === mime && file.name === name
+          ? file
+          : new File([file], name, {
+              type: mime,
+              lastModified: file.lastModified,
+            });
       this.#entries.set(id, {
         draft: Object.freeze({
           id,
-          name: file.name,
+          name,
           bytes: file.size,
           mime,
+          ...(image ? { previewUrl: URL.createObjectURL(uploadFile) } : {}),
           status: "selected",
           error: null,
         }),
-        // The upload receipt must carry the normalized type, whatever the
-        // browser reported for this file.
-        file:
-          file.type === mime
-            ? file
-            : new File([file], file.name, {
-                type: mime,
-                lastModified: file.lastModified,
-              }),
+        file: uploadFile,
         media: null,
       });
     }
@@ -323,8 +343,18 @@ export class AttachmentDraftStore {
   remove(id: string): void {
     this.#uploads.get(id)?.abort();
     this.#uploads.delete(id);
-    this.#entries.delete(id);
+    this.#discard(id);
     this.#publish();
+  }
+
+  #discard(id: string): void {
+    const preview = this.#entries.get(id)?.draft.previewUrl;
+    if (preview) URL.revokeObjectURL(preview);
+    this.#entries.delete(id);
+  }
+
+  #discardAll(): void {
+    for (const id of this.#entries.keys()) this.#discard(id);
   }
 
   /**
@@ -334,7 +364,7 @@ export class AttachmentDraftStore {
    */
   takeForTurn(expectedScope: AttachmentScope): TurnMedia[] {
     const media = this.#validatedMedia(expectedScope);
-    this.#entries.clear();
+    this.#discardAll();
     this.#publish();
     return media;
   }
@@ -346,7 +376,7 @@ export class AttachmentDraftStore {
   ): boolean {
     const media = this.#validatedMedia(expectedScope);
     if (!admit(media)) return false;
-    this.#entries.clear();
+    this.#discardAll();
     this.#publish();
     return true;
   }
@@ -408,7 +438,7 @@ export class AttachmentDraftStore {
     this.#disposed = true;
     for (const abort of this.#uploads.values()) abort.abort();
     this.#uploads.clear();
-    this.#entries.clear();
+    this.#discardAll();
     this.#publish();
   }
 }

@@ -33,6 +33,7 @@ both carry it, so the transcript shows what was attached, then and after a
 reload. Read those paths through the workspace file route; the blob route
 refuses them.
 
-There are no previews, object URLs, local/session storage writes or retained
-server-error strings. Files are private to the in-memory store; React sees only
-bounded draft metadata and status.
+Selected raster images have a local thumbnail until the file is removed, the
+turn consumes it, or the owning store is invalidated. A restored upload receipt
+has no local preview. Pasted images with colliding names receive a numeric
+suffix within the draft.
