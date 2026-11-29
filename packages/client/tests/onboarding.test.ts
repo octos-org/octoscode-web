@@ -14,6 +14,8 @@ describe("solo onboarding transport contract", () => {
             models: [
               {
                 id: "deepseek-chat",
+                supports_vision: false,
+                supports_tools: true,
                 endpoints: [
                   {
                     id: "openrouter",
@@ -36,6 +38,8 @@ describe("solo onboarding transport contract", () => {
           models: [
             {
               id: "deepseek-chat",
+              supports_vision: false,
+              supports_tools: true,
               endpoints: [
                 {
                   id: "openrouter",

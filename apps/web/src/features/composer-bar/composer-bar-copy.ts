@@ -38,6 +38,19 @@ export const COMPOSER_BAR_ZH_COPY: Readonly<Record<string, string>> =
     "{count} token context": "上下文 {count} token",
     "{count} token max output": "最长输出 {count} token",
     "Images not sent": "不发送图片",
+    "Accepts images": "能看图",
+    "No image input": "不支持图片输入",
+    "Image support unknown": "看图能力未知",
+    "Can call tools": "能调用工具",
+    "No tool calling": "不支持工具调用",
+    "Tool support unknown": "工具调用能力未知",
+    "This model cannot read the attached image. Choose a model with image support.":
+      "此模型无法读取所附图片。请选择支持看图的模型。",
+    "This configuration does not send images to the model.":
+      "当前配置不会把图片发送给模型。",
+    "This model accepts image attachments.": "此模型可以读取图片附件。",
+    "Image support is unknown for this model.":
+      "尚未确认此模型能否读取图片附件。",
     // T-0364: the pre-send estimate.
     "This message ≈{count} tokens": "本条约 {count} token",
     "{label}, estimated": "{label}（估算）",

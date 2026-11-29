@@ -24,6 +24,7 @@ import {
 } from "../features/composer-bar/ComposerBar.tsx";
 import { SkillActionsChip } from "../features/composer-bar/SkillActionsChip.tsx";
 import {
+  type ModelFacts,
   modelFactLabels,
   modelFacts,
 } from "../features/composer-bar/model-facts.ts";
@@ -4523,14 +4524,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       />
     ) : null;
   // Only what the server proves about each model; see model-facts.ts.
-  const factLabelsFor = (model: ProfileLlmModel) =>
-    modelFactSources
-      ? modelFactLabels(
-          modelFacts(model, modelFactSources.catalog, modelFactSources.config),
-          t,
-          preferences.language === "zh" ? "zh-CN" : "en-US",
-        )
-      : [];
+  const factsFor = (model?: ProfileLlmModel): ModelFacts =>
+    model && modelFactSources
+      ? modelFacts(model, modelFactSources.catalog, modelFactSources.config)
+      : {};
+  const labelsFor = (facts: ModelFacts) =>
+    modelFactLabels(
+      facts,
+      t,
+      preferences.language === "zh" ? "zh-CN" : "en-US",
+    );
   const modelGroupsWithFacts = projectedModelGroups.map((group) => ({
     ...group,
     models: group.models.map((option) => {
@@ -4538,19 +4541,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         (entry) =>
           entry.provider === group.id && modelOptionId(entry) === option.id,
       );
-      const facts = model ? factLabelsFor(model) : [];
-      return facts.length ? { ...option, facts } : option;
+      return { ...option, facts: labelsFor(factsFor(model)) };
     }),
   }));
   // The chip names what the runtime serves, which a pending default may not be.
-  const chipModel = runtimeModel
-    ? models.state.models.find(
-        (entry) =>
-          entry.model === runtimeModel.model &&
-          entry.provider === runtimeModel.provider,
-      )
-    : models.state.models.find((entry) => entry.selected);
-  const chipModelFacts = chipModel ? factLabelsFor(chipModel) : [];
+  // Runtime status names the provider and model but omits the route.
+  // Two matching routes cannot establish which one's capabilities apply.
+  const servingModels = models.state.models.filter((entry) =>
+    runtimeModel
+      ? entry.model === runtimeModel.model &&
+        entry.provider === runtimeModel.provider
+      : entry.selected,
+  );
+  const servingFacts = factsFor(
+    servingModels.length === 1 ? servingModels[0] : undefined,
+  );
   const modelControl: ModelControlProps = {
     state: modelControlState(models.state),
     groups: modelGroupsWithFacts,
@@ -6281,6 +6286,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     ) : null}
                     {conversation.attachments ? (
                       <AttachmentTray
+                        modelFacts={servingFacts}
                         store={conversation.attachments}
                         onRetry={retryAttachments}
                         onRemoved={() => composerRef.current?.focus()}
@@ -6463,7 +6469,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               runtimeLabel={runtimeModelLabel}
                               pendingLabel={pendingProfileDefault}
                               control={modelControl}
-                              facts={chipModelFacts}
+                              facts={labelsFor(servingFacts)}
                             />
                             {permissionControl ? (
                               <PermissionControl
