@@ -50,6 +50,7 @@ export interface SessionPanelHostProps {
   only?: readonly SessionPanelTab[] | undefined;
   /** Chat's file-outputs permission entry (T-E), shown above Outputs. */
   headerNote?: React.ReactNode | undefined;
+  onCompose: () => void;
   /** The open Session is a chat on screen. */
   chat?: boolean | undefined;
 
@@ -322,6 +323,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       ) : (
         <OutputsTab
           headerNote={props.headerNote}
+          onCompose={props.onCompose}
           chat={props.chat}
           changes={props.changes}
           delivered={props.delivered}

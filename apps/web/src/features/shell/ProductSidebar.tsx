@@ -1189,7 +1189,9 @@ export function ProductSidebar({
                                         : workspace.sessionCatalogStatus ===
                                             "unknown"
                                           ? t("Expand to load sessions.")
-                                          : t("No sessions yet.")}
+                                          : t(
+                                              "Sessions you start in this folder will appear here.",
+                                            )}
                                 </p>
                               ) : null}
                               {orderedSessions.length > 0 &&
@@ -1280,7 +1282,11 @@ export function ProductSidebar({
                   />
                 ) : (
                   <p className={styles.emptyState}>
-                    {chatMode ? t("No chats yet.") : t("No sessions yet.")}
+                    {chatMode
+                      ? t("Chats you start will appear here.")
+                      : t(
+                          "Sessions you start in your project folders will appear here.",
+                        )}
                   </p>
                 )
               ) : null}

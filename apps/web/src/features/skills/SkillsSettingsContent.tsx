@@ -229,7 +229,11 @@ export function SkillsSettingsContent({
         <h3 id="installed-skills-heading">{t("Installed skills")}</h3>
         {loading ? <p role="status">{t("Waiting for the server…")}</p> : null}
         {installed?.length === 0 ? (
-          <p>{t("No skills installed in this Profile.")}</p>
+          <p>
+            {t(
+              "No skills installed. Installed skills add reusable instructions or tools to this profile.",
+            )}
+          </p>
         ) : null}
         <div className={styles.rows}>
           {installed?.map((skill) => (
