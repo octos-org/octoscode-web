@@ -3163,6 +3163,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
+      onCompose={() => {
+        if (presentation === "drawer") closePanelDrawer();
+        setConversationTab("chat");
+        requestAnimationFrame(() => composerRef.current?.focus());
+      }}
       width={panelLayout.width}
       availableWidth={() =>
         workspaceMainRef.current?.clientWidth ?? window.innerWidth
@@ -6435,6 +6440,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       fallback={<DeferredSurface label="Loading composer…" />}
                     >
                       <ComposerInput
+                        phoneDictation={
+                          compact &&
+                          Boolean(activeSessionKey) &&
+                          conversationTab === "chat" &&
+                          !settingsOpen &&
+                          !workspacePicker.open &&
+                          !workspaceProduct.launch.decision
+                        }
                         recordKey={protocol.authorityKey}
                         inputRef={composerRef}
                         focusOnMount={
