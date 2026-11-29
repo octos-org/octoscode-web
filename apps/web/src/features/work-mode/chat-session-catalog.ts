@@ -44,6 +44,9 @@ export function chatSessionsFromList(
       title: entry.title?.trim() || null,
       lastPrompt: entry.last_prompt?.trim() || null,
       updatedAt: Number.isFinite(updatedAt) ? updatedAt : null,
+      ...(entry.active_turn === undefined
+        ? {}
+        : { activeTurn: entry.active_turn }),
     });
   }
   return rows;

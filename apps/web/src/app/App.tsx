@@ -210,6 +210,7 @@ import {
 import { remoteLink } from "../features/remote/remote-link.ts";
 import {
   remoteKey,
+  sessionOverviewRows,
   remoteOverview,
   type LiveSessionSnapshot,
   type RemoteRow,
@@ -291,6 +292,8 @@ import {
   latestChatWriteDenied,
 } from "../features/work-mode/file-outputs.ts";
 import { ChatFileOutputsControl } from "../features/work-mode/ChatFileOutputsControl.tsx";
+import { SessionActivity } from "../features/shell/SessionActivity.tsx";
+import { backgroundSessionState } from "../features/session/background-session-status.ts";
 import { sessionTitleFromPrompt } from "../features/session/session-title.ts";
 import { ModeHome } from "../features/work-mode/ModeHome.tsx";
 import type { BackgroundTurnSessionScope } from "../features/session/background-turn-manager.ts";
@@ -1588,34 +1591,98 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   }, [navigableSessions, notePeerSessions]);
   // ---- Phone remote control -------------------------------------------
   const remoteServerLink = remoteLink(session.server);
-  const remoteSelectedLive: LiveSessionSnapshot | null =
-    session.opened?.workspace_root && session.opened.active_profile_id
-      ? {
-          sessionId: session.opened.session_id,
-          profileId: session.opened.active_profile_id,
-          workspaceRoot: session.opened.workspace_root,
-          firstPrompt: null,
-          state:
-            interactions.approval || interactions.question
-              ? "waiting"
-              : conversation.queue.active
-                ? "running"
-                : "idle",
-          waitingFor: interactions.approval
-            ? {
-                kind: "approval",
-                title: interactions.approval.title,
-                toolName: interactions.approval.toolName || null,
-              }
-            : interactions.question
+  const chatPrompt = conversation.timeline.find(
+    (entry) => entry.kind === "user" && entry.body.trim(),
+  )?.body;
+  const selectedWaiting = Boolean(
+    interactions.approval || interactions.question,
+  );
+  const selectedState = useMemo(
+    () =>
+      conversation.turnRecovery &&
+      conversation.turnRecovery.turnId === conversation.queue.active?.turnId &&
+      conversation.turnRecovery.phase !== "checking"
+        ? "failed"
+        : backgroundSessionState(
+            conversation.queue,
+            selectedWaiting,
+            conversation.timeline,
+          ),
+    [
+      conversation.turnRecovery,
+      conversation.queue,
+      conversation.timeline,
+      selectedWaiting,
+    ],
+  );
+  const selectedLive = useMemo<LiveSessionSnapshot | null>(
+    () =>
+      session.opened?.workspace_root && session.opened.active_profile_id
+        ? {
+            sessionId: session.opened.session_id,
+            profileId: session.opened.active_profile_id,
+            workspaceRoot: session.opened.workspace_root,
+            firstPrompt: chatPrompt ?? null,
+            state: selectedState,
+            waitingFor: interactions.approval
               ? {
-                  kind: "question",
-                  title: interactions.question.title,
-                  toolName: null,
+                  kind: "approval",
+                  title: interactions.approval.title,
+                  toolName: interactions.approval.toolName || null,
                 }
-              : null,
-        }
-      : null;
+              : interactions.question
+                ? {
+                    kind: "question",
+                    title: interactions.question.title,
+                    toolName: null,
+                  }
+                : null,
+          }
+        : null,
+    [
+      session.opened,
+      chatPrompt,
+      selectedState,
+      interactions.approval,
+      interactions.question,
+    ],
+  );
+  const liveSessions = useMemo(
+    () =>
+      selectedLive
+        ? [...workspaceProduct.backgroundTurns, selectedLive]
+        : workspaceProduct.backgroundTurns,
+    [workspaceProduct.backgroundTurns, selectedLive],
+  );
+  const activityRows = useMemo(() => {
+    if (!session.authenticated || remoteServerLink.kind !== "online") return [];
+    const live = new Map(liveSessions.map((row) => [remoteKey(row), row]));
+    const catalog = [...visibleCatalog.values()]
+      .flatMap((workspace) => workspace.sessions)
+      .concat(chatSessions);
+    return sessionOverviewRows(catalog, live).flatMap((row) => {
+      if (
+        row.profileId !== catalogProfileId ||
+        deletedSessionIds.includes(row.sessionId) ||
+        peers.directory.has(row.sessionId)
+      )
+        return [];
+      // The retained stream can settle before the directory refresh arrives.
+      const state = live.get(row.key)?.state ?? row.state;
+      return state === "waiting" || state === "running" || state === "failed"
+        ? [{ ...row, state }]
+        : [];
+    });
+  }, [
+    session.authenticated,
+    remoteServerLink.kind,
+    liveSessions,
+    visibleCatalog,
+    chatSessions,
+    catalogProfileId,
+    deletedSessionIds,
+    peers.directory,
+  ]);
   const remoteBackgroundKey = workspaceProduct.backgroundTurns
     .map((turn) => `${turn.sessionId}:${turn.state}`)
     .join("|");
@@ -1633,20 +1700,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         catalog: [...remoteCatalog.values()].flatMap(
           (folder) => folder.sessions,
         ),
-        live: [
-          ...workspaceProduct.backgroundTurns,
-          ...(remoteSelectedLive ? [remoteSelectedLive] : []),
-        ],
+        live: liveSessions,
       }),
-    // remoteSelectedLive is rebuilt every render; its fields are the deps.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      remoteCatalog,
-      workspaceProduct.backgroundTurns,
-      remoteSelectedLive?.sessionId,
-      remoteSelectedLive?.state,
-      remoteSelectedLive?.waitingFor?.title,
-    ],
+    [remoteCatalog, liveSessions],
   );
   const remoteListedAt = (() => {
     const times = [...remoteCatalog.values()]
@@ -3008,9 +3064,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // A chat on screen reads as one (T-D): no folder, read-only with no
   // network, steps folded into Activity, and a panel with only Outputs.
   const chatOnScreen = mode === "chat" && openedMode === "chat";
-  const chatPrompt = conversation.timeline.find(
-    (entry) => entry.kind === "user" && entry.body.trim(),
-  )?.body;
   // The sidebar's name for the same chat: the server's title, else its first
   // prompt.
   const chatTitle =
@@ -4457,9 +4510,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       scope.profileId,
       scope.sessionId,
     );
-    if (twoModes) setWorkMode(chatKeys.has(key) ? "chat" : "code");
-    void moveToProductSession(key);
+    void moveToProductSession(key).then((moved) => {
+      if (!moved) return;
+      if (twoModes) setWorkMode(chatKeys.has(key) ? "chat" : "code");
+      setConversationTab("chat");
+      setSettingsOpen(false);
+      revealRemoteSession();
+      if (compact) setSidebarCollapsed(true);
+    });
   };
+  const activity = activityRows.length ? (
+    <SessionActivity
+      rows={activityRows}
+      onOpen={openNotifiedSession}
+      disabled={workspaceProduct.transitioning}
+    />
+  ) : null;
   /**
    * A new chat: the server makes its folder, then it opens like any Session,
    * gated until the server confirms read-only with no network.
@@ -5275,6 +5341,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }
           >
             <SessionSidebar
+              activity={activity}
               collapsed={sidebarCollapsed}
               recentWorkspaces={recentWorkspaces}
               knownSessions={navigableSessions}
@@ -5807,6 +5874,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   savedLinkPanel
                 ) : !session.opened ? (
                   <div className={productStyles.newSessionHero}>
+                    {activity}
                     {codingCapabilities.sessionCreationAvailable &&
                     resumeTarget ? (
                       <ResumeSessionLink
@@ -6043,6 +6111,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             session.recovery.phase === "healthy" ? (
                               <TaskTemplateHome
                                 variant="session"
+                                activity={activity}
                                 language={preferences.language}
                                 workspaceName={workspaceName(
                                   activeWorkspacePath,
@@ -6945,6 +7014,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           </section>
           {modeHomeActive && mode ? (
             <ModeHome
+              activity={activity}
               mode={mode}
               chatCount={chatKeys.size}
               compact={compact}

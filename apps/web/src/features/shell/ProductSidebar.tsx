@@ -78,6 +78,7 @@ export interface ProductSidebarWorkspace {
 }
 
 export interface ProductSidebarProps {
+  activity?: ReactNode;
   collapsed: boolean;
   workspaces: readonly ProductSidebarWorkspace[];
   selectedSessionId: string | null;
@@ -196,6 +197,7 @@ export interface ProductSidebarViewOptionsMenuProps {
 }
 
 export function ProductSidebar({
+  activity,
   collapsed,
   workspaces,
   selectedSessionId,
@@ -1019,6 +1021,7 @@ export function ProductSidebar({
               className={styles.treeBody}
               aria-busy={loading || catalogProgress.pending > 0}
             >
+              {!normalizedQuery && activity}
               {/* Status, progress, and empty states stay outside the tree:
                   interactive elements and bare content are not permitted as
                   direct tree children, so the tree only contains its items. */}

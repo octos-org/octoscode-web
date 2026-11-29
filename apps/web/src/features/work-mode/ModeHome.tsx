@@ -20,6 +20,7 @@ interface ModeHomeProps {
   navigationTriggerClassName: string;
   /** Examples under the button; picking one starts with it filled in. */
   templates?: ReactNode;
+  activity?: ReactNode;
 }
 
 /**
@@ -37,6 +38,7 @@ export function ModeHome({
   notice,
   navigationTriggerClassName,
   templates,
+  activity,
 }: ModeHomeProps) {
   const t = useUiText();
   const title = WORK_MODE_NAMES[useUiLanguage()][mode];
@@ -79,6 +81,7 @@ export function ModeHome({
             {mode === "chat" ? t("New chat") : t("New session")}
           </button>
         ) : null}
+        {activity}
         {templates}
       </section>
     </div>

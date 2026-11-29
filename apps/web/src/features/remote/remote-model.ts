@@ -57,13 +57,12 @@ export function remoteKey(ref: {
   return `${ref.workspaceRoot}\n${ref.profileId}\n${ref.sessionId}`;
 }
 
-export function remoteOverview(input: {
-  catalog: readonly WorkspaceCatalogSession[];
-  live: readonly LiveSessionSnapshot[];
-}): RemoteOverview {
-  const live = new Map(input.live.map((entry) => [remoteKey(entry), entry]));
+export function sessionOverviewRows(
+  catalog: readonly WorkspaceCatalogSession[],
+  live: ReadonlyMap<string, LiveSessionSnapshot>,
+): RemoteRow[] {
   const rows = new Map<string, RemoteRow>();
-  for (const session of input.catalog) {
+  for (const session of catalog) {
     const key = remoteKey(session);
     const observed = live.get(key);
     rows.set(key, {
@@ -98,7 +97,15 @@ export function remoteOverview(input: {
   const newestFirst = (left: RemoteRow, right: RemoteRow) =>
     (right.updatedAt ?? Number.POSITIVE_INFINITY) -
     (left.updatedAt ?? Number.POSITIVE_INFINITY);
-  const all = [...rows.values()].sort(newestFirst);
+  return [...rows.values()].sort(newestFirst);
+}
+
+export function remoteOverview(input: {
+  catalog: readonly WorkspaceCatalogSession[];
+  live: readonly LiveSessionSnapshot[];
+}): RemoteOverview {
+  const live = new Map(input.live.map((entry) => [remoteKey(entry), entry]));
+  const all = sessionOverviewRows(input.catalog, live);
   return {
     waiting: all.filter((row) => row.state === "waiting"),
     running: all.filter((row) => row.state === "running"),
