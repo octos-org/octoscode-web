@@ -6,54 +6,23 @@ import {
 
 describe("solo onboarding transport contract", () => {
   it("projects the server-owned provider catalog into bounded arrays", () => {
-    expect(
-      parseLlmCatalogResult({
-        families: {
-          deepseek: {
-            env: "DEEPSEEK_API_KEY",
-            models: [
-              {
-                id: "deepseek-chat",
-                supports_vision: false,
-                supports_tools: true,
-                endpoints: [
-                  {
-                    id: "openrouter",
-                    label: "OpenRouter",
-                    base_url: "https://openrouter.ai/api/v1",
-                    api_key_env: "OPENROUTER_API_KEY",
-                    api_type: "openai",
-                  },
-                ],
-              },
-            ],
-          },
-        },
-      }),
-    ).toEqual({
-      families: [
+    const model = {
+      id: "deepseek-chat",
+      supports_vision: false,
+      supports_tools: true,
+      endpoints: [
         {
-          id: "deepseek",
-          env: "DEEPSEEK_API_KEY",
-          models: [
-            {
-              id: "deepseek-chat",
-              supports_vision: false,
-              supports_tools: true,
-              endpoints: [
-                {
-                  id: "openrouter",
-                  label: "OpenRouter",
-                  base_url: "https://openrouter.ai/api/v1",
-                  api_key_env: "OPENROUTER_API_KEY",
-                  api_type: "openai",
-                },
-              ],
-            },
-          ],
+          id: "openrouter",
+          label: "OpenRouter",
+          base_url: "https://openrouter.ai/api/v1",
+          api_key_env: "OPENROUTER_API_KEY",
+          api_type: "openai",
         },
       ],
-    });
+    };
+    const family = { env: "DEEPSEEK_API_KEY", models: [model] };
+    const parsed = parseLlmCatalogResult({ families: { deepseek: family } });
+    expect(parsed).toEqual({ families: [{ id: "deepseek", ...family }] });
   });
 
   it("rejects a malformed endpoint instead of guessing its identity", () => {
