@@ -616,6 +616,20 @@ const catalog: Readonly<Record<string, string>> = {
   "No {value0} task matches “{value1}”.": "没有匹配“{value1}”的{value0}任务。",
   "No {value0} tasks are available.": "没有可用的{value0}任务。",
   None: "无",
+  Storage: "存储",
+  "Listed workspace files": "已列出的工作区文件",
+  "{size} in {count} listed files": "{count} 个已列出的文件，共 {size}",
+  "File list failed: {reason}": "读取文件列表失败：{reason}",
+  "Snapshot list failed: {reason}": "读取快照列表失败：{reason}",
+  "{count} restore points · size not reported": "{count} 个还原点 · 大小未报告",
+  "File sizes cover the entries this session can list. Sessions in the same folder can show the same files.":
+    "大小仅统计此会话列出的文件。共用文件夹的会话可能列出相同文件。",
+  "This server does not report deleted-session storage or offer storage cleanup.":
+    "此服务器暂不提供已删会话的残留大小和存储清理功能。",
+  "Open a session to see its storage details.":
+    "打开一个会话即可查看其存储用量。",
+  "Conversation history": "会话历史",
+  Snapshots: "快照",
   "Not reported": "未报告",
   "Not reported by this server": "此服务器未报告",
   Objective: "目标内容",

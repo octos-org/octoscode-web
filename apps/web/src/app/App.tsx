@@ -30,6 +30,7 @@ import {
   modelFacts,
 } from "../features/composer-bar/model-facts.ts";
 import { useModelFactSources } from "../features/composer-bar/use-model-fact-sources.ts";
+import { StorageSettings } from "../features/storage/StorageSettings.tsx";
 import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
 import { useSpendingLimits } from "../features/usage/spending-limits.ts";
 import { sessionUsage } from "../features/composer-bar/session-usage.ts";
@@ -1514,6 +1515,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }
     return [...rows.values()];
   }, [visibleCatalog, catalogProfileId]);
+  const storageSessions = useMemo(() => {
+    const rows = new Map(
+      usageSessions.map((row) => [
+        row.sessionId,
+        { sessionId: row.sessionId, title: row.title },
+      ]),
+    );
+    for (const row of chatSessions) {
+      if (row.profileId === catalogProfileId) rows.set(row.sessionId, row);
+    }
+    const current = session.opened;
+    if (current && !rows.has(current.session_id))
+      rows.set(current.session_id, {
+        sessionId: current.session_id,
+        title: null,
+      });
+    return [...rows.values()];
+  }, [usageSessions, chatSessions, catalogProfileId, session.opened]);
   const navigableSessions = useMemo(() => {
     const catalogRefs = [...visibleCatalog.values()].flatMap(
       (workspace) => workspace.sessions,
@@ -7567,6 +7586,28 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             activeSection={settingsSection}
             labels={translateLabels(SETTINGS_LABELS, t)}
             slots={{
+              ...(protocol.client &&
+              session.capabilities &&
+              (supportsMethod(
+                session.capabilities,
+                CORE_UI_METHODS.SESSION_FILES_LIST,
+              ) ||
+                supportsMethod(
+                  session.capabilities,
+                  APPUI_SNAPSHOT_METHODS.LIST,
+                ))
+                ? {
+                    storage: (
+                      <StorageSettings
+                        key={protocol.authorityKey}
+                        client={protocol.client}
+                        capabilities={session.capabilities}
+                        sessions={storageSessions}
+                        currentId={session.opened?.session_id}
+                      />
+                    ),
+                  }
+                : {}),
               general: (
                 <>
                   <GeneralSettingsContent
@@ -8210,6 +8251,7 @@ const SETTINGS_LABELS = {
   skills: "Skills",
   memory: "Memory",
   connectors: "Connectors",
+  storage: "Storage",
   close: "Close settings",
 } as const;
 
