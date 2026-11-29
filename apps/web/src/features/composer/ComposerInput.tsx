@@ -8,11 +8,13 @@ import {
 } from "./peer-readonly.ts";
 import { clearVimPending, reduceVimEdit, resetVimMode } from "./vim-edit.ts";
 import { PhoneDictation } from "./PhoneDictation.tsx";
+import { useFileMentions, type MentionTree } from "./use-file-mentions.tsx";
 import styles from "./ComposerInput.module.css";
 
 interface ComposerInputProps {
   recordKey: string;
   phoneDictation?: boolean;
+  fileTree?: MentionTree | null;
   /**
    * The captured parent keeps a handle on the textarea so it can return the
    * keyboard to the composer (session attach, a takeover dialog closing). The
@@ -89,6 +91,27 @@ export function ComposerInput(props: ComposerInputProps) {
     end: number;
     direction: "forward" | "backward" | "none";
   } | null>(null);
+  const mentions = useFileMentions(
+    props.disabled ||
+      readOnlyPeerSlug !== null ||
+      props.sendBlockedReason ||
+      commandMode ||
+      (vimMode && mode.current.mode !== "insert")
+      ? null
+      : (props.fileTree ?? null),
+    props.value,
+    (text, caret) => {
+      selection.current = {
+        recordKey: props.recordKey,
+        text,
+        start: caret,
+        end: caret,
+        direction: "none",
+      };
+      textarea.current?.focus();
+      props.onChange(text);
+    },
+  );
   // Reconcile before rendering/handling keys, not in a delayed effect after a
   // newly selected record could inherit the previous record's operator.
   if (mode.current.enabled !== vimMode) {
@@ -181,6 +204,7 @@ export function ComposerInput(props: ComposerInputProps) {
   }
   return (
     <>
+      {mentions.menu}
       <textarea
         ref={(node) => {
           textarea.current = node;
@@ -191,8 +215,13 @@ export function ComposerInput(props: ComposerInputProps) {
         placeholder={props.placeholder}
         aria-label={t("Message Octos")}
         data-vim-mode={vimMode ? mode.current.mode : "off"}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
+        onChange={(event) => {
+          mentions.update(event.currentTarget);
+          props.onChange(event.currentTarget.value);
+        }}
+        onSelect={(event) => mentions.update(event.currentTarget)}
         onBlur={() => {
+          mentions.dismiss();
           mode.current = {
             ...mode.current,
             ...clearVimPending(mode.current),
@@ -213,6 +242,7 @@ export function ComposerInput(props: ComposerInputProps) {
             };
             return;
           }
+          if (mentions.keyDown(event)) return;
           if (
             props.commandCount &&
             !event.ctrlKey &&
@@ -331,10 +361,16 @@ export function ComposerInput(props: ComposerInputProps) {
             props.onInterrupt();
           }
         }}
-        aria-autocomplete={commandMode ? "list" : undefined}
-        aria-haspopup={commandMode ? "listbox" : undefined}
-        aria-controls={props.commandCount > 0 ? props.paletteId : undefined}
-        aria-activedescendant={props.selectedCommandId}
+        aria-autocomplete={commandMode || mentions.active ? "list" : undefined}
+        aria-haspopup={commandMode || mentions.active ? "listbox" : undefined}
+        aria-controls={
+          mentions.active
+            ? mentions.listId
+            : props.commandCount > 0
+              ? props.paletteId
+              : undefined
+        }
+        aria-activedescendant={mentions.selectedId ?? props.selectedCommandId}
         rows={3}
       />
       {props.phoneDictation && !props.disabled && (
