@@ -309,7 +309,8 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     copy: {
       en: {
         title: "Clean up a CSV table",
-        summary: "Dedupe and fix formats in an uploaded CSV.",
+        summary:
+          "Upload a CSV with headers and choose a sort column. If you need a download, specify CSV or Excel (.xlsx) when you ask for the file.",
         prompt:
           "Clean up [the CSV table I upload]: remove only rows that are exact duplicates, make dates and amounts consistent where the format is clear, and sort by [column]. Keep any value you are unsure about and list it for me to confirm. Put the cleaned table and a list of changes here in the chat. Don't change the original file, create files or use the network.",
         example:
@@ -317,7 +318,8 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
       },
       zh: {
         title: "整理一张表格（CSV）",
-        summary: "把上传的 CSV 表格去重并统一格式。",
+        summary:
+          "上传带列名的 CSV，指出按哪列排序。如需下载，在索取文件时写明要 CSV 还是 Excel（.xlsx）。",
         prompt:
           "整理【我上传的CSV表格】：只删除完全重复的行，统一可以明确判断的日期和金额格式，按【列名】排序。无法确定的值保留并列出请我确认。把整理结果和修改说明直接放在对话里，不改原文件、不创建文件、不联网。",
         example: "去重 23 行 · 统一日期 410 处\n有 3 行拿不准，请确认",
@@ -344,6 +346,122 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
           "参考【我粘贴或上传的材料】，为【听众】列一份关于【主题】的【页数】页演示提纲。每页写标题、最多 3 条要点和可选的配图建议；材料没有的数字或结论不要编造，建议标明为建议。直接在对话里回复，不创建文件、不联网。",
         example:
           "1. 第四季度复盘\n2. 一页结论：收入 +18%，利润率持平\n3. 分区表现（柱状图）",
+      },
+    },
+  },
+  {
+    id: "chat-revise-notice",
+    category: "office",
+    access: "draft",
+    copy: {
+      en: {
+        title: "Rewrite a notice",
+        summary: "Paste the original notice and tell me who will read it.",
+        prompt:
+          "Rewrite [original notice] for [readers] in a polite, direct tone. Keep it within [length]. Preserve dates, times, contact details and instructions. Give me the revised text here, ready to copy.",
+        example:
+          "Please save your work by 5 p.m. on Friday, before the power goes off.",
+      },
+      zh: {
+        title: "改写一则通知",
+        summary: "贴出原通知，写明发给谁看。",
+        prompt:
+          "把【原通知】改写成发给【读者】的通知，语气客气、直接，控制在【字数】以内。保留原文的日期、时间、联系方式和要做的事。在对话里给我一份可以直接复制的正文。",
+        example: "请在周五下午五点停电前保存文件并关机。",
+      },
+    },
+  },
+  {
+    id: "chat-sales-totals",
+    category: "office",
+    access: "draft",
+    copy: {
+      en: {
+        title: "Total sales by product",
+        summary:
+          "Supply quantities, unit prices and discounts. To get a file afterward, enable “Allow file outputs” if available and ask for CSV or Excel (.xlsx).",
+        prompt:
+          "Use [sales rows with product, quantity, unit price and any discount] to total sales by product. Show each product’s units and sales after discounts, then the grand total. Reconcile the subtotals with the source rows. Flag missing prices or unclear discounts before including them. Put the table here in the chat.",
+        example: "Notebooks · 10 × $8.00 with 10% off = $72.00",
+      },
+      zh: {
+        title: "按商品汇总销售额",
+        summary:
+          "准备数量、单价和折扣。如需下载，在可用时打开「允许生成产物」，再指明要 CSV 还是 Excel（.xlsx）。",
+        prompt:
+          "根据【含商品、数量、单价和折扣的销售明细】，按商品汇总销量和折后销售额，最后给出总额。用原始明细核对小计和总额，缺价格或折扣含义不清的行先单列出来请我确认。在对话里给我表格。",
+        example: "笔记本 · 10 本 × 8 元 × 九折 = 72 元",
+      },
+    },
+  },
+  {
+    id: "chat-meeting-minutes",
+    category: "office",
+    access: "draft",
+    copy: {
+      en: {
+        title: "Turn notes into meeting minutes",
+        summary:
+          "Paste the notes, including corrections. To share a PDF afterward, enable “Allow file outputs” if available and ask for a PDF attachment.",
+        prompt:
+          "Turn [meeting notes or chat messages, including corrections] into minutes I can copy from this chat. Separate decisions from open questions. List each action with its owner and due date. Use the latest corrections and mark any missing owner or date as unconfirmed.",
+        example:
+          "Decision pending: choose the venue. Alex will send two quotes by Friday.",
+      },
+      zh: {
+        title: "把记录整理成会议纪要",
+        summary:
+          "贴出会议记录和后续更正。如需转发 PDF，在可用时打开「允许生成产物」，再明确要求 PDF 附件。",
+        prompt:
+          "把【会议记录或群消息，包括后续更正】整理成可以从对话里复制的会议纪要。分开列出已定事项和待讨论的问题。每项待办写清负责人和期限，以最新更正为准，没定的人选或时间标为待确认。",
+        example: "待定：会议地点。小陈周五前提供两份场地报价。",
+      },
+    },
+  },
+  {
+    id: "chat-one-page-brief",
+    category: "office",
+    access: "draft",
+    copy: {
+      en: {
+        title: "Brief a manager in one page",
+        summary:
+          "Bring a report or results table and name the decision your reader faces.",
+        prompt:
+          "Turn [report or results table] into a one-page brief for [reader and decision]. Lead with the main finding. Include the figures that support it, the main risks and the decisions still needed. Keep units and comparison periods with each number. Label any recommendation and write the brief here.",
+        example:
+          "Returns rose from 3% to 4% this quarter. Decision needed: extend the pilot?",
+      },
+      zh: {
+        title: "给领导写一页简报",
+        summary: "准备报告或业绩表，写明读者要据此做什么决定。",
+        prompt:
+          "把【报告或业绩表】整理成一页简报，给【读者，以及需要拍板的事】看。先写最重要的结论，再写支撑数字、主要风险和待拍板事项。数字带上单位和比较周期，有建议就单独标明。在对话里给我正文。",
+        example: "本季度退货率从 3% 升到 4%。待拍板：是否延长试点？",
+      },
+    },
+  },
+  {
+    id: "chat-check-policy",
+    category: "office",
+    access: "draft",
+    copy: {
+      en: {
+        title: "Check what a policy covers",
+        summary:
+          "Attach the policy and any updates with their effective dates.",
+        prompt:
+          "Using only [policy documents and dated updates], answer [my question about this situation]. Cite the document and clause or page for each part of the answer. Explain which version applies. If a detail is missing or the rules conflict, identify what I need to confirm. Reply here in the chat.",
+        example:
+          "Taxi receipts are required under Travel Policy §4. The policy gives no airport exception.",
+      },
+      zh: {
+        title: "按条款查一项规定",
+        summary: "上传制度原文和后续通知，附上各自的生效日期。",
+        prompt:
+          "只根据【制度原文和带生效日期的补充通知】，回答【我遇到的具体问题】。逐项注明文件名、条款或页码，并说明适用哪个版本。材料没写清楚或条款冲突的地方，列出我需要确认什么。在对话里回答。",
+        example:
+          "《差旅规定》第四条要求提供打车凭证。机场行程是否例外，文件未说明。",
       },
     },
   },
