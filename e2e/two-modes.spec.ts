@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { hidden, instrument } from "./attention-probe";
 import { axeViolations } from "./axe";
 import {
@@ -34,6 +34,14 @@ import {
 import { interceptRequests, sendError } from "./wire";
 
 const WCAG_AA = ["wcag2a", "wcag2aa"];
+
+const unconfirmedPermission =
+  "The server hasn't confirmed this chat's permission change.";
+const permissionNotice = (page: Page, text: string) =>
+  page
+    .getByRole("region", { name: "File outputs", exact: true })
+    .getByRole("paragraph")
+    .filter({ hasText: text });
 
 test("Chat and Code keep their own lists and selections, across notifications, reloads and a phone", async ({
   browser,
@@ -549,11 +557,7 @@ test("nothing starts while a chat's permission change is unconfirmed, from Enter
   receipt.release((result) => {
     result.applied = false;
   });
-  await expect(
-    page.getByText(
-      "The server hasn't confirmed this chat's permission change.",
-    ),
-  ).toBeVisible();
+  await expect(permissionNotice(page, unconfirmedPermission)).toBeVisible();
   await expect(allow.or(revoke)).toHaveCount(0);
   await tryToSend("Still allowed to write?");
   expect(receipt.starts()).toBe(1);
@@ -591,7 +595,7 @@ test("another tab waits for a chat's permission change, and a late receipt opens
     .click();
   await expect.poll(receipt.isHeld).toBe(true);
   await expect(
-    tab.getByText("Another tab is changing this chat's permission."),
+    permissionNotice(tab, "Another tab is changing this chat's permission."),
   ).toBeVisible();
   await composer(tab).fill("Chat draft fixture as a file");
   await composer(tab).press("Enter");
@@ -621,15 +625,9 @@ test("another tab waits for a chat's permission change, and a late receipt opens
   await expect(
     page.getByRole("button", { name: "Allow file outputs" }).first(),
   ).toBeVisible();
-  await expect(
-    tab.getByText("The server hasn't confirmed this chat's permission change."),
-  ).toBeVisible();
+  await expect(permissionNotice(tab, unconfirmedPermission)).toBeVisible();
   await selectSession(productNavigation(page), row);
-  await expect(
-    page.getByText(
-      "The server hasn't confirmed this chat's permission change.",
-    ),
-  ).toBeVisible();
+  await expect(permissionNotice(page, unconfirmedPermission)).toBeVisible();
   await page
     .getByRole("button", { name: "Re-read the server's permission" })
     .click();
