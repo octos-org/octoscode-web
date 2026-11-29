@@ -12,6 +12,7 @@ import {
 } from "react";
 import { fileMentionParts } from "../composer/file-mentions.ts";
 import type { ApprovalRequested } from "@octos-org/octoscode-client/protocol";
+import { ReplyCodeMode } from "../markdown/reply-code-mode.ts";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { CheckIcon, ChevronDownIcon, FileIcon } from "../../ui/Icon.tsx";
 import styles from "./Timeline.module.css";
@@ -341,22 +342,23 @@ export const Timeline = memo(function Timeline({
             workspaceFileReadAvailable={workspaceFileReadAvailable}
           />
         ) : (
-          <TimelineEntryView
-            key={item.entry.id}
-            entry={item.entry}
-            onEditMessage={
-              item.entry.kind === "user" ? onEditMessage : undefined
-            }
-            expanded={entryExpanded(folds, item.entry.id)}
-            onToggleFold={toggleFold}
-            onSetFold={setFold}
-            planOpen={folds?.[`plan:${item.entry.id}`]}
-            turnEnded={
-              item.entry.turnId === undefined ||
-              terminals.has(item.entry.turnId)
-            }
-            workspaceFileReadAvailable={workspaceFileReadAvailable}
-          />
+          <ReplyCodeMode key={item.entry.id} value={chat ? "chat" : "code"}>
+            <TimelineEntryView
+              entry={item.entry}
+              onEditMessage={
+                item.entry.kind === "user" ? onEditMessage : undefined
+              }
+              expanded={entryExpanded(folds, item.entry.id)}
+              onToggleFold={toggleFold}
+              onSetFold={setFold}
+              planOpen={folds?.[`plan:${item.entry.id}`]}
+              turnEnded={
+                item.entry.turnId === undefined ||
+                terminals.has(item.entry.turnId)
+              }
+              workspaceFileReadAvailable={workspaceFileReadAvailable}
+            />
+          </ReplyCodeMode>
         ),
       )}
       {editUnavailable &&

@@ -357,6 +357,9 @@ const catalog: Readonly<Record<string, string>> = {
   "No matching files.": "没有匹配的文件。",
   "Search more folders": "搜索更多文件夹",
   "Copy code block": "复制代码块",
+  "Line numbers": "行号",
+  "Expand code": "展开代码",
+  "Collapse code": "折叠代码",
   "Copy diagnostics": "复制诊断信息",
   "Copy failed": "复制失败",
   "Copy the conversation into a new session in the same workspace. This does not create a Git worktree or a workspace copy.":

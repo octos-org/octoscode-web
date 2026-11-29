@@ -1,3 +1,5 @@
+import type { WorkMode } from "@octos-org/octoscode-client/protocol";
+import { ReplyCodeMode } from "../markdown/reply-code-mode.ts";
 import { useId, useSyncExternalStore } from "react";
 import { MarkdownBody } from "../markdown/MarkdownBody.tsx";
 import type { LazyBtwController } from "./lazy-btw-controller.ts";
@@ -7,7 +9,9 @@ import { useUiText } from "../preferences/ui-text.tsx";
 /** Ephemeral reading surface, not a modal or a durable timeline entry. */
 export function BtwAsidePanel({
   controller,
+  mode,
 }: {
+  mode: WorkMode;
   controller: Pick<LazyBtwController, "subscribe" | "getSnapshot" | "dismiss">;
 }) {
   const t = useUiText();
@@ -36,7 +40,9 @@ export function BtwAsidePanel({
       ) : null}
       {aside.state === "failed" ? <p role="alert">{aside.error}</p> : null}
       {aside.state === "answered" ? (
-        <MarkdownBody text={aside.answer ?? ""} />
+        <ReplyCodeMode value={mode}>
+          <MarkdownBody text={aside.answer ?? ""} />
+        </ReplyCodeMode>
       ) : null}
       <p className={styles.note}>
         {t("This aside is not saved to the conversation.")}

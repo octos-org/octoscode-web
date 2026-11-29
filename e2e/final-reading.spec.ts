@@ -62,13 +62,7 @@ async function hydrateWith(page: Page, assistantMarkdown: string) {
   });
 }
 
-const TS_CODE_BLOCK = [
-  "```ts",
-  "export function answer(value: number): number {",
-  "  return value * 2;",
-  "}",
-  "```",
-].join("\n");
+const SHELL_COMMAND = 'printf "%s\\n" "$HOME"';
 
 test("code copy reports rejected and missing clipboard APIs without losing the code", async ({
   page,
@@ -85,16 +79,16 @@ test("code copy reports rejected and missing clipboard APIs without losing the c
       },
     });
   });
-  await hydrateWith(page, TS_CODE_BLOCK);
+  await hydrateWith(page, ["```sh", "$ " + SHELL_COMMAND, "```"].join("\n"));
   await start(page);
   const copy = page.getByRole("button", { name: "Copy code block" });
+  const warning = page.getByRole("alert").filter({ hasText: "Could not copy" });
+  await page.getByRole("button", { name: "Line numbers" }).click();
   await copy.click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Could not copy" }),
-  ).toBeVisible();
+  await expect(warning).toBeVisible();
   await expect(page.locator(".md-code-block pre.shiki code")).toHaveJSProperty(
     "textContent",
-    TS_CODE_BLOCK.split("\n").slice(1, -1).join("\n"),
+    "$ " + SHELL_COMMAND,
   );
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", {
@@ -103,20 +97,24 @@ test("code copy reports rejected and missing clipboard APIs without losing the c
     }),
   );
   await copy.click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Could not copy" }),
-  ).toBeVisible();
+  await expect(warning).toBeVisible();
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
-      value: { writeText: async () => {} },
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
     }),
   );
   await copy.click();
   await expect(copy).toHaveText("Copied");
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Could not copy" }),
-  ).toHaveCount(0);
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-copied",
+    SHELL_COMMAND,
+  );
+  await expect(warning).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
