@@ -10,6 +10,7 @@ import {
 import {
   orderedProviderFamilies,
   providerPresentation,
+  providerKeyGuide,
   type CatalogFamily,
 } from "./provider-presentation.ts";
 import styles from "./OnboardingPanel.module.css";
@@ -50,6 +51,7 @@ export function OnboardingPanel({
   const family = families.find((candidate) => candidate.id === familyId);
   const models = family?.models ?? [];
   const requiresApiKey = Boolean(family?.env);
+  const keyGuide = family ? providerKeyGuide(family.id) : null;
   const provider = providerPresentation(familyId);
 
   useEffect(() => {
@@ -208,6 +210,11 @@ export function OnboardingPanel({
               </label>
               <details className={styles.advanced}>
                 <summary>{t("Advanced")}</summary>
+                <small className={styles.advancedHint}>
+                  {t(
+                    "The profile saves this connection under a name; the defaults work for most people.",
+                  )}
+                </small>
                 <p>
                   {t(
                     "An ID and name are generated automatically. Change them only if needed.",
@@ -252,6 +259,39 @@ export function OnboardingPanel({
                 <strong>{t(provider.name)}</strong>
                 <span>{modelId}</span>
               </div>
+              {requiresApiKey && keyGuide?.keyUrl ? (
+                <div className={styles.keyGuide}>
+                  <span>{t("Where to get the key")}</span>
+                  <a
+                    href={keyGuide.keyUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.keyGuideLink}
+                  >
+                    {keyGuide.keyUrl.replace(/^https?:\/\//, "")}
+                  </a>
+                  <small>
+                    {keyGuide.keySteps === "plan"
+                      ? t(
+                          "1. Open the plan page and subscribe · 2. Generate a key on the plan page · 3. Paste it below.",
+                        )
+                      : keyGuide.keySteps === "account"
+                        ? t(
+                            "1. Open the official guide · 2. Create credentials for your project · 3. Paste them below.",
+                          )
+                        : t(
+                            "1. Open the key page and sign in · 2. Create a new key · 3. Paste it below.",
+                          )}
+                  </small>
+                </div>
+              ) : null}
+              {requiresApiKey && keyGuide?.defaultBaseUrl ? (
+                <small className={styles.defaultBase}>
+                  {t("Default address: {value0} · usually no need to change", {
+                    value0: keyGuide.defaultBaseUrl,
+                  })}
+                </small>
+              ) : null}
               {requiresApiKey ? (
                 <label className={styles.secret}>
                   <span>
@@ -294,20 +334,30 @@ export function OnboardingPanel({
                 />
                 <span>{t("Use a custom OpenAI-compatible endpoint")}</span>
               </label>
+              {keyGuide?.keyless && !requiresApiKey ? null : null}
               {customEndpoint ? (
-                <label>
-                  <span>{t("Custom OpenAI-compatible base URL")}</span>
-                  <input
-                    name="base-url"
-                    type="url"
-                    value={baseUrl}
-                    placeholder="http://127.0.0.1:8080/v1"
-                    disabled={busy}
-                    autoComplete="off"
-                    spellCheck={false}
-                    onChange={(event) => setBaseUrl(event.target.value)}
-                  />
-                </label>
+                <>
+                  <label>
+                    <span>{t("Custom OpenAI-compatible base URL")}</span>
+                    <input
+                      name="base-url"
+                      type="url"
+                      value={baseUrl}
+                      placeholder="http://127.0.0.1:8080/v1"
+                      disabled={busy}
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(event) => setBaseUrl(event.target.value)}
+                    />
+                  </label>
+                  {/* Sibling, not a label child: the field's accessible name
+                      must stay exactly the span text (existing e2e contract). */}
+                  <small className={styles.advancedHint}>
+                    {t(
+                      "Required only for self-hosted or proxy services. Paste the http(s)://…/v1 address of your OpenAI-compatible service; the key above becomes optional if this endpoint needs none.",
+                    )}
+                  </small>
+                </>
               ) : null}
               {state.createdProfileId ? (
                 <div className={styles.recovery} role="status">

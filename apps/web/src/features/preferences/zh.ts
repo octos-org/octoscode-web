@@ -1906,6 +1906,22 @@ const catalog: Readonly<Record<string, string>> = {
   "This turn's file changes have no undo point: automatic snapshots are off.":
     "这一轮改动没有撤销点：自动快照未开启。",
   "How to turn them on": "如何开启",
+  "Where to get the key": "去哪里拿密钥",
+  "1. Open the plan page and subscribe · 2. Generate a key on the plan page · 3. Paste it below.":
+    "① 打开套餐页并订阅；② 在套餐页生成密钥；③ 粘贴到下方。",
+  "1. Open the official guide · 2. Create credentials for your project · 3. Paste them below.":
+    "① 打开官方指南；② 为你的项目创建凭据；③ 粘贴到下方。",
+  "1. Open the key page and sign in · 2. Create a new key · 3. Paste it below.":
+    "① 打开密钥页并登录；② 新建一个密钥；③ 粘贴到下方。",
+  "Default address: {value0} · usually no need to change":
+    "默认地址：{value0}，一般不用改",
+  "Required only for self-hosted or proxy services. Paste the http(s)://…/v1 address of your OpenAI-compatible service; the key above becomes optional if this endpoint needs none.":
+    "只有自建或代理服务才需要填。粘贴你的 OpenAI 兼容服务的 http(s)://…/v1 地址；如果这个地址不需要密钥，上面的密钥可以留空。",
+  "The profile saves this connection under a name; the defaults work for most people.":
+    "配置档案保存这次连接的设置；默认值适合大多数人。",
+  "Connect your first model": "第一次连接模型",
+  "Each provider's official key page: {value0}. For the others, use their official console. The default address is already filled in for the curated providers; only self-hosted or proxy services need a custom endpoint.":
+    "各服务商的官方密钥页：{value0}。其他服务商请用其官方控制台。内置服务商的默认地址已经填好；只有自建或代理服务才需要勾「自定义地址」。",
   "Undo points: with automatic snapshots on, Octos records the folder before each turn so a change can be rolled back. They are off by default. To turn them on, set snapshots.enabled to true in the profile's config on the server, then reopen the session.":
     "撤销点：开启自动快照后，Octos 会在每一轮开始前记录文件夹，改动可以回退。快照默认关闭；要开启，请在服务端的 profile 配置里把 snapshots.enabled 设为 true，然后重新打开会话。",
   "Edit memory": "编辑记忆",
