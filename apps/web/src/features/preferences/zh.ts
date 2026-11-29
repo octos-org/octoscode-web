@@ -22,6 +22,22 @@ const catalog: Readonly<Record<string, string>> = {
     "你在这个文件夹里开始的会话会显示在这里。",
   "No matches": "没有匹配项",
 
+  "Edit and resend": "编辑后重发",
+  "Edit in new branch": "在新分支中编辑",
+  "Keep this conversation and rewind a new branch to before this turn. Edit the draft there and send it when ready.":
+    "保留此对话，在新分支回到这一轮之前。你可以在那里修改草稿，准备好后再发送。",
+  "Editing sent messages requires conversation rewind and branching on this server.":
+    "此服务缺少回退或分支功能，无法编辑已发送的消息。",
+  "This message cannot be matched to a rewindable turn.":
+    "无法在可回退的历史中定位这条消息。",
+  "Open edited branch": "打开编辑分支",
+  "This conversation is read-only in this tab.": "此会话在本标签页中为只读。",
+  "Editing sent messages is unavailable in Chat because its original branch cannot be reopened.":
+    "此版本无法重新打开聊天的原分支，因此暂不支持编辑已发送的消息。",
+  "The full conversation is unavailable to save as a branch.":
+    "无法取得完整对话来保存原分支。",
+  "The branch copy could not be verified. Your original conversation is intact.":
+    "未能核实原分支内容，当前对话仍在原处。",
   Branches: "分支",
   "Session branches": "会话分支",
   "Close branches": "关闭分支列表",

@@ -1,10 +1,16 @@
-import type { SessionHydrateResult } from "@octos-org/octoscode-client/protocol";
+import { randomUUID } from "../../shared/uuid.ts";
+import {
+  OctosUiProtocolError,
+  type SessionHydrateResult,
+} from "@octos-org/octoscode-client/protocol";
 import {
   validForkChatId,
   type SnapshotList,
 } from "@octos-org/octoscode-client/history";
 import {
   conversationCheckpoints,
+  editableCheckpoint,
+  type EditMessage,
   resolveCheckpoint,
   type ConversationCheckpoint,
 } from "./checkpoints.ts";
@@ -37,6 +43,7 @@ type HistorySelection =
 interface AcceptedChange {
   lease: HistoryMutation;
   prefill?: string;
+  sessionId?: string;
   fork?: { new_session_id: string; copied_messages: number };
 }
 
@@ -44,13 +51,19 @@ interface AcceptedChange {
 export class HistoryCoordinator {
   readonly #binding: HistoryBinding;
   readonly #mode: HistoryMode;
+  readonly #editMessage: EditMessage | undefined;
   readonly #listeners = new Set<() => void>();
   #unsubscribe: (() => void) | null = null;
   #loadGeneration = 0;
   #accepted: AcceptedChange | null = null;
   #snapshot: HistorySnapshot;
 
-  constructor(binding: HistoryBinding, mode: HistoryMode) {
+  constructor(
+    binding: HistoryBinding,
+    mode: HistoryMode,
+    editMessage?: EditMessage,
+  ) {
+    this.#editMessage = editMessage;
     this.#binding = binding;
     this.#mode = mode;
     this.#snapshot = {
@@ -116,7 +129,16 @@ export class HistoryCoordinator {
         const thread = await this.#binding.readHistory();
         if (!current()) return;
         this.#assertThread(thread);
-        this.#publish({ checkpoints: conversationCheckpoints(thread) });
+        if (this.#editMessage) {
+          const checkpoint = editableCheckpoint(thread, this.#editMessage);
+          if (!checkpoint)
+            throw new Error(
+              "This message cannot be matched to a rewindable turn.",
+            );
+          this.#publish({ checkpoints: [checkpoint] });
+        } else {
+          this.#publish({ checkpoints: conversationCheckpoints(thread) });
+        }
       }
     } catch (cause) {
       if (current()) this.#publish({ error: errorText(cause) });
@@ -146,7 +168,7 @@ export class HistoryCoordinator {
     try {
       // Reserve before resolving the lazy command module: no enqueue race.
       lease = this.#binding.acquire(this.#mode);
-      const commands = await this.#binding.commands();
+      let commands = await this.#binding.commands();
       this.#assertLease(lease);
       if (selection.mode === "undo") {
         const fresh = await commands.listSnapshots();
@@ -184,11 +206,58 @@ export class HistoryCoordinator {
         const target = resolveCheckpoint(fresh, selection.checkpoint);
         if (!target)
           throw new Error("History changed. Reload the checkpoint picker.");
+        let owner = this.#binding;
+        if (this.#editMessage) {
+          const blocked = this.#binding.blockedReason("fork");
+          if (blocked) throw new Error(blocked);
+          const name = `edit-${selection.checkpoint.checkpoint}-${randomUUID().slice(0, 12)}`;
+          if (!fresh.messages?.length || fresh.messages[0]?.seq !== 0)
+            throw new Error(
+              "The full conversation is unavailable to save as a branch.",
+            );
+          submitted = true;
+          const fork = await commands.fork(name);
+          this.#assertLease(lease);
+          if (
+            fork.parent_session_id !== this.#binding.scope.sessionId ||
+            fork.new_session_id === fork.parent_session_id
+          )
+            throw new Error("The fork response belongs to another Session.");
+          submitted = false;
+          this.#publish({ forkedSessionId: fork.new_session_id });
+          owner = await lease.openFork(
+            fork.new_session_id,
+            fork.copied_messages,
+          );
+          this.#assertLease(lease);
+          lease.release();
+          lease = owner.acquire("rewind");
+          const copy = await owner.readHistory();
+          this.#assertLease(lease);
+          if (
+            copy.session_id !== fork.new_session_id ||
+            fork.copied_messages !== fresh.messages.length ||
+            !sameTranscript(fresh, copy)
+          )
+            throw new Error(
+              "The branch copy could not be verified. Your original conversation is intact.",
+            );
+          commands = await owner.commands();
+          this.#assertLease(lease);
+          const blockedRewind = owner.blockedReason("rewind");
+          if (blockedRewind) throw new Error(blockedRewind);
+        }
         submitted = true;
         const response = await commands.rewind(target.numTurns);
         this.#assertLease(lease);
-        this.#assertThread(response.thread);
-        this.#accepted = { lease, prefill: target.prefill };
+        this.#assertThread(response.thread, owner.scope.sessionId);
+        if (this.#editMessage && response.dropped_turns !== target.numTurns)
+          throw new Error("The server did not confirm the requested rewind.");
+        this.#accepted = {
+          lease,
+          sessionId: owner.scope.sessionId,
+          prefill: target.prefill,
+        };
       } else {
         if (!validForkChatId(selection.name))
           throw new Error("Choose a valid conversation name.");
@@ -208,7 +277,11 @@ export class HistoryCoordinator {
       await this.#reconcileAccepted();
     } catch (cause) {
       if (this.#binding.isCurrent()) {
-        if (submitted && !this.#accepted) {
+        if (
+          submitted &&
+          !this.#accepted &&
+          !(this.#editMessage && cause instanceof OctosUiProtocolError)
+        ) {
           // A transport error does not prove a rollback/restore/fork was rejected.
           // Refresh the owner when possible, but never replay the mutation.
           if (lease?.isCurrent()) {
@@ -224,7 +297,12 @@ export class HistoryCoordinator {
               error: `History request outcome is unknown. Inspect server history before trying again. ${errorText(cause)}`,
             });
         } else {
-          this.#publish({ error: errorText(cause) });
+          this.#publish({
+            error: errorText(cause),
+            uncertain: Boolean(
+              this.#editMessage && this.#snapshot.forkedSessionId,
+            ),
+          });
         }
       }
     } finally {
@@ -259,7 +337,7 @@ export class HistoryCoordinator {
       this.#assertLease(accepted.lease);
       const thread = await accepted.lease.rehydrate();
       this.#assertLease(accepted.lease);
-      this.#assertThread(thread);
+      this.#assertThread(thread, accepted.sessionId);
       if (accepted.fork) {
         await accepted.lease.openFork(
           accepted.fork.new_session_id,
@@ -314,8 +392,11 @@ export class HistoryCoordinator {
     const reason = this.#binding.blockedReason(this.#mode);
     if (reason) throw new Error(reason);
   }
-  #assertThread(thread: SessionHydrateResult): void {
-    if (thread.session_id !== this.#binding.scope.sessionId)
+  #assertThread(
+    thread: SessionHydrateResult,
+    expected = this.#binding.scope.sessionId,
+  ): void {
+    if (thread.session_id !== expected)
       throw new Error("History belongs to another Session.");
   }
   #releaseAccepted(): void {
@@ -329,6 +410,32 @@ export class HistoryCoordinator {
     this.#snapshot = { ...this.#snapshot, ...patch };
     for (const listener of this.#listeners) listener();
   }
+}
+
+// Core assigns the copy its own session-scoped message IDs.
+function sameTranscript(
+  original: SessionHydrateResult,
+  copy: SessionHydrateResult,
+): boolean {
+  const messages = original.messages;
+  const copied = copy.messages;
+  return Boolean(
+    messages &&
+    copied &&
+    messages.length === copied.length &&
+    messages.every((item, index) => {
+      const other = copied[index]!;
+      return (
+        item.seq === other.seq &&
+        item.thread_id === other.thread_id &&
+        item.role === other.role &&
+        item.content === other.content &&
+        item.reasoning_content === other.reasoning_content &&
+        item.media.length === other.media.length &&
+        item.media.every((path, i) => path === other.media[i])
+      );
+    }),
+  );
 }
 
 function errorText(cause: unknown): string {

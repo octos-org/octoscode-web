@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   validForkChatId,
   type WorkspaceSnapshot,
 } from "@octos-org/octoscode-client/history";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
-import type { ConversationCheckpoint } from "./checkpoints.ts";
+import type { ConversationCheckpoint, EditMessage } from "./checkpoints.ts";
 import type { HistoryBinding, HistoryMode } from "./history-binding.ts";
 import { HistoryCoordinator } from "./history-coordinator.ts";
 import styles from "./HistoryDialog.module.css";
@@ -14,6 +20,9 @@ export interface HistoryDialogProps {
   mode: HistoryMode;
   binding: HistoryBinding;
   onClose: () => void;
+  editMessage?: EditMessage | undefined;
+  editBlocked?: string | null;
+  onEditReady?: (fork: string) => void;
 }
 
 /** Selection is presentation only; the binding owns every asynchronous result. */
@@ -26,11 +35,18 @@ export function HistoryDialog(props: HistoryDialogProps) {
   );
 }
 
-function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
+function BoundHistoryDialog({
+  mode,
+  binding,
+  onClose,
+  editMessage,
+  editBlocked,
+  onEditReady,
+}: HistoryDialogProps) {
   const t = useUiText();
   const coordinator = useMemo(
-    () => new HistoryCoordinator(binding, mode),
-    [binding, mode],
+    () => new HistoryCoordinator(binding, mode, editMessage),
+    [binding, mode, editMessage],
   );
   const state = useSyncExternalStore(
     coordinator.subscribe,
@@ -40,11 +56,14 @@ function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
   const { snapshots, checkpoints, loading, mutating, error, notice } = state;
   const [selectedSnapshot, setSelectedSnapshot] =
     useState<WorkspaceSnapshot | null>(null);
-  const [selectedCheckpoint, setSelectedCheckpoint] =
+  const [pickedCheckpoint, setSelectedCheckpoint] =
     useState<ConversationCheckpoint | null>(null);
+  const selectedCheckpoint = editMessage
+    ? (checkpoints[0] ?? null)
+    : pickedCheckpoint;
   const [branchName, setBranchName] = useState("");
   const locked =
-    Boolean(state.blockedReason) ||
+    Boolean(state.blockedReason || editBlocked) ||
     loading ||
     mutating ||
     state.completed ||
@@ -55,6 +74,26 @@ function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
     void coordinator.load();
     return () => coordinator.cancelLoad();
   }, [coordinator]);
+
+  const notified = useRef(false);
+  useEffect(() => {
+    if (
+      !notified.current &&
+      editMessage &&
+      state.completed &&
+      state.prefillApplied &&
+      state.forkedSessionId
+    ) {
+      notified.current = true;
+      onEditReady?.(state.forkedSessionId);
+    }
+  }, [
+    editMessage,
+    state.completed,
+    state.prefillApplied,
+    state.forkedSessionId,
+    onEditReady,
+  ]);
 
   async function apply() {
     if (locked) return;
@@ -70,8 +109,9 @@ function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
     }
   }
 
-  const title =
-    mode === "undo"
+  const title = editMessage
+    ? "Edit and resend"
+    : mode === "undo"
       ? "Undo workspace changes"
       : mode === "rewind"
         ? "Rewind conversation"
@@ -92,20 +132,26 @@ function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
         </button>
       </header>
       <p>
-        {mode === "undo"
+        {editMessage
           ? t(
-              "Restore server-owned files to a saved snapshot. This can replace workspace changes; conversation messages are not rewound.",
+              "Keep this conversation and rewind a new branch to before this turn. Edit the draft there and send it when ready.",
             )
-          : mode === "rewind"
+          : mode === "undo"
             ? t(
-                "Remove the selected user-rooted thread and all later user turns, then edit and resend its initial prompt. Workspace files and unthreaded system messages are not restored or removed.",
+                "Restore server-owned files to a saved snapshot. This can replace workspace changes; conversation messages are not rewound.",
               )
-            : t(
-                "Copy the conversation into a new session in the same workspace. This does not create a Git worktree or a workspace copy.",
-              )}
+            : mode === "rewind"
+              ? t(
+                  "Remove the selected user-rooted thread and all later user turns, then edit and resend its initial prompt. Workspace files and unthreaded system messages are not restored or removed.",
+                )
+              : t(
+                  "Copy the conversation into a new session in the same workspace. This does not create a Git worktree or a workspace copy.",
+                )}
       </p>
       {loading ? <p role="status">{t("Loading server history…")}</p> : null}
-      {state.blockedReason ? <p role="status">{state.blockedReason}</p> : null}
+      {state.blockedReason || editBlocked ? (
+        <p role="status">{editBlocked || t(state.blockedReason!)}</p>
+      ) : null}
       {mutating ? (
         <p role="status">{t("Applying and refreshing the owning Session…")}</p>
       ) : null}
@@ -133,6 +179,8 @@ function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
             </button>
           ))}
         </div>
+      ) : editMessage ? (
+        <blockquote>{editMessage.body}</blockquote>
       ) : mode === "rewind" ? (
         <div className={styles.rows}>
           {!loading && !checkpoints.length ? (
@@ -175,7 +223,7 @@ function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
           </button>
         </section>
       )}
-      {selectedSnapshot || selectedCheckpoint ? (
+      {!state.completed && (selectedSnapshot || selectedCheckpoint) ? (
         <section
           className={styles.confirm}
           aria-label={t("Confirm history change")}
@@ -207,15 +255,25 @@ function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
             </p>
           ) : null}
           <button type="button" disabled={locked} onClick={() => void apply()}>
-            {t("Confirm")}{" "}
-            {mode === "undo"
-              ? t("workspace restore")
-              : t("conversation rewind")}
+            {editMessage ? (
+              t("Edit in new branch")
+            ) : (
+              <>
+                {t("Confirm")}{" "}
+                {mode === "undo"
+                  ? t("workspace restore")
+                  : t("conversation rewind")}
+              </>
+            )}
           </button>
           <button
             type="button"
             disabled={mutating}
             onClick={() => {
+              if (editMessage) {
+                onClose();
+                return;
+              }
               setSelectedSnapshot(null);
               setSelectedCheckpoint(null);
             }}
@@ -225,13 +283,24 @@ function BoundHistoryDialog({ mode, binding, onClose }: HistoryDialogProps) {
         </section>
       ) : null}
       {notice ? <p role="status">{notice}</p> : null}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <p role="alert">{t(error)}</p> : null}
       {state.forkedSessionId ? (
         <p className={styles.scope}>
           {t("Fork:") + " "}
           {state.forkedSessionId}
         </p>
       ) : null}
+      {editMessage &&
+        state.completed &&
+        state.prefillApplied &&
+        state.forkedSessionId && (
+          <button
+            type="button"
+            onClick={() => onEditReady?.(state.forkedSessionId!)}
+          >
+            {t("Open edited branch")}
+          </button>
+        )}
       {state.prefill !== null && !state.prefillApplied ? (
         <label>
           {t("Rewound prompt (your existing draft was preserved)")}

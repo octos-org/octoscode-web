@@ -331,6 +331,7 @@ import type {
   HistoryBinding,
   HistoryMode,
 } from "../features/history/history-binding.ts";
+import type { EditMessage } from "../features/history/checkpoints.ts";
 import type { NativeReviewBinding } from "../features/review/native-review.ts";
 import type { InspectionBinding } from "../features/inspection/inspection-binding.ts";
 import type { InspectionRequest } from "../features/inspection/intent.ts";
@@ -704,6 +705,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [historyView, setHistoryView] = useState<{
     binding: HistoryBinding;
     mode: HistoryMode;
+    editMessage?: EditMessage;
     authorityKey: string;
   } | null>(null);
   const protocolAuthorityRef = useRef(protocol.authorityKey);
@@ -2279,6 +2281,87 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ? () => openInspection({ kind: "approval-scopes" })
       : undefined;
 
+  function openHistory(mode: HistoryMode, editMessage?: EditMessage) {
+    const authorityKey = protocol.authorityKey;
+    void protocol
+      .historyBinding(
+        (scope, text) => {
+          const key = workspaceSessionKey(
+            scope.workspaceRoot,
+            scope.profileId,
+            scope.sessionId,
+          );
+          if (previousActiveSessionKeyRef.current === key) {
+            if (draftRef.current.trim()) return false;
+            draftRef.current = text;
+            setDraft(text);
+          } else {
+            const scope = durableDraftScopeRef.current;
+            const existing =
+              sessionDrafts.get(key) ??
+              (scope && !pendingDraftEditsRef.current.has(key)
+                ? loadDurableDrafts(scope)?.find(
+                    ([storedKey]) => storedKey === key,
+                  )?.[1]
+                : undefined);
+            if (existing?.trim()) return false;
+            if (!sessionDrafts.set(key, text)) return false;
+            pendingDraftEditsRef.current.add(key);
+            setDraftSaved(persistDraft(key, text));
+          }
+          return true;
+        },
+        (opened, origin) => {
+          setKnownSessions(
+            rememberKnownSession(
+              browserStorage("sessionStorage"),
+              connection,
+              opened,
+              Date.now(),
+              origin,
+            ),
+          );
+        },
+      )
+      .then((binding) => {
+        if (
+          protocolAuthorityRef.current === authorityKey &&
+          binding.isCurrent()
+        )
+          setHistoryView({
+            binding,
+            mode,
+            authorityKey,
+            ...(editMessage ? { editMessage } : {}),
+          });
+      })
+      .catch(() => {
+        conversation.setTimeline((current) =>
+          addSystemMessage(
+            current,
+            `history-unavailable:${randomUUID()}`,
+            t("History unavailable"),
+            t(
+              "The Session authority changed. Reopen history from its current connection.",
+            ),
+            "error",
+          ),
+        );
+      });
+  }
+  const editHistoryRef = useRef(openHistory);
+  editHistoryRef.current = openHistory;
+  const editUserMessage = useCallback(
+    (entry: EditMessage) => editHistoryRef.current("rewind", entry),
+    [],
+  );
+  const managedChat = session.opened?.work_mode === "chat";
+  const editHistoryAvailable =
+    !managedChat &&
+    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_HYDRATE) &&
+    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_ROLLBACK) &&
+    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_FORK) &&
+    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_OPEN);
   const latestSubmit = useRef<typeof submit>(null);
   const submit = async (
     override?: string,
@@ -2604,67 +2687,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       case "undo":
       case "rewind":
       case "fork": {
-        const authorityKey = protocol.authorityKey;
-        void protocol
-          .historyBinding(
-            (scope, text) => {
-              const key = workspaceSessionKey(
-                scope.workspaceRoot,
-                scope.profileId,
-                scope.sessionId,
-              );
-              if (previousActiveSessionKeyRef.current === key) {
-                if (draftRef.current.trim()) return false;
-                draftRef.current = text;
-                setDraft(text);
-              } else {
-                const scope = durableDraftScopeRef.current;
-                const existing =
-                  sessionDrafts.get(key) ??
-                  (scope && !pendingDraftEditsRef.current.has(key)
-                    ? loadDurableDrafts(scope)?.find(
-                        ([storedKey]) => storedKey === key,
-                      )?.[1]
-                    : undefined);
-                if (existing?.trim()) return false;
-                if (!sessionDrafts.set(key, text)) return false;
-                pendingDraftEditsRef.current.add(key);
-                setDraftSaved(persistDraft(key, text));
-              }
-              return true;
-            },
-            (opened, origin) => {
-              setKnownSessions(
-                rememberKnownSession(
-                  browserStorage("sessionStorage"),
-                  connection,
-                  opened,
-                  Date.now(),
-                  origin,
-                ),
-              );
-            },
-          )
-          .then((binding) => {
-            if (
-              protocolAuthorityRef.current === authorityKey &&
-              binding.isCurrent()
-            )
-              setHistoryView({ binding, mode: intent.kind, authorityKey });
-          })
-          .catch(() => {
-            conversation.setTimeline((current) =>
-              addSystemMessage(
-                current,
-                `history-unavailable:${randomUUID()}`,
-                t("History unavailable"),
-                t(
-                  "The Session authority changed. Reopen history from its current connection.",
-                ),
-                "error",
-              ),
-            );
-          });
+        openHistory(intent.kind);
         return;
       }
       case "native-review": {
@@ -5995,6 +6018,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           workspaceRoot={attachmentWorkspaceRoot}
                           turnChanges={safety.turnChanges}
                           receiptSource={receiptSource}
+                          onEditMessage={
+                            editHistoryAvailable &&
+                            !readOnlyPeer &&
+                            tabLock.state.kind !== "held-elsewhere"
+                              ? editUserMessage
+                              : undefined
+                          }
+                          editUnavailable={
+                            session.connected && !editHistoryAvailable
+                              ? t(
+                                  managedChat
+                                    ? "Editing sent messages is unavailable in Chat because its original branch cannot be reopened."
+                                    : "Editing sent messages requires conversation rewind and branching on this server.",
+                                )
+                              : undefined
+                          }
                           turnUndo={
                             turnUndoAvailable ? renderTurnUndo : undefined
                           }
@@ -8131,6 +8170,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <HistoryDialog
             mode={historyView.mode}
             binding={historyView.binding}
+            editMessage={historyView.editMessage}
+            editBlocked={
+              historyView.editMessage &&
+              (readOnlyPeer || tabLock.state.kind === "held-elsewhere")
+                ? t("This conversation is read-only in this tab.")
+                : null
+            }
+            onEditReady={(fork) => {
+              const { workspaceRoot, profileId } = historyView.binding.scope;
+              void moveToProductSession(
+                workspaceSessionKey(workspaceRoot, profileId, fork),
+              ).then((moved) => {
+                if (moved) {
+                  setHistoryView(null);
+                  requestAnimationFrame(() => composerRef.current?.focus());
+                }
+              });
+            }}
             onClose={() => setHistoryView(null)}
           />
         </Suspense>
