@@ -15,7 +15,7 @@ const WORKSPACE = "/workspace/attention-check";
 async function settings(page: Page) {
   const dialog = await openSettings(page);
   await expect(
-    dialog.getByRole("button", { name: /desktop notifications/ }),
+    dialog.getByRole("button", { name: /browser notifications/ }),
   ).toBeVisible();
   return dialog;
 }
@@ -24,7 +24,7 @@ async function enable(page: Page) {
   const dialog = await settings(page);
   expect(await page.evaluate(() => window.__attentionProbe.requests)).toBe(0);
   const toggle = dialog.getByRole("button", {
-    name: /desktop notifications/,
+    name: /browser notifications/,
   });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
@@ -64,10 +64,7 @@ test("a background Session completing while another is selected signals and ackn
   await expect(page).toHaveTitle(`(1) ${originalTitle}`);
   expect(
     await page.evaluate(() => window.__attentionProbe.notices),
-  ).toHaveLength(1);
+  ).toHaveLength(0);
   await selectSession(navigation, originalSessionTitle);
   await expect(page).toHaveTitle(originalTitle);
-  expect(
-    await page.evaluate(() => window.__attentionProbe.notices[0]?.closed),
-  ).toBe(true);
 });

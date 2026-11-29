@@ -4319,7 +4319,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       scope.profileId,
       scope.sessionId,
     );
-    setWorkMode(chatKeys.has(key) ? "chat" : "code");
+    if (twoModes) setWorkMode(chatKeys.has(key) ? "chat" : "code");
     void moveToProductSession(key);
   };
   /**
@@ -5073,6 +5073,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       {session.authenticated ? (
         <SurfaceBoundary name="Notifications" fallback={null}>
           <AttentionBridge
+            authorityKey={protocol.authorityKey}
+            endpoint={connection.endpoint}
             identity={connectionIdentity}
             turns={workspaceProduct.attentionTurns}
             selectedSession={attentionSession}
@@ -5084,7 +5086,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }
             timeline={conversation.timeline}
             onSettingsChange={setAttentionSettings}
-            onOpenSession={twoModes ? openNotifiedSession : undefined}
+            client={protocol.client}
+            sessions={navigableSessions}
+            cronCapabilities={
+              scheduledTasksAvailable ? session.capabilities : undefined
+            }
+            onOpenSession={openNotifiedSession}
           />
         </SurfaceBoundary>
       ) : null}
@@ -5516,6 +5523,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </button>
                 ) : null}
                 <ConversationActionsMenu
+                  key={JSON.stringify([
+                    protocol.authorityKey,
+                    activeSessionKey,
+                  ])}
+                  exportTitle={
+                    chatOnScreen
+                      ? chatTitle
+                      : workspaceName(activeWorkspacePath || t("Conversation"))
+                  }
                   // The phone's visible Help entry: the desktop header has
                   // its own button, so the menu item stays compact-only.
                   onOpenHelp={

@@ -1,8 +1,9 @@
-import type { AttentionState } from "./model.ts";
+import { showBrowserNotice } from "./browser-notice.ts";
 
 const PREFERENCE_KEY = "octoscode-web:desktop-notifications";
+export const MUTE_PREFIX = "octoscode-web:muted-session:";
 const DEFAULT_MESSAGE =
-  "Notify when a background response finishes or needs input. Tab counts are always on.";
+  "While this page is open in the background, notify me when a task finishes, fails, or needs input.";
 
 export interface AttentionSettings {
   enabled: boolean;
@@ -11,14 +12,13 @@ export interface AttentionSettings {
   message: string;
   error: boolean;
   onToggle: () => void;
+  sessionMute?: { muted: boolean; toggle: () => void };
 }
 
-type Notice = { close(): void; onclick: ((event: Event) => void) | null };
 export interface DesktopEnvironment {
   permission(): NotificationPermission | null;
   requestPermission(): Promise<NotificationPermission>;
-  create(body: string): Notice;
-  focus(): void;
+  show(body: string, open: () => void, signal: AbortSignal): Promise<void>;
   readPreference(): boolean;
   savePreference(enabled: boolean): void;
 }
@@ -26,8 +26,9 @@ export interface DesktopEnvironment {
 /** No permission request occurs until the Settings action is explicitly used. */
 export class DesktopNotifications {
   #listeners = new Set<() => void>();
-  #notice: Notice | null = null;
+  #notices = new Map<string, AbortController>();
   #request = 0;
+  #muteFallback = new Map<string, boolean>();
   #settings: AttentionSettings;
 
   constructor(private readonly environment: DesktopEnvironment) {
@@ -38,7 +39,7 @@ export class DesktopNotifications {
       available: permission !== null,
       message:
         permission === null
-          ? "Desktop notifications are unavailable here. Tab counts still work."
+          ? "Browser notifications are unavailable here. Tab counts still work."
           : DEFAULT_MESSAGE,
       error: false,
       onToggle: () => void this.toggle(),
@@ -50,6 +51,38 @@ export class DesktopNotifications {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   };
+
+  isMuted(key: string): boolean {
+    const fallback = this.#muteFallback.get(key);
+    if (fallback !== undefined) return fallback;
+    try {
+      return localStorage.getItem(key) === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  toggleMute(key: string): void {
+    const muted = !this.isMuted(key);
+    try {
+      if (muted) localStorage.setItem(key, "true");
+      else localStorage.removeItem(key);
+      this.#muteFallback.delete(key);
+    } catch {
+      this.#muteFallback.set(key, muted);
+    }
+    this.#update({});
+  }
+
+  syncPreference(key: string | null): void {
+    if (!key || key === PREFERENCE_KEY) {
+      const enabled =
+        this.environment.readPreference() &&
+        this.environment.permission() === "granted";
+      if (!enabled) this.clear();
+      this.#update({ enabled });
+    } else if (key.startsWith(MUTE_PREFIX)) this.#update({});
+  }
 
   async toggle(): Promise<void> {
     if (this.#settings.pending || !this.#settings.available) return;
@@ -67,7 +100,7 @@ export class DesktopNotifications {
       this.#save(
         permission === "granted",
         permission === "granted"
-          ? "Desktop notifications are on. Tab counts remain available."
+          ? DEFAULT_MESSAGE
           : permission === "denied"
             ? "Notifications are blocked. Allow them in browser site settings to enable them here. Tab counts still work."
             : "Permission was not granted. You can enable notifications later. Tab counts still work.",
@@ -77,53 +110,56 @@ export class DesktopNotifications {
       if (request !== this.#request) return;
       this.#save(
         false,
-        "Could not enable desktop notifications. Tab counts still work; try again when browser permissions are available.",
+        "Could not enable browser notifications. Tab counts still work; try again when browser permissions are available.",
         true,
       );
     }
   }
 
-  /** `onOpen` runs when the person clicks the notification, after focusing. */
-  show(state: AttentionState, onOpen?: () => void): void {
+  async show(key: string, body: string, onOpen: () => void): Promise<void> {
     if (!this.#settings.enabled) return;
-    try {
-      if (this.environment.permission() !== "granted") {
-        this.#save(
-          false,
-          "Notification permission changed. Tab counts still work.",
-          true,
-        );
-        return;
-      }
+    if (this.environment.permission() !== "granted") {
       this.clear();
-      const body =
-        state === "waiting"
-          ? "A background response needs your input. Return to Octoscode to review it."
-          : state === "failed"
-            ? "A background response needs attention. Return to Octoscode to review it."
-            : "A background response finished. Return to Octoscode to review it.";
-      this.#notice = this.environment.create(body);
-      this.#notice.onclick = () => {
-        this.environment.focus();
-        this.clear();
-        onOpen?.();
-      };
-    } catch {
       this.#save(
         false,
-        "This browser could not show a desktop notification. Tab counts still work.",
+        "Notification permission changed. Tab counts still work.",
+        true,
+      );
+      return;
+    }
+    this.#notices.get(key)?.abort();
+    this.#notices.delete(key);
+    if (this.#notices.size >= 128) {
+      const oldest = this.#notices.keys().next().value!;
+      this.#notices.get(oldest)?.abort();
+      this.#notices.delete(oldest);
+    }
+    const notice = new AbortController();
+    this.#notices.set(key, notice);
+    try {
+      await this.environment.show(
+        body,
+        () => {
+          if (notice.signal.aborted) return;
+          this.clear();
+          onOpen();
+        },
+        notice.signal,
+      );
+    } catch {
+      if (notice.signal.aborted) return;
+      this.clear();
+      this.#save(
+        false,
+        "This browser could not show the notification. Tab counts still work.",
         true,
       );
     }
   }
 
   clear(): void {
-    try {
-      this.#notice?.close();
-    } catch {
-      // An expired OS notification must not affect the running Session.
-    }
-    this.#notice = null;
+    for (const notice of this.#notices.values()) notice.abort();
+    this.#notices.clear();
   }
 
   dispose(): void {
@@ -156,12 +192,8 @@ export function desktopEnvironment(
       }
     },
     requestPermission: () => browser.Notification.requestPermission(),
-    create: (body) =>
-      new browser.Notification("Octoscode", {
-        body,
-        tag: "octoscode-attention",
-      }),
-    focus: () => browser.focus(),
+    show: (body, open, signal) =>
+      showBrowserNotice(browser, body, open, signal),
     readPreference: () => {
       try {
         return browser.localStorage.getItem(PREFERENCE_KEY) === "true";

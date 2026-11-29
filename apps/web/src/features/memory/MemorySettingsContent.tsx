@@ -1,3 +1,4 @@
+import { downloadText } from "../../shared/download-text.ts";
 import { randomUUID } from "../../shared/uuid.ts";
 import {
   lazy,
@@ -35,7 +36,6 @@ import {
   memoryExportFileName,
   memoryExportJson,
   memoryExportMarkdown,
-  saveMemoryExport,
   type MemoryExportFormat,
   type MemoryExportScope,
 } from "./memory-export.ts";
@@ -1389,7 +1389,7 @@ function MemoryExportActions({
     setFailure(null);
     try {
       const exportedAt = new Date();
-      saveMemoryExport(
+      downloadText(
         format === "json"
           ? memoryExportJson(scope, exportedAt)
           : memoryExportMarkdown(scope, exportedAt, t),

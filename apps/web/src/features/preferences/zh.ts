@@ -2115,7 +2115,8 @@ const catalog: Readonly<Record<string, string>> = {
     "断开连接后，当前和后台的工作可能会停止，排队的消息会被丢弃。",
   Dark: "深色",
   "Delete {name}": "删除 {name}",
-  "Desktop notifications": "桌面通知",
+  "Browser notifications": "浏览器通知",
+  "Mute this session": "将本会话静音",
   Diagnostics: "诊断",
   "Disconnect from Octos?": "断开与 Octos 的连接？",
   "Dismiss link": "忽略这个链接",
@@ -2242,7 +2243,7 @@ const catalog: Readonly<Record<string, string>> = {
   "needs your answer": "需要你的回答",
   off: "关闭",
   on: "开启",
-  "{action} — desktop notifications": "{action} — 桌面通知",
+  "{action} — browser notifications": "{action} — 浏览器通知",
   "{name} unavailable": "{name}无法显示",
   "{seconds} s · {words} words": "{seconds} 秒 · {words} 个词",
   "{seconds} s · {words} characters": "{seconds} 秒 · {words} 字",
@@ -2277,6 +2278,22 @@ const catalog: Readonly<Record<string, string>> = {
   "Continue the last request from the work already completed in this conversation.":
     "请根据这段对话里已经完成的工作，继续处理上一个请求。",
   "Turn rate limited": "本轮被限流",
+  User: "用户",
+  Assistant: "助手",
+  "Loading conversation…": "正在加载会话…",
+  "Export conversation…": "导出会话…",
+  "Export conversation": "导出会话",
+  "Download Markdown": "下载 Markdown",
+  "Print / Save PDF": "打印 / 保存 PDF",
+  "Delivered files": "交付文件",
+  "There are no messages or delivered files to export.":
+    "当前没有可导出的消息或交付文件。",
+  "Core returned an incomplete history. Reopen the conversation and try again.":
+    "Core 返回的会话记录不完整，请重新打开会话后重试。",
+  "This Core can export its loaded history. Earlier archived messages may be missing.":
+    "当前 Core 只能导出已加载的记录，较早的归档消息可能缺失。",
+  "Allow a new window to print this conversation.":
+    "请允许打开新窗口，以打印此会话。",
   "Copy as Markdown": "复制为 Markdown",
   system: "跟随系统",
   dark: "深色",
@@ -2286,22 +2303,23 @@ const catalog: Readonly<Record<string, string>> = {
   high: "高",
   "{level} risk": "{level}风险",
   command: "命令",
-  "Notify when a background response finishes or needs input. Tab counts are always on.":
-    "后台回复完成或需要你回应时发通知。标签页上的计数一直有效。",
-  "Desktop notifications are unavailable here. Tab counts still work.":
-    "这里无法使用桌面通知，标签页计数仍然有效。",
-  "Desktop notifications are on. Tab counts remain available.":
-    "桌面通知已开启，标签页计数仍然有效。",
+  "While this page is open in the background, notify me when a task finishes, fails, or needs input.":
+    "此页面在后台保持打开时，接收任务完成、出错和待审批或待答复的通知。",
+  "A task finished.": "有一项任务已完成。",
+  "A task failed.": "有一项任务出错了。",
+  "A task needs your approval or an answer.": "有一项任务需要你审批或答复。",
+  "Browser notifications are unavailable here. Tab counts still work.":
+    "这里无法使用浏览器通知，标签页计数仍然有效。",
   "Notifications are blocked. Allow them in browser site settings to enable them here. Tab counts still work.":
     "通知被浏览器拦截了。在浏览器的网站设置里允许后，才能在这里开启。标签页计数仍然有效。",
   "Permission was not granted. You can enable notifications later. Tab counts still work.":
     "没有获得通知权限，之后可以再开启。标签页计数仍然有效。",
-  "Could not enable desktop notifications. Tab counts still work; try again when browser permissions are available.":
-    "没能开启桌面通知。标签页计数仍然有效；等浏览器权限可用后再试。",
+  "Could not enable browser notifications. Tab counts still work; try again when browser permissions are available.":
+    "没能开启浏览器通知。标签页计数仍然有效；等浏览器权限可用后再试。",
   "Notification permission changed. Tab counts still work.":
     "通知权限有变化，标签页计数仍然有效。",
-  "This browser could not show a desktop notification. Tab counts still work.":
-    "这个浏览器无法显示桌面通知，标签页计数仍然有效。",
+  "This browser could not show the notification. Tab counts still work.":
+    "浏览器无法显示这条通知，标签页计数仍然有效。",
 
   Automation: "自动化",
 

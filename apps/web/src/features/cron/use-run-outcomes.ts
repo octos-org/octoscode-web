@@ -32,6 +32,7 @@ export function useRunOutcomes(
   jobs: readonly CronJob[] | null,
   serverRange: ServerTimeRange | null,
   tick: number,
+  readFailureReasons = true,
 ) {
   const [sessions, setSessions] = useState<ReadonlyMap<string, SessionRead>>(
     new Map(),
@@ -115,7 +116,8 @@ export function useRunOutcomes(
         })
         .then(
           (result) => {
-            if (clientRef.current !== client) return;
+            if (clientRef.current !== client || result.session_id !== sessionId)
+              return;
             setSessions((current) => {
               const previous = current.get(sessionId);
               if (previous && previous.sequence > order) return current;
@@ -137,6 +139,7 @@ export function useRunOutcomes(
   }, [client, jobs, outcomes, sessions]);
 
   useEffect(() => {
+    if (!readFailureReasons) return;
     for (const job of jobs ?? []) {
       const sessionId = job.originSessionId;
       const outcome = outcomes.get(job.id);
@@ -151,7 +154,8 @@ export function useRunOutcomes(
           include: ["messages", "turns"],
         })
         .then((result) => {
-          if (clientRef.current !== client) return;
+          if (clientRef.current !== client || result.session_id !== sessionId)
+            return;
           const reason = failureReason(
             result.replayed_projection_envelopes,
             turnId,
@@ -162,7 +166,7 @@ export function useRunOutcomes(
           // The row still says it failed; the Session has the details.
         });
     }
-  }, [client, jobs, outcomes, reasons]);
+  }, [client, jobs, outcomes, reasons, readFailureReasons]);
 
   return { outcomes, reasons } as {
     outcomes: ReadonlyMap<string, RunOutcome>;

@@ -267,7 +267,7 @@ export function GeneralSettingsContent({
               className={styles.settingTitle}
               id="desktop-notifications-title"
             >
-              {t("Desktop notifications")}
+              {t("Browser notifications")}
             </div>
             <div
               className={styles.settingDescription}
@@ -276,13 +276,23 @@ export function GeneralSettingsContent({
             >
               {t(attentionSettings.message)}
             </div>
+            {attentionSettings.sessionMute ? (
+              <label className={styles.appearanceOption}>
+                <input
+                  type="checkbox"
+                  checked={attentionSettings.sessionMute.muted}
+                  onChange={attentionSettings.sessionMute.toggle}
+                />{" "}
+                {t("Mute this session")}
+              </label>
+            ) : null}
           </div>
           <button
             type="button"
             className={styles.secondaryButton}
             // WCAG 2.5.3: the visible action word must be part of the
             // accessible name, with the setting it belongs to.
-            aria-label={t("{action} — desktop notifications", {
+            aria-label={t("{action} — browser notifications", {
               action: attentionAction,
             })}
             aria-describedby="desktop-notifications-description"
