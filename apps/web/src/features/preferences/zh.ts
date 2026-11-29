@@ -1919,6 +1919,17 @@ const catalog: Readonly<Record<string, string>> = {
     "只有自建或代理服务才需要填。粘贴你的 OpenAI 兼容服务的 http(s)://…/v1 地址；如果这个地址不需要密钥，上面的密钥可以留空。",
   "The profile saves this connection under a name; the defaults work for most people.":
     "配置档案保存这次连接的设置；默认值适合大多数人。",
+  "This looks like a key from {value0}; if it is not from {value1}, go back and pick its provider instead. Nothing was changed automatically.":
+    "这看起来像 {value0} 的密钥；如果不是从 {value1} 拿的，请返回上一步改选对应服务商。没有自动改选。",
+  "The key was rejected. Go back to the key page above, copy it again, and make sure there are no extra spaces.":
+    "密钥被拒绝：请回到上方的密钥页重新复制，注意别带多余空格。",
+  "The provider says the account has no balance or no active plan. Recharge or subscribe on the provider's page, then retry.":
+    "服务商提示账户余额不足或套餐未开通：请先到服务商页面充值或开通，再重试。",
+  "The model server could not be reached. Check your network, or check the address you entered.":
+    "连不上模型服务器：请检查网络，或检查你填的地址。",
+  "Your settings are saved as profile": "你的设置已保存为配置档案",
+  "in your Octos server. A retry only repeats provider test and save; it does not create it again.":
+    "，保存在你的 Octos 服务器。重试只会重复测试与保存，不会重复创建。",
   "Connect your first model": "第一次连接模型",
   "Each provider's official key page: {value0}. For the others, use their official console. The default address is already filled in for the curated providers; only self-hosted or proxy services need a custom endpoint.":
     "各服务商的官方密钥页：{value0}。其他服务商请用其官方控制台。内置服务商的默认地址已经填好；只有自建或代理服务才需要勾「自定义地址」。",

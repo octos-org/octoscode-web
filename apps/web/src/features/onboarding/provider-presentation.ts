@@ -199,6 +199,33 @@ export function providerPresentation(familyId: string) {
       };
 }
 
+// N16/T-0781: turn Core's classified error into a next step in the user's
+// language. Narrow patterns only; an unmatched error stays raw (fail-open).
+export type OnboardingErrorGuidance = "auth" | "quota" | "network";
+
+export function onboardingErrorGuidance(
+  error: string,
+): OnboardingErrorGuidance | null {
+  if (/authentication failed|http 401|invalid[_ ]api[_ ]key/i.test(error))
+    return "auth";
+  if (/quota exhausted|http 402|insufficient balance|billing/i.test(error))
+    return "quota";
+  if (
+    /tcp connect error|connection refused|dns error|failed to send request|timed out/i.test(
+      error,
+    )
+  )
+    return "network";
+  return null;
+}
+
+/** Ultra-conservative key → family recognition: only distinctive prefixes,
+ * never a generic sk-… (OpenAI, DeepSeek and others share it). */
+export function recognizeProviderFromKey(key: string): string | null {
+  if (/^sk-ant-\S{10,}$/.test(key.trim())) return "anthropic";
+  return null;
+}
+
 export interface ProviderKeyGuide {
   keyUrl?: string;
   keySteps?: KeySteps;
