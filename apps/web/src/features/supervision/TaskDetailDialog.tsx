@@ -30,6 +30,27 @@ function previewKind(
   return undefined;
 }
 
+// N14/T-0768: known protocol enums read as user language; unknown values
+// keep their raw diagnostic form, explicitly marked unknown.
+const TASK_STATE_LABELS: Record<string, string> = {
+  pending: "Pending",
+  running: "Running",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+const TASK_SOURCE_LABELS: Record<string, string> = {
+  runtime_projection: "Task snapshot",
+};
+function taskStateLabel(state: string): string {
+  const known = TASK_STATE_LABELS[state];
+  return known !== undefined ? known : "{value0} · Unknown state";
+}
+function taskSourceLabel(source: string): string {
+  const known = TASK_SOURCE_LABELS[source];
+  return known !== undefined ? known : "{value0} · Unknown source";
+}
+
 interface TaskDetailDialogProps {
   state: SupervisionRuntimeState;
   onClose: () => void;
@@ -157,7 +178,7 @@ export function TaskDetailDialog({
     >
       <header className="review-header">
         <div>
-          <span className="eyebrow">{t("Supervised task")}</span>
+          <span className="eyebrow">{t("Background task")}</span>
           <h2 id="task-detail-title" title={task?.title}>
             {task?.title ?? t("Task output")}
           </h2>
@@ -166,7 +187,9 @@ export function TaskDetailDialog({
           <span
             className={`task-status-pill state-${task?.state ?? "unknown"}`}
           >
-            {task?.state ?? t("loading")}
+            {task?.state === undefined
+              ? t("loading")
+              : t(taskStateLabel(task.state), { value0: task.state })}
           </span>
           <button
             type="button"
@@ -191,7 +214,10 @@ export function TaskDetailDialog({
               {state.detail.output ? (
                 <small>
                   {state.detail.output.total_bytes.toLocaleString()}
-                  {" " + t("bytes ·")} {state.detail.output.source}
+                  {" " + t("bytes ·")}{" "}
+                  {t(taskSourceLabel(state.detail.output.source), {
+                    value0: state.detail.output.source,
+                  })}
                 </small>
               ) : null}
             </div>
