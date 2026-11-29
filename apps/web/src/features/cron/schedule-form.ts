@@ -135,7 +135,7 @@ export function describeSchedule(
   return `${t("Cron: {expression}", { expression: value.expr })}${zone}`;
 }
 
-function describeEvery(everyMs: number, t: UiText): string {
+export function describeEvery(everyMs: number, t: UiText): string {
   if (everyMs === HOUR_MS) return t("Every hour");
   if (everyMs === MINUTE_MS) return t("Every minute");
   if (everyMs % HOUR_MS === 0) {
