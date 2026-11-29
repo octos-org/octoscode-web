@@ -66,7 +66,8 @@ that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
 - Saved conversation links can reopen an exact server-confirmed reference in a
   new browser after authentication and explicit review.
 - A DSH-aligned Workspace/Session sidebar with search, New Session, Add
-  workspace, tab-confirmed Session navigation, and Settings.
+  workspace, tab-confirmed Session navigation, and Settings. Search Settings by
+  name or keyword, such as “budget” or “MCP”, to jump to an available control.
 - Concurrent retained Sessions on one pooled WebSocket, with independent prompt
   queues, approvals, questions, and native peer hosting while switching views.
   Enter steers a compatible running turn by default; Tab queues deliberately,

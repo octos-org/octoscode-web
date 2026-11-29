@@ -1260,7 +1260,9 @@ export function ModelManagementSection({
     >
       <div className={styles.sectionHeading}>
         <div>
-          <h2 id={headingId}>{t("Model providers")}</h2>
+          <h2 id={headingId} data-setting="providers">
+            {t("Model providers")}
+          </h2>
           <p>
             {t(
               "Manage the active profile’s provider routes and credentials. Model selection and the current Session runtime remain separate.",

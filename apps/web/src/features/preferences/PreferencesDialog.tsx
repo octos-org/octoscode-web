@@ -36,6 +36,7 @@ export function BrowserPreferencesContent() {
         <label>
           {t("Language")}
           <select
+            data-setting="language"
             value={preferences.language}
             onChange={(event) => {
               if (isUiLanguage(event.target.value))
@@ -49,6 +50,7 @@ export function BrowserPreferencesContent() {
         <label>
           {t("Theme")}
           <select
+            data-setting="theme"
             value={preferences.theme}
             onChange={(event) => {
               if (isDisplayTheme(event.target.value))
@@ -70,6 +72,7 @@ export function BrowserPreferencesContent() {
         <label>
           {t("Text size")}
           <select
+            data-setting="text-size"
             value={preferences.textSize}
             onChange={(event) => {
               if (isTextSize(event.target.value))
@@ -85,6 +88,7 @@ export function BrowserPreferencesContent() {
         <label>
           {t("Interface density")}
           <select
+            data-setting="density"
             value={preferences.density}
             onChange={(event) => {
               if (isInterfaceDensity(event.target.value))
@@ -98,6 +102,7 @@ export function BrowserPreferencesContent() {
         <label className={styles.toggle}>
           <input
             type="checkbox"
+            data-setting="vim"
             checked={preferences.vimMode}
             onChange={(event) => preferences.setVimMode(event.target.checked)}
           />

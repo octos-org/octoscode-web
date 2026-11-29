@@ -34,6 +34,11 @@ const catalog: Readonly<Record<string, string>> = {
   "Before the first turn": "第一轮之前",
   "After turn {turn}": "第 {turn} 轮之后",
   Off: "关闭",
+  "Search settings": "搜索设置",
+  "No matching settings": "没有找到匹配的设置",
+  "Personal preferences": "个人偏好",
+  "Usage and defaults": "用量与默认设置",
+  "Server and workspace": "服务器与工作区",
   "Spending limits": "花费上限",
   "This browser warns at 80% and asks before sending at the limit. Estimates include priced runs only. Leave a field blank to turn it off.":
     "达到上限的 80% 时，此浏览器会提醒你；达到上限后，每次发送前会请你确认。估算只计入有价格记录的运行。留空即可关闭对应上限。",

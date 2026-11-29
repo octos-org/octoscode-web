@@ -3,7 +3,10 @@ import { errorMessage } from "../shared/errors.ts";
 import { randomUUID } from "../shared/uuid.ts";
 import { ModelsSettingsContent } from "../features/product-settings/ModelsSettingsContent.tsx";
 import { SettingsDefaultsSection } from "../features/session-config/SettingsDefaultsSection.tsx";
-import { GeneralSettingsContent } from "../features/product-settings/GeneralSettingsContent.tsx";
+import {
+  GeneralSettingsContent,
+  NotificationSettings,
+} from "../features/product-settings/GeneralSettingsContent.tsx";
 import { SettingsDialog } from "../features/product-controls/SettingsDialog.tsx";
 import { AppearanceSettings } from "../features/product-settings/AppearanceSettings.tsx";
 import { BrowserPreferencesSettings } from "../features/product-settings/BrowserPreferencesSettings.tsx";
@@ -674,7 +677,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [memoryUnsavedEdit, setMemoryUnsavedEdit] = useState(false);
   const [pendingMemoryLeave, setPendingMemoryLeave] = useState<
-    { kind: "close" } | { kind: "section"; section: SettingsSectionId } | null
+    | { kind: "close" }
+    | { kind: "section"; section: SettingsSectionId; entered?: () => void }
+    | null
   >(null);
   const handleMemoryUnsavedEditChange = useCallback((dirty: boolean) => {
     setMemoryUnsavedEdit(dirty);
@@ -7675,6 +7680,27 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             open
             activeSection={settingsSection}
             labels={translateLabels(SETTINGS_LABELS, t)}
+            available={{
+              notifications: Boolean(attentionSettings),
+              mute: Boolean(attentionSettings?.sessionMute),
+              workspace: openedMode === "chat" || Boolean(activeWorkspacePath),
+              chat: openedMode === "chat",
+              profile:
+                Boolean(session.opened?.active_profile_id) &&
+                openedMode !== "chat",
+              sessionLink: Boolean(
+                session.opened?.active_profile_id &&
+                session.opened.workspace_root,
+              ),
+              stopServer:
+                session.status === "connected" &&
+                supportsMethod(
+                  session.capabilities,
+                  APPUI_SERVER_METHODS.SHUTDOWN,
+                ),
+              defaults: models.state.available,
+              providers: models.management.available,
+            }}
             slots={{
               ...(protocol.client &&
               session.capabilities &&
@@ -7700,146 +7726,161 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 : {}),
               general: (
                 <>
-                  <GeneralSettingsContent
-                    onViewRememberedApprovals={viewRememberedApprovals}
-                    {...(session.opened?.active_profile_id &&
-                    session.opened.workspace_root
-                      ? {
-                          sessionReference: {
-                            workspaceRoot: session.opened.workspace_root,
-                            profileId: session.opened.active_profile_id,
-                            sessionId: session.opened.session_id,
-                          },
-                        }
-                      : {})}
-                    {...(attentionSettings ? { attentionSettings } : {})}
-                    serverOrigin={connection.endpoint}
-                    connectionStatus={session.status}
-                    workspaceLabel={
-                      activeWorkspacePath
-                        ? workspaceName(activeWorkspacePath)
-                        : null
-                    }
-                    workspacePath={activeWorkspacePath || null}
-                    displayProfile={session.opened?.active_profile_id ?? null}
-                    chat={openedMode === "chat"}
-                    locked={
-                      workspaceProduct.transitioning ||
-                      Boolean(navigationPending)
-                    }
-                    onDisconnect={() =>
-                      hasUnfinishedWork || draftCapacityBlocked
-                        ? setLeaveConnectionAction("disconnect")
-                        : disconnect()
-                    }
-                    onForgetConnection={() =>
-                      hasUnfinishedWork || draftCapacityBlocked
-                        ? setLeaveConnectionAction("forget")
-                        : forgetConnection()
-                    }
-                    canStopServer={supportsMethod(
-                      session.capabilities,
-                      APPUI_SERVER_METHODS.SHUTDOWN,
-                    )}
-                    onStopServer={async () => {
-                      const client = protocol.client;
-                      if (!client) throw new Error("Not connected");
-                      await client.stopServer();
-                      // The server is going away. Disconnect on purpose so the
-                      // tab returns to the connect screen instead of retrying
-                      // a server that has shut down. The Stop confirmation
-                      // already warned that running work is cancelled, so this
-                      // skips the unfinished-work prompt Disconnect shows.
-                      disconnect();
-                    }}
-                    onCopyDiagnostics={() => {
-                      // Redacted by construction: origin only (never the
-                      // token, never the WS query string), plus state the
-                      // settings screen already displays.
-                      const snapshot = {
-                        generated_at: new Date().toISOString(),
-                        user_agent: navigator.userAgent,
-                        connection: {
-                          endpoint: connection.endpoint,
-                          status: session.status,
-                          error: session.error ?? null,
-                          recovery: session.recovery,
-                        },
-                        // Runtime lifecycle ring — method names and recovery
-                        // phases only, never task output or params.
-                        diagnostics: session.diagnostics,
-                        session: session.opened
-                          ? {
-                              session_id: session.opened.session_id,
-                              active_profile_id:
-                                session.opened.active_profile_id ?? null,
-                              capabilities: session.opened.capabilities ?? null,
-                            }
-                          : null,
-                      };
-                      return navigator.clipboard.writeText(
-                        JSON.stringify(snapshot, null, 2),
-                      );
-                    }}
-                  />
-                  <AppearanceSettings value={theme} onChange={setTheme} />
-                  <BrowserPreferencesSettings />
-                  <SpendingLimitSettings
-                    limits={spending.limits}
-                    save={spending.save}
-                  />
-                  {models.state.available ? (
-                    <Suspense
-                      fallback={<DeferredSurface label="Loading defaults…" />}
-                    >
-                      <SettingsDefaultsSection
-                        open
-                        modelList={{
-                          control: (
-                            <ModelsSettingsContent
-                              state={modelControlState(models.state)}
-                              groups={projectedModelGroups}
-                              selected={currentProfileModel}
-                              runtimeModel={runtimeModelLabel}
-                              restartRequired={restartPending}
-                              selectionEnabled={models.state.editable}
-                              locked={
-                                runtimeMutationBlocked || models.state.busy
-                              }
-                              onRefresh={() => void models.refresh()}
-                              onSelect={(selection) =>
-                                void selectModel(selection)
-                              }
-                            />
-                          ),
-                        }}
-                        savedModelName={
-                          currentProfileModel
-                            ? (projectedModelGroups
-                                .find(
-                                  (group) =>
-                                    group.id === currentProfileModel.providerId,
-                                )
-                                ?.models.find(
-                                  (model) =>
-                                    model.id === currentProfileModel.modelId,
-                                )?.name ?? currentProfileModel.modelId)
-                            : null
-                        }
-                        defaults={sessionDefaults}
-                        onDefaultsChange={(next) => {
-                          setSessionDefaults(next);
-                          const storage = browserLocalStorage();
-                          if (storage)
-                            saveSessionDefaults(
-                              next,
-                              storage,
-                              connection.endpoint,
-                            );
-                        }}
+                  <section data-settings-group="">
+                    <h2>{t("Personal preferences")}</h2>
+                    <AppearanceSettings value={theme} onChange={setTheme} />
+                    <BrowserPreferencesSettings />
+                    {attentionSettings && (
+                      <NotificationSettings
+                        attentionSettings={attentionSettings}
                       />
-                    </Suspense>
-                  ) : null}
+                    )}
+                  </section>
+                  <section data-settings-group="">
+                    <h2>{t("Usage and defaults")}</h2>
+                    <SpendingLimitSettings
+                      limits={spending.limits}
+                      save={spending.save}
+                    />
+                    {models.state.available ? (
+                      <Suspense
+                        fallback={<DeferredSurface label="Loading defaults…" />}
+                      >
+                        <SettingsDefaultsSection
+                          open
+                          modelList={{
+                            control: (
+                              <ModelsSettingsContent
+                                state={modelControlState(models.state)}
+                                groups={projectedModelGroups}
+                                selected={currentProfileModel}
+                                runtimeModel={runtimeModelLabel}
+                                restartRequired={restartPending}
+                                selectionEnabled={models.state.editable}
+                                locked={
+                                  runtimeMutationBlocked || models.state.busy
+                                }
+                                onRefresh={() => void models.refresh()}
+                                onSelect={(selection) =>
+                                  void selectModel(selection)
+                                }
+                              />
+                            ),
+                          }}
+                          savedModelName={
+                            currentProfileModel
+                              ? (projectedModelGroups
+                                  .find(
+                                    (group) =>
+                                      group.id ===
+                                      currentProfileModel.providerId,
+                                  )
+                                  ?.models.find(
+                                    (model) =>
+                                      model.id === currentProfileModel.modelId,
+                                  )?.name ?? currentProfileModel.modelId)
+                              : null
+                          }
+                          defaults={sessionDefaults}
+                          onDefaultsChange={(next) => {
+                            setSessionDefaults(next);
+                            const storage = browserLocalStorage();
+                            if (storage)
+                              saveSessionDefaults(
+                                next,
+                                storage,
+                                connection.endpoint,
+                              );
+                          }}
+                        />
+                      </Suspense>
+                    ) : null}
+                  </section>
+                  <section data-settings-group="">
+                    <h2>{t("Server and workspace")}</h2>
+                    <GeneralSettingsContent
+                      onViewRememberedApprovals={viewRememberedApprovals}
+                      {...(session.opened?.active_profile_id &&
+                      session.opened.workspace_root
+                        ? {
+                            sessionReference: {
+                              workspaceRoot: session.opened.workspace_root,
+                              profileId: session.opened.active_profile_id,
+                              sessionId: session.opened.session_id,
+                            },
+                          }
+                        : {})}
+                      serverOrigin={connection.endpoint}
+                      connectionStatus={session.status}
+                      workspaceLabel={
+                        activeWorkspacePath
+                          ? workspaceName(activeWorkspacePath)
+                          : null
+                      }
+                      workspacePath={activeWorkspacePath || null}
+                      displayProfile={session.opened?.active_profile_id ?? null}
+                      chat={openedMode === "chat"}
+                      locked={
+                        workspaceProduct.transitioning ||
+                        Boolean(navigationPending)
+                      }
+                      onDisconnect={() =>
+                        hasUnfinishedWork || draftCapacityBlocked
+                          ? setLeaveConnectionAction("disconnect")
+                          : disconnect()
+                      }
+                      onForgetConnection={() =>
+                        hasUnfinishedWork || draftCapacityBlocked
+                          ? setLeaveConnectionAction("forget")
+                          : forgetConnection()
+                      }
+                      canStopServer={supportsMethod(
+                        session.capabilities,
+                        APPUI_SERVER_METHODS.SHUTDOWN,
+                      )}
+                      onStopServer={async () => {
+                        const client = protocol.client;
+                        if (!client) throw new Error("Not connected");
+                        await client.stopServer();
+                        // The server is going away. Disconnect on purpose so the
+                        // tab returns to the connect screen instead of retrying
+                        // a server that has shut down. The Stop confirmation
+                        // already warned that running work is cancelled, so this
+                        // skips the unfinished-work prompt Disconnect shows.
+                        disconnect();
+                      }}
+                      onCopyDiagnostics={() => {
+                        // Redacted by construction: origin only (never the
+                        // token, never the WS query string), plus state the
+                        // settings screen already displays.
+                        const snapshot = {
+                          generated_at: new Date().toISOString(),
+                          user_agent: navigator.userAgent,
+                          connection: {
+                            endpoint: connection.endpoint,
+                            status: session.status,
+                            error: session.error ?? null,
+                            recovery: session.recovery,
+                          },
+                          // Runtime lifecycle ring — method names and recovery
+                          // phases only, never task output or params.
+                          diagnostics: session.diagnostics,
+                          session: session.opened
+                            ? {
+                                session_id: session.opened.session_id,
+                                active_profile_id:
+                                  session.opened.active_profile_id ?? null,
+                                capabilities:
+                                  session.opened.capabilities ?? null,
+                              }
+                            : null,
+                        };
+                        return navigator.clipboard.writeText(
+                          JSON.stringify(snapshot, null, 2),
+                        );
+                      }}
+                    />
+                  </section>
                 </>
               ),
               ...(showModelsSettings
@@ -7924,6 +7965,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             setMemoryUnsavedEdit(false);
                             if (pending?.kind === "section") {
                               setSettingsSection(pending.section);
+                              pending.entered?.();
                             } else {
                               setSettingsOpen(false);
                             }
@@ -7955,17 +7997,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   }
                 : {}),
             }}
-            onSectionChange={(next) => {
+            onSectionChange={(next, entered) => {
               if (
                 settingsSection === "memory" &&
                 next !== "memory" &&
                 memoryUnsavedEdit
               ) {
-                setPendingMemoryLeave({ kind: "section", section: next });
+                setPendingMemoryLeave({
+                  kind: "section",
+                  section: next,
+                  ...(entered ? { entered } : {}),
+                });
                 return;
               }
               setPendingMemoryLeave(null);
               setSettingsSection(next);
+              entered?.();
             }}
             onClose={() => {
               if (settingsSection === "memory" && memoryUnsavedEdit) {
