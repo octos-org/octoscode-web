@@ -777,6 +777,20 @@ test("onboards an empty solo server from workspace creation", async ({
     ]),
   ).toEqual([]);
 
+  // N16/T-0776: step 2 tells a first-time user where the key comes from
+  // (official page, <=3 steps) and which address is used without editing.
+  await expect(onboarding.getByText("Where to get the key")).toBeVisible();
+  await expect(
+    onboarding.getByRole("link", {
+      name: "platform.deepseek.com/api_keys",
+    }),
+  ).toHaveAttribute("href", "https://platform.deepseek.com/api_keys");
+  await expect(
+    onboarding.getByText(/Open the key page and sign in.*Paste it below/),
+  ).toBeVisible();
+  await expect(
+    onboarding.getByText(/Default address: https:\/\/api\.deepseek\.com\/v1/),
+  ).toBeVisible();
   const apiKey = onboarding.getByLabel("API key");
   await apiKey.fill("sk-rejected-secret");
   await onboarding.getByRole("button", { name: "Test, save & open" }).click();

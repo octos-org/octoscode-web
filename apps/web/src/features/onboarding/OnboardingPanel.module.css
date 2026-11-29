@@ -202,6 +202,32 @@
 .failure,
 .error,
 .recovery,
+.keyGuide {
+  display: grid;
+  gap: 0.15rem;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.keyGuide > span {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.keyGuideLink {
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.keyGuide > small,
+.defaultBase,
+.advancedHint {
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-micro);
+  line-height: 16px;
+}
+
 .keyless {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);

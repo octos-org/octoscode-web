@@ -3,6 +3,10 @@ import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { CloseButton } from "../../ui/CloseButton.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./ShortcutHelp.module.css";
+import {
+  providerKeyGuide,
+  providerPresentation,
+} from "../onboarding/provider-presentation.ts";
 
 export interface ShortcutHelpProps {
   /** Chat mode is on in this browser, so the help explains file outputs. */
@@ -52,6 +56,17 @@ function withLabels(
  * button — in the drawer on a phone — or with `?` outside text inputs and
  * dialogs. It only explains; it changes no permission.
  */
+// N16/T-0776: the wizard's curated six, so Help answers "where do I get the
+// key" with the same official pages the wizard links to.
+const CURATED_KEY_PAGES = [
+  "zai-coding",
+  "moonshot-coding",
+  "deepseek",
+  "moonshot",
+  "zai",
+  "dashscope",
+] as const;
+
 export function ShortcutHelp({ chat, onClose }: ShortcutHelpProps) {
   const t = useUiText();
   return (
@@ -125,6 +140,18 @@ export function ShortcutHelp({ chat, onClose }: ShortcutHelpProps) {
               preview: t("Preview"),
               download: t("Download"),
               outputs: t("Outputs"),
+            },
+          )}
+        </p>
+        <h3 className={styles.sectionTitle}>{t("Connect your first model")}</h3>
+        <p className={styles.text}>
+          {t(
+            "Each provider's official key page: {value0}. For the others, use their official console. The default address is already filled in for the curated providers; only self-hosted or proxy services need a custom endpoint.",
+            {
+              value0: CURATED_KEY_PAGES.map(
+                (family) =>
+                  `${t(providerPresentation(family).name)}: ${providerKeyGuide(family)?.keyUrl ?? ""}`,
+              ).join(" · "),
             },
           )}
         </p>
