@@ -529,6 +529,8 @@ export function foldNotification(
         turnId,
         "errored",
         stringOf(params.message, "Unknown server error"),
+        undefined,
+        stringOf(params.code),
       );
     case CORE_UI_METHODS.TURN_STARTED: {
       // The server's turn-start stamp — the same instant hydrate reports as
@@ -701,6 +703,7 @@ function foldProjection(
         stringOf(data.outcome, "errored"),
         terminalErrorText(data.error),
         projectionUsageParts(data.token_usage),
+        isRecord(data.error) ? stringOf(data.error.code) : undefined,
       );
     }
     case "background/spawn_complete": {
@@ -894,6 +897,7 @@ export function settleTimelineTurn(
   outcome: string,
   body = "",
   usage?: { input: number; output: number },
+  errorCode?: string,
 ): TimelineEntry[] {
   const previousTerminal = entries.find(
     (entry) => entry.id === `terminal:${turnId}`,
@@ -928,6 +932,7 @@ export function settleTimelineTurn(
             : "error",
     turnId,
     latestTurnOutcome: outcome,
+    ...(errorCode ? { terminalErrorCode: errorCode } : {}),
     ...(durableStartedAtMs !== undefined
       ? { turnStartedAtMs: durableStartedAtMs }
       : {}),

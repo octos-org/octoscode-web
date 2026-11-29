@@ -5712,6 +5712,26 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <Timeline
                           key={activeSessionKey ?? undefined}
                           chat={chatOnScreen}
+                          onContinueTask={
+                            chatOnScreen &&
+                            session.connected &&
+                            codingCapabilities.turnStartAvailable &&
+                            !activeTurnId &&
+                            !conversation.queue.pending.length &&
+                            !conversation.turnRecovery &&
+                            !readOnlyPeer &&
+                            !phoneSendBlockedReason &&
+                            !navigationPending &&
+                            !workspaceProduct.transitioning &&
+                            !profileMutationBusy &&
+                            tabLock.state.kind !== "held-elsewhere" &&
+                            !draft &&
+                            !attachmentSnapshot?.entries.length &&
+                            !interactions.approval &&
+                            !interactions.question
+                              ? (prompt) => void submit(prompt)
+                              : undefined
+                          }
                           viewState={conversationViewState}
                           onSaveViewState={syncConversationFollow}
                           entries={
