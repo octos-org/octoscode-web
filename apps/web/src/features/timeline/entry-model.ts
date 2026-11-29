@@ -38,6 +38,7 @@ export interface TimelineEntry {
   turnSettled?: true;
   toolSettled?: true;
   latestTurnOutcome?: string;
+  terminalErrorCode?: string;
   turnUsage?: { input: number; output: number } | undefined;
   toolArguments?: string | undefined;
   /** Explicit terminal state from this owner's hydrate/live lifecycle. */

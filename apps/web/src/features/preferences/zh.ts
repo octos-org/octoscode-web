@@ -2238,6 +2238,14 @@ const catalog: Readonly<Record<string, string>> = {
   "This turn was stopped before it completed.": "本轮在完成前已停止。",
   "This turn failed before it completed.": "本轮在完成前失败。",
   "Turn failed": "本轮失败",
+  "The server restarted before this response finished.":
+    "服务器重启了，本次回复未完成。",
+  "The model provider is busy. You can continue this task when capacity returns.":
+    "模型服务正在限流。稍后可以继续这项任务。",
+  "End of the partial reply:": "上次回复的末尾：",
+  "Continue this task": "继续这项任务",
+  "Continue the last request from the work already completed in this conversation.":
+    "请根据这段对话里已经完成的工作，继续处理上一个请求。",
   "Turn rate limited": "本轮被限流",
   "Copy as Markdown": "复制为 Markdown",
   system: "跟随系统",
