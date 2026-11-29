@@ -320,7 +320,7 @@ export function ArchiveSearch({
           <p>{t("Imported history · Read only")}</p>
           {chat.messages.slice(0, visibleMessages).map((message, i) => (
             <article key={i}>
-              <h3>{t(message.role === "user" ? "You" : "Assistant")}</h3>
+              <h3>{t(message.role === "user" ? "User" : "Assistant")}</h3>
               {message.text && <p>{message.text}</p>}
               {message.attachment && <small>{t("Attachment omitted")}</small>}
             </article>
