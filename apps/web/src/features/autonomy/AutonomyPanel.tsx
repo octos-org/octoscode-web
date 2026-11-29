@@ -4,7 +4,7 @@ import {
   parseBudgetInput,
   describeGoalStatus,
   formatGoalBudget,
-  formatInterval,
+  formatLoopCadence,
   formatTimestamp,
   loopIsControllable,
   monitorIsControllable,
@@ -14,7 +14,7 @@ import { AgentPanel } from "./AgentPanel.tsx";
 import { LoopCreationControls } from "./LoopCreationControls.tsx";
 import type { AgentSpawnHost } from "./agent-spawn.ts";
 import styles from "./AutonomyPanel.module.css";
-import { useUiText } from "../preferences/ui-text.tsx";
+import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
 
 interface AutonomyPanelProps extends AgentSpawnHost {
   controller: AutonomyController;
@@ -35,6 +35,7 @@ export function AutonomyPanel({
   spawnAvailable,
 }: AutonomyPanelProps) {
   const t = useUiText();
+  const language = useUiLanguage();
   const { state, capabilities } = controller;
   const [objective, setObjective] = useState("");
   const [tokenBudget, setTokenBudget] = useState("");
@@ -243,20 +244,40 @@ export function AutonomyPanel({
                   <span className={styles.title}>{loop.prompt}</span>
                   <dl className={styles.meta}>
                     <div>
-                      <dt>{t("Mode")}</dt>
-                      <dd>{formatInterval(loop.interval_seconds)}</dd>
+                      <dt>{t("Loop cadence")}</dt>
+                      <dd>{formatLoopCadence(loop, t)}</dd>
                     </div>
                     <div>
                       <dt>{t("Status")}</dt>
-                      <dd>{loop.status}</dd>
+                      <dd>
+                        {loop.status === "active"
+                          ? t("Enabled")
+                          : loop.status === "paused"
+                            ? t("Paused")
+                            : loop.status}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t("Last triggered")}</dt>
+                      <dd>
+                        {loop.last_run_at_ms === undefined
+                          ? t("No trigger recorded")
+                          : formatTimestamp(loop.last_run_at_ms, language)}
+                      </dd>
                     </div>
                     <div>
                       <dt>{t("Next run")}</dt>
-                      <dd>{formatTimestamp(loop.next_run_at_ms) ?? "—"}</dd>
+                      <dd>
+                        {loop.status === "paused"
+                          ? t("Not scheduled")
+                          : loop.next_run_at_ms === undefined
+                            ? "—"
+                            : formatTimestamp(loop.next_run_at_ms, language)}
+                      </dd>
                     </div>
                   </dl>
                   <div className={styles.actions}>
-                    {capabilities.loopFireNow ? (
+                    {capabilities.loopFireNow && loop.status === "active" ? (
                       <button
                         type="button"
                         aria-label={t("Fire loop {value0} now", {

@@ -1,3 +1,5 @@
+import { describeEvery } from "../cron/schedule-form.ts";
+import type { UiText } from "../preferences/ui-text.tsx";
 import type {
   AgentArtifactListResult,
   AgentArtifactReadResult,
@@ -136,22 +138,26 @@ function trim(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
-export function formatInterval(seconds: number | undefined): string {
-  if (seconds === undefined) return "self-paced";
-  if (seconds % 60 === 0) {
-    const minutes = seconds / 60;
-    if (minutes % 60 === 0) {
-      const hours = minutes / 60;
-      return hours === 1 ? "hourly" : `every ${hours}h`;
-    }
-    return minutes === 1 ? "every minute" : `every ${minutes}m`;
+export function formatLoopCadence(loop: AutonomyLoopRecord, t: UiText): string {
+  switch (loop.mode) {
+    case "fixed_interval":
+      return loop.interval_seconds === undefined
+        ? t("Fixed interval")
+        : describeEvery(loop.interval_seconds * 1000, t);
+    case "self_paced":
+      return t("Self-paced");
+    case "maintenance":
+      return t("Maintenance");
+    default:
+      return loop.mode;
   }
-  return `every ${seconds}s`;
 }
 
-export function formatTimestamp(ms: number | undefined): string | null {
-  if (ms === undefined || !Number.isFinite(ms)) return null;
-  return new Date(ms).toLocaleTimeString();
+export function formatTimestamp(ms: number, locale: string): string {
+  return new Date(ms).toLocaleString(locale, {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  });
 }
 
 export function monitorIsControllable(monitor: AutonomyMonitorRecord): boolean {

@@ -139,3 +139,29 @@ test("Enter steers a compatible running turn by default, while the Queue control
   expect(probe.calls("turn/steer")).toHaveLength(1);
   expect(probe.calls("turn/interrupt")).toHaveLength(0);
 });
+
+test("a paused loop keeps its last trigger and has no upcoming run", async ({
+  page,
+}) => {
+  await connect(page, observeFrames(page), "paused-loop");
+  await submit(page, "/loop");
+  const loops = page.getByRole("region", { name: "Recurring loops" });
+  await loops.getByLabel("New loop prompt").fill("Check the weekly draft");
+  await loops.getByRole("button", { name: "Create loop" }).click();
+  const row = loops
+    .getByRole("listitem")
+    .filter({ hasText: "Check the weekly draft" });
+  const fire = row.getByRole("button", { name: /^Fire loop/ });
+  await fire.click();
+  await row.getByRole("button", { name: /^Pause loop/ }).click();
+  await expect(row.getByText("Not scheduled")).toBeVisible();
+  await expect(fire).toHaveCount(0);
+  const lastTrigger = row
+    .getByText("Last triggered")
+    .locator("..")
+    .getByRole("definition");
+  await expect(lastTrigger).toHaveText(/\d/);
+  await row.getByRole("button", { name: /^Resume loop/ }).click();
+  await expect(fire).toBeEnabled();
+  await expect(row.getByText("Not scheduled")).toHaveCount(0);
+});
