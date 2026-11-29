@@ -1,3 +1,4 @@
+import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import { APPUI_MEMORY_SESSION_SCOPE_FEATURE } from "./memory-methods.ts";
 import {
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
@@ -829,6 +830,12 @@ export class OctosUiClient {
       isRecord(value) && value.stopping === true
         ? { stopping: true as const }
         : null,
+    );
+  }
+
+  async listLocalModels() {
+    return this.validatedRequest(LOCAL_MODELS_METHOD, {}, async (value) =>
+      (await loadOnboardingResponses()).parseLocalModelInventory(value),
     );
   }
 

@@ -2692,6 +2692,30 @@ const catalog: Readonly<Record<string, string>> = {
   "MiniMax models for the China region": "MiniMax 中国站模型",
   "Kimi models for coding": "Kimi 编程模型",
   "Inference with NVIDIA NIM": "通过 NVIDIA NIM 运行推理",
+  "Local models": "本地模型",
+  "Find models on the Octos computer": "检测 Octos 所在电脑上的模型",
+  "Checking local models\u2026": "正在检测本地模型…",
+  "Installed model": "已安装的模型",
+  "Choose a model": "选择一个模型",
+  "Test and save": "测试并保存",
+  "Install or start {service} on the computer running Octos, then check again.":
+    "请在运行 Octos 的电脑上安装或启动 {service}，然后重新检测。",
+  "{service} requires authentication. Use manual provider setup.":
+    "{service} 要求身份验证。请手动配置提供方。",
+  "{service} returned an unreadable model list. Check its local server.":
+    "{service} 返回的模型清单无法读取。请检查本机服务。",
+  "Download a chat model in {service}, then check again.":
+    "请在 {service} 中下载聊天模型，然后重新检测。",
+  "Could not check local models. Try again.": "未能检测本地模型。请重试。",
+  "This model is already configured. Edit it in Model settings.":
+    "此模型已配置。可在模型设置中编辑。",
+  "Model configuration saved.": "模型配置已保存。",
+  "Check that the local service is running and the model is still installed.":
+    "请检查本机模型服务是否已启动，并确认模型仍已安装。",
+  "Check the local service and refresh Model settings before trying again.":
+    "请检查本机服务并刷新模型设置，再重试。",
+  "Local model discovery is no longer available on this connection.":
+    "当前连接已无法检测本地模型。",
   "Local models through Ollama": "通过 Ollama 运行本地模型",
   "GPT models from OpenAI": "OpenAI 的 GPT 模型",
   "Multiple model providers through OpenRouter":
