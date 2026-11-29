@@ -9,7 +9,7 @@ remains the runtime authority.
 
 ## Development
 
-Use Node.js 22 and pnpm 11.5.2:
+Use Node.js 22 and pnpm 11.29.0:
 
 ```sh
 pnpm install --frozen-lockfile
