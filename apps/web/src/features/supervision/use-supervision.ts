@@ -29,6 +29,7 @@ import { notificationMatchesSessionScope } from "../session/scope.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
   artifactKind,
+  isTextArtifact,
   artifactReadsBlob,
 } from "../artifact-preview/artifact-kind.ts";
 import { workspaceRelativeArtifactPath } from "../timeline/session-file-read.ts";
@@ -408,8 +409,10 @@ export function useSupervision(
       : "unsupported";
     const textArtifact =
       pathKind !== "unsupported"
-        ? ["markdown", "code", "text"].includes(pathKind)
-        : ["text", "report", "log", "markdown", "json"].includes(artifact.kind);
+        ? isTextArtifact(pathKind)
+        : ["text", "report", "log", "markdown", "json", "yaml"].includes(
+            artifact.kind,
+          );
     const capabilities = dependenciesRef.current.capabilities();
     const workspacePath = artifact.path
       ? workspaceRelativeArtifactPath(

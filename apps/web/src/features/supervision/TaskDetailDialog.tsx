@@ -7,6 +7,7 @@ import { useUiText } from "../preferences/ui-text.tsx";
 import { ArtifactPreview } from "../artifact-preview/ArtifactPreview.tsx";
 import {
   artifactKind,
+  isTextArtifact,
   type ArtifactKind,
 } from "../artifact-preview/artifact-kind.ts";
 
@@ -18,14 +19,15 @@ function previewKind(
 ): ArtifactKind | undefined {
   const byPath = path ? artifactKind(path) : "unsupported";
   if (content !== undefined && !blobAvailable) {
+    if (byPath === "json" || byPath === "yaml") return byPath;
     if (kind === "markdown") return "markdown";
-    if (kind === "json") return "code";
+    if (kind === "json" || kind === "yaml") return kind;
     return "text";
   }
   if (byPath !== "unsupported") return byPath;
   if (content !== undefined) return "text";
   if (kind === "markdown") return "markdown";
-  if (kind === "json") return "code";
+  if (kind === "json" || kind === "yaml") return kind;
   if (["text", "report", "log"].includes(kind)) return "text";
   return undefined;
 }
@@ -152,10 +154,10 @@ export function TaskDetailDialog({
     ? artifactKind(selectedPath)
     : "unsupported";
   const textArtifact =
-    ["markdown", "code", "text"].includes(selectedPathKind) ||
+    isTextArtifact(selectedPathKind) ||
     (selectedPathKind === "unsupported" &&
       selected &&
-      ["text", "report", "log", "markdown", "json"].includes(
+      ["text", "report", "log", "markdown", "json", "yaml"].includes(
         selected.artifact.kind,
       ));
   const hasTextContent = Boolean(

@@ -19,6 +19,7 @@ for (const required of [
   "Content-Security-Policy",
   "default-src 'none'",
   "connect-src 'self'",
+  "media-src blob:;",
   'Referrer-Policy "no-referrer"',
   'X-Content-Type-Options "nosniff"',
   "Permissions-Policy",

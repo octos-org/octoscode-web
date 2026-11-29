@@ -26,9 +26,9 @@ test("Files browses the real workspace tree and previews any file in it", async 
   await expect(panel(page).getByLabel("Selected file")).toContainText(
     "src/nested/deep.txt",
   );
-  await expect(panel(page).getByRole("tabpanel")).toContainText(
-    "deep tree content",
-  );
+  const content = "deep tree content";
+  await panel(page).getByRole("searchbox").fill(content);
+  await expect(panel(page).locator('li[value="1"] mark')).toHaveText(content);
 
   // Keyset pagination: docs lists two entries, "Show more" the third.
   await panel(page).getByRole("tab", { name: "Files" }).click();
