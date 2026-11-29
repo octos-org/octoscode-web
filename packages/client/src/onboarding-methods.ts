@@ -29,3 +29,6 @@ export const APPUI_WORKSPACE_BROWSE_METHODS = {
 export const APPUI_ONBOARDING_FEATURES = {
   WORKSPACE_BROWSE_V1: "onboarding.workspace_browse.v1",
 } as const;
+
+/** Optional local-solo method; absent on shared or older servers. */
+export const LOCAL_MODELS_METHOD = "onboarding/local_models";

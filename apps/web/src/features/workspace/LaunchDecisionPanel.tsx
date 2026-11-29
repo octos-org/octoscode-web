@@ -1,3 +1,4 @@
+import type { LocalModelClient } from "../models/LocalModelPicker.tsx";
 import type { LaunchRuntimeState } from "./launch-model.ts";
 import { OnboardingPanel } from "../onboarding/OnboardingPanel.tsx";
 import type {
@@ -9,6 +10,7 @@ import { useUiText } from "../preferences/ui-text.tsx";
 interface LaunchDecisionPanelProps {
   state: LaunchRuntimeState;
   onboarding: OnboardingRuntimeState;
+  localModelClient?: LocalModelClient | null;
   error?: string | null;
   onSubmitOnboarding: (submission: OnboardingSubmission) => void;
   onRetryOnboarding: () => void;
@@ -21,6 +23,7 @@ interface LaunchDecisionPanelProps {
 export function LaunchDecisionPanel({
   state,
   onboarding,
+  localModelClient = null,
   error = null,
   onSubmitOnboarding,
   onRetryOnboarding,
@@ -42,6 +45,7 @@ export function LaunchDecisionPanel({
           </p>
         ) : null}
         <OnboardingPanel
+          localModelClient={localModelClient}
           state={onboarding}
           onSubmit={onSubmitOnboarding}
           onRetry={onRetryOnboarding}
