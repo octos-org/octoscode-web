@@ -23,6 +23,7 @@ import {
 import { CronIcon, ExpertsIcon, UsageIcon } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { HelpIcon } from "../../ui/ShellIcons.tsx";
+import { ArchiveSearch } from "../imported-history/ArchiveSearch.tsx";
 import styles from "./ProductSidebar.module.css";
 import {
   DeleteSessionDialog,
@@ -106,6 +107,7 @@ export interface ProductSidebarProps {
   fleetAvailable?: boolean;
   /** Monotonic presentation intent from the /sessions command. */
   searchRequest?: number;
+  archiveScope?: string | null;
   sessionCreationAvailable?: boolean;
   /**
    * The Chat / Code switch, shown above the brand (two-modes flag). Absent:
@@ -214,6 +216,7 @@ export function ProductSidebar({
   fleetActive = false,
   fleetAvailable = true,
   searchRequest = 0,
+  archiveScope,
   sessionCreationAvailable: creationOffered = true,
   modeSwitch = null,
   chatMode = false,
@@ -247,6 +250,8 @@ export function ProductSidebar({
   const t = useUiText();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [archiveVisited, setArchiveVisited] = useState(false);
+  if (searchOpen && !archiveVisited) setArchiveVisited(true);
   const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
   const [uncontrolledViewMode, setUncontrolledViewMode] =
     useState<ProductSidebarViewMode>("grouped");
@@ -1223,9 +1228,14 @@ export function ProductSidebar({
                   {searchResults.length === 0 ? (
                     <div className={styles.emptyState}>
                       <p>
-                        {t("No sessions match “{query}”.", {
-                          query: query.trim(),
-                        })}
+                        {t(
+                          archiveScope
+                            ? "No Octos sessions match “{query}”."
+                            : "No sessions match “{query}”.",
+                          {
+                            query: query.trim(),
+                          },
+                        )}
                       </p>
                       <button
                         type="button"
@@ -1324,6 +1334,15 @@ export function ProductSidebar({
           </>
         )}
       </div>
+
+      {archiveVisited && archiveScope ? (
+        <ArchiveSearch
+          key={archiveScope}
+          scope={archiveScope}
+          open={searchOpen && !collapsed}
+          query={normalizedQuery}
+        />
+      ) : null}
 
       <PeerDock
         manager={peerDock}
