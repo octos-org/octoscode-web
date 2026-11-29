@@ -194,10 +194,10 @@ and the page reports a connection failure that blames your server and token,
 though both are fine.
 
 **4. Open <http://127.0.0.1:4173>**, the address step 3 prints. Leave **Server
-origin** as it is, paste the token into **Auth token**, and select **Connect**.
-Under **Add workspace** enter a project folder's full path, or select
-**Browse…**, then select **Start session**. The first time, **Set up your coding
-assistant** opens:
+origin** as it is, paste the token into **Access token**, and select
+**Connect**. Under **Add workspace** enter a project folder's full path, or
+select **Browse…**, then select **Start session**. The first time, **Set up your
+coding assistant** opens:
 
 1. **Step 1 of 2 · Model service**: choose a provider and a **Model**, then
    select **Continue**. You can leave **Advanced** closed: it holds the
@@ -258,8 +258,8 @@ pnpm dev           # terminal 2
 ```
 
 Open the app, set **Server origin** to `http://127.0.0.1:50080`, type any value
-into **Auth token** — the form requires one, but the fixture accepts anything —
-and connect.
+into **Access token** — the form requires one, but the fixture accepts anything
+— and connect.
 
 ### The server must be listening on a port
 

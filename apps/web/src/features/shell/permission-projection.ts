@@ -77,7 +77,7 @@ function sameSelection(
 function permissionModeLabel(mode: PermissionProfileMode): string {
   switch (mode) {
     case "read_only":
-      return "Read";
+      return "Read only";
     case "workspace_write":
       return "Write";
     case "danger_full_access":

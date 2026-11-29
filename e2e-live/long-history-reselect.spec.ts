@@ -51,7 +51,7 @@ test("three sessions survive repeated reselection and reload", async ({
   test.setTimeout(12 * 60_000);
   await page.goto("/");
   await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Auth token").fill(token);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 
   const navigation = productNavigation(page);
