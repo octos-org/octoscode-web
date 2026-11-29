@@ -223,10 +223,12 @@ export function TaskDetailDialog({
             </div>
             {state.detail.loading ? (
               <div className="review-empty">{t("Reading task output…")}</div>
-            ) : (
+            ) : state.detail.output ? (
               <pre>
                 {state.detail.text || t("No output has been captured.")}
               </pre>
+            ) : (
+              <p>{t("Could not read task output.")}</p>
             )}
             {state.detail.output && !state.detail.output.complete ? (
               <button
@@ -248,7 +250,9 @@ export function TaskDetailDialog({
           >
             <div className="task-pane-heading">
               <span>{t("Artifacts")}</span>
-              <small>{state.detail.artifacts?.artifacts.length ?? 0}</small>
+              {state.detail.artifacts ? (
+                <small>{state.detail.artifacts.artifacts.length}</small>
+              ) : null}
             </div>
             <div className="artifact-list">
               {(state.detail.artifacts?.artifacts ?? []).map((artifact) => (
@@ -264,7 +268,11 @@ export function TaskDetailDialog({
                   </small>
                 </button>
               ))}
-              {!state.detail.artifacts?.artifacts.length ? (
+              {state.detail.loading ? (
+                <p>{t("Loading…")}</p>
+              ) : !state.detail.artifacts ? (
+                <p>{t("Could not read the artifact list.")}</p>
+              ) : state.detail.artifacts.artifacts.length === 0 ? (
                 <p>{t("No artifacts were reported.")}</p>
               ) : null}
             </div>
