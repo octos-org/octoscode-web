@@ -38,27 +38,27 @@ function unavailableNote(reason: InstallUnavailable, t: UiText): string {
       );
     case "not-listed":
       return t(
-        "Installing isn't offered: the registry has no single reviewed entry for this source, so there is no immutable object to install.",
+        "This source does not match a single reviewed registry entry. Ask the registry maintainer for an entry that identifies the reviewed commit.",
       );
     case "no-commit":
       return t(
-        "Installing isn't offered: the registry entry does not report the reviewed commit, so the install could not be held to this review.",
+        "This registry entry is missing a valid reviewed commit. Choose an entry that identifies the exact commit reviewed.",
       );
     case "no-review-time":
       return t(
-        "Installing isn't offered: the registry entry does not report when the commit was reviewed.",
+        "This registry entry has no review date. Choose an entry that includes the reviewed commit and its review date.",
       );
     case "no-platform":
       return t(
-        "Installing isn't offered: the server did not report its host platform, so the artifact for it cannot be identified.",
+        "The server did not report its platform. Ask the server operator to check the platform before you review this source again.",
       );
     case "artifact-missing":
       return t(
-        "Installing isn't offered: the registry has no binary artifact for this server's platform.",
+        "This entry has no binary for the server's platform. Choose a registry entry that supports this platform.",
       );
     case "artifact-incomplete":
       return t(
-        "Installing isn't offered: the platform artifact is missing its checksum or signature.",
+        "The binary for this platform is missing a valid checksum or signature. Choose an entry that provides both.",
       );
   }
 }
@@ -107,6 +107,8 @@ export function InstallReviewPanel({
   const { source, standing, package: item } = review;
   const note = standingNote(standing, t);
   const unknown = t("Unknown");
+  const missingInstallCapability =
+    !decision.ok && decision.reason === "no-capability";
   const artifact = decision.ok ? decision.plan.artifact : null;
   return (
     <section
@@ -132,14 +134,16 @@ export function InstallReviewPanel({
       ) : (
         <div className={styles.risk}>
           <p>{unavailableNote(decision.reason, t)}</p>
-          <p>
-            {t(
-              "Installing here needs the server to offer a review-bound install pinned to an immutable commit and checksum, refuse anything else, and report what it installed.",
-            )}{" "}
-            <a href={ISSUE_2321} target="_blank" rel="noreferrer noopener">
-              #2321
-            </a>
-          </p>
+          {missingInstallCapability && (
+            <p>
+              {t(
+                "Installing here needs the server to offer a review-bound install pinned to an immutable commit and checksum, refuse anything else, and report what it installed.",
+              )}{" "}
+              <a href={ISSUE_2321} target="_blank" rel="noreferrer noopener">
+                #2321
+              </a>
+            </p>
+          )}
         </div>
       )}
       <p>

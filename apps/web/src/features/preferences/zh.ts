@@ -1616,18 +1616,18 @@ const catalog: Readonly<Record<string, string>> = {
     "安装这一步不运行任何东西：服务器只发布审查过的源码树和签名安装包，不安装共享依赖。装好以后，Octos 用到这个技能时，可以在服务器上运行它的代码。",
   "Installing isn't offered: this server has no review-bound install, so it couldn't promise to install the commit reviewed below.":
     "这里不提供安装：这台服务器没有与审查绑定的安装能力，无法保证装上的就是下面审查的 commit。",
-  "Installing isn't offered: the registry has no single reviewed entry for this source, so there is no immutable object to install.":
-    "这里不提供安装：注册表没有这个来源的唯一已审查条目，没有可安装的不可变对象。",
-  "Installing isn't offered: the registry entry does not report the reviewed commit, so the install could not be held to this review.":
-    "这里不提供安装：注册表条目没有报告审查过的 commit，安装无法锁定到这次审查。",
-  "Installing isn't offered: the registry entry does not report when the commit was reviewed.":
-    "这里不提供安装：注册表条目没有报告该 commit 的审查时间。",
-  "Installing isn't offered: the server did not report its host platform, so the artifact for it cannot be identified.":
-    "这里不提供安装：服务器没有报告宿主平台，无法确定该平台的安装包。",
-  "Installing isn't offered: the registry has no binary artifact for this server's platform.":
-    "这里不提供安装：注册表没有这台服务器平台的二进制安装包。",
-  "Installing isn't offered: the platform artifact is missing its checksum or signature.":
-    "这里不提供安装：该平台的安装包缺少校验值或签名。",
+  "This source does not match a single reviewed registry entry. Ask the registry maintainer for an entry that identifies the reviewed commit.":
+    "这个来源无法对应到唯一的已审查条目。请联系注册表维护者，提供注明审查提交版本的条目。",
+  "This registry entry is missing a valid reviewed commit. Choose an entry that identifies the exact commit reviewed.":
+    "这个注册表条目缺少有效的已审查提交。请选择注明了具体审查提交的条目。",
+  "This registry entry has no review date. Choose an entry that includes the reviewed commit and its review date.":
+    "这个注册表条目缺少审查时间。请选择注明了审查提交和审查时间的条目。",
+  "The server did not report its platform. Ask the server operator to check the platform before you review this source again.":
+    "服务器没有报告运行平台。请联系服务器管理员核对平台，然后重新审查来源。",
+  "This entry has no binary for the server's platform. Choose a registry entry that supports this platform.":
+    "这个条目没有适用于服务器平台的二进制安装包。请选择支持此平台的注册表条目。",
+  "The binary for this platform is missing a valid checksum or signature. Choose an entry that provides both.":
+    "这个平台的安装包缺少有效的校验值或签名。请选择同时提供两者的条目。",
   "Reviewed commit": "审查的 commit",
   Outputs: "产物",
   "File outputs": "文件产物",
