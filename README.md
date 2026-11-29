@@ -75,6 +75,9 @@ that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
   open, connected background tab can notify you when work finishes, fails, or
   needs approval, including confirmed scheduled runs. Select a notification to
   return to its session.
+- On a phone, hold **Hold to talk** and release to add speech to the current
+  draft. You can edit the text before sending. The composer identifies on-device
+  recognition or your browser's speech service before you record.
 - Session-local Chat and Trajectory views, safe Markdown/code rendering,
   approvals, questions, plans, tasks, output, artifacts, and diff review.
 - In-conversation search (⌘F/Ctrl+F): live in-place highlighting, match
@@ -207,6 +210,11 @@ coding assistant** opens:
 2. **Step 2 of 2 · Connect**: paste the provider's API key and select **Test,
    save & open**. The key is tested with the provider before anything is saved.
    Octos keeps it; the browser does not.
+
+On a server that supports local model discovery, the wizard and **Settings →
+Models** offer **Find models on the Octos computer**. Start Ollama or LM Studio
+on that computer, install a chat model, and select it from the list to test and
+save.
 
 The conversation then opens. For a Kimi Coding Plan key, see
 [Kimi](docs/getting-started.md#kimi). For Chat mode, see

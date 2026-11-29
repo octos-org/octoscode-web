@@ -78,6 +78,7 @@ import {
   CORE_UI_METHODS,
   supportsFeature,
   supportsMethod,
+  LOCAL_MODELS_METHOD,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   SESSION_EXECUTION_ENVIRONMENT_READ,
   type PermissionProfileSelection,
@@ -1039,6 +1040,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           .then((commands) => commands.list(prefix, cursor)),
     };
   }, [protocol.client, session.opened]);
+  const localModelClient = supportsMethod(
+    models.management.capabilities,
+    LOCAL_MODELS_METHOD,
+  )
+    ? protocol.client
+    : null;
   const skillsSettingsAvailable =
     Boolean(protocol.client && session.opened) &&
     supportsMethod(session.capabilities, APPUI_SKILL_METHODS.LIST);
@@ -3156,6 +3163,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
+      onCompose={() => {
+        if (presentation === "drawer") closePanelDrawer();
+        setConversationTab("chat");
+        requestAnimationFrame(() => composerRef.current?.focus());
+      }}
       width={panelLayout.width}
       availableWidth={() =>
         workspaceMainRef.current?.clientWidth ?? window.innerWidth
@@ -5643,6 +5655,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     <LaunchDecisionPanel
                       state={workspaceProduct.launch}
                       onboarding={workspaceProduct.onboarding}
+                      key={protocol.authorityKey}
+                      localModelClient={localModelClient}
                       error={workspaceError}
                       onSubmitOnboarding={(submission) =>
                         void workspaceProduct.submitOnboarding(submission)
@@ -6440,6 +6454,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       fallback={<DeferredSurface label="Loading composer…" />}
                     >
                       <ComposerInput
+                        phoneDictation={
+                          compact &&
+                          Boolean(activeSessionKey) &&
+                          conversationTab === "chat" &&
+                          !settingsOpen &&
+                          !workspacePicker.open &&
+                          !workspaceProduct.launch.decision
+                        }
                         recordKey={protocol.authorityKey}
                         inputRef={composerRef}
                         focusOnMount={
@@ -7673,6 +7695,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           <ModelManagementSettings
                             key={models.management.authorityKey}
                             client={models.management.client}
+                            localModelClient={localModelClient}
                             profileId={models.management.profileId}
                             capabilities={models.management.capabilities}
                             profileDefaultKey={`${currentProfileModel?.providerId ?? ""}:${currentProfileModel?.modelId ?? ""}`}
