@@ -19,6 +19,11 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+:where(input, textarea)::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}
+
 noscript,
 .fatal-shell {
   display: grid;

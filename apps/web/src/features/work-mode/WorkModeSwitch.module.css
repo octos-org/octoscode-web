@@ -26,6 +26,8 @@
 }
 
 .switch button[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
   background: var(--dsw-alias-button-elevated-fill);
   box-shadow: var(--dsw-shadow-lv1);
   color: var(--dsw-alias-label-primary);

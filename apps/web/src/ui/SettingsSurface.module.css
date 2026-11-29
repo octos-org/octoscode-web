@@ -20,6 +20,11 @@
   box-shadow: var(--dsw-shadow-lv3);
   color: var(--dsw-alias-label-primary);
 }
+@media (forced-colors: active) {
+  .frame {
+    border: 1px solid CanvasText;
+  }
+}
 @media (max-width: 640px) {
   .overlay {
     align-items: stretch;

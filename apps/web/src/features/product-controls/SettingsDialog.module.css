@@ -97,6 +97,8 @@
 }
 
 .navCell.active {
+  border-inline-start: 2px solid var(--dsw-alias-state-business-primary);
+  padding-inline-start: 10px;
   font-weight: 500;
 }
 
