@@ -228,6 +228,34 @@
   line-height: 16px;
 }
 
+.secretRow {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.secretRow input {
+  flex: 1;
+}
+
+.showKey {
+  flex: none;
+  font-size: var(--dsw-font-size-micro);
+  padding: 0.2rem 0.5rem;
+}
+
+.errorDetails {
+  margin-top: 0.4rem;
+  font-size: var(--dsw-font-size-micro);
+}
+
+.errorDetails code {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin-top: 0.25rem;
+}
+
 .keyless {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
