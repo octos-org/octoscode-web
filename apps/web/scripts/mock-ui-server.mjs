@@ -1205,6 +1205,31 @@ function draftEstimateContext(sessionId) {
     recovery_state: "exact",
   };
 }
+/** `appui_context_status_value`: the session's state and its last compaction. */
+function contextLifecycle(sessionId, workspace) {
+  const unknown = workspace.includes("-unknown");
+  return {
+    schema: "octos.context.lifecycle.v1",
+    state: {
+      session_id: sessionId,
+      generation: 43,
+      token_estimate: 388_894,
+      item_count: 9,
+      recovery_state: unknown ? "replaying" : "exact",
+    },
+    compaction: {
+      count: 1,
+      last: {
+        status: unknown ? "deferred" : "installed",
+        trigger: "agent_loop:turn_start",
+        input_generation: 42,
+        output_generation: 43,
+        token_estimate_before: 767_323,
+        token_estimate_after: 388_832,
+      },
+    },
+  };
+}
 function stagePeers(
   count,
   profileId,
@@ -3428,6 +3453,17 @@ function baseCapabilitiesFor(socket, state) {
       supported_features: adverts.feature
         ? [...memoryCapabilities.supported_features, DRIVER_FEATURE]
         : memoryCapabilities.supported_features,
+    };
+  }
+  // T-0755: /context needs session/compact; the mode select needs mode/set.
+  if (workspaceRoot?.includes("context-compaction")) {
+    return {
+      ...memoryCapabilities,
+      supported_methods: [
+        ...memoryCapabilities.supported_methods,
+        "session/compact",
+        "session/compact/mode/set",
+      ],
     };
   }
   if (workspaceRoot?.includes("no-skill-actions")) {
@@ -5846,6 +5882,11 @@ sockets.on("connection", (socket, request) => {
         // lifecycle feature; distinct per session so a leak would show.
         ...(statusWorkspace.includes("draft-estimate")
           ? { context_state: draftEstimateContext(sessionId) }
+          : {}),
+        // T-0755: Core's lifecycle view after one compaction. A "-unknown"
+        // workspace sends values Core does not define (yet).
+        ...(statusWorkspace.includes("context-compaction")
+          ? { context: contextLifecycle(sessionId, statusWorkspace) }
           : {}),
         model: { ...runtimeModel, selected: true },
         sandbox: permission.mode,
