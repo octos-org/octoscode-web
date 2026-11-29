@@ -56,3 +56,27 @@ test("Files browses the real workspace tree and previews any file in it", async 
     panel(page).getByRole("button", { name: "deep.txt" }),
   ).toHaveAttribute("aria-current", "true");
 });
+
+test("desktop Session panel closes on Escape and close button and returns focus to its toggle", async ({
+  page,
+}) => {
+  await startSession(page, `/workspace/panel-focus-${Date.now()}`);
+  const toggle = sessionPanelToggle(page);
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeVisible();
+
+  await panel(page).getByRole("tab", { name: "Overview" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeVisible();
+  await panel(page)
+    .getByRole("button", { name: "Close session panel" })
+    .focus();
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeHidden();
+  await expect(toggle).toBeFocused();
+});
