@@ -75,6 +75,9 @@ that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
   open, connected background tab can notify you when work finishes, fails, or
   needs approval, including confirmed scheduled runs. Select a notification to
   return to its session.
+- On a phone, hold **Hold to talk** and release to add speech to the current
+  draft. You can edit the text before sending. The composer identifies on-device
+  recognition or your browser's speech service before you record.
 - Session-local Chat and Trajectory views, safe Markdown/code rendering,
   approvals, questions, plans, tasks, output, artifacts, and diff review.
 - In-conversation search (⌘F/Ctrl+F): live in-place highlighting, match
