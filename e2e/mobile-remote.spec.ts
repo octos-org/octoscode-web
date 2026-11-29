@@ -11,50 +11,33 @@ import {
   connectAndStartWorkspace,
   FIXTURE_ORIGIN,
   FIXTURE_TOKEN,
+  runFolder,
 } from "./fixture-session";
-import { composer } from "./sessions";
+import { sendPrompt } from "./sessions";
 import { observeFrames, observeSent } from "./turn-observers";
 import { axeViolations } from "./axe";
-
-// The phone remote control (`?view=remote`): on a 390×844 touch screen in
-// Chinese, see what runs and what waits, approve or deny once, follow up and
-// stop, and come back after the server was unreachable — all through the
-// ordinary OUP client, with a second "desktop" client doing the work.
 
 test.use({ channel: "chromium" });
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/reset`);
-  await request.post(`${FIXTURE_ORIGIN}/__test__/session-list/reset`);
-  await request.post(`${FIXTURE_ORIGIN}/__test__/peers/reset`);
+  for (const resource of ["terminal", "session-list", "peers"])
+    await request.post(`${FIXTURE_ORIGIN}/__test__/${resource}/reset`);
 });
 
 async function scoped(request: APIRequestContext, folder: string) {
-  expect(
-    (
-      await request.post(
-        `${FIXTURE_ORIGIN}/__test__/session-list/scoped?workspace=${encodeURIComponent(folder)}`,
-      )
-    ).status(),
-  ).toBe(204);
+  const response = await request.post(
+    `${FIXTURE_ORIGIN}/__test__/session-list/scoped`,
+    {
+      params: { workspace: folder },
+    },
+  );
+  expect(response.status()).toBe(204);
 }
 
-/**
- * `base` made unique to this attempt: the fixture keeps every Session it
- * created until the run ends, so a repeat or retry reusing a folder would
- * find the Sessions an earlier attempt left there.
- */
-function runName(base: string) {
-  const { repeatEachIndex, retry } = test.info();
-  return `${base}-run${repeatEachIndex}-${retry}`;
-}
-
-/** A desktop client opens `folder` and sends `prompt` there. */
 async function desktopSends(browser: Browser, folder: string, prompt: string) {
-  const page = await (await browser.newContext()).newPage();
+  const page = await browser.newPage();
   await connectAndStartWorkspace(page, folder);
-  await composer(page).fill(prompt);
-  await composer(page).press("Enter");
+  await sendPrompt(page, prompt);
   return page;
 }
 
@@ -84,7 +67,7 @@ async function watch(page: Page, folder: string) {
   await page.getByRole("button", { name: "盯住" }).tap();
 }
 
-function section(page: Page, name: RegExp): Locator {
+function section(page: Page, name: string | RegExp): Locator {
   return page.getByRole("region", { name });
 }
 
@@ -92,8 +75,8 @@ test("a phone starts a new session in a watched folder, keeps a refused first ta
   browser,
   request,
 }) => {
-  const name = runName("remote-create");
-  const folder = `/workspace/${name}`;
+  const folder = runFolder("remote-create");
+  const name = folder.split("/").at(-1);
   await scoped(request, folder);
   const desktop = await desktopSends(
     browser,
@@ -103,6 +86,23 @@ test("a phone starts a new session in a watched folder, keeps a refused first ta
   await expect(desktop.getByText("Turn complete").first()).toBeVisible();
 
   const page = await phone(browser);
+  await page.addInitScript(() => {
+    class Speech {
+      onstart = () => {};
+      onend = () => {};
+      onresult = (_event: unknown) => {};
+      start() {
+        this.onstart();
+      }
+      stop() {
+        this.onresult({
+          results: [{ isFinal: true, 0: { transcript: "周五开会" } }],
+        });
+        this.onend();
+      }
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: Speech });
+  });
   const wire = observeFrames(page);
   await connectPhone(page);
   await watch(page, folder);
@@ -118,6 +118,13 @@ test("a phone starts a new session in a watched folder, keeps a refused first ta
   const composer = page.getByRole("textbox", { name: "给 Octos 发消息" });
   await expect(composer).toBeEnabled();
   expect(wire.calls("session/open")).toHaveLength(1);
+
+  await composer.fill("安排");
+  const mic = page.getByRole("button", { name: "按住说话" });
+  await mic.focus();
+  await page.keyboard.press("Space");
+  await expect(composer).toHaveValue("安排\n周五开会");
+  expect(wire.calls("turn/start")).toHaveLength(0);
 
   // Core refuses the first task: the phone says so and keeps the draft.
   await request.post(`${FIXTURE_ORIGIN}/__test__/turn-start/hold-next`);
@@ -142,9 +149,7 @@ test("a phone starts a new session in a watched folder, keeps a refused first ta
     timeout: 15_000,
   });
 
-  // The desktop sees the very same session under the workspace — one new
-  // row, not two — and opening it shows the phone's task and its result.
-  // (The sidebar refetches the session list after a reload.)
+  // Reload fetches both sessions; the new row opens the phone's task.
   await desktop.reload();
   const desktopRows = desktop.locator('[role="treeitem"][data-session-id]');
   await expect(desktopRows).toHaveCount(2);
@@ -152,31 +157,25 @@ test("a phone starts a new session in a watched folder, keeps a refused first ta
     wire.calls("session/open").at(-1)?.params?.session_id ?? "",
   );
   expect(createdSessionId).not.toBe("");
-  // The row key embeds the session id; the double tap minted no third row.
   const created = desktop.locator(
     `[role="treeitem"][data-session-id*=${JSON.stringify(createdSessionId)}]`,
   );
-  await expect(created).toHaveCount(1);
   await created.click();
+  const desktopChat = section(desktop, "Conversation");
   await expect(
-    desktop
-      .getByRole("region", { name: "Conversation" })
-      .getByText("Phone first task", { exact: true }),
+    desktopChat.getByText("Phone first task", { exact: true }),
   ).toBeVisible();
   await expect(desktop.getByText("Turn complete").first()).toBeVisible();
 
-  // After a reload the phone's overview lists both folder sessions under
-  // 最近 (newest first — the phone-created one just finished) and reopening
-  // shows the same task — nothing was created or sent twice.
+  // Reopening the latest session on the phone must show the same task once.
   await page.reload();
   await expect(page.getByRole("heading", { name: "手机遥控" })).toBeVisible();
   const recent = section(page, /^最近/).getByRole("button");
   await expect(recent).toHaveCount(2);
   await recent.first().tap();
+  const phoneChat = section(page, "对话");
   await expect(
-    page
-      .getByRole("region", { name: "对话" })
-      .getByText("Phone first task", { exact: true }),
+    phoneChat.getByText("Phone first task", { exact: true }),
   ).toHaveCount(1);
   await expect(page.getByText("本轮完成").first()).toBeVisible();
 });
@@ -185,7 +184,7 @@ test("a sandbox escalation can only be denied from the phone", async ({
   browser,
   request,
 }) => {
-  const folder = `/workspace/${runName("remote-escalation")}`;
+  const folder = runFolder("remote-escalation");
   await scoped(request, folder);
   const desktop = await desktopSends(
     browser,

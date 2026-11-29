@@ -2127,6 +2127,18 @@ const catalog: Readonly<Record<string, string>> = {
   "Least recently opened": "最早打开",
   Light: "浅色",
   "Loading {name}…": "正在加载{name}…",
+  "Hold to talk": "按住说话",
+  "Starting microphone…": "正在启动麦克风…",
+  "Release to finish": "松开结束",
+  "Transcribing…": "正在转写…",
+  "Audio stays on this device.": "音频仅在本机处理。",
+  "Your browser may send audio to its speech service.":
+    "浏览器可能会将音频发送至其语音识别服务。",
+  "No speech was recognized. Try again.": "没有识别到语音，请再试一次。",
+  "Microphone access was denied. Check your browser permissions.":
+    "麦克风访问被拒绝，请检查浏览器权限。",
+  "Speech recognition is unavailable. You can still type your message.":
+    "语音识别暂不可用，可以继续打字。",
   "Message Octos": "给 Octos 发消息",
   "Network: {value0}": "网络：{value0}",
   "Never ask": "从不询问",
