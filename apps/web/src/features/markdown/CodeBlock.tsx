@@ -5,18 +5,8 @@
  * See THIRD_PARTY_NOTICES.md.
  */
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import {
-  isGrammarLoaded,
-  highlightToHtml,
-  subscribeGrammarLoaded,
-} from "./highlight.ts";
+import { useEffect, useRef, useState } from "react";
+import { requestCodeHighlight } from "./code-highlight.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 
 interface CodeBlockProps {
@@ -43,15 +33,25 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
     return () => observer.disconnect();
   }, []);
   const trimmed = code.endsWith("\n") ? code.slice(0, -1) : code;
-  const loaded = useSyncExternalStore(
-    subscribeGrammarLoaded,
-    () => isGrammarLoaded(language),
-    () => false,
-  );
-  const html = useMemo(
-    () => (visible ? highlightToHtml(trimmed, language) : undefined),
-    [trimmed, language, loaded, visible],
-  );
+  const [highlight, setHighlight] = useState<{
+    code: string;
+    language: string;
+    html: string;
+  }>();
+  useEffect(() => {
+    if (!visible || !language) return;
+    return requestCodeHighlight({
+      code: trimmed,
+      language,
+      receive: (html) => {
+        if (html) setHighlight({ code: trimmed, language, html });
+      },
+    });
+  }, [trimmed, language, visible]);
+  const html =
+    highlight?.code === trimmed && highlight.language === language
+      ? highlight.html
+      : undefined;
   const [copied, setCopied] = useState(false);
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState(false);

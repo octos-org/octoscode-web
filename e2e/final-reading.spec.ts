@@ -92,7 +92,7 @@ test("code copy reports rejected and missing clipboard APIs without losing the c
   await expect(
     page.getByRole("alert").filter({ hasText: "Could not copy" }),
   ).toBeVisible();
-  await expect(page.locator(".md-code-block pre")).toContainText(
+  await expect(page.locator(".md-code-block pre.shiki")).toContainText(
     "return value * 2;",
   );
   expect(errors).toEqual([]);
