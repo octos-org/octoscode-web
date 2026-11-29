@@ -13,8 +13,8 @@
 
 .heading {
   margin: 0;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   font-weight: 500;
 }
 
@@ -92,8 +92,8 @@
   align-items: baseline;
   gap: var(--dsw-space-2);
   padding: 3px 4px;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .mark {
@@ -138,7 +138,7 @@
   padding: 0 6px;
   color: var(--dsw-alias-label-secondary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .status {
@@ -152,7 +152,7 @@
   padding: 0 4px;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 @keyframes plan-pulse {

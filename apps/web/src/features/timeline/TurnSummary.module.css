@@ -31,18 +31,18 @@
 }
 
 .heading strong {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
 }
 
 .retried {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .failure {
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
 }
 

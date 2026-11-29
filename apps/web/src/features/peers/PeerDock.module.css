@@ -9,8 +9,8 @@
   border-top: 1px solid var(--dsw-alias-border-l1);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
 .header {
@@ -27,9 +27,9 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1.25rem;
   color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
 }
 
@@ -48,8 +48,8 @@
   flex: none;
   min-height: 36px;
   padding: 0 8px;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
   color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
 }
 
@@ -122,8 +122,8 @@
   justify-content: center;
   width: 16px;
   height: 20px;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   text-align: center;
 }
 
@@ -151,8 +151,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
 .meta {
@@ -166,8 +166,8 @@
 .status {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
   color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
 }
 
@@ -210,7 +210,7 @@
   overflow-wrap: anywhere;
   font: inherit;
   font-size: var(--dsw-font-size-button);
-  line-height: 20px;
+  line-height: 1.25rem;
   color: inherit;
   cursor: pointer;
   background: transparent;
@@ -238,8 +238,8 @@
   padding: 2px 6px;
   box-sizing: border-box;
   font: inherit;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
   color: inherit;
   background: transparent;
   border: 1px solid var(--dsw-alias-border-l2);
@@ -261,8 +261,8 @@
   margin-inline: 32px 8px;
   box-sizing: border-box;
   overflow-wrap: anywhere;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
 }
 
 .request code {

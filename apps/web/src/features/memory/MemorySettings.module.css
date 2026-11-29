@@ -16,7 +16,7 @@
 }
 
 .heading h2 {
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.4;
 }
 
@@ -47,7 +47,7 @@
 .meta,
 .notice {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.6;
 }
 
@@ -93,13 +93,13 @@
 
 .page h3 {
   margin: 0 0 var(--dsw-space-3);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
 .page h4 {
   margin: var(--dsw-space-4) 0 var(--dsw-space-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
@@ -152,7 +152,7 @@
 
 .list > button span {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -167,7 +167,7 @@
 .document summary,
 .list details summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
@@ -187,7 +187,7 @@
 .search label {
   grid-column: 1 / -1;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .search input,
@@ -237,7 +237,7 @@
   border-radius: 8px;
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.6;
 }
 
@@ -259,7 +259,7 @@
 
 .form label {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .form textarea {
@@ -275,7 +275,7 @@
 .choices {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.6;
 }
 
@@ -291,14 +291,14 @@
 .output {
   max-width: 100%;
   overflow: auto;
-  font: 400 12px/1.55 var(--dsw-font-family-code);
+  font: 400 0.75rem/1.55 var(--dsw-font-family-code);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .error {
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .entries {
@@ -323,7 +323,7 @@
 
 .entryText {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -331,7 +331,7 @@
 
 .confirm p {
   margin: 0 0 var(--dsw-space-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .actions button.danger {
@@ -354,7 +354,7 @@
 .export .actions span {
   flex-basis: 100%;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .export .meta {
@@ -525,7 +525,7 @@
   align-items: center;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: var(--dsw-font-size-micro, 12px);
+  font-size: var(--dsw-font-size-micro, 0.75rem);
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -544,7 +544,7 @@
 
 .importRowMeta {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .filePicker {

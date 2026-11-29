@@ -25,7 +25,7 @@
   border-top: 1px solid var(--dsw-alias-border-l1);
   border-radius: 0 0 10px 10px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .usage {
@@ -57,8 +57,8 @@
   display: flex;
   justify-content: space-between;
   gap: var(--dsw-space-3);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .usagePanel dt {
@@ -75,8 +75,8 @@
   padding-top: 10px;
   border-top: 1px solid var(--dsw-alias-border-l1);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 /* 美-9: icon-only chips on phones (the folder, the "+" that folds Skills and
@@ -90,7 +90,7 @@
 .addOption {
   flex: none;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .addOption svg {
@@ -116,7 +116,7 @@
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
   font-weight: 600;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 /* T-0394: the skill action run form and job rows inside the actions menu. */
@@ -130,7 +130,7 @@
   display: grid;
   gap: 4px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .actionRun .field input {
@@ -142,7 +142,7 @@
   margin: 0;
   overflow: auto;
   white-space: pre-wrap;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .actionJobs {

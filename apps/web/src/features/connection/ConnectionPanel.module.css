@@ -6,7 +6,7 @@
   place-items: start center;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 32px 20px;
+  padding: var(--dsw-space-6) 20px;
   background: var(--dsw-alias-bg-base);
 }
 
@@ -14,10 +14,10 @@
   display: grid;
   width: min(100%, 440px);
   margin-top: clamp(24px, 8vh, 80px);
-  gap: 24px;
+  gap: var(--dsw-space-5);
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 18px;
-  padding: 32px;
+  padding: var(--dsw-space-6);
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: var(--dsw-shadow-lv2);
 }
@@ -35,7 +35,7 @@
 }
 
 .brand strong {
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.025em;
 }
@@ -68,7 +68,7 @@
 }
 
 .heading h1 {
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 600;
   letter-spacing: -0.035em;
 }
@@ -76,8 +76,8 @@
 .heading p,
 .note {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .fields {
@@ -95,7 +95,7 @@
 .fieldHeading label,
 .tokenField > label {
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
@@ -103,7 +103,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--dsw-space-3);
   min-height: 24px;
 }
 
@@ -137,7 +137,7 @@
   background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family-code);
-  font-size: 13px;
+  font-size: 0.8125rem;
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease;
@@ -157,13 +157,13 @@
 .fieldHelp {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 17px;
+  line-height: 1.0625rem;
 }
 
 .validation {
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .fields input[aria-invalid="true"] {
@@ -200,12 +200,12 @@
   display: grid;
   gap: 3px;
   border-radius: 12px;
-  padding: 12px 13px;
+  padding: var(--dsw-space-3) 13px;
   background: var(--dsw-alias-interactive-bg-hover-danger);
   /* -text token keeps 12px error copy at WCAG contrast on the tinted bg. */
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 0.75rem;
+  line-height: 1.0625rem;
 }
 
 .troubleshooting {
@@ -228,7 +228,7 @@
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-on-accent);
   cursor: pointer;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 550;
   transition:
     background-color var(--dsw-motion-feedback) var(--dsw-ease-out),
@@ -249,15 +249,15 @@
   min-height: 44px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--dsw-space-3);
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .connecting > span {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dsw-space-2);
 }
 
 .spinner {
@@ -271,7 +271,7 @@
 
 .cancel {
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--dsw-space-3);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   background: transparent;
@@ -283,7 +283,7 @@
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--dsw-space-1) var(--dsw-space-3);
   margin-top: -14px;
 }
 
@@ -330,7 +330,7 @@
   }
 
   .fields input {
-    font-size: 16px;
+    font-size: max(16px, 1rem);
   }
 }
 
@@ -351,13 +351,13 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--dsw-space-2);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 12px;
-  padding: 10px 12px;
+  padding: 10px var(--dsw-space-3);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 0.75rem;
+  line-height: 1.0625rem;
 }
 
 .discovered button {

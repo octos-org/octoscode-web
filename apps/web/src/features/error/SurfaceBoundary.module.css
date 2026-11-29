@@ -29,11 +29,11 @@
 
 .panel h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 .panel p {
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
   color: var(--dsw-alias-label-secondary);
 }
@@ -65,7 +65,7 @@
 }
 .settingsPanel h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
 }
 .settingsPanel > [role="status"] {

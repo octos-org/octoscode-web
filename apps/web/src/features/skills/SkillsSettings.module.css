@@ -27,7 +27,7 @@
 }
 
 .heading h2 {
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.4;
 }
 
@@ -38,7 +38,7 @@
 .action small,
 .notice {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.6;
 }
 
@@ -85,7 +85,7 @@
 
 .page h3 {
   margin: 0 0 var(--dsw-space-3);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.5;
 }
@@ -110,7 +110,7 @@
 
 .skillHeading strong {
   min-width: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -135,7 +135,7 @@
   display: grid;
   gap: var(--dsw-space-1);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .action input[type="text"],
@@ -162,7 +162,7 @@
   align-items: center;
   gap: var(--dsw-space-2);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .checkbox input {
@@ -183,14 +183,14 @@
   border-radius: 6px;
   background: var(--dsw-specific-sidebar-fill);
   color: var(--dsw-alias-label-secondary);
-  font: 400 12px/1.55 var(--dsw-font-family-code);
+  font: 400 0.75rem/1.55 var(--dsw-font-family-code);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .error {
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 @media (max-width: 560px) {

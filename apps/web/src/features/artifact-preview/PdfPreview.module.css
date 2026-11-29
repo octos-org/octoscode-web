@@ -78,20 +78,20 @@
 .error {
   padding: var(--dsw-space-3);
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .textAlternative {
   border-top: 1px solid var(--dsw-alias-border-l1);
   padding: var(--dsw-space-2) var(--dsw-space-3);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .textAlternative pre {
   max-width: 75ch;
   overflow: auto;
-  font: 400 12px/1.6 var(--dsw-font-family);
+  font: 400 0.75rem/1.6 var(--dsw-font-family);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

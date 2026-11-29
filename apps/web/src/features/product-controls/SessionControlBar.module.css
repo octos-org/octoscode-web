@@ -49,8 +49,8 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   font-weight: 500;
   cursor: pointer;
 }
@@ -150,8 +150,8 @@
   margin: 0;
   padding: 10px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .error {
@@ -164,8 +164,8 @@
   border-radius: 8px;
   background: var(--dsw-alias-interactive-bg-hover-danger);
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .retry {
@@ -196,8 +196,8 @@
   padding: 5px 8px 3px;
   background: var(--dsw-specific-menu);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
   font-weight: 500;
 }
 
@@ -263,14 +263,14 @@
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .optionName {
   overflow: hidden;
   color: inherit;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -279,8 +279,8 @@
 .optionDescription {
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -290,9 +290,9 @@
   flex-wrap: wrap;
   gap: 0 var(--dsw-space-2);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .optionCheck {
@@ -329,8 +329,8 @@
 
 .dialogHeader h2 {
   margin: 0;
-  font-size: 18px;
-  line-height: 26px;
+  font-size: 1.125rem;
+  line-height: 1.625rem;
   font-weight: 600;
 }
 
@@ -342,8 +342,8 @@
 .dialogDescription {
   margin: 12px 0 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
 }
 
 .riskSummary {
@@ -364,8 +364,8 @@
 .riskSummary dt,
 .riskSummary dd {
   margin: 0;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .riskSummary dt {
@@ -382,8 +382,8 @@
   align-items: flex-start;
   gap: 10px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   cursor: pointer;
 }
 
@@ -409,8 +409,8 @@
   padding: 0 16px;
   border-radius: var(--dsw-radius-control);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
   cursor: pointer;
 }
 
@@ -445,7 +445,7 @@
 
 .dialogHint {
   margin: 12px 0 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -462,8 +462,8 @@
   min-width: 0;
   max-width: 100%;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .disclosureSummary {
@@ -517,8 +517,8 @@
 .disclosureRow dd {
   margin: 0;
   min-width: 0;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .disclosureRow dt {

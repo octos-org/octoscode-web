@@ -40,7 +40,7 @@
 }
 
 .title {
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.35;
 }
@@ -48,8 +48,8 @@
 .body {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .list {
@@ -69,7 +69,7 @@
   display: grid;
   gap: var(--dsw-space-1);
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -85,7 +85,7 @@
   margin: var(--dsw-space-1) 0 var(--dsw-space-2);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 /* One column: a choice is a full-width row, never a cramped grid cell. */
@@ -145,14 +145,14 @@
 }
 
 .option strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
 .option small {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 /* The written-answer path is a visible field beside the choices, not a
@@ -170,7 +170,7 @@
 
 .other > span {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
 }
 
@@ -185,7 +185,7 @@
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family-code);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .other input:focus {
@@ -223,7 +223,7 @@
 .consequence {
   color: var(--dsw-alias-label-secondary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .reason {
@@ -231,14 +231,14 @@
   text-align: end;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .submit {
   min-height: 38px;
   padding: 0 18px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* A short viewport (a phone in landscape, or a small window) spends its room
@@ -275,7 +275,7 @@
   /* 16px keeps iOS from zooming the viewport when the field takes focus. */
   .other input {
     min-height: 44px;
-    font-size: 16px;
+    font-size: 1rem;
   }
 }
 

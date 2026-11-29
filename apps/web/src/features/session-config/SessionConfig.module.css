@@ -14,7 +14,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font: 500 13px/20px var(--dsw-font-family);
+  font: 500 0.8125rem/1.25rem var(--dsw-font-family);
   text-align: left;
   cursor: pointer;
   transition: background-color var(--dsw-motion-feedback) ease;
@@ -100,7 +100,7 @@
   flex-shrink: 1;
   padding-right: 2px;
   color: var(--dsw-alias-label-primary);
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 @media (pointer: coarse) {
@@ -137,7 +137,7 @@
 
 .session-config-section h3 {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.2px;
   color: var(--dsw-alias-label-primary);
@@ -187,13 +187,13 @@
 .session-config-row-label {
   flex: 0 1 auto;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .session-config-row-value {
   flex: 0 1 auto;
   text-align: right;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -207,12 +207,12 @@
 .execution-environment h4 {
   margin: 0 0 8px;
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .environment-muted {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .environment-time {
@@ -230,7 +230,7 @@
   color: var(--dsw-alias-label-primary);
   /* 美-14: inherit the root's scheme. "light dark" here let the OS choose,
      so a manual dark or named theme got a light select and dropdown. */
-  font: 500 12px/20px var(--dsw-font-family);
+  font: 500 0.75rem/1.25rem var(--dsw-font-family);
 }
 
 /* Show thinking: the switch sits in one row with its label. */
@@ -239,8 +239,8 @@
   align-items: center;
   gap: 8px;
   margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
   color: var(--dsw-alias-label-secondary);
 }
 

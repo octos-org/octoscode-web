@@ -177,14 +177,14 @@
   cursor: pointer;
   list-style: none;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
   transition: background 160ms ease;
 }
 
 .toolHeader {
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .reasoningHeader strong,
@@ -252,7 +252,7 @@
   flex: none;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .runningLabel {
@@ -276,7 +276,7 @@
 .toolOutput {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font: 400 12px/20px var(--dsw-font-family-code);
+  font: 400 0.75rem/1.25rem var(--dsw-font-family-code);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -339,8 +339,8 @@
   cursor: pointer;
   list-style: none;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   transition: background 160ms ease;
 }
 
@@ -367,7 +367,7 @@
   flex: none;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .stepGroupNote[data-tone="error"] {
@@ -388,8 +388,8 @@
   padding: 10px 12px 12px;
   border-top: 1px solid var(--dsw-alias-border-l1);
   list-style: none;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
 }
 
 .planItems li {

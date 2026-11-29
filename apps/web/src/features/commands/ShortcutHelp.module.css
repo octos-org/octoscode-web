@@ -48,6 +48,7 @@
 
 .text,
 .steps {
+  overflow-wrap: anywhere;
   margin: var(--dsw-space-1) var(--dsw-space-3) 0;
   font-size: var(--dsw-font-size-sm);
   line-height: 1.55;

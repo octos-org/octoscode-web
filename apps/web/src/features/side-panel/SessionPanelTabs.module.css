@@ -21,13 +21,13 @@
 .sectionTitle h3 {
   margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
 .sectionTitle span {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -40,8 +40,8 @@
   border: 1px dashed var(--dsw-alias-border-l2);
   border-radius: 12px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .empty p {
@@ -51,17 +51,17 @@
 .note {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 /* Overview */
 .planHeadline {
   margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1.25rem;
 }
 
 /* One segment per step, so the bar shows where the plan is, not just how far. */
@@ -107,8 +107,8 @@
   gap: 10px;
   padding: 6px 4px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .stepMark {
@@ -200,15 +200,15 @@
 
 .rowText strong {
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .rowText small {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .taskState {
@@ -247,7 +247,7 @@
 .treeRoot strong {
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -282,7 +282,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-align: start;
   cursor: pointer;
 }
@@ -334,15 +334,15 @@
   color: var(--dsw-alias-state-business-primary);
   font-size: var(--dsw-font-size-micro);
   font-variant-numeric: tabular-nums;
-  line-height: 18px;
+  line-height: 1.125rem;
   text-align: center;
 }
 
 .treeNote {
   padding-block: 4px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
   /* Lines up with the names in the rows above. */
   margin-inline-start: 43px;
 }
@@ -360,7 +360,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 
@@ -393,7 +393,7 @@
   margin-bottom: var(--dsw-space-4);
   padding-bottom: var(--dsw-space-3);
   border-bottom: 1px solid var(--dsw-alias-border-l2);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .selection > strong {
   overflow-wrap: anywhere;

@@ -18,7 +18,7 @@
   border-radius: 10px;
   padding: 0 4px 0 10px;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .item[data-status="error"] {

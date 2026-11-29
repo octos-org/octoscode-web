@@ -19,9 +19,9 @@
   flex: 1;
   margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 600;
-  line-height: 24px;
+  line-height: 1.5rem;
 }
 
 .iconButton {
@@ -55,8 +55,8 @@
   margin: 0;
   padding: 10px var(--dsw-space-4);
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
 }
 
 .linkDot {
@@ -113,22 +113,22 @@
     var(--dsw-alias-bg-base)
   );
   color: var(--dsw-alias-state-error-text);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
 }
 
 .empty h2 {
   margin: 0 0 var(--dsw-space-1);
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 1.625rem;
 }
 
 .empty p {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
 }
 
 .section {
@@ -143,9 +143,9 @@
   gap: var(--dsw-space-2);
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 1.25rem;
 }
 
 .count {
@@ -154,9 +154,9 @@
   border-radius: 10px;
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  line-height: 20px;
+  line-height: 1.25rem;
   text-align: center;
   box-sizing: border-box;
 }
@@ -164,8 +164,8 @@
 .none {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .rows,
@@ -254,9 +254,9 @@
 .rowText strong,
 .folderText strong {
   overflow: hidden;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 500;
-  line-height: 22px;
+  line-height: 1.375rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -265,15 +265,15 @@
 .folderText small {
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .action {
   color: var(--dsw-alias-state-business-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
@@ -305,7 +305,7 @@
   background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family-code);
-  font-size: 14px;
+  font-size: 0.875rem;
   box-sizing: border-box;
 }
 
@@ -321,7 +321,7 @@
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-on-accent);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
 }
@@ -346,7 +346,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;

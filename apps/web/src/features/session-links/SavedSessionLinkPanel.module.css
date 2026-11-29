@@ -13,7 +13,7 @@
 
 .panel h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 600;
   line-height: 1.35;
 }
@@ -22,7 +22,7 @@
 .note {
   margin: 12px 0 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.55;
 }
 
@@ -35,12 +35,12 @@
 .destination dt {
   margin-bottom: 4px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .destination dd {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -48,14 +48,14 @@
 
 .details {
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .details summary {
   width: fit-content;
   min-height: 32px;
   cursor: pointer;
-  line-height: 32px;
+  line-height: 2rem;
 }
 
 .details .destination {
@@ -64,7 +64,7 @@
 
 .error {
   color: var(--dsw-alias-state-error-text);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -86,7 +86,7 @@
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   transition:
     background-color var(--dsw-motion-feedback) var(--dsw-ease-out),
     scale var(--dsw-motion-feedback) var(--dsw-ease-out);

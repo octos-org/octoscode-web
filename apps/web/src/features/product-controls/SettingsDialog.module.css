@@ -8,19 +8,19 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dsw-space-2);
   width: calc(100% + 4px);
   height: 42px;
   margin: 4px -2px;
-  padding: 0 10px 0 8px;
+  padding: 0 10px 0 var(--dsw-space-2);
   overflow: hidden;
   border: none;
   border-radius: 12px;
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
   cursor: pointer;
 }
 
@@ -56,37 +56,37 @@
   flex-direction: column;
   gap: 18px;
   width: 188px;
-  padding: 22px 12px 0;
+  padding: 22px var(--dsw-space-3) 0;
   background: var(--dsw-specific-sidebar-fill);
 }
 
 .navTitle {
-  padding: 0 12px;
-  font-size: 16px;
-  line-height: 24px;
+  padding: 0 var(--dsw-space-3);
+  font-size: 1rem;
+  line-height: 1.5rem;
   font-weight: 500;
 }
 
 .navList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--dsw-space-1);
 }
 
 .navCell {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--dsw-space-2);
   height: 40px;
-  padding: 9px 16px 9px 12px;
+  padding: 9px var(--dsw-space-4) 9px var(--dsw-space-3);
   border: none;
   border-radius: 12px;
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
   text-align: left;
   cursor: pointer;
 }
@@ -123,16 +123,16 @@
   flex: none;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--dsw-space-2);
   height: 54px;
-  padding: 20px 14px 8px 10px;
+  padding: 20px 14px var(--dsw-space-2) 10px;
 }
 
 .actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--dsw-space-2);
   min-width: 0;
   margin-left: auto;
 }
@@ -140,7 +140,7 @@
 .options {
   flex: 1;
   min-height: 0;
-  padding: 0 24px 24px;
+  padding: 0 var(--dsw-space-5) var(--dsw-space-5);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
