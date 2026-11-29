@@ -22,6 +22,17 @@ const catalog: Readonly<Record<string, string>> = {
     "你在这个文件夹里开始的会话会显示在这里。",
   "No matches": "没有匹配项",
 
+  Branches: "分支",
+  "Session branches": "会话分支",
+  "Close branches": "关闭分支列表",
+  "Branches recorded in this tab for this workspace and profile.":
+    "这里列出此标签页记录的、属于当前工作区及配置档案的分支。",
+  "Current session": "当前会话",
+  "From {parent}": "源自 {parent}",
+  "{count} messages copied · turn unknown":
+    "已复制 {count} 条消息 · 分叉回合未知",
+  "Before the first turn": "第一轮之前",
+  "After turn {turn}": "第 {turn} 轮之后",
   Off: "关闭",
   "Spending limits": "花费上限",
   "This browser warns at 80% and asks before sending at the limit. Estimates include priced runs only. Leave a field blank to turn it off.":

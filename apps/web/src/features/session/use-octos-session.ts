@@ -556,6 +556,7 @@ export interface OctosSessionRuntime {
     isCurrent(): boolean;
     historyBinding(
       applyPrefill?: HistoryBindingOptions["applyPrefill"],
+      onForkOpened?: HistoryBindingOptions["onForkOpened"],
     ): Promise<HistoryBinding>;
     reviewBinding(): Promise<NativeReviewBinding>;
     inspectionBinding(): Promise<InspectionBinding>;
@@ -4367,7 +4368,7 @@ export function useOctosSession({
           isSourceCurrent: isViewCurrent,
         });
       },
-      historyBinding: async (applyPrefill) => {
+      historyBinding: async (applyPrefill, onForkOpened) => {
         const authority = viewRecord?.runtime.currentAuthority();
         if (!viewRecord || !authority)
           throw new Error("Open a confirmed Session first.");
@@ -4382,6 +4383,7 @@ export function useOctosSession({
           manager: recordManager.engineFor(viewRecord)!,
           record: viewRecord,
           ...(applyPrefill ? { applyPrefill } : {}),
+          ...(onForkOpened ? { onForkOpened } : {}),
         });
       },
       reviewBinding: async () => {
