@@ -395,6 +395,33 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
     },
   },
   {
+    // N22 batch 2 #8: five people, a week of early and late shifts, all rules
+    // met on the first turn. The rules and the check are what made it work.
+    id: "chat-shift-rota",
+    category: "office",
+    access: "draft",
+    copy: {
+      en: {
+        title: "Make a shift rota",
+        summary:
+          "List the people, dates, shifts and rules. To download it, enable “Allow file outputs” if available and ask for CSV, which Excel opens.",
+        prompt:
+          "Make a shift rota for [dates] with [people], covering [shifts and how many people each needs]. Follow these rules: [for example at most five days each, no two late shifts in a row, days someone can’t work]. Show it here as a table with one row per day. Then check each rule against the table and give each person’s number of shifts. If the rules can’t all be met, say which one conflicts instead of breaking it.",
+        example:
+          "Mon · Early: Lin · Late: Chen\nTue · Early: Wang · Late: Lin\nCheck: nobody works two late shifts in a row",
+      },
+      zh: {
+        title: "排一张值班表",
+        summary:
+          "写清人员、日期、班次和规则。如需下载，在可用时打开「允许生成产物」，再要求 CSV（Excel 可以直接打开）。",
+        prompt:
+          "按下面的条件排一张值班表：日期【起止日期】，人员【名单】，班次【如早班、晚班，各需几人】，规则【如每人最多 5 天、不连上两个晚班、某人某天不能上】。在对话里用表格列出每天的安排，再逐条核对规则，并列出每人的班数。规则无法同时满足时，说明是哪条冲突，不要擅自打破规则。",
+        example:
+          "周一 · 早班：林 · 晚班：陈\n周二 · 早班：王 · 晚班：林\n核对：没有人连上两个晚班",
+      },
+    },
+  },
+  {
     id: "chat-meeting-minutes",
     category: "office",
     access: "draft",
