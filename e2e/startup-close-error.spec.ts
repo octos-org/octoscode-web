@@ -54,7 +54,7 @@ test("a 1008 launch explains the Profile and keeps the login across the reconnec
   await expect(alert).toHaveText(PERMISSION);
   await expect(page.getByLabel("Server workspace path")).toHaveValue(workspace);
   await expect(start).toBeEnabled();
-  await expect(page.getByLabel("Auth token", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Access token", { exact: true })).toHaveCount(0);
   expect(socket.attempts()).toBe(2);
 
   // The token survived: the same button retries, and success clears the error.

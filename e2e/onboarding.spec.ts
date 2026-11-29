@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  authenticate,
   COMPOSER_PLACEHOLDER,
   FIXTURE_ORIGIN,
   FIXTURE_TOKEN,
@@ -8,9 +9,7 @@ import { observeSent } from "./turn-observers";
 
 async function connectWithKeyboard(page: Page): Promise<void> {
   await page.goto("/");
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Auth token", { exact: true }).fill(FIXTURE_TOKEN);
-  await page.getByLabel("Auth token", { exact: true }).press("Enter");
+  await authenticate(page);
   await expect(
     page.getByRole("region", { name: "Add workspace" }),
   ).toBeVisible();
@@ -35,7 +34,7 @@ test("validates the address without opening a socket and leaves focus on the cor
   await address.fill(`${FIXTURE_ORIGIN}?token=must-not-be-remembered`);
   await address.press("Enter");
   await expect(page.getByRole("alert")).toContainText(
-    "Put your token in Auth token",
+    "Enter your access token in its own field",
   );
   expect(sockets).toBe(0);
   await page.getByRole("button", { name: "Use this page" }).click();
@@ -50,7 +49,7 @@ test("explains missing authentication while preserving password privacy and IME 
 }) => {
   await page.goto("/");
   await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  const token = page.getByLabel("Auth token", { exact: true });
+  const token = page.getByLabel("Access token", { exact: true });
   await token.dispatchEvent("keydown", {
     key: "Enter",
     code: "Enter",
@@ -61,7 +60,7 @@ test("explains missing authentication while preserving password privacy and IME 
   ).toBeVisible();
   await token.press("Enter");
   await expect(page.getByRole("alert")).toContainText(
-    "Auth token is required.",
+    "Access token is required.",
   );
   await expect(token).toBeFocused();
   await expect(token).toHaveAttribute("aria-invalid", "true");
@@ -71,9 +70,9 @@ test("explains missing authentication while preserving password privacy and IME 
 
   await token.fill(FIXTURE_TOKEN);
   await expect(token).toHaveAttribute("type", "password");
-  await page.getByRole("button", { name: "Show token" }).click();
+  await page.getByRole("button", { name: "Show access token" }).click();
   await expect(token).toHaveAttribute("type", "text");
-  await page.getByRole("button", { name: "Hide token" }).click();
+  await page.getByRole("button", { name: "Hide access token" }).click();
   await expect(token).toHaveAttribute("type", "password");
 });
 

@@ -1,14 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const ORIGIN = `http://127.0.0.1:${process.env.OCTOSCODE_E2E_FIXTURE_PORT ?? "50080"}`;
+import { authenticate } from "./fixture-session";
 
 async function connect(page: Page) {
   await page.goto("/");
-  await page.getByLabel("Server origin").fill(ORIGIN);
-  await page
-    .getByLabel("Auth token", { exact: true })
-    .fill("tab-scoped-e2e-token");
-  await page.getByLabel("Auth token", { exact: true }).press("Enter");
+  await authenticate(page);
   await page
     .getByLabel("Server workspace path")
     .fill("/workspace/cross-browser");

@@ -136,7 +136,6 @@ export function ContextDialog({
           {t("Close context")}
         </button>
       </header>
-      <p className={styles.scope}>{sessionId}</p>
       <ContextPanel
         sessionId={sessionId}
         capabilities={capabilities}
@@ -176,6 +175,15 @@ export function ContextDialog({
         </section>
       ) : null}
       {result ? <p role="status">{result}</p> : null}
+      <details className={styles.details}>
+        <summary>{t("Technical details")}</summary>
+        <dl className={styles.facts}>
+          <div>
+            <dt>{t("Session ID")}</dt>
+            <dd>{sessionId}</dd>
+          </div>
+        </dl>
+      </details>
     </ModalSurface>
   );
 }

@@ -535,6 +535,10 @@
 }
 
 @media (max-width: 560px) {
+  :global(.composer-footer) .permissionTrigger {
+    max-width: 100%;
+  }
+
   .menu {
     position: fixed;
     right: 16px;

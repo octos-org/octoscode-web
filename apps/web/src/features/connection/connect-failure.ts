@@ -72,8 +72,8 @@ export function connectFailureCopy(
       };
     case "rejected-token":
       return {
-        message: "The server refused this token",
-        actions: ["Re-enter the token", "Retry"],
+        message: "The server refused this access token",
+        actions: ["Re-enter the access token", "Retry"],
         focusTokenField: true,
       };
     case "origin-not-allowed":

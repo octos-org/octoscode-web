@@ -22,7 +22,7 @@ async function prepareReadOnly(page: Page, network = "Network blocked") {
     .first()
     .click();
   await page
-    .getByRole("menuitemradio", { name: new RegExp(`^Read · ${network}`) })
+    .getByRole("menuitemradio", { name: new RegExp(`^Read only · ${network}`) })
     .click();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(

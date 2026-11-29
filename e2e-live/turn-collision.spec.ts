@@ -65,7 +65,7 @@ test("discloses the other client's turn instead of claiming it", async ({
   try {
     await page.goto("/");
     await page.getByLabel("Server origin").fill(endpoint);
-    await page.getByLabel("Auth token").fill(token);
+    await page.getByLabel("Access token", { exact: true }).fill(token);
     await page.getByRole("button", { name: "Connect", exact: true }).click();
 
     const addWorkspace = page.getByRole("region", { name: "Add workspace" });

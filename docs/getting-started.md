@@ -124,7 +124,7 @@ same versions, and later releases keep that setting in `pnpm-workspace.yaml`.
    | Field         | Meaning                                                             |
    | ------------- | ------------------------------------------------------------------- |
    | Server origin | HTTP(S) origin for the Octos server.                                |
-   | Auth token    | Credential when the server requires one; retained only in this tab. |
+   | Access token  | Credential when the server requires one; retained only in this tab. |
 
 4. Leave **Server origin** as it is, enter the token, and select **Connect** or
    press Enter. The address defaults to this page's origin; **Use this page**
