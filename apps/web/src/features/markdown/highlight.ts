@@ -126,13 +126,14 @@ export async function highlightToHtml(
   const resolved = aliases.get(language.toLowerCase());
   if (!resolved) return undefined;
   await loadLanguage(resolved);
-  return removeInlineTokenStyles(
-    highlighter().codeToHtml(code, {
-      lang: resolved,
-      theme: "css-variables",
-      structure: "inline",
-    }),
-  );
+  const html = highlighter().codeToHtml(code, {
+    lang: resolved,
+    theme: "css-variables",
+    structure: "inline",
+  });
+  // In <pre>, real newlines preserve the source in both the DOM and the
+  // rendered block while plain text is replaced with highlighted spans.
+  return removeInlineTokenStyles(html.replaceAll("<br>", "\n"));
 }
 
 export interface HighlightToken {

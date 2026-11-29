@@ -92,8 +92,9 @@ test("code copy reports rejected and missing clipboard APIs without losing the c
   await expect(
     page.getByRole("alert").filter({ hasText: "Could not copy" }),
   ).toBeVisible();
-  await expect(page.locator(".md-code-block pre.shiki")).toContainText(
-    "return value * 2;",
+  await expect(page.locator(".md-code-block pre.shiki code")).toHaveJSProperty(
+    "textContent",
+    TS_CODE_BLOCK.split("\n").slice(1, -1).join("\n"),
   );
   expect(errors).toEqual([]);
   await page.evaluate(() =>
