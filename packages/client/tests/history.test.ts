@@ -79,3 +79,42 @@ describe("conversation and workspace history contracts", () => {
     ).toBeNull();
   });
 });
+
+it("uses the isolated turn review and verifies the destination before reporting a commit", async () => {
+  const { bindTurnCommit, TURN_COMMIT_FEATURE } =
+    await import("../src/turn-commit.ts");
+  const scope = { session_id: "s1", turn_id: turnId };
+  const ids = { ...scope, review_id: "r1", branch: "main" };
+  const prepare = "session/turn_commit/prepare";
+  const apply = "session/turn_commit/apply";
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ...ids,
+      head: "a".repeat(40),
+      files: [{ path: "a.txt", patch: "+ok" }],
+      suggested_message: "Update a",
+    })
+    .mockResolvedValueOnce({ ...ids, commit: "b".repeat(40) });
+  const commands = bindTurnCommit(
+    { request },
+    "s1",
+    turnId,
+    capabilities([prepare, apply], [TURN_COMMIT_FEATURE]),
+  )!;
+  const review = await commands.prepare();
+  if ("commit" in review) throw new Error("expected review");
+  expect(request.mock.calls).toEqual([[prepare, scope]]);
+  await expect(
+    commands.apply(review, "Edited message", "topic"),
+  ).rejects.toThrow();
+  expect(request.mock.calls[1]).toEqual([
+    apply,
+    {
+      ...scope,
+      review_id: "r1",
+      message: "Edited message",
+      new_branch: "topic",
+    },
+  ]);
+});
