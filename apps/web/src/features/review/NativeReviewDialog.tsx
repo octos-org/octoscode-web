@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { NativeReviewBinding } from "./native-review.ts";
 import styles from "./NativeReviewDialog.module.css";
@@ -7,6 +7,8 @@ import { useUiText } from "../preferences/ui-text.tsx";
 export interface NativeReviewDialogProps {
   binding: NativeReviewBinding;
   initialPrompt?: string;
+  checkSpending?:
+    ((stillCurrent: () => boolean) => Promise<boolean>) | undefined;
   onClose(): void;
 }
 
@@ -19,6 +21,7 @@ export function NativeReviewDialog(props: NativeReviewDialogProps) {
 function BoundNativeReviewDialog({
   binding,
   initialPrompt = "",
+  checkSpending,
   onClose,
 }: NativeReviewDialogProps) {
   const t = useUiText();
@@ -30,10 +33,23 @@ function BoundNativeReviewDialog({
   const [prompt, setPrompt] = useState(initialPrompt);
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
-  function start() {
-    if (started || blockedReason) return;
+  const [checking, setChecking] = useState(false);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  async function start() {
+    if (started || checking || blockedReason) return;
     setError(null);
     try {
+      if (checkSpending) {
+        setChecking(true);
+        if (!(await checkSpending(() => open.current && binding.isCurrent())))
+          return;
+      }
       binding.start(prompt);
       setStarted(true);
       onClose();
@@ -44,6 +60,8 @@ function BoundNativeReviewDialog({
           : "Native review could not start."
         ).slice(0, 512),
       );
+    } finally {
+      setChecking(false);
     }
   }
   return (
@@ -76,7 +94,7 @@ function BoundNativeReviewDialog({
           rows={5}
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
-          disabled={started || !binding.isCurrent()}
+          disabled={checking || started || !binding.isCurrent()}
           placeholder={t("Leave empty to review the current project changes.")}
         />
       </label>
@@ -84,7 +102,7 @@ function BoundNativeReviewDialog({
       {error ? <p role="alert">{error}</p> : null}
       <button
         type="button"
-        disabled={started || Boolean(blockedReason)}
+        disabled={checking || started || Boolean(blockedReason)}
         onClick={start}
       >
         {t("Start native review")}

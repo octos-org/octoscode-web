@@ -69,6 +69,23 @@
   font-weight: 500;
 }
 
+.spendingLimits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--dsw-space-3);
+}
+
+.spendingLimits label {
+  display: grid;
+  gap: var(--dsw-space-1);
+  font-size: 13px;
+}
+
+.spendingLimits input {
+  width: 10em;
+}
+
 .appearanceOptions {
   display: flex;
   flex-wrap: wrap;
