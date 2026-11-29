@@ -2193,6 +2193,36 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     conversation.queue.active?.turnId ?? null,
     t,
   );
+  function openInspection(request: InspectionRequest) {
+    const authorityKey = protocol.authorityKey;
+    void protocol
+      .inspectionBinding()
+      .then((binding) => {
+        if (
+          protocolAuthorityRef.current === authorityKey &&
+          binding.isCurrent()
+        )
+          setInspectionView({ binding, request, authorityKey });
+      })
+      .catch(() => {
+        conversation.setTimeline((current) =>
+          addSystemMessage(
+            current,
+            `inspection:${randomUUID()}`,
+            t("Inspection unavailable"),
+            t("The session changed. Open the inspector again."),
+            "error",
+          ),
+        );
+      });
+  }
+  const viewRememberedApprovals =
+    session.connected &&
+    session.opened &&
+    supportsMethod(session.capabilities, CORE_UI_METHODS.APPROVAL_SCOPES_LIST)
+      ? () => openInspection({ kind: "approval-scopes" })
+      : undefined;
+
   const latestSubmit = useRef<typeof submit>(null);
   const submit = async (
     override?: string,
@@ -2421,32 +2451,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         return;
       case "threads":
       case "approval-scopes":
-      case "turn": {
-        const authorityKey = protocol.authorityKey;
-        void protocol
-          .inspectionBinding()
-          .then((binding) => {
-            if (
-              protocolAuthorityRef.current === authorityKey &&
-              binding.isCurrent()
-            )
-              setInspectionView({ binding, request: intent, authorityKey });
-          })
-          .catch(() => {
-            conversation.setTimeline((current) =>
-              addSystemMessage(
-                current,
-                `inspection:${randomUUID()}`,
-                t("Inspection unavailable"),
-                t(
-                  "The Session authority changed. Reopen its thread or turn inspector.",
-                ),
-                "error",
-              ),
-            );
-          });
+      case "turn":
+        openInspection(intent);
         return;
-      }
       case "resume": {
         const authorityKey = protocol.authorityKey;
         void protocol
@@ -5567,6 +5574,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   }
                   // The phone's visible Help entry: the desktop header has
                   // its own button, so the menu item stays compact-only.
+                  onViewRememberedApprovals={viewRememberedApprovals}
                   onOpenHelp={
                     compact ? () => setShortcutHelpOpen(true) : undefined
                   }
@@ -7504,6 +7512,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               general: (
                 <>
                   <GeneralSettingsContent
+                    onViewRememberedApprovals={viewRememberedApprovals}
                     {...(session.opened?.active_profile_id &&
                     session.opened.workspace_root
                       ? {

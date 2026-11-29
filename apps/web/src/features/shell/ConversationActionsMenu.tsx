@@ -27,6 +27,7 @@ interface ConversationActionsMenuProps {
   /** Open the shared Help dialog; offered on phones from the header menu. */
   onOpenHelp?: (() => void) | undefined;
   phoneHandoff?: { endpoint: string; folders: readonly string[] } | undefined;
+  onViewRememberedApprovals?: (() => void) | undefined;
   triggerClassName: string;
 }
 
@@ -36,6 +37,7 @@ export function ConversationActionsMenu({
   exportTitle,
   onOpenRemote,
   onOpenHelp,
+  onViewRememberedApprovals,
   phoneHandoff,
   triggerClassName,
 }: ConversationActionsMenuProps) {
@@ -91,7 +93,13 @@ export function ConversationActionsMenu({
     items[next]?.focus();
   };
 
-  if (!copySource && !onOpenRemote && !phoneHandoff) return null;
+  if (
+    !copySource &&
+    !onOpenRemote &&
+    !phoneHandoff &&
+    !onViewRememberedApprovals
+  )
+    return null;
   return (
     <div ref={rootRef} className={styles.root} onKeyDown={onKeyDown}>
       <button
@@ -135,6 +143,20 @@ export function ConversationActionsMenu({
               }}
             >
               {t("Export conversation…")}
+            </button>
+          ) : null}
+          {onViewRememberedApprovals ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => {
+                close();
+                triggerRef.current?.focus();
+                onViewRememberedApprovals();
+              }}
+            >
+              {t("Remembered approvals")}
             </button>
           ) : null}
           {phoneHandoff ? (

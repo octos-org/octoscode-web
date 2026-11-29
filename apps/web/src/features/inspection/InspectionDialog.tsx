@@ -105,40 +105,38 @@ export function InspectionContent({ result }: { result: InspectionResult }) {
   if (result.kind === "approval-scopes") {
     return (
       <section aria-label={t("Remembered approval scopes")}>
-        <p>
-          {result.value.scopes.length}
-          {" " + t("remembered approval scope(s) for this Session.")}
-        </p>
+        <p>{t("These decisions apply only in this conversation.")}</p>
         {!result.value.scopes.length ? (
           <p>{t("No remembered approval scopes for this Session.")}</p>
         ) : (
           <ul className={styles.rows}>
             {result.value.scopes.map((scope, index) => (
               <li key={index}>
-                <strong>{scope.scope}</strong>
+                <strong>
+                  {scope.decision === "approve"
+                    ? t("Allowed")
+                    : scope.decision === "deny"
+                      ? t("Denied")
+                      : scope.decision}
+                </strong>
                 <p>
-                  {t("Match:") + " "}
-                  {scope.scope_match || t("(empty)")}
+                  {scope.scope === "session"
+                    ? t("This session")
+                    : scope.scope === "tool"
+                      ? t("Tool: {name}", { name: scope.scope_match })
+                      : scope.scope === "turn"
+                        ? t("Turn: {id}", {
+                            id: scope.turn_id ?? scope.scope_match,
+                          })
+                        : `${scope.scope} · ${scope.scope_match}`}
                 </p>
-                <p>
-                  {t("Decision:") + " "}
-                  {scope.decision}
-                </p>
-                {scope.turn_id ? (
-                  <p>
-                    {t("Turn:") + " "}
-                    {scope.turn_id}
-                  </p>
-                ) : null}
               </li>
             ))}
           </ul>
         )}
-        <p>
-          {t(
-            "This view lists server-owned decisions only. It does not clear or change permissions.",
-          )}
-        </p>
+        {result.value.scopes.length > 0 ? (
+          <p>{t("This server cannot revoke individual approvals.")}</p>
+        ) : null}
       </section>
     );
   }

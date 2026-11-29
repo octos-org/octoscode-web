@@ -29,6 +29,7 @@ export interface GeneralSettingsContentProps {
    */
   chat?: boolean;
   sessionReference?: SavedSessionReference;
+  onViewRememberedApprovals?: (() => void) | undefined;
   locked?: boolean;
   onDisconnect: () => void;
   onForgetConnection: () => void;
@@ -113,6 +114,7 @@ export function GeneralSettingsContent({
   displayProfile,
   chat = false,
   sessionReference,
+  onViewRememberedApprovals,
   locked = false,
   onDisconnect,
   onForgetConnection,
@@ -241,6 +243,29 @@ export function GeneralSettingsContent({
           value={displayProfile}
         />
       ) : null}
+
+      <div className={`${styles.settingRow} ${styles.connectionActionsRow}`}>
+        <div className={styles.settingCopy}>
+          <div className={styles.settingTitle}>{t("Remembered approvals")}</div>
+          <div className={styles.settingDescription}>
+            {onViewRememberedApprovals
+              ? t("Review the decisions remembered for this conversation.")
+              : sessionReference
+                ? t("This server cannot list remembered approvals.")
+                : t("Open a conversation to see its remembered approvals.")}
+          </div>
+        </div>
+        {onViewRememberedApprovals ? (
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            disabled={locked}
+            onClick={onViewRememberedApprovals}
+          >
+            {t("View remembered approvals")}
+          </button>
+        ) : null}
+      </div>
 
       {sessionReference ? (
         <div className={`${styles.settingRow} ${styles.connectionActionsRow}`}>
