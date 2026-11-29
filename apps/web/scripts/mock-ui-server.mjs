@@ -273,9 +273,9 @@ function seedChats(profileId) {
   if (chatSeededProfiles.has(profileId)) return;
   chatSeededProfiles.add(profileId);
   const now = Date.now();
-  for (const [slug, title, hoursAgo] of [
-    ["notes", "Weekly notes draft", 1],
-    ["outline", "Talk outline", 2],
+  for (const [slug, title, hoursAgo, lastPrompt] of [
+    ["notes", "Weekly notes draft", 1, "Summarize the week"],
+    ["outline", "Talk outline", 2, "Introduce the keynote speaker"],
   ]) {
     const sessionId = `${profileId}:api:web-chat-${slug}`;
     const workspaceRoot = `/srv/chats/${profileId}/chat-${slug}`;
@@ -283,7 +283,8 @@ function seedChats(profileId) {
     sessionsByWorkspace.set(workspaceRoot, [
       {
         id: sessionId,
-        message_count: 0,
+        message_count: 1,
+        last_prompt: lastPrompt,
         title,
         updated_at: new Date(now - hoursAgo * 3_600_000).toISOString(),
       },

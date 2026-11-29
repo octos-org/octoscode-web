@@ -69,14 +69,17 @@ test("Chat and Code keep their own lists and selections, across notifications, r
     /Talk outline/,
   ]);
 
-  // A chat opens in its own folder.
+  await navigation.getByRole("button", { name: "Search sessions" }).click();
+  const search = navigation.getByRole("textbox", { name: "Search sessions" });
+  await search.fill("keynote");
   await chatRow(page, "Talk outline").click();
+  await search.press("Escape");
   await expect(composer(page)).toBeEnabled();
   expect(frames.calls("session/open").at(-1)?.params?.cwd).toMatch(
     /^\/srv\/chats\/[^/]+\/chat-outline$/,
   );
 
-  // Each mode comes back to what it had selected.
+  const outline = chatRow(page, "Talk outline");
   await modeButton(page, "Code").click();
   await expect(sessionRow(navigation, codeId)).toHaveAttribute(
     "aria-current",
@@ -86,10 +89,7 @@ test("Chat and Code keep their own lists and selections, across notifications, r
   await expect(navigation.locator("[data-session-id]")).toHaveCount(1);
   await expect(page.getByText(/chat-(notes|outline)/)).toHaveCount(0);
   await modeButton(page, "Chat").click();
-  await expect(chatRow(page, "Talk outline")).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(outline).toHaveAttribute("aria-current", "page");
 
   // A chat finishing while Code is on screen: its notification leads back.
   await composer(page).fill("Continue this turn while I open another Session");
@@ -104,10 +104,7 @@ test("Chat and Code keep their own lists and selections, across notifications, r
     .toBe(1);
   // Chat rows are listed only in Chat, so this is Chat with its chat open.
   await page.evaluate(() => window.__attentionProbe.click(0));
-  await expect(chatRow(page, "Talk outline")).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(outline).toHaveAttribute("aria-current", "page");
 
   // The server's word decides the mode after a reload and a reconnect, and
   // every new socket asks for Chat's features again.
@@ -117,10 +114,7 @@ test("Chat and Code keep their own lists and selections, across notifications, r
   await disconnect(request);
   await expect.poll(() => frames.features.length).toBeGreaterThan(sockets);
   await expect(composer(page)).toBeEnabled();
-  await expect(chatRow(page, "Talk outline")).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(outline).toHaveAttribute("aria-current", "page");
   for (const features of frames.features)
     expect(features).toEqual(expect.arrayContaining(CHAT_FEATURES));
 

@@ -95,6 +95,7 @@ export interface WorkspaceSessionRow {
   readonly sessionId: string;
   readonly profileId: string;
   readonly title: string | null;
+  readonly lastPrompt?: string | null;
   readonly updatedAt: number;
 }
 
@@ -118,6 +119,7 @@ export function mergeWorkspaceSessionRows(
       sessionId: entry.sessionId,
       profileId: entry.profileId,
       title: entry.title ?? entry.lastPrompt,
+      lastPrompt: entry.lastPrompt,
       updatedAt: Math.max(entry.updatedAt ?? 0, lastOpened.get(key) ?? 0),
     });
   }

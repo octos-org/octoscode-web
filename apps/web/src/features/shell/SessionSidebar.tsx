@@ -5,6 +5,7 @@ import type { KnownSessionRef } from "../session/known-session-registry.ts";
 import {
   mergeWorkspaceSessionRows,
   type WorkspaceCatalogSession,
+  type WorkspaceSessionRow,
   type WorkspaceSessionCatalogSnapshot,
 } from "../session/workspace-session-catalog.ts";
 import type { TimelineEntry } from "../timeline/model.ts";
@@ -158,7 +159,10 @@ export function SessionSidebar({
     ]);
     const projectRow = (
       workspaceRoot: string,
-      item: { sessionId: string; profileId: string; title: string },
+      item: Pick<
+        WorkspaceSessionRow,
+        "sessionId" | "profileId" | "lastPrompt"
+      > & { title: string },
       updatedAt: number | undefined,
     ): ProductSidebarSession => {
       const productId = workspaceSessionKey(
@@ -172,6 +176,7 @@ export function SessionSidebar({
       return {
         id: productId,
         title: item.title,
+        lastPrompt: item.lastPrompt,
         opening: productId === openingSessionId,
         ...(updatedLabel ? { updatedLabel } : {}),
         ...(Number.isFinite(updatedAt) ? { updatedAt } : {}),
@@ -184,28 +189,15 @@ export function SessionSidebar({
     };
     const openedChat = opened?.work_mode === "chat";
     if (workMode === "chat") {
-      const rows = new Map<
-        string,
-        {
-          sessionId: string;
-          profileId: string;
-          workspaceRoot: string;
-          title: string | null;
-          updatedAt: number;
-        }
-      >();
-      const remember = (row: {
-        sessionId: string;
-        profileId: string;
-        workspaceRoot: string;
-        title: string | null;
-        updatedAt: number;
-      }) => {
+      type ChatRow = WorkspaceSessionRow & { workspaceRoot: string };
+      const rows = new Map<string, ChatRow>();
+      const remember = (row: ChatRow) => {
         const key = `${row.profileId}\n${row.sessionId}`;
         const previous = rows.get(key);
         rows.set(key, {
           ...row,
           title: previous?.title ?? row.title,
+          lastPrompt: previous?.lastPrompt ?? row.lastPrompt ?? null,
           updatedAt: Math.max(previous?.updatedAt ?? 0, row.updatedAt),
         });
       };
@@ -300,6 +292,7 @@ export function SessionSidebar({
                   : null) ??
               (selected && sessionError ? item.sessionId : null) ??
               t("New session"),
+            lastPrompt: item.lastPrompt ?? null,
             updatedAt: item.updatedAt,
           };
         })
@@ -319,6 +312,7 @@ export function SessionSidebar({
           sessionId: opened.session_id,
           profileId: opened.active_profile_id ?? "",
           title: activePromptTitle ?? t("New session"),
+          lastPrompt: null,
           updatedAt: Date.now(),
         });
       }

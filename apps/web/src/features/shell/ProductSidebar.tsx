@@ -48,6 +48,7 @@ export type ProductSidebarOrderMode = "manual" | "updated" | "oldest";
 export interface ProductSidebarSession {
   id: string;
   title: string;
+  lastPrompt?: string | null | undefined;
   blank?: boolean | undefined;
   opening?: boolean;
   /** Last-opened time, as epoch milliseconds or an ISO timestamp. */
@@ -311,12 +312,9 @@ export function ProductSidebar({
   const searchResults = useMemo<SearchResult[]>(() => {
     if (!normalizedQuery) return [];
     return flatSessions.filter(({ session, workspace }) => {
-      const workspaceMatches = [workspace.label, workspace.path].some((value) =>
-        value?.toLocaleLowerCase().includes(normalizedQuery),
-      );
       const title = titleOverrides.get(session.id) ?? session.title;
-      return (
-        workspaceMatches || title.toLocaleLowerCase().includes(normalizedQuery)
+      return [title, workspace.label, workspace.path, session.lastPrompt].some(
+        (value) => value?.toLocaleLowerCase().includes(normalizedQuery),
       );
     });
   }, [flatSessions, normalizedQuery, titleOverrides]);
@@ -934,7 +932,7 @@ export function ProductSidebar({
                     className={styles.searchInput}
                     value={query}
                     aria-label={t("Search sessions")}
-                    placeholder={t("Search sessions")}
+                    placeholder={t("Titles, folders, recent prompts")}
                     tabIndex={searchOpen ? 0 : -1}
                     onChange={(event) => setQuery(event.target.value)}
                     onKeyDown={onSearchKeyDown}
@@ -1051,7 +1049,11 @@ export function ProductSidebar({
                         renderSessionRow(
                           session,
                           `tree-search-${session.id}`,
-                          workspace.label,
+                          session.lastPrompt
+                            ?.toLocaleLowerCase()
+                            .includes(normalizedQuery)
+                            ? `${session.lastPrompt} · ${workspace.label}`
+                            : workspace.label,
                         ),
                       )}
                     </div>
@@ -1762,7 +1764,7 @@ function SessionRow({
             {titleText}
             {menuButton}
           </span>
-          <span className={styles.searchResultMeta}>
+          <span className={styles.searchResultMeta} title={meta}>
             {session.opening ? t("Opening…") : meta}
           </span>
         </>

@@ -766,6 +766,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Search runtime inventory": "搜索运行时清单",
   "Search session, task, role, or status…": "搜索会话、任务、角色或状态…",
   "Search sessions": "搜索会话",
+  "Titles, folders, recent prompts": "标题、文件夹、最近提问",
   "Search sessions…": "搜索会话…",
   "Selected full identity:": "所选完整身份：",
   "Self-paced": "自定节奏",
