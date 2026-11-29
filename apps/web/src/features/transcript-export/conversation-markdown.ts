@@ -7,8 +7,9 @@ import type { HydratedMessage } from "@octos-org/octoscode-client/protocol";
  *
  * It is the chat, for pasting into another tool as context: user and
  * assistant text only. Tool output, hidden reasoning and system rows are left
- * out, and consecutive messages from one speaker (an agent turn is many
- * assistant rows around tool calls) become one section.
+ * out. An agent turn is many assistant rows around tool calls and becomes one
+ * section; each user message keeps its own, so a prompt that got no reply (a
+ * failed or stopped turn) is not read as answered by the next one.
  */
 export interface ConversationMarkdownInput {
   sessionId: string;
@@ -48,7 +49,8 @@ export function conversationSections(messages: readonly HydratedMessage[]) {
     const text = trimBlankLines(message.content);
     if (!speaker || !text) continue;
     const last = sections.at(-1);
-    if (last?.speaker === speaker) last.parts.push(text);
+    if (speaker === "assistant" && last?.speaker === "assistant")
+      last.parts.push(text);
     else sections.push({ speaker, parts: [text] });
   }
   return sections;
