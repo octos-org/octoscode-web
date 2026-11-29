@@ -78,6 +78,7 @@ import {
   CORE_UI_METHODS,
   supportsFeature,
   supportsMethod,
+  LOCAL_MODELS_METHOD,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   SESSION_EXECUTION_ENVIRONMENT_READ,
   type PermissionProfileSelection,
@@ -1039,6 +1040,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           .then((commands) => commands.list(prefix, cursor)),
     };
   }, [protocol.client, session.opened]);
+  const localModelClient = supportsMethod(
+    models.management.capabilities,
+    LOCAL_MODELS_METHOD,
+  )
+    ? protocol.client
+    : null;
   const skillsSettingsAvailable =
     Boolean(protocol.client && session.opened) &&
     supportsMethod(session.capabilities, APPUI_SKILL_METHODS.LIST);
@@ -5637,6 +5644,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     <LaunchDecisionPanel
                       state={workspaceProduct.launch}
                       onboarding={workspaceProduct.onboarding}
+                      key={protocol.authorityKey}
+                      localModelClient={localModelClient}
                       error={workspaceError}
                       onSubmitOnboarding={(submission) =>
                         void workspaceProduct.submitOnboarding(submission)
@@ -7672,6 +7681,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           <ModelManagementSettings
                             key={models.management.authorityKey}
                             client={models.management.client}
+                            localModelClient={localModelClient}
                             profileId={models.management.profileId}
                             capabilities={models.management.capabilities}
                             profileDefaultKey={`${currentProfileModel?.providerId ?? ""}:${currentProfileModel?.modelId ?? ""}`}

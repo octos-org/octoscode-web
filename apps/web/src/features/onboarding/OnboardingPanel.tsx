@@ -1,3 +1,11 @@
+import {
+  LocalModelPicker,
+  type LocalModelClient,
+} from "../models/LocalModelPicker.tsx";
+import {
+  localModelSelection,
+  type LocalModelChoice,
+} from "../models/local-model-route.ts";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   type OnboardingRuntimeState,
@@ -20,6 +28,7 @@ import styles from "./OnboardingPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
 interface OnboardingPanelProps {
+  localModelClient?: LocalModelClient | null;
   state: OnboardingRuntimeState;
   onSubmit: (submission: OnboardingSubmission) => void;
   onRetry: () => void;
@@ -29,6 +38,7 @@ interface OnboardingPanelProps {
 }
 
 export function OnboardingPanel({
+  localModelClient,
   state,
   onSubmit,
   onRetry,
@@ -47,6 +57,7 @@ export function OnboardingPanel({
   const [makeDefault, setMakeDefault] = useState(true);
   const [familyId, setFamilyId] = useState(initialFamily?.id ?? "");
   const [modelId, setModelId] = useState(initialFamily?.models[0]?.id ?? "");
+  const [localModel, setLocalModel] = useState<LocalModelChoice | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [customEndpoint, setCustomEndpoint] = useState(false);
@@ -57,7 +68,7 @@ export function OnboardingPanel({
   const listedModel = customEndpoint
     ? undefined
     : models.find((model) => model.id === modelId);
-  const requiresApiKey = Boolean(family?.env);
+  const requiresApiKey = !localModel && Boolean(family?.env);
   const keyGuide = family ? providerKeyGuide(family.id) : null;
   const recognizedFamily = recognizeProviderFromKey(apiKey);
   const recognitionHint =
@@ -94,7 +105,7 @@ export function OnboardingPanel({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (step === "service") {
-      if (familyId && modelId) setStep("connect");
+      if (localModel || (familyId && modelId)) setStep("connect");
       return;
     }
     onSubmit({
@@ -105,7 +116,8 @@ export function OnboardingPanel({
       modelId,
       routeId,
       baseUrl,
-      apiKey,
+      apiKey: localModel ? "" : apiKey,
+      ...(localModel ? { localModel } : {}),
     });
   };
   const status = onboardingStatus(state.phase);
@@ -117,7 +129,7 @@ export function OnboardingPanel({
       <label
         key={candidate.id}
         className={
-          candidate.id === familyId
+          !localModel && candidate.id === familyId
             ? `${styles.provider} ${styles.selected}`
             : styles.provider
         }
@@ -126,8 +138,9 @@ export function OnboardingPanel({
           type="radio"
           name="provider"
           value={candidate.id}
-          checked={candidate.id === familyId}
+          checked={!localModel && candidate.id === familyId}
           onChange={() => {
+            setLocalModel(null);
             setFamilyId(candidate.id);
             setModelId(candidate.models[0]?.id ?? "");
             setCustomEndpoint(false);
@@ -205,30 +218,46 @@ export function OnboardingPanel({
                   </details>
                 ) : null}
               </fieldset>
-              <label className={styles.modelField}>
-                <span>{t("Model")}</span>
-                <select
-                  name="model"
-                  value={modelId}
+              {!localModel && (
+                <>
+                  <label className={styles.modelField}>
+                    <span>{t("Model")}</span>
+                    <select
+                      name="model"
+                      value={modelId}
+                      disabled={busy}
+                      onChange={(event) => setModelId(event.target.value)}
+                    >
+                      {models.map((candidate) => (
+                        <option key={candidate.id} value={candidate.id}>
+                          {candidate.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className={styles.advancedHint}>
+                    {modelCapabilityLabels(
+                      {
+                        vision: listedModel?.supports_vision,
+                        tools: listedModel?.supports_tools,
+                      },
+                      t,
+                    ).join(" · ")}
+                  </p>
+                </>
+              )}
+              {localModelClient && (
+                <LocalModelPicker
+                  client={localModelClient}
                   disabled={busy}
-                  onChange={(event) => setModelId(event.target.value)}
-                >
-                  {models.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className={styles.advancedHint}>
-                {modelCapabilityLabels(
-                  {
-                    vision: listedModel?.supports_vision,
-                    tools: listedModel?.supports_tools,
-                  },
-                  t,
-                ).join(" · ")}
-              </p>
+                  selectedModel={localModel}
+                  onSelect={(choice) => {
+                    setLocalModel(choice);
+                    setApiKey("");
+                    setCustomEndpoint(false);
+                  }}
+                />
+              )}
               <details className={styles.advanced}>
                 <summary>{t("Advanced")}</summary>
                 <small className={styles.advancedHint}>
@@ -277,8 +306,12 @@ export function OnboardingPanel({
           ) : (
             <>
               <div className={styles.selectionSummary}>
-                <strong>{t(provider.name)}</strong>
-                <span>{modelId}</span>
+                <strong>
+                  {localModel
+                    ? localModelSelection(localModel).route.label
+                    : t(provider.name)}
+                </strong>
+                <span>{localModel?.id ?? modelId}</span>
               </div>
               {requiresApiKey && keyGuide?.keyUrl ? (
                 <div className={styles.keyGuide}>
@@ -365,6 +398,10 @@ export function OnboardingPanel({
                         )}
                   </small>
                 </label>
+              ) : localModel ? (
+                <p className={styles.advancedHint}>
+                  {localModelSelection(localModel).route.base_url}
+                </p>
               ) : (
                 <div className={styles.keyless} role="status">
                   <strong>{t("No API key required")}</strong>
@@ -374,16 +411,19 @@ export function OnboardingPanel({
                   </span>
                 </div>
               )}
-              <label className={styles.checkbox}>
-                <input
-                  type="checkbox"
-                  checked={customEndpoint}
-                  disabled={busy}
-                  onChange={(event) => setCustomEndpoint(event.target.checked)}
-                />
-                <span>{t("Use a custom OpenAI-compatible endpoint")}</span>
-              </label>
-              {keyGuide?.keyless && !requiresApiKey ? null : null}
+              {!localModel && (
+                <label className={styles.checkbox}>
+                  <input
+                    type="checkbox"
+                    checked={customEndpoint}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setCustomEndpoint(event.target.checked)
+                    }
+                  />
+                  <span>{t("Use a custom OpenAI-compatible endpoint")}</span>
+                </label>
+              )}
               {customEndpoint ? (
                 <>
                   <label>
@@ -421,6 +461,21 @@ export function OnboardingPanel({
               {state.error ? (
                 <div className={styles.error} role="alert">
                   {(() => {
+                    if (
+                      localModel &&
+                      state.errorKind !== "chat_workspace_reserved"
+                    )
+                      return (
+                        <>
+                          {t(
+                            "Check that the local service is running and the model is still installed.",
+                          )}
+                          <details className={styles.errorDetails}>
+                            <summary>{t("Technical details")}</summary>
+                            <code>{state.error}</code>
+                          </details>
+                        </>
+                      );
                     const guidance = onboardingErrorGuidance(state.error);
                     if (guidance === null) return <span>{t(state.error)}</span>;
                     const step =
@@ -469,7 +524,10 @@ export function OnboardingPanel({
                   className="button button-ghost"
                   type="button"
                   disabled={busy}
-                  onClick={() => setStep("service")}
+                  onClick={() => {
+                    setLocalModel(null);
+                    setStep("service");
+                  }}
                 >
                   {t("Back")}
                 </button>
@@ -488,8 +546,7 @@ export function OnboardingPanel({
                 aria-busy={busy || undefined}
                 disabled={
                   busy ||
-                  !familyId ||
-                  !modelId ||
+                  (!localModel && (!familyId || !modelId)) ||
                   (step === "connect" &&
                     ((requiresApiKey && !customEndpoint && !apiKey.trim()) ||
                       !customUrlValid))
