@@ -2,9 +2,10 @@ import {
   expect,
   test,
   type APIRequestContext,
-  type Page,
+  type Locator,
 } from "@playwright/test";
 import { FIXTURE_ORIGIN, startSession } from "./fixture-session";
+import { composer, openSettings } from "./sessions";
 import { axeViolations } from "./axe";
 
 /**
@@ -21,24 +22,15 @@ const TITLES = Array.from({ length: 10 }, (_, index) =>
 );
 // Runs by listed Session index; -1 is a Session the sidebar does not list.
 const RUNS = [
-  {
+  ...[5_000, 9_000].map((ago_ms) => ({
     session: 0,
-    ago_ms: 5_000,
+    ago_ms,
     model: PRICED,
     input: 400,
     cache_read: 800,
     output: 300,
     cost: 0.012,
-  },
-  {
-    session: 0,
-    ago_ms: 9_000,
-    model: PRICED,
-    input: 400,
-    cache_read: 800,
-    output: 300,
-    cost: 0.012,
-  },
+  })),
   { session: -1, ago_ms: 7_000, model: UNPRICED, input: 50, output: 5 },
   { session: 1, ago_ms: 3 * DAY, model: UNPRICED, input: 900, output: 90 },
   {
@@ -52,17 +44,13 @@ const RUNS = [
   { session: 3, ago_ms: 60 * DAY, model: UNPRICED, input: 10, output: 1 },
 ];
 
-async function seed(
-  request: APIRequestContext,
-  workspace: string,
-  runs: readonly object[],
-) {
+async function seed(request: APIRequestContext, workspace: string) {
   await request.post(`${FIXTURE_ORIGIN}/__test__/usage/reset`);
   await request.post(
     `${FIXTURE_ORIGIN}/__test__/session-list/scoped?workspace=${encodeURIComponent(workspace)}`,
   );
   const response = await request.post(`${FIXTURE_ORIGIN}/__test__/usage/seed`, {
-    data: { workspace, profile: "_main", sessions: TITLES, runs },
+    data: { workspace, profile: "_main", sessions: TITLES, runs: RUNS },
   });
   return ((await response.json()) as { sessionIds: string[] }).sessionIds;
 }
@@ -75,7 +63,6 @@ async function reads(request: APIRequestContext) {
   return (await (
     await request.get(`${FIXTURE_ORIGIN}/__test__/usage/reads`)
   ).json()) as {
-    path: string;
     sessionId: string | null;
     from: string | null;
     bearer: boolean;
@@ -83,20 +70,9 @@ async function reads(request: APIRequestContext) {
   }[];
 }
 
-async function openUsage(page: Page, workspace: string) {
-  await startSession(page, workspace);
-  const entry = page.locator('aside [data-usage-nav="entry"]');
-  if (!(await entry.isVisible()))
-    await page.getByRole("button", { name: /Open sessions/ }).click();
-  await entry.click();
-  return page.locator("[data-usage-ledger]");
-}
-
-const totals = (usage: ReturnType<Page["locator"]>) =>
-  usage.locator("[data-usage-totals]");
-const figure = (usage: ReturnType<Page["locator"]>, label: string) =>
-  totals(usage)
-    .locator("div")
+const figure = (usage: Locator, label: string) =>
+  usage
+    .locator("[data-usage-totals] div")
     .filter({ has: usage.page().locator(`dt:text-is("${label}")`) })
     .locator("dd");
 
@@ -109,8 +85,13 @@ test("shows the server's totals by model, date and session, and switches without
   request,
 }) => {
   const workspace = `/workspace/usage-${Date.now()}`;
-  const ids = await seed(request, workspace, RUNS);
-  const usage = await openUsage(page, workspace);
+  const ids = await seed(request, workspace);
+  await startSession(page, workspace);
+  const entry = page.locator('aside [data-usage-nav="entry"]');
+  if (!(await entry.isVisible()))
+    await page.getByRole("button", { name: /Open sessions/ }).click();
+  await entry.click();
+  const usage = page.locator("[data-usage-ledger]");
   await expect(usage.getByRole("heading", { name: "Usage" })).toBeVisible();
 
   // Last 30 days: four listed runs plus one from a Session the sidebar does not list.
@@ -135,25 +116,24 @@ test("shows the server's totals by model, date and session, and switches without
   // One read per Session on the page; the token rides only in a header.
   const sessions = usage.locator("[data-usage-sessions] tbody tr");
   await expect(sessions).toHaveCount(8);
-  const planRow = usage.locator(`[data-usage-session="${ids[0]}"]`);
+  const row = (index: number) =>
+    usage.locator(`[data-usage-session="${ids[index]}"]`);
+  const planRow = row(0);
   await expect(planRow).toContainText("2");
   await expect(planRow).toContainText("$0.02");
-  await expect(usage.locator(`[data-usage-session="${ids[4]}"]`)).toContainText(
-    "No runs in this period.",
-  );
+  await expect(row(4)).toContainText("No runs in this period.");
   let log = await reads(request);
   expect(log.every((entry) => entry.bearer && !entry.tokenInUrl)).toBe(true);
   const readSessions = () =>
     new Set(log.map((entry) => entry.sessionId).filter(Boolean)).size;
   expect(readSessions()).toBe(8);
 
-  // The page's rows are not the totals: the server's count stays 5.
   // T-0734: opening the seeded workspace resumes an existing session instead of
   // creating a phantom 11th empty session, so page 2 holds the remaining 2 of 10.
   await usage.getByRole("button", { name: "Next page" }).click();
   await expect(usage.getByText("Page 2 of 2")).toBeVisible();
   await expect(sessions).toHaveCount(2);
-  await expect(usage.locator(`[data-usage-session="${ids[9]}"]`)).toBeVisible();
+  await expect(row(9)).toBeVisible();
   await expect(figure(usage, "Runs")).toHaveText("5");
   log = await reads(request);
   expect(readSessions()).toBe(10);
@@ -179,9 +159,7 @@ test("shows the server's totals by model, date and session, and switches without
   await expect(figure(usage, "Runs")).toHaveText("3");
   await page.waitForTimeout(2_000);
   await expect(figure(usage, "Runs")).toHaveText("3");
-  await expect(usage.locator(`[data-usage-session="${ids[1]}"]`)).toContainText(
-    "No runs in this period.",
-  );
+  await expect(row(1)).toContainText("No runs in this period.");
   await mode(request, "mode=ok");
   await usage.getByRole("radio", { name: "All time" }).check();
   await expect(figure(usage, "Runs")).toHaveText("6");
@@ -202,4 +180,26 @@ test("shows the server's totals by model, date and session, and switches without
   expect(stored).not.toContain("estimated_cost");
 
   expect(await axeViolations(page, "[data-usage-ledger]")).toEqual([]);
+});
+
+test("a spending limit keeps the draft until the user confirms sending", async ({
+  page,
+  request,
+}) => {
+  const workspace = "/workspace/spending-limit";
+  await seed(request, workspace);
+  await startSession(page, workspace);
+  const settings = await openSettings(page, "General");
+  await settings.getByLabel("Per-session limit (USD)").fill("0.02");
+  await settings.getByRole("button", { name: "Save spending limits" }).click();
+  await settings.getByRole("button", { name: "Close settings" }).click();
+  const input = composer(page);
+  await input.fill("Summarize my notes");
+  const cancel = page.waitForEvent("dialog").then((dialog) => dialog.dismiss());
+  await input.press("Enter");
+  await cancel;
+  await expect(input).toHaveValue("Summarize my notes");
+  page.once("dialog", (dialog) => dialog.accept());
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
 });

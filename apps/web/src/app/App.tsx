@@ -29,6 +29,8 @@ import {
   modelFacts,
 } from "../features/composer-bar/model-facts.ts";
 import { useModelFactSources } from "../features/composer-bar/use-model-fact-sources.ts";
+import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
+import { useSpendingLimits } from "../features/usage/spending-limits.ts";
 import { sessionUsage } from "../features/composer-bar/session-usage.ts";
 import { draftEstimate } from "../features/composer-bar/draft-estimate.ts";
 import { useLiveContext } from "../features/context/live-context.ts";
@@ -2159,7 +2161,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const readOnlyPeer =
     peerReadonlySlug(peers.readonlyRows, session.opened?.session_id ?? null) !==
     null;
-  const submit = async (override?: string, queueOnly = false) => {
+  const spending = useSpendingLimits(
+    session.connected ? protocol.client : null,
+    catalogProfileId,
+    session.opened?.session_id,
+    protocol.authorityKey,
+    conversation.queue.active?.turnId ?? null,
+    t,
+  );
+  const latestSubmit = useRef<typeof submit>(null);
+  const submit = async (
+    override?: string,
+    queueOnly = false,
+    spendingChecked = false,
+  ): Promise<void> => {
     const text = (override ?? draftRef.current).trim();
     // T-0753: a command picked from the Ctrl+K palette runs with an override,
     // while the composer may hold unrelated text. Only the draft that IS the
@@ -2262,6 +2277,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         intent.kind === "native-review")
     )
       return;
+    if (
+      spending.enabled &&
+      !spendingChecked &&
+      (intent.kind === "prompt" ||
+        intent.kind === "btw" ||
+        intent.kind === "gather")
+    ) {
+      const originalDraft = draftRef.current;
+      const attachments = conversation.attachments?.getSnapshot().entries;
+      const stillCurrent = () =>
+        activeSessionKeyRef.current === activeSessionKey &&
+        draftRef.current === originalDraft &&
+        conversation.attachments?.getSnapshot().entries === attachments;
+      if (await spending.allowSend(stillCurrent)) {
+        // Recheck the current permissions, attachments and session lock after the ledger read.
+        await latestSubmit.current?.(override, queueOnly, true);
+      }
+      return;
+    }
     // Local admission may reject an incomplete upload or a retired Session.
     // Keep the original text and image drafts until that admission succeeds.
     if (
@@ -2642,6 +2676,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }
   };
 
+  latestSubmit.current = submit;
+
   const switchToWriteAndContinue = async (denial: ReadOnlyDenial) => {
     if (
       readOnlyPeer ||
@@ -2659,6 +2695,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       activeSessionClientRef.current === client &&
       openedSessionIdRef.current === opened.session_id &&
       activeSessionKeyRef.current === retryKey;
+    if (spending.enabled && !(await spending.allowSend(ownerIsCurrent))) return;
     setPermissionRetryBusyTurnId(denial.turnId);
     setReadOnlyNoticeError(null);
     try {
@@ -6331,6 +6368,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         />
                       </Suspense>
                     ) : null}
+                    {spending.messages.length > 0 ? (
+                      <p className="field-note" role="status">
+                        {spending.messages.join(" ")}
+                      </p>
+                    ) : null}
                     {recoverFileOutput ? null : chatFileOutputsControl}
                     <SurfaceBoundary
                       key={activeSessionKey ?? undefined}
@@ -7486,6 +7528,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   />
                   <AppearanceSettings value={theme} onChange={setTheme} />
                   <BrowserPreferencesSettings />
+                  <SpendingLimitSettings
+                    limits={spending.limits}
+                    save={spending.save}
+                  />
                   {models.state.available ? (
                     <Suspense
                       fallback={<DeferredSurface label="Loading defaults…" />}
@@ -7871,6 +7917,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <NativeReviewDialog
             binding={nativeReview.binding}
             initialPrompt={nativeReview.prompt}
+            checkSpending={spending.enabled ? spending.allowSend : undefined}
             onClose={() => setNativeReview(null)}
           />
         </Suspense>

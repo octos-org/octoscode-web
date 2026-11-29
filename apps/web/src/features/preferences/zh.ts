@@ -7,6 +7,28 @@
 import { FLEET_ZH_COPY } from "../fleet/fleet-copy.ts";
 
 const catalog: Readonly<Record<string, string>> = {
+  Off: "关闭",
+  "Spending limits": "花费上限",
+  "This browser warns at 80% and asks before sending at the limit. Estimates include priced runs only. Leave a field blank to turn it off.":
+    "达到上限的 80% 时，此浏览器会提醒你；达到上限后，每次发送前会请你确认。估算只计入有价格记录的运行。留空即可关闭对应上限。",
+  "Daily limit (USD, UTC)": "每日上限（美元，按 UTC）",
+  "Per-session limit (USD)": "每个会话的上限（美元）",
+  "Save spending limits": "保存花费上限",
+  "Spending limits saved.": "已保存花费上限。",
+  "Couldn’t save spending limits in this browser.":
+    "无法在此浏览器保存花费上限。",
+  "Checking recorded spending…": "正在核对已记录的花费…",
+  "Today (UTC)": "今日（UTC）",
+  "{period} spending limit reached ({amount} of {limit}).":
+    "{period}已达到花费上限（已用 {amount}，上限 {limit}）。",
+  "{period} spending is near the limit ({amount} of {limit}).":
+    "{period}花费接近上限（已用 {amount}，上限 {limit}）。",
+  "{period}: spending is unknown.": "{period}花费未知。",
+  "{period}: spending for unpriced models is unknown.":
+    "{period}有模型缺少价格，这部分花费未知。",
+  "{period}: current spending is unknown. The last recorded amount ({amount}) reached the {limit} limit.":
+    "{period}当前花费未知。上次记录为 {amount}，已达到当时的 {limit} 上限。",
+  "Send this request anyway?": "仍要发送本次请求吗？",
   // Chat / Code navigation (two-modes flag).
   "Work mode": "工作模式",
   Chats: "对话",
