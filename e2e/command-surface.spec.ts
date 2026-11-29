@@ -224,3 +224,64 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
   expect(wire.calls("turn/start")).toHaveLength(3);
   expect(wire.calls("turn/interrupt")).toHaveLength(0);
 });
+
+/** T-0755: /context names Core's lifecycle values instead of echoing them. */
+async function openContext(page: Page, name: string) {
+  const box = page.locator(".composer textarea");
+  await box.fill("/context");
+  await box.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("context dialog keeps an unknown lifecycle value but marks it unknown", async ({
+  page,
+}) => {
+  await connectAndStartWorkspace(page, "/srv/work/context-compaction-unknown");
+  const dialog = await openContext(page, "Session context");
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Last compaction: unknown status (deferred) · 767,323 → 388,832 tokens",
+  );
+  await expect(dialog.getByText("Unknown state (replaying)")).toBeVisible();
+});
+
+test("context dialog shows compaction status and the unreported mode in English and Chinese", async ({
+  page,
+}) => {
+  await connectAndStartWorkspace(page, "/srv/work/context-compaction");
+  let dialog = await openContext(page, "Session context");
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Last compaction: applied · 767,323 → 388,832 tokens",
+  );
+  await expect(dialog.getByText("Exact", { exact: true })).toBeVisible();
+  const mode = dialog.getByRole("combobox", { name: "Compaction mode" });
+  await expect(mode).toHaveValue("");
+  await expect(mode.locator("option:checked")).toHaveText(
+    "Server default (not reported)",
+  );
+
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "octoscode.web.display.v1",
+      JSON.stringify({
+        version: 1,
+        theme: "terminal",
+        language: "zh",
+        vimMode: false,
+      }),
+    ),
+  );
+  await page.reload();
+  dialog = await openContext(page, "会话上下文");
+  await expect(dialog.getByRole("status")).toHaveText(
+    /^上次压缩：\s*已生效 · 767,323 → 388,832 token$/,
+  );
+  await expect(dialog.getByText("精确", { exact: true })).toBeVisible();
+  await expect(
+    dialog
+      .getByRole("combobox", { name: "压缩模式" })
+      .locator("option:checked"),
+  ).toHaveText("服务器默认（未报告）");
+  await expect(dialog).not.toContainText("installed");
+});

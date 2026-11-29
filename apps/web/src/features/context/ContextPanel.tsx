@@ -21,6 +21,30 @@ export interface ContextPanelProps {
   onModeChange: (mode: "llm" | "heuristic") => void;
 }
 
+type UiText = ReturnType<typeof useUiText>;
+
+/** Core's compaction `status` (`ContextCompactionStatus`). */
+function compactionStatusText(t: UiText, status: string): string {
+  if (status === "installed") return t("applied");
+  if (status === "failed") return t("failed");
+  return t("unknown status ({value0})", { value0: status });
+}
+
+/** Core's `recovery_state` (`ContextRecoveryState`). */
+function recoveryText(t: UiText, state: string): string {
+  if (state === "exact") return t("Exact");
+  if (state === "rebuilt") return t("Rebuilt from history");
+  if (state === "unknown") return t("Unknown");
+  return t("Unknown state ({value0})", { value0: state });
+}
+
+/** Core's compaction trigger: `manual`, or `agent_loop:<phase>` when the window fills. */
+function triggerText(t: UiText, trigger: string): string {
+  if (trigger === "manual") return t("manual");
+  if (trigger.startsWith("agent_loop:")) return t("automatic");
+  return t("unknown trigger ({value0})", { value0: trigger });
+}
+
 /** Runtime-owned lifecycle and cache facts. No transcript/prompt material is rendered. */
 export function ContextPanel({
   sessionId,
@@ -67,7 +91,7 @@ export function ContextPanel({
           </div>
           <div>
             <dt>{t("Recovery")}</dt>
-            <dd>{state.recovery_state}</dd>
+            <dd>{recoveryText(t, state.recovery_state)}</dd>
           </div>
           {state.cache_epoch_id ? (
             <div>
@@ -130,12 +154,12 @@ export function ContextPanel({
       {snapshot?.compacting ? (
         <p role="status">
           {t("Compacting context ·") + " "}
-          {snapshot.compacting.trigger}
+          {triggerText(t, snapshot.compacting.trigger)}
         </p>
       ) : compaction ? (
         <p role="status">
           {t("Last compaction:") + " "}
-          {compaction.status} ·{" "}
+          {compactionStatusText(t, compaction.status)} ·{" "}
           {compaction.token_estimate_before.toLocaleString()} →{" "}
           {compaction.token_estimate_after?.toLocaleString() ??
             t("not reported")}{" "}
@@ -178,8 +202,10 @@ export function ContextPanel({
                     onModeChange(event.target.value);
                 }}
               >
+                {/* Core reports the mode only in its reply to a mode change;
+                    until then this session runs on the server's default. */}
                 <option value="" disabled>
-                  {t("Not reported")}
+                  {t("Server default (not reported)")}
                 </option>
                 <option value="llm">{t("Model summary")}</option>
                 <option value="heuristic">{t("Deterministic")}</option>
