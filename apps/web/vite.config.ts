@@ -138,6 +138,7 @@ function basePath(): string {
 }
 
 export default defineConfig({
+  worker: { format: "es" },
   base: basePath(),
   build: {
     rolldownOptions: {

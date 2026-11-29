@@ -82,7 +82,7 @@ const engine = createJavaScriptRegexEngine({
 });
 
 let singleton: HighlighterCore | undefined;
-const requested = new Set<string>();
+const requested = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
 let loadCount = 0;
 
@@ -95,24 +95,19 @@ function highlighter(): HighlighterCore {
   return singleton;
 }
 
-function ensureLanguage(language: string): boolean {
+function loadLanguage(language: string): Promise<void> | undefined {
   const load = lazyLanguages.get(language);
-  if (!load) return true;
-  if (highlighter().getLoadedLanguages().includes(language)) return true;
-  if (!requested.has(language)) {
-    requested.add(language);
-    void load()
-      .then((module) => {
-        highlighter().loadLanguageSync(module.default);
-        loadCount += 1;
-        for (const listener of listeners) listener();
-      })
-      .catch(() => {
-        // Highlighting is optional. A missing grammar must leave readable,
-        // copyable plain code without an unhandled background rejection.
-      });
+  if (!load || highlighter().getLoadedLanguages().includes(language)) return;
+  let pending = requested.get(language);
+  if (!pending) {
+    pending = load().then((module) => {
+      highlighter().loadLanguageSync(module.default);
+      loadCount += 1;
+      for (const listener of listeners) listener();
+    });
+    requested.set(language, pending);
   }
-  return false;
+  return pending;
 }
 
 export function subscribeGrammarLoaded(listener: () => void): () => void {
@@ -124,26 +119,21 @@ export function grammarLoadCount(): number {
   return loadCount;
 }
 
-export function isGrammarLoaded(language: string | undefined): boolean {
-  const resolved = language ? aliases.get(language.toLowerCase()) : undefined;
-  return Boolean(
-    resolved && singleton?.getLoadedLanguages().includes(resolved),
-  );
-}
-
-export function highlightToHtml(
+export async function highlightToHtml(
   code: string,
-  language: string | undefined,
-): string | undefined {
-  const resolved = language ? aliases.get(language.toLowerCase()) : undefined;
-  if (!resolved || !ensureLanguage(resolved)) return undefined;
-  return removeInlineTokenStyles(
-    highlighter().codeToHtml(code, {
-      lang: resolved,
-      theme: "css-variables",
-      structure: "inline",
-    }),
-  );
+  language: string,
+): Promise<string | undefined> {
+  const resolved = aliases.get(language.toLowerCase());
+  if (!resolved) return undefined;
+  await loadLanguage(resolved);
+  const html = highlighter().codeToHtml(code, {
+    lang: resolved,
+    theme: "css-variables",
+    structure: "inline",
+  });
+  // In <pre>, real newlines preserve the source in both the DOM and the
+  // rendered block while plain text is replaced with highlighted spans.
+  return removeInlineTokenStyles(html.replaceAll("<br>", "\n"));
 }
 
 export interface HighlightToken {
@@ -157,7 +147,13 @@ export function highlightToTokens(
   language: string | undefined,
 ): HighlightToken[][] | undefined {
   const resolved = language ? aliases.get(language.toLowerCase()) : undefined;
-  if (!resolved || !ensureLanguage(resolved)) return undefined;
+  if (!resolved) return undefined;
+  const pending = loadLanguage(resolved);
+  if (pending) {
+    // Plain diff text remains readable when a grammar fails to load.
+    void pending.catch(() => {});
+    return undefined;
+  }
   try {
     const { tokens } = highlighter().codeToTokens(code, {
       lang: resolved,

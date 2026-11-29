@@ -92,10 +92,10 @@ test("code copy reports rejected and missing clipboard APIs without losing the c
   await expect(
     page.getByRole("alert").filter({ hasText: "Could not copy" }),
   ).toBeVisible();
-  await expect(page.locator(".md-code-block pre")).toContainText(
-    "return value * 2;",
+  await expect(page.locator(".md-code-block pre.shiki code")).toHaveJSProperty(
+    "textContent",
+    TS_CODE_BLOCK.split("\n").slice(1, -1).join("\n"),
   );
-  expect(errors).toEqual([]);
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -106,7 +106,6 @@ test("code copy reports rejected and missing clipboard APIs without losing the c
   await expect(
     page.getByRole("alert").filter({ hasText: "Could not copy" }),
   ).toBeVisible();
-  expect(errors).toEqual([]);
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -118,6 +117,7 @@ test("code copy reports rejected and missing clipboard APIs without losing the c
   await expect(
     page.getByRole("alert").filter({ hasText: "Could not copy" }),
   ).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test("360-message history stays readable while new output streams and unsafe Markdown stays inert", async ({

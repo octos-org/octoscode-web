@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type {
   PlanUpdated,
   UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
-import { ChangesView } from "../review/ChangesView.tsx";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
 import type { SupervisedTask } from "../supervision/model.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
@@ -23,6 +22,12 @@ import {
 import { resolvePanelFile } from "./panel-selection.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./SessionPanelTabs.module.css";
+
+const ChangesView = lazy(() =>
+  import("../review/ChangesView.tsx").then(({ ChangesView }) => ({
+    default: ChangesView,
+  })),
+);
 
 export interface SessionPanelHostProps {
   presentation: "column" | "drawer";
@@ -283,26 +288,28 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           }
         />
       ) : props.tab === "changes" ? (
-        <ChangesView
-          state={
-            props.selectedPath &&
-            !selectedPreviewId &&
-            props.diffReview.scope === "turn"
-              ? {
-                  ...props.diffReview,
-                  result: null,
-                  error: null,
-                  loading: false,
-                }
-              : props.diffReview
-          }
-          selectedPath={props.selectedPath}
-          changes={props.changes}
-          undone={props.changesUndone ?? false}
-          onOpenChange={openChange}
-          onRefresh={refresh}
-          onScopeChange={props.onChangesScope}
-        />
+        <Suspense fallback={null}>
+          <ChangesView
+            state={
+              props.selectedPath &&
+              !selectedPreviewId &&
+              props.diffReview.scope === "turn"
+                ? {
+                    ...props.diffReview,
+                    result: null,
+                    error: null,
+                    loading: false,
+                  }
+                : props.diffReview
+            }
+            selectedPath={props.selectedPath}
+            changes={props.changes}
+            undone={props.changesUndone ?? false}
+            onOpenChange={openChange}
+            onRefresh={refresh}
+            onScopeChange={props.onChangesScope}
+          />
+        </Suspense>
       ) : (
         <OutputsTab
           headerNote={props.headerNote}
