@@ -17,7 +17,10 @@ import { sendPrompt } from "./sessions";
 import { observeFrames, observeSent } from "./turn-observers";
 import { axeViolations } from "./axe";
 
-test.use({ channel: "chromium" });
+test.use({
+  channel: "chromium",
+  launchOptions: { args: ["--use-fake-device-for-media-stream"] },
+});
 
 test.afterEach(async ({ request }) => {
   for (const resource of ["terminal", "session-list", "peers"])
@@ -41,7 +44,7 @@ async function desktopSends(browser: Browser, folder: string, prompt: string) {
   return page;
 }
 
-async function phone(browser: Browser): Promise<Page> {
+async function phone(browser: Browser) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -106,9 +109,7 @@ test("a phone starts a new session in a watched folder, keeps a refused first ta
   const wire = observeFrames(page);
   await connectPhone(page);
   await watch(page, folder);
-  const create = page.getByRole("button", {
-    name: `在 ${name} 中新建会话`,
-  });
+  const create = page.getByRole("button", { name: `在 ${name} 中新建会话` });
   await expect(create).toBeEnabled();
   // A double tap must mint exactly one session, never a parallel empty one.
   await create.evaluate((node: HTMLButtonElement) => {

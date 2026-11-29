@@ -39,6 +39,10 @@ export async function phoneSpeechService(
     ?.query({ name: "microphone" })
     .catch(() => null);
   if (permission?.state === "denied") return null;
+  // Some browsers expose the speech API even on machines with no microphone.
+  // Checking device kinds doesn't open a stream or request permission.
+  const devices = await navigator.mediaDevices?.enumerateDevices();
+  if (!devices?.some((device) => device.kind === "audioinput")) return null;
   // Older mobile engines expose only the recognizer. They report service and
   // permission failures on the first user-initiated start.
   if (!Recognition.available) return { Recognition, local: false };
