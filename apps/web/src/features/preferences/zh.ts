@@ -7,6 +7,21 @@
 import { FLEET_ZH_COPY } from "../fleet/fleet-copy.ts";
 
 const catalog: Readonly<Record<string, string>> = {
+  "No skills installed. Installed skills add reusable instructions or tools to this profile.":
+    "还没有安装技能。技能可以为这个配置档案添加可复用的指令或工具。",
+  "No connectors are loaded. Connectors make tools from other services available to Octos.":
+    "当前没有加载连接器。通过连接器，Octos 可以使用其他服务提供的工具。",
+  "No long-term memories yet. Notes Octos keeps across conversations appear here.":
+    "暂无长期记忆。Octos 在不同会话之间保留的笔记会显示在这里。",
+  "Draft a memory request": "起草记忆请求",
+  "Write a reference document": "编写参考文档",
+  "Chats you start will appear here.": "你开始的对话会显示在这里。",
+  "Sessions you start in your project folders will appear here.":
+    "你在项目文件夹里开始的会话会显示在这里。",
+  "Sessions you start in this folder will appear here.":
+    "你在这个文件夹里开始的会话会显示在这里。",
+  "No matches": "没有匹配项",
+
   Off: "关闭",
   "Spending limits": "花费上限",
   "This browser warns at 80% and asks before sending at the limit. Estimates include priced runs only. Leave a field blank to turn it off.":
@@ -569,8 +584,6 @@ const catalog: Readonly<Record<string, string>> = {
   "No server-owned session files.": "没有服务器管理的会话文件。",
   "No sessions found.": "未找到会话。",
   "No sessions match this workspace.": "没有匹配此工作区的会话。",
-  "No sessions yet.": "暂无会话。",
-  "No skills installed in this Profile.": "此配置档案尚未安装技能。",
   "No task snapshots are available yet.": "暂无可用任务快照。",
   "No text content.": "没有文本内容。",
   "No threads returned for this Session.": "此会话未返回线程。",
@@ -2010,7 +2023,6 @@ const catalog: Readonly<Record<string, string>> = {
     "撤销点：开启自动快照后，Octos 会在每一轮开始前记录文件夹，改动可以回退。快照默认关闭；要开启，请在服务端的 profile 配置里把 snapshots.enabled 设为 true，然后重新打开会话。",
   "Edit memory": "编辑记忆",
   "Keep it": "保留",
-  "No long-term memories yet.": "还没有长期记忆。",
   "Not deleted: {reason}": "没有删除：{reason}",
   "Not saved: {reason}": "没有保存：{reason}",
   "Saved. The list below is the server's copy.":
@@ -2462,8 +2474,6 @@ const catalog: Readonly<Record<string, string>> = {
     "当前协议不支持添加、删除、编辑或 OAuth。",
   "{connected} connected · {connecting} connecting · {failed} failed · {disabled} disabled":
     "已连接 {connected} · 连接中 {connecting} · 失败 {failed} · 已停用 {disabled}",
-  "No connectors are loaded for this Session. One that was saved but hasn't taken effect isn't listed here.":
-    "此会话还没有加载连接器。已保存但还没生效的连接器不会列在这里。",
   "{count} waiting to take effect": "{count} 个待生效",
   "Waiting to take effect": "待生效",
   "Saved, takes effect after the server restarts": "已保存，重启服务后生效",

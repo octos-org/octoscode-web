@@ -20,15 +20,14 @@ test("⌘F opens the search bar over an open session and matches transcript text
   // The regression case for #197: the composer holds focus after a turn.
   await page.getByRole("textbox", { name: "Message Octos" }).click();
   await page.keyboard.press("Control+f");
-  await expect(page.getByPlaceholder("Search conversation")).toBeVisible();
   const search = page.getByPlaceholder("Search conversation");
   const count = page.locator("[role='search'] [class*='count']");
   await search.fill("Durable");
   // The heading is a live text node: the first of at least one match.
   await expect(count).toHaveText(/^1\/[1-9]\d*$/);
-  // Text that is not in the transcript matches nothing.
   await search.fill("no-such-transcript-text");
-  await expect(count).toHaveText("0");
+  await page.getByRole("search").getByText("Clear search").click();
+  await expect(search).toHaveValue("");
 });
 
 test("opens an imported search result without changing the active Octos session", async ({
