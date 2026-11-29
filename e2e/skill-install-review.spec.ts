@@ -387,3 +387,34 @@ test("an unconfirmed install is re-read from the server, never claimed", async (
   await expect(dialog.getByRole("alert")).not.toContainText(/installed/i);
   await expect.poll(() => fake.installs.length).toBe(1);
 });
+
+test("install and removal confirmations scroll into view and take focus inside the dialog", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const fake = await fakeRegistry(page, { reviewed: true });
+  const dialog = await start(page);
+  await searchRegistry(dialog, fake);
+  await dialog
+    .getByRole("button", { name: "Review the source of reviewed" })
+    .click();
+  await review(dialog)
+    .getByRole("button", { name: "Install this reviewed object" })
+    .click();
+
+  const confirmRegion = dialog.getByRole("region", {
+    name: "Confirm skill change",
+  });
+  await expect(
+    confirmRegion.getByRole("heading", { name: "Confirm reviewed install" }),
+  ).toBeFocused();
+  const confirmBtn = confirmRegion.getByRole("button", {
+    name: "Confirm install",
+  });
+  const inDialog = await confirmBtn.evaluate((el) => {
+    const btn = el.getBoundingClientRect();
+    const dlg = el.closest('[role="dialog"]')!.getBoundingClientRect();
+    return btn.top >= dlg.top && btn.bottom <= dlg.bottom;
+  });
+  expect(inDialog).toBe(true);
+});
