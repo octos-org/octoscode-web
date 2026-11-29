@@ -426,6 +426,13 @@ export function ConnectorsSettingsContent({
               ? t("Manage MCP connectors for this profile.")
               : t("Read-only MCP server status for this Session.")}
           </p>
+          {state && !state.servers.length && !saved.length ? (
+            <p>
+              {t(
+                "No connectors are loaded. Connectors make tools from other services available to Octos.",
+              )}
+            </p>
+          ) : null}
           {chatMode && (
             <p>
               {t("This chat can't use connectors. Switch to Code to use them.")}
@@ -661,13 +668,6 @@ export function ConnectorsSettingsContent({
                     count: saved.length,
                   })}`
                 : ""}
-            </p>
-          ) : null}
-          {state && !state.servers.length && !saved.length ? (
-            <p>
-              {t(
-                "No connectors are loaded for this Session. One that was saved but hasn't taken effect isn't listed here.",
-              )}
             </p>
           ) : null}
           <div className={styles.rows}>

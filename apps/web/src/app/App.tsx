@@ -3156,6 +3156,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
+      onCompose={() => {
+        if (presentation === "drawer") closePanelDrawer();
+        setConversationTab("chat");
+        requestAnimationFrame(() => composerRef.current?.focus());
+      }}
       width={panelLayout.width}
       availableWidth={() =>
         workspaceMainRef.current?.clientWidth ?? window.innerWidth
