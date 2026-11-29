@@ -13,6 +13,7 @@ import { useUiText } from "../preferences/ui-text.tsx";
 
 export function InventoryDialog({
   mode,
+  chatMode,
   client,
   sessionId,
   profileId,
@@ -20,6 +21,7 @@ export function InventoryDialog({
   onClose,
 }: {
   mode: "tools" | "mcp";
+  chatMode: boolean;
   client: OctosUiClient;
   sessionId: string;
   profileId: string;
@@ -125,6 +127,11 @@ export function InventoryDialog({
           "Read-only status reported by the server. This runtime does not provide tool or MCP configuration editing.",
         )}
       </p>
+      {mode === "mcp" && chatMode ? (
+        <p>
+          {t("This chat can't use connectors. Switch to Code to use them.")}
+        </p>
+      ) : null}
       <input
         type="search"
         aria-label={t("Search runtime inventory")}
