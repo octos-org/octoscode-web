@@ -23,6 +23,7 @@ import {
 import { CronIcon, ExpertsIcon, UsageIcon } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { HelpIcon } from "../../ui/ShellIcons.tsx";
+import type { ArchiveSelection } from "../imported-history/file-selection.ts";
 import { ArchiveSearch } from "../imported-history/ArchiveSearch.tsx";
 import styles from "./ProductSidebar.module.css";
 import {
@@ -107,7 +108,7 @@ export interface ProductSidebarProps {
   fleetAvailable?: boolean;
   /** Monotonic presentation intent from the /sessions command. */
   searchRequest?: number;
-  archiveScope?: string | null;
+  archiveSelection?: ArchiveSelection | null;
   sessionCreationAvailable?: boolean;
   /**
    * The Chat / Code switch, shown above the brand (two-modes flag). Absent:
@@ -216,7 +217,7 @@ export function ProductSidebar({
   fleetActive = false,
   fleetAvailable = true,
   searchRequest = 0,
-  archiveScope,
+  archiveSelection,
   sessionCreationAvailable: creationOffered = true,
   modeSwitch = null,
   chatMode = false,
@@ -250,8 +251,13 @@ export function ProductSidebar({
   const t = useUiText();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [archiveVisited, setArchiveVisited] = useState(false);
-  if (searchOpen && !archiveVisited) setArchiveVisited(true);
+  const [archiveVisited, setArchiveVisited] = useState<string | null>(null);
+  if (
+    searchOpen &&
+    archiveSelection &&
+    archiveSelection.scope !== archiveVisited
+  )
+    setArchiveVisited(archiveSelection.scope);
   const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
   const [uncontrolledViewMode, setUncontrolledViewMode] =
     useState<ProductSidebarViewMode>("grouped");
@@ -1229,7 +1235,7 @@ export function ProductSidebar({
                     <div className={styles.emptyState}>
                       <p>
                         {t(
-                          archiveScope
+                          archiveSelection
                             ? "No Octos sessions match “{query}”."
                             : "No sessions match “{query}”.",
                           {
@@ -1335,10 +1341,10 @@ export function ProductSidebar({
         )}
       </div>
 
-      {archiveVisited && archiveScope ? (
+      {archiveSelection && archiveVisited === archiveSelection.scope ? (
         <ArchiveSearch
-          key={archiveScope}
-          scope={archiveScope}
+          key={archiveSelection.scope}
+          selection={archiveSelection}
           open={searchOpen && !collapsed}
           query={normalizedQuery}
         />

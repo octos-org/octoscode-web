@@ -1076,6 +1076,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     confirmedPrincipal.token === connection.token
       ? confirmedPrincipal.id
       : null;
+  const archiveScope =
+    !remote && authenticatedMemoryProfileId
+      ? durableDraftScope(connection.endpoint, authenticatedMemoryProfileId)
+      : null;
+  const archiveSelection = useMemo(
+    () =>
+      archiveScope
+        ? { scope: archiveScope, tabFile: null as File | null }
+        : null,
+    [archiveScope],
+  );
   // Downloads for files delivered in the open Session, through the
   // authenticated blob API (`/api/files`) the composer uploads through.
   const attachmentSessionId = session.opened?.session_id ?? "";
@@ -5234,14 +5245,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 ) : null
               }
               onCollapsedChange={setSidebarCollapsed}
-              archiveScope={
-                !remote && authenticatedMemoryProfileId
-                  ? durableDraftScope(
-                      connection.endpoint,
-                      authenticatedMemoryProfileId,
-                    )
-                  : null
-              }
+              archiveSelection={archiveSelection}
               searchRequest={sessionSearchRequest}
               onNewSession={requestNewSession}
               onAddWorkspace={() => {

@@ -7,18 +7,20 @@ import {
   filePicker,
   selectedFile,
   type ArchiveHandle,
+  type ArchiveSelection,
 } from "./file-selection.ts";
 import styles from "./ArchiveSearch.module.css";
 
 export function ArchiveSearch({
-  scope,
+  selection,
   open,
   query,
 }: {
-  scope: string;
+  selection: ArchiveSelection;
   open: boolean;
   query: string;
 }) {
+  const { scope } = selection;
   const t = useUiText();
   const titleId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -101,6 +103,7 @@ export function ArchiveSearch({
         setLabel(file.name);
         setSkipped(data.skipped);
         setPermission(null);
+        selection.tabFile = remembered ? null : file;
         setTabOnly(!remembered);
         setBusy(false);
       } else if (active.current === next) {
@@ -119,6 +122,10 @@ export function ArchiveSearch({
     mounted.current = true;
     void (async () => {
       try {
+        if (selection.tabFile) {
+          await load(selection.tabFile);
+          return;
+        }
         const handle = filePicker() && (await selectedFile(scope));
         if (!live) return;
         if (handle) {
@@ -145,7 +152,7 @@ export function ArchiveSearch({
       active.current?.terminate();
       pending.current = active.current = null;
     };
-  }, [scope]);
+  }, [scope, selection]);
 
   useEffect(() => {
     if (open) worker?.postMessage({ kind: "search", query, limit });
@@ -189,6 +196,7 @@ export function ArchiveSearch({
     setBusy(true);
     try {
       if (hasSavedSelection.current) await selectedFile(scope, null);
+      selection.tabFile = null;
       hasSavedSelection.current = false;
       if (!mounted.current) return;
       active.current?.terminate();

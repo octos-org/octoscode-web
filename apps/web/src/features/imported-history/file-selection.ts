@@ -1,3 +1,9 @@
+/** The app keeps a standard pick in memory while the phone drawer is closed. */
+export interface ArchiveSelection {
+  scope: string;
+  tabFile: File | null;
+}
+
 /** The only persistent value is a user-selected file handle. */
 export interface ArchiveHandle extends FileSystemFileHandle {
   queryPermission(): Promise<PermissionState>;
