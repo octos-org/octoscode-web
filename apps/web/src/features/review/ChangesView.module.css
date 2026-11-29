@@ -100,12 +100,12 @@
 
 .changedPath strong {
   color: var(--dsw-alias-label-primary);
-  font: 500 12px/18px var(--dsw-font-family-code);
+  font: 500 0.75rem/1.125rem var(--dsw-font-family-code);
 }
 
 .changedPath small {
   color: var(--dsw-alias-label-tertiary);
-  font: 400 var(--dsw-font-size-micro)/16px var(--dsw-font-family-code);
+  font: 400 var(--dsw-font-size-micro)/1rem var(--dsw-font-family-code);
 }
 
 .changed em {
@@ -135,7 +135,7 @@
 .previewHeader h3 {
   overflow: hidden;
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -150,8 +150,8 @@
 }
 
 .root :global(.diff-line) {
-  font-size: 12px;
-  line-height: 24px;
+  font-size: 0.75rem;
+  line-height: 1.5rem;
 }
 
 .root :global(.diff-line) > .code {
@@ -161,7 +161,7 @@
 .plainNotice {
   margin: 0 0 var(--dsw-space-3);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .changedWord {

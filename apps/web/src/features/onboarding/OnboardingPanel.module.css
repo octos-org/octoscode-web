@@ -55,7 +55,7 @@
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .providerGroup {
@@ -68,7 +68,7 @@
 .providerGroup legend {
   margin-bottom: 8px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .providers {
@@ -110,7 +110,7 @@
 
 .providerText strong {
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -118,13 +118,13 @@
 .providerText small {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 14px;
+  line-height: 0.875rem;
 }
 
 .moreProviders {
   margin-top: 10px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .moreProviders summary {
@@ -143,7 +143,7 @@
 .advanced {
   padding: 8px 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .advanced summary {
@@ -154,7 +154,7 @@
 .advanced > p {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .selectionSummary {
@@ -168,7 +168,7 @@
 }
 
 .selectionSummary strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
@@ -195,7 +195,7 @@
 .secret small {
   color: var(--dsw-alias-label-caption);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .progress,
@@ -225,7 +225,7 @@
 .advancedHint {
   color: var(--dsw-alias-label-secondary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .secretRow {
@@ -259,7 +259,7 @@
 .keyless {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 17px;
+  line-height: 1.0625rem;
 }
 
 .progress {
@@ -288,7 +288,7 @@
 
 .failure strong {
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .failure code {

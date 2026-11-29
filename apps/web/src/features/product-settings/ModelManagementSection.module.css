@@ -34,9 +34,9 @@
 }
 
 .sectionHeading h2 {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
-  line-height: 24px;
+  line-height: 1.5rem;
 }
 
 .sectionHeading p,
@@ -44,8 +44,8 @@
 .parameterBoundary p,
 .guidance p {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .sectionHeading > div,
@@ -71,8 +71,8 @@
   border: none;
   border-radius: var(--dsw-radius-control);
   font: inherit;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -143,8 +143,8 @@
   box-sizing: border-box;
   padding: 11px 13px;
   border-radius: 10px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .readOnlyNotice,
@@ -223,9 +223,9 @@
 
 .providerTitleLine strong {
   overflow: hidden;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
-  line-height: 22px;
+  line-height: 1.375rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -237,15 +237,15 @@
   background: var(--dsw-specific-bubble);
   color: var(--dsw-alias-state-business-primary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .providerMeta,
 .providerEndpoint,
 .credentialStatus {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .providerEndpoint {
@@ -269,7 +269,7 @@
 .providerMutationWarning {
   color: var(--dsw-alias-state-warn-text);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .credentialStatus {
@@ -325,9 +325,9 @@
 }
 
 .editorTitle {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
-  line-height: 22px;
+  line-height: 1.375rem;
 }
 
 .fieldGrid {
@@ -351,16 +351,16 @@
 .fieldLabel,
 .deleteField > span {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .fieldHint,
 .fieldError,
 .validationHint {
   font-size: var(--dsw-font-size-micro);
-  line-height: 17px;
+  line-height: 1.0625rem;
 }
 
 .fieldHint,
@@ -387,8 +387,8 @@
   background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .input[aria-invalid="true"] {
@@ -401,7 +401,7 @@
 
 .codeInput {
   font-family: var(--dsw-font-family-code);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .selectInput {
@@ -419,8 +419,8 @@
   border-radius: 8px;
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
 }
 
 .suggestions {
@@ -450,7 +450,7 @@
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
   font-weight: 500;
-  line-height: 17px;
+  line-height: 1.0625rem;
 }
 
 .suggestionList {
@@ -475,7 +475,7 @@
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: var(--dsw-font-size-button);
-  line-height: 18px;
+  line-height: 1.125rem;
   text-align: left;
   cursor: pointer;
 }
@@ -512,9 +512,9 @@
 
 .parameterBoundary strong,
 .guidance strong {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .guidance {
@@ -539,7 +539,7 @@
 .guidanceHeading span,
 .guidanceHeading a {
   font-size: var(--dsw-font-size-micro);
-  line-height: 17px;
+  line-height: 1.0625rem;
 }
 
 .guidanceHeading span {
@@ -583,12 +583,12 @@
 .guidanceGrid dt {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 15px;
+  line-height: 0.9375rem;
 }
 
 .guidanceGrid dd {
   font-size: var(--dsw-font-size-micro);
-  line-height: 17px;
+  line-height: 1.0625rem;
 }
 
 .editorFooter {
@@ -610,15 +610,15 @@
 }
 
 .emptyState strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1.25rem;
 }
 
 .emptyState span {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .dialogBackdrop {
@@ -645,15 +645,15 @@
 }
 
 .deleteDialog h3 {
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
-  line-height: 24px;
+  line-height: 1.5rem;
 }
 
 .deleteDialog p {
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .deleteDialog code {

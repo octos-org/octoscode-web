@@ -17,7 +17,7 @@
   padding: 0 4px;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .contextUsage {

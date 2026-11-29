@@ -5,7 +5,7 @@
   border-radius: 9px;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .stop {
@@ -33,6 +33,6 @@
   .control {
     height: var(--dsw-control-h-lg);
     padding: 0 14px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 }

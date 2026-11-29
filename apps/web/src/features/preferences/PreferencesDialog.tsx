@@ -1,6 +1,12 @@
 import { useId, useState } from "react";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
-import { DISPLAY_THEMES, isDisplayTheme, isUiLanguage } from "./model.ts";
+import {
+  DISPLAY_THEMES,
+  isDisplayTheme,
+  isUiLanguage,
+  isTextSize,
+  isInterfaceDensity,
+} from "./model.ts";
 import { usePreferences } from "./preferences.tsx";
 import { useUiText } from "./ui-text.tsx";
 import styles from "./PreferencesDialog.module.css";
@@ -61,6 +67,34 @@ export function BrowserPreferencesContent() {
             "Terminal follows your browser’s light or dark appearance. Named palettes also update code highlighting.",
           )}
         </p>
+        <label>
+          {t("Text size")}
+          <select
+            value={preferences.textSize}
+            onChange={(event) => {
+              if (isTextSize(event.target.value))
+                preferences.setTextSize(event.target.value);
+            }}
+          >
+            <option value="small">{t("Small")}</option>
+            <option value="medium">{t("Medium")}</option>
+            <option value="large">{t("Large")}</option>
+            <option value="extra-large">{t("Extra large")}</option>
+          </select>
+        </label>
+        <label>
+          {t("Interface density")}
+          <select
+            value={preferences.density}
+            onChange={(event) => {
+              if (isInterfaceDensity(event.target.value))
+                preferences.setDensity(event.target.value);
+            }}
+          >
+            <option value="comfortable">{t("Comfortable")}</option>
+            <option value="compact">{t("Compact")}</option>
+          </select>
+        </label>
         <label className={styles.toggle}>
           <input
             type="checkbox"

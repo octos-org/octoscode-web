@@ -19,16 +19,16 @@
 
 .intro h2 {
   margin: 0;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 32px;
+  line-height: 2rem;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
 .home[data-variant="chooser"] .intro h2 {
-  font-size: 17px;
-  line-height: 24px;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
   letter-spacing: 0;
 }
 
@@ -37,8 +37,8 @@
   margin: 6px 0 0;
   overflow-wrap: anywhere;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
 }
 
 .resume {
@@ -76,7 +76,7 @@
 
 .resumeLabel {
   flex: none;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
@@ -84,7 +84,7 @@
   overflow: hidden;
   min-width: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -111,8 +111,8 @@
   gap: 4px 10px;
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .status p[data-tone="warn"] {
@@ -149,18 +149,18 @@
 .group h3 {
   margin: 0 0 10px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
-  line-height: 16px;
+  line-height: 1rem;
   letter-spacing: 0.02em;
 }
 
 .moreOffice > summary {
   padding-block: 12px;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1.25rem;
   cursor: pointer;
 }
 
@@ -232,16 +232,16 @@
 .card h4 {
   min-width: 0;
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 1.25rem;
 }
 
 .summary {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
 }
 
 .example {
@@ -255,7 +255,7 @@
   margin-bottom: 2px;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
-  line-height: 16px;
+  line-height: 1rem;
 }
 
 .example p {
@@ -263,9 +263,9 @@
   overflow: hidden;
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  line-height: 18px;
+  line-height: 1.125rem;
   white-space: pre-line;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -287,8 +287,8 @@
   align-items: center;
   gap: 4px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 .use {
@@ -300,9 +300,9 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
   cursor: pointer;
   transition:
     background-color var(--dsw-motion-feedback) var(--dsw-ease-out),
@@ -450,9 +450,9 @@
 .shortcutTitle {
   overflow: hidden;
   max-width: 100%;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1.25rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -522,7 +522,7 @@
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   transition: border-color var(--dsw-motion-feedback) var(--dsw-ease-out);
 }
 
@@ -573,9 +573,9 @@
   padding: 0 12px;
   border-radius: 7px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 1.125rem;
   transition:
     background-color var(--dsw-motion-feedback) var(--dsw-ease-out),
     box-shadow var(--dsw-motion-feedback) var(--dsw-ease-out),
@@ -602,8 +602,8 @@
 .count {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .home > .count:empty {
@@ -623,8 +623,8 @@
   border: 1px dashed var(--dsw-alias-border-l2);
   border-radius: 14px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
 }
 
 .empty p {
@@ -663,8 +663,8 @@
   }
 
   .intro h2 {
-    font-size: 20px;
-    line-height: 28px;
+    font-size: 1.25rem;
+    line-height: 1.75rem;
   }
 
   .example p {

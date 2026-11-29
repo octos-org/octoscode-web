@@ -27,7 +27,7 @@
 
 .header h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .eyebrow {
@@ -39,7 +39,7 @@
 
 .activity {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -51,7 +51,7 @@
 
 .group h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--dsw-alias-label-primary-dimmed);
 }
 
@@ -85,7 +85,7 @@
 
 .argv {
   font-family: var(--dsw-font-family-code);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
@@ -110,7 +110,7 @@
 
 .meta dd {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -164,7 +164,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -176,7 +176,7 @@
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .form textarea {
@@ -186,13 +186,13 @@
 
 .empty {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--dsw-alias-label-tertiary);
 }
 
 .error {
   margin: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--dsw-alias-state-error-text);
 }
 
@@ -203,7 +203,7 @@
   border-radius: 4px;
   background: var(--dsw-alias-bg-layer-3);
   font-family: var(--dsw-font-family-code);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--dsw-alias-label-primary-dimmed);
   max-height: 240px;
   overflow: auto;

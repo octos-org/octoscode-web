@@ -27,7 +27,7 @@
 }
 
 .heading h2 {
-  font-size: 22px;
+  font-size: 1.375rem;
   line-height: 1.3;
 }
 
@@ -35,7 +35,7 @@
   max-width: 62ch;
   margin-top: var(--dsw-space-1);
   color: var(--dsw-alias-label-secondary);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.6;
 }
 
@@ -92,7 +92,7 @@
   border-radius: 8px;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .range input {
@@ -125,12 +125,12 @@
 .empty,
 .pending {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.6;
 }
 
 .empty {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .section {
@@ -149,7 +149,7 @@
 }
 
 .sectionHead h3 {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -159,7 +159,7 @@
   min-width: 0;
   align-items: center;
   gap: var(--dsw-space-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .filter span {
@@ -202,14 +202,14 @@
 
 .totals dt {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .totals dd {
   display: grid;
   gap: 2px;
   margin: 0;
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -217,7 +217,7 @@
 
 .totals small {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.5;
 }
@@ -226,7 +226,7 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* Same columns in every table, so figures line up down the page. */
@@ -236,7 +236,7 @@
 
 .table caption {
   padding-bottom: var(--dsw-space-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-align: left;
 }
@@ -265,7 +265,7 @@
 
 .table thead th {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
 }
 
@@ -281,7 +281,7 @@
 
 .rowError {
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .rowButton {
@@ -322,7 +322,7 @@
   align-items: center;
   gap: var(--dsw-space-2);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -332,7 +332,7 @@
   align-items: center;
   gap: var(--dsw-space-3);
   color: var(--dsw-alias-state-error-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.6;
 }
 

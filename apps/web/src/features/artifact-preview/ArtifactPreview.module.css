@@ -38,7 +38,7 @@
 .identity strong {
   min-width: 0;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -111,7 +111,7 @@
   gap: var(--dsw-space-2);
   padding: var(--dsw-space-5);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   text-align: center;
 }
 
@@ -145,7 +145,7 @@
   overflow: auto;
   padding: var(--dsw-space-4);
   color: var(--dsw-alias-label-secondary);
-  font: 400 12px/1.65 var(--dsw-font-family-code);
+  font: 400 0.75rem/1.65 var(--dsw-font-family-code);
   overflow-wrap: anywhere;
   tab-size: 2;
   white-space: pre-wrap;

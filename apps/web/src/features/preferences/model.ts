@@ -9,12 +9,17 @@ export const DISPLAY_THEMES = [
   "solarized",
 ] as const;
 export type DisplayTheme = (typeof DISPLAY_THEMES)[number];
+export const TEXT_SIZES = ["small", "medium", "large", "extra-large"] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+export type InterfaceDensity = "comfortable" | "compact";
 export type UiLanguage = "en" | "zh";
 
 export interface DisplayPreferences {
   readonly theme: DisplayTheme;
   readonly language: UiLanguage;
   readonly vimMode: boolean;
+  readonly textSize: TextSize;
+  readonly density: InterfaceDensity;
 }
 
 /**
@@ -54,6 +59,14 @@ export function isUiLanguage(value: unknown): value is UiLanguage {
   return value === "en" || value === "zh";
 }
 
+export function isTextSize(value: unknown): value is TextSize {
+  return TEXT_SIZES.some((size) => size === value);
+}
+
+export function isInterfaceDensity(value: unknown): value is InterfaceDensity {
+  return value === "comfortable" || value === "compact";
+}
+
 function parseRecord(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null;
   try {
@@ -73,17 +86,32 @@ export function parseDisplayPreferences(
   const row = parseRecord(raw);
   if (
     !row ||
-    Object.keys(row).length !== (Object.hasOwn(row, "templates") ? 5 : 4) ||
+    Object.keys(row).some(
+      (key) =>
+        ![
+          "version",
+          "theme",
+          "language",
+          "vimMode",
+          "templates",
+          "textSize",
+          "density",
+        ].includes(key),
+    ) ||
     row.version !== 1 ||
     !isDisplayTheme(row.theme) ||
     !isUiLanguage(row.language) ||
-    typeof row.vimMode !== "boolean"
+    typeof row.vimMode !== "boolean" ||
+    (row.textSize !== undefined && !isTextSize(row.textSize)) ||
+    (row.density !== undefined && !isInterfaceDensity(row.density))
   )
     return null;
   return Object.freeze({
     theme: row.theme,
     language: row.language,
     vimMode: row.vimMode,
+    textSize: row.textSize ?? "medium",
+    density: row.density ?? "comfortable",
   });
 }
 
@@ -127,7 +155,11 @@ function sameIds(a: readonly string[], b: readonly string[]) {
 
 function samePreferences(a: DisplayPreferences, b: DisplayPreferences) {
   return (
-    a.theme === b.theme && a.language === b.language && a.vimMode === b.vimMode
+    a.theme === b.theme &&
+    a.language === b.language &&
+    a.vimMode === b.vimMode &&
+    a.textSize === b.textSize &&
+    a.density === b.density
   );
 }
 
@@ -153,6 +185,8 @@ export class DisplayPreferencesStore {
       theme: "terminal",
       language: /^zh(?:-|_|$)/i.test(browserLanguage) ? "zh" : "en",
       vimMode: false,
+      textSize: "medium",
+      density: "comfortable",
     };
     this.#snapshot = Object.freeze({
       ...this.#saved,
@@ -191,6 +225,8 @@ export class DisplayPreferencesStore {
       theme: preferences.theme,
       language: preferences.language,
       vimMode: preferences.vimMode,
+      textSize: preferences.textSize,
+      density: preferences.density,
       dirty,
       error,
       templates,
@@ -202,23 +238,20 @@ export class DisplayPreferencesStore {
   /** Saved display choices plus the shortcuts; nothing else is written. */
   #write(display: DisplayPreferences, templates: TemplateShortcuts) {
     if (!this.#storage) throw new Error(SAVE_ERROR);
-    const { theme, language, vimMode } = display;
+    const { theme, language, vimMode, textSize, density } = display;
     this.#storage.setItem(
       DISPLAY_PREFERENCES_KEY,
-      JSON.stringify(
-        templates.favorites.length || templates.recent.length
-          ? {
-              version: 1,
-              theme,
-              language,
-              vimMode,
-              templates: {
-                favorites: templates.favorites,
-                recent: templates.recent,
-              },
-            }
-          : { version: 1, theme, language, vimMode },
-      ),
+      JSON.stringify({
+        version: 1,
+        theme,
+        language,
+        vimMode,
+        ...(textSize === "medium" ? {} : { textSize }),
+        ...(density === "comfortable" ? {} : { density }),
+        ...(templates.favorites.length || templates.recent.length
+          ? { templates }
+          : {}),
+      }),
     );
   }
 
@@ -235,11 +268,20 @@ export class DisplayPreferencesStore {
       this.#publish({ ...this.#snapshot, vimMode });
   };
 
+  setTextSize = (textSize: TextSize): void => {
+    this.#publish({ ...this.#snapshot, textSize });
+  };
+
+  setDensity = (density: InterfaceDensity): void => {
+    this.#publish({ ...this.#snapshot, density });
+  };
+
   save = (): boolean => {
-    const { theme, language, vimMode } = this.#snapshot;
+    const { theme, language, vimMode, textSize, density } = this.#snapshot;
+    const display = { theme, language, vimMode, textSize, density };
     try {
-      this.#write({ theme, language, vimMode }, this.#snapshot.templates);
-      this.#saved = { theme, language, vimMode };
+      this.#write(display, this.#snapshot.templates);
+      this.#saved = display;
       this.#publish(this.#saved, null, this.#snapshot.templates, null);
       return true;
     } catch {
@@ -309,19 +351,25 @@ export function bindPreferencesDocument(
 ): () => void {
   const previousLanguage = root.getAttribute("lang");
   const previousTheme = root.getAttribute("data-display-theme");
+  const previousSize = root.getAttribute("data-text-size");
+  const previousDensity = root.getAttribute("data-density");
   const apply = () => {
-    const { language, theme } = store.getSnapshot();
+    const { language, theme, textSize, density } = store.getSnapshot();
     root.setAttribute("lang", language);
     root.setAttribute("data-display-theme", theme);
+    root.setAttribute("data-text-size", textSize);
+    root.setAttribute("data-density", density);
   };
   apply();
   const unsubscribe = store.subscribe(apply);
   return () => {
     unsubscribe();
-    const { language, theme } = store.getSnapshot();
+    const { language, theme, textSize, density } = store.getSnapshot();
     for (const [name, current, previous] of [
       ["lang", language, previousLanguage],
       ["data-display-theme", theme, previousTheme],
+      ["data-text-size", textSize, previousSize],
+      ["data-density", density, previousDensity],
     ] as const) {
       if (root.getAttribute(name) !== current) continue;
       if (previous === null) root.removeAttribute(name);

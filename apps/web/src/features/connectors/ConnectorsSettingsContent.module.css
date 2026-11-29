@@ -49,8 +49,8 @@
 
 .savedState {
   margin: 0;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 
 .signIn {
@@ -64,7 +64,7 @@
   display: block;
   margin-top: var(--dsw-space-1);
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .signInPaste {
@@ -82,7 +82,7 @@
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .actions .linkButton {
@@ -118,16 +118,16 @@
 }
 
 .editor h3 {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 }
 
 .field {
   display: grid;
   gap: var(--dsw-space-2);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .field input,
@@ -141,7 +141,7 @@
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .field input:focus-visible,
@@ -154,7 +154,7 @@
 
 .field small {
   color: var(--dsw-alias-label-tertiary);
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 
 .confirm {
@@ -164,8 +164,8 @@
   border-radius: 8px;
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 @media (max-width: 560px) {

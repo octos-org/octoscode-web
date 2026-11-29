@@ -16,7 +16,7 @@
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   transition:
     background-color var(--dsw-motion-feedback) var(--dsw-ease-out),
     scale var(--dsw-motion-feedback) var(--dsw-ease-out);
@@ -39,7 +39,7 @@
 .error {
   margin: 0 0 8px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
@@ -53,7 +53,7 @@
   background: var(--dsw-specific-input-major);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family-code);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
   resize: vertical;
   overflow-wrap: anywhere;

@@ -9,8 +9,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--dsw-alias-label-primary);
-  font-size: 15px;
-  line-height: 25px;
+  font-size: 0.9375rem;
+  line-height: 1.5625rem;
 }
 
 .markdown-body > :first-child,
@@ -33,23 +33,23 @@
 }
 
 .markdown-body h1 {
-  font-size: 24px;
-  line-height: 32px;
+  font-size: 1.5rem;
+  line-height: 2rem;
 }
 
 .markdown-body h2 {
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
 }
 
 .markdown-body h3 {
-  font-size: 17px;
-  line-height: 25px;
+  font-size: 1.0625rem;
+  line-height: 1.5625rem;
 }
 
 .markdown-body :where(h4, h5, h6) {
   margin: 18px 0 8px;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .markdown-body strong {
@@ -169,7 +169,7 @@
   padding: 8px 13px;
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-secondary);
-  font: 500 var(--dsw-font-size-micro)/18px var(--dsw-font-family-code);
+  font: 500 var(--dsw-font-size-micro)/1.125rem var(--dsw-font-family-code);
 }
 
 .md-code-banner button {
@@ -204,8 +204,8 @@
 .md-copy-error {
   padding: 8px 13px;
   color: var(--dsw-alias-state-error-text);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .md-code-block pre {
@@ -214,7 +214,7 @@
   padding: 14px 16px;
   background: var(--dsw-specific-tip) !important;
   white-space: pre;
-  font: 400 12px/20px var(--dsw-font-family-code);
+  font: 400 0.75rem/1.25rem var(--dsw-font-family-code);
 }
 
 .md-code-block pre code {
@@ -231,7 +231,7 @@
   background: var(--dsw-specific-tip);
   color: var(--dsw-alias-label-primary);
   white-space: pre;
-  font: 400 12px/20px var(--dsw-font-family-code);
+  font: 400 0.75rem/1.25rem var(--dsw-font-family-code);
 }
 
 .markdown-body pre.md-code-plain code {

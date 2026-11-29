@@ -86,7 +86,7 @@
 .tableScroll table {
   border-collapse: collapse;
   color: var(--dsw-alias-label-secondary);
-  font: 400 12px/1.5 var(--dsw-font-family);
+  font: 400 0.75rem/1.5 var(--dsw-font-family);
   font-variant-numeric: tabular-nums;
 }
 
@@ -147,7 +147,7 @@
   place-items: center;
   padding: var(--dsw-space-5);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 0.75rem;
   text-align: center;
 }
 
