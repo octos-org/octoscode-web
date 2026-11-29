@@ -28,7 +28,7 @@ function timeline(page: Page): Locator {
 async function sendInFlight(page: Page, marker: string): Promise<void> {
   await page.goto("/");
   await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Auth token").fill(token);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 
   // A real server opens its folder browser first; type the path instead.

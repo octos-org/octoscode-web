@@ -11,7 +11,7 @@ export function connectionEndpointError(endpoint: string): string | null {
     return "Use an http, https, ws, or wss address.";
   }
   if (url.username || url.password || url.search || url.hash) {
-    return "Use the server address without credentials, query parameters, or a fragment. Put your token in Auth token.";
+    return "Use the server address without credentials, query parameters, or a fragment. Enter your access token in its own field.";
   }
   return null;
 }

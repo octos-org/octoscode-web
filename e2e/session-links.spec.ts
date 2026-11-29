@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_ORIGIN, FIXTURE_TOKEN, startSession } from "./fixture-session";
+import { authenticate, startSession, FIXTURE_ORIGIN } from "./fixture-session";
 import { composer } from "./sessions";
 import { observeFrames } from "./turn-observers";
 
@@ -39,12 +39,6 @@ async function openInWrongWorkspace(page: Page) {
     });
   });
   return requests;
-}
-
-async function authenticate(page: Page) {
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Auth token", { exact: true }).fill(FIXTURE_TOKEN);
-  await page.getByLabel("Auth token", { exact: true }).press("Enter");
 }
 
 async function createConversation(page: Page) {

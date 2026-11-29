@@ -100,7 +100,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Artifacts —": "产物 —",
   "Aside — /btw": "旁问 — /btw",
   "Ask Octos to work on this repository": "让 Octos 处理此代码仓库",
-  "Auth token": "访问令牌",
+  "Access token": "访问令牌",
   "Authoritative diff preview": "服务器确认的差异预览",
   "Automatic snapshots are disabled. Existing snapshots remain available.":
     "自动快照已禁用。现有快照仍可使用。",
@@ -256,8 +256,10 @@ const catalog: Readonly<Record<string, string>> = {
     "Octos 以此环境变量名称存储只写密钥；密钥值本身绝不会回读。",
   Cost: "费用",
   "Could not connect": "连接失败",
-  "Auth token is required.": "请输入访问令牌。",
-  "Re-enter the token": "重新输入访问令牌",
+  "Use the server address without credentials, query parameters, or a fragment. Enter your access token in its own field.":
+    "服务器地址不能包含凭据、查询参数或片段。请在访问令牌输入框中填写凭据。",
+  "Access token is required.": "请输入访问令牌。",
+  "Re-enter the access token": "重新输入访问令牌",
   "Can't reach {value0}": "连不上 {value0}",
   "check the address": "检查服务器地址",
   "Could not open the Octos UI Protocol connection":
@@ -1098,6 +1100,7 @@ const catalog: Readonly<Record<string, string>> = {
   "{value0} stopped": "{value0} 已停止",
   "{value0} failed": "{value0} 失败",
   "Technical details": "技术详情",
+  "Session ID": "会话 ID",
   "The connection to Octos was interrupted. Reconnecting; queued messages will wait until the session is ready.":
     "与 Octos 的连接已中断，正在重连；排队的消息会等到会话恢复后再发送。",
   "The connection was restored. Reloading the session before accepting more work.":
@@ -1389,7 +1392,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Server's working directory": "服务器的工作目录",
   "Server's working directory (path not reported)":
     "服务器的工作目录（路径未报告）",
-  "The server refused this token": "访问令牌不对，请重新输入。",
+  "The server refused this access token": "访问令牌不对，请重新输入。",
   "Streaming messages and tool activity will appear here.":
     "流式消息和工具活动将在此显示。",
   "Couldn't resume chat — nothing was sent": "无法恢复聊天 — 未发送任何内容",
@@ -1515,7 +1518,7 @@ const catalog: Readonly<Record<string, string>> = {
   "That pairing link did not work": "配对链接无法使用",
   "Found Octos on {value0}.": "在 {value0} 发现了 Octos。",
   "Connect to {value0}": "连接到 {value0}",
-  "Your token stays in this browser tab. Your server address is remembered.":
+  "Your access token stays in this browser tab. Your server address is remembered.":
     "访问令牌仅保存在此浏览器标签页中，服务器地址会被记住。",
   "That link was already used. Start the server again for a fresh link.":
     "该链接已被使用。请重新启动服务器以获取新链接。",
@@ -2042,9 +2045,9 @@ const catalog: Readonly<Record<string, string>> = {
   "Back to latest ↓": "回到最新 ↓",
   "Cancel pending Session navigation": "取消等待中的会话切换",
   "Check status": "检查状态",
-  "Check that your server is running and your token is current.":
+  "Check that your server is running and your access token is current.":
     "请确认服务器正在运行，并且访问令牌仍然有效。",
-  "Check that your server is running. If it requires authentication, enter its token above.":
+  "Check that your server is running. If it requires authentication, enter its access token above.":
     "请确认服务器正在运行。如果它需要认证，请在上方填写访问令牌。",
   "Checking status…": "正在检查状态…",
   "Checking the last response": "正在检查上一条回复",
@@ -2107,7 +2110,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Fixed order": "固定顺序",
   "Forget this server?": "忘记这个服务器？",
   Hide: "隐藏",
-  "Hide token": "隐藏访问令牌",
+  "Hide access token": "隐藏访问令牌",
   "If the conversation no longer exists, the server may open an empty session. Opening the link does not send a message.":
     "如果这段对话已经不存在，服务器可能会打开一个空会话。打开链接不会发送任何消息。",
   "If the response was lost, for example because the server restarted, continue without confirming its outcome. This does not stop or resend it; queued messages send next.":
@@ -2143,7 +2146,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Opening conversation…": "正在打开对话…",
   "Opening…": "正在打开…",
   Operation: "操作",
-  "Paste your server token": "粘贴服务器的访问令牌",
+  "Paste your access token": "粘贴服务器的访问令牌",
   "Peer control": "协作者控制",
   "Queued messages remain here. You can remove them below.":
     "排队的消息还在，可以在下方移除。",
@@ -2167,7 +2170,7 @@ const catalog: Readonly<Record<string, string>> = {
   Server: "服务器",
   "Session switch runs next": "接下来切换会话",
   "Sessions and workspaces": "会话和工作区",
-  "Show token": "显示访问令牌",
+  "Show access token": "显示访问令牌",
   "Show {count} earlier messages": "显示更早的 {count} 条消息",
   "Skip to content": "跳到主要内容",
   "Sort by": "排序方式",
@@ -2222,7 +2225,7 @@ const catalog: Readonly<Record<string, string>> = {
   "{seconds} s · {words} words": "{seconds} 秒 · {words} 个词",
   "{seconds} s · {words} characters": "{seconds} 秒 · {words} 字",
   "{value0} — {value1}": "{value0} — {value1}",
-  "{value0}. The browser cannot distinguish an unavailable server from a rejected token. If these are correct, check allowed Web origins and WebSocket proxy forwarding.":
+  "{value0}. The browser cannot distinguish an unavailable server from a rejected access token. If these are correct, check allowed Web origins and WebSocket proxy forwarding.":
     "{value0}。浏览器无法区分服务器不可用和访问令牌被拒绝。如果这两项都没问题，请检查允许的网页来源和 WebSocket 代理转发。",
   "{words} words": "{words} 个词",
   "{words} characters": "{words} 字",

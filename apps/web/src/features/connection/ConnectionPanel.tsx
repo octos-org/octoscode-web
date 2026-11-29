@@ -5,6 +5,8 @@ import { connectionEndpointError } from "./validation.ts";
 import styles from "./ConnectionPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
+const MISSING_ACCESS_TOKEN = "Access token is required.";
+
 export interface ConnectionDraft {
   endpoint: string;
   token: string;
@@ -26,7 +28,7 @@ interface ConnectionPanelProps {
    * The raw failure was the handshake error, which the browser CANNOT tell
    * apart from a rejected token. §5.1's classified message names the address;
    * this flag keeps the honest second half — "if it requires authentication,
-   * enter its token above" — so an empty-token connect is never diagnosed as
+   * enter its access token above" — so an empty-token connect is never diagnosed as
    * an address problem alone.
    */
   handshakeAmbiguous?: boolean;
@@ -84,6 +86,8 @@ export function ConnectionPanel({
     if (key === "endpoint") setValidationError(null);
     onChange({ ...value, [key]: next });
   };
+  const tokenInvalid = validationError === MISSING_ACCESS_TOKEN;
+  const originInvalid = Boolean(validationError) && !tokenInvalid;
   const errorText = (message: string) =>
     message.startsWith("Can't reach ")
       ? t("Can't reach {value0}", {
@@ -101,7 +105,7 @@ export function ConnectionPanel({
       return;
     }
     if (!value.token.trim()) {
-      setValidationError("Auth token is required.");
+      setValidationError(MISSING_ACCESS_TOKEN);
       tokenInputRef.current?.focus({ preventScroll: true });
       return;
     }
@@ -231,20 +235,15 @@ export function ConnectionPanel({
               spellCheck={false}
               inputMode="url"
               autoComplete="url"
-              aria-invalid={
-                validationError && validationError !== "Auth token is required."
-                  ? "true"
-                  : undefined
-              }
-              aria-describedby={`connection-origin-help${validationError && validationError !== "Auth token is required." ? " connection-origin-error" : ""}`}
+              aria-invalid={originInvalid || undefined}
+              aria-describedby={`connection-origin-help${originInvalid ? " connection-origin-error" : ""}`}
             />
             <small id="connection-origin-help" className={styles.fieldHelp}>
               {t(
                 "Usually the address of this page. Change it to use another server.",
               )}
             </small>
-            {validationError &&
-            validationError !== "Auth token is required." ? (
+            {validationError && originInvalid ? (
               <small
                 id="connection-origin-error"
                 className={styles.validation}
@@ -255,7 +254,7 @@ export function ConnectionPanel({
             ) : null}
           </div>
           <div className={styles.tokenField}>
-            <label htmlFor="connection-token">{t("Auth token")}</label>
+            <label htmlFor="connection-token">{t("Access token")}</label>
             <div className={styles.tokenInput}>
               <input
                 ref={tokenInputRef}
@@ -263,25 +262,23 @@ export function ConnectionPanel({
                 name="token"
                 value={value.token}
                 onChange={(event) => field("token", event.target.value)}
-                placeholder={t("Paste your server token")}
+                placeholder={t("Paste your access token")}
                 type={showToken ? "text" : "password"}
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
                 disabled={connecting}
-                aria-invalid={
-                  validationError === "Auth token is required."
-                    ? "true"
-                    : undefined
-                }
-                aria-describedby={`connection-token-help${validationError === "Auth token is required." ? " connection-token-error" : ""}`}
+                aria-invalid={tokenInvalid ? "true" : undefined}
+                aria-describedby={`connection-token-help${tokenInvalid ? " connection-token-error" : ""}`}
               />
               <button
                 className={styles.showToken}
                 type="button"
                 onClick={() => setShowToken((shown) => !shown)}
                 disabled={connecting}
-                aria-label={showToken ? t("Hide token") : t("Show token")}
+                aria-label={
+                  showToken ? t("Hide access token") : t("Show access token")
+                }
               >
                 {showToken ? t("Hide") : t("Show")}
               </button>
@@ -289,7 +286,7 @@ export function ConnectionPanel({
             <small id="connection-token-help" className={styles.fieldHelp}>
               {t("Required only if your server uses authentication.")}
             </small>
-            {validationError === "Auth token is required." ? (
+            {validationError && tokenInvalid ? (
               <small
                 id="connection-token-error"
                 className={styles.validation}
@@ -311,17 +308,17 @@ export function ConnectionPanel({
                 <span>
                   {value.token.trim()
                     ? t(
-                        "Check that your server is running and your token is current.",
+                        "Check that your server is running and your access token is current.",
                       )
                     : t(
-                        "Check that your server is running. If it requires authentication, enter its token above.",
+                        "Check that your server is running. If it requires authentication, enter its access token above.",
                       )}
                 </span>
                 <details className={styles.troubleshooting}>
                   <summary>{t("Connection details")}</summary>
                   <p>
                     {t(
-                      "{value0}. The browser cannot distinguish an unavailable server from a rejected token. If these are correct, check allowed Web origins and WebSocket proxy forwarding.",
+                      "{value0}. The browser cannot distinguish an unavailable server from a rejected access token. If these are correct, check allowed Web origins and WebSocket proxy forwarding.",
                       { value0: errorText(error) },
                     )}
                   </p>
@@ -363,7 +360,7 @@ export function ConnectionPanel({
         )}
         <p className={styles.note}>
           {t(
-            "Your token stays in this browser tab. Your server address is remembered.",
+            "Your access token stays in this browser tab. Your server address is remembered.",
           )}
         </p>
         <div className={styles.footer}>

@@ -15,7 +15,7 @@ async function connect(page: Page, token: string): Promise<Locator> {
   await page.goto("/");
   await expect(page.locator("#connection-title")).toBeVisible();
   await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Auth token", { exact: true }).fill(token);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   const form = page.getByRole("region", {
     name: /Add workspace|Browse server folders/,

@@ -515,7 +515,7 @@ export function PermissionControl(props: PermissionControlProps) {
         <button
           ref={triggerRef}
           type="button"
-          className={styles.trigger}
+          className={`${styles.trigger} ${styles.permissionTrigger}`}
           aria-label={`${labels.menu}: ${label}`}
           aria-haspopup="menu"
           aria-expanded={open}

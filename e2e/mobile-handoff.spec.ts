@@ -67,8 +67,9 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   );
   await expect(phone.getByRole("alert")).toContainText("not filled in");
   await phone.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await expect(phone.getByLabel("Auth token", { exact: true })).toHaveValue("");
-  await phone.getByLabel("Auth token", { exact: true }).fill(TOKEN);
+  const tokenField = phone.getByLabel("Access token", { exact: true });
+  await expect(tokenField).toHaveValue("");
+  await tokenField.fill(TOKEN);
   await phone.getByRole("button", { name: "Connect", exact: true }).tap();
   await phone
     .getByRole("region", { name: /^Waiting for you/ })
@@ -141,13 +142,12 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
     // Soft, so a regression still reaches the check of where the token went.
     await expect.soft(page.getByLabel("Server origin")).toHaveValue(url.origin);
     await expect.soft(page.getByRole("alert")).toContainText("not filled in");
-    await expect(page.getByLabel("Auth token", { exact: true })).toHaveValue(
-      "",
-    );
+    const tokenField = page.getByLabel("Access token", { exact: true });
+    await expect(tokenField).toHaveValue("");
     expect(sockets).toEqual([]);
 
     // A token pasted now goes to the origin on screen, not the link's server.
-    await page.getByLabel("Auth token", { exact: true }).fill(TOKEN);
+    await tokenField.fill(TOKEN);
     const opening = page.waitForEvent("websocket");
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     const socket = await opening;
@@ -158,7 +158,7 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
 
     // An operator selecting a different server must not import its paths there.
     await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-    await page.getByLabel("Auth token", { exact: true }).fill(TOKEN);
+    await tokenField.fill(TOKEN);
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("different server");
     await expect(
