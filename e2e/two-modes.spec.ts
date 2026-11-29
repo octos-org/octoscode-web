@@ -344,8 +344,7 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   await expect(page.locator("details[data-step-group]").last()).toContainText(
     "1 steps failed",
   );
-  // ...and, once the turn is over, no offer to widen it: file outputs are a
-  // choice of their own (T-E).
+  // Chat never offers the Code action that also replays the turn.
   await expect(stopButton(page)).toHaveCount(0);
   await expect(page.getByText("Switch to write and continue")).toHaveCount(0);
 
@@ -400,7 +399,7 @@ test("a chat sends nothing until the server confirms read-only, in either langua
   ).toBeVisible();
 });
 
-test("file outputs turn on through the real SET, write into Outputs, and turn off again", async ({
+test("a denied Chat write offers file outputs and saves only on the user's next request", async ({
   page,
   request,
 }) => {
@@ -408,59 +407,58 @@ test("file outputs turn on through the real SET, write into Outputs, and turn of
   const frames = observeFrames(page);
   await newChat(page);
   const chatId = frames.calls("session/chat/create")[0]!.params!.session_id;
-  // T-0671 (F-0634-2): every SET is counted with its parameters. One Allow or
-  // Turn off is exactly one SET; nothing follows its readback or a reconnect.
   const sets = () =>
-    frames.calls("permission/profile/set").map((frame) => frame.params);
+    frames.calls("permission/profile/set").map((f) => f.params);
   const reads = () => frames.calls("permission/profile/list").length;
   const set = (mode: string) => ({
     session_id: chatId,
     update: { mode, network: "deny" },
   });
+  const editor = composer(page);
+  const send = async (prompt: string) => {
+    await editor.fill(prompt);
+    await editor.press("Enter");
+  };
+  const allowButton = { name: "Allow file outputs", exact: true };
+  const allow = page.getByRole("log").getByRole("button", allowButton);
   await expect.poll(sets).toEqual([set("read_only")]);
-
-  // Off by default (the read-only draft chain is the T-D test's).
-  await expect(
-    page.getByRole("button", { name: "Allow file outputs" }).first(),
-  ).toBeVisible();
-
-  // F-04: focusable and Enter-operable, not mouse-only.
-  const allow = page
-    .getByRole("button", { name: "Allow file outputs" })
-    .first();
+  await expect(page.getByRole("button", allowButton).first()).toBeVisible();
+  await send("Write to a full disk fixture");
+  await expect(page.getByText("1 steps failed")).toBeVisible();
+  await expect(allow).toHaveCount(0);
+  await send("Fail a write fixture");
   await expect(allow).toBeEnabled();
+  const followUp = "Chat draft fixture as a file";
+  await editor.fill(followUp);
   await allow.focus();
   await expect(allow).toBeFocused();
   let readsBefore = reads();
   await page.keyboard.press("Enter");
   await expect(page.getByText("File outputs on").first()).toBeVisible();
   await expect.poll(reads).toBeGreaterThan(readsBefore);
-
-  // The next message writes report.md into this chat's own folder.
-  await composer(page).fill("Chat draft fixture as a file");
-  await composer(page).press("Enter");
+  await expect(allow).toHaveCount(0);
+  expect(frames.calls("turn/start")).toHaveLength(2);
+  await expect(editor).toHaveValue(followUp);
+  await editor.press("Enter");
   await page.getByRole("button", { name: "Outputs", exact: true }).click();
   await page.getByRole("button", { name: "report.md New" }).click();
   await expect(
     page.getByText("Saved into this chat's own folder."),
   ).toBeVisible();
   expect(await axeViolations(page, "main", WCAG_AA)).toEqual([]);
-
-  // Turn off through the same entry: the server is asked, never full access.
   expect(sets()).toEqual([set("read_only"), set("workspace_write")]);
   readsBefore = reads();
   await page
     .getByRole("button", { name: "Turn off file outputs" })
     .first()
     .click();
-  await expect(
-    page.getByRole("button", { name: "Allow file outputs" }).first(),
-  ).toBeVisible();
+  await expect(page.getByRole("button", allowButton).first()).toBeVisible();
+  await expect(allow).toHaveCount(0);
   await expect.poll(reads).toBeGreaterThan(readsBefore);
   const sockets = frames.features.length;
   await disconnect(request);
   await expect.poll(() => frames.features.length).toBeGreaterThan(sockets);
-  await expect(composer(page)).toBeEnabled();
+  await expect(editor).toBeEnabled();
   expect(sets()).toEqual([
     set("read_only"),
     set("workspace_write"),

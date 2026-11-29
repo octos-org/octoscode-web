@@ -1,4 +1,5 @@
 import type { PermissionProfileSelection } from "@octos-org/octoscode-client/protocol";
+import type { TimelineEntry } from "../timeline/entry-model.ts";
 import type { PermissionTransition } from "../review/permission-transitions.ts";
 
 /**
@@ -50,6 +51,19 @@ export function chatFileOutputsState(
   if (current.mode === "workspace_write" && current.network === "deny")
     return "on";
   return "managed";
+}
+
+/** A newer user request supersedes the denial, including after replay. */
+export function latestChatWriteDenied(
+  entries: readonly TimelineEntry[],
+  activeTurnId: string | null,
+): boolean {
+  const turn =
+    activeTurnId ?? entries.findLast((entry) => entry.kind === "user")?.turnId;
+  return Boolean(
+    turn &&
+    entries.some((entry) => entry.turnId === turn && entry.readOnlyWriteDenied),
+  );
 }
 
 /**

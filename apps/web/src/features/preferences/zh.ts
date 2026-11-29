@@ -1632,6 +1632,8 @@ const catalog: Readonly<Record<string, string>> = {
   Outputs: "产物",
   "File outputs": "文件产物",
   "Allow file outputs": "允许生成产物",
+  "Allow file outputs, then ask Octos to save the file again.":
+    "要保存文件，请开启「允许生成产物」，再让 Octos 重试。",
   "Turn off file outputs": "关闭生成产物",
   "File outputs on": "已允许生成产物",
   "Answers stay inline in this chat. Allow file outputs to let Octos save files you ask for into this chat's own folder — the network stays off.":
