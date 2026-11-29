@@ -41,6 +41,7 @@ export function useModelFactSources(options: {
   } | null>(null);
   const [config, setConfig] = useState<{
     client: OctosUiClient;
+    models: unknown;
     result: ProfileLlmConfigResult;
   } | null>(null);
 
@@ -65,7 +66,7 @@ export function useModelFactSources(options: {
     let current = true;
     client.readProfileLlmConfig({ profile_id: profileId }).then(
       (result) => {
-        if (current) setConfig({ client, result });
+        if (current) setConfig({ client, models, result });
       },
       () => {
         if (current) setConfig(null);
@@ -76,7 +77,13 @@ export function useModelFactSources(options: {
     };
   }, [client, canList, profileId, models]);
 
-  if (!client || config?.client !== client) return null;
+  if (
+    !client ||
+    !canList ||
+    config?.client !== client ||
+    config.models !== models
+  )
+    return null;
   // Every read carries its profile, so an older answer can never pass for this one.
   if (config.result.profile_id !== profileId) return null;
   if (!canReadCatalog) return { catalog: null, config: config.result };

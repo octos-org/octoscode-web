@@ -15,6 +15,7 @@ import {
   recognizeProviderFromKey,
   type CatalogFamily,
 } from "./provider-presentation.ts";
+import { modelCapabilityLabels } from "../composer-bar/model-facts.ts";
 import styles from "./OnboardingPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
@@ -53,6 +54,9 @@ export function OnboardingPanel({
 
   const family = families.find((candidate) => candidate.id === familyId);
   const models = family?.models ?? [];
+  const listedModel = customEndpoint
+    ? undefined
+    : models.find((model) => model.id === modelId);
   const requiresApiKey = Boolean(family?.env);
   const keyGuide = family ? providerKeyGuide(family.id) : null;
   const recognizedFamily = recognizeProviderFromKey(apiKey);
@@ -216,6 +220,15 @@ export function OnboardingPanel({
                   ))}
                 </select>
               </label>
+              <p className={styles.advancedHint}>
+                {modelCapabilityLabels(
+                  {
+                    vision: listedModel?.supports_vision,
+                    tools: listedModel?.supports_tools,
+                  },
+                  t,
+                ).join(" · ")}
+              </p>
               <details className={styles.advanced}>
                 <summary>{t("Advanced")}</summary>
                 <small className={styles.advancedHint}>
