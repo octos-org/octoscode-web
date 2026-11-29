@@ -155,6 +155,15 @@
   letter-spacing: 0.02em;
 }
 
+.moreOffice > summary {
+  padding-block: 12px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));

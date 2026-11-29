@@ -15,6 +15,7 @@ interface HomeCopy {
   heading: string;
   sessionLead: string;
   chatLead: string;
+  moreOffice: string;
   chooserHeading: string;
   chooserLead: string;
   chatLandingLead: string;
@@ -57,6 +58,7 @@ const COPY: Record<UiLanguage, HomeCopy> = {
       "Working in {workspace}. Start from a template, or describe the task below.",
     chatLead:
       "Start from a template, or ask anything below. Answers and drafts appear here in the chat.",
+    moreOffice: "More office templates",
     chooserHeading: "Or start from a template",
     chooserLead:
       "Pick one, then choose a folder above. The request goes into the message box for you to edit.",
@@ -107,6 +109,7 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     sessionLead:
       "在 {workspace} 里工作。挑一个模板改改，或者直接在下面写需求。",
     chatLead: "挑一个模板，或者直接在下面提问。回答和草稿都写在对话里。",
+    moreOffice: "更多办公模板",
     chooserHeading: "也可以先挑一个模板",
     chooserLead: "选好后在上面选文件夹，需求会填进输入框，改好再发送。",
     chatLandingLead: "选一个会新开一个对话，并把需求填进输入框，改好再发送。",
@@ -365,7 +368,10 @@ export function TaskTemplateHome({
   const searchRef = useRef<HTMLInputElement>(null);
   const [scene, setScene] = useState<SceneFilter>("all");
   const [query, setQuery] = useState("");
-  const scenes = TASK_TEMPLATE_CATEGORIES.filter((category) =>
+  const categories = chat
+    ? (["general", "office"] as const)
+    : TASK_TEMPLATE_CATEGORIES;
+  const scenes = categories.filter((category) =>
     catalog.some((template) => template.category === category),
   );
   const shown = browseTemplates(catalog, scene, query);
@@ -565,6 +571,7 @@ export function TaskTemplateHome({
         <TemplateGroup
           key={category}
           category={category}
+          expandable={chat && category === "office"}
           templates={shown.filter((template) => template.category === category)}
           language={language}
           selectedId={notice?.templateId}
@@ -712,6 +719,7 @@ function ShortcutGroup({
 
 function TemplateGroup({
   category,
+  expandable,
   templates,
   language,
   selectedId,
@@ -720,6 +728,7 @@ function TemplateGroup({
   onUse,
 }: {
   category: TaskTemplateCategory;
+  expandable: boolean;
   templates: readonly TaskTemplate[];
   language: UiLanguage;
   selectedId: string | undefined;
@@ -730,51 +739,62 @@ function TemplateGroup({
   const copy = COPY[language];
   const headingId = useId();
   if (templates.length === 0) return null;
+  const cards = (
+    <ul className={styles.grid}>
+      {templates.map((template) => {
+        const text = template.copy[language];
+        return (
+          <li
+            key={template.id}
+            className={styles.card}
+            data-template={template.id}
+            data-selected={template.id === selectedId || undefined}
+          >
+            <div className={styles.cardHead}>
+              <h4>{text.title}</h4>
+              {favorite ? (
+                <FavoriteToggle
+                  template={template}
+                  language={language}
+                  favorite={favorite}
+                  moves={false}
+                />
+              ) : null}
+            </div>
+            <p className={styles.summary}>{text.summary}</p>
+            <figure className={styles.example}>
+              <figcaption>{copy.example}</figcaption>
+              <p>{text.example}</p>
+            </figure>
+            <div className={styles.footer}>
+              <AccessLabel access={template.access} language={language} />
+              <button
+                type="button"
+                className={styles.use}
+                aria-label={namedLabel(language, copy.use, text.title)}
+                disabled={disabled}
+                onClick={(event) => use(event, template, onUse)}
+              >
+                {copy.use}
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+  if (expandable) {
+    return (
+      <details className={styles.moreOffice}>
+        <summary>{copy.moreOffice}</summary>
+        {cards}
+      </details>
+    );
+  }
   return (
     <section className={styles.group} aria-labelledby={headingId}>
       <h3 id={headingId}>{copy.categories[category]}</h3>
-      <ul className={styles.grid}>
-        {templates.map((template) => {
-          const text = template.copy[language];
-          return (
-            <li
-              key={template.id}
-              className={styles.card}
-              data-template={template.id}
-              data-selected={template.id === selectedId || undefined}
-            >
-              <div className={styles.cardHead}>
-                <h4>{text.title}</h4>
-                {favorite ? (
-                  <FavoriteToggle
-                    template={template}
-                    language={language}
-                    favorite={favorite}
-                    moves={false}
-                  />
-                ) : null}
-              </div>
-              <p className={styles.summary}>{text.summary}</p>
-              <figure className={styles.example}>
-                <figcaption>{copy.example}</figcaption>
-                <p>{text.example}</p>
-              </figure>
-              <div className={styles.footer}>
-                <AccessLabel access={template.access} language={language} />
-                <button
-                  type="button"
-                  className={styles.use}
-                  aria-label={namedLabel(language, copy.use, text.title)}
-                  disabled={disabled}
-                  onClick={(event) => use(event, template, onUse)}
-                >
-                  {copy.use}
-                </button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      {cards}
     </section>
   );
 }
