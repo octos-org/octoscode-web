@@ -53,6 +53,10 @@ export function PdfPreview({ blob, name }: { blob: Blob; name: string }) {
           // Decoders for CCITT, JBIG2 and JPEG 2000 scans; without them those
           // images are skipped and the page renders blank (T-0567).
           wasmUrl: staticAssetDirectory("pdfjs"),
+          // Standard CJK encodings: without their CMaps a Chinese page draws
+          // only its lines and has no text (T-0786). Served with the app.
+          cMapUrl: staticAssetDirectory("cmaps"),
+          cMapPacked: true,
           disableFontFace: true,
           maxImageSize: 16_777_216,
         });

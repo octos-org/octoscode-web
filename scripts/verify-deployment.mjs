@@ -163,10 +163,11 @@ assert(
   "nginx must compress the OCR engine's WebAssembly",
 );
 const staticDirectories = (await readdir(resolve(dist, "assets"))).filter(
-  (name) => /^(?:ocr|pdfjs)-[0-9a-f]{8}$/.test(name),
+  (name) => /^(?:ocr|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
 );
 for (const [group, files] of Object.entries({
   pdfjs: ["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"],
+  cmaps: ["UniGB-UCS2-H.bcmap", "Adobe-GB1-UCS2.bcmap", "LICENSE"],
   ocr: [
     "worker.min.js",
     "probe.js",

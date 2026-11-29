@@ -87,7 +87,10 @@ runs under its own script's policy, so pages and every other asset keep
 the app reports that text recognition is unavailable on this server. The
 reference also compresses `application/wasm`. pdf.js's decoders for
 black-and-white (CCITT, JBIG2) and JPEG 2000 scans are plain JavaScript in
-`assets/pdfjs-<hash>/` and need no policy change.
+`assets/pdfjs-<hash>/` and need no policy change. Its predefined Adobe CMaps,
+which Chinese, Japanese and Korean PDF text often needs, are binary files in
+`assets/cmaps-<hash>/` (about 1.2 MB; a page fetches only the ones it names) and
+also need no policy change.
 
 Authenticated file transfer retains Core's blob REST routes. Uploads use a
 Bearer header and confirmed Profile header; downloads also bind the confirmed

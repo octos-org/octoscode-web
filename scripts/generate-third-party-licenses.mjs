@@ -6,6 +6,9 @@ import { resolve, basename } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const outputPath = resolve(root, "THIRD_PARTY_LICENSES.md");
 const mode = process.argv[2];
+// Files the build ships from inside a package under their own license
+// (apps/web/vite.config.ts): pdf.js's CMaps are Adobe's.
+const BUNDLED_NOTICES = { "pdfjs-dist": ["cmaps/LICENSE"] };
 
 if (mode !== "--check" && mode !== "--write") {
   throw new Error(
@@ -41,7 +44,7 @@ for (const [reportedLicense, entries] of Object.entries(inventory)) {
         await readFile(resolve(packagePath, "package.json"), "utf8"),
       );
       const key = `${metadata.name}@${metadata.version}`;
-      const notice = await readPackageNotice(packagePath);
+      const notice = await readPackageNotice(packagePath, metadata.name);
       const record = {
         key,
         license: String(metadata.license ?? reportedLicense),
@@ -79,7 +82,7 @@ if (mode === "--write") {
   );
 }
 
-async function readPackageNotice(packagePath) {
+async function readPackageNotice(packagePath, packageName) {
   const names = (await readdir(packagePath))
     .filter((name) => /^(?:licen[cs]e|copying|notice)(?:$|[._-])/i.test(name))
     .sort((left, right) => left.localeCompare(right));
@@ -107,6 +110,11 @@ async function readPackageNotice(packagePath) {
     }
     throw new Error(`No license or notice file found in ${packagePath}`);
   }
+  for (const name of BUNDLED_NOTICES[packageName] ?? [])
+    files.push({
+      name,
+      text: (await readFile(resolve(packagePath, name), "utf8")).trim(),
+    });
   return files
     .map(({ name, text }) => `===== ${name} =====\n${text}`)
     .join("\n\n");
