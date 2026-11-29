@@ -20,6 +20,7 @@ import {
   TASK_TEMPLATES,
   WEEKDAYS,
   describeSchedule,
+  isFolderSchedule,
   draftSchedule,
   formatDateTime,
   initialDraft,
@@ -59,6 +60,7 @@ const REPEATS: readonly { value: RepeatKind; label: string }[] = [
   { value: "weekly", label: "Every week" },
   { value: "interval", label: "At an interval" },
   { value: "once", label: "Once" },
+  { value: "folder", label: "When new files arrive" },
 ];
 
 export function ScheduledTasksPage({
@@ -229,9 +231,11 @@ export function ScheduledTasksPage({
     }
   };
 
+  const folderSelected = draft.repeat === "folder";
+  const folderUnavailable = folderSelected && !state?.folderTriggerSupported;
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    if (writesBlocked || !canCreate) return;
+    if (writesBlocked || !canCreate || folderUnavailable) return;
     const params = createParams(draft, message, sessionId);
     if (typeof params === "string") {
       listFailed.current = false;
@@ -363,7 +367,11 @@ export function ScheduledTasksPage({
               <fieldset className={styles.group} disabled={writesBlocked}>
                 <legend>{t("When")}</legend>
                 <div className={styles.choices}>
-                  {REPEATS.map((repeat) => (
+                  {REPEATS.filter(
+                    (repeat) =>
+                      repeat.value !== "folder" ||
+                      state?.folderTriggerSupported,
+                  ).map((repeat) => (
                     <label key={repeat.value} className={styles.choice}>
                       <input
                         type="radio"
@@ -376,11 +384,13 @@ export function ScheduledTasksPage({
                     </label>
                   ))}
                 </div>
-                <RepeatFields
-                  draft={draft}
-                  disabled={customCron}
-                  onChange={patchDraft}
-                />
+                {!folderUnavailable && (
+                  <RepeatFields
+                    draft={draft}
+                    disabled={customCron}
+                    onChange={patchDraft}
+                  />
+                )}
               </fieldset>
               <fieldset className={styles.group} disabled={writesBlocked}>
                 <legend>{t("What")}</legend>
@@ -418,7 +428,7 @@ export function ScheduledTasksPage({
                   {t("The first line becomes the task's name.")}
                 </p>
               </fieldset>
-              <details className={styles.advanced}>
+              <details className={styles.advanced} hidden={folderSelected}>
                 <summary>{t("Advanced options")}</summary>
                 <div className={styles.fields}>
                   <label className={styles.field}>
@@ -452,7 +462,10 @@ export function ScheduledTasksPage({
                 </p>
               </details>
               <div className={styles.submit}>
-                <button type="submit" disabled={writesBlocked}>
+                <button
+                  type="submit"
+                  disabled={writesBlocked || folderUnavailable}
+                >
                   {creating ? t("Creating…") : t("Create scheduled task")}
                 </button>
                 {typeof planned !== "string" ? (
@@ -566,6 +579,25 @@ function RepeatFields({
   onChange: (patch: Partial<ScheduleDraft>) => void;
 }) {
   const t = useUiText();
+  if (draft.repeat === "folder") {
+    return (
+      <>
+        <label className={styles.field}>
+          {t("Workspace subfolder")}
+          <input
+            value={draft.folder}
+            placeholder={t("e.g. inbox")}
+            onChange={(event) => onChange({ folder: event.target.value })}
+          />
+        </label>
+        <p className={styles.hint}>
+          {t(
+            "Only new files directly in this folder run the task, up to 10 at a time. Save results outside this folder.",
+          )}
+        </p>
+      </>
+    );
+  }
   if (draft.repeat === "once") {
     return (
       <div className={styles.inline}>
@@ -692,6 +724,7 @@ function JobRow({
   const turnId = "turnId" in outcome ? outcome.turnId : null;
   const showRun =
     Boolean(job.originSessionId) &&
+    outcome.kind !== "reserved" &&
     outcome.kind !== "never" &&
     outcome.kind !== "undelivered" &&
     outcome.kind !== "pending";
@@ -738,7 +771,9 @@ function JobRow({
           {reason}
         </p>
       ) : null}
-      {job.enabled && job.nextRun === null ? (
+      {job.enabled &&
+      job.nextRun === null &&
+      !isFolderSchedule(job.schedule) ? (
         <p className={styles.reason} role="alert">
           {t(
             "This enabled task has no next run and is not scheduled. Check its schedule and server version.",
@@ -843,6 +878,8 @@ function outcomeText(
       return withTime(t("Run failed"));
     case "interrupted":
       return withTime(t("Stopped before finishing"));
+    case "reserved":
+      return withTime(t("Files reserved; delivery unconfirmed"));
     case "unconfirmed":
       return withTime(t("Started; no record of how it went"));
     case "unlinked":
@@ -864,6 +901,7 @@ function outcomeText(
 
 function nextRunText(job: CronJob, now: number | null, t: UiText): string {
   if (!job.enabled) return t("Turned off");
+  if (isFolderSchedule(job.schedule)) return t("Waiting for new files");
   const next = job.nextRun;
   if (next === undefined || next === null) {
     return job.nextIn ?? t("Not scheduled");

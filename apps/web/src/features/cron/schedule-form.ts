@@ -4,7 +4,7 @@ import type {
 } from "@octos-org/octoscode-client/cron";
 import type { UiText } from "../preferences/ui-text.tsx";
 
-export type RepeatKind = "daily" | "weekly" | "interval" | "once";
+export type RepeatKind = "daily" | "weekly" | "interval" | "once" | "folder";
 export type IntervalUnit = "minutes" | "hours";
 
 export const WEEKDAYS = [
@@ -20,6 +20,7 @@ export type Weekday = (typeof WEEKDAYS)[number]["value"];
 
 export interface ScheduleDraft {
   repeat: RepeatKind;
+  folder: string;
   time: string;
   weekday: Weekday;
   every: string;
@@ -41,6 +42,7 @@ export function browserTimezone(): string {
 export function initialDraft(timezone = browserTimezone()): ScheduleDraft {
   return {
     repeat: "daily",
+    folder: "",
     time: "09:00",
     weekday: "MON",
     every: "1",
@@ -61,6 +63,24 @@ export function draftSchedule(
   draft: ScheduleDraft,
   now = Date.now(),
 ): DraftSchedule | string {
+  if (draft.repeat === "folder") {
+    const path = draft.folder;
+    if (
+      !path ||
+      path
+        .split("/")
+        .some(
+          (part) =>
+            !part ||
+            part.startsWith(".") ||
+            part.includes("\\") ||
+            part.includes(":"),
+        )
+    ) {
+      return "Enter an existing subfolder, such as inbox or invoices/new.";
+    }
+    return { schedule: { kind: "Folder", path } };
+  }
   const timezone = draft.timezone.trim();
   const cron = (expr: string): DraftSchedule => ({
     schedule: { kind: "Cron", expr },
@@ -102,6 +122,19 @@ export function draftSchedule(
   );
 }
 
+export function isFolderSchedule(
+  schedule: unknown,
+): schedule is { kind: "Folder"; path: string } {
+  return (
+    typeof schedule === "object" &&
+    schedule !== null &&
+    "kind" in schedule &&
+    schedule.kind === "Folder" &&
+    "path" in schedule &&
+    typeof schedule.path === "string"
+  );
+}
+
 /** A schedule in the words a person would use; other expressions stay as written. */
 export function describeSchedule(
   schedule: unknown,
@@ -110,6 +143,8 @@ export function describeSchedule(
 ): string {
   const zone =
     timezone && timezone !== browserTimezone() ? ` (${timezone})` : "";
+  if (isFolderSchedule(schedule))
+    return t("New files in {folder}", { folder: schedule.path });
   if (!schedule || typeof schedule !== "object") return "";
   const value = schedule as {
     every_ms?: unknown;
