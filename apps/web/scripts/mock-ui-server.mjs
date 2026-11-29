@@ -1166,6 +1166,9 @@ let holdNextTerminal = 0;
 // arms one named Session, the bare counter arms the next turn regardless.
 let holdPeerNextTurn = 0;
 const peerHoldNextSessions = new Set(); // sessionId -> arm that Session's NEXT turn
+// Arms the next turn in a session to end with an error terminal (T-0818).
+const failedTerminals = new Set();
+
 const heldTerminals = new Map(); // sessionId -> { emit, turnId }
 // Native-peer lifecycle, mirroring Core's exact contract. A peer is NOT a
 // fabricated active row: the master transport first sends `peer/prepare`
@@ -2849,6 +2852,42 @@ const http = createServer(async (request, response) => {
       response.writeHead(409).end("There is no live held turn/start to reject");
       return;
     }
+    response.writeHead(204).end();
+    return;
+  }
+  if (
+    request.method === "POST" &&
+    new URL(request.url, "http://fixture").pathname ===
+      "/__test__/attention/task-updated"
+  ) {
+    const url = new URL(request.url, "http://fixture");
+    const target = url.searchParams.get("session_id") ?? "";
+    const taskState = url.searchParams.get("state") ?? "failed";
+    for (const socket of sessionState(target).sockets)
+      socket.send(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "task/updated",
+          params: {
+            session_id: target,
+            task_id: randomUUID(),
+            title: "Fixture task",
+            state: taskState,
+          },
+        }),
+      );
+    response.writeHead(204).end();
+    return;
+  }
+  if (
+    request.method === "POST" &&
+    new URL(request.url, "http://fixture").pathname ===
+      "/__test__/terminal/fail-next"
+  ) {
+    failedTerminals.add(
+      new URL(request.url, "http://fixture").searchParams.get("session_id") ??
+        "",
+    );
     response.writeHead(204).end();
     return;
   }
@@ -7950,6 +7989,7 @@ function streamTurn(socket, sessionId, params, nextCursor) {
           },
         },
       );
+      const failTail = failedTerminals.delete(sessionId);
       notify(
         socket,
         sessionId,
@@ -7959,7 +7999,10 @@ function streamTurn(socket, sessionId, params, nextCursor) {
         nextCursor(),
         "turn_terminal",
         {
-          outcome: "completed",
+          outcome: failTail ? "error" : "completed",
+          ...(failTail
+            ? { error: { code: "turn_failed", message: "The turn failed." } }
+            : {}),
           token_usage: { input_tokens: 12, output_tokens: 9 },
         },
       );
@@ -7970,7 +8013,12 @@ function streamTurn(socket, sessionId, params, nextCursor) {
         settleState.activeTurn.turnId === turnId
       ) {
         settleState.completedTurns.push(
-          settledTurnRecord(settleState, turnId, threadId, "completed"),
+          settledTurnRecord(
+            settleState,
+            turnId,
+            threadId,
+            failTail ? "failed" : "completed",
+          ),
         );
         settleState.activeTurn = null;
       }
@@ -8098,8 +8146,12 @@ function streamChatDraft(socket, sessionId, turnId, nextCursor) {
             persisted_at: new Date().toISOString(),
           },
         });
+        const failTail = failedTerminals.delete(sessionId);
         send("turn_terminal", {
-          outcome: "completed",
+          outcome: failTail ? "error" : "completed",
+          ...(failTail
+            ? { error: { code: "turn_failed", message: "The turn failed." } }
+            : {}),
           token_usage: { input_tokens: 40, output_tokens: 160 },
         });
         const state = sessionState(sessionId);

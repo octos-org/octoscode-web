@@ -117,7 +117,10 @@ export class DesktopNotifications {
   }
 
   async show(key: string, body: string, onOpen: () => void): Promise<void> {
+    // T-0818: desktop notifications are for a hidden/backgrounded page only.
+    // A foreground turn finishing after the user returns must not pop one up.
     if (!this.#settings.enabled) return;
+    if (document.visibilityState !== "hidden") return;
     if (this.environment.permission() !== "granted") {
       this.clear();
       this.#save(
