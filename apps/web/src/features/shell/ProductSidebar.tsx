@@ -22,6 +22,7 @@ import {
 } from "react";
 import { CronIcon, ExpertsIcon, UsageIcon } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
+import { HelpIcon } from "../../ui/ShellIcons.tsx";
 import styles from "./ProductSidebar.module.css";
 import {
   DeleteSessionDialog,
@@ -1931,16 +1932,6 @@ function MoreIcon() {
       <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
       <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
       <circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none" />
-    </SvgIcon>
-  );
-}
-
-function HelpIcon() {
-  return (
-    <SvgIcon>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6" />
-      <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
     </SvgIcon>
   );
 }

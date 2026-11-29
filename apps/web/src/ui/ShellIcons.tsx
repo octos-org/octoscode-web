@@ -26,6 +26,16 @@ export function MenuIcon({ size = 16, className }: IconProps) {
   );
 }
 
+export function HelpIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 24 24", className)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6" />
+      <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function MoreIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...svgProps(size, "0 0 16 16", className)}>
