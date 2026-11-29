@@ -22,7 +22,9 @@ test("rejects invalid auth before the product shell is ever mounted", async ({
   });
 
   await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Auth token").fill("fixture-invalid-auth-token");
+  await page
+    .getByLabel("Access token", { exact: true })
+    .fill("fixture-invalid-auth-token");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 
   await expect(page.locator('[role="alert"]')).toContainText(

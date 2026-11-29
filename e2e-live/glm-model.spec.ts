@@ -59,7 +59,7 @@ test("runs a coding turn with the expected runtime model and restores it after r
 }) => {
   await page.goto("/");
   await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Auth token").fill(token);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 
   const navigation = productNavigation(page);
@@ -183,7 +183,8 @@ test("runs a coding turn with the expected runtime model and restores it after r
   ).toBeVisible();
   await expect(page.getByLabel("Server origin")).toHaveValue(endpoint);
   expect(
-    (await page.getByLabel("Auth token").inputValue()).length,
+    (await page.getByLabel("Access token", { exact: true }).inputValue())
+      .length,
   ).toBeGreaterThan(0);
   await expect(
     page.getByRole("button", { name: "Connect", exact: true }),
@@ -260,7 +261,7 @@ async function openLiveWorkspace(page: Page): Promise<{
 }> {
   await page.goto("/");
   await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Auth token").fill(token);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 
   const navigation = productNavigation(page);

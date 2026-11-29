@@ -12,7 +12,7 @@ const prompt = (marker: string) =>
 async function openSession(page: Page) {
   await page.goto("/");
   await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Auth token").fill(token);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   const workspace = page.getByRole("region", { name: "Add workspace" });
   const manual = page.getByRole("button", { name: "Enter path manually" });

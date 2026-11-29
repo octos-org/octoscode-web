@@ -18,7 +18,7 @@ export async function connectAndStartWorkspace(
 ): Promise<void> {
   await page.goto("/");
   await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Auth token").fill(FIXTURE_TOKEN);
+  await page.getByLabel("Access token", { exact: true }).fill(FIXTURE_TOKEN);
   await page
     .getByRole("button", { name: "Connect", exact: true })
     .press("Enter");
@@ -26,11 +26,8 @@ export async function connectAndStartWorkspace(
     name: /Choose a workspace|Add workspace/,
   });
   await expect(chooser).toBeVisible();
-  if (
-    await chooser.getByRole("button", { name: "Add workspace" }).isVisible()
-  ) {
-    await chooser.getByRole("button", { name: "Add workspace" }).press("Enter");
-  }
+  const addWorkspace = chooser.getByRole("button", { name: "Add workspace" });
+  if (await addWorkspace.isVisible()) await addWorkspace.press("Enter");
   const add = page.getByRole("region", { name: "Add workspace" });
   await add.getByLabel("Server workspace path").fill(cwd);
   await add
@@ -38,6 +35,14 @@ export async function connectAndStartWorkspace(
     .press("Enter");
   await expect(page.getByText(cwd, { exact: true })).toBeVisible();
   await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled();
+}
+
+/** Submit the current connection form with Enter, retaining the page URL. */
+export async function authenticate(page: Page, token = FIXTURE_TOKEN) {
+  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
+  const tokenField = page.getByLabel("Access token", { exact: true });
+  await tokenField.fill(token);
+  await tokenField.press("Enter");
 }
 
 /** Opens `url` and connects from the connect form with `token`. */
@@ -48,7 +53,7 @@ export async function connect(
 ): Promise<void> {
   await page.goto(url);
   await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Auth token", { exact: true }).fill(token);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 }
 
@@ -78,9 +83,7 @@ export async function startSession(
   token = FIXTURE_TOKEN,
 ): Promise<void> {
   await page.goto("/");
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Auth token", { exact: true }).fill(token);
-  await page.getByLabel("Auth token", { exact: true }).press("Enter");
+  await authenticate(page, token);
   const manual = page.getByRole("button", { name: "Enter path manually" });
   const path = page.getByLabel("Server workspace path");
   await expect(manual.or(path).first()).toBeVisible();

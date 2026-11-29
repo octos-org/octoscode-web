@@ -27,7 +27,8 @@ async function stagePairing(
   expect(response.status()).toBe(204);
 }
 
-const tokenBox = (page: Page) => page.getByLabel("Auth token", { exact: true });
+const tokenBox = (page: Page) =>
+  page.getByLabel("Access token", { exact: true });
 const workspaceGate = (page: Page) => page.getByLabel("Server workspace path");
 
 test.afterEach(async ({ request }) => {

@@ -29,13 +29,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 12px;
 }
 .header h2 {
   margin: 0;
 }
-.scope {
-  overflow-wrap: anywhere;
-  color: var(--dsw-alias-label-tertiary);
+.details {
+  margin-top: 12px;
+}
+.details summary {
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.details[open] summary {
+  margin-bottom: 8px;
 }
 .confirm {
   padding: 12px;

@@ -306,7 +306,9 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
     update: { mode: "read_only", network: "deny" },
   });
   await expect(
-    page.getByRole("button", { name: "Permission: Read · Network blocked" }),
+    page.getByRole("button", {
+      name: "Permission: Read only · Network blocked",
+    }),
   ).toBeDisabled();
   // No folder anywhere, and only templates that draft in the chat.
   await expect(page.getByRole("button", { name: /^Folder / })).toHaveCount(0);
@@ -394,7 +396,7 @@ test("a chat sends nothing until the server confirms read-only, in either langua
   await page.getByRole("button", { name: "重试权限默认值" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: /读取 · 禁止联网/ }),
+    page.getByRole("button", { name: /只读 · 禁止联网/ }),
   ).toBeVisible();
 });
 

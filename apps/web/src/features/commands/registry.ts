@@ -493,7 +493,7 @@ export const WEB_COMMANDS: readonly WebCommandSpec[] = [
   {
     name: "login",
     aliases: ["auth"],
-    description: "Auth token",
+    description: "Access token",
     category: "Session",
     intent: "help",
     implemented: false,

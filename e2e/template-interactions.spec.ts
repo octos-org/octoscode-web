@@ -18,7 +18,7 @@ test("a write template blocks read-only sending and offers one-click write acces
   await useTemplate(page, "Fix a bug");
   await page.getByRole("button", { name: /^Permission:/ }).click();
   await page
-    .getByRole("menuitemradio", { name: /^Read · Network blocked/ })
+    .getByRole("menuitemradio", { name: /^Read only · Network blocked/ })
     .click();
   await expect(
     page.getByRole("button", { name: /^Permission: Read/ }).first(),

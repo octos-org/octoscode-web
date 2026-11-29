@@ -35,7 +35,7 @@ async function connectServer(
   await expect(page.getByLabel("Server workspace")).toHaveCount(0);
 
   await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Auth token").fill(token);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 
   const navigation = productNavigation(page);
@@ -502,7 +502,7 @@ test("restores the origin, tab credential, session, and workspace after refresh"
 
   await expect(page.locator("#connection-title")).toBeVisible();
   await expect(page.getByLabel("Server origin")).toHaveValue(FIXTURE_ORIGIN);
-  await expect(page.getByLabel("Auth token")).toHaveValue(
+  await expect(page.getByLabel("Access token", { exact: true })).toHaveValue(
     "remember-this-tab-token",
   );
 });
@@ -532,7 +532,7 @@ test("offers whole permission presets and confirms full access", async ({
   await permission.click();
   const menu = permissionSection.getByRole("menu", { name: "Permission" });
   await expect(
-    menu.getByRole("menuitemradio", { name: "Read · Network blocked" }),
+    menu.getByRole("menuitemradio", { name: "Read only · Network blocked" }),
   ).toBeVisible();
   await expect(
     menu.getByRole("menuitemradio", { name: "Write · Network allowed" }),
