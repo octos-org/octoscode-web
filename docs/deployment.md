@@ -123,7 +123,12 @@ catalog, regardless of `appui.sessions_in_cwd`; the authoritative replacement is
 tracked in [octos#2146](https://github.com/octos-org/octos/issues/2146).
 
 Connection storage writes only the server endpoint to `localStorage`. Display
-preferences, including theme and notification opt-in, also use local storage.
+preferences, including theme, browser notification opt-in and per-session mute,
+also use local storage. Browsers that require persistent notifications use the
+same-origin `notification-worker.js` in secure contexts. The worker connects
+each notification click to the tab that displayed it. Delivery pauses when the
+browser suspends the page or the tab closes.
+
 The connection envelope binds the auth token, auto-connect marker, active
 Session/Workspace/Profile restore hints, and recent Workspace paths to that
 endpoint in the current tab's `sessionStorage`. The same
