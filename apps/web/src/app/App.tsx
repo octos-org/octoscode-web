@@ -6250,7 +6250,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           )
                         }
                         onCommandDismiss={() => {
+                          // T-0756: both dismiss paths reset the same state.
+                          // Without clearing forced, the next typed text kept
+                          // showing the ALL-commands list and Enter re-picked
+                          // its first option (an unknown /x became /review).
                           setCommandPaletteDismissed(true);
+                          setCommandPaletteForced(false);
                           setSelectedCommandIndex(0);
                         }}
                         onSubmit={() => {
