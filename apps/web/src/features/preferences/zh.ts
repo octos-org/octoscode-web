@@ -2624,6 +2624,16 @@ const catalog: Readonly<Record<string, string>> = {
   "Could not start, so it was turned off": "启动失败，已自动停用",
   "Could not start; it will try again": "启动失败，稍后重试",
   "Turned off": "已停用，不会运行",
+  "When new files arrive": "有新文件时",
+  "Workspace subfolder": "工作区子文件夹",
+  "New files in {folder}": "{folder} 中的新文件",
+  "Files reserved; delivery unconfirmed": "已登记文件，尚未确认投递",
+  "e.g. inbox": "例如 inbox",
+  "Waiting for new files": "等待新文件",
+  "Enter an existing subfolder, such as inbox or invoices/new.":
+    "请输入已有子文件夹的路径，例如 inbox 或 invoices/new。",
+  "Only new files directly in this folder run the task, up to 10 at a time. Save results outside this folder.":
+    "只有直接放入此文件夹的新文件才会触发任务，每批最多 10 个。请将处理结果保存到其他文件夹。",
   "Not scheduled": "没有排期",
   "Within a minute": "1 分钟内",
   "In about {count} min": "约 {count} 分钟后",
