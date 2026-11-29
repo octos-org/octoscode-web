@@ -71,8 +71,10 @@ that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
   queues, approvals, questions, and native peer hosting while switching views.
   Enter steers a compatible running turn by default; Tab queues deliberately,
   and Send now interrupts the active turn to release pending input.
-- Unread tab counts and opt-in desktop notifications when hidden or background
-  responses finish or need attention.
+- In Settings, enable browser notifications or mute an individual session. An
+  open, connected background tab can notify you when work finishes, fails, or
+  needs approval, including confirmed scheduled runs. Select a notification to
+  return to its session.
 - Session-local Chat and Trajectory views, safe Markdown/code rendering,
   approvals, questions, plans, tasks, output, artifacts, and diff review.
 - In-conversation search (⌘F/Ctrl+F): live in-place highlighting, match

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { instrument } from "./attention-probe";
+import { hidden, instrument } from "./attention-probe";
 import { axeViolations } from "./axe";
 import {
   FIXTURE_TOKEN,
@@ -91,7 +91,8 @@ test("Chat and Code keep their own lists and selections, across notifications, r
   await modeButton(page, "Chat").click();
   await expect(outline).toHaveAttribute("aria-current", "page");
 
-  // A chat finishing while Code is on screen: its notification leads back.
+  // The notification from a hidden tab leads back to the completed chat.
+  await hidden(page, true);
   await composer(page).fill("Continue this turn while I open another Session");
   await composer(page).press("Enter");
   await modeButton(page, "Code").click();
@@ -104,6 +105,7 @@ test("Chat and Code keep their own lists and selections, across notifications, r
     .toBe(1);
   // Chat rows are listed only in Chat, so this is Chat with its chat open.
   await page.evaluate(() => window.__attentionProbe.click(0));
+  await hidden(page, false);
   await expect(outline).toHaveAttribute("aria-current", "page");
 
   // The server's word decides the mode after a reload and a reconnect, and
