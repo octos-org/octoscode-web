@@ -417,3 +417,18 @@
 .planBlock:not(:last-child) {
   margin-bottom: var(--dsw-space-3);
 }
+
+.fileMention {
+  padding: 1px 5px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 5px;
+  background: var(--dsw-specific-selector);
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+}
+
+.fileMention svg {
+  margin-inline-end: 3px;
+  vertical-align: -2px;
+}
