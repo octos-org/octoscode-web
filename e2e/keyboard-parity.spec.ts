@@ -93,3 +93,27 @@ test("opens, navigates, and executes the command palette by keyboard only", asyn
   // A local command never starts a model turn.
   expect(w.calls("turn/start")).toHaveLength(0);
 });
+
+// The chosen item unmounts with the menu; focus lands on the trigger, never
+// <body>, whether the choice applies at once or goes through the risk dialog.
+test("a keyboard permission choice returns focus to the permission trigger", async ({
+  page,
+}) => {
+  await connectAndStartWorkspace(page, "/srv/work/keyboard-permission");
+  const trigger = page.getByRole("button", { name: /^Permission:/ });
+  const choose = async (name: RegExp) => {
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitemradio", { name }).focus();
+    await page.keyboard.press("Enter");
+  };
+  await choose(/^Read only · Network blocked/);
+  await expect(trigger).toHaveAccessibleName(/^Permission: Read only/);
+  await expect(trigger).toBeFocused();
+  await choose(/^Full access · Network allowed/);
+  const risk = page.getByRole("dialog", { name: "Enable full access?" });
+  await expect(risk).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(risk).toBeHidden();
+  await expect(trigger).toBeFocused();
+});

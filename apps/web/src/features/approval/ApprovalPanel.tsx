@@ -56,6 +56,16 @@ export function ApprovalPanel({
         : risk === "low"
           ? "Low risk"
           : "Risk not specified";
+  // Screen readers hear the risk, its reach and the exact command on entry,
+  // not just the title. Only text the card already shows is referenced.
+  const describedBy = [
+    approval.risk ? "approval-risk" : null,
+    "approval-impact",
+    approval.body ? "approval-body" : null,
+    command ? "approval-command" : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
@@ -89,6 +99,7 @@ export function ApprovalPanel({
       backdropClassName="takeover-wrap"
       dialogClassName="approval-card"
       labelledBy="approval-title"
+      describedBy={describedBy}
       {...(busy || !onInterrupt ? {} : { onEscape: onInterrupt })}
       onKeyDown={handleKeyDown}
     >
@@ -96,11 +107,15 @@ export function ApprovalPanel({
       <div className="approval-strip">
         <span className="approval-dot" />
         <span>{t("Approval required")}</span>
-        {approval.risk ? <em data-risk={risk}>{t(riskLabel)}</em> : null}
+        {approval.risk ? (
+          <em id="approval-risk" data-risk={risk}>
+            {t(riskLabel)}
+          </em>
+        ) : null}
       </div>
       <div className="approval-body">
         <strong id="approval-title">{t(approval.title)}</strong>
-        <p className="approval-impact">
+        <p id="approval-impact" className="approval-impact">
           {t("Impact: {directory} · {network} · {deletion}", {
             directory: impact.directory
               ? t("Directory {path}", { path: impact.directory })
@@ -117,8 +132,8 @@ export function ApprovalPanel({
             ),
           })}
         </p>
-        <p>{approval.body}</p>
-        {command ? <code>{command}</code> : null}
+        <p id="approval-body">{approval.body}</p>
+        {command ? <code id="approval-command">{command}</code> : null}
         <span className="approval-tool">
           {approval.toolName}
           {approval.approvalKind ? ` · ${t(approval.approvalKind)}` : ""}

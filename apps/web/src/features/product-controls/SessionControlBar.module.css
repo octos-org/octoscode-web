@@ -31,6 +31,8 @@
 .control {
   position: relative;
   min-width: 0;
+  /* Focus parks here while a permission change disables the trigger. */
+  border-radius: 24px;
 }
 
 .trigger {
