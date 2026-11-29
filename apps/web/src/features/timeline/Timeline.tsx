@@ -833,7 +833,11 @@ function DefaultEntry({
         {markdown ? (
           entry.kind === "assistant" ? (
             <Suspense fallback={<pre>{markdown}</pre>}>
-              <MarkdownBody text={markdown} streaming={running} />
+              <MarkdownBody
+                text={markdown}
+                streaming={running}
+                workspaceLinks
+              />
             </Suspense>
           ) : (
             <>

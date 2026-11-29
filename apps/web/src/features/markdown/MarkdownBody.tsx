@@ -1,4 +1,10 @@
-import { lazy, Suspense, useDeferredValue, type ComponentProps } from "react";
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useDeferredValue,
+  type ComponentProps,
+} from "react";
 import { hasMath } from "./math.ts";
 import { prepareStreamingMarkdown } from "./streaming-fence.ts";
 import ReactMarkdown, {
@@ -9,6 +15,9 @@ import remarkGfm from "remark-gfm";
 import "./markdown.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
+import { MarkdownLink } from "./MarkdownLink.tsx";
+import { AttachmentAccessContext } from "../timeline/attachment-access.ts";
+
 const CodeBlock = lazy(() =>
   import("./CodeBlock.tsx").then((module) => ({ default: module.CodeBlock })),
 );
@@ -18,33 +27,13 @@ interface MarkdownBodyProps {
   streaming?: boolean;
 }
 
-export const safeUrlTransform: UrlTransform = (url, key) => {
-  try {
-    const protocol = new URL(url).protocol;
-    if (key === "src") {
-      // Model-authored remote images would make a credential-bearing browser
-      // leak its IP and request timing without a user gesture. Keep alt text;
-      // links remain explicit, user-initiated navigation.
-      return "";
-    }
-    return protocol === "http:" ||
-      protocol === "https:" ||
-      protocol === "mailto:"
-      ? url
-      : "";
-  } catch {
-    return "";
-  }
-};
+// Only the link renderer consumes model-authored URLs. Images stay inert.
+export const safeUrlTransform: UrlTransform = (url, key, node) =>
+  key === "href" && node.tagName === "a" ? url : "";
 
 export const markdownComponents: Components = {
   a({ href, children }) {
-    if (!href) return <>{children}</>;
-    return (
-      <a href={href} target="_blank" rel="noreferrer noopener">
-        {children}
-      </a>
-    );
+    return <MarkdownLink href={href ?? ""}>{children}</MarkdownLink>;
   },
   img({ src, alt }) {
     if (!src) return <ImageAlt alt={alt} />;
@@ -149,7 +138,19 @@ function PlainMarkdown({
   );
 }
 
-export function MarkdownBody({ text, streaming = false }: MarkdownBodyProps) {
+export function MarkdownBody({
+  workspaceLinks,
+  ...props
+}: MarkdownBodyProps & { workspaceLinks?: boolean }) {
+  const access = useContext(AttachmentAccessContext);
+  return (
+    <AttachmentAccessContext.Provider value={workspaceLinks ? access : null}>
+      <MarkdownContent {...props} />
+    </AttachmentAccessContext.Provider>
+  );
+}
+
+function MarkdownContent({ text, streaming = false }: MarkdownBodyProps) {
   // Reparsing on every token would compete with the stream itself. A deferred
   // value lets React render the markdown at low priority and skip stale
   // intermediate texts, so a long reply keeps flowing while it formats.

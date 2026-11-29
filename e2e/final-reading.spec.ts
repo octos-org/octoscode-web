@@ -289,7 +289,7 @@ test("360-message history stays readable while new output streams and unsafe Mar
   ).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: "safe link", exact: true }),
-  ).toHaveAttribute("rel", "noreferrer noopener");
+  ).toHaveAccessibleDescription("(example.com)");
   const composer = page.getByRole("textbox", { name: "Message Octos" });
   await composer.fill("Continue from history");
   await composer.press("Enter");
