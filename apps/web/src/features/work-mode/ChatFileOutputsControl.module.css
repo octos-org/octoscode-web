@@ -1,0 +1,8 @@
+.recoveryActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-button);
+}

@@ -7671,14 +7671,16 @@ function streamTurn(socket, sessionId, params, nextCursor) {
   // Read-only Core keeps going after a denied write: this one stays running,
   // asking to work around the denial, until the operator stops it.
   const workaroundWrite = text === "Fail a write and ask to work around it";
+  const diskFull = text === "Write to a full disk fixture";
   if (
     text === "Fail a write fixture" ||
     unconditionalWriteFailure ||
+    diskFull ||
     workaroundWrite
   ) {
     const permissionDenied =
       sessionState(sessionId).permission.mode === "read_only";
-    const denied = permissionDenied || unconditionalWriteFailure;
+    const denied = permissionDenied || unconditionalWriteFailure || diskFull;
     notify(socket, sessionId, threadId, turnId, 2, nextCursor(), "tool_start", {
       tool_call_id: unconditionalWriteFailure
         ? "write-fail"
@@ -7693,9 +7695,11 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       status: denied ? "error" : "complete",
       ...(denied
         ? {
-            error: permissionDenied
-              ? "write_file is not permitted by read-only filesystem access"
-              : "permission denied: read-only workspace",
+            error: diskFull
+              ? "No space left on device"
+              : permissionDenied
+                ? "write_file is not permitted by read-only filesystem access"
+                : "permission denied: read-only workspace",
           }
         : { output_preview: "report.md written" }),
     });

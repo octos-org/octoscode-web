@@ -1,3 +1,4 @@
+import styles from "./ChatFileOutputsControl.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {
   chatFileOutputsState,
@@ -7,6 +8,7 @@ import {
 export interface ChatFileOutputsControlProps {
   /** The live server-permission facts for the open chat Session. */
   permission: ChatPermissionFacts;
+  afterDeniedWrite?: boolean;
   /** Server-reported failure of the latest set; nothing was retried. */
   error: string | null;
   /** Locks the action while a turn or another mutation is running. */
@@ -30,6 +32,7 @@ export interface ChatFileOutputsControlProps {
  */
 export function ChatFileOutputsControl({
   permission,
+  afterDeniedWrite = false,
   error,
   disabled,
   onEnable,
@@ -61,9 +64,11 @@ export function ChatFileOutputsControl({
         </p>
       ) : null}
       {state === "off" ? (
-        <p>
+        <p className={afterDeniedWrite ? styles.recoveryActions : undefined}>
           {t(
-            "Answers stay inline in this chat. Allow file outputs to let Octos save files you ask for into this chat's own folder — the network stays off.",
+            afterDeniedWrite
+              ? "Allow file outputs, then ask Octos to save the file again."
+              : "Answers stay inline in this chat. Allow file outputs to let Octos save files you ask for into this chat's own folder — the network stays off.",
           )}{" "}
           <button
             type="button"
