@@ -65,9 +65,14 @@ test("switching stops the running workaround, then redoes the request with write
   const before = frames.sent.length;
   await retry.click();
   await expect(approval).toBeHidden();
+  await page.getByText("Ran 1 step", { exact: true }).click();
+  await page
+    .locator("summary")
+    .filter({ hasText: "Write file report.md" })
+    .click();
   await expect(
-    page.locator("details").filter({ hasText: "report.md written" }),
-  ).toHaveCount(1);
+    page.getByText("report.md written", { exact: true }),
+  ).toBeVisible();
   expect(
     frames.sent
       .slice(before)
