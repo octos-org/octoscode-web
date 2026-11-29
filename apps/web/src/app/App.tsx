@@ -6431,6 +6431,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       fallback={<DeferredSurface label="Loading composer…" />}
                     >
                       <ComposerInput
+                        phoneDictation={
+                          compact &&
+                          Boolean(activeSessionKey) &&
+                          conversationTab === "chat" &&
+                          !settingsOpen &&
+                          !workspacePicker.open &&
+                          !workspaceProduct.launch.decision
+                        }
                         recordKey={protocol.authorityKey}
                         inputRef={composerRef}
                         focusOnMount={
