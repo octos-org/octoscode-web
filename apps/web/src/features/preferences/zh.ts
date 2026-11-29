@@ -2347,6 +2347,8 @@ const catalog: Readonly<Record<string, string>> = {
   Tool: "工具",
   Tools: "工具",
   Connectors: "连接器",
+  "This chat can't use connectors. Switch to Code to use them.":
+    "当前对话无法使用连接器。要使用连接器，请切换到编码模式。",
   "Read-only MCP server status for this Session.":
     "此会话的 MCP 服务器状态（只读）。",
   "Add, remove, edit, and OAuth are unavailable in the current protocol.":

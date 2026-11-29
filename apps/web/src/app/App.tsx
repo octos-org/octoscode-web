@@ -7609,6 +7609,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                       >
                         <ConnectorsSettingsContent
+                          chatMode={mode === "chat"}
                           client={protocol.client}
                           profileId={settingsProfileId}
                           sessionId={session.opened.session_id}
@@ -7930,6 +7931,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <InventoryDialog
             key={`${protocol.authorityKey}:${inventoryMode}`}
             mode={inventoryMode}
+            chatMode={mode === "chat"}
             client={protocol.client}
             sessionId={protocol.sessionId}
             profileId={protocol.profileId}

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import react from "@vitejs/plugin-react";
@@ -34,6 +34,9 @@ const packageFile = (name: string, file: string) =>
 // directory named for a hash of its contents (immutable under /assets/).
 // pdfjs: the decoders pdf.js 6 imports for CCITT, JBIG2 and JPEG 2000 images
 // when WebAssembly is off; without them those scans render blank (T-0567).
+// cmaps: pdf.js's predefined Adobe CMaps with their license; a PDF whose text
+// uses a standard CJK encoding (UniGB-UCS2-H and the like) loads the ones it
+// names, and without them that text neither draws nor reads (T-0786).
 // ocr: Tesseract.js for local text recognition (T-0568). The core finds its
 // .wasm beside worker.min.js, and deploy/nginx.conf lets only this directory
 // compile WebAssembly. probe.js tells the page whether that policy is there.
@@ -48,6 +51,12 @@ const STATIC_ASSET_GROUPS = {
       "wasm/openjpeg_nowasm_fallback.js",
     ),
   },
+  cmaps: Object.fromEntries(
+    readdirSync(packageFile("pdfjs-dist", "cmaps")).map((name) => [
+      name,
+      packageFile("pdfjs-dist", `cmaps/${name}`),
+    ]),
+  ),
   ocr: {
     "worker.min.js": packageFile("tesseract.js", "dist/worker.min.js"),
     "tesseract-core-simd-lstm.js": packageFile(
