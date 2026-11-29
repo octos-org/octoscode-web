@@ -1,16 +1,18 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { usePreferences } from "../preferences/preferences.tsx";
-import { useUiText } from "../preferences/ui-text.tsx";
+import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
 import {
   PEER_READONLY_HINT,
   peerReadonlySlug,
   type PeerReadonlyRow,
 } from "./peer-readonly.ts";
 import { clearVimPending, reduceVimEdit, resetVimMode } from "./vim-edit.ts";
+import { PhoneDictation } from "./PhoneDictation.tsx";
 import styles from "./ComposerInput.module.css";
 
 interface ComposerInputProps {
   recordKey: string;
+  phoneDictation?: boolean;
   /**
    * The captured parent keeps a handle on the textarea so it can return the
    * keyboard to the composer (session attach, a takeover dialog closing). The
@@ -58,6 +60,7 @@ interface ComposerInputProps {
 export function ComposerInput(props: ComposerInputProps) {
   const { vimMode } = usePreferences();
   const t = useUiText();
+  const language = useUiLanguage();
   // Audit row 7: a focused peer is a read-only watch surface. Exact identity-set
   // membership (never a `peer-` topic prefix), matching the TUI predicate.
   const readOnlyPeerSlug = peerReadonlySlug(
@@ -334,6 +337,19 @@ export function ComposerInput(props: ComposerInputProps) {
         aria-activedescendant={props.selectedCommandId}
         rows={3}
       />
+      {props.phoneDictation && !props.disabled && (
+        <PhoneDictation
+          key={JSON.stringify([props.recordKey, language])}
+          language={language === "zh" ? "zh-CN" : "en-US"}
+          onText={(text) => {
+            const draft = textarea.current?.value;
+            if (draft !== undefined)
+              props.onChange(
+                draft + (draft && !/\s$/.test(draft) ? "\n" : "") + text,
+              );
+          }}
+        />
+      )}
       {vimMode && readOnlyPeerSlug === null ? (
         <small className="field-note" aria-live="polite">
           {t(mode.current.mode === "insert" ? "Vim · Insert" : "Vim · Normal")}
