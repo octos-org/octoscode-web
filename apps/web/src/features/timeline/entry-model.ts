@@ -37,6 +37,8 @@ export interface TimelineEntry {
   streamId?: string;
   turnSettled?: true;
   toolSettled?: true;
+  /** Core's file mutation tool reported its read-only filesystem denial. */
+  readOnlyWriteDenied?: boolean;
   latestTurnOutcome?: string;
   terminalErrorCode?: string;
   turnUsage?: { input: number; output: number } | undefined;

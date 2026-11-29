@@ -73,6 +73,7 @@ interface TimelineProps {
   /** Undo / redo inside an ended turn's summary; `latest` is the transcript's last turn. */
   turnUndo?: ((turn: TurnUndoSlot) => ReactNode) | undefined;
   onContinueTask?: ((prompt: string) => void) | undefined;
+  fileOutputRecovery?: ReactNode;
   /** A chat: every step folds into its turn's Activity (see step-groups). */
   chat?: boolean | undefined;
 }
@@ -100,6 +101,7 @@ export const Timeline = memo(function Timeline({
   emptyState,
   turnUndo,
   onContinueTask,
+  fileOutputRecovery,
   chat = false,
 }: TimelineProps) {
   const t = useUiText();
@@ -314,6 +316,7 @@ export const Timeline = memo(function Timeline({
           />
         ),
       )}
+      {fileOutputRecovery}
       <TurnActivityIndicator activity={activity} />
     </div>
   );

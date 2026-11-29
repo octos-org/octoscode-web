@@ -514,6 +514,7 @@ export function foldNotification(
           : {}),
         status: params.success === false ? "error" : "complete",
         statusLabel: params.success === false ? "Failed" : "Done",
+        failure: params.success === false ? params.output_preview : undefined,
       });
     case CORE_UI_METHODS.TURN_COMPLETED:
       return settleTimelineTurn(
@@ -680,6 +681,10 @@ function foldProjection(
       const raw = stringOf(data.output_preview ?? data.error ?? data.reason);
       return completeTool(entries, turnId, data.tool_call_id, {
         body: raw,
+        failure:
+          data.status === "error"
+            ? (data.error ?? data.output_preview)
+            : undefined,
         status:
           data.status === "complete"
             ? "complete"
@@ -1003,7 +1008,15 @@ function completeTool(
   entries: readonly TimelineEntry[],
   turnId: string,
   toolCallId: unknown,
-  result: { body?: string; status: TimelineStatus; statusLabel: string },
+  {
+    failure,
+    ...result
+  }: {
+    body?: string;
+    status: TimelineStatus;
+    statusLabel: string;
+    failure: unknown;
+  },
 ): TimelineEntry[] {
   // A result can arrive after its start was lost or evicted. Keep the output
   // using its server-provided call identity; never invent an unscoped tool.
@@ -1020,6 +1033,13 @@ function completeTool(
       turnId,
     }),
     ...result,
+    readOnlyWriteDenied:
+      existing !== undefined &&
+      ["write_file", "edit_file", "diff_edit", "apply_patch"].includes(
+        existing.title,
+      ) &&
+      failure ===
+        `${existing.title} is not permitted by read-only filesystem access`,
     ...(existing?.startedAtMs !== undefined ? { endedAtMs: Date.now() } : {}),
     toolSettled: true,
     ...(hasTerminal(entries, turnId) ? { turnSettled: true } : {}),

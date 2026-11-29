@@ -280,6 +280,11 @@ import {
 } from "../features/work-mode/work-mode.ts";
 import { useChatSessionCatalog } from "../features/work-mode/chat-session-catalog.ts";
 import { WorkModeSwitch } from "../features/work-mode/WorkModeSwitch.tsx";
+import {
+  FILE_OUTPUTS_ENABLE,
+  FILE_OUTPUTS_REVOKE,
+  latestChatWriteDenied,
+} from "../features/work-mode/file-outputs.ts";
 import { ChatFileOutputsControl } from "../features/work-mode/ChatFileOutputsControl.tsx";
 import { sessionTitleFromPrompt } from "../features/session/session-title.ts";
 import { ModeHome } from "../features/work-mode/ModeHome.tsx";
@@ -4499,30 +4504,26 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // T-E: a chat's file outputs. Only offered where the server lets this tab
   // SET the open chat's permission (negotiated + editable + not the phone);
   // everywhere else the chat keeps inline drafts and no control is shown.
-  const chatFileOutputsControl =
+  const renderChatFileOutputs = (afterDeniedWrite = false) =>
     chatOnScreen &&
     safety.permission.available &&
     safety.permission.editable &&
     !remote ? (
       <ChatFileOutputsControl
+        afterDeniedWrite={afterDeniedWrite}
         permission={safety.permission}
         error={safety.permission.error}
         disabled={runtimeMutationBlocked}
-        onEnable={() =>
-          void safety.updatePermission({
-            mode: "workspace_write",
-            network: "deny",
-          })
-        }
-        onRevoke={() =>
-          void safety.updatePermission({
-            mode: "read_only",
-            network: "deny",
-          })
-        }
+        onEnable={() => void safety.updatePermission(FILE_OUTPUTS_ENABLE)}
+        onRevoke={() => void safety.updatePermission(FILE_OUTPUTS_REVOKE)}
         onRefresh={() => void safety.rereadPermission()}
       />
     ) : null;
+  const chatFileOutputsControl = renderChatFileOutputs();
+  const recoverFileOutput =
+    chatFileOutputsControl &&
+    currentPermission?.mode === "read_only" &&
+    latestChatWriteDenied(conversation.timeline, activeTurnId);
   // Only what the server proves about each model; see model-facts.ts.
   const factsFor = (model?: ProfileLlmModel): ModelFacts =>
     model && modelFactSources
@@ -4585,8 +4586,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     currentPermission?.mode === "read_only"
       ? writeOption
       : undefined;
-  // A chat never offers write access after a refused write: that step is
-  // its own explicit choice (proposal §4.3, T-E).
+  // Code offers to redo the request. Chat has its own file outputs control.
   const readOnlyDenial =
     currentPermission?.mode === "read_only" &&
     !chatOnScreen &&
@@ -5717,6 +5717,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <Timeline
                           key={activeSessionKey ?? undefined}
                           chat={chatOnScreen}
+                          fileOutputRecovery={
+                            recoverFileOutput
+                              ? renderChatFileOutputs(true)
+                              : null
+                          }
                           onContinueTask={
                             chatOnScreen &&
                             session.connected &&
@@ -6326,7 +6331,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         />
                       </Suspense>
                     ) : null}
-                    {chatFileOutputsControl}
+                    {recoverFileOutput ? null : chatFileOutputsControl}
                     <SurfaceBoundary
                       key={activeSessionKey ?? undefined}
                       name="Message input"
