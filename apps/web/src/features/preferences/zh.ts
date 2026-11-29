@@ -2257,8 +2257,8 @@ const catalog: Readonly<Record<string, string>> = {
     "这个服务器不支持检查回复状态。你可以先复制文字，再到设置里管理连接。",
   "This tab already keeps 50 unsent drafts. Send or clear this input before switching conversations. Copy it first if you want to keep it elsewhere.":
     "这个标签页已经存了 50 份未发送的草稿。切换对话前请先发送或清空这段输入；想留着的话先复制下来。",
-  "This view could not be displayed. Other parts of the app remain available. Reload the page to try again.":
-    "这个视图无法显示，应用的其它部分仍可使用。重新加载页面再试一次。",
+  "Something went wrong in this view. Try opening it again here.":
+    "这里出错了。可以在此重试。",
   "Octoscode was updated on the server, so this window can no longer load this view. Reload to use the new version.":
     "Octoscode 已在服务器上更新，这个窗口无法再加载这个视图。重新加载以使用新版本。",
   "Reloading keeps the drafts this browser saved; messages waiting to send are lost.":

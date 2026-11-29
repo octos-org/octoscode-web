@@ -11,11 +11,15 @@ import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import styles from "./SurfaceBoundary.module.css";
 import settingsShell from "../../ui/SettingsSurface.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { buildSafeDiagnostic, CopyDiagnostics } from "./diagnostics.tsx";
 import { servedBuildChanged } from "./served-build.ts";
 
 interface SurfaceBoundaryProps {
   children: ReactNode;
-  fallback: ReactNode;
+  /** Omit to preserve an ancestor's Suspense fallback. */
+  fallback?: ReactNode;
+  /** Keep the failed surface within its original layout slot. */
+  inlineErrorClassName?: string | undefined;
   name?: string;
   loadingSize?: "settings";
   onDismiss?: (() => void) | undefined;
@@ -25,16 +29,25 @@ interface SurfaceBoundaryProps {
 /** A failed view must not unmount the session owner above this boundary. */
 export class SurfaceBoundary extends Component<
   SurfaceBoundaryProps,
-  { failed: boolean }
+  { report: string | null }
 > {
-  override state = { failed: false };
+  override state = { report: null as string | null };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { report: buildSafeDiagnostic(error) };
   }
 
   override render() {
-    if (this.state.failed) return <UnavailableSurface {...this.props} />;
+    if (this.state.report !== null) {
+      return (
+        <UnavailableSurface
+          {...this.props}
+          report={this.state.report}
+          onRetry={() => this.setState({ report: null })}
+        />
+      );
+    }
+    if (this.props.fallback === undefined) return this.props.children;
     return (
       <Suspense
         fallback={
@@ -58,7 +71,14 @@ function UnavailableSurface({
   fallback,
   loading = false,
   loadingSize,
-}: SurfaceBoundaryProps & { loading?: boolean }) {
+  inlineErrorClassName,
+  report,
+  onRetry,
+}: SurfaceBoundaryProps & {
+  loading?: boolean;
+  report?: string;
+  onRetry?: () => void;
+}) {
   const t = useUiText();
   const settingsLoading = loading && loadingSize === "settings";
   const titleId = useId();
@@ -93,9 +113,15 @@ function UnavailableSurface({
                   "Octoscode was updated on the server, so this window can no longer load this view. Reload to use the new version.",
                 )
               : t(
-                  "This view could not be displayed. Other parts of the app remain available. Reload the page to try again.",
+                  "Something went wrong in this view. Try opening it again here.",
                 )}
           </p>
+          <details>
+            <summary>{t("Redacted crash diagnostics")}</summary>
+            <pre className={styles.report} tabIndex={0}>
+              {report}
+            </pre>
+          </details>
           <p>
             {t(
               "Reloading keeps the drafts this browser saved; messages waiting to send are lost.",
@@ -111,6 +137,10 @@ function UnavailableSurface({
         ) : null}
         {!loading ? (
           <>
+            <button type="button" onClick={onRetry}>
+              {t("Retry")}
+            </button>
+            {report !== undefined && <CopyDiagnostics report={report} />}
             {actions}
             <button type="button" onClick={() => window.location.reload()}>
               {t("Reload app")}
@@ -120,6 +150,13 @@ function UnavailableSurface({
       </div>
     </>
   );
+  const inline = (
+    <section className={styles.panel} aria-labelledby={titleId}>
+      {content}
+    </section>
+  );
+  if (!loading && inlineErrorClassName)
+    return <div className={inlineErrorClassName}>{inline}</div>;
   return onDismiss ? (
     <ModalSurface
       backdropClassName={
@@ -138,8 +175,6 @@ function UnavailableSurface({
       {content}
     </ModalSurface>
   ) : (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      {content}
-    </section>
+    inline
   );
 }
