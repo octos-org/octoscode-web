@@ -45,6 +45,7 @@ import { SurfaceBoundary } from "../features/error/SurfaceBoundary.tsx";
 import {
   addSystemMessage,
   timelineActivity,
+  type RecoveryPrompt,
 } from "../features/timeline/entry-model.ts";
 import { useConversationScroll } from "../features/timeline/use-conversation-scroll.ts";
 import { waitingFeedback } from "../features/session/waiting-feedback.ts";
@@ -2368,13 +2369,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_ROLLBACK) &&
     supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_FORK) &&
     supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_OPEN);
+  const latestRecoveryTimeline = useRef(conversation.timeline);
+  latestRecoveryTimeline.current = conversation.timeline;
   const latestSubmit = useRef<typeof submit>(null);
   const submit = async (
-    override?: string,
+    override?: string | RecoveryPrompt,
     queueOnly = false,
     spendingChecked = false,
   ): Promise<void> => {
-    const text = (override ?? draftRef.current).trim();
+    const recovery = typeof override === "object" ? override : null;
+    if (recovery && !canRecoverTurn) return;
+    const text = (
+      typeof override === "string"
+        ? override
+        : (recovery?.text ?? draftRef.current)
+    ).trim();
     // T-0753: a command picked from the Ctrl+K palette runs with an override,
     // while the composer may hold unrelated text. Only the draft that IS the
     // command (typed `/…`, or the prompt path) is consumed by dispatching it;
@@ -2410,7 +2419,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         ? null
         : (conversation.queue.active?.turnId ?? null),
     );
-    if (intent.kind === "empty-command") return;
+    if (
+      intent.kind === "empty-command" ||
+      (recovery && intent.kind !== "prompt")
+    )
+      return;
     // Nothing that can start model work runs before the server confirms this
     // session's permission default; the composer notice says why.
     if (
@@ -2484,9 +2497,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         intent.kind === "gather")
     ) {
       const originalDraft = draftRef.current;
+      const originalTimeline = conversation.timeline;
       const attachments = conversation.attachments?.getSnapshot().entries;
       const stillCurrent = () =>
         activeSessionKeyRef.current === activeSessionKey &&
+        (!recovery || latestRecoveryTimeline.current === originalTimeline) &&
         draftRef.current === originalDraft &&
         conversation.attachments?.getSnapshot().entries === attachments;
       if (await spending.allowSend(stillCurrent)) {
@@ -2499,7 +2514,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     // Keep the original text and image drafts until that admission succeeds.
     if (
       intent.kind === "prompt" &&
-      !conversation.enqueuePrompt(intent.text, queueOnly)
+      !(recovery
+        ? conversation.redoRequest(intent.text, recovery.media)
+        : conversation.enqueuePrompt(intent.text, queueOnly))
     )
       return;
     if (intent.kind === "prompt") noteAttachment(null);
@@ -4643,6 +4660,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           )
         : null
     : null;
+  const canRecoverTurn =
+    session.connected &&
+    codingCapabilities.turnStartAvailable &&
+    !activeTurnId &&
+    !conversation.queue.pending.length &&
+    !conversation.turnRecovery &&
+    !readOnlyPeer &&
+    !phoneSendBlockedReason &&
+    !navigationPending &&
+    !workspaceProduct.transitioning &&
+    !profileMutationBusy &&
+    tabLock.state.kind !== "held-elsewhere" &&
+    !draft &&
+    !attachmentSnapshot?.entries.length &&
+    !interactions.approval &&
+    !interactions.question &&
+    !permissionDefaultGate &&
+    !safety.permissionHeld(session.opened?.session_id ?? "");
   const projectedPermissionOptions = permissionOptions(
     safety.permission.result,
     defaultPermission,
@@ -5988,22 +6023,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               : null
                           }
                           onContinueTask={
-                            chatOnScreen &&
-                            session.connected &&
-                            codingCapabilities.turnStartAvailable &&
-                            !activeTurnId &&
-                            !conversation.queue.pending.length &&
-                            !conversation.turnRecovery &&
-                            !readOnlyPeer &&
-                            !phoneSendBlockedReason &&
-                            !navigationPending &&
-                            !workspaceProduct.transitioning &&
-                            !profileMutationBusy &&
-                            tabLock.state.kind !== "held-elsewhere" &&
-                            !draft &&
-                            !attachmentSnapshot?.entries.length &&
-                            !interactions.approval &&
-                            !interactions.question
+                            canRecoverTurn
                               ? (prompt) => void submit(prompt)
                               : undefined
                           }

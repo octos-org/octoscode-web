@@ -13,11 +13,17 @@ import {
   isRecord,
   parseProjectionEnvelope,
   type RpcNotification,
+  type TurnMedia,
 } from "@octos-org/octoscode-client/protocol";
 
 export type TimelineKind =
   "user" | "assistant" | "reasoning" | "tool" | "system";
 export type TimelineStatus = "running" | "complete" | "error" | "info";
+
+export interface RecoveryPrompt {
+  text: string;
+  media: readonly TurnMedia[];
+}
 
 export interface TimelineEntry {
   id: string;
@@ -41,6 +47,10 @@ export interface TimelineEntry {
   readOnlyWriteDenied?: boolean;
   latestTurnOutcome?: string;
   terminalErrorCode?: string;
+  /** The thread contains only its first user input and its failure receipt. */
+  failedBeforeWork?: true;
+  /** The original upload references, before Core replaces them with landed paths. */
+  submittedMedia?: readonly TurnMedia[];
   turnUsage?: { input: number; output: number } | undefined;
   toolArguments?: string | undefined;
   /** Explicit terminal state from this owner's hydrate/live lifecycle. */

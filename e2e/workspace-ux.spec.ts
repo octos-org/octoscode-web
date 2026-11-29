@@ -21,19 +21,19 @@ async function start(page: Page) {
 }
 
 async function holdTurns(page: Page) {
-  const sent: string[] = [];
+  const sent: { input: { text: string }[]; media?: unknown[] }[] = [];
   let emit: ((type: string, data: Record<string, unknown>) => void) | undefined;
   let cursor = 100;
   await interceptRequests(page, (request, socket) => {
     if (request.method !== "turn/start") return;
-    sent.push(request.params.turn_id);
+    sent.push(request.params);
     sendResult(socket, request.id, { accepted: true });
     let seq = 0;
     emit = (type, data) =>
       sendEnvelope(
         socket,
         request.params,
-        { thread: "ux-review", seq: ++seq, cursor: ++cursor },
+        { thread: request.params.turn_id, seq: ++seq, cursor: ++cursor },
         type,
         data,
       );
@@ -182,4 +182,57 @@ test("an open folder dialog does not fake 'sessions unavailable' behind it", asy
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(hero).toBeVisible();
+});
+
+test("a failed turn retries its input once, then continues after tool activity", async ({
+  page,
+}) => {
+  const turns = await holdTurns(page);
+  await page.route("**/api/upload", (route) => {
+    const id = Buffer.from(
+      route.request().headers()["x-profile-id"] + "/agenda",
+    ).toString("base64url");
+    return route.fulfill({ json: [`up/${id}/agenda.txt`] });
+  });
+  await start(page);
+  await page.getByLabel("Choose files to attach").setInputFiles({
+    name: "agenda.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Agenda"),
+  });
+  await expect(
+    page
+      .getByRole("list", { name: "Attached files" })
+      .locator('li[data-status="ready"]'),
+  ).toHaveCount(1);
+  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  await composer.fill("Draft the minutes");
+  await composer.press("Enter");
+  await expect.poll(() => turns.sent.length).toBe(1);
+  const first = turns.sent[0]!;
+  expect(first.media).toHaveLength(1);
+  const echo = { text: first.input[0]!.text, files: first.media };
+  const failure = {
+    outcome: "errored",
+    error: { code: "network", message: "Connection reset" },
+  };
+  turns.emit("user_message", echo);
+  turns.emit("turn_terminal", failure);
+  await page.getByRole("button", { name: "Retry this turn" }).click();
+  await expect.poll(() => turns.sent.length).toBe(2);
+  expect(turns.sent[1]).toMatchObject({
+    input: first.input,
+    media: first.media,
+  });
+  turns.emit("user_message", echo);
+  turns.emit("tool_start", { tool_call_id: "change", name: "write_file" });
+  turns.emit("tool_end", { tool_call_id: "change", status: "complete" });
+  turns.emit("turn_terminal", failure);
+  await expect(
+    page.getByRole("button", { name: "Retry this turn" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue from here" }).last().click();
+  await expect.poll(() => turns.sent.length).toBe(3);
+  expect(turns.sent[2]!.input).not.toEqual(first.input);
+  expect(turns.sent[2]!.media ?? []).toEqual([]);
 });

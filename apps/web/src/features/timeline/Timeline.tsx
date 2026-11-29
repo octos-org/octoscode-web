@@ -15,7 +15,7 @@ import type { ApprovalRequested } from "@octos-org/octoscode-client/protocol";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { CheckIcon, ChevronDownIcon, FileIcon } from "../../ui/Icon.tsx";
 import styles from "./Timeline.module.css";
-import type { TimelineEntry } from "./model.ts";
+import type { RecoveryPrompt, TimelineEntry } from "./entry-model.ts";
 import { toolKind, type ToolKind } from "./tool-kind.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {
@@ -82,7 +82,7 @@ interface TimelineProps {
   receiptSource?: TurnReceiptSource;
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   editUnavailable?: string | undefined;
-  onContinueTask?: ((prompt: string) => void) | undefined;
+  onContinueTask?: ((prompt: RecoveryPrompt) => void) | undefined;
   fileOutputRecovery?: ReactNode;
   /** Chat labels the usual turn steps as Activity. */
   chat?: boolean | undefined;
@@ -300,11 +300,11 @@ export const Timeline = memo(function Timeline({
             terminal={item.entry}
             turnId={item.turnId}
             entries={turnEntries.get(item.turnId)!}
+            transcript={visibleEntries}
             changes={turnChanges?.get(item.turnId)}
             source={receiptSource}
-            onContinue={
-              item.turnId === latestTurnId ? onContinueTask : undefined
-            }
+            onContinue={onContinueTask}
+            latest={item.turnId === latestTurnId}
             workspaceRoot={workspaceRoot}
             undo={
               turnUndo &&

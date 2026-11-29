@@ -2447,7 +2447,17 @@ const catalog: Readonly<Record<string, string>> = {
   "The model provider is busy. You can continue this task when capacity returns.":
     "模型服务正在限流。稍后可以继续这项任务。",
   "End of the partial reply:": "上次回复的末尾：",
-  "Continue this task": "继续这项任务",
+  "The original attachment references are unavailable. Continue in this conversation.":
+    "无法还原原始附件，可以在这段对话中继续。",
+  "Retry this turn": "重试这一轮",
+  "Continue from here": "从这里继续",
+  "The model request timed out.": "模型请求超时。",
+  "The connection was lost before this response finished.":
+    "本轮回复完成前连接已中断。",
+  "Retrying could repeat earlier work. Continue with the progress already made.":
+    "重试可能重复已做的工作。可以从已有进度继续。",
+  "Continue this earlier request from the work already completed: {request}":
+    "请基于已完成的工作继续处理这条较早的请求：{request}",
   "Continue the last request from the work already completed in this conversation.":
     "请根据这段对话里已经完成的工作，继续处理上一个请求。",
   "Turn rate limited": "本轮被限流",
