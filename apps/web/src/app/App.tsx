@@ -7374,6 +7374,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       {shortcutHelpOpen ? (
         <ShortcutHelp
           chat={twoModes}
+          compact={compact}
           onClose={() => setShortcutHelpOpen(false)}
         />
       ) : null}
