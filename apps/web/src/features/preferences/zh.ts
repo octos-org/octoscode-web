@@ -828,7 +828,10 @@ const catalog: Readonly<Record<string, string>> = {
   "Streaming messages, tool activity, and durable projection events will appear here.":
     "流式消息、工具活动和持久化投影事件将在此显示。",
   Supervised: "受监督",
-  "Supervised task": "受监督任务",
+  "Background task": "后台任务",
+  "Task snapshot": "任务记录快照",
+  "{value0} · Unknown state": "{value0} · 未知状态",
+  "{value0} · Unknown source": "{value0} · 未知来源",
   "Target Profile:": "目标配置档案：",
   "Target workspace:": "目标工作区：",
   "Task details are unavailable on this connection": "此连接不支持任务详情",
