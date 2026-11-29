@@ -900,8 +900,7 @@
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 17px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .footer {
