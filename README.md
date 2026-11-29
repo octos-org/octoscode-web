@@ -211,6 +211,11 @@ coding assistant** opens:
    save & open**. The key is tested with the provider before anything is saved.
    Octos keeps it; the browser does not.
 
+On a server that supports local model discovery, the wizard and **Settings →
+Models** offer **Find models on the Octos computer**. Start Ollama or LM Studio
+on that computer, install a chat model, and select it from the list to test and
+save.
+
 The conversation then opens. For a Kimi Coding Plan key, see
 [Kimi](docs/getting-started.md#kimi). For Chat mode, see
 [Use Chat mode](docs/getting-started.md#use-chat-mode).

@@ -1,3 +1,11 @@
+import {
+  LocalModelPicker,
+  type LocalModelClient,
+} from "../models/LocalModelPicker.tsx";
+import {
+  localModelSelection,
+  type LocalModelChoice,
+} from "../models/local-model-route.ts";
 import { useEffect, useRef } from "react";
 import type { UiProtocolCapabilities } from "@octos-org/octoscode-client/protocol";
 import type { ModelSettingsClient } from "../models/model-settings.ts";
@@ -16,6 +24,7 @@ import {
 
 export interface ModelManagementSettingsProps {
   client: ModelSettingsClient | null;
+  localModelClient?: LocalModelClient | null;
   profileId: string;
   capabilities: UiProtocolCapabilities | undefined;
   profileDefaultKey: string;
@@ -25,6 +34,7 @@ export interface ModelManagementSettingsProps {
 
 /** Lazy product adapter that keeps Models-only projection out of initial JS. */
 export function ModelManagementSettings({
+  localModelClient,
   client,
   profileId,
   capabilities,
@@ -83,7 +93,10 @@ export function ModelManagementSettings({
     return result.models.map((id) => ({ id }));
   };
 
-  const saveProvider = async (request: ModelProviderSaveRequest) => {
+  const saveProvider = async (
+    request: ModelProviderSaveRequest,
+    local = false,
+  ) => {
     const existing = request.providerId
       ? projection.providers.find(
           (provider) => provider.id === request.providerId,
@@ -101,10 +114,49 @@ export function ModelManagementSettings({
       request.draft.apiKey,
     );
     if (!result?.mutation.applied) {
-      throw new Error("The provider configuration was not saved.");
+      throw new Error(
+        local
+          ? "Check the local service and refresh Model settings before trying again."
+          : "The provider configuration was not saved.",
+      );
     }
     await onConfiguredModelsChange();
   };
+
+  async function saveLocal(choice: LocalModelChoice) {
+    const selection = localModelSelection(choice);
+    const route = selection.route;
+    if (
+      projection.providers.some(
+        (provider) =>
+          provider.familyId === selection.family_id &&
+          provider.modelId === selection.model_id &&
+          provider.route.id === route.route_id,
+      )
+    ) {
+      throw new Error(
+        "This model is already configured. Edit it in Model settings.",
+      );
+    }
+    await saveProvider(
+      {
+        mode: "add",
+        draft: {
+          familyId: selection.family_id,
+          modelId: selection.model_id,
+          apiKey: "",
+          route: {
+            id: route.route_id,
+            label: route.label ?? route.route_id,
+            apiProtocol: route.api_type,
+            baseUrl: route.base_url ?? "",
+            apiKeyEnv: "",
+          },
+        },
+      },
+      true,
+    );
+  }
 
   const deleteProvider = async (provider: ConfiguredModelProvider) => {
     const result = await management.delete(modelSettingsDeleteTarget(provider));
@@ -114,24 +166,37 @@ export function ModelManagementSettings({
     await onConfiguredModelsChange();
   };
 
+  const localSetupAvailable =
+    viewState.status === "ready" &&
+    operationCapabilities.test &&
+    operationCapabilities.save;
   return (
-    <ModelManagementSection
-      state={viewState}
-      providers={projection.providers}
-      families={projection.families}
-      apiProtocols={projection.apiProtocols}
-      locked={locked || state.phase !== "idle"}
-      onRetry={() => void management.refresh()}
-      {...(operationCapabilities.test
-        ? { onTestConnection: testProvider }
-        : {})}
-      {...(operationCapabilities.fetchModels
-        ? { onFetchAvailableModels: fetchProviderModels }
-        : {})}
-      {...(operationCapabilities.test && operationCapabilities.save
-        ? { onSave: saveProvider }
-        : {})}
-      {...(operationCapabilities.delete ? { onDelete: deleteProvider } : {})}
-    />
+    <>
+      {localModelClient && localSetupAvailable && (
+        <LocalModelPicker
+          client={localModelClient}
+          disabled={locked || state.phase !== "idle"}
+          onSave={saveLocal}
+        />
+      )}
+      <ModelManagementSection
+        state={viewState}
+        providers={projection.providers}
+        families={projection.families}
+        apiProtocols={projection.apiProtocols}
+        locked={locked || state.phase !== "idle"}
+        onRetry={() => void management.refresh()}
+        {...(operationCapabilities.test
+          ? { onTestConnection: testProvider }
+          : {})}
+        {...(operationCapabilities.fetchModels
+          ? { onFetchAvailableModels: fetchProviderModels }
+          : {})}
+        {...(operationCapabilities.test && operationCapabilities.save
+          ? { onSave: saveProvider }
+          : {})}
+        {...(operationCapabilities.delete ? { onDelete: deleteProvider } : {})}
+      />
+    </>
   );
 }
