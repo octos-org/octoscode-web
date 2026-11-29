@@ -1,3 +1,4 @@
+import { localModelSelection } from "../models/local-model-route.ts";
 import type { Dispatch, SetStateAction } from "react";
 import type {
   LlmCatalogResult,
@@ -37,7 +38,9 @@ export async function submitOnboarding({
   const profileId = submission.profileId.trim();
   const profileName = submission.profileName.trim();
   const apiKey = submission.apiKey.trim();
-  const selection = selectionFromCatalog(catalog, submission);
+  const selection = submission.localModel
+    ? localModelSelection(submission.localModel)
+    : selectionFromCatalog(catalog, submission);
   // A custom endpoint (a local server, a gateway that adds its own key) may
   // need no key at all.
   const requiresApiKey =
@@ -56,7 +59,9 @@ export async function submitOnboarding({
   // left without a key sends it too: Core cannot build a family that needs a
   // key without one, and keeps it under the family's key env, which only that
   // endpoint (which needs none) ever receives.
-  const wireApiKey = apiKey || KEYLESS_CORE_PROBE;
+  const wireApiKey = submission.localModel
+    ? undefined
+    : apiKey || KEYLESS_CORE_PROBE;
   let createdProfile = binding.current;
   if (!createdProfile) {
     setState((current) => ({
@@ -100,7 +105,7 @@ export async function submitOnboarding({
   const tested = await client.testLlmProfile({
     profile_id: createdProfileId,
     selection,
-    api_key: wireApiKey,
+    ...(wireApiKey ? { api_key: wireApiKey } : {}),
   });
   if (!isCurrent()) {
     return;
@@ -124,7 +129,7 @@ export async function submitOnboarding({
   const saved = await client.upsertLlmProfile({
     profile_id: createdProfileId,
     selection,
-    api_key: wireApiKey,
+    ...(wireApiKey ? { api_key: wireApiKey } : {}),
     set_primary: true,
   });
   if (!isCurrent()) {

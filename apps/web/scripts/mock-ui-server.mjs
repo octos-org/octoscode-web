@@ -3379,6 +3379,7 @@ function baseCapabilitiesFor(socket, state) {
         supported_methods: [
           ...base.supported_methods,
           ...WORKSPACE_BROWSE_METHODS,
+          "onboarding/local_models",
         ],
         supported_features: [
           ...base.supported_features,
@@ -4466,6 +4467,22 @@ sockets.on("connection", (socket, request) => {
       reply(socket, request.id, result);
       return;
     }
+    if (
+      request.method === "onboarding/local_models" &&
+      workspaceBrowseSockets.has(socket)
+    ) {
+      reply(socket, request.id, {
+        services: [
+          { service: "ollama", status: "unreachable", models: [] },
+          {
+            service: "lm_studio",
+            status: "available",
+            models: [{ id: "local-chat-q4", vision: null, tools: null }],
+          },
+        ],
+      });
+      return;
+    }
     if (request.method === "profile/llm/catalog") {
       reply(socket, request.id, {
         families: {
@@ -4611,6 +4628,7 @@ sockets.on("connection", (socket, request) => {
       const rejected = key === "sk-rejected-secret";
       const invalidKeylessProbe =
         request.params.selection?.family_id === "ollama" &&
+        !request.params.selection?.route?.base_url &&
         key !== "octoscode-web-keyless-probe";
       // T-0781 patterned rejections: each stands in for a classified Core
       // failure so the wizard's guidance mapping is covered without a pool.
