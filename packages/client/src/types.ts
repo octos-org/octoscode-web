@@ -562,7 +562,9 @@ export interface SessionOpenResult {
 export interface SessionHydrateParams {
   session_id: string;
   after?: UiCursor;
-  include?: Array<"messages" | "threads" | "turns" | "pending_approvals">;
+  include?: Array<
+    "messages" | "complete_messages" | "threads" | "turns" | "pending_approvals"
+  >;
 }
 
 export interface HydratedMessage {

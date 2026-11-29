@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { useOutsideDismiss } from "../product-controls/SessionControlBar.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { CopyConversationButton } from "../transcript-export/CopyConversationButton.tsx";
@@ -7,7 +15,12 @@ import { MoreIcon } from "../../ui/ShellIcons.tsx";
 import { PhoneHandoffDialog } from "../remote/PhoneHandoffDialog.tsx";
 import styles from "./ConversationActionsMenu.module.css";
 
+const ConversationExportDialog = lazy(
+  () => import("../transcript-export/ConversationExportDialog.tsx"),
+);
+
 interface ConversationActionsMenuProps {
+  exportTitle: string;
   copySource?: ConversationCopySource | undefined;
   /** Offered on phones: switch to the remote-control overview. */
   onOpenRemote?: (() => void) | undefined;
@@ -20,6 +33,7 @@ interface ConversationActionsMenuProps {
 /** Secondary conversation actions leave the header's primary space to Panel. */
 export function ConversationActionsMenu({
   copySource,
+  exportTitle,
   onOpenRemote,
   onOpenHelp,
   phoneHandoff,
@@ -27,6 +41,7 @@ export function ConversationActionsMenu({
 }: ConversationActionsMenuProps) {
   const t = useUiText();
   const [open, setOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -44,7 +59,7 @@ export function ConversationActionsMenu({
   }, [open]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (handoffOpen) return;
+    if (handoffOpen || exportOpen) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -108,6 +123,20 @@ export function ConversationActionsMenu({
               role="menuitem"
             />
           ) : null}
+          {copySource ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => {
+                close();
+                triggerRef.current?.focus();
+                setExportOpen(true);
+              }}
+            >
+              {t("Export conversation…")}
+            </button>
+          ) : null}
           {phoneHandoff ? (
             <button
               type="button"
@@ -151,6 +180,15 @@ export function ConversationActionsMenu({
             </button>
           ) : null}
         </div>
+      ) : null}
+      {exportOpen && copySource ? (
+        <Suspense fallback={null}>
+          <ConversationExportDialog
+            source={copySource}
+            title={exportTitle}
+            onClose={() => setExportOpen(false)}
+          />
+        </Suspense>
       ) : null}
       {handoffOpen && phoneHandoff ? (
         <PhoneHandoffDialog

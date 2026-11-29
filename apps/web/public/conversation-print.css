@@ -1,0 +1,31 @@
+@page {
+  margin: 18mm;
+}
+body {
+  max-width: 48rem;
+  margin: auto;
+  font:
+    11pt/1.5 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+h1,
+h2,
+h3 {
+  break-after: avoid;
+}
+section + section {
+  margin-top: 1.5em;
+}
+pre,
+[data-user-message] {
+  white-space: pre-wrap;
+}
+table {
+  border-collapse: collapse;
+}
+th,
+td {
+  border: 1px solid currentColor;
+  padding: 0.3em 0.6em;
+}

@@ -59,16 +59,21 @@ export async function copyConversationMarkdown(
 async function readConversationMarkdown(
   source: ConversationCopySource,
 ): Promise<string> {
-  const history = await source.client.hydrateSession({
-    session_id: source.sessionId,
-    include: ["messages"],
-  });
-  if (history.session_id !== source.sessionId)
-    throw new Error("History belongs to another Session.");
   return conversationMarkdown({
-    sessionId: source.sessionId,
-    workspaceRoot: source.workspaceRoot,
-    title: source.title,
-    messages: history.messages ?? [],
+    ...source,
+    messages: (await readConversationMessages(source, "messages")) ?? [],
   });
+}
+
+export async function readConversationMessages(
+  { client, sessionId }: Pick<ConversationCopySource, "client" | "sessionId">,
+  section: "messages" | "complete_messages",
+) {
+  const history = await client.hydrateSession({
+    session_id: sessionId,
+    include: [section],
+  });
+  if (history.session_id !== sessionId)
+    throw new Error("History belongs to another Session.");
+  return history.messages;
 }
