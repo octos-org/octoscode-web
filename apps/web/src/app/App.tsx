@@ -5479,6 +5479,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </button>
                 ) : null}
                 <ConversationActionsMenu
+                  key={JSON.stringify([
+                    protocol.authorityKey,
+                    activeSessionKey,
+                  ])}
+                  exportTitle={
+                    chatOnScreen
+                      ? chatTitle
+                      : workspaceName(activeWorkspacePath || t("Conversation"))
+                  }
                   // The phone's visible Help entry: the desktop header has
                   // its own button, so the menu item stays compact-only.
                   onOpenHelp={

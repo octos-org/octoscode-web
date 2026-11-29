@@ -26,15 +26,7 @@ const HEADINGS: Record<Speaker, string> = {
 
 /** Empty string when there is no chat text to copy. */
 export function conversationMarkdown(input: ConversationMarkdownInput): string {
-  const sections: { speaker: Speaker; parts: string[] }[] = [];
-  for (const message of input.messages) {
-    const speaker = speakerOf(message.role);
-    const text = trimBlankLines(message.content);
-    if (!speaker || !text) continue;
-    const last = sections.at(-1);
-    if (last?.speaker === speaker) last.parts.push(text);
-    else sections.push({ speaker, parts: [text] });
-  }
+  const sections = conversationSections(input.messages);
   if (sections.length === 0) return "";
 
   const lines = [`# ${heading(input)}`, ""];
@@ -47,6 +39,19 @@ export function conversationMarkdown(input: ConversationMarkdownInput): string {
     lines.push(HEADINGS[section.speaker], "", section.parts.join("\n\n"), "");
   }
   return lines.join("\n");
+}
+
+export function conversationSections(messages: readonly HydratedMessage[]) {
+  const sections: { speaker: Speaker; parts: string[] }[] = [];
+  for (const message of messages) {
+    const speaker = speakerOf(message.role);
+    const text = trimBlankLines(message.content);
+    if (!speaker || !text) continue;
+    const last = sections.at(-1);
+    if (last?.speaker === speaker) last.parts.push(text);
+    else sections.push({ speaker, parts: [text] });
+  }
+  return sections;
 }
 
 function speakerOf(role: string): Speaker | null {

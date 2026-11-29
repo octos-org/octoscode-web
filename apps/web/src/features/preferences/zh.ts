@@ -2255,6 +2255,22 @@ const catalog: Readonly<Record<string, string>> = {
   "Continue the last request from the work already completed in this conversation.":
     "请根据这段对话里已经完成的工作，继续处理上一个请求。",
   "Turn rate limited": "本轮被限流",
+  User: "用户",
+  Assistant: "助手",
+  "Loading conversation…": "正在加载会话…",
+  "Export conversation…": "导出会话…",
+  "Export conversation": "导出会话",
+  "Download Markdown": "下载 Markdown",
+  "Print / Save PDF": "打印 / 保存 PDF",
+  "Delivered files": "交付文件",
+  "There are no messages or delivered files to export.":
+    "当前没有可导出的消息或交付文件。",
+  "Core returned an incomplete history. Reopen the conversation and try again.":
+    "Core 返回的会话记录不完整，请重新打开会话后重试。",
+  "This Core can export its loaded history. Earlier archived messages may be missing.":
+    "当前 Core 只能导出已加载的记录，较早的归档消息可能缺失。",
+  "Allow a new window to print this conversation.":
+    "请允许打开新窗口，以打印此会话。",
   "Copy as Markdown": "复制为 Markdown",
   system: "跟随系统",
   dark: "深色",
