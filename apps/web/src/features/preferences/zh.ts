@@ -1896,6 +1896,11 @@ const catalog: Readonly<Record<string, string>> = {
   "Deleted. The list below is the server's copy.":
     "已删除。下面的列表是服务器上的内容。",
   Dismiss: "关闭",
+  "This turn's file changes have no undo point: automatic snapshots are off.":
+    "这一轮改动没有撤销点：自动快照未开启。",
+  "How to turn them on": "如何开启",
+  "Undo points: with automatic snapshots on, Octos records the folder before each turn so a change can be rolled back. They are off by default. To turn them on, set snapshots.enabled to true in the profile's config on the server, then reopen the session.":
+    "撤销点：开启自动快照后，Octos 会在每一轮开始前记录文件夹，改动可以回退。快照默认关闭；要开启，请在服务端的 profile 配置里把 snapshots.enabled 设为 true，然后重新打开会话。",
   "Edit memory": "编辑记忆",
   "Keep it": "保留",
   "No long-term memories yet.": "还没有长期记忆。",
