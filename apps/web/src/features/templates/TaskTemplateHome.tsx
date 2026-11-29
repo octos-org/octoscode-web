@@ -1,4 +1,6 @@
 import { useId, useRef, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
+import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { TemplateShortcuts, UiLanguage } from "../preferences/model.ts";
 import { EyeIcon, PencilIcon, SearchIcon, StarIcon } from "../../ui/Icon.tsx";
 import {
@@ -23,6 +25,13 @@ interface HomeCopy {
   workspacePending: string;
   categories: Record<TaskTemplateCategory, string>;
   access: Record<TaskTemplateAccess, string>;
+  preview: string;
+  folder: string;
+  chooseFolder: string;
+  chatFolder: string;
+  materials: string;
+  webAccess: string;
+  network: Record<TaskTemplate["network"], string>;
   example: string;
   use: string;
   resume: string;
@@ -61,9 +70,9 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     moreOffice: "More office templates",
     chooserHeading: "Or start from a template",
     chooserLead:
-      "Pick one, then choose a folder above. The request goes into the message box for you to edit.",
+      "Preview a template, then use it and choose a folder to open its editable draft.",
     chatLandingLead:
-      "Pick one to start a new chat with the request in the message box. Edit it, then send.",
+      "Preview a template, then use it to start a chat with an editable draft.",
     workspaceLead:
       "Start a conversation in {workspace}. Choose a template, edit the request, then send.",
     workspacePending:
@@ -74,8 +83,20 @@ const COPY: Record<UiLanguage, HomeCopy> = {
       write: "Edits files",
       draft: "Draft in chat",
     },
+    preview: "Preview",
+    folder: "Working folder",
+    chooseFolder: "Choose a project folder to start.",
+    chatFolder: "No folder selection needed for this chat.",
+    materials: "What to prepare",
+    webAccess: "Web access for this task",
+    network: {
+      none: "No external sources needed.",
+      ask: "The template asks Octos to get your permission before going online.",
+      sources:
+        "Public links need web access. You can supply the source documents instead.",
+    },
     example: "Example result",
-    use: "Use this",
+    use: "Use template",
     resume: "Continue where you left off",
     applied:
       "“{title}” is in the message box. Fill in the bracketed parts, then send.",
@@ -111,14 +132,26 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     chatLead: "挑一个模板，或者直接在下面提问。回答和草稿都写在对话里。",
     moreOffice: "更多办公模板",
     chooserHeading: "也可以先挑一个模板",
-    chooserLead: "选好后在上面选文件夹，需求会填进输入框，改好再发送。",
-    chatLandingLead: "选一个会新开一个对话，并把需求填进输入框，改好再发送。",
+    chooserLead: "先预览模板，点「使用模板」后选文件夹，就能编辑草稿。",
+    chatLandingLead:
+      "先预览模板，点「使用模板」后会新开对话，填入的草稿可以编辑。",
     workspaceLead: "在 {workspace} 中新建会话。挑一个模板，编辑需求后再发送。",
     workspacePending: "已选「{title}」，再次使用会重试打开同一会话。",
     categories: { code: "编程", office: "办公", general: "通用" },
     access: { read: "只读", write: "会改文件", draft: "在对话里起草" },
+    preview: "预览",
+    folder: "工作文件夹",
+    chooseFolder: "开始时选择项目文件夹。",
+    chatFolder: "在对话里处理，无需选择文件夹。",
+    materials: "需要准备",
+    webAccess: "任务联网需求",
+    network: {
+      none: "无需访问外部来源。",
+      ask: "模板要求 Octos 在联网前征得你的同意。",
+      sources: "读取公开链接需要联网，也可以直接提供原始文档。",
+    },
     example: "示例结果",
-    use: "填入示例",
+    use: "使用模板",
     resume: "继续上次的会话",
     applied: "已把「{title}」填进输入框，改好【】里的内容再发送。",
     appliedReadOnly:
@@ -366,6 +399,8 @@ export function TaskTemplateHome({
   const copy = COPY[language];
   const headingId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const preview = catalog.find((template) => template.id === previewId);
   const [scene, setScene] = useState<SceneFilter>("all");
   const [query, setQuery] = useState("");
   const categories = chat
@@ -504,7 +539,7 @@ export function TaskTemplateHome({
             selectedId={notice?.templateId}
             disabled={templatesDisabled}
             favorite={favorite}
-            onUse={onUse}
+            onPreview={setPreviewId}
           />
         ) : null,
       )}
@@ -577,9 +612,55 @@ export function TaskTemplateHome({
           selectedId={notice?.templateId}
           disabled={templatesDisabled}
           favorite={favorite}
-          onUse={onUse}
+          onPreview={setPreviewId}
         />
       ))}
+      {preview && (
+        <ModalSurface
+          backdropClassName={styles.previewBackdrop!}
+          dialogClassName={styles.previewDialog!}
+          labelledBy={headingId + "-preview"}
+          closeOnBackdrop
+          onEscape={() => setPreviewId(null)}
+        >
+          <header>
+            <h2 id={headingId + "-preview"}>{preview.copy[language].title}</h2>
+            <AccessLabel access={preview.access} language={language} />
+          </header>
+          <dl>
+            <dt>{copy.folder}</dt>
+            <dd>
+              {preview.access === "draft"
+                ? copy.chatFolder
+                : workspaceName || copy.chooseFolder}
+            </dd>
+            <dt>{copy.materials}</dt>
+            <dd>{preview.copy[language].materials}</dd>
+            <dt>{copy.webAccess}</dt>
+            <dd>{copy.network[preview.network]}</dd>
+          </dl>
+          <figure className={styles.example}>
+            <figcaption>{copy.example}</figcaption>
+            <p>{preview.copy[language].example}</p>
+          </figure>
+          <footer>
+            <button type="button" onClick={() => setPreviewId(null)}>
+              {copy.cancel}
+            </button>
+            <button
+              type="button"
+              disabled={templatesDisabled}
+              onClick={(event) => {
+                // Release the modal focus trap before the chooser focuses a folder or draft.
+                flushSync(() => setPreviewId(null));
+                onUse(preview, event.detail === 0 ? "keyboard" : "pointer");
+              }}
+            >
+              {copy.use}
+            </button>
+          </footer>
+        </ModalSurface>
+      )}
     </section>
   );
 }
@@ -630,16 +711,6 @@ function FavoriteToggle({
   );
 }
 
-function use(
-  event: MouseEvent<HTMLElement>,
-  template: TaskTemplate,
-  onUse: (template: TaskTemplate, by: TemplateUseSource) => void,
-) {
-  keepUnderPointer(event, () =>
-    onUse(template, event.detail === 0 ? "keyboard" : "pointer"),
-  );
-}
-
 function AccessLabel({
   access,
   language,
@@ -662,7 +733,7 @@ function ShortcutGroup({
   selectedId,
   disabled,
   favorite,
-  onUse,
+  onPreview,
 }: {
   kind: "favorites" | "recent";
   templates: readonly TaskTemplate[];
@@ -670,7 +741,7 @@ function ShortcutGroup({
   selectedId: string | undefined;
   disabled: boolean;
   favorite: FavoriteControl | null;
-  onUse: (template: TaskTemplate, by: TemplateUseSource) => void;
+  onPreview: (id: string) => void;
 }) {
   const copy = COPY[language];
   const headingId = useId();
@@ -694,9 +765,10 @@ function ShortcutGroup({
               <button
                 type="button"
                 className={styles.shortcutUse}
-                aria-label={namedLabel(language, copy.use, text.title)}
+                aria-label={namedLabel(language, copy.preview, text.title)}
+                aria-haspopup="dialog"
                 disabled={disabled}
-                onClick={(event) => use(event, template, onUse)}
+                onClick={() => onPreview(template.id)}
               >
                 <span className={styles.shortcutTitle}>{text.title}</span>
                 <AccessLabel access={template.access} language={language} />
@@ -725,7 +797,7 @@ function TemplateGroup({
   selectedId,
   disabled,
   favorite,
-  onUse,
+  onPreview,
 }: {
   category: TaskTemplateCategory;
   expandable: boolean;
@@ -734,7 +806,7 @@ function TemplateGroup({
   selectedId: string | undefined;
   disabled: boolean;
   favorite: FavoriteControl | null;
-  onUse: (template: TaskTemplate, by: TemplateUseSource) => void;
+  onPreview: (id: string) => void;
 }) {
   const copy = COPY[language];
   const headingId = useId();
@@ -771,11 +843,12 @@ function TemplateGroup({
               <button
                 type="button"
                 className={styles.use}
-                aria-label={namedLabel(language, copy.use, text.title)}
+                aria-label={namedLabel(language, copy.preview, text.title)}
+                aria-haspopup="dialog"
                 disabled={disabled}
-                onClick={(event) => use(event, template, onUse)}
+                onClick={() => onPreview(template.id)}
               >
-                {copy.use}
+                {copy.preview}
               </button>
             </div>
           </li>
