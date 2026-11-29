@@ -25,7 +25,14 @@ export function attachmentRejectionNotice(
     (reason) => {
       const names = rejected
         .filter((item) => item.reason === reason)
-        .map((item) => item.name);
+        .map((item) =>
+          item.bytes === undefined
+            ? item.name
+            : t("{name} ({bytes} B)", {
+                name: item.name,
+                bytes: item.bytes.toLocaleString(),
+              }),
+        );
       return names.length
         ? [t(MESSAGE[reason], { names: names.join(t(", ")) })]
         : [];

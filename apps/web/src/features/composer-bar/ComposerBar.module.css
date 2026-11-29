@@ -87,6 +87,13 @@
   padding: 0;
 }
 
+.fileLimits {
+  display: block;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-micro);
+  font-weight: normal;
+}
+
 .addOption {
   flex: none;
   color: var(--dsw-alias-label-primary);

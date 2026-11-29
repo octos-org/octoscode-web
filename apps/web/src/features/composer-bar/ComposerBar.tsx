@@ -358,6 +358,8 @@ export function SkillsChip({
   );
 }
 
+const attachmentLimits = "Files up to 50 MiB · Images up to 20 MiB";
+
 export function AttachChip({ onOpen }: { onOpen: () => void }) {
   const t = useUiText();
   return (
@@ -365,13 +367,15 @@ export function AttachChip({ onOpen }: { onOpen: () => void }) {
       type="button"
       className={controlStyles.trigger}
       aria-label={t("Attach files")}
-      title={t("Attach CSV, Markdown, text, PDF or image files")}
+      aria-description={t(attachmentLimits)}
+      title={t(attachmentLimits)}
       onClick={onOpen}
     >
       <span className={controlStyles.triggerIcon}>
         <PaperclipIcon />
       </span>
       <span className={controlStyles.triggerLabel}>{t("Files")}</span>
+      <small className={styles.fileLimits}>{t(attachmentLimits)}</small>
     </button>
   );
 }
@@ -474,9 +478,16 @@ export function ComposerAddMenu({
                 popover.close(false);
                 onAttachFiles();
               }}
+              aria-label={t("Attach files")}
+              aria-description={t(attachmentLimits)}
             >
               <PaperclipIcon />
-              {t("Attach files")}
+              <span>
+                {t("Attach files")}
+                <small className={styles.fileLimits}>
+                  {t(attachmentLimits)}
+                </small>
+              </span>
             </button>
           ) : null}
           {skills ? (

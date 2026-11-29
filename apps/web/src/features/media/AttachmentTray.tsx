@@ -22,7 +22,7 @@ export function AttachmentTray({
 }: {
   store: AttachmentDraftStore;
   modelFacts: ModelFacts;
-  onRetry: () => void;
+  onRetry: (id: string) => void;
   onRemoved: () => void;
 }) {
   const t = useUiText();
@@ -32,14 +32,28 @@ export function AttachmentTray({
     store.getSnapshot,
   );
   if (!entries.length) return null;
+  const ready = entries.filter((entry) => entry.status === "ready").length;
   return (
     <>
+      {entries.length > 1 && ready < entries.length ? (
+        <div className={styles.batch} role="status">
+          <progress
+            value={ready}
+            max={entries.length}
+            aria-label={t("Files uploaded")}
+          />
+          {t("{ready} of {total} files uploaded", {
+            ready,
+            total: entries.length,
+          })}
+        </div>
+      ) : null}
       <ul className={styles.tray} aria-label={t("Attached files")}>
         {entries.map((entry) => (
           <TrayItem
             key={entry.id}
             entry={entry}
-            onRetry={onRetry}
+            onRetry={() => onRetry(entry.id)}
             onRemove={() => {
               store.remove(entry.id);
               onRemoved();
@@ -84,13 +98,23 @@ function TrayItem({
         {extension ? <span>{extension}</span> : null}
       </span>
       <span className={styles.status} role="status">
-        {entry.status === "uploading"
-          ? t("Uploading…")
-          : entry.status === "error"
-            ? t("Upload failed")
-            : entry.status === "selected"
-              ? t("Not uploaded")
-              : formatAttachmentSize(entry.bytes)}
+        {entry.status === "uploading" ? (
+          <>
+            <progress
+              className={styles.activity}
+              aria-label={t("Uploading {name}", { name: entry.name })}
+            />
+            {t("Uploading {size}…", {
+              size: formatAttachmentSize(entry.bytes),
+            })}
+          </>
+        ) : entry.status === "error" ? (
+          t("Upload failed")
+        ) : entry.status === "selected" ? (
+          t("Not uploaded")
+        ) : (
+          formatAttachmentSize(entry.bytes)
+        )}
       </span>
       {stalled ? (
         <button

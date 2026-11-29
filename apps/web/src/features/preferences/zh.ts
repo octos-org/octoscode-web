@@ -971,6 +971,13 @@ const catalog: Readonly<Record<string, string>> = {
     "最多 50 个 UTF-8 字节。不能包含 #、:、/、控制字符，也不能使用保留名称“default”。",
   "Updating…": "正在更新…",
   "Uploading…": "正在上传…",
+  "Files up to 50 MiB · Images up to 20 MiB":
+    "文件最大 50 MiB · 图片最大 20 MiB",
+  "Files uploaded": "已上传文件数",
+  "{ready} of {total} files uploaded": "已上传 {ready}/{total} 个文件",
+  "Uploading {name}": "正在上传 {name}",
+  "Uploading {size}…": "正在上传 {size}…",
+  "{name} ({bytes} B)": "{name}（{bytes} B）",
   "Use a path on the server running Octos.":
     "请输入运行 Octos 的服务器上的路径。",
   "Use as the default local profile": "设为默认本地配置档案",
