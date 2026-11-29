@@ -30,6 +30,10 @@ test("review above an approval owns Tab and Escape at 320px", async ({
   await composer.fill("Request approval fixture");
   await composer.press("Enter");
   const approval = page.getByRole("dialog", { name: "Run product checks?" });
+  // A screen reader hears the risk, its reach and the exact command on entry.
+  await expect(approval).toHaveAccessibleDescription(
+    /^Medium risk Impact: .+ pnpm check$/,
+  );
   const reviewTrigger = approval.getByRole("button", { name: /Review diff/ });
   await reviewTrigger.click();
   // The session panel opens on Changes as a drawer stacked above the
