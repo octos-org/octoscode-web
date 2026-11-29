@@ -338,8 +338,25 @@ assert(
   "production distribution must not publish source maps",
 );
 
+// Report the whole install, including lazy workers, OCR data and fonts.
+const releaseBudget = 15 * 1024 * 1024;
+let releaseBytes = 0;
+for (const entry of await readdir(dist, {
+  recursive: true,
+  withFileTypes: true,
+})) {
+  if (entry.isFile())
+    releaseBytes += (await stat(resolve(entry.parentPath, entry.name))).size;
+}
+if (releaseBytes > releaseBudget) {
+  const prefix = process.env.GITHUB_ACTIONS ? "::warning::" : "Warning: ";
+  console.warn(
+    `${prefix}Web distribution is ${releaseBytes} bytes (15 MiB budget).`,
+  );
+}
+
 process.stdout.write(
-  `Verified deployment contract (${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
+  `Verified deployment contract (${releaseBytes} B total, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
 );
 
 function assert(condition, message) {

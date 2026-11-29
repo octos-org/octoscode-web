@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./transport": "./src/client.ts",
     "./protocol": "./src/protocol.ts",
+    "./protocol-id": "./src/protocol-id.ts",
     "./history": "./src/history.ts",
     "./inspection": "./src/inspection.ts",
     "./btw": "./src/btw.ts",

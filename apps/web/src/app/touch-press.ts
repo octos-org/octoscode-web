@@ -2,7 +2,7 @@
  * Touch press feedback. A mouse gets `:active` the moment the button goes
  * down; a finger does not: Chromium waits for its show-press delay (100–150ms)
  * and iOS only applies `:active` when something listens for touchstart. So on
- * touch and pen we mark the pressed control ourselves, and styles.css treats
+ * touch and pen we mark the pressed control ourselves, and base.css treats
  * `[data-pressed]` exactly like `:active`. The mark clears when the pointer
  * lifts or the browser takes the gesture over for scrolling (pointercancel).
  */

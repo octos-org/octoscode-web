@@ -1,3 +1,4 @@
+import "./styles.css";
 import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
 import { randomUUID } from "../shared/uuid.ts";

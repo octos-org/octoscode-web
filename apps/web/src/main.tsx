@@ -8,7 +8,7 @@ import { consumeOAuthCallback } from "./features/connectors/connector-oauth.ts";
 import { OAuthCallbackPage } from "./features/connectors/OAuthCallbackPage.tsx";
 import { installTouchPress } from "./app/touch-press.ts";
 import "./app/theme.css";
-import "./app/styles.css";
+import "./app/base.css";
 
 // WEB-PAIRING-CONTRACT-5100 §Client step 3: read `octos`/`pair` and rewrite the
 // address before the first render. The HTML referrer policy also protects

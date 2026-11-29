@@ -140,6 +140,32 @@ function basePath(): string {
 export default defineConfig({
   worker: { format: "es" },
   base: basePath(),
+  css: {
+    postcss: {
+      plugins: [
+        {
+          postcssPlugin: "katex-woff2",
+          AtRule: {
+            "font-face"(rule) {
+              if (
+                !rule.source?.input.file
+                  ?.replaceAll("\\", "/")
+                  .endsWith("/katex/dist/katex.min.css")
+              )
+                return;
+              // All supported browsers use the first WOFF2 source. Exclude the
+              // alternate font files before Vite copies assets into the release.
+              rule.walkDecls("src", (declaration) => {
+                const first = declaration.value.split(",")[0];
+                if (first?.includes('format("woff2")'))
+                  declaration.value = first;
+              });
+            },
+          },
+        },
+      ],
+    },
+  },
   build: {
     rolldownOptions: {
       output: {
