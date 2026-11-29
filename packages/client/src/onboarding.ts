@@ -31,10 +31,14 @@ export interface LlmCatalogModel {
   context_window?: number;
   /** Tokens, from Core's model catalog; absent when it records none. */
   max_output?: number;
+  /** Official-route model declarations; omission means unknown. */
+  supports_vision?: boolean;
+  supports_tools?: boolean;
 }
 
 export interface LlmCatalogFamily {
   id: string;
+  default_base_url?: string;
   env: string;
   models: LlmCatalogModel[];
 }
@@ -288,9 +292,23 @@ export function parseLlmCatalogResult(value: unknown): LlmCatalogResult | null {
           ? {}
           : { context_window: contextWindow }),
         ...(maxOutput === undefined ? {} : { max_output: maxOutput }),
+        ...(typeof modelSource.supports_vision === "boolean"
+          ? { supports_vision: modelSource.supports_vision }
+          : {}),
+        ...(typeof modelSource.supports_tools === "boolean"
+          ? { supports_tools: modelSource.supports_tools }
+          : {}),
       });
     }
-    if (models.length) families.push({ id: familyId, env, models });
+    if (models.length) {
+      const defaultBaseUrl = optionalText(source.default_base_url);
+      families.push({
+        id: familyId,
+        env,
+        models,
+        ...(defaultBaseUrl ? { default_base_url: defaultBaseUrl } : {}),
+      });
+    }
   }
   return families.length ? { families } : null;
 }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { ModelFacts } from "../composer-bar/model-facts.ts";
 import { FileIcon } from "../../ui/Icon.tsx";
 import { CloseIcon } from "../../ui/ShellIcons.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -15,10 +16,12 @@ import styles from "./AttachmentTray.module.css";
 /** What this Session's next message carries, inside the composer. */
 export function AttachmentTray({
   store,
+  modelFacts,
   onRetry,
   onRemoved,
 }: {
   store: AttachmentDraftStore;
+  modelFacts: ModelFacts;
   onRetry: () => void;
   onRemoved: () => void;
 }) {
@@ -30,19 +33,34 @@ export function AttachmentTray({
   );
   if (!entries.length) return null;
   return (
-    <ul className={styles.tray} aria-label={t("Attached files")}>
-      {entries.map((entry) => (
-        <TrayItem
-          key={entry.id}
-          entry={entry}
-          onRetry={onRetry}
-          onRemove={() => {
-            store.remove(entry.id);
-            onRemoved();
-          }}
-        />
-      ))}
-    </ul>
+    <>
+      <ul className={styles.tray} aria-label={t("Attached files")}>
+        {entries.map((entry) => (
+          <TrayItem
+            key={entry.id}
+            entry={entry}
+            onRetry={onRetry}
+            onRemove={() => {
+              store.remove(entry.id);
+              onRemoved();
+            }}
+          />
+        ))}
+      </ul>
+      {entries.some((entry) => entry.mime.startsWith("image/")) ? (
+        <p className="field-note" role="status">
+          {modelFacts.imagesStripped
+            ? t("This configuration does not send images to the model.")
+            : modelFacts.vision === false
+              ? t(
+                  "This model cannot read the attached image. Choose a model with image support.",
+                )
+              : modelFacts.vision === true
+                ? t("This model accepts image attachments.")
+                : t("Image support is unknown for this model.")}
+        </p>
+      ) : null}
+    </>
   );
 }
 
