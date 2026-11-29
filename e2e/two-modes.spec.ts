@@ -165,11 +165,18 @@ test("each mode reopens its own last Session after a reload, a reconnect and in 
   const navigation = productNavigation(page);
   const codeRow = await selectedSessionId(navigation);
   await modeButton(page, "Chat").click();
-  await page.getByRole("button", { name: "New chat" }).last().click();
+  // An example on Chat's home starts a new chat with it in the box, unsent;
+  // the Code session behind stays empty (checked below).
+  await page
+    .getByRole("button", { name: "Use this: Summarize a document" })
+    .click();
   await expect(composer(page)).toHaveAttribute(
     "placeholder",
     "Ask Octos anything…",
   );
+  await expect(composer(page)).toHaveValue(/^Summarize \[the material/);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(composer(page)).toHaveValue("");
   const chatRowId = await selectedSessionId(navigation);
   const chatId = frames.calls("session/chat/create")[0]!.params!.session_id;
   await composer(page).fill("An unsent chat draft");
@@ -196,9 +203,10 @@ test("each mode reopens its own last Session after a reload, a reconnect and in 
     "aria-current",
     "page",
   );
-  // Switching only navigated: one chat made, and the one SET is its
-  // read-only default.
+  // Switching only navigated: one chat made, nothing sent, and the one SET
+  // is its read-only default.
   expect(frames.calls("session/chat/create")).toHaveLength(1);
+  expect(frames.calls("turn/start")).toEqual([]);
   expect(
     frames.sent
       .filter((frame) => frame.method?.endsWith("/set"))
@@ -309,10 +317,10 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   // No folder anywhere, and only templates that draft in the chat.
   await expect(page.getByRole("button", { name: /^Folder / })).toHaveCount(0);
   await expect(page.getByText("/srv/chats/")).toHaveCount(0);
-  await expect(page.getByText("Draft in chat")).toHaveCount(3);
+  await expect(page.getByText("Draft in chat")).toHaveCount(4);
   expect(await axeViolations(page, "main", WCAG_AA)).toEqual([]);
   await page.getByRole("button", { name: "Use this" }).first().click();
-  await expect(composer(page)).toHaveValue(/here in the chat as Markdown/);
+  await expect(composer(page)).toHaveValue(/Reply only here in the chat/);
   await expect(composer(page)).not.toHaveValue(/save it/);
 
   // A long answer streams in; its step folds into Activity even mid-turn.
@@ -388,7 +396,7 @@ test("a chat sends nothing until the server confirms read-only, in either langua
   await expect(page.getByRole("alert")).toContainText(
     "服务器还没确认这个对话是只读、禁止联网",
   );
-  await expect(page.getByText("在对话里起草")).toHaveCount(3);
+  await expect(page.getByText("在对话里起草")).toHaveCount(4);
   await page.getByRole("button", { name: "重试权限默认值" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(

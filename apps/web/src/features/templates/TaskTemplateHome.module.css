@@ -333,6 +333,15 @@
   outline-offset: 2px;
 }
 
+/* The whole card is already the hit area; on touch the button itself is a
+   full-size target too. */
+@media (pointer: coarse) {
+  .use {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+}
+
 /* Sits above the card-sized hit area of "Use this". */
 .favorite {
   position: relative;

@@ -4314,7 +4314,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       return null;
     }
   };
-  const createChat = async () => {
+  /** With a template, the new chat opens with it in the message box. */
+  const createChat = async (template?: TaskTemplate) => {
     const client = protocol.client;
     if (!newChatAvailable || !client || chatCreating || navigationBlocked)
       return;
@@ -4358,7 +4359,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       if (outcome !== "opened") {
         pendingPermissionDefaultRef.current = null;
         fail(t("Could not open the new chat. Try again."));
-      } else if (compact) setSidebarCollapsed(true);
+        return;
+      }
+      if (compact) setSidebarCollapsed(true);
+      // Filled only into this chat, never the Code session behind it.
+      if (template)
+        setTemplateNotice({
+          kind: "pending",
+          templateId: template.id,
+          launchId,
+        });
     } catch {
       fail(t("Could not start a new chat. Try again."));
     } finally {
@@ -6662,6 +6672,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       ))
               }
               navigationTriggerClassName={productStyles.navigationTrigger ?? ""}
+              templates={
+                mode === "chat" && newChatAvailable ? (
+                  <TaskTemplateHome
+                    variant="chooser"
+                    chat
+                    language={preferences.language}
+                    catalog={CHAT_TEMPLATES}
+                    templatesDisabled={chatCreating || navigationBlocked}
+                    {...templateShortcuts}
+                    onUse={(template) => {
+                      preferences.recordTemplateUse(template.id);
+                      void createChat(template);
+                    }}
+                  />
+                ) : null
+              }
             />
           ) : null}
           {remoteView === "home" && !productRoute ? (
