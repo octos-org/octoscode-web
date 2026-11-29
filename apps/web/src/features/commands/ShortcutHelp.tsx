@@ -11,6 +11,8 @@ import {
 export interface ShortcutHelpProps {
   /** Chat mode is on in this browser, so the help explains file outputs. */
   chat: boolean;
+  /** Compact/phone viewport: attachments live under "+" → Attach files (T-0769). */
+  compact?: boolean;
   onClose: () => void;
 }
 
@@ -67,7 +69,11 @@ const CURATED_KEY_PAGES = [
   "dashscope",
 ] as const;
 
-export function ShortcutHelp({ chat, onClose }: ShortcutHelpProps) {
+export function ShortcutHelp({
+  chat,
+  compact = false,
+  onClose,
+}: ShortcutHelpProps) {
   const t = useUiText();
   return (
     <ModalSurface
@@ -131,17 +137,30 @@ export function ShortcutHelp({ chat, onClose }: ShortcutHelpProps) {
           </p>
         ) : null}
         <p className={styles.text}>
-          {withLabels(
-            t(
-              "Attach files with {files} in the message box, by dragging, or by pasting: text, images, Markdown, CSV and PDF, not Office files. Your attachments and the files Octos sends or saves appear in the conversation with {preview} and {download}. Files from Octos are also listed under {outputs}.",
-            ),
-            {
-              files: t("Files"),
-              preview: t("Preview"),
-              download: t("Download"),
-              outputs: t("Outputs"),
-            },
-          )}
+          {compact
+            ? withLabels(
+                t(
+                  "To attach files, select {add} in the message box and choose {attach}, or drag or paste them: text, images, Markdown, CSV and PDF, not Office files. Your attachments and the files Octos sends or saves appear in the conversation with {preview} and {download}. Files from Octos are also listed under {outputs}.",
+                ),
+                {
+                  add: "+",
+                  attach: t("Attach files"),
+                  preview: t("Preview"),
+                  download: t("Download"),
+                  outputs: t("Outputs"),
+                },
+              )
+            : withLabels(
+                t(
+                  "Attach files with {files} in the message box, by dragging, or by pasting: text, images, Markdown, CSV and PDF, not Office files. Your attachments and the files Octos sends or saves appear in the conversation with {preview} and {download}. Files from Octos are also listed under {outputs}.",
+                ),
+                {
+                  files: t("Files"),
+                  preview: t("Preview"),
+                  download: t("Download"),
+                  outputs: t("Outputs"),
+                },
+              )}
         </p>
         <h3 className={styles.sectionTitle}>{t("Connect your first model")}</h3>
         <p className={styles.text}>

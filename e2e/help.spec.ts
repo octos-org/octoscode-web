@@ -33,6 +33,11 @@ test("Help opens from the sidebar on desktop and phone and returns focus", async
   await expect(dialog).toHaveCount(0);
   await expect(help).toBeFocused();
 
+  // Desktop Help points at "Files" in the message box, which opens the file chooser.
+  const desktopChooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files", exact: true }).click();
+  await desktopChooser;
+
   // Outside a text field `?` opens the same help.
   await help.press("?");
   await expect(dialog).toBeVisible();
@@ -64,6 +69,13 @@ test("Help opens from the sidebar on desktop and phone and returns focus", async
   const drawerHelp = drawer.getByRole("button", { name: "Help", exact: true });
   await drawerHelp.click();
   await expect(dialog.getByText("Allow file outputs")).toBeVisible();
+  // T-0769: phone Help directs to "+" → "Attach files", not desktop "Files".
+  await expect(
+    dialog.getByText(
+      /^To attach files, select \+ in the message box and choose Attach files/,
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByText(/^Attach files with Files/)).toHaveCount(0);
   await expect(dialog).toBeInViewport();
   await dialog.getByRole("button", { name: "Close help" }).click();
   await expect(dialog).toHaveCount(0);
@@ -87,6 +99,17 @@ test("Help opens from the sidebar on desktop and phone and returns focus", async
   await dialog.getByRole("button", { name: "Close help" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(actionsTrigger).toBeFocused();
+
+  // Follow the phone Help instruction back in the composer: "+" → "Attach files"
+  // opens the real file chooser.
+  await page
+    .getByRole("button", { name: /^(Add skills or files|Attach files)$/ })
+    .click();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page
+    .getByRole("menuitem", { name: "Attach files", exact: true })
+    .click();
+  await chooserPromise;
   // No horizontal overflow from the added header control.
   await expect(page.locator("html")).toHaveJSProperty("clientWidth", 390);
   await expect(
