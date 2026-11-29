@@ -135,3 +135,26 @@ test("an ended plan with unticked items shows the count, not a misleading fracti
   await plan.locator("summary").click();
   await expect(plan.getByText("Clean the rows")).toBeVisible();
 });
+
+test("toggling chat file outputs via keyboard keeps focus in the control and announces state", async ({
+  page,
+}) => {
+  await turnFlagOn(page);
+  await newChat(page);
+  const control = page.getByRole("region", { name: "File outputs" }).first();
+  const allow = control.getByRole("button", { name: "Allow file outputs" });
+  await allow.focus();
+  await page.keyboard.press("Enter");
+
+  const turnOff = control.getByRole("button", {
+    name: "Turn off file outputs",
+  });
+  await expect(turnOff).toBeFocused();
+  await expect(control.getByRole("status")).toHaveText("File outputs on");
+
+  await page.keyboard.press("Enter");
+  await expect(
+    control.getByRole("button", { name: "Allow file outputs" }),
+  ).toBeFocused();
+  await expect(control.getByRole("status")).toHaveText("File outputs off");
+});
