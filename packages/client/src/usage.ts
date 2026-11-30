@@ -42,11 +42,10 @@ export type UsageScope =
   | { readonly kind: "mine" }
   | { readonly kind: "profile"; readonly profileId: string };
 
-export interface UsageQuery {
-  readonly sessionId?: string;
-  readonly from?: Date;
-  readonly to?: Date;
-}
+export type UsageQuery = { readonly sessionId?: string } & (
+  | { readonly utcDay: string; readonly from?: never; readonly to?: never }
+  | { readonly utcDay?: never; readonly from?: Date; readonly to?: Date }
+);
 
 export type UsageFailure =
   | "unsupported"
@@ -145,8 +144,14 @@ export function createUsageCommands(options: {
       signal?: AbortSignal,
     ): Promise<UsageAnalytics> {
       const url = serverApiUrl(options.endpoint, usageRoute(scope, query));
-      if (query.from) url.searchParams.set("from", query.from.toISOString());
-      if (query.to) url.searchParams.set("to", query.to.toISOString());
+      if (query.utcDay !== undefined) {
+        // Core's upper bound is inclusive and its timestamps have nanosecond precision.
+        url.searchParams.set("from", query.utcDay + "T00:00:00Z");
+        url.searchParams.set("to", query.utcDay + "T23:59:59.999999999Z");
+      } else {
+        if (query.from) url.searchParams.set("from", query.from.toISOString());
+        if (query.to) url.searchParams.set("to", query.to.toISOString());
+      }
       const { value } = await get(url, signal);
       const analytics = parseUsageAnalytics(value);
       if (!analytics) throw new UsageReadError("invalid", null);

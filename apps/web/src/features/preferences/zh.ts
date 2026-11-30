@@ -3417,6 +3417,20 @@ const catalog: Readonly<Record<string, string>> = {
   "The server has no price for these runs.": "服务器没有这些运行的价格。",
   "The server's estimate, from priced runs only.":
     "服务器的估算，只含有价格的运行。",
+  "Daily spending by model": "各模型每日花费",
+  "Last 30 UTC days · USD from priced runs. Select a day for its sessions.":
+    "近 30 天，按 UTC 日期统计。金额为有价格记录的运行花费（美元）。选择日期可查看当天的会话。",
+  "Unknown cost": "花费未知",
+  "No runs": "没有运行",
+  "Some model breakdowns could not be read.": "部分日期的模型明细读取失败。",
+  "Daily spending data": "查看每日花费数据表",
+  "Sessions on {date} (UTC)": "{date} 的会话（UTC）",
+  "Checking listed sessions…": "正在读取会话的运行记录…",
+  "Some sessions could not be read.": "部分会话的用量读取失败。",
+  "No listed sessions recorded runs on this day.":
+    "可见会话在当天没有运行记录。",
+  "Only sessions available in the sidebar are listed.":
+    "这里只列出侧栏中可见的会话。",
   "By model": "按模型",
   "By date (UTC)": "按日期（UTC）",
   "Date (UTC)": "日期（UTC）",

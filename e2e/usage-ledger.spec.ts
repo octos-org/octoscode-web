@@ -106,8 +106,7 @@ test("shows the server's totals by model, date and session, and switches without
   );
   const models = usage.locator('[data-usage-breakdown="model"] tbody tr');
   await expect(models).toHaveCount(2);
-  await expect(models.first()).toContainText(PRICED);
-  await expect(models.nth(1)).toContainText(UNPRICED);
+  await expect(models).toContainText([PRICED, UNPRICED]);
   await expect(models.nth(1)).toContainText("Not recorded");
   await expect(
     usage.locator('[data-usage-breakdown="day"] tbody tr'),
@@ -138,6 +137,13 @@ test("shows the server's totals by model, date and session, and switches without
   log = await reads(request);
   expect(readSessions()).toBe(10);
   await usage.getByRole("button", { name: "Previous page" }).click();
+
+  const trend = usage.getByRole("region", { name: "Daily spending by model" });
+  await trend
+    .getByRole("button", { name: /^\d{4}-\d{2}-\d{2} · Unknown cost$/ })
+    .first()
+    .press("Enter");
+  await expect(trend.locator("section li")).toHaveText([/Usage session 1/]);
 
   // One Session's share, then back to all of them.
   await planRow.getByRole("button", { name: "Plan the launch" }).click();

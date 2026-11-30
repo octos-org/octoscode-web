@@ -29,6 +29,12 @@
 
 :root {
   color-scheme: light dark;
+  --dsw-chart-series-1: light-dark(#3778a7, #69a8d7);
+  --dsw-chart-series-2: light-dark(#ab592b, #df935a);
+  --dsw-chart-series-3: light-dark(#568550, #8cb47a);
+  --dsw-chart-series-4: light-dark(#8863a6, #bd91de);
+  --dsw-chart-series-5: light-dark(#a24466, #dd8ca0);
+  --dsw-chart-series-6: light-dark(#477e82, #85bbb8);
   --dsw-font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Noto Sans CJK SC", "Source Han Sans SC", "Hiragino Sans GB",
