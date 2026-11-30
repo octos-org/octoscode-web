@@ -9,6 +9,11 @@ DeepSeek Harness UI reference.
 
 ## Inventory
 
+- `@lezer/common@1.5.7` — MIT — https://code.haverbeke.berlin/lezer/common
+- `@lezer/highlight@1.2.5` — MIT — https://code.haverbeke.berlin/lezer/highlight
+- `@lezer/json@1.0.3` — MIT — https://github.com/lezer-parser/json
+- `@lezer/lr@1.4.13` — MIT — https://code.haverbeke.berlin/lezer/lr
+- `@lezer/yaml@1.0.4` — MIT — https://github.com/lezer-parser/yaml
 - `@napi-rs/canvas-linux-x64-gnu@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
 - `@napi-rs/canvas@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
 - `@shikijs/core@4.5.0` — MIT — https://github.com/shikijs/shiki#readme
@@ -179,6 +184,95 @@ DeepSeek Harness UI reference.
 
 Applies to:
 
+- `@lezer/common@1.5.7`
+- `@lezer/highlight@1.2.5`
+- `@lezer/lr@1.4.13`
+
+    ===== LICENSE =====
+    MIT License
+
+    Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    THE SOFTWARE.
+
+### Notice group 2
+
+Applies to:
+
+- `@lezer/json@1.0.3`
+
+    ===== LICENSE =====
+    MIT License
+
+    Copyright (C) 2020 by Marijn Haverbeke <marijn@haverbeke.berlin>, Arun Srinivasan <rulfzid@gmail.com>, and others
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    THE SOFTWARE.
+
+### Notice group 3
+
+Applies to:
+
+- `@lezer/yaml@1.0.4`
+
+    ===== LICENSE =====
+    MIT License
+
+    Copyright (C) 2024 by Marijn Haverbeke <marijnh@gmail.com> and others
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    THE SOFTWARE.
+
+### Notice group 4
+
+Applies to:
+
 - `@napi-rs/canvas-linux-x64-gnu@1.0.13`
 
     ===== license (from the package's repository) =====
@@ -238,7 +332,7 @@ Applies to:
     (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-### Notice group 2
+### Notice group 5
 
 Applies to:
 
@@ -301,7 +395,7 @@ Applies to:
     (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-### Notice group 3
+### Notice group 6
 
 Applies to:
 
@@ -338,7 +432,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 4
+### Notice group 7
 
 Applies to:
 
@@ -367,7 +461,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 5
+### Notice group 8
 
 Applies to:
 
@@ -577,7 +671,7 @@ Applies to:
        See the License for the specific language governing permissions and
        limitations under the License.
 
-### Notice group 6
+### Notice group 9
 
 Applies to:
 
@@ -616,7 +710,7 @@ Applies to:
         OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
         SOFTWARE
 
-### Notice group 7
+### Notice group 10
 
 Applies to:
 
@@ -639,7 +733,7 @@ Applies to:
     OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
     PERFORMANCE OF THIS SOFTWARE.
 
-### Notice group 8
+### Notice group 11
 
 Applies to:
 
@@ -678,7 +772,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 9
+### Notice group 12
 
 Applies to:
 
@@ -707,7 +801,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 10
+### Notice group 13
 
 Applies to:
 
@@ -753,7 +847,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 11
+### Notice group 14
 
 Applies to:
 
@@ -783,7 +877,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 12
+### Notice group 15
 
 Applies to:
 
@@ -810,7 +904,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 13
+### Notice group 16
 
 Applies to:
 
@@ -837,7 +931,7 @@ Applies to:
     WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 14
+### Notice group 17
 
 Applies to:
 
@@ -902,7 +996,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 15
+### Notice group 18
 
 Applies to:
 
@@ -931,7 +1025,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-### Notice group 16
+### Notice group 19
 
 Applies to:
 
@@ -961,7 +1055,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 17
+### Notice group 20
 
 Applies to:
 
@@ -1545,7 +1639,7 @@ Applies to:
       This Source Code Form is "Incompatible With Secondary Licenses", as
       defined by the Mozilla Public License, v. 2.0.
 
-### Notice group 18
+### Notice group 21
 
 Applies to:
 
@@ -1564,7 +1658,7 @@ Applies to:
     THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
     EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-### Notice group 19
+### Notice group 22
 
 Applies to:
 
@@ -1582,7 +1676,7 @@ Applies to:
 
     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 20
+### Notice group 23
 
 Applies to:
 
@@ -1626,7 +1720,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 21
+### Notice group 24
 
 Applies to:
 
@@ -1656,7 +1750,7 @@ Applies to:
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 22
+### Notice group 25
 
 Applies to:
 
@@ -1679,7 +1773,7 @@ Applies to:
     TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
     THIS SOFTWARE.
 
-### Notice group 23
+### Notice group 26
 
 Applies to:
 
@@ -1709,7 +1803,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 24
+### Notice group 27
 
 Applies to:
 
@@ -1739,7 +1833,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 25
+### Notice group 28
 
 Applies to:
 
@@ -1769,7 +1863,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 26
+### Notice group 29
 
 Applies to:
 
@@ -1798,7 +1892,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-### Notice group 27
+### Notice group 30
 
 Applies to:
 
@@ -1819,7 +1913,7 @@ Applies to:
     See the License for the specific language governing permissions and
     limitations under the License.
 
-### Notice group 28
+### Notice group 31
 
 Applies to:
 
@@ -1836,7 +1930,7 @@ Applies to:
 
     THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 29
+### Notice group 32
 
 Applies to:
 
@@ -1863,7 +1957,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-### Notice group 30
+### Notice group 33
 
 Applies to:
 
@@ -1892,7 +1986,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 31
+### Notice group 34
 
 Applies to:
 
@@ -1924,7 +2018,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 32
+### Notice group 35
 
 Applies to:
 
@@ -1955,7 +2049,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 33
+### Notice group 36
 
 Applies to:
 
@@ -1985,7 +2079,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 34
+### Notice group 37
 
 Applies to:
 
@@ -2014,7 +2108,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 35
+### Notice group 38
 
 Applies to:
 
@@ -2043,7 +2137,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 36
+### Notice group 39
 
 Applies to:
 
@@ -2072,7 +2166,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 37
+### Notice group 40
 
 Applies to:
 
@@ -2101,7 +2195,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 38
+### Notice group 41
 
 Applies to:
 
@@ -2130,7 +2224,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 39
+### Notice group 42
 
 Applies to:
 
@@ -2158,7 +2252,7 @@ Applies to:
     IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
     CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 40
+### Notice group 43
 
 Applies to:
 
@@ -2189,7 +2283,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 41
+### Notice group 44
 
 Applies to:
 
@@ -2216,7 +2310,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-### Notice group 42
+### Notice group 45
 
 Applies to:
 
@@ -2438,7 +2532,7 @@ Applies to:
     %%Copyright: SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     %%Copyright: -----------------------------------------------------------
 
-### Notice group 43
+### Notice group 46
 
 Applies to:
 
@@ -2469,7 +2563,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 44
+### Notice group 47
 
 Applies to:
 
@@ -2498,7 +2592,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 45
+### Notice group 48
 
 Applies to:
 
@@ -2527,7 +2621,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 46
+### Notice group 49
 
 Applies to:
 
@@ -2557,7 +2651,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 47
+### Notice group 50
 
 Applies to:
 
@@ -2586,7 +2680,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 48
+### Notice group 51
 
 Applies to:
 
@@ -2616,7 +2710,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 49
+### Notice group 52
 
 Applies to:
 
@@ -2646,7 +2740,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-### Notice group 50
+### Notice group 53
 
 Applies to:
 
@@ -2676,7 +2770,7 @@ Applies to:
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 51
+### Notice group 54
 
 Applies to:
 
@@ -2706,7 +2800,7 @@ Applies to:
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 52
+### Notice group 55
 
 Applies to:
 
@@ -2915,7 +3009,7 @@ Applies to:
        See the License for the specific language governing permissions and
        limitations under the License.
 
-### Notice group 53
+### Notice group 56
 
 Applies to:
 
@@ -3124,7 +3218,7 @@ Applies to:
        See the License for the specific language governing permissions and
        limitations under the License.
 
-### Notice group 54
+### Notice group 57
 
 Applies to:
 
@@ -3153,7 +3247,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### Notice group 55
+### Notice group 58
 
 Applies to:
 
@@ -3182,7 +3276,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-### Notice group 56
+### Notice group 59
 
 Applies to:
 
@@ -3212,7 +3306,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-### Notice group 57
+### Notice group 60
 
 Applies to:
 
@@ -3242,7 +3336,7 @@ Applies to:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Notice group 58
+### Notice group 61
 
 Applies to:
 
@@ -3451,7 +3545,7 @@ Applies to:
        See the License for the specific language governing permissions and
        limitations under the License.
 
-### Notice group 59
+### Notice group 62
 
 Applies to:
 
@@ -3471,7 +3565,7 @@ Applies to:
 
     THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-### Notice group 60
+### Notice group 63
 
 Applies to:
 
@@ -3500,7 +3594,7 @@ Applies to:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-### Notice group 61
+### Notice group 64
 
 Applies to:
 

@@ -12,8 +12,11 @@ import { formatAttachmentSize } from "../timeline/attachments.ts";
 import {
   artifactExtension,
   artifactKind,
+  isTextArtifact,
+  mediaMime,
   type ArtifactKind,
 } from "./artifact-kind.ts";
+import { TextPreview } from "./TextPreview.tsx";
 import styles from "./ArtifactPreview.module.css";
 
 const MarkdownBody = lazy(() =>
@@ -26,6 +29,8 @@ const CodeBlock = lazy(() =>
     default: module.CodeBlock,
   })),
 );
+const StructuredPreview = lazy(() => import("./StructuredPreview.tsx"));
+
 const PdfPreview = lazy(() =>
   import("./PdfPreview.tsx").then((module) => ({
     default: module.PdfPreview,
@@ -48,6 +53,12 @@ export const BROKEN_IMAGE =
   "This image can't be shown. The file may be damaged; download it to check.";
 const MAX_AUTOMATIC_PREVIEW_BYTES = 50 * 1024 * 1024;
 const MAX_TEXT_PREVIEW_BYTES = 10 * 1024 * 1024;
+
+function previewLimit(kind: ArtifactKind) {
+  return isTextArtifact(kind) || kind === "html" || kind === "svg"
+    ? MAX_TEXT_PREVIEW_BYTES
+    : MAX_AUTOMATIC_PREVIEW_BYTES;
+}
 
 export interface ArtifactPreviewProps {
   /** Display name and download filename. */
@@ -88,21 +99,20 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     (artifactExtension(reference) === "" && props.text !== undefined
       ? "text"
       : artifactKind(reference));
-  const textKind = ["markdown", "code", "text"].includes(kind);
-  const documentLimit = ["markdown", "code", "text", "html", "svg"].includes(
-    kind,
-  )
-    ? MAX_TEXT_PREVIEW_BYTES
-    : MAX_AUTOMATIC_PREVIEW_BYTES;
+  const textKind = isTextArtifact(kind);
+  const documentLimit = previewLimit(kind);
   const previewSizeLimit = props.workspaceFile
     ? Math.min(32 * 1024 * 1024, documentLimit)
     : documentLimit;
   const needsBlob =
     kind !== "unsupported" && (!textKind || props.text === undefined);
   const oversizedByMetadata =
-    needsBlob &&
-    ((props.sizeBytes !== undefined && props.sizeBytes > previewSizeLimit) ||
-      (props.sizeBytes === undefined && props.largerThanBytes !== undefined));
+    (kind !== "unsupported" &&
+      props.sizeBytes !== undefined &&
+      props.sizeBytes > previewSizeLimit) ||
+    (needsBlob &&
+      props.sizeBytes === undefined &&
+      props.largerThanBytes !== undefined);
   const waitingForSize = needsBlob && props.sizePending === true;
   const sizeUnknown =
     needsBlob &&
@@ -113,6 +123,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     needsBlob && !oversizedByMetadata && !waitingForSize && !sizeUnknown;
   const [blob, setBlob] = useState<Blob>();
   const [loadedText, setLoadedText] = useState<string>();
+  const [badEncoding, setBadEncoding] = useState(false);
   const [loading, setLoading] = useState(shouldFetch || waitingForSize);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -136,29 +147,45 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     setError(null);
     setBlob(undefined);
     setLoadedText(undefined);
-    loadBlobRef.current!(abort.signal).then(
-      async (value) => {
-        const source =
-          textKind && value.size <= MAX_TEXT_PREVIEW_BYTES
-            ? await value.text()
-            : undefined;
+    setBadEncoding(false);
+    void loadBlobRef.current!(abort.signal)
+      .then(async (value) => {
+        let source: string | undefined;
+        let invalid = false;
+        if (textKind && value.size <= MAX_TEXT_PREVIEW_BYTES) {
+          if (kind === "text" || kind === "json" || kind === "yaml") {
+            const bytes = new Uint8Array(await value.arrayBuffer());
+            const encoding =
+              bytes[0] === 255 && bytes[1] === 254
+                ? "utf-16le"
+                : bytes[0] === 254 && bytes[1] === 255
+                  ? "utf-16be"
+                  : "utf-8";
+            try {
+              source = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+            } catch {
+              invalid = true;
+            }
+          } else source = await value.text();
+        }
         if (abort.signal.aborted) return;
+        setBadEncoding(invalid);
         setLoadedText(source);
         setBlob(value);
         setLoading(false);
-      },
-      (reason: unknown) => {
+      })
+      .catch((reason: unknown) => {
         if (abort.signal.aborted) return;
         setError(errorMessage(reason));
         setLoading(false);
-      },
-    );
+      });
     return () => abort.abort();
   }, [
     shouldFetch,
     hasLoader,
     retry,
     reference,
+    kind,
     textKind,
     oversizedByMetadata,
     waitingForSize,
@@ -247,6 +274,14 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
         {t("This server can't read the file for preview.")}
       </div>
     );
+  } else if (badEncoding) {
+    content = (
+      <div className={styles.message} role="status">
+        {t(
+          "This text encoding could not be read. Download the original file to open it.",
+        )}
+      </div>
+    );
   } else if (shouldFetch && !blob) {
     content = null;
   } else {
@@ -259,6 +294,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
         }
       >
         <ArtifactBody
+          key={reference}
           kind={kind}
           name={props.name}
           extension={artifactExtension(reference)}
@@ -367,13 +403,7 @@ function ArtifactBody({
   onLoadMore?: (() => void) | undefined;
 }) {
   const t = useUiText();
-  const textDocument = ["markdown", "code", "text", "html", "svg"].includes(
-    kind,
-  );
-  const sizeLimit = textDocument
-    ? MAX_TEXT_PREVIEW_BYTES
-    : MAX_AUTOMATIC_PREVIEW_BYTES;
-  if (blob && blob.size > sizeLimit) {
+  if (blob && blob.size > previewLimit(kind)) {
     return (
       <div className={styles.message}>
         {t(
@@ -388,6 +418,34 @@ function ArtifactBody({
         <p>{t("This file type doesn't have an inline preview.")}</p>
         <p>{t("Download it to open it in another app.")}</p>
       </div>
+    );
+  }
+  if ((kind === "audio" || kind === "video") && blob)
+    return (
+      <MediaPreview blob={blob} kind={kind} name={name} extension={extension} />
+    );
+  if (kind === "json" || kind === "yaml" || kind === "text") {
+    return (
+      <>
+        {text ? (
+          kind === "text" ? (
+            <TextPreview text={text} partial={hasMore} />
+          ) : (
+            <StructuredPreview text={text} format={kind} partial={hasMore} />
+          )
+        ) : (
+          <div className={styles.message}>{t("No text content.")}</div>
+        )}
+        {hasMore && onLoadMore && (
+          <button
+            type="button"
+            className={styles.loadMore}
+            onClick={onLoadMore}
+          >
+            {t("Load more artifact")}
+          </button>
+        )}
+      </>
     );
   }
   if (kind === "pdf" && blob) return <PdfPreview blob={blob} name={name} />;
@@ -434,15 +492,11 @@ function PaginatedText({
     <div className={styles.textPage}>
       {kind === "markdown" ? (
         <MarkdownBody text={visible} />
-      ) : kind === "code" ? (
+      ) : (
         <CodeBlock
           code={visible}
           {...(extension ? { language: extension } : {})}
         />
-      ) : (
-        <pre className={styles.plainText} tabIndex={0}>
-          {visible}
-        </pre>
       )}
       {localMore || (hasMore && onLoadMore) ? (
         <button
@@ -457,6 +511,61 @@ function PaginatedText({
         </button>
       ) : null}
     </div>
+  );
+}
+
+function MediaPreview({
+  blob,
+  kind,
+  name,
+  extension,
+}: {
+  blob: Blob;
+  kind: "audio" | "video";
+  name: string;
+  extension: string;
+}) {
+  const t = useUiText();
+  const [url, setUrl] = useState<string>();
+  const [failed, setFailed] = useState<string>();
+  const type = /^(audio|video)\//i.test(blob.type)
+    ? blob.type
+    : mediaMime(extension);
+  useEffect(() => {
+    const url = URL.createObjectURL(blob.slice(0, blob.size, type));
+    setUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [blob, type]);
+  if (!url)
+    return (
+      <div className={styles.message} role="status">
+        {t("Loading preview…")}
+      </div>
+    );
+  if (failed === url)
+    return (
+      <div className={styles.message} role="status">
+        {t(
+          "This browser couldn't play the file. Download it to open it in a media player.",
+        )}
+      </div>
+    );
+  const Player = type?.startsWith("video/")
+    ? "video"
+    : type?.startsWith("audio/")
+      ? "audio"
+      : kind;
+  return (
+    <Player
+      key={url}
+      src={url}
+      controls
+      playsInline
+      preload="metadata"
+      aria-label={name}
+      className={styles.player}
+      onError={() => setFailed(url)}
+    />
   );
 }
 

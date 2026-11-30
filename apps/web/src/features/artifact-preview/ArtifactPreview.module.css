@@ -138,19 +138,6 @@
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
-.plainText {
-  min-width: 0;
-  min-height: 0;
-  margin: 0;
-  overflow: auto;
-  padding: var(--dsw-space-4);
-  color: var(--dsw-alias-label-secondary);
-  font: 400 0.75rem/1.65 var(--dsw-font-family-code);
-  overflow-wrap: anywhere;
-  tab-size: 2;
-  white-space: pre-wrap;
-}
-
 .loadMore {
   min-height: 36px;
   border: 0;
@@ -213,4 +200,90 @@
   .identity {
     width: 100%;
   }
+}
+
+.player {
+  display: block;
+  width: 100%;
+  max-height: 65dvh;
+  margin-block: var(--dsw-space-3);
+}
+.reader {
+  min-width: 0;
+  padding: var(--dsw-space-2) var(--dsw-space-3);
+  font-size: 0.8125rem;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-2);
+  padding-block: var(--dsw-space-1);
+}
+.tools input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.tools button,
+.tools input {
+  min-height: 32px;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 5px;
+  background: var(--dsw-alias-bg-base);
+  padding-inline: var(--dsw-space-2);
+}
+.tools button:not(:disabled),
+.fold {
+  cursor: pointer;
+}
+.lines {
+  padding-inline-start: 7ch;
+  margin: var(--dsw-space-2) 0;
+  font: 0.75rem/1.65 var(--dsw-font-family-code);
+}
+.lines li,
+.source {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.lines li {
+  min-height: 1.65em;
+}
+.lines li::marker {
+  color: var(--dsw-alias-label-secondary);
+}
+.lines mark {
+  background: var(--dsw-alias-highlight);
+  color: var(--dsw-alias-label-primary);
+}
+.source {
+  margin: var(--dsw-space-2) 0;
+  font: 0.75rem/1.7 var(--dsw-font-family-code);
+}
+.fold {
+  font: inherit;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  padding: 0 3px;
+  border: 0;
+  border-radius: 3px;
+}
+.source :global(.tok-propertyName) {
+  color: var(--dsw-alias-state-business-primary);
+}
+.source :global(.tok-string),
+.source :global(.tok-string2) {
+  color: var(--dsw-alias-state-success-text);
+}
+.source :global(.tok-number),
+.source :global(.tok-bool),
+.source :global(.tok-keyword) {
+  color: var(--dsw-alias-state-warn-text);
+}
+.source :global(.tok-comment) {
+  color: var(--dsw-alias-label-secondary);
+  font-style: italic;
 }

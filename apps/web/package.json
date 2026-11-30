@@ -11,6 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@lezer/highlight": "1.2.5",
+    "@lezer/json": "1.0.3",
+    "@lezer/yaml": "1.0.4",
     "@octos-org/octoscode-client": "workspace:*",
     "@shikijs/langs": "^4.5.0",
     "@tesseract.js-data/chi_sim": "1.0.0",

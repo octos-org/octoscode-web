@@ -608,6 +608,23 @@ const catalog: Readonly<Record<string, string>> = {
   "No sessions found.": "未找到会话。",
   "No sessions match this workspace.": "没有匹配此工作区的会话。",
   "No task snapshots are available yet.": "暂无可用任务快照。",
+  "Search loaded lines": "搜索已加载的行",
+  "Search file text": "搜索文件内容",
+  "No matching lines.": "没有匹配的行。",
+  "Collapse section": "折叠这一段",
+  "Expand section": "展开这一段",
+  "Structured preview is unavailable. Showing the original text.":
+    "无法显示结构预览，已显示原文。",
+  "This file contains a syntax error. The preview preserves its source.":
+    "文件含有语法错误，预览中保留了原文。",
+  "This browser couldn't play the file. Download it to open it in a media player.":
+    "当前浏览器无法播放这个文件。可以下载后用播放器打开。",
+  "Previous part of line": "本行上一段",
+  "Next part of line": "本行下一段",
+  "This text encoding could not be read. Download the original file to open it.":
+    "无法读取这种文本编码。请下载后打开原文件。",
+  "Copy source": "复制原文",
+  "Copy loaded text": "复制已加载的文本",
   "No text content.": "没有文本内容。",
   "No threads returned for this Session.": "此会话未返回线程。",
   "No user turns to rewind.": "没有可回退的用户轮次。",
