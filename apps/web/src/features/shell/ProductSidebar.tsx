@@ -187,6 +187,10 @@ interface SearchResult {
 }
 
 const DEFAULT_SESSION_LIMIT = 5;
+// Search results and the one-list view build this many rows at a time. With
+// hundreds of listed sessions, building every row took more than 300 ms on
+// a phone (N70).
+const LIST_PAGE = 50;
 
 export interface ProductSidebarViewOptionsMenuProps {
   viewMode: ProductSidebarViewMode;
@@ -268,6 +272,7 @@ export function ProductSidebar({
   const [revealedWorkspaceIds, setRevealedWorkspaceIds] = useState<
     ReadonlySet<string>
   >(() => new Set());
+  const [listPage, setListPage] = useState({ key: "", rows: LIST_PAGE });
   const searchInput = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
   const viewOptionsButton = useRef<HTMLButtonElement>(null);
@@ -331,6 +336,24 @@ export function ProductSidebar({
       );
     });
   }, [flatSessions, normalizedQuery, titleOverrides]);
+  // A new query or view starts again from the first page.
+  const listKey = normalizedQuery ? `search\n${normalizedQuery}` : viewMode;
+  const listRows = listPage.key === listKey ? listPage.rows : LIST_PAGE;
+  const showMoreRows = () =>
+    setListPage({ key: listKey, rows: listRows + LIST_PAGE });
+  const flatRows = Math.max(
+    listRows,
+    flatSessions.findIndex(({ session }) => session.id === selectedSessionId) +
+      1,
+  );
+  const renderShowMoreRows = (hidden: number) =>
+    hidden > 0 ? (
+      <button type="button" className={styles.showMore} onClick={showMoreRows}>
+        {t("Show") + " "}
+        {Math.min(hidden, LIST_PAGE)}
+        {" " + t("more")}
+      </button>
+    ) : null;
   const sessionsById = useMemo(
     () =>
       new Map(
@@ -1059,17 +1082,20 @@ export function ProductSidebar({
                 {!error && !loading && normalizedQuery ? (
                   searchResults.length > 0 ? (
                     <div className={styles.searchResults}>
-                      {searchResults.map(({ session, workspace }) =>
-                        renderSessionRow(
-                          session,
-                          `tree-search-${session.id}`,
-                          session.lastPrompt
-                            ?.toLocaleLowerCase()
-                            .includes(normalizedQuery)
-                            ? `${session.lastPrompt} · ${workspace.label}`
-                            : workspace.label,
-                        ),
-                      )}
+                      {searchResults
+                        .slice(0, listRows)
+                        .map(({ session, workspace }) =>
+                          renderSessionRow(
+                            session,
+                            `tree-search-${session.id}`,
+                            session.lastPrompt
+                              ?.toLocaleLowerCase()
+                              .includes(normalizedQuery)
+                              ? `${session.lastPrompt} · ${workspace.label}`
+                              : workspace.label,
+                          ),
+                        )}
+                      {renderShowMoreRows(searchResults.length - listRows)}
                     </div>
                   ) : null
                 ) : null}
@@ -1227,9 +1253,12 @@ export function ProductSidebar({
                 workspaces.length > 0 &&
                 flatSessions.length > 0 ? (
                   <div className={styles.flatSessionList} role="group">
-                    {flatSessions.map(({ session }) =>
-                      renderSessionRow(session, `tree-session-${session.id}`),
-                    )}
+                    {flatSessions
+                      .slice(0, flatRows)
+                      .map(({ session }) =>
+                        renderSessionRow(session, `tree-session-${session.id}`),
+                      )}
+                    {renderShowMoreRows(flatSessions.length - flatRows)}
                   </div>
                 ) : null}
               </div>

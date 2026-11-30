@@ -298,6 +298,9 @@ import {
 } from "../features/work-mode/file-outputs.ts";
 import { ChatFileOutputsControl } from "../features/work-mode/ChatFileOutputsControl.tsx";
 import { SessionActivity } from "../features/shell/SessionActivity.tsx";
+// Not lazy: a phone's first drawer open waited for the chunk and React's
+// Suspense reveal throttle (about 300 ms more than later opens, N70).
+import { SessionSidebar } from "../features/shell/SessionSidebar.tsx";
 import { backgroundSessionState } from "../features/session/background-session-status.ts";
 import { sessionTitleFromPrompt } from "../features/session/session-title.ts";
 import { ModeHome } from "../features/work-mode/ModeHome.tsx";
@@ -371,10 +374,6 @@ const ResumeDialog = lazyNamed(
   (module) => module.ResumeDialog,
 );
 
-const SessionSidebar = lazyNamed(
-  () => import("../features/shell/SessionSidebar.tsx"),
-  (module) => module.SessionSidebar,
-);
 import {
   AttachmentAccessContext,
   type AttachmentAccess,
@@ -1822,12 +1821,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }
   };
   // -----------------------------------------------------------------------
-  const activityTargets = navigableSessions.filter(
-    (ref) =>
-      ref.profileId === session.opened?.active_profile_id &&
-      navigableSessions.filter((other) => other.sessionId === ref.sessionId)
-        .length === 1,
-  );
+  const activeProfileId = session.opened?.active_profile_id;
+  // Counted once: a nested scan here ran on every render and was quadratic
+  // in the listed sessions (N70).
+  const activityTargets = useMemo(() => {
+    const listed = new Map<string, number>();
+    for (const ref of navigableSessions)
+      listed.set(ref.sessionId, (listed.get(ref.sessionId) ?? 0) + 1);
+    return navigableSessions.filter(
+      (ref) =>
+        ref.profileId === activeProfileId && listed.get(ref.sessionId) === 1,
+    );
+  }, [navigableSessions, activeProfileId]);
 
   // The pairing card stays up until the connect it started settles, so a
   // paired operator is never shown a box asking for a token they already have.
@@ -5013,10 +5018,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     inventoryMode,
     savedLink,
   ]);
-  const fleetSessions = navigableSessions.map((ref) => ({
-    sessionId: ref.sessionId,
-    name: knownSessionTitle(ref.sessionId, t),
-  }));
+  // The fleet pane stays mounted while hidden, so its names are rebuilt only
+  // when the listed sessions change, not on every render (N70).
+  const fleetSessions = useMemo(
+    () =>
+      navigableSessions.map((ref) => ({
+        sessionId: ref.sessionId,
+        name: knownSessionTitle(ref.sessionId, t),
+      })),
+    [navigableSessions, t],
+  );
   /**
    * Round 2 judge #2 / Round 4 J2: the console's OWN dispatch outcome IS the
    * Fleet Start form's settle. Without it the form has no way to learn the
