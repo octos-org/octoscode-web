@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { instrument } from "./attention-probe";
+import { hidden, instrument } from "./attention-probe";
 import { startSession } from "./fixture-session";
 import {
   newSessionIn,
@@ -67,4 +67,49 @@ test("a background Session completing while another is selected signals and ackn
   ).toHaveLength(0);
   await selectSession(navigation, originalSessionTitle);
   await expect(page).toHaveTitle(originalTitle);
+});
+
+test("a hidden completion is acknowledged on return and never re-notified after a reload", async ({
+  page,
+}) => {
+  await instrument(page, "granted", true);
+  await startSession(page, `/workspace/attention-replay-${Date.now()}`);
+  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  await hidden(page, true);
+  await composer.fill("Say exactly OK");
+  await composer.press("Enter");
+  await expect
+    .poll(
+      async () =>
+        (await page.evaluate(() => window.__attentionProbe.notices)).length,
+    )
+    .toBe(1);
+  // Returning to the page acknowledges the turn; a later reload replays its
+  // terminal from history and must not raise the same notification again
+  // while the page is visible (T-0830).
+  await hidden(page, false);
+  await expect(page.getByText("OK", { exact: false }).first()).toBeVisible();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(composer).toBeEnabled();
+  await expect(page.getByText("OK", { exact: false }).first()).toBeVisible();
+  expect(
+    await page.evaluate(() => window.__attentionProbe.notices),
+  ).toHaveLength(0);
+});
+
+test("a slow service-worker notification started while hidden is dropped once the page is visible again", async ({
+  page,
+}) => {
+  // 2s of worker registration: the completion starts the notification while
+  // hidden, but delivery would happen after the user is back (T-0830).
+  await instrument(page, "granted", true, 2000);
+  await startSession(page, `/workspace/attention-sw-${Date.now()}`);
+  await hidden(page, true);
+  await sendPrompt(page, "Say exactly OK");
+  await expect(page.getByText("OK", { exact: false }).first()).toBeVisible();
+  await hidden(page, false);
+  await page.waitForTimeout(3000);
+  expect(
+    await page.evaluate(() => window.__attentionProbe.notices),
+  ).toHaveLength(0);
 });
