@@ -152,9 +152,30 @@
   border-radius: 10px;
 }
 
+.md-image-button {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: zoom-in;
+  touch-action: manipulation;
+}
+
+.md-image-button:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
 .md-image-alt {
   color: var(--dsw-alias-label-tertiary);
   font-style: italic;
+}
+
+.md-image-error {
+  color: var(--dsw-alias-state-error-text);
+  font-size: 0.8125rem;
 }
 
 .md-table-scroll {

@@ -17,7 +17,14 @@ import {
   type ArtifactKind,
 } from "./artifact-kind.ts";
 import { TextPreview } from "./TextPreview.tsx";
+import { sanitizedSvgBlob } from "./image-lightbox-view.ts";
 import styles from "./ArtifactPreview.module.css";
+
+const ImageLightbox = lazy(() =>
+  import("./ImageLightbox.tsx").then((module) => ({
+    default: module.ImageLightbox,
+  })),
+);
 
 const MarkdownBody = lazy(() =>
   import("../markdown/MarkdownBody.tsx").then((module) => ({
@@ -129,9 +136,65 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const [retry, setRetry] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [copyState, setCopyState] = useState<"copied" | "failed" | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+  const [lightboxPreparing, setLightboxPreparing] = useState(false);
+  const [lightboxError, setLightboxError] = useState<string | null>(null);
+  const [imageBroken, setImageBroken] = useState(false);
   const loadBlobRef = useRef(props.loadBlob);
   loadBlobRef.current = props.loadBlob;
   const hasLoader = Boolean(props.loadBlob);
+
+  useEffect(() => {
+    setLightboxOpen(false);
+    setImageBroken(false);
+  }, [reference]);
+
+  useEffect(() => {
+    if (!lightboxOpen || !blob || (kind !== "image" && kind !== "svg")) {
+      setLightboxSrc(null);
+      setLightboxPreparing(false);
+      setLightboxError(null);
+      return;
+    }
+    if (kind === "image") {
+      const url = URL.createObjectURL(
+        blob.slice(0, blob.size, imageMime(props.name)),
+      );
+      setLightboxSrc(url);
+      setLightboxPreparing(false);
+      setLightboxError(null);
+      return () => URL.revokeObjectURL(url);
+    }
+    let current = true;
+    let url: string | null = null;
+    setLightboxSrc(null);
+    setLightboxPreparing(true);
+    setLightboxError(null);
+    void blob.text().then(
+      (source) => {
+        if (!current) return;
+        const svgBlob = sanitizedSvgBlob(source);
+        if (!svgBlob) {
+          setLightboxError(t(BROKEN_IMAGE));
+          setLightboxPreparing(false);
+          return;
+        }
+        url = URL.createObjectURL(svgBlob);
+        setLightboxSrc(url);
+        setLightboxPreparing(false);
+      },
+      (reason: unknown) => {
+        if (!current) return;
+        setLightboxError(errorMessage(reason));
+        setLightboxPreparing(false);
+      },
+    );
+    return () => {
+      current = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [blob, kind, lightboxOpen, props.name, t]);
 
   useEffect(() => {
     if (waitingForSize) {
@@ -223,6 +286,15 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   };
 
   const oversized = error?.includes("workspace_file_too_large") ?? false;
+  const canFullScreen =
+    (kind === "image" || kind === "svg") &&
+    Boolean(blob) &&
+    !loading &&
+    !oversizedByMetadata &&
+    !oversized &&
+    !sizeUnknown &&
+    !imageBroken &&
+    (!blob || blob.size <= previewLimit(kind));
   const canDownload =
     props.downloadAvailable !== false &&
     (props.downloadBlob
@@ -302,6 +374,8 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           blob={blob}
           hasMore={props.hasMore}
           onLoadMore={props.onLoadMore}
+          onOpenLightbox={() => setLightboxOpen(true)}
+          onImageBroken={setImageBroken}
         />
       </Suspense>
     );
@@ -326,6 +400,16 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
             </span>
           </div>
           <div className={styles.actions}>
+            {canFullScreen ? (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={t("View {name} full screen", { name: props.name })}
+                onClick={() => setLightboxOpen(true)}
+              >
+                {t("Full screen")}
+              </button>
+            ) : null}
             {props.path && props.onReveal ? (
               <button
                 type="button"
@@ -377,12 +461,40 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
         </div>
       ) : null}
       <div className={styles.body}>{content}</div>
-      {props.embedded && props.path ? (
+      {props.embedded && (props.path || canFullScreen) ? (
         <div className={`${styles.actions} ${styles.embeddedActions}`}>
-          <button type="button" onClick={() => void copyPath()}>
-            {copyState === "copied" ? t("Path copied") : t("Copy path")}
-          </button>
+          {canFullScreen ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={t("View {name} full screen", { name: props.name })}
+              onClick={() => setLightboxOpen(true)}
+            >
+              {t("Full screen")}
+            </button>
+          ) : null}
+          {props.path ? (
+            <button type="button" onClick={() => void copyPath()}>
+              {copyState === "copied" ? t("Path copied") : t("Copy path")}
+            </button>
+          ) : null}
         </div>
+      ) : null}
+      {lightboxOpen ? (
+        <Suspense fallback={null}>
+          <ImageLightbox
+            src={lightboxSrc}
+            name={props.name}
+            svgSurface={kind === "svg"}
+            loading={lightboxPreparing}
+            loadError={lightboxError}
+            canDownload={canDownload}
+            downloading={downloading}
+            downloadError={error}
+            onDownload={() => void download()}
+            onClose={() => setLightboxOpen(false)}
+          />
+        </Suspense>
       ) : null}
     </section>
   );
@@ -396,6 +508,8 @@ function ArtifactBody({
   blob,
   hasMore = false,
   onLoadMore,
+  onOpenLightbox,
+  onImageBroken,
 }: {
   kind: ArtifactKind;
   name: string;
@@ -404,6 +518,8 @@ function ArtifactBody({
   blob?: Blob | undefined;
   hasMore?: boolean | undefined;
   onLoadMore?: (() => void) | undefined;
+  onOpenLightbox: () => void;
+  onImageBroken: (broken: boolean) => void;
 }) {
   const t = useUiText();
   if (blob && blob.size > previewLimit(kind)) {
@@ -453,7 +569,15 @@ function ArtifactBody({
   }
   if (kind === "pdf" && blob) return <PdfPreview blob={blob} name={name} />;
   if (kind === "csv" && blob) return <CsvPreview blob={blob} />;
-  if (kind === "image" && blob) return <ImagePreview blob={blob} name={name} />;
+  if (kind === "image" && blob)
+    return (
+      <ImagePreview
+        blob={blob}
+        name={name}
+        onOpenLightbox={onOpenLightbox}
+        onBrokenChange={onImageBroken}
+      />
+    );
   if ((kind === "html" || kind === "svg") && blob) {
     return <SandboxPreview blob={blob} name={name} svg={kind === "svg"} />;
   }
@@ -572,7 +696,17 @@ function MediaPreview({
   );
 }
 
-function ImagePreview({ blob, name }: { blob: Blob; name: string }) {
+function ImagePreview({
+  blob,
+  name,
+  onOpenLightbox,
+  onBrokenChange,
+}: {
+  blob: Blob;
+  name: string;
+  onOpenLightbox: () => void;
+  onBrokenChange: (broken: boolean) => void;
+}) {
   const t = useUiText();
   const [url, setUrl] = useState<string>();
   const [broken, setBroken] = useState(false);
@@ -581,8 +715,9 @@ function ImagePreview({ blob, name }: { blob: Blob; name: string }) {
     const next = URL.createObjectURL(blob.slice(0, blob.size, imageMime(name)));
     setUrl(next);
     setBroken(false);
+    onBrokenChange(false);
     return () => URL.revokeObjectURL(next);
-  }, [blob, name]);
+  }, [blob, name, onBrokenChange]);
   if (broken) {
     return (
       <div className={styles.message} role="status">
@@ -599,17 +734,29 @@ function ImagePreview({ blob, name }: { blob: Blob; name: string }) {
   }
   return (
     <div className={styles.imagePage}>
-      <img
-        src={url}
-        alt={name}
-        width={size.width}
-        height={size.height}
-        onLoad={(event) => {
-          const image = event.currentTarget;
-          setSize({ width: image.naturalWidth, height: image.naturalHeight });
-        }}
-        onError={() => setBroken(true)}
-      />
+      <button
+        type="button"
+        className={styles.imageTrigger}
+        aria-haspopup="dialog"
+        aria-label={t("View {name} full screen", { name })}
+        onClick={onOpenLightbox}
+      >
+        <img
+          src={url}
+          alt={name}
+          width={size.width}
+          height={size.height}
+          decoding="async"
+          onLoad={(event) => {
+            const image = event.currentTarget;
+            setSize({ width: image.naturalWidth, height: image.naturalHeight });
+          }}
+          onError={() => {
+            setBroken(true);
+            onBrokenChange(true);
+          }}
+        />
+      </button>
     </div>
   );
 }

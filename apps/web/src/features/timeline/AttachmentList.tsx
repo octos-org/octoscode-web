@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useContext,
   useEffect,
   useId,
@@ -25,6 +27,12 @@ import {
 } from "./attachments.ts";
 import { FileIcon } from "../../ui/Icon.tsx";
 import styles from "./AttachmentList.module.css";
+
+const ImageLightbox = lazy(() =>
+  import("../artifact-preview/ImageLightbox.tsx").then((module) => ({
+    default: module.ImageLightbox,
+  })),
+);
 
 /** A message's delivered files: name, download, and an image preview. */
 export function AttachmentList({
@@ -67,6 +75,7 @@ function AttachmentItem({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [size, setSize] = useState<string | null>(null);
   const [sizeBytes, setSizeBytes] = useState<number | null>(null);
   const [largerThanBytes, setLargerThanBytes] = useState<number | null>(null);
@@ -249,15 +258,24 @@ function AttachmentItem({
       data-attachment={name}
     >
       {preview && !previewOpen && !thumbnailBroken ? (
-        <img
-          className={styles.preview}
-          src={preview}
-          alt={name}
-          width={1200}
-          height={900}
-          // A damaged image would otherwise hold a blank 4:3 box over the row.
-          onError={() => setThumbnailBroken(true)}
-        />
+        <button
+          type="button"
+          className={styles.previewButton}
+          aria-haspopup="dialog"
+          aria-label={t("View {name} full screen", { name })}
+          onClick={() => setLightboxOpen(true)}
+        >
+          <img
+            className={styles.preview}
+            src={preview}
+            alt={name}
+            width={1200}
+            height={900}
+            decoding="async"
+            // A damaged image would otherwise hold a blank 4:3 box over the row.
+            onError={() => setThumbnailBroken(true)}
+          />
+        </button>
       ) : null}
       <div className={styles.row}>
         <FileIcon className={styles.fileIcon} />
@@ -377,6 +395,23 @@ function AttachmentItem({
         <p className={styles.error} role="status">
           {t("No preview or download route is available for this file.")}
         </p>
+      ) : null}
+      {lightboxOpen ? (
+        <Suspense fallback={null}>
+          <ImageLightbox
+            src={thumbnailBroken ? null : preview}
+            name={name}
+            canDownload={Boolean(
+              access &&
+              saveAvailable &&
+              (workspaceFile || access.deliveredPreviewAvailable !== false),
+            )}
+            downloading={busy}
+            downloadError={error}
+            onDownload={() => void download()}
+            onClose={() => setLightboxOpen(false)}
+          />
+        </Suspense>
       ) : null}
     </li>
   );
