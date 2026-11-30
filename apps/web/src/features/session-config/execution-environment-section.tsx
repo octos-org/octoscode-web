@@ -1,4 +1,5 @@
 import type { ExecutionEnvironmentResult } from "@octos-org/octoscode-client/protocol";
+import { CoreUpgradeNotice } from "../connection/core-requirements.tsx";
 import styles from "./SessionConfig.module.css";
 import type { ExecutionEnvironmentState } from "./use-execution-environment.ts";
 
@@ -37,6 +38,18 @@ export function ExecutionEnvironmentSection({
         <p className={styles["environment-muted"]}>
           {t("Reading execution environment…")}
         </p>
+      ) : state.status === "upgrade" ? (
+        <CoreUpgradeNotice
+          upgrade={state.upgrade}
+          className={styles["environment-muted"]}
+        >
+          {t(
+            "Showing the execution environment needs Octos {version} or newer.",
+            {
+              version: state.upgrade.since,
+            },
+          )}
+        </CoreUpgradeNotice>
       ) : state.status === "unavailable" ? (
         <p className={styles["environment-muted"]}>
           {t("Execution environment is not available")}

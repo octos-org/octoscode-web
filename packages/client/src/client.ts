@@ -833,6 +833,25 @@ export class OctosUiClient {
     );
   }
 
+  /**
+   * The connected Core's own version (`system/status.get`), or null when it
+   * does not report one. Check `supportsMethod(capabilities,
+   * CORE_UI_METHODS.SYSTEM_STATUS_GET)` first.
+   */
+  async readServerVersion(): Promise<string | null> {
+    return this.validatedRequest(
+      CORE_UI_METHODS.SYSTEM_STATUS_GET,
+      {},
+      (value) => {
+        if (!isRecord(value)) return null;
+        const status = isRecord(value.status) ? value.status : {};
+        const version =
+          typeof status.version === "string" ? status.version.trim() : "";
+        return { version: version || null };
+      },
+    ).then((result) => result.version);
+  }
+
   async listLocalModels() {
     return this.validatedRequest(LOCAL_MODELS_METHOD, {}, async (value) =>
       (await loadOnboardingResponses()).parseLocalModelInventory(value),

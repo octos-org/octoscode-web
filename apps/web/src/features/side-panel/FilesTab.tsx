@@ -14,6 +14,11 @@ import {
 } from "./file-tree.ts";
 import type { SessionFileChange } from "./session-changes.ts";
 import type { WorkspaceTreeEntry } from "@octos-org/octoscode-client/session-files";
+import {
+  CORE_RELEASES,
+  CoreUpgradeNotice,
+  coreUpgrade,
+} from "../connection/core-requirements.tsx";
 import styles from "./SessionPanelTabs.module.css";
 
 export interface FilesTabProps {
@@ -48,6 +53,8 @@ export interface FilesTabProps {
   onOpenChange: (change: SessionFileChange) => void;
   /** Open a workspace file that is not a change (tree mode): select + preview. */
   onOpenPath: (path: string) => void;
+  /** The connected Core's version: undefined until known, null when unreported. */
+  serverVersion?: string | null | undefined;
 }
 
 interface FolderState {
@@ -410,7 +417,25 @@ export function FilesTab(props: FilesTabProps) {
   const { root, tree, treePage } = props;
   // The host probes the tree listing; an older Core answers with the legacy
   // flat shape and we keep the browse/changes view (T-0417).
-  if (!tree || treePage === null) return <BrowseFilesTab {...props} />;
+  if (!tree || treePage === null) {
+    const upgrade =
+      treePage === null
+        ? coreUpgrade(false, CORE_RELEASES.workspaceTree, props.serverVersion)
+        : null;
+    return (
+      <>
+        {upgrade ? (
+          <CoreUpgradeNotice upgrade={upgrade} className={styles.note}>
+            {t(
+              "Listing the files in each folder needs Octos {version} or newer.",
+              { version: upgrade.since },
+            )}
+          </CoreUpgradeNotice>
+        ) : null}
+        <BrowseFilesTab {...props} />
+      </>
+    );
+  }
   if (treePage === undefined) {
     return (
       <p className={styles.note} role="status">
