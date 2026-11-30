@@ -1021,7 +1021,6 @@ export function ProductSidebar({
               className={styles.treeBody}
               aria-busy={loading || catalogProgress.pending > 0}
             >
-              {!normalizedQuery && activity}
               {/* Status, progress, and empty states stay outside the tree:
                   interactive elements and bare content are not permitted as
                   direct tree children, so the tree only contains its items. */}
@@ -1346,6 +1345,12 @@ export function ProductSidebar({
                 />
               ) : null}
             </div>
+            {/* Dock live session activity below the scrolling workspace tree so
+                appearing/collapsing entries never shift workspace rows above or
+                the footer below (T-0864). */}
+            {!normalizedQuery && activity ? (
+              <div className={styles.activityDock}>{activity}</div>
+            ) : null}
           </>
         )}
       </div>

@@ -500,6 +500,22 @@
   pointer-events: none;
 }
 
+.activityDock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(40%, 14rem);
+  margin-right: var(--sidebar-inline-padding);
+  padding: 6px 0 4px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+
+.activityDock > * {
+  margin-block-end: 0;
+}
+
 .workspaceGroup + .workspaceGroup {
   margin-top: 4px;
 }
