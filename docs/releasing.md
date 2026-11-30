@@ -3,7 +3,9 @@
 Releases are immutable static archives. The tag is the identity and must not be
 moved or reused.
 
-1. Update `CHANGELOG.md` and verify the intended Core contract/runtime pins.
+1. Update `CHANGELOG.md` and verify the intended Core contract/runtime pins. For
+   1.0, the [release notes](release-notes-1.0.md) are the source for both and
+   for the release body.
 2. Run `pnpm check`, `pnpm test:e2e`, and the real-Core integration.
 3. Create and push a SemVer-like tag such as `v0.1.0` or `v0.1.0-rc.3`.
 4. Let the release workflow verify, package, and upload; do not create the

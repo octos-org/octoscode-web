@@ -516,6 +516,9 @@ turning the flag on in a designated test environment before the release.
 Code mode needs Octos v2.0.3 or newer; Chat mode needs octoscode-web 1.0 and
 Octos v2.1.0 or newer. Sessions, chats, and their files live on the server, so
 changing the app's version never moves or deletes them.
+[Upgrade to octoscode-web 1.0](upgrading.md) covers the move from v0.22 in full:
+what is kept in the browser, sessions in your home folder, and what each
+rollback shows.
 
 **This app, from a checkout.** Stop the preview, then:
 
@@ -553,8 +556,6 @@ To roll back, stop the server, put the copy back
 again. Their files stay in place, but a server older than v2.1.0 cannot see the
 chats v2.1.0 created, and the page shows **Chat** as unavailable. Code mode
 works with v2.0.3 or newer.
-
-## Common commands
 
 ## Common commands
 

@@ -34,8 +34,9 @@ octoscode-web 是 Octos 的网页客户端。连上你的 Octos 服务器，让 
 1.0 起两种模式默认都打开。**1.0 还没有发布**：在那之前，v0.22 及更早的版本只有编码模式；main 上的构建也只显示编码模式，除非测试人员在自己的浏览器里打开对话预览。开法和关法见[使用对话模式](docs/getting-started.md#use-chat-mode)（英文）。
 
 - [产品范围](docs/product.md#code-and-chat-modes)（英文）：对话模式做什么、怎样和编码隔开。
-- [1.0 发布说明草稿](docs/release-notes-1.0-draft.md) 和
-  [1.0 flag演练清单](docs/release-1.0-flag-drill.md)。
+- [1.0 发布说明](docs/release-notes-1.0.zh-CN.md)：v0.22 之后的新功能、各部分需要的 Octos 版本和已知问题。尚未发布。
+- [升级到 1.0](docs/upgrading.zh-CN.md)：升级步骤、哪些数据会保留、怎样回退。
+- [1.0 flag 演练清单](docs/release-1.0-flag-drill.md)：在测试环境里打开和关闭对话模式。
 
 创建会话分支后，点会话头的「分支」可查看当前位置、此标签页记录的父子关系和分叉回合，点另一个分支就能切换。在编程会话中，点击已发送消息的「编辑后重发」，可在回退后的新分支中修改草稿，再发送。原对话仍可从「分支」打开。
 
@@ -151,20 +152,43 @@ OCTOS_AUTH_TOKEN=my-local-token octoscode \
 
 如果第 4 步改过配置档案 ID，用你改的那个。
 
-常见报错、配对链接、升级和回退见 [README](README.md#run-locally)
+常见报错和配对链接见 [README](README.md#run-locally)
 和[快速开始](docs/getting-started.md)（英文）。
+
+### 从旧版本升级
+
+先升级本应用，再升级 Octos 服务器。1.0 在 Octos
+v2.0.3 上可以用编码模式，不用等服务器升级。会话、对话和其中的文件都在服务器上；没发送的草稿和设置留在浏览器里，只要用同一个地址打开本应用就还在。
+
+1.0 发布后，停掉预览，在仓库目录里运行：
+
+```sh
+git fetch --tags
+git checkout v1.0.0
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+然后按第 3 步在同一个端口启动预览。服务器那边：先停掉它，用
+`cp -a ~/.octos/bin ~/.octos/bin-previous` 保留一份，再用
+`VERSION=v2.1.0`
+重做第 1 步。在这之前，先导出以 home 目录为工作区的会话，因为 v2.1.0 会拒绝这个文件夹。
+
+完整步骤、哪些数据会保留、怎样分别回退两部分，见[升级到 1.0](docs/upgrading.zh-CN.md)。
 
 ## 文档
 
-| 文档                                | 用途                             |
-| ----------------------------------- | -------------------------------- |
-| [快速开始](docs/getting-started.md) | 运行应用、连接服务器             |
-| [产品范围](docs/product.md)         | 功能、边界和两种模式的状态       |
-| [排障](docs/troubleshooting.md)     | 连接、恢复、命令和对话按钮不可用 |
-| [部署](docs/deployment.md)          | 部署和回滚                       |
-| [发布](docs/releasing.md)           | 发布不可变的版本包               |
-| [中文术语表](docs/glossary-zh.md)   | 界面中文用词                     |
-| [更新记录](CHANGELOG.md)            | 每个版本给用户和运维的变化       |
+| 文档                                            | 用途                                   |
+| ----------------------------------------------- | -------------------------------------- |
+| [快速开始](docs/getting-started.md)             | 运行应用、连接服务器                   |
+| [产品范围](docs/product.md)                     | 功能、边界和两种模式的状态             |
+| [排障](docs/troubleshooting.md)                 | 连接、恢复、命令和对话按钮不可用       |
+| [部署](docs/deployment.md)                      | 部署和回滚                             |
+| [升级到 1.0](docs/upgrading.zh-CN.md)           | 升级步骤、保留的数据和回退             |
+| [1.0 发布说明](docs/release-notes-1.0.zh-CN.md) | 新功能、所需版本和已知问题（尚未发布） |
+| [发布](docs/releasing.md)                       | 发布不可变的版本包                     |
+| [中文术语表](docs/glossary-zh.md)               | 界面中文用词                           |
+| [更新记录](CHANGELOG.md)                        | 每个版本给用户和运维的变化             |
 
 ## 许可
 
