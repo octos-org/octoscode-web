@@ -46,6 +46,12 @@
   cursor: pointer;
 }
 
+.failedSidebar {
+  width: min(280px, 100vw);
+  max-width: 100%;
+  overflow: auto;
+}
+
 .sidebarFallback {
   display: grid;
   flex: none;

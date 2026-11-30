@@ -64,7 +64,10 @@ test("a failed model-management chunk preserves the owner, queue, draft and Stop
   await expect(
     error.getByRole("button", { name: "Models", exact: true }),
   ).toBeFocused();
-  await expect(error).toContainText("Reload the page to try again.");
+  await error.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(
+    error.getByRole("heading", { name: "Model management unavailable" }),
+  ).toBeVisible();
   await expect(error).toContainText("Reloading keeps the drafts");
   expect(closed).toBe(previouslyClosed);
   expect(starts).toHaveLength(1);
@@ -91,5 +94,27 @@ test("a failed model-management chunk preserves the owner, queue, draft and Stop
   });
   await openSettings(page, "Models");
   await expect(error).toContainText("Octoscode was updated on the server");
-  await expect(error).not.toContainText("Reload the page to try again.");
+});
+
+test("a settings page can retry a failed render inside the open dialog", async ({
+  page,
+}) => {
+  await page.route(/\/MemorySettingsContent-[\w-]+\.js$/, (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `export function MemorySettingsContent() {
+      if (!document.body.hasAttribute("data-memory-ready")) throw Error("Memory render failed");
+      return "Recovered memory";
+    }`,
+    }),
+  );
+  await start(page);
+  const settings = await openSettings(page, "Memory");
+  const section = settings.getByRole("tabpanel", { name: "Memory" });
+  await expect(section.getByRole("alert")).toBeVisible();
+  await page.evaluate(() =>
+    document.body.setAttribute("data-memory-ready", ""),
+  );
+  await section.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(section).toHaveText("Recovered memory");
 });

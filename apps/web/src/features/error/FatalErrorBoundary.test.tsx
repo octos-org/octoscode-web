@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSafeDiagnostic } from "./FatalErrorBoundary.tsx";
+import { buildSafeDiagnostic } from "./diagnostics.tsx";
 
 describe("fatal render recovery", () => {
   it("redacts query and bearer credentials from diagnostics", () => {

@@ -4,6 +4,7 @@
  * Copyright (c) 2026 DeepSeek, MIT License. See THIRD_PARTY_NOTICES.md.
  */
 import { useId, useRef, type ReactNode } from "react";
+import { SurfaceBoundary } from "../error/SurfaceBoundary.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import {
   ConnectorsIcon,
@@ -229,7 +230,12 @@ export function SettingsDialog({
           aria-labelledby={activeButtonId}
           data-settings-section={effectiveSection}
         >
-          {content}
+          <SurfaceBoundary
+            key={effectiveSection}
+            name={labels[effectiveSection]}
+          >
+            {content}
+          </SurfaceBoundary>
         </section>
       </div>
     </ModalSurface>

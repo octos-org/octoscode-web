@@ -5236,6 +5236,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           onClose={() => setSidebarCollapsed(true)}
         >
           <SurfaceBoundary
+            name="Sessions"
+            inlineErrorClassName={productStyles.failedSidebar}
+            actions={
+              compact ? (
+                <button type="button" onClick={() => setSidebarCollapsed(true)}>
+                  {t("Close")}
+                </button>
+              ) : null
+            }
             fallback={
               <aside
                 className={productStyles.sidebarFallback}
@@ -7334,7 +7343,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           </div>
           {panelColumn ? (
             <SurfaceBoundary
+              key={activeSessionKey}
               name="Session panel"
+              inlineErrorClassName={productStyles.panelSlot}
               onDismiss={closePanelColumn}
               fallback={<DeferredSurface label="Loading session panel…" />}
             >
@@ -7968,6 +7979,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ) : null}
       {panelDrawerOpen && session.opened ? (
         <SurfaceBoundary
+          key={activeSessionKey}
           name="Session panel"
           onDismiss={closePanelDrawer}
           fallback={<DeferredSurface label="Loading session panel…" />}

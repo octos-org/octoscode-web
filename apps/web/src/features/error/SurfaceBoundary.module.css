@@ -71,3 +71,10 @@
 .settingsPanel > [role="status"] {
   flex: 1;
 }
+
+.report {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
