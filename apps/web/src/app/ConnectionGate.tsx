@@ -34,6 +34,10 @@ import {
   durableDraftScope,
 } from "../features/session/durable-session-drafts.ts";
 import {
+  clearHeldMessages,
+  heldScope,
+} from "../features/composer/held-messages.ts";
+import {
   claimPairingCodeOnce,
   consumePairingLink,
   loopbackOrigin,
@@ -354,6 +358,7 @@ export function ConnectionGate() {
       );
     }
     for (const scope of failedDraftCleanupRef.current) {
+      clearHeldMessages(heldScope(scope));
       if (clearDurableDrafts(scope))
         failedDraftCleanupRef.current.delete(scope);
     }

@@ -7,11 +7,14 @@ export function TurnRecoveryNotice({
   recovery,
   onRetry,
   onContinue,
+  keepsMessage = false,
 }: {
   recovery: TurnRecoveryState;
   onRetry: () => void;
   /** Release the local wait; never stops or resends the held turn. */
   onContinue?: () => void;
+  /** Continuing keeps the unconfirmed message to send again (N79). */
+  keepsMessage?: boolean;
 }) {
   const titleId = useId();
   const t = useUiText();
@@ -51,6 +54,13 @@ export function TurnRecoveryNotice({
           <p>
             {t(
               "If the response was lost, for example because the server restarted, continue without confirming its outcome. This does not stop or resend it; queued messages send next.",
+            )}
+          </p>
+        ) : null}
+        {!checking && onContinue && keepsMessage ? (
+          <p>
+            {t(
+              "Your message stays below so you can check the conversation and send it again.",
             )}
           </p>
         ) : null}

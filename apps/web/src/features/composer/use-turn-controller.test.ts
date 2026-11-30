@@ -45,6 +45,12 @@ describe("queue-backed turn controller async authority", () => {
     expect(harness.dispatchEvents.map((event) => event.state)).toEqual([
       "dispatching",
     ]);
+    // N79: Octos never acknowledged it, so the page may offer the text again.
+    await harness.controller.retryTurnRecovery();
+    expect(harness.controller.turnRecoveryNow()).toEqual({
+      turnId,
+      phase: "unknown",
+    });
 
     // Server-side activity proves acceptance and promotes the dispatch.
     expect(harness.controller.confirmTurnAccepted(turnId)).toBe(true);
@@ -53,6 +59,8 @@ describe("queue-backed turn controller async authority", () => {
       "dispatching",
       "accepted",
     ]);
+    await harness.controller.retryTurnRecovery();
+    expect(harness.controller.turnRecoveryNow()?.acknowledged).toBe(true);
 
     // The terminal event then settles the queue as usual.
     harness.controller.settleTurn(turnId, "completed");

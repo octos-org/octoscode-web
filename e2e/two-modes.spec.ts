@@ -179,8 +179,13 @@ test("each mode reopens its own last Session after a reload, a reconnect and in 
   await modeButton(page, "Code").click();
   await expectCurrentRow(sessionRow(navigation, codeRow));
   await expect(navigation.locator("[data-session-id]")).toHaveCount(1);
+  const sockets = frames.features.length;
   await disconnect(request);
-  await expect(composer(page)).toBeEnabled();
+  // N79: the composer stays usable while reconnecting, so wait for the session.
+  await expect.poll(() => frames.features.length).toBeGreaterThan(sockets);
+  await expect(
+    page.getByText(/^(Reconnecting to Octos|Restoring session state)$/),
+  ).toHaveCount(0);
   await modeButton(page, "Chat").click();
   await expectCurrentRow(sessionRow(navigation, chatRowId));
   await expect(composer(page)).toHaveValue("An unsent chat draft");

@@ -102,11 +102,16 @@ Refresh, tab close, network/proxy loss, and **Disconnect** cannot preserve that
 execution. Daemon restart also requires authoritative reconciliation, not a
 claim that old work kept running. Ordinary reconnect retains local pending
 prompts in memory and pauses dispatch until each Session recovers; it does not
-blindly retry an ambiguous sent turn. Reload loses unsent prompts and image
-drafts. Confirmed refs can survive a same-tab refresh or Disconnect, but are
-only navigation hints. **Forget server** or changing endpoint/token identity
-clears them. Durable detached execution needs a Core contract, not browser
-storage.
+blindly retry an ambiguous sent turn. While the page waits for Octos you can
+keep typing: **Send** keeps the message and its uploaded files under **waiting
+to send** in this browser, and nothing goes out until you press its **Send**
+after the reconnect. If Octos cannot confirm a message it may have received,
+**Continue without it** keeps that message there too, marked so that you check
+the conversation first. Waiting messages and the message box survive a reload;
+queued prompts and files not yet sent with a message do not. Confirmed refs can
+survive a same-tab refresh or Disconnect, but are only navigation hints.
+**Forget server** or changing endpoint/token identity clears them. Durable
+detached execution needs a Core contract, not browser storage.
 
 ## Full access cannot be selected
 

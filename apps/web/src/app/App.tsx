@@ -54,6 +54,12 @@ import { useCompactLayout } from "../features/shell/use-compact-layout.ts";
 import { NavigationSurface } from "../features/shell/NavigationSurface.tsx";
 import { parseSavedSessionReference } from "../features/session-links/saved-session-link.ts";
 import { QueuedPrompts } from "../features/composer/QueuedPrompts.tsx";
+import {
+  heldScope,
+  loadHeldMessages,
+  saveHeldMessages,
+  type HeldMessage,
+} from "../features/composer/held-messages.ts";
 import { AttachmentTray } from "../features/media/AttachmentTray.tsx";
 import { attachmentRejectionNotice } from "../features/media/rejection-notice.ts";
 import { ReadOnlyDeniedNotice } from "../features/approval/ReadOnlyDeniedNotice.tsx";
@@ -557,6 +563,10 @@ const TurnRecoveryNotice = lazyNamed(
   () => import("../features/composer/TurnRecoveryNotice.tsx"),
   (module) => module.TurnRecoveryNotice,
 );
+const HeldMessages = lazyNamed(
+  () => import("../features/composer/HeldMessages.tsx"),
+  (module) => module.HeldMessages,
+);
 const SavedSessionLinkPanel = lazyNamed(
   () => import("../features/session-links/SavedSessionLinkPanel.tsx"),
   (module) => module.SavedSessionLinkPanel,
@@ -610,6 +620,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   /** A Connect pressed while this shell was still loading is claimed once. */
   const pendingConnectClaimedRef = useRef(false);
   const durableDraftScopeRef = useRef<string | null>(null);
+  const [draftScope, setDraftScope] = useState<string | null>(null);
   /** While the stored drafts re-enter the cache, their durable copies stay:
       a passive reload must not delete another tab's draft. */
   const suppressDurableEvictionRef = useRef(false);
@@ -1020,6 +1031,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     resetIdentity: () => {
       principalRequestRef.current?.abort();
       durableDraftScopeRef.current = null;
+      setDraftScope(null);
       pendingDraftEditsRef.current.clear();
       setRecentWorkspaces([]);
       setKnownSessions([]);
@@ -2012,6 +2024,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         );
         const scope = durableDraftScope(connection.endpoint, principal);
         durableDraftScopeRef.current = scope;
+        setDraftScope(scope);
         const stored = loadDurableDrafts(scope);
         if (!stored) {
           if (sessionDrafts.size) setDraftSaved(false);
@@ -2469,28 +2482,38 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   latestRecoveryTimeline.current = conversation.timeline;
   const latestSubmit = useRef<typeof submit>(null);
   const submit = async (
-    override?: string | RecoveryPrompt,
+    override?: string | RecoveryPrompt | { held: HeldMessage },
     queueOnly = false,
     spendingChecked = false,
   ): Promise<void> => {
-    const recovery = typeof override === "object" ? override : null;
+    const held =
+      typeof override === "object" && "held" in override ? override.held : null;
+    const recovery =
+      typeof override === "object" && !("held" in override) ? override : null;
     if (recovery && !canRecoverTurn) return;
     const text = (
       typeof override === "string"
         ? override
-        : (recovery?.text ?? draftRef.current)
+        : (held?.text ?? recovery?.text ?? draftRef.current)
     ).trim();
     // T-0753: a command picked from the Ctrl+K palette runs with an override,
     // while the composer may hold unrelated text. Only the draft that IS the
     // command (typed `/…`, or the prompt path) is consumed by dispatching it;
     // a plain-text draft survives fork/rewind and any other palette command.
     const consumesDraft =
-      override === undefined || draftRef.current.trimStart().startsWith("/");
-    const attachedFiles = conversation.attachments?.getSnapshot().entries ?? [];
+      !held &&
+      (override === undefined || draftRef.current.trimStart().startsWith("/"));
+    const attachedFiles = held
+      ? []
+      : (conversation.attachments?.getSnapshot().entries ?? []);
     if (!text) {
       conversation.btw?.dismiss();
       if (attachedFiles.length)
         noteAttachment(t("Tell Octos what to do with the attached files."));
+      return;
+    }
+    if (offlineHold && override === undefined) {
+      holdComposerDraft(text, attachedFiles);
       return;
     }
     const opened = session.opened;
@@ -2517,7 +2540,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     );
     if (
       intent.kind === "empty-command" ||
-      (recovery && intent.kind !== "prompt")
+      ((recovery || held) && intent.kind !== "prompt")
     )
       return;
     // Nothing that can start model work runs before the server confirms this
@@ -2610,9 +2633,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     // Keep the original text and image drafts until that admission succeeds.
     if (
       intent.kind === "prompt" &&
-      !(recovery
-        ? conversation.redoRequest(intent.text, recovery.media)
-        : conversation.enqueuePrompt(intent.text, queueOnly))
+      !(held
+        ? dispatchHeld(held)
+        : recovery
+          ? conversation.redoRequest(intent.text, recovery.media)
+          : conversation.enqueuePrompt(intent.text, queueOnly))
     )
       return;
     if (intent.kind === "prompt") noteAttachment(null);
@@ -2622,7 +2647,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     )
       return;
 
-    if (appliedTemplate) {
+    if (appliedTemplate && !held) {
       setTemplateNotice(null);
       templatePermissionOriginRef.current = null;
       templatePermissionRequestRef.current = null;
@@ -3169,6 +3194,174 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       : TASK_TEMPLATES;
   const openingSession = workspaceProduct.openingSession;
   const tabLock = useTabSessionLock(activeSessionKey);
+
+  // N79: while the open session waits for Octos to come back, the composer
+  // keeps working and Send holds the message here. Held messages share the
+  // drafts' server-and-user scope; only the user's Send dispatches one.
+  const offlineHold =
+    !session.connected &&
+    Boolean(session.opened) &&
+    !session.closed &&
+    session.recovery.phase !== "healthy";
+  const heldStorageScope = draftScope ? heldScope(draftScope) : null;
+  /** Only what this browser refused to store; storage is the shared copy. */
+  const heldMemoryRef = useRef(new Map<string, HeldMessage[]>());
+  const [heldStored, setHeldStored] = useState(true);
+  const [heldRevision, setHeldRevision] = useState(0);
+  const readHeld = (key: string) =>
+    heldMemoryRef.current.get(key) ??
+    (heldStorageScope ? loadHeldMessages(heldStorageScope, key) : []);
+  const writeHeld = (key: string, messages: HeldMessage[]) => {
+    const stored =
+      heldStorageScope !== null &&
+      saveHeldMessages(heldStorageScope, key, messages);
+    if (stored) heldMemoryRef.current.delete(key);
+    else heldMemoryRef.current.set(key, messages);
+    setHeldStored(stored);
+    setHeldRevision((value) => value + 1);
+  };
+  const heldMessages = useMemo(
+    () =>
+      activeSessionKey
+        ? (heldMemoryRef.current.get(activeSessionKey) ??
+          (heldStorageScope
+            ? loadHeldMessages(heldStorageScope, activeSessionKey)
+            : []))
+        : [],
+    [activeSessionKey, heldStorageScope, heldRevision],
+  );
+  useEffect(() => {
+    if (!heldStorageScope) return;
+    // Another tab sent, edited or discarded one of them.
+    const changed = (event: StorageEvent) => {
+      if (event.key?.startsWith(heldStorageScope))
+        setHeldRevision((value) => value + 1);
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, [heldStorageScope]);
+  const holdMessage = (
+    key: string,
+    message: Pick<HeldMessage, "text" | "media" | "uncertain">,
+  ) =>
+    writeHeld(key, [
+      ...readHeld(key),
+      { id: randomUUID(), heldAt: Date.now(), ...message },
+    ]);
+  /** Send with Octos unreachable: keep the text and uploaded files, send nothing. */
+  const holdComposerDraft = (
+    text: string,
+    files: readonly { status: string }[],
+  ) => {
+    const opened = session.opened;
+    if (
+      !opened ||
+      !activeSessionKey ||
+      readOnlyPeer ||
+      tabLock.state.kind === "held-elsewhere"
+    )
+      return;
+    if (
+      resolveComposerIntent(text, opened.capabilities, null).kind !== "prompt"
+    ) {
+      setCommandError(
+        t("Commands need Octos. Run it again after it reconnects."),
+      );
+      return;
+    }
+    let media: HeldMessage["media"];
+    if (files.length) {
+      const attachments = conversation.attachments;
+      try {
+        if (!attachments || files.some((file) => file.status !== "ready"))
+          throw new Error("not uploaded");
+        media = attachments.takeForTurn(attachments.scope);
+      } catch {
+        noteAttachment(
+          t(
+            "Some files aren't uploaded yet. Wait for them, or retry or remove them, then send.",
+          ),
+          true,
+        );
+        return;
+      }
+    }
+    holdMessage(activeSessionKey, { text, ...(media ? { media } : {}) });
+    noteAttachment(null);
+    setCommandError(null);
+    draftRef.current = "";
+    setDraft("");
+  };
+  /** Back into an empty message box, files included; the held copy goes. */
+  const editHeld = async (message: HeldMessage) => {
+    const key = activeSessionKey;
+    if (!key || draftRef.current.trim()) return;
+    if (message.media?.length) {
+      const store =
+        conversation.attachments ?? (await conversation.prepareAttachments());
+      let restored = false;
+      try {
+        restored = store?.restoreUploaded(message.media) ?? false;
+      } catch {
+        restored = false;
+      }
+      if (!restored) {
+        noteAttachment(
+          t(
+            "Its files can't go back into the message box now. Send it, or edit it after Octos reconnects.",
+          ),
+        );
+        return;
+      }
+    }
+    if (activeSessionKeyRef.current !== key || draftRef.current.trim()) return;
+    writeHeld(
+      key,
+      readHeld(key).filter((entry) => entry.id !== message.id),
+    );
+    draftRef.current = message.text;
+    setDraft(message.text);
+    composerRef.current?.focus();
+  };
+  const discardHeld = (message: HeldMessage) => {
+    if (!activeSessionKey) return;
+    writeHeld(
+      activeSessionKey,
+      readHeld(activeSessionKey).filter((entry) => entry.id !== message.id),
+    );
+    composerRef.current?.focus();
+  };
+  const unconfirmedTurn = conversation.queue.active;
+  const unconfirmedMessage =
+    conversation.turnRecovery &&
+    !conversation.turnRecovery.acknowledged &&
+    unconfirmedTurn &&
+    (unconfirmedTurn.origin ?? "local") === "local" &&
+    !unconfirmedTurn.kind &&
+    unconfirmedTurn.text.trim()
+      ? {
+          text: unconfirmedTurn.text,
+          ...(unconfirmedTurn.media?.length
+            ? { media: unconfirmedTurn.media }
+            : {}),
+          uncertain: true,
+        }
+      : null;
+  /** Dispatch one held message once; another tab may already have sent it. */
+  const dispatchHeld = (message: HeldMessage): boolean => {
+    const key = activeSessionKey;
+    if (!key || !readHeld(key).some((entry) => entry.id === message.id)) {
+      setHeldRevision((value) => value + 1);
+      return false;
+    }
+    if (!conversation.redoRequest(message.text, message.media ?? []))
+      return false;
+    writeHeld(
+      key,
+      readHeld(key).filter((entry) => entry.id !== message.id),
+    );
+    return true;
+  };
 
   // The session panel (T-0011). Desktop keeps it as a column whose open state,
   // tab and width are a display preference. The drawer is its overlay form:
@@ -6448,7 +6641,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <TurnRecoveryNotice
                           recovery={conversation.turnRecovery}
                           onRetry={() => void conversation.retryTurnRecovery()}
-                          onContinue={() => conversation.continueWithoutTurn()}
+                          keepsMessage={Boolean(unconfirmedMessage)}
+                          onContinue={() => {
+                            // N79: Octos may have it, so it is kept, marked,
+                            // for the user to send again after checking.
+                            if (unconfirmedMessage && activeSessionKey)
+                              holdMessage(activeSessionKey, unconfirmedMessage);
+                            conversation.continueWithoutTurn();
+                          }}
                         />
                       </SurfaceBoundary>
                     ) : null}
@@ -6583,9 +6783,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               (peerAnswerRow && peerAnswerRequest(peerAnswerRow))
                 ? null
                 : readOnlyNotice(false)}
-              {session.opened &&
-              !session.closed &&
-              session.recovery.phase !== "healthy" ? (
+              {offlineHold ? (
                 <div
                   className={`recovery-banner recovery-${session.recovery.phase}`}
                   role="status"
@@ -6606,7 +6804,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     <small>
                       {t(
                         session.recovery.phase === "reconnecting"
-                          ? "The connection to Octos was interrupted. Reconnecting; queued messages will wait until the session is ready."
+                          ? "The connection to Octos was interrupted. Reconnecting. Keep writing: what you send now waits here until you send it again."
                           : session.recovery.phase === "hydrating"
                             ? "The connection was restored. Reloading the session before accepting more work."
                             : "Octos could not restore this session automatically. Check the technical details, then retry the connection.",
@@ -6620,7 +6818,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     ) : null}
                   </span>
                 </div>
-              ) : interactions.approval ? (
+              ) : null}
+              {!offlineHold && interactions.approval ? (
                 <SurfaceBoundary
                   key={`approval:${interactions.approval.approvalId}`}
                   name="Approval"
@@ -6649,7 +6848,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     notice={readOnlyNotice(true)}
                   />
                 </SurfaceBoundary>
-              ) : peerAnswerRow && peerAnswerRequest(peerAnswerRow) ? (
+              ) : !offlineHold &&
+                peerAnswerRow &&
+                peerAnswerRequest(peerAnswerRow) ? (
                 <SurfaceBoundary
                   name="Question"
                   fallback={<DeferredSurface label="Loading question…" />}
@@ -6680,7 +6881,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     onInterrupt={() => setPeerAnswerRow(null)}
                   />
                 </SurfaceBoundary>
-              ) : interactions.question ? (
+              ) : !offlineHold && interactions.question ? (
                 <SurfaceBoundary
                   key={`question:${interactions.question.questionId}`}
                   name="Question"
@@ -6820,6 +7021,30 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       conversation.cancelQueuedPrompt(turnId)
                     }
                   />
+                  {heldMessages.length ? (
+                    <Suspense fallback={null}>
+                      <HeldMessages
+                        messages={heldMessages}
+                        online={session.connected}
+                        sendable={
+                          session.connected &&
+                          !conversation.turnRecovery &&
+                          !readOnlyPeer &&
+                          tabLock.state.kind !== "held-elsewhere"
+                        }
+                        stored={heldStored}
+                        editBlocked={Boolean(
+                          draft.trim() || attachmentSnapshot?.entries.length,
+                        )}
+                        onSend={(message) => {
+                          void submit({ held: message });
+                          composerRef.current?.focus();
+                        }}
+                        onEdit={(message) => void editHeld(message)}
+                        onDiscard={discardHeld}
+                      />
+                    </Suspense>
+                  ) : null}
                   <div
                     ref={composerBoxRef}
                     tabIndex={-1}
@@ -7058,7 +7283,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                         disabled={
                           profileMutationBusy ||
-                          !session.connected ||
+                          !(session.connected || offlineHold) ||
                           workspaceProduct.transitioning ||
                           Boolean(navigationPending)
                         }
@@ -7234,7 +7459,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             type="button"
                             className="button button-sm"
                             disabled={
-                              !session.connected ||
+                              !(session.connected || offlineHold) ||
                               profileMutationBusy ||
                               workspaceProduct.transitioning ||
                               Boolean(navigationPending) ||
@@ -7259,25 +7484,29 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             }}
                             disabled={
                               profileMutationBusy ||
-                              !session.connected ||
+                              !(session.connected || offlineHold) ||
                               workspaceProduct.transitioning ||
                               Boolean(navigationPending) ||
                               Boolean(conversation.turnRecovery) ||
                               !draft.trim()
                             }
                             aria-label={t(
-                              activeTurnId && conversation.canSteerInput
-                                ? "Steer prompt"
-                                : activeTurnId
-                                  ? "Queue prompt"
-                                  : "Send prompt",
+                              offlineHold
+                                ? "Keep to send after reconnecting"
+                                : activeTurnId && conversation.canSteerInput
+                                  ? "Steer prompt"
+                                  : activeTurnId
+                                    ? "Queue prompt"
+                                    : "Send prompt",
                             )}
                             title={t(
-                              activeTurnId && conversation.canSteerInput
-                                ? "Steer prompt"
-                                : activeTurnId
-                                  ? "Queue prompt"
-                                  : "Send prompt",
+                              offlineHold
+                                ? "Keep to send after reconnecting"
+                                : activeTurnId && conversation.canSteerInput
+                                  ? "Steer prompt"
+                                  : activeTurnId
+                                    ? "Queue prompt"
+                                    : "Send prompt",
                             )}
                           >
                             ↑
