@@ -7,10 +7,10 @@ repository's narrow fixture server.
 ## Requirements
 
 - Git, curl, and Node.js 22 or newer.
-- pnpm 11.5.2. On Node.js 22 or 24, `corepack enable` provides it; if that fails
-  with a permission error, Node.js is installed for all users, so run it with
-  `sudo` or use a per-user Node.js such as nvm. Node.js 25 and newer no longer
-  include Corepack: run `npm install -g pnpm@11.5.2` instead.
+- pnpm 11.29.0. On Node.js 22 or 24, `corepack enable` provides it; if that
+  fails with a permission error, Node.js is installed for all users, so run it
+  with `sudo` or use a per-user Node.js such as nvm. Node.js 25 and newer no
+  longer include Corepack: run `npm install -g pnpm@11.29.0` instead.
 - An Octos server on the machine that owns your files: v2.0.3 or newer for Code
   mode, v2.1.0 or newer for Chat mode.
 - Chromium, only when running the browser test suite.
@@ -76,7 +76,7 @@ checkout.
 With Corepack, run `corepack install` in the checkout before `pnpm install`. It
 downloads the pnpm version the repository pins, without asking. Skip it and the
 first pnpm command asks
-`Corepack is about to download https://registry.npmjs.org/pnpm/-/pnpm-11.5.2.tgz`
+`Corepack is about to download https://registry.npmjs.org/pnpm/-/pnpm-11.29.0.tgz`
 and `Do you want to continue? [Y/n]`: answer `Y`. That is a one-time download,
 not an error. Releases up to v0.22 also print a warning that pnpm no longer
 reads the `"pnpm"` field in package.json. It is harmless: the lockfile pins the

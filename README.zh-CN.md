@@ -50,10 +50,10 @@ octoscode-web 是 Octos 的网页客户端。连上你的 Octos 服务器，让 
 需要：
 
 - Git、curl，Node.js 22 或更新。
-- pnpm 11.5.2。Node.js 22 或 24 上运行 `corepack enable`
+- pnpm 11.29.0。Node.js 22 或 24 上运行 `corepack enable`
   即可；报权限错误说明 Node.js 是给所有用户装的，用 `sudo`
   运行，或改用 nvm 这类装在自己目录下的 Node.js。Node.js
-  25 起不再自带 Corepack，改为运行 `npm install -g pnpm@11.5.2`。
+  25 起不再自带 Corepack，改为运行 `npm install -g pnpm@11.29.0`。
 - Octos：编码模式需要 v2.0.3 或更新，对话模式需要 v2.1.0 或更新。第 1 步会装好。
 
 **1. 安装 Octos 服务器。** 从
@@ -116,7 +116,7 @@ pnpm --filter @octos-org/octoscode-web exec vite preview --host 127.0.0.1
 
 用 Corepack 的话，在 `pnpm install` 之前先在仓库目录里运行
 `corepack install`：它会直接下载仓库指定的 pnpm 版本，不再询问。不运行的话，第一次执行 pnpm 时会提示
-`Corepack is about to download https://registry.npmjs.org/pnpm/-/pnpm-11.5.2.tgz`
+`Corepack is about to download https://registry.npmjs.org/pnpm/-/pnpm-11.29.0.tgz`
 和 `Do you want to continue? [Y/n]`，输入 `Y`
 即可。这是一次性的下载，不是出错。v0.22 及更早的版本还会警告 pnpm 不再读取 package.json 里的
 `"pnpm"` 字段：没有影响，锁文件里的版本是一样的；之后的版本把这项设置放在

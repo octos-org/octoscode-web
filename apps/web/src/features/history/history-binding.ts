@@ -7,7 +7,7 @@ import {
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
 import type { ForkOrigin } from "../session/known-session-registry.ts";
-import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octoscode-client/history";
+import { historySupported, type HistoryMode } from "./history-capabilities.ts";
 import type {
   SessionRecord,
   SessionRecordManager,
@@ -17,7 +17,7 @@ import {
   type SessionRuntimeScope,
 } from "../session/session-scope.ts";
 
-export type HistoryMode = "undo" | "rewind" | "fork";
+export type { HistoryMode } from "./history-capabilities.ts";
 export type HistoryCommands = Awaited<
   ReturnType<OctosUiClient["historyCommands"]>
 >;
@@ -51,22 +51,6 @@ export interface HistoryBindingOptions {
     scope: Readonly<SessionRuntimeScope>,
     text: string,
   ) => boolean;
-}
-
-export function historySupported(
-  capabilities: UiProtocolCapabilities,
-  mode: HistoryMode,
-): boolean {
-  // Every mutation ends in the engine's canonical hydrate, including file undo.
-  if (!supportsMethod(capabilities, CORE_UI_METHODS.SESSION_HYDRATE))
-    return false;
-  return mode === "undo"
-    ? supportsMethod(capabilities, APPUI_SNAPSHOT_METHODS.LIST) &&
-        supportsMethod(capabilities, APPUI_SNAPSHOT_METHODS.RESTORE)
-    : mode === "rewind"
-      ? supportsMethod(capabilities, CORE_UI_METHODS.SESSION_ROLLBACK)
-      : supportsMethod(capabilities, CORE_UI_METHODS.SESSION_FORK) &&
-        supportsMethod(capabilities, CORE_UI_METHODS.SESSION_OPEN);
 }
 
 /** Capture one confirmed record, not the current selection or a session-id hint. */

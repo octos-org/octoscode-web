@@ -120,10 +120,10 @@ string — and use the same one everywhere.
 You need:
 
 - Git, curl, and Node.js 22 or newer.
-- pnpm 11.5.2. On Node.js 22 or 24, `corepack enable` provides it; if that fails
-  with a permission error, Node.js is installed for all users, so run it with
-  `sudo` or use a per-user Node.js such as nvm. Node.js 25 and newer no longer
-  include Corepack: run `npm install -g pnpm@11.5.2` instead.
+- pnpm 11.29.0. On Node.js 22 or 24, `corepack enable` provides it; if that
+  fails with a permission error, Node.js is installed for all users, so run it
+  with `sudo` or use a per-user Node.js such as nvm. Node.js 25 and newer no
+  longer include Corepack: run `npm install -g pnpm@11.29.0` instead.
 - Octos v2.0.3 or newer for Code mode, v2.1.0 or newer for Chat mode. Step 1
   installs it.
 
@@ -191,7 +191,7 @@ behind a web server; see [Deployment](docs/deployment.md).
 With Corepack, run `corepack install` in the checkout before `pnpm install`. It
 downloads the pnpm version the repository pins, without asking. Skip it and the
 first pnpm command asks
-`Corepack is about to download https://registry.npmjs.org/pnpm/-/pnpm-11.5.2.tgz`
+`Corepack is about to download https://registry.npmjs.org/pnpm/-/pnpm-11.29.0.tgz`
 and `Do you want to continue? [Y/n]`: answer `Y`. That is a one-time download,
 not an error.
 
@@ -238,7 +238,7 @@ conversation from the browser. See
 | You see                                                                        | Fix                                                                                                      |
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
 | `command not found: octos`                                                     | Use the full path, `~/.octos/bin/octos`                                                                  |
-| `corepack: command not found`                                                  | Node.js 25 and newer: `npm install -g pnpm@11.5.2`                                                       |
+| `corepack: command not found`                                                  | Node.js 25 and newer: `npm install -g pnpm@11.29.0`                                                      |
 | Corepack asks `Do you want to continue? [Y/n]`                                 | Answer `Y`: it downloads pnpm once. `corepack install` in the checkout does it without asking            |
 | pnpm warns that the `"pnpm"` field in package.json is no longer read (v0.22)   | Harmless: the lockfile pins the same versions. Later releases keep that setting in `pnpm-workspace.yaml` |
 | `sha256sum: command not found` on a Mac                                        | `shasum -a 256 -c "$ASSET.sha256"`                                                                       |

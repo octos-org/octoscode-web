@@ -5,11 +5,8 @@ import type {
 } from "@octos-org/octoscode-client/history";
 import { OctosUiProtocolError } from "@octos-org/octoscode-client/protocol";
 import { browserStorage, type StorageLike } from "../connection/preferences.ts";
-import {
-  historySupported,
-  type HistoryBinding,
-  type HistoryMutation,
-} from "./history-binding.ts";
+import type { HistoryBinding, HistoryMutation } from "./history-binding.ts";
+import { historySupported } from "./history-capabilities.ts";
 
 /**
  * "Undo this turn" for the latest turn: Core's `pre-turn <turn_id>` snapshot
