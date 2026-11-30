@@ -410,6 +410,10 @@ import {
   recordWhatsNewShown,
   whatsNewHintPending,
 } from "../features/whats-new/whats-new-seen.ts";
+import {
+  buildDiagnosticsReport,
+  CopyDiagnostics,
+} from "../features/error/diagnostics.tsx";
 import { TabLockBanner } from "../features/session/TabLockBanner.tsx";
 import { TurnUndoControl } from "../features/history/TurnUndoControl.tsx";
 import { turnReceiptSource } from "../features/timeline/turn-receipt-source.ts";
@@ -1475,6 +1479,38 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     protocol.client,
     session.capabilities,
     protocol.authorityKey,
+  );
+  // N76: the one-tap diagnostics snapshot shared by Settings, Help, and the
+  // recovery banner. Built at click time; tokens, URL queries, home-folder
+  // usernames and session content are redacted inside the builder.
+  const diagnosticsReport = useCallback(
+    () =>
+      buildDiagnosticsReport({
+        serverVersion,
+        connection: {
+          endpoint: connection.endpoint,
+          status: session.status,
+          error: session.error ?? null,
+          recovery: session.recovery,
+        },
+        diagnostics: session.diagnostics,
+        session: session.opened
+          ? {
+              session_id: session.opened.session_id,
+              active_profile_id: session.opened.active_profile_id ?? null,
+              capabilities: session.opened.capabilities ?? null,
+            }
+          : null,
+      }),
+    [
+      serverVersion,
+      connection.endpoint,
+      session.status,
+      session.error,
+      session.recovery,
+      session.diagnostics,
+      session.opened,
+    ],
   );
   const catalogProfileId =
     session.opened?.active_profile_id?.trim() ||
@@ -6618,6 +6654,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <code>{session.recovery.detail}</code>
                       </details>
                     ) : null}
+                    {/* N76: the same redacted snapshot Help and Settings offer. */}
+                    <CopyDiagnostics report={diagnosticsReport} />
                   </span>
                 </div>
               ) : interactions.approval ? (
@@ -8019,6 +8057,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         <ShortcutHelp
           chat={twoModes}
           compact={compact}
+          diagnosticsReport={diagnosticsReport}
           onClose={() => setShortcutHelpOpen(false)}
         />
       ) : null}
@@ -8211,36 +8250,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         // skips the unfinished-work prompt Disconnect shows.
                         disconnect();
                       }}
-                      onCopyDiagnostics={() => {
-                        // Redacted by construction: origin only (never the
-                        // token, never the WS query string), plus state the
-                        // settings screen already displays.
-                        const snapshot = {
-                          generated_at: new Date().toISOString(),
-                          user_agent: navigator.userAgent,
-                          connection: {
-                            endpoint: connection.endpoint,
-                            status: session.status,
-                            error: session.error ?? null,
-                            recovery: session.recovery,
-                          },
-                          // Runtime lifecycle ring — method names and recovery
-                          // phases only, never task output or params.
-                          diagnostics: session.diagnostics,
-                          session: session.opened
-                            ? {
-                                session_id: session.opened.session_id,
-                                active_profile_id:
-                                  session.opened.active_profile_id ?? null,
-                                capabilities:
-                                  session.opened.capabilities ?? null,
-                              }
-                            : null,
-                        };
-                        return navigator.clipboard.writeText(
-                          JSON.stringify(snapshot, null, 2),
-                        );
-                      }}
+                      onCopyDiagnostics={() =>
+                        navigator.clipboard.writeText(diagnosticsReport())
+                      }
                     />
                   </section>
                 </>

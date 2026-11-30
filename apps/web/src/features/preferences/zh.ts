@@ -2326,6 +2326,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Browser notifications": "浏览器通知",
   "Mute this session": "将本会话静音",
   Diagnostics: "诊断信息",
+  "Copies app and server versions, browser and connection state, and the recent error. Tokens, your folder names, and conversation content are left out. Nothing is sent anywhere.":
+    "复制应用和服务器的版本、浏览器与连接状态，以及最近的错误。不会包含令牌、你的文件夹名称和对话内容，也不会发送到任何地方。",
   "Disconnect from Octos?": "断开与 Octos 的连接？",
   "Dismiss link": "忽略这个链接",
   "Draft changes could not be saved on this device. Copy your text before closing this tab; an older draft may be restored.":
