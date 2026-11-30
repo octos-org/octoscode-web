@@ -60,6 +60,12 @@
   padding: 12px;
   margin-top: 12px;
   border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+}
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .branchTrigger {
@@ -72,6 +78,16 @@
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+@media (pointer: coarse) {
+  .dialog button {
+    min-height: 44px;
+    padding: 10px 12px;
+  }
+  .branchTrigger {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
 }
 .branches {
   display: grid;

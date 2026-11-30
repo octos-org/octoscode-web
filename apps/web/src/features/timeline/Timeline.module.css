@@ -453,3 +453,12 @@ section.toolBlock > .toolHeader {
 .editMessage:focus-visible {
   text-decoration: underline;
 }
+@media (pointer: coarse) {
+  .editMessage {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-height: 44px;
+    padding: var(--dsw-space-2) var(--dsw-space-3);
+  }
+}

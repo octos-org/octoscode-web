@@ -31,6 +31,14 @@ const catalog: Readonly<Record<string, string>> = {
   "This message cannot be matched to a rewindable turn.":
     "无法在可回退的历史中定位这条消息。",
   "Open edited branch": "打开编辑分支",
+  "Open fork": "打开新分支",
+  "Fork conversation…": "分叉对话…",
+  "Conversation fork opened in the background. Your selection was not changed.":
+    "已在后台打开对话分支，当前选中会话未变。",
+  "Workspace snapshot restored. Conversation history was not changed.":
+    "已还原工作区快照，对话历史未变。",
+  "Conversation rewound. Workspace files were not restored.":
+    "对话已回退，工作区文件未还原。",
   "This conversation is read-only in this tab.": "此会话在本标签页中为只读。",
   "This server cannot open a branch of a managed Chat. Editing sent messages is unavailable here.":
     "当前服务无法打开托管聊天的分支，因此暂不支持编辑已发送的消息。",

@@ -2508,12 +2508,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     [],
   );
   const managedChat = session.opened?.work_mode === "chat";
-  const editHistoryAvailable =
+  const forkHistoryAvailable =
+    Boolean(session.opened) &&
     !managedChat &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_HYDRATE) &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_ROLLBACK) &&
     supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_FORK) &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_OPEN);
+    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_OPEN) &&
+    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_HYDRATE);
+  const editHistoryAvailable =
+    forkHistoryAvailable &&
+    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_ROLLBACK);
   const latestRecoveryTimeline = useRef(conversation.timeline);
   latestRecoveryTimeline.current = conversation.timeline;
   const latestSubmit = useRef<typeof submit>(null);
@@ -6266,6 +6269,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   }
                   // The phone's visible Help entry: the desktop header has
                   // its own button, so the menu item stays compact-only.
+                  onForkConversation={
+                    forkHistoryAvailable ? () => openHistory("fork") : undefined
+                  }
                   onViewRememberedApprovals={viewRememberedApprovals}
                   onOpenHelp={
                     compact ? () => setShortcutHelpOpen(true) : undefined
@@ -8792,6 +8798,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 : null
             }
             onEditReady={(fork) => {
+              const { workspaceRoot, profileId } = historyView.binding.scope;
+              void moveToProductSession(
+                workspaceSessionKey(workspaceRoot, profileId, fork),
+              ).then((moved) => {
+                if (moved) {
+                  setHistoryView(null);
+                  requestAnimationFrame(() => composerRef.current?.focus());
+                }
+              });
+            }}
+            onOpenFork={(fork) => {
               const { workspaceRoot, profileId } = historyView.binding.scope;
               void moveToProductSession(
                 workspaceSessionKey(workspaceRoot, profileId, fork),

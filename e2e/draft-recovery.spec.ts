@@ -167,3 +167,53 @@ test("editing a sent message keeps the old turn on its own branch", async ({
     page.locator(".entry-user").filter({ hasText: "Revised instruction" }),
   ).toHaveCount(0);
 });
+
+test("on a 390px phone, Fork opens from More actions, Open fork switches branches, and the header stays overlap-free", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startSession(page, "/workspace/phone-fork");
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Conversation actions" })
+    .getByRole("menuitem", { name: "Fork conversation…" })
+    .click();
+  const forkDialog = page.getByRole("dialog", { name: "Fork conversation" });
+  await forkDialog.getByLabel("New conversation name").fill("phone-branch");
+  await forkDialog
+    .getByRole("button", { name: "Create conversation fork" })
+    .click();
+  await forkDialog.getByRole("button", { name: "Open fork" }).click();
+  await expect(forkDialog).toHaveCount(0);
+  const branchesBtn = page.getByRole("button", {
+    name: "Branches",
+    exact: true,
+  });
+  await expect(branchesBtn).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const header = document.querySelector("header")!;
+    const rects = [...header.querySelectorAll("button")].map((b) =>
+      b.getBoundingClientRect(),
+    );
+    let overlaps = 0;
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i]!,
+          b = rects[j]!;
+        if (
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+        )
+          overlaps++;
+      }
+    }
+    return { overflow: header.scrollWidth - header.clientWidth, overlaps };
+  });
+  expect(layout).toEqual({ overflow: 0, overlaps: 0 });
+  await branchesBtn.click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Session branches" })
+      .locator('button[aria-current="page"]'),
+  ).toContainText("phone-branch");
+});
