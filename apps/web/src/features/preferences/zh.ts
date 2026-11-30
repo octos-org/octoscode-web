@@ -2139,6 +2139,12 @@ const catalog: Readonly<Record<string, string>> = {
   "Deleted. The list below is the server's copy.":
     "已删除。下面的列表是服务器上的内容。",
   Dismiss: "关闭",
+  Edited: "已编辑",
+  Written: "已写入",
+  Deleted: "已删除",
+  Renamed: "已重命名",
+  "{operation}: {path}": "{operation}：{path}",
+  "{status}: {path}": "{status}：{path}",
   "This turn's file changes have no undo point: automatic snapshots are off.":
     "这一轮改动没有撤销点：自动快照未开启。",
   "How to turn them on": "如何开启",

@@ -137,6 +137,10 @@ export function ChangesView({
               <li key={change.path}>
                 <button
                   type="button"
+                  aria-label={t("{operation}: {path}", {
+                    operation: t(operationLabel(change.operation)),
+                    path: change.path,
+                  })}
                   aria-current={
                     selectedPath
                       ? change.path === selectedPath &&
@@ -230,7 +234,12 @@ export function ChangesView({
         ) : (
           preview.files.map((file, index) => (
             <details className="diff-file" key={`${file.path}:${index}`} open>
-              <summary>
+              <summary
+                aria-label={t("{status}: {path}", {
+                  status: t(diffStatusLabel(file.status)),
+                  path: file.path,
+                })}
+              >
                 <span
                   className={`file-status status-${statusClass(file.status)}`}
                 >

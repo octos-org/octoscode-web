@@ -3235,6 +3235,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // remembered value is handed over, as a custom property on the grid.
   const workspaceMainRef = useRef<HTMLElement>(null);
   const panelTriggerRef = useRef<HTMLButtonElement>(null);
+  // T-0868: bumped each time the user opens the column panel so the panel
+  // moves keyboard focus to its current tab instead of leaving it behind.
+  const [panelFocusRequest, setPanelFocusRequest] = useState(0);
   useLayoutEffect(() => {
     workspaceMainRef.current?.style.setProperty(
       "--session-panel-width",
@@ -3357,6 +3360,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
       onClose={presentation === "drawer" ? closePanelDrawer : closePanelColumn}
       returnFocusRef={panelTriggerRef}
+      focusRequest={panelFocusRequest}
       workspaceRoot={activeWorkspacePath}
       selectedPath={panelSelection.path}
       onSelectPath={panelSelection.select}
@@ -5826,8 +5830,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       // Safari does not focus buttons on pointer activation.
                       // Give the drawer a stable focus target to restore.
                       event.currentTarget.focus();
-                      if (!panelOpen) showPanel(panelLayout.tab);
-                      else if (compact) closePanelDrawer();
+                      if (!panelOpen) {
+                        showPanel(panelLayout.tab);
+                        setPanelFocusRequest((count) => count + 1);
+                      } else if (compact) closePanelDrawer();
                       else closePanelColumn();
                     }}
                   >

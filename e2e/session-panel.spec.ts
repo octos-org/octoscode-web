@@ -62,6 +62,11 @@ test("desktop Session panel closes on Escape and close button and returns focus 
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(panel(page)).toBeVisible();
+  // Opening moves keyboard focus into the panel (T-0868): without it the
+  // panel is last in the page's tab order, sixteen Tab presses away.
+  await expect(
+    panel(page).getByRole("tab", { name: "Overview" }),
+  ).toBeFocused();
 
   await panel(page).getByRole("tab", { name: "Overview" }).focus();
   await page.keyboard.press("Escape");

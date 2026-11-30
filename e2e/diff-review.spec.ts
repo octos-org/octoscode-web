@@ -205,3 +205,20 @@ test("Changes works before a turn and ignores a late workspace reply after chang
   await page.getByRole("button", { name: "Close session panel" }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test("changed-file rows and diff headers announce names, not concatenated text (T-0868)", async ({
+  page,
+}) => {
+  const changes = await openReview(page, replacement);
+  // The session's changed-file row reads as a sentence, not
+  // "MApp.tsxapps/web/src/appWritten" (T-0868 walkthrough finding).
+  await expect(
+    changes.getByRole("button", {
+      name: "Written: apps/web/src/app/App.tsx",
+    }),
+  ).toBeVisible();
+  // Each diff file's disclosure header announces its status and path.
+  await expect(
+    changes.locator("summary[aria-label='Edited: src/settings.ts']"),
+  ).toBeVisible();
+});

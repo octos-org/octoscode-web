@@ -47,6 +47,8 @@ export interface SessionPanelProps {
   onClose: () => void;
   /** Focus fallback when closing the desktop column panel via keyboard. */
   returnFocusRef?: RefObject<HTMLElement | null> | undefined;
+  /** Incremented when the user opens the panel: focus moves to its tab. */
+  focusRequest?: number | undefined;
   children: ReactNode;
   className?: string | undefined;
 }
@@ -79,6 +81,15 @@ export function SessionPanel(props: SessionPanelProps) {
         ? active
         : null;
   }, [props.presentation]);
+
+  // T-0868: opening the column panel moves focus to its current tab, so a
+  // keyboard user does not tab through the whole page to reach the panel.
+  const focusRequest = props.focusRequest ?? 0;
+  useEffect(() => {
+    if (!focusRequest || props.presentation !== "column") return;
+    tabRefs.current.get(props.tab)?.focus();
+    // Mount order: refs are registered during this render, before effects.
+  }, [focusRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closeColumn = () => {
     const opener = openerRef.current;
