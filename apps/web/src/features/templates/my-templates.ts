@@ -30,8 +30,30 @@ export interface MyTemplate {
   createdAt: number;
 }
 
-export function myTemplateScope(endpoint: string, principal: string): string {
+/**
+ * Canonical workspace identity for the scope: slash style and trailing
+ * slashes collapse, so a browsed folder and its typed form land on the same
+ * shelf. Symlink/canonical differences are the server's, not this client's.
+ */
+export function normalizeWorkspacePath(path: string): string {
+  const trimmed = path.trim().replaceAll("\\", "/");
+  return trimmed.replace(/\/$/, "") || "/";
+}
+
+/** The prefix all of one user's shelves share, for Forget. */
+export function myTemplateUserPrefix(
+  endpoint: string,
+  principal: string,
+): string {
   return `${PREFIX}${JSON.stringify([serverOrigin(endpoint), principal])}`;
+}
+
+export function myTemplateScope(
+  endpoint: string,
+  principal: string,
+  workspace: string,
+): string {
+  return `${myTemplateUserPrefix(endpoint, principal)}${JSON.stringify(normalizeWorkspacePath(workspace))}`;
 }
 
 function isMyTemplate(value: unknown): value is MyTemplate {
@@ -105,9 +127,15 @@ export function deleteMyTemplate(scope: string, id: string): boolean {
   );
 }
 
-export function clearMyTemplates(scope: string): void {
+/** Forget: drop every workspace shelf this user has on this server. */
+export function clearMyTemplates(userPrefix: string): void {
   try {
-    window.localStorage.removeItem(scope);
+    const keys: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith(userPrefix)) keys.push(key);
+    }
+    for (const key of keys) window.localStorage.removeItem(key);
   } catch {
     // Private mode already forgets; nothing to do.
   }
