@@ -127,7 +127,11 @@ async function ciEvent() {
       name,
       enforce: true,
       base: payload.merge_group.base_sha,
-      pullRequest: number ? { number: Number(number), author: null } : null,
+      // The merge group names no author. Read it from the pull request, or
+      // the approval check fails closed and every grown PR leaves the queue.
+      pullRequest: number
+        ? { number: Number(number), author: await pullRequestAuthor(number) }
+        : null,
     };
   }
   const before = payload.before;
@@ -137,6 +141,18 @@ async function ciEvent() {
     base: before && !/^0+$/.test(before) ? before : undefined,
     pullRequest: null,
   };
+}
+
+/** Who opened the pull request; null when it cannot be read. */
+async function pullRequestAuthor(number) {
+  const repository = process.env.GITHUB_REPOSITORY;
+  try {
+    return (
+      (await gh(`repos/${repository}/pulls/${number}`, ".user.login")) || null
+    );
+  } catch {
+    return null;
+  }
 }
 
 /** The pull request's LABEL additions and removals, oldest first. */
