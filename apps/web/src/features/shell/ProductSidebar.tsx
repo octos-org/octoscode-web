@@ -20,7 +20,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { CronIcon, ExpertsIcon, UsageIcon } from "../../ui/Icon.tsx";
+import { CronIcon, ExpertsIcon, FileIcon, UsageIcon } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { HelpIcon } from "../../ui/ShellIcons.tsx";
 import type { ArchiveSelection } from "../imported-history/file-selection.ts";
@@ -103,6 +103,9 @@ export interface ProductSidebarProps {
   usageAvailable?: boolean;
   usageActive?: boolean;
   onUsage?: (() => void) | undefined;
+  recentOutputsAvailable?: boolean;
+  recentOutputsActive?: boolean;
+  onRecentOutputs?: (() => void) | undefined;
   /** Expert teams need peer staging, gather, session open and turn start. */
   expertsAvailable?: boolean;
   expertsActive?: boolean;
@@ -229,6 +232,9 @@ export function ProductSidebar({
   usageAvailable = false,
   usageActive = false,
   onUsage,
+  recentOutputsAvailable = false,
+  recentOutputsActive = false,
+  onRecentOutputs,
   expertsAvailable = false,
   expertsActive = false,
   onExperts,
@@ -1563,6 +1569,20 @@ export function ProductSidebar({
           >
             <UsageIcon />
             {!collapsed ? <span>{t("Usage")}</span> : null}
+          </button>
+        ) : null}
+        {recentOutputsAvailable && onRecentOutputs ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${recentOutputsActive ? styles.settingsActive : ""}`}
+            aria-current={recentOutputsActive ? "page" : undefined}
+            aria-label={t("Recent outputs")}
+            title={collapsed ? t("Recent outputs") : undefined}
+            data-recent-outputs-nav="entry"
+            onClick={onRecentOutputs}
+          >
+            <FileIcon />
+            {!collapsed ? <span>{t("Recent outputs")}</span> : null}
           </button>
         ) : null}
         {expertsAvailable && onExperts ? (
