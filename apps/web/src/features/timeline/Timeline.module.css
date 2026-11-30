@@ -30,6 +30,13 @@
   padding-left: 0;
 }
 
+.navTargetEntry {
+  scroll-margin-top: 16px;
+  border-radius: var(--dsw-radius-md);
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 4px;
+}
+
 .reasoningBlock,
 .toolBlock {
   min-width: 0;

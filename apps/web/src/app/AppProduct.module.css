@@ -370,14 +370,30 @@
   text-decoration: none;
 }
 
-/* Jump-latest pill: shown when the user scrolls away from the live tail
-   (timeline follow contract). */
-.jumpLatest {
+/* Floating navigation dock above the sticky composer: houses user-message
+   prev/next navigation (N88) and the Back-to-latest pill without collision. */
+.composerFloatingDock {
   position: absolute;
-  top: -44px;
+  top: -46px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 8;
+  display: flex;
+  max-width: calc(100% - 16px);
+  align-items: center;
+  justify-content: center;
+  gap: var(--dsw-space-2);
+  pointer-events: none;
+}
+
+.composerFloatingDock > * {
+  pointer-events: auto;
+}
+
+/* Jump-latest pill: shown when the user scrolls away from the live tail
+   (timeline follow contract). */
+.jumpLatest {
+  flex: none;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 999px;
   padding: 7px 14px;
@@ -388,11 +404,30 @@
   font-size: var(--dsw-font-size-button);
   line-height: 1.125rem;
   font-weight: 500;
+  white-space: nowrap;
+  touch-action: manipulation;
   transition: scale var(--dsw-motion-feedback) var(--dsw-ease-out);
 }
 
 .jumpLatest:hover {
   background: var(--dsw-alias-button-floating-hover);
+}
+
+.jumpLatest:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  .composerFloatingDock {
+    top: -54px;
+    gap: 6px;
+  }
+
+  .jumpLatest {
+    min-height: var(--dsw-control-h-lg);
+    padding: 0 12px;
+  }
 }
 
 /* Deep-thinking indicator: pulsing placeholder between send and the first

@@ -1,0 +1,124 @@
+.toc {
+  margin: 0 0 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-specific-tip);
+  min-width: 0;
+}
+
+.summary {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  padding: 6px 12px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font-size: var(--dsw-font-size-button);
+  list-style: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: -2px;
+  border-radius: var(--dsw-radius-md);
+}
+
+.title {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 550;
+}
+
+.count {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  margin-inline-start: auto;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform var(--dsw-motion-feedback) var(--dsw-ease-out);
+}
+
+.toc[open] .chevron {
+  transform: rotate(180deg);
+}
+
+.nav {
+  padding: 0 8px 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--dsw-font-size-xs);
+  line-height: 1.35;
+  text-align: start;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+
+.item[data-toc-depth="1"] {
+  padding-inline-start: 20px;
+}
+
+.item[data-toc-depth="2"] {
+  padding-inline-start: 32px;
+}
+
+.item[data-toc-depth="3"] {
+  padding-inline-start: 44px;
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .summary:hover,
+  .item:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  .summary,
+  .item {
+    min-height: var(--dsw-control-h-lg);
+    display: flex;
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

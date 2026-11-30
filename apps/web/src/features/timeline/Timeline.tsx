@@ -90,6 +90,10 @@ interface TimelineProps {
   /** Chat labels the usual turn steps as Activity. */
   chat?: boolean | undefined;
   approval?: ApprovalRequested | null | undefined;
+  /** Entry id requested by user-message navigation; expands window if above startIndex. */
+  revealEntryId?: string | null | undefined;
+  /** Currently landed user-message entry id for subtle visual highlight. */
+  highlightedEntryId?: string | null | undefined;
 }
 
 export interface TurnUndoSlot {
@@ -123,6 +127,8 @@ export const Timeline = memo(function Timeline({
   fileOutputRecovery,
   chat = false,
   approval,
+  revealEntryId = null,
+  highlightedEntryId = null,
 }: TimelineProps) {
   const t = useUiText();
   // An assistant row with no text still renders when it delivers files (a
@@ -183,6 +189,18 @@ export const Timeline = memo(function Timeline({
   const revealAnchor = useRef<{ element: Element; top: number } | null>(null);
   // Capture the old DOM before a Session/tab switch removes its entries.
   useLayoutEffect(() => onSaveViewState, [onSaveViewState]);
+  // Expand the incremental DOM window just far enough when jumping to an
+  // earlier user message in a long session (N88), keeping initial load bounded.
+  useLayoutEffect(() => {
+    if (!revealEntryId) return;
+    const targetIndex = items.findIndex(
+      (item) => item.type === "entry" && item.entry.id === revealEntryId,
+    );
+    if (targetIndex >= 0 && targetIndex < startIndex) {
+      const anchorItem = items[Math.max(0, targetIndex - 4)];
+      if (anchorItem) setFirstVisibleId(renderItemId(anchorItem));
+    }
+  }, [items, revealEntryId, startIndex]);
   useLayoutEffect(() => {
     const first = items[startIndex];
     if (viewState)
@@ -348,6 +366,7 @@ export const Timeline = memo(function Timeline({
           <ReplyCodeMode key={item.entry.id} value={chat ? "chat" : "code"}>
             <TimelineEntryView
               entry={item.entry}
+              highlighted={highlightedEntryId === item.entry.id}
               onEditMessage={
                 item.entry.kind === "user" ? onEditMessage : undefined
               }
@@ -384,6 +403,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
   onEditMessage,
   onSaveTemplate,
   entry,
+  highlighted = false,
   expanded,
   onToggleFold,
   onSetFold,
@@ -394,6 +414,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
   entry: TimelineEntry;
+  highlighted?: boolean;
   expanded: boolean | undefined;
   onToggleFold: (id: string) => void;
   onSetFold: (id: string, open: boolean) => void;
@@ -425,6 +446,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
           onEditMessage={onEditMessage}
           onSaveTemplate={onSaveTemplate}
           entry={entry}
+          highlighted={highlighted}
           turnEnded={turnEnded}
           planOpen={planOpen}
           onSetFold={onSetFold}
@@ -806,6 +828,7 @@ function DefaultEntry({
   onEditMessage,
   onSaveTemplate,
   entry,
+  highlighted = false,
   turnEnded,
   planOpen,
   onSetFold,
@@ -813,6 +836,7 @@ function DefaultEntry({
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
   entry: TimelineEntry;
+  highlighted?: boolean;
   turnEnded: boolean;
   planOpen: boolean | undefined;
   onSetFold: (id: string, open: boolean) => void;
@@ -844,7 +868,9 @@ function DefaultEntry({
     <article
       data-timeline-entry={entry.id}
       data-turn-id={entry.turnId}
-      className={`timeline-entry entry-${entry.kind}${entry.kind === "assistant" ? ` ${styles.assistantEntry}` : ""}`}
+      data-user-message={entry.kind === "user" ? "true" : undefined}
+      data-nav-target={highlighted ? "true" : undefined}
+      className={`timeline-entry entry-${entry.kind}${entry.kind === "assistant" ? ` ${styles.assistantEntry}` : ""}${highlighted ? ` ${styles.navTargetEntry}` : ""}`}
       aria-label={
         entry.kind === "assistant" ? t("Assistant response") : undefined
       }
@@ -884,6 +910,7 @@ function DefaultEntry({
                 text={markdown}
                 streaming={running}
                 workspaceLinks
+                tocScopeId={entry.id}
               />
             </Suspense>
           ) : (

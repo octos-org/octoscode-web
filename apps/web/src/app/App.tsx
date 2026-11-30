@@ -422,6 +422,13 @@ import type {
   RecentOutputSession,
 } from "../features/recent-outputs/recent-outputs-model.ts";
 import { useConversationSearch } from "../features/timeline/use-conversation-search.ts";
+import { UserMessageNav } from "../features/timeline/UserMessageNav.tsx";
+import {
+  resolveUserMessageIndex,
+  stepUserMessageTarget,
+  userMessageNavState,
+  userMessageSnippet,
+} from "../features/timeline/user-message-nav.ts";
 import { useTabSessionLock } from "../features/session/use-tab-session-lock.ts";
 import { ShortcutHelp } from "../features/commands/ShortcutHelp.tsx";
 import {
@@ -3841,6 +3848,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     showJumpLatest,
     jumpToLatest,
     revealTurn,
+    revealEntry,
   } = useConversationScroll(
     connectionIdentity,
     activeSessionKey,
@@ -3849,6 +3857,120 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     conversation.timeline.length === 0,
   );
   revealLatestRef.current = jumpToLatest;
+
+  // N88: Prev/Next navigation strictly over the active session's user messages.
+  const userMessageTargets = useMemo(
+    () =>
+      conversation.timeline.flatMap((entry, itemIndex) =>
+        entry.kind === "user"
+          ? [{ id: entry.id, itemIndex, preview: entry.body }]
+          : [],
+      ),
+    [conversation.timeline],
+  );
+  const [activeUserMessageId, setActiveUserMessageId] = useState<string | null>(
+    null,
+  );
+  const [revealUserEntry, setRevealUserEntry] = useState<{
+    id: string;
+    seq: number;
+  } | null>(null);
+  const [highlightedUserEntryId, setHighlightedUserEntryId] = useState<
+    string | null
+  >(null);
+  const [userJumpNotice, setUserJumpNotice] = useState("");
+  const lastUserCountRef = useRef(0);
+
+  useEffect(() => {
+    setActiveUserMessageId(null);
+    setRevealUserEntry(null);
+    setHighlightedUserEntryId(null);
+    setUserJumpNotice("");
+    lastUserCountRef.current = 0;
+  }, [activeSessionKey]);
+
+  // When a brand-new user message arrives while the reader was at the tail,
+  // advance the active anchor to the new latest message.
+  useEffect(() => {
+    const count = userMessageTargets.length;
+    if (count > lastUserCountRef.current && activeUserMessageId !== null) {
+      const previousLatest = userMessageTargets[lastUserCountRef.current - 1];
+      if (!previousLatest || activeUserMessageId === previousLatest.id) {
+        setActiveUserMessageId(null);
+        setHighlightedUserEntryId(null);
+      }
+    }
+    lastUserCountRef.current = count;
+  }, [activeUserMessageId, userMessageTargets]);
+
+  const userNavState = useMemo(
+    () => userMessageNavState(userMessageTargets, activeUserMessageId),
+    [activeUserMessageId, userMessageTargets],
+  );
+
+  useEffect(() => {
+    if (!revealUserEntry) return;
+    if (revealEntry(revealUserEntry.id)) {
+      setRevealUserEntry(null);
+      return;
+    }
+    // Timeline expands its incremental window in useLayoutEffect; retry on the
+    // next frame once the older message has mounted into the DOM.
+    const frame = requestAnimationFrame(() => {
+      if (revealEntry(revealUserEntry.id)) {
+        setRevealUserEntry(null);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [conversation.timeline, revealEntry, revealUserEntry]);
+
+  const stepUserMessage = useCallback(
+    (direction: "previous" | "next"): "previous" | "next" | null => {
+      const currentIndex = resolveUserMessageIndex(
+        userMessageTargets,
+        activeUserMessageId,
+      );
+      const target = stepUserMessageTarget(
+        userMessageTargets,
+        currentIndex,
+        direction,
+      );
+      if (!target) return null;
+      const targetIndex =
+        direction === "previous" ? currentIndex - 1 : currentIndex + 1;
+      setActiveUserMessageId(target.id);
+      setHighlightedUserEntryId(target.id);
+      setRevealUserEntry((prev) => ({
+        id: target.id,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      const snippet = userMessageSnippet(target.preview);
+      setUserJumpNotice(
+        snippet
+          ? t("My message {index} of {total}: {snippet}", {
+              index: targetIndex + 1,
+              total: userMessageTargets.length,
+              snippet,
+            })
+          : t("My message {index} of {total}", {
+              index: targetIndex + 1,
+              total: userMessageTargets.length,
+            }),
+      );
+      if (direction === "previous" && targetIndex === 0) return "next";
+      if (direction === "next" && targetIndex === userMessageTargets.length - 1)
+        return "previous";
+      return null;
+    },
+    [activeUserMessageId, t, userMessageTargets],
+  );
+
+  const jumpToLatestAndSyncUserNav = useCallback(() => {
+    setActiveUserMessageId(null);
+    setHighlightedUserEntryId(null);
+    setRevealUserEntry(null);
+    jumpToLatest();
+  }, [jumpToLatest]);
   // The run's Session may still be loading; if the turn never renders (too old
   // for the loaded window) the reader stays at the latest output.
   useEffect(() => {
@@ -6774,6 +6896,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           key={activeSessionKey ?? undefined}
                           chat={chatOnScreen}
                           approval={interactions.approval}
+                          revealEntryId={revealUserEntry?.id ?? null}
+                          highlightedEntryId={highlightedUserEntryId}
                           fileOutputRecovery={
                             recoverFileOutput
                               ? renderChatFileOutputs(true)
@@ -6978,14 +7102,23 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             <div
               className={`composer-wrap${!session.opened || workspaceProduct.launch.decision || (conversationTab === "trajectory" && !navigationPending && !openingSession) ? " is-hidden" : ""}`}
             >
-              {showJumpLatest ? (
-                <button
-                  type="button"
-                  className={productStyles.jumpLatest}
-                  onClick={jumpToLatest}
-                >
-                  {t("Back to latest ↓")}
-                </button>
+              {showJumpLatest || userNavState.total >= 2 ? (
+                <div className={productStyles.composerFloatingDock}>
+                  <UserMessageNav
+                    state={userNavState}
+                    announcement={userJumpNotice}
+                    onStep={stepUserMessage}
+                  />
+                  {showJumpLatest ? (
+                    <button
+                      type="button"
+                      className={productStyles.jumpLatest}
+                      onClick={jumpToLatestAndSyncUserNav}
+                    >
+                      {t("Back to latest ↓")}
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
               {/* The agent's checklist rides the sticky composer rather than the
                 transcript, so a plan that grows never shifts the messages the

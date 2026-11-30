@@ -3718,6 +3718,16 @@ const catalog: Readonly<Record<string, string>> = {
   "{percent}%, reset zoom": "{percent}%，重置缩放",
   "{label} ({width} by {height} pixels)": "{label}（{width} × {height} 像素）",
   "Could not load image {label}.": "无法加载图片 {label}。",
+  // N88: Collapsible reply table of contents and prev/next my-message jump.
+  Contents: "目录",
+  "{count} sections": "{count} 节",
+  "Reply table of contents": "回复目录",
+  "My messages": "我的消息",
+  "Previous my message": "上一条我的消息",
+  "Next my message": "下一条我的消息",
+  "My message {index} of {total}: {snippet}":
+    "我的第 {index}/{total} 条消息：{snippet}",
+  "My message {index} of {total}": "我的第 {index}/{total} 条消息",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

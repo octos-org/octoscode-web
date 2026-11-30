@@ -3,12 +3,14 @@ import {
   Suspense,
   useContext,
   useDeferredValue,
+  useMemo,
   type ComponentProps,
 } from "react";
 import { hasMath } from "./math.ts";
 import { prepareStreamingMarkdown } from "./streaming-fence.ts";
 import ReactMarkdown, {
   type Components,
+  type Options,
   type UrlTransform,
 } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -17,6 +19,12 @@ import { useUiText } from "../preferences/ui-text.tsx";
 
 import { MarkdownLink } from "./MarkdownLink.tsx";
 import { MarkdownImage } from "./MarkdownImage.tsx";
+import { ReplyToc } from "./ReplyToc.tsx";
+import {
+  createRehypeHeadingIds,
+  extractMarkdownHeadings,
+  shouldShowReplyToc,
+} from "./markdown-headings.ts";
 import { AttachmentAccessContext } from "../timeline/attachment-access.ts";
 
 const CodeBlock = lazy(() =>
@@ -26,6 +34,8 @@ const CodeBlock = lazy(() =>
 interface MarkdownBodyProps {
   text: string;
   streaming?: boolean;
+  /** When set on settled replies with multiple headings, renders a collapsible TOC. */
+  tocScopeId?: string | undefined;
 }
 
 // Model-authored external URLs never reach a raw <img>; MarkdownImage resolves
@@ -123,13 +133,16 @@ const MathMarkdown = lazy(() =>
 function PlainMarkdown({
   text,
   components = markdownComponents,
+  rehypePlugins,
 }: {
   text: string;
   components?: Components;
+  rehypePlugins?: Options["rehypePlugins"];
 }) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
+      {...(rehypePlugins ? { rehypePlugins } : {})}
       components={components}
       urlTransform={safeUrlTransform}
     >
@@ -150,11 +163,30 @@ export function MarkdownBody({
   );
 }
 
-function MarkdownContent({ text, streaming = false }: MarkdownBodyProps) {
+function MarkdownContent({
+  text,
+  streaming = false,
+  tocScopeId,
+}: MarkdownBodyProps) {
   // Reparsing on every token would compete with the stream itself. A deferred
   // value lets React render the markdown at low priority and skip stale
   // intermediate texts, so a long reply keeps flowing while it formats.
   const deferredText = useDeferredValue(text);
+  const headings = useMemo(
+    () =>
+      !streaming && tocScopeId ? extractMarkdownHeadings(text, tocScopeId) : [],
+    [streaming, text, tocScopeId],
+  );
+  const showToc = Boolean(
+    !streaming && tocScopeId && shouldShowReplyToc(text, headings),
+  );
+  const headingPlugins = useMemo(
+    () =>
+      showToc && tocScopeId
+        ? ([createRehypeHeadingIds(tocScopeId)] as Options["rehypePlugins"])
+        : undefined,
+    [showToc, tocScopeId],
+  );
   if (streaming) {
     // Rendered as markdown as it arrives, not held back as raw text until the
     // turn ends. Two things wait for the finished reply: math, since a
@@ -173,14 +205,19 @@ function MarkdownContent({ text, streaming = false }: MarkdownBodyProps) {
   }
   return (
     <div className="markdown-body">
+      {showToc ? <ReplyToc headings={headings} /> : null}
       {hasMath(text) ? (
         // Until the math chunk resolves the same text renders unformatted
         // rather than blank, so a reply is never briefly missing.
-        <Suspense fallback={<PlainMarkdown text={text} />}>
-          <MathMarkdown text={text} />
+        <Suspense
+          fallback={
+            <PlainMarkdown text={text} rehypePlugins={headingPlugins} />
+          }
+        >
+          <MathMarkdown text={text} extraRehypePlugins={headingPlugins} />
         </Suspense>
       ) : (
-        <PlainMarkdown text={text} />
+        <PlainMarkdown text={text} rehypePlugins={headingPlugins} />
       )}
     </div>
   );
