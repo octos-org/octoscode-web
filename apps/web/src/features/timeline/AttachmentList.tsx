@@ -213,7 +213,9 @@ function AttachmentItem({
   ]);
 
   const download = async () => {
-    if (!access) return;
+    // T-0822: the button stays enabled while busy so a keyboard-initiated
+    // download does not drop focus to <body>; re-entry is guarded here.
+    if (!access || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -307,7 +309,6 @@ function AttachmentItem({
           className={styles.download}
           disabled={
             !access ||
-            busy ||
             !saveAvailable ||
             (!workspaceFile && access.deliveredPreviewAvailable === false)
           }
