@@ -14,12 +14,9 @@ test("⌘F opens the search bar over an open session and matches transcript text
 }) => {
   await connectAndStartWorkspace(page, "/workspace/cross-browser");
   await sendPrompt(page, "Show the Markdown transcript surface");
-  await expect(
-    page.getByRole("heading", { name: "Durable coding transcript" }),
-  ).toBeVisible();
+  await page.getByText("Durable coding transcript", { exact: true }).waitFor();
   // The regression case for #197: the composer holds focus after a turn.
-  await page.getByRole("textbox", { name: "Message Octos" }).click();
-  await page.keyboard.press("Control+f");
+  await page.getByRole("textbox", { name: "Message Octos" }).press("Control+f");
   const search = page.getByPlaceholder("Search conversation");
   const count = page.locator("[role='search'] [class*='count']");
   await search.fill("the");
