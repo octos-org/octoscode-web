@@ -91,6 +91,7 @@ export function MemoryEntries({
   const [unsaved, setUnsaved] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [working, setWorking] = useState<"save" | "delete" | null>(null);
+  const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const live = useRef(commands);
@@ -258,6 +259,14 @@ export function MemoryEntries({
   };
 
   const entries = list?.entries ?? [];
+  const normalizedFilter = filter.trim().toLowerCase();
+  const visibleEntries = normalizedFilter
+    ? entries.filter(
+        (entry) =>
+          editing?.id === entry.id ||
+          entry.body.toLowerCase().includes(normalizedFilter),
+      )
+    : entries;
   return (
     <details className={styles.document} open>
       <summary>{t("Long-term memory")}</summary>
@@ -287,8 +296,37 @@ export function MemoryEntries({
         </div>
       ) : null}
       {list && !entries.length ? unlisted : null}
+      {entries.length > 0 ? (
+        <div className={styles.entryFilter}>
+          <label htmlFor="memory-entries-filter">
+            {t("Filter long-term memories")}
+          </label>
+          <div className={styles.entryFilterRow}>
+            <input
+              id="memory-entries-filter"
+              type="search"
+              autoComplete="off"
+              value={filter}
+              placeholder={t("Filter loaded entries")}
+              onChange={(event) => setFilter(event.target.value)}
+            />
+            {filter ? (
+              <button type="button" onClick={() => setFilter("")}>
+                {t("Clear filter")}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {normalizedFilter && !visibleEntries.length ? (
+        <p className={styles.meta}>
+          {t("No loaded long-term memories match “{query}”.", {
+            query: filter.trim(),
+          })}
+        </p>
+      ) : null}
       <ul className={styles.entries}>
-        {entries.map((entry) => {
+        {visibleEntries.map((entry) => {
           const draft = editing?.id === entry.id ? editing.draft : null;
           return (
             <li key={entry.id} className={styles.entry}>
@@ -404,8 +442,15 @@ export function MemoryEntries({
       {list?.truncated ? (
         <p className={styles.meta}>
           {t(
-            "Showing {shown} of {total} memories; the rest can't be edited here.",
+            "Showing {shown} of {total} memories; filter applies to loaded entries only, and the rest can't be edited here.",
             { shown: entries.length, total: list.total },
+          )}
+        </p>
+      ) : null}
+      {entries.length > 0 ? (
+        <p className={styles.meta}>
+          {t(
+            "Long-term entries don't carry a source field on this server; filter by source in Search below.",
           )}
         </p>
       ) : null}

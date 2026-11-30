@@ -25,6 +25,7 @@ import type {
   MemoryLoadResult,
   MemoryOverview,
   MemoryRecord,
+  MemoryRecordKind,
   MemoryEntries as MemoryEntryList,
 } from "@octos-org/octoscode-client/memory";
 import { errorMessage } from "../../shared/errors.ts";
@@ -64,6 +65,17 @@ import {
 
 /** How many results a search asks for (Core's upper bound is 50; no paging). */
 const SEARCH_LIMIT = 50;
+
+function parseSources(raw: string): string[] {
+  return [
+    ...new Set(
+      raw
+        .split(/[,，]/)
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0),
+    ),
+  ];
+}
 
 const MarkdownBody = lazy(() =>
   import("../markdown/MarkdownBody.tsx").then((module) => ({
@@ -126,16 +138,49 @@ export function MemorySettingsContent({
   /** Bumped by Refresh so the entry list reads the server again too. */
   const [entriesEpoch, setEntriesEpoch] = useState(0);
   const [discardEpoch, setDiscardEpoch] = useState(0);
-  const [hasUnsavedEdit, setHasUnsavedEdit] = useState(false);
+  const [entriesUnsaved, setEntriesUnsaved] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<{
+    id: string;
+    title: string;
+    abstract: string;
+    body: string;
+  } | null>(null);
   const [pendingRefresh, setPendingRefresh] = useState(false);
   const leaveGuardRef = useRef<HTMLDivElement>(null);
   const onUnsavedEditChangeRef = useRef(onUnsavedEditChange);
   onUnsavedEditChangeRef.current = onUnsavedEditChange;
+  const [overview, setOverview] = useState<MemoryOverview | null>(null);
+  /** The long-term entries on screen, as the list reported them. */
+  const [listed, setListed] = useState<{
+    list: MemoryEntryList | null;
+    stale: boolean;
+  } | null>(null);
+  const [query, setQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [kindFilter, setKindFilter] = useState<"" | MemoryRecordKind>("");
+  const [hits, setHits] = useState<MemoryRecord[] | null>(null);
+  const [entity, setEntity] = useState<MemoryEntityDetail | null>(null);
+  const [record, setRecord] = useState<MemoryLoadResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  /** Which action owns the single in-flight slot; feedback names it. */
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const busy = busyAction !== null;
+  const docUnsaved =
+    editingDoc !== null &&
+    busyAction !== "doc-edit" &&
+    (!record ||
+      record.record.id !== editingDoc.id ||
+      editingDoc.title !== record.record.title ||
+      editingDoc.abstract !== record.record.abstract ||
+      editingDoc.body !== (record.record.body ?? ""));
+  const hasUnsavedEdit = entriesUnsaved || docUnsaved;
   const handleUnsavedEditChange = useCallback((dirty: boolean) => {
-    setHasUnsavedEdit(dirty);
-    onUnsavedEditChangeRef.current?.(dirty);
-    if (!dirty) setPendingRefresh(false);
+    setEntriesUnsaved(dirty);
   }, []);
+  useEffect(() => {
+    onUnsavedEditChangeRef.current?.(hasUnsavedEdit);
+    if (!hasUnsavedEdit) setPendingRefresh(false);
+  }, [hasUnsavedEdit]);
   useEffect(() => () => onUnsavedEditChangeRef.current?.(false), []);
   useEffect(() => {
     if (!pendingRefresh && !leaveIntent) return;
@@ -150,20 +195,6 @@ export function MemorySettingsContent({
       block: "nearest",
     });
   }, [pendingRefresh, leaveIntent]);
-  const [overview, setOverview] = useState<MemoryOverview | null>(null);
-  /** The long-term entries on screen, as the list reported them. */
-  const [listed, setListed] = useState<{
-    list: MemoryEntryList | null;
-    stale: boolean;
-  } | null>(null);
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<MemoryRecord[] | null>(null);
-  const [entity, setEntity] = useState<MemoryEntityDetail | null>(null);
-  const [record, setRecord] = useState<MemoryLoadResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  /** Which action owns the single in-flight slot; feedback names it. */
-  const [busyAction, setBusyAction] = useState<string | null>(null);
-  const busy = busyAction !== null;
   /** State settles after the event loop; a ref stops a same-tick second click. */
   const inflight = useRef(false);
   const detailRef = useRef<HTMLElement>(null);
@@ -171,6 +202,7 @@ export function MemorySettingsContent({
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailNotice, setDetailNotice] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [addNotice, setAddNotice] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -197,13 +229,17 @@ export function MemorySettingsContent({
     setOverviewError(null);
     setSearchError(null);
     setDetailError(null);
+    setDetailNotice(null);
     setAddError(null);
     setAddNotice(null);
     setOverview(null);
     setHits(null);
     setEntity(null);
     setRecord(null);
+    setEditingDoc(null);
     setSearchedFor(null);
+    setSearchedSources([]);
+    setSearchedKind(null);
     if (!scopeVerified) {
       setLoading(false);
       return;
@@ -239,8 +275,19 @@ export function MemorySettingsContent({
   }, [client, capabilities, scopeVerified, memorySessionId]);
 
   const [searchedFor, setSearchedFor] = useState<string | null>(null);
-  const search = async () => {
-    if (busy || !query.trim()) return;
+  const [searchedSources, setSearchedSources] = useState<readonly string[]>([]);
+  const [searchedKind, setSearchedKind] = useState<MemoryRecordKind | null>(
+    null,
+  );
+  const search = async (overrides?: {
+    query?: string;
+    sources?: readonly string[];
+    kind?: "" | MemoryRecordKind;
+  }) => {
+    const nextQuery = (overrides?.query ?? query).trim();
+    const nextSources = overrides?.sources ?? parseSources(sourceFilter);
+    const nextKind = overrides?.kind ?? kindFilter;
+    if (busy || !nextQuery) return;
     if (inflight.current) return;
     inflight.current = true;
     setBusyAction("search");
@@ -250,13 +297,21 @@ export function MemorySettingsContent({
         capabilities,
         memorySessionId,
       );
-      const result = await commands.search(query.trim(), SEARCH_LIMIT);
+      const result = await commands.search(nextQuery, {
+        limit: SEARCH_LIMIT,
+        ...(nextSources.length ? { sources: nextSources } : {}),
+        ...(nextKind ? { kinds: [nextKind] } : {}),
+      });
       setHits(result);
       setHitsBeforeImport(false);
-      setSearchedFor(query.trim());
+      setSearchedFor(nextQuery);
+      setSearchedSources(nextSources);
+      setSearchedKind(nextKind || null);
       setRecord(null);
       setEntity(null);
+      setEditingDoc(null);
       setDetailError(null);
+      setDetailNotice(null);
     } catch (reason) {
       // The old hits stay, labeled with the query they answered (T-0395).
       setSearchError(errorMessage(reason));
@@ -269,12 +324,18 @@ export function MemorySettingsContent({
   const clearSearch = () => {
     if (busy) return;
     setQuery("");
+    setSourceFilter("");
+    setKindFilter("");
     setHits(null);
     setSearchedFor(null);
+    setSearchedSources([]);
+    setSearchedKind(null);
     setSearchError(null);
     setHitsBeforeImport(false);
     setRecord(null);
+    setEditingDoc(null);
     setDetailError(null);
+    setDetailNotice(null);
   };
 
   const openEntity = async (name: string) => {
@@ -283,6 +344,7 @@ export function MemorySettingsContent({
     inflight.current = true;
     setBusyAction("entity");
     setDetailError(null);
+    setDetailNotice(null);
     try {
       const commands = await client.memoryCommands(
         capabilities,
@@ -290,6 +352,7 @@ export function MemorySettingsContent({
       );
       setEntity(await commands.entity(name));
       setRecord(null);
+      setEditingDoc(null);
       setDetailRevealSeq((seq) => seq + 1);
     } catch (reason) {
       setDetailError(errorMessage(reason));
@@ -306,6 +369,7 @@ export function MemorySettingsContent({
     inflight.current = true;
     setBusyAction("record");
     setDetailError(null);
+    setDetailNotice(null);
     try {
       const commands = await client.memoryCommands(
         capabilities,
@@ -313,10 +377,74 @@ export function MemorySettingsContent({
       );
       setRecord(await commands.load(id));
       setEntity(null);
+      setEditingDoc(null);
       setDetailRevealSeq((seq) => seq + 1);
     } catch (reason) {
       setDetailError(errorMessage(reason));
       setDetailRevealSeq((seq) => seq + 1);
+    } finally {
+      inflight.current = false;
+      setBusyAction(null);
+    }
+  };
+
+  const saveDocumentEdit = async () => {
+    if (
+      !editingDoc ||
+      !record ||
+      record.record.id !== editingDoc.id ||
+      record.record.kind !== "document" ||
+      busy ||
+      !editingDoc.title.trim() ||
+      !editingDoc.abstract.trim() ||
+      !editingDoc.body.trim()
+    ) {
+      return;
+    }
+    if (inflight.current) return;
+    inflight.current = true;
+    setBusyAction("doc-edit");
+    setDetailError(null);
+    setDetailNotice(null);
+    try {
+      const commands = await client.memoryCommands(
+        capabilities,
+        memorySessionId,
+      );
+      await commands.ingest([
+        {
+          id: record.record.id,
+          kind: "document",
+          source: record.record.source,
+          timestamp: record.record.timestamp ?? new Date().toISOString(),
+          title: editingDoc.title.trim(),
+          abstract: editingDoc.abstract.trim(),
+          body: editingDoc.body.trim(),
+        },
+      ]);
+      setEditingDoc(null);
+      if (canLoad) {
+        setRecord(await commands.load(record.record.id));
+        setDetailNotice(t("Saved. The detail below is the server's copy."));
+      } else {
+        setDetailNotice(t("Saved."));
+      }
+      if (searchedFor !== null && canSearch) {
+        try {
+          const refreshed = await commands.search(searchedFor, {
+            limit: SEARCH_LIMIT,
+            ...(searchedSources.length ? { sources: searchedSources } : {}),
+            ...(searchedKind ? { kinds: [searchedKind] } : {}),
+          });
+          setHits(refreshed);
+        } catch {
+          // Leave existing search hits as-is if the background refresh fails.
+        }
+      }
+    } catch (reason) {
+      setDetailError(
+        t("Not saved: {reason}", { reason: errorMessage(reason) }),
+      );
     } finally {
       inflight.current = false;
       setBusyAction(null);
@@ -476,11 +604,13 @@ export function MemorySettingsContent({
             kind: "search",
             profileId: sessionProfileId,
             query: searchedFor,
+            ...(searchedSources.length ? { sources: searchedSources } : {}),
+            ...(searchedKind ? { kinds: [searchedKind] } : {}),
             records: hits,
             limit: SEARCH_LIMIT,
           }
         : null,
-    [hits, searchedFor, sessionProfileId],
+    [hits, searchedFor, searchedSources, searchedKind, sessionProfileId],
   );
   // Long-term memory exports what the page shows: the listed entries or, where
   // the server lists none (or cannot), the document. Nothing is read for it.
@@ -559,8 +689,24 @@ export function MemorySettingsContent({
   // lives outside this component (import-runs.ts), so a reconnect that
   // remounts the page keeps it, and another Session's page never shows it.
   const scopeKey = `${sessionProfileId}\u0000${memorySessionId ?? ""}`;
-  const live = useRef({ client, capabilities, scopeKey, searchedFor, record });
-  live.current = { client, capabilities, scopeKey, searchedFor, record };
+  const live = useRef({
+    client,
+    capabilities,
+    scopeKey,
+    searchedFor,
+    searchedSources,
+    searchedKind,
+    record,
+  });
+  live.current = {
+    client,
+    capabilities,
+    scopeKey,
+    searchedFor,
+    searchedSources,
+    searchedKind,
+    record,
+  };
   const lastImport = useImportRun(scopeKey);
   const [hitsBeforeImport, setHitsBeforeImport] = useState(false);
 
@@ -638,13 +784,19 @@ export function MemorySettingsContent({
   /** The search on screen and the open record, read again after writing. */
   const refreshAfterImport = async (run: ImportRun) => {
     const query = live.current.searchedFor;
+    const sources = live.current.searchedSources;
+    const kind = live.current.searchedKind;
     const open = live.current.record;
     const imported = new Set(run.batches.flat().map((entry) => entry.id));
     const current = () => live.current.scopeKey === run.scope;
     try {
       const commands = await liveCommands();
       if (query !== null && canSearch) {
-        const result = await commands.search(query, SEARCH_LIMIT);
+        const result = await commands.search(query, {
+          limit: SEARCH_LIMIT,
+          ...(sources.length ? { sources } : {}),
+          ...(kind ? { kinds: [kind] } : {}),
+        });
         if (current() && live.current.searchedFor === query) {
           setHits(result);
           setHitsBeforeImport(false);
@@ -804,6 +956,7 @@ export function MemorySettingsContent({
 
   const confirmRefreshDiscard = () => {
     setPendingRefresh(false);
+    setEditingDoc(null);
     setDiscardEpoch((epoch) => epoch + 1);
     void refresh();
   };
@@ -870,6 +1023,23 @@ export function MemorySettingsContent({
       ) : null}
     </>
   );
+
+  const kindLabel = (kind: string) =>
+    kind === "document"
+      ? t("Reference document")
+      : kind === "episode"
+        ? t("Conversation episode")
+        : kind === "knowledge"
+          ? t("Knowledge")
+          : kind;
+
+  const discoveredSources = useMemo(() => {
+    const names = new Set<string>(searchedSources);
+    for (const hit of hits ?? []) {
+      if (hit.source.trim()) names.add(hit.source.trim());
+    }
+    return [...names].sort();
+  }, [hits, searchedSources]);
 
   const activeLeaveGuard = leaveIntent ?? (pendingRefresh ? "refresh" : null);
 
@@ -1085,6 +1255,11 @@ export function MemorySettingsContent({
                     )}
                   />
                 ) : null}
+                <p className={styles.meta}>
+                  {t(
+                    "Daily notes are read-only here: this server doesn't support editing, deleting, or searching daily notes.",
+                  )}
+                </p>
               </>
             ) : null}
           </section>
@@ -1114,12 +1289,56 @@ export function MemorySettingsContent({
                   <button
                     type="button"
                     disabled={
-                      busy || (!query && hits === null && searchError === null)
+                      busy ||
+                      (!query &&
+                        !sourceFilter &&
+                        !kindFilter &&
+                        hits === null &&
+                        searchError === null)
                     }
                     onClick={clearSearch}
                   >
                     {t("Clear search")}
                   </button>
+                </div>
+                <div className={styles.searchFilters}>
+                  <div className={styles.searchField}>
+                    <label htmlFor="memory-source">
+                      {t("Filter by source")}
+                    </label>
+                    <input
+                      id="memory-source"
+                      name="source"
+                      autoComplete="off"
+                      value={sourceFilter}
+                      disabled={busy}
+                      placeholder={t("e.g. octoscode-web")}
+                      onChange={(event) => setSourceFilter(event.target.value)}
+                    />
+                  </div>
+                  <div className={styles.searchField}>
+                    <label htmlFor="memory-kind">{t("Type")}</label>
+                    <select
+                      id="memory-kind"
+                      name="kind"
+                      value={kindFilter}
+                      disabled={busy}
+                      onChange={(event) =>
+                        setKindFilter(
+                          event.target.value as "" | MemoryRecordKind,
+                        )
+                      }
+                    >
+                      <option value="">{t("All types")}</option>
+                      <option value="document">
+                        {t("Reference documents")}
+                      </option>
+                      <option value="episode">
+                        {t("Conversation episodes")}
+                      </option>
+                      <option value="knowledge">{t("Knowledge")}</option>
+                    </select>
+                  </div>
                 </div>
               </form>
               <p className={styles.meta}>
@@ -1136,7 +1355,64 @@ export function MemorySettingsContent({
               {hits !== null ? (
                 <p className={styles.meta}>
                   {t("Results for “{query}”", { query: searchedFor ?? "" })}
+                  {searchedSources.length
+                    ? ` · ${t("Source: {sources}", { sources: searchedSources.join(", ") })}`
+                    : ""}
+                  {searchedKind
+                    ? ` · ${t("Type: {kind}", { kind: kindLabel(searchedKind) })}`
+                    : ""}
                 </p>
+              ) : null}
+              {hits !== null && discoveredSources.length > 0 ? (
+                <div
+                  className={styles.sourceChips}
+                  role="group"
+                  aria-label={t("Filter results by source")}
+                >
+                  <button
+                    type="button"
+                    className={
+                      searchedSources.length === 0
+                        ? `${styles.sourceChip} ${styles.sourceChipActive}`
+                        : styles.sourceChip
+                    }
+                    aria-pressed={searchedSources.length === 0}
+                    disabled={busy || searchedSources.length === 0}
+                    onClick={() => {
+                      setSourceFilter("");
+                      void search({ query: searchedFor ?? query, sources: [] });
+                    }}
+                  >
+                    {t("All sources")}
+                  </button>
+                  {discoveredSources.map((src) => {
+                    const active =
+                      searchedSources.length === 1 &&
+                      searchedSources[0] === src;
+                    return (
+                      <button
+                        key={src}
+                        type="button"
+                        className={
+                          active
+                            ? `${styles.sourceChip} ${styles.sourceChipActive}`
+                            : styles.sourceChip
+                        }
+                        aria-pressed={active}
+                        disabled={busy || active}
+                        onClick={() => {
+                          setSourceFilter(src);
+                          void search({
+                            query: searchedFor ?? query,
+                            sources: [src],
+                          });
+                        }}
+                      >
+                        {src}
+                      </button>
+                    );
+                  })}
+                </div>
               ) : null}
               {hits !== null && hitsBeforeImport ? (
                 <p className={styles.meta}>
@@ -1173,6 +1449,9 @@ export function MemorySettingsContent({
                     onClick={() => void openRecord(hit.id)}
                   >
                     <strong>{hit.title}</strong>
+                    <span className={styles.hitMeta}>
+                      {kindLabel(hit.kind)} · {hit.source}
+                    </span>
                     <span>{hit.abstract}</span>
                   </button>
                 ))}
@@ -1282,7 +1561,7 @@ export function MemorySettingsContent({
                       <dt>{t("Remember this")}</dt>
                       <dd id="memory-remember-help">
                         {t(
-                          "Saves the title, summary and content as a reference document. Find it with Search memories. It can't be edited or deleted here.",
+                          "Saves the title, summary and content as a reference document. Find it with Search memories. You can open it to edit its text; deleting reference documents isn't supported on this server yet.",
                         )}
                       </dd>
                     </>
@@ -1343,6 +1622,7 @@ export function MemorySettingsContent({
               {detailError}
             </p>
           ) : null}
+          {detailNotice ? <p role="status">{detailNotice}</p> : null}
           {entity ? (
             <>
               <h4>{entity.name}</h4>
@@ -1353,37 +1633,141 @@ export function MemorySettingsContent({
               />
             </>
           ) : record ? (
-            <>
-              <h4>{record.record.title}</h4>
-              <p className={styles.meta}>
-                {record.record.kind} · {record.record.source}
-              </p>
-              <p>{record.record.abstract}</p>
-              {record.record.trust ? (
+            editingDoc && editingDoc.id === record.record.id ? (
+              <form
+                className={styles.form}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveDocumentEdit();
+                }}
+              >
                 <p className={styles.meta}>
-                  {t("Trust: {trust}", { trust: record.record.trust })}
+                  {kindLabel(record.record.kind)} · {record.record.source}
                 </p>
-              ) : null}
-              <MemoryText
-                text={
-                  record.page ??
-                  record.record.body ??
-                  t("No record body was reported.")
-                }
-                truncated={record.pageTruncated}
-                totalBytes={undefined}
-              />
-            </>
+                <label htmlFor="memory-doc-title">{t("Title")}</label>
+                <input
+                  id="memory-doc-title"
+                  autoComplete="off"
+                  value={editingDoc.title}
+                  disabled={busyAction === "doc-edit"}
+                  onChange={(event) =>
+                    setEditingDoc({ ...editingDoc, title: event.target.value })
+                  }
+                />
+                <label htmlFor="memory-doc-abstract">{t("Summary")}</label>
+                <input
+                  id="memory-doc-abstract"
+                  autoComplete="off"
+                  value={editingDoc.abstract}
+                  disabled={busyAction === "doc-edit"}
+                  onChange={(event) =>
+                    setEditingDoc({
+                      ...editingDoc,
+                      abstract: event.target.value,
+                    })
+                  }
+                />
+                <label htmlFor="memory-doc-body">{t("Memory content")}</label>
+                <textarea
+                  id="memory-doc-body"
+                  rows={5}
+                  value={editingDoc.body}
+                  disabled={busyAction === "doc-edit"}
+                  onChange={(event) =>
+                    setEditingDoc({ ...editingDoc, body: event.target.value })
+                  }
+                />
+                <div className={styles.actions}>
+                  <button
+                    type="submit"
+                    disabled={
+                      busy ||
+                      !editingDoc.title.trim() ||
+                      !editingDoc.abstract.trim() ||
+                      !editingDoc.body.trim()
+                    }
+                  >
+                    {busyAction === "doc-edit"
+                      ? t("Saving…")
+                      : t("Save document")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction === "doc-edit"}
+                    onClick={() => {
+                      setEditingDoc(null);
+                      setDetailError(null);
+                    }}
+                  >
+                    {t("Cancel")}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <h4>{record.record.title}</h4>
+                <p className={styles.meta}>
+                  {kindLabel(record.record.kind)} · {record.record.source}
+                </p>
+                <p>{record.record.abstract}</p>
+                {record.record.trust ? (
+                  <p className={styles.meta}>
+                    {t("Trust: {trust}", { trust: record.record.trust })}
+                  </p>
+                ) : null}
+                <MemoryText
+                  text={
+                    record.page ??
+                    record.record.body ??
+                    t("No record body was reported.")
+                  }
+                  truncated={record.pageTruncated}
+                  totalBytes={undefined}
+                />
+                {record.record.kind === "document" && canIngest ? (
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setDetailError(null);
+                        setDetailNotice(null);
+                        setEditingDoc({
+                          id: record.record.id,
+                          title: record.record.title,
+                          abstract: record.record.abstract,
+                          body: record.record.body ?? "",
+                        });
+                      }}
+                    >
+                      {t("Edit document")}
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            )
           ) : (
             <p>
               {t("Choose an entity or search result to view its contents.")}
             </p>
           )}
-          {entity || record ? (
+          {entity ? (
             <p className={styles.meta}>
-              {t(
-                "Reference documents and entities can't be edited or deleted here.",
-              )}
+              {t("Entities can't be edited or deleted here.")}
+            </p>
+          ) : record ? (
+            <p className={styles.meta}>
+              {record.record.kind === "document"
+                ? canIngest
+                  ? t(
+                      "Editing overwrites this reference document on the server by id. Deleting reference documents isn't supported on this server yet.",
+                    )
+                  : t(
+                      "This server doesn't support editing or deleting reference documents here.",
+                    )
+                : record.record.kind === "episode"
+                  ? t("Conversation episodes can't be edited or deleted here.")
+                  : t("Knowledge records can't be edited or deleted here.")}
             </p>
           ) : null}
           {detailExport ? (

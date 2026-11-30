@@ -46,6 +46,8 @@ export type ImportProblem =
   | { code: "unknown_shape" }
   | { code: "titles_only" }
   | { code: "entity" }
+  | { code: "long_term_export" }
+  | { code: "daily_notes_export" }
   | { code: "empty" }
   | { code: "too_many"; count: number }
   | { code: "not_object"; index: number }
@@ -222,6 +224,10 @@ function parseJson(text: string): ImportParse {
       return { ok: false, problems: [{ code: "titles_only" }] };
     if (what === "memory_entity")
       return { ok: false, problems: [{ code: "entity" }] };
+    if (what === "long_term_memory")
+      return { ok: false, problems: [{ code: "long_term_export" }] };
+    if (what === "daily_notes")
+      return { ok: false, problems: [{ code: "daily_notes_export" }] };
     if (what === "memory_record" && isRecord(value.record)) {
       const record = value.record;
       // A Knowledge page travels as `page`; Core refuses those records anyway.
@@ -286,6 +292,10 @@ function parseMarkdown(text: string): ImportParse {
   if (!heading) return { ok: false, problems: [{ code: "unknown_shape" }] };
   if (/^(?:search “|查询“)/.test(heading[1]!))
     return { ok: false, problems: [{ code: "titles_only" }] };
+  if (/^(?:long-term memory|长期记忆)$/.test(heading[1]!.trim()))
+    return { ok: false, problems: [{ code: "long_term_export" }] };
+  if (/^(?:daily notes|每日笔记)$/.test(heading[1]!.trim()))
+    return { ok: false, problems: [{ code: "daily_notes_export" }] };
   const meta = (labels: string[]) => {
     for (const line of lines) {
       const match = /^- ([^:]+): (.*)$/.exec(line);
