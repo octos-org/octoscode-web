@@ -1,0 +1,115 @@
+.bar {
+  flex: none;
+  display: grid;
+  gap: 6px;
+  margin: 0 8px 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-base);
+  font-size: 0.8125rem;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.count {
+  margin-right: auto;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.link {
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-state-business-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.link:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+
+.done {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.done:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.done:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.done:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+
+.note {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  line-height: 1.45;
+}
+
+.report {
+  display: grid;
+  gap: 4px;
+  max-height: min(220px, 30dvh);
+  overflow-y: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.report p,
+.report ul {
+  margin: 0;
+}
+
+.report ul {
+  padding-left: 18px;
+}
+
+@media (pointer: coarse) {
+  .link {
+    min-height: var(--dsw-control-h-lg);
+  }
+
+  .done {
+    width: var(--dsw-control-h-lg);
+    height: var(--dsw-control-h-lg);
+  }
+}

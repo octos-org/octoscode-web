@@ -64,6 +64,8 @@ interface SessionSidebarProps extends Omit<ProductSidebarProps, "workspaces"> {
   /** The server's chat listing, each chat with its own workspace. */
   chatSessions?: readonly WorkspaceCatalogSession[] | undefined;
   chatCatalogError?: string | undefined;
+  /** N77: row keys archived in this browser; the open session stays listed. */
+  archivedKeys?: ReadonlySet<string> | undefined;
 }
 
 /** Session rows are presentation of server-confirmed references in this tab. */
@@ -88,6 +90,7 @@ export function SessionSidebar({
   workMode,
   chatSessions,
   chatCatalogError,
+  archivedKeys,
   ...sidebarProps
 }: SessionSidebarProps) {
   const t = useUiText();
@@ -362,12 +365,26 @@ export function SessionSidebar({
     t,
   ]);
 
+  const listed = useMemo(
+    () =>
+      archivedKeys?.size
+        ? workspaces.map((workspace) => ({
+            ...workspace,
+            sessions: workspace.sessions.filter(
+              (row) =>
+                row.id === selectedSessionId || !archivedKeys.has(row.id),
+            ),
+          }))
+        : workspaces,
+    [archivedKeys, selectedSessionId, workspaces],
+  );
+
   return (
     <ProductSidebar
       {...sidebarProps}
       selectedSessionId={selectedSessionId}
       peerRoster={peerRoster}
-      workspaces={workspaces}
+      workspaces={listed}
     />
   );
 }

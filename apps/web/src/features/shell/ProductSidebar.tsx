@@ -33,6 +33,7 @@ import {
   type SessionRowActions,
 } from "./SessionActions.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import type { BulkRow, SessionBulkActions } from "./SessionBulkBar.tsx";
 import {
   PeerDock,
   type PeerDockManager,
@@ -40,6 +41,13 @@ import {
 } from "../peers/PeerDock.tsx";
 import type { ApprovalDecision } from "@octos-org/octoscode-client/protocol";
 import type { PeerRosterEntry } from "../peers/peer-manager.ts";
+
+// N77: only a sidebar that picks sessions loads the batch actions. Not
+// React.lazy: a new Suspense boundary holds its reveal for 300 ms, so the bar
+// would trail the checkboxes it acts on.
+let bulkBarModule: typeof import("./SessionBulkBar.tsx") | undefined;
+const loadBulkBar = () =>
+  import("./SessionBulkBar.tsx").then((module) => (bulkBarModule = module));
 
 export type ProductSessionStatus =
   "idle" | "running" | "waiting" | "completed" | "attention" | "failed";
@@ -145,6 +153,11 @@ export interface ProductSidebarProps {
    * Delete action.
    */
   onSessionDelete?: ((sessionId: string) => Promise<string | null>) | undefined;
+  /** N77: archive, delete and export picked sessions. Absent: no Select. */
+  bulk?: SessionBulkActions | undefined;
+  /** Sessions archived in this browser, and where to find them again. */
+  archivedCount?: number;
+  onOpenArchived?: (() => void) | undefined;
   /** Opens Help: starting a task, getting files back, and shortcuts. */
   onHelp?: (() => void) | undefined;
   onSettings: () => void;
@@ -239,6 +252,9 @@ export function ProductSidebar({
   onSessionSelect,
   onSessionRename,
   onSessionDelete,
+  bulk,
+  archivedCount = 0,
+  onOpenArchived,
   onHelp,
   onSettings,
   onFleet,
@@ -303,6 +319,22 @@ export function ProductSidebar({
     error: string | null;
   } | null>(null);
   // A saved title shows at once; the server's list catches up on refresh.
+  /** N77: the picked rows while selecting, or null when not selecting. */
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const [, setBulkBarLoaded] = useState(false);
+  useEffect(() => {
+    if (!picked || bulkBarModule) return;
+    let live = true;
+    loadBulkBar().then(
+      () => live && setBulkBarLoaded(true),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [picked]);
+  const SessionBulkBar = picked ? bulkBarModule?.SessionBulkBar : undefined;
+  const selectButton = useRef<HTMLButtonElement>(null);
   const [titleOverrides, setTitleOverrides] = useState<
     ReadonlyMap<string, string>
   >(() => new Map());
@@ -375,7 +407,8 @@ export function ProductSidebar({
   const rowActions = (
     session: ProductSidebarSession,
   ): SessionRowActions | null => {
-    if (session.blank || (!onSessionRename && !onSessionDelete)) return null;
+    if (picked || session.blank || (!onSessionRename && !onSessionDelete))
+      return null;
     const status = session.opening ? "running" : session.status;
     return {
       rename: Boolean(onSessionRename),
@@ -487,6 +520,44 @@ export function ProductSidebar({
     requestAnimationFrame(() => focusTreeRow(rowId));
   };
 
+  // N77: picking works on the current result: the search results while
+  // searching, otherwise every listed session, shown or folded.
+  const resultRows = (normalizedQuery ? searchResults : flatSessions).filter(
+    ({ session }) => !session.blank,
+  );
+  const togglePicked = (sessionId: string) =>
+    setPicked((current) => {
+      if (!current) return current;
+      const next = new Set(current);
+      if (!next.delete(sessionId)) next.add(sessionId);
+      return next;
+    });
+  // The open session goes last, so a batch moves away from it only once.
+  const pickedRows: BulkRow[] = picked
+    ? [
+        ...flatSessions.filter(
+          ({ session }) => session.id !== selectedSessionId,
+        ),
+        ...flatSessions.filter(
+          ({ session }) => session.id === selectedSessionId,
+        ),
+      ].flatMap(({ session, workspace }) =>
+        picked.has(session.id)
+          ? [
+              {
+                id: session.id,
+                title: displayTitle(session),
+                workspace: workspace.label,
+                busy:
+                  session.opening === true ||
+                  session.status === "running" ||
+                  session.status === "waiting",
+              },
+            ]
+          : [],
+      )
+    : [];
+
   const renderSessionRow = (
     session: ProductSidebarSession,
     rowId: string,
@@ -502,7 +573,10 @@ export function ProductSidebar({
         title={displayTitle(session)}
         {...(meta === undefined ? {} : { meta })}
         selected={session.id === selectedSessionId}
-        onSelect={onSessionSelect}
+        onSelect={picked && !session.blank ? togglePicked : onSessionSelect}
+        {...(picked && !session.blank
+          ? { checked: picked.has(session.id) }
+          : {})}
         actions={actions}
         menuOpen={
           sessionMenu?.sessionId === session.id &&
@@ -689,6 +763,7 @@ export function ProductSidebar({
       "Home",
       "End",
       "Enter",
+      ...(picked ? [" "] : []),
     ];
     if (!keys.includes(event.key)) return;
     const items = treeItems();
@@ -723,6 +798,7 @@ export function ProductSidebar({
       case "End":
         focusNext(items.length - 1);
         return;
+      case " ":
       case "Enter": {
         event.preventDefault();
         const expanded = activeElement.getAttribute("aria-expanded");
@@ -987,6 +1063,22 @@ export function ProductSidebar({
               <div
                 className={`${styles.headerActions} ${searchOpen ? styles.headerActionsHidden : ""}`}
               >
+                {bulk ? (
+                  <button
+                    ref={selectButton}
+                    type="button"
+                    className={styles.iconButton}
+                    aria-label={t("Select sessions")}
+                    title={t("Select sessions")}
+                    aria-pressed={picked !== null}
+                    onPointerEnter={() => void loadBulkBar().catch(() => {})}
+                    onClick={() =>
+                      setPicked((current) => (current ? null : new Set()))
+                    }
+                  >
+                    <SelectIcon />
+                  </button>
+                ) : null}
                 {chatMode ? null : (
                   <button
                     ref={viewOptionsButton}
@@ -1037,6 +1129,36 @@ export function ProductSidebar({
               </div>
             ) : null}
 
+            {picked && bulk && SessionBulkBar ? (
+              <SessionBulkBar
+                picked={pickedRows}
+                resultCount={resultRows.length}
+                actions={bulk}
+                onSelectAll={() =>
+                  setPicked(
+                    (current) =>
+                      new Set([
+                        ...(current ?? []),
+                        ...resultRows.map(({ session }) => session.id),
+                      ]),
+                  )
+                }
+                onClear={() => setPicked(new Set())}
+                onDone={() => {
+                  setPicked(null);
+                  selectButton.current?.focus();
+                }}
+                onUnpick={(ids) =>
+                  setPicked((current) => {
+                    if (!current) return current;
+                    const next = new Set(current);
+                    for (const id of ids) next.delete(id);
+                    return next;
+                  })
+                }
+              />
+            ) : null}
+
             <div
               ref={treeBodyRef}
               className={styles.treeBody}
@@ -1065,6 +1187,7 @@ export function ProductSidebar({
                 className={styles.tree}
                 role="tree"
                 tabIndex={0}
+                aria-multiselectable={picked ? true : undefined}
                 aria-activedescendant={activeTreeItemId ?? undefined}
                 aria-label={
                   normalizedQuery
@@ -1337,6 +1460,15 @@ export function ProductSidebar({
                     {t("Add workspace")}
                   </button>
                 </div>
+              ) : null}
+              {archivedCount > 0 && onOpenArchived && !normalizedQuery ? (
+                <button
+                  type="button"
+                  className={`${styles.showMore} ${styles.archivedEntry}`}
+                  onClick={onOpenArchived}
+                >
+                  {t("Archived sessions ({count})", { count: archivedCount })}
+                </button>
               ) : null}
               <div className={styles.fade} aria-hidden="true" />
               {sessionMenu && treeBodyRef.current ? (
@@ -1711,11 +1843,14 @@ function SessionRow({
   menuId,
   onMenu,
   rename,
+  checked,
 }: {
   session: ProductSidebarSession;
   title: string;
   meta?: string;
   selected: boolean;
+  /** N77: picked or not while picking; then a click picks instead of opening. */
+  checked?: boolean;
   onSelect: (sessionId: string) => void;
   id: string;
   active?: boolean;
@@ -1756,6 +1891,16 @@ function SessionRow({
     .filter(Boolean)
     .join(" ");
 
+  const pickBox =
+    checked === undefined ? null : (
+      <span
+        className={styles.pickBox}
+        data-checked={checked || undefined}
+        aria-hidden="true"
+      >
+        {checked ? <CheckIcon /> : null}
+      </span>
+    );
   const statusSlot = (
     <span className={styles.statusSlot}>
       {showStatus ? <StatusDot status={status} label={statusLabel} /> : null}
@@ -1799,7 +1944,7 @@ function SessionRow({
       role="treeitem"
       tabIndex={-1}
       aria-current={selected ? "page" : undefined}
-      aria-selected={selected}
+      aria-selected={checked ?? selected}
       aria-busy={session.opening || undefined}
       // WCAG 2.5.3 (axe label-content-name-mismatch): the accessible name
       // must contain the row's visible text, and axe compares it as the
@@ -1826,6 +1971,7 @@ function SessionRow({
       {search ? (
         <>
           <span className={styles.searchResultHeading}>
+            {pickBox}
             {statusSlot}
             {titleText}
             {menuButton}
@@ -1836,6 +1982,7 @@ function SessionRow({
         </>
       ) : (
         <>
+          {pickBox}
           {statusSlot}
           {titleText}
           {!rename && time ? (
@@ -1954,6 +2101,15 @@ function ViewIcon() {
       <path d="M6 5v14M18 5v14M3.5 9h5M15.5 15h5" />
       <circle cx="6" cy="9" r="1.5" />
       <circle cx="18" cy="15" r="1.5" />
+    </SvgIcon>
+  );
+}
+
+function SelectIcon() {
+  return (
+    <SvgIcon>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="m8.5 12 2.5 2.5 4.5-5" />
     </SvgIcon>
   );
 }

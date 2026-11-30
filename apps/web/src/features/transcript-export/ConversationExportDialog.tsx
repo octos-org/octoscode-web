@@ -5,23 +5,14 @@ import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { downloadText } from "../../shared/download-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
-import { attachmentName } from "../timeline/attachments.ts";
-import { conversationSections } from "./conversation-markdown.ts";
+import type { ConversationCopySource } from "./copy-conversation.ts";
 import {
-  readConversationMessages,
-  type ConversationCopySource,
-} from "./copy-conversation.ts";
+  loadTranscript,
+  transcriptFileName,
+  transcriptMarkdown,
+  type Transcript,
+} from "./transcript.ts";
 import styles from "./ConversationExportDialog.module.css";
-
-interface Transcript {
-  sections: ReturnType<typeof conversationSections>;
-  files: string[];
-  complete: boolean;
-}
-
-function markdownLabel(label: string) {
-  return label.replace(/[\r\n]+/g, " ").replace(/[\\`*_[\]<>#!|~]/g, "\\$&");
-}
 
 export default function ConversationExportDialog({
   source: { client, sessionId },
@@ -43,32 +34,13 @@ export default function ConversationExportDialog({
   );
   useEffect(() => {
     let current = true;
-    async function load() {
-      const source = { client, sessionId };
-      const full = await readConversationMessages(source, "complete_messages");
-      if (!current) return;
-      const messages =
-        full ?? (await readConversationMessages(source, "messages"));
-      if (!current) return;
-      if (!messages || messages.some((row, index) => row.seq !== index)) {
-        throw new Error(
-          "Core returned an incomplete history. Reopen the conversation and try again.",
-        );
-      }
-      const delivered = new Set(
-        messages
-          .filter((row) => row.role === "assistant")
-          .flatMap((row) => row.media),
-      );
-      setTranscript({
-        sections: conversationSections(messages),
-        files: Array.from(delivered, attachmentName),
-        complete: full !== undefined,
+    loadTranscript({ client, sessionId })
+      .then((loaded) => {
+        if (current) setTranscript(loaded);
+      })
+      .catch((reason) => {
+        if (current) setError(errorMessage(reason));
       });
-    }
-    load().catch((reason) => {
-      if (current) setError(errorMessage(reason));
-    });
     return () => {
       current = false;
     };
@@ -78,24 +50,9 @@ export default function ConversationExportDialog({
     role === "user" ? t("User") : t("Assistant");
   const download = () => {
     if (!transcript) return;
-    const blocks = [`# ${markdownLabel(title)}`];
-    if (!transcript.complete) blocks.push(`> ${scopeNote}`);
-    for (const { speaker, parts } of transcript.sections) {
-      blocks.push(`## ${speakerLabel(speaker)}`, ...parts);
-    }
-    if (transcript.files.length) {
-      blocks.push(
-        `## ${t("Delivered files")}`,
-        transcript.files.map((name) => `- ${markdownLabel(name)}`).join("\n"),
-      );
-    }
-    const slug = [...title.replace(/[^\p{L}\p{N}]+/gu, "-")]
-      .slice(0, 64)
-      .join("")
-      .replace(/^-+|-+$/g, "");
     downloadText(
-      blocks.join("\n\n") + "\n",
-      `octos-${slug || "conversation"}.md`,
+      transcriptMarkdown(transcript, title, t),
+      transcriptFileName(title),
       "text/markdown;charset=utf-8",
     );
   };

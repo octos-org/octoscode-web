@@ -342,3 +342,68 @@ export function DeleteSessionDialog({
     </ModalSurface>
   );
 }
+
+/** N77: one confirmation for many sessions, naming each one it deletes. */
+export function DeleteSessionsDialog({
+  rows,
+  skipped,
+  onCancel,
+  onConfirm,
+}: {
+  rows: readonly { id: string; title: string; workspace: string }[];
+  /** Picked sessions left out because they are running or waiting. */
+  skipped: number;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const t = useUiText();
+  const titleId = useId();
+  const descriptionId = useId();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  return (
+    <ModalSurface
+      backdropClassName={styles.backdrop!}
+      dialogClassName={styles.dialog!}
+      labelledBy={titleId}
+      describedBy={descriptionId}
+      initialFocusRef={cancelRef}
+      closeOnBackdrop
+      onEscape={onCancel}
+    >
+      <h2 id={titleId}>
+        {rows.length === 1
+          ? t("Delete 1 session?")
+          : t("Delete {count} sessions?", { count: rows.length })}
+      </h2>
+      <p id={descriptionId} className={styles.description}>
+        {t(
+          "These sessions and their conversations will be deleted from the server, one at a time. This cannot be undone.",
+        )}
+      </p>
+      <ul className={styles.deleteList}>
+        {rows.map((row) => (
+          <li key={row.id}>
+            <span>{row.title}</span>
+            <small>{row.workspace}</small>
+          </li>
+        ))}
+      </ul>
+      {skipped ? (
+        <p className={styles.description}>
+          {t(
+            "Left out because they are running or waiting for you: {count}. Stop their work first.",
+            { count: skipped },
+          )}
+        </p>
+      ) : null}
+      <div className={styles.actions}>
+        <button ref={cancelRef} type="button" onClick={onCancel}>
+          {t("Cancel")}
+        </button>
+        <button type="button" className={styles.confirm} onClick={onConfirm}>
+          {t("Delete {count}", { count: rows.length })}
+        </button>
+      </div>
+    </ModalSurface>
+  );
+}
