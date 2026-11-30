@@ -93,6 +93,7 @@ const connectorRowsByWorkspace = new Map();
 // A profile loaded at startup: Core saves a change but keeps serving its boot
 // snapshot, so mcp/status/list stays as it was until the server restarts.
 const connectorSavedByWorkspace = new Map();
+const fileReadCounts = new Map();
 function connectorSaved(workspaceRoot) {
   if (!connectorSavedByWorkspace.has(workspaceRoot)) {
     connectorSavedByWorkspace.set(workspaceRoot, []);
@@ -1779,7 +1780,22 @@ const http = createServer(async (request, response) => {
     await handleUsageRead(request, response, usagePath);
     return;
   }
+  if (
+    request.method === "GET" &&
+    new URL(request.url, "http://fixture").pathname === "/__test__/files-reads"
+  ) {
+    // Test observability for delivery-version capture races (N84).
+    const name =
+      new URL(request.url, "http://fixture").searchParams.get("name") ?? "";
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ reads: fileReadCounts.get(name) ?? 0 }));
+    return;
+  }
   if (new URL(request.url, "http://fixture").pathname === "/api/files") {
+    const readName =
+      new URL(request.url, "http://fixture").searchParams.get("path") ?? "";
+    const readBase = readName.split("/").pop() ?? readName;
+    fileReadCounts.set(readBase, (fileReadCounts.get(readBase) ?? 0) + 1);
     response.setHeader(
       "Access-Control-Allow-Origin",
       request.headers.origin ?? "*",

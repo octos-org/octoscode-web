@@ -2347,6 +2347,27 @@ const catalog: Readonly<Record<string, string>> = {
   "Saved only in this browser for this server and your account. It is never uploaded, and it fills the message box without sending.":
     "只保存在这台浏览器里，只属于这台服务器和你的账号；不会上传，使用时只填入输入框，不会自动发送。",
   "Save template": "保存模板",
+  "Compare versions of {name}": "对比 {name} 的交付版本",
+  "Compare versions": "对比版本",
+  "Compare delivered versions of {name}": "对比 {name} 的各次交付",
+  "Older version": "旧版本",
+  "Newer version": "新版本",
+  "Swap versions": "交换前后版本",
+  "Version {index} · turn {turn}": "第 {index} 版 · 交付 {turn}",
+  "Version {index}: this copy's content is no longer available.":
+    "第 {index} 版：这一版的内容已不可得。",
+  "Loading the latest copy…": "正在读取最新一版…",
+  "Too large to compare line by line; sizes and times above.":
+    "文件太大，无法逐行对比；上方给出大小与时间。",
+  "Line changes": "行级改动",
+  "Rows: +{added} −{removed}": "行数：新增 {added} 行，删除 {removed} 行",
+  "No cell changed.": "没有单元格发生变化。",
+  Cell: "单元格",
+  "R{row}C{col}": "第 {row} 行第 {col} 列",
+  "Size unknown": "大小未知",
+  "{bytes} bytes": "{bytes} 字节",
+  "Download older": "下载旧版本",
+  "Download newer": "下载新版本",
   "Web access": "联网需求",
   "Copies app and server versions, browser and connection state, and the recent error. Tokens, your folder names, and conversation content are left out. Nothing is sent anywhere.":
     "复制应用和服务器的版本、浏览器与连接状态，以及最近的错误。不会包含令牌、你的文件夹名称和对话内容，也不会发送到任何地方。",

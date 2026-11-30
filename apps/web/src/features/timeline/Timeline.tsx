@@ -49,6 +49,9 @@ const MarkdownBody = lazy(() =>
   })),
 );
 
+/** Resolves a delivered path to a compare handler when it has 2+ versions. */
+type VersionCompareResolver = (path: string) => (() => void) | undefined;
+
 interface TimelineProps {
   entries: readonly TimelineEntry[];
   connected: boolean;
@@ -84,6 +87,10 @@ interface TimelineProps {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   /** N78: offer "Save as my template" on user turns. */
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
+  /** N84: paths with more than one delivery in this session. */
+  deliveryVersions?: ReadonlyMap<string, readonly unknown[]> | undefined;
+  /** N84: open the version compare dialog for a delivered path. */
+  onCompareVersions?: ((path: string) => void) | undefined;
   editUnavailable?: string | undefined;
   onContinueTask?: ((prompt: RecoveryPrompt) => void) | undefined;
   fileOutputRecovery?: ReactNode;
@@ -122,6 +129,8 @@ export const Timeline = memo(function Timeline({
   receiptSource,
   onEditMessage,
   onSaveTemplate,
+  onCompareVersions,
+  deliveryVersions,
   editUnavailable,
   onContinueTask,
   fileOutputRecovery,
@@ -162,6 +171,14 @@ export const Timeline = memo(function Timeline({
   const toggleRef = useRef(onToggleFold);
   toggleRef.current = onToggleFold;
   const toggleFold = useCallback((id: string) => toggleRef.current?.(id), []);
+  // N84: a delivered path with two or more session versions offers compare.
+  const compareVersions = useCallback<VersionCompareResolver>(
+    (path) =>
+      (deliveryVersions?.get(path)?.length ?? 0) > 1 && onCompareVersions
+        ? () => onCompareVersions(path)
+        : undefined,
+    [deliveryVersions, onCompareVersions],
+  );
   const setRef = useRef(onSetFold);
   setRef.current = onSetFold;
   const setFold = useCallback(
@@ -371,6 +388,7 @@ export const Timeline = memo(function Timeline({
                 item.entry.kind === "user" ? onEditMessage : undefined
               }
               onSaveTemplate={onSaveTemplate}
+              compareVersions={compareVersions}
               expanded={entryExpanded(folds, item.entry.id)}
               onToggleFold={toggleFold}
               onSetFold={setFold}
@@ -402,6 +420,7 @@ export const Timeline = memo(function Timeline({
 const TimelineEntryView = memo(function TimelineEntryView({
   onEditMessage,
   onSaveTemplate,
+  compareVersions,
   entry,
   highlighted = false,
   expanded,
@@ -413,6 +432,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
+  compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
   expanded: boolean | undefined;
@@ -445,6 +465,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
         <DefaultEntry
           onEditMessage={onEditMessage}
           onSaveTemplate={onSaveTemplate}
+          compareVersions={compareVersions}
           entry={entry}
           highlighted={highlighted}
           turnEnded={turnEnded}
@@ -827,6 +848,7 @@ function ActivityGlyph({
 function DefaultEntry({
   onEditMessage,
   onSaveTemplate,
+  compareVersions,
   entry,
   highlighted = false,
   turnEnded,
@@ -835,6 +857,7 @@ function DefaultEntry({
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
+  compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
   turnEnded: boolean;
@@ -940,7 +963,12 @@ function DefaultEntry({
             </>
           )
         ) : null}
-        {entry.media?.length ? <AttachmentList media={entry.media} /> : null}
+        {entry.media?.length ? (
+          <AttachmentList
+            media={entry.media}
+            compareVersions={compareVersions}
+          />
+        ) : null}
         {onEditMessage && (
           <button
             type="button"

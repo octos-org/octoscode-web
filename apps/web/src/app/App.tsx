@@ -2,6 +2,13 @@ import "./styles.css";
 import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
 import { randomUUID } from "../shared/uuid.ts";
+import { DeliveryCompareDialog } from "../features/delivery-compare/DeliveryCompareDialog.tsx";
+import {
+  compareModeFor,
+  DeliveryBytesCache,
+  deliveryVersionsByPath,
+  DELIVERY_CAPTURE_BYTES,
+} from "../features/delivery-compare/delivery-versions.ts";
 import { ModelsSettingsContent } from "../features/product-settings/ModelsSettingsContent.tsx";
 import { SettingsDefaultsSection } from "../features/session-config/SettingsDefaultsSection.tsx";
 import {
@@ -3593,6 +3600,50 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     ],
     [conversation.timeline],
   );
+  // N84: delivery versions per path (2+ deliveries only) and the session's
+  // byte shelf; see delivery-versions.ts for why old copies live client-side.
+  const versionsByPath = useMemo(
+    () => deliveryVersionsByPath(conversation.timeline),
+    [conversation.timeline],
+  );
+  const deliveryBytesRef = useRef(new DeliveryBytesCache());
+  const [comparePath, setComparePath] = useState<string | null>(null);
+  const deliveryCaptureRef = useRef(new Set<string>());
+  useEffect(() => {
+    // Capture each text-ish delivery's bytes at its event, while the server
+    // still serves exactly that copy: a later delivery of the same path
+    // overwrites it (Core's delivered_copy_path is deterministic per path).
+    if (!attachmentAccess) return;
+    // No cleanup: a capture must outlive unrelated re-renders — cancelling on
+    // the next fold would drop the very copy a later delivery overwrites.
+    for (const entry of conversation.timeline) {
+      if (entry.kind !== "assistant") continue;
+      for (const path of entry.media ?? []) {
+        const key = `${path}#${entry.id}`;
+        if (deliveryCaptureRef.current.has(key)) continue;
+        if (compareModeFor(path) === "meta") continue;
+        // Capture only a version whose size the server already reported and
+        // that fits the shelf; unknown sizes are never auto-read (the
+        // delivered-file preview guarantee: no unannounced byte transfer). A
+        // zero here is Core's "reader refused, size not listed" placeholder,
+        // not a real empty file.
+        const size = attachmentSizeMetadataRef.current.get(path);
+        if (size === undefined || size === 0 || size > DELIVERY_CAPTURE_BYTES)
+          continue;
+        deliveryCaptureRef.current.add(key);
+        void attachmentAccess
+          .download(path)
+          .then((blob) => blob.text())
+          .then((text) => {
+            if (text.length <= DELIVERY_CAPTURE_BYTES)
+              deliveryBytesRef.current.set(key, text);
+          })
+          .catch(() => {
+            // Unreadable now: the dialog reports the version as unavailable.
+          });
+      }
+    }
+  }, [conversation.timeline, attachmentAccess]);
   const panelColumn =
     !compact &&
     panelOpen &&
@@ -7048,6 +7099,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           onSaveTemplate={(entry) =>
                             setSaveTemplateEntry({ prompt: entry.body })
                           }
+                          deliveryVersions={versionsByPath}
+                          onCompareVersions={(path) => setComparePath(path)}
                           editUnavailable={
                             session.connected && !editHistoryAvailable
                               ? t(
@@ -8881,6 +8934,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             chooseCommand(command);
           }}
           onClose={() => setPaletteOpen(false)}
+        />
+      ) : null}
+      {comparePath && versionsByPath.get(comparePath) ? (
+        <DeliveryCompareDialog
+          path={comparePath}
+          versions={versionsByPath.get(comparePath)!}
+          access={attachmentAccess}
+          bytes={deliveryBytesRef.current}
+          onClose={() => setComparePath(null)}
         />
       ) : null}
       {shortcutHelpOpen ? (
