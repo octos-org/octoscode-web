@@ -45,6 +45,8 @@ export interface SessionPanelHostProps {
   onWidthChange: (width: number) => void;
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLElement | null> | undefined;
+  /** Incremented when the user opens the panel: focus moves to its tab. */
+  focusRequest?: number | undefined;
   className?: string | undefined;
   /** Only these tabs (a chat shows only Outputs). */
   only?: readonly SessionPanelTab[] | undefined;
@@ -208,6 +210,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
     <SessionPanel
       presentation={props.presentation}
       tab={props.tab}
+      focusRequest={props.focusRequest}
       width={props.width}
       availableWidth={props.availableWidth}
       counts={{ changes: props.changes.length, outputs }}
