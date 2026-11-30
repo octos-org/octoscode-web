@@ -175,7 +175,7 @@ model discovery is tracked in
 For a path-based launch, the client requests capabilities before opening a
 session. It calls `launch/resolve` only when both the method and
 `session.workspace_cwd.v1` are available. The result chooses a Profile; it does
-not identify an existing Session. New Session and Add workspace keep a neutral
+not identify an existing Session. New session and Add workspace keep a neutral
 `web-<uuid>` launch intent until that Profile is resolved, then open a fresh
 `<profile>:api:web-<uuid>` Session. An unambiguous fresh `activate` follows that
 resolved Profile automatically; `cross_profile` and `no_profile` remain
@@ -208,7 +208,8 @@ test before the selection is saved, and the API key exists only in the live
 form/request closure. `requested_id` is only a request: Core's returned
 `profile_id` is authoritative and may be normalized or collision-suffixed.
 Partial failure retains both that returned id and its original request so a
-retry does not duplicate it. Older servers show `octoscode onboard` instead.
+retry does not duplicate it. Servers that cannot onboard from the Web show
+`octos init` instead.
 
 These onboarding names currently come from the CLI AppUI transport rather than
 exported Core constants. They are isolated in

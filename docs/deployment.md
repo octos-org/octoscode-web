@@ -108,19 +108,21 @@ v2.1.0 or newer for Chat mode. Upgrade and roll it back as in the
 [Octos upgrade guide](https://github.com/octos-org/octos/blob/main/docs/UPGRADE-v2.1.0.md);
 an older Octos cannot see chats that v2.1.0 created. The connection gate asks
 for its origin and, when configured, an auth token. Workspace selection happens
-after authentication: New Session chooses a known Workspace, while Add workspace
+after authentication: New session chooses a known Workspace, while Add workspace
 accepts a path on the server host and creates a fresh Web Session. Session
 identity is never an operator-facing login field. Same-origin reverse proxying
 is recommended because it simplifies TLS, origin policy, and CSP. A cross-origin
 deployment requires the Octos endpoint or reverse proxy to accept the Web
 application's `Origin`.
 
-Current Core responses do not report whether a `session/list({cwd})` request was
-honored or silently served from the legacy profile-global store. Core rc.9 can
-also lose the target Profile on an unscoped/admin known-path list and scan
-`_main` instead. octoscode-web therefore does not use those rows as a Workspace
-catalog, regardless of `appui.sessions_in_cwd`; the authoritative replacement is
-tracked in [octos#2146](https://github.com/octos-org/octos/issues/2146).
+A Workspace/Profile-attested `session/list({cwd})` response supplies that
+Workspace's Session history to the sidebar. Older or unscoped responses fall
+back to tab-confirmed references only. Core rc.9 can lose the target Profile on
+an unscoped/admin known-path list and scan `_main` instead, without reporting
+the effective scope; octoscode-web rejects those rows rather than placing them
+under the wrong Workspace. This is not a server-wide Workspace catalog. The
+remaining contract work is tracked in
+[octos#2146](https://github.com/octos-org/octos/issues/2146).
 
 Connection storage writes only the server endpoint to `localStorage`. Display
 preferences, including theme, browser notification opt-in and per-session mute,
@@ -134,12 +136,12 @@ Session/Workspace/Profile restore hints, and recent Workspace paths to that
 endpoint in the current tab's `sessionStorage`. The same
 endpoint-and-token-bound envelope also keeps the minimal
 Workspace/Profile/Session tuples that this tab has successfully opened. Those
-refs are incomplete navigation memory, not a catalog, and contain no titles,
-prompts, transcript, or model output. Refresh can restore the selected Session;
-closing the tab discards its credential and navigation hints. Disconnect
-preserves tab navigation refs but closes live transports; Forget or an
-endpoint/token change clears the refs. Provider API keys are never persisted in
-browser storage.
+refs are incomplete navigation memory, not a server-wide catalog, and contain no
+titles, prompts, transcript, or model output. Refresh can restore the selected
+Session; closing the tab discards its credential and navigation hints.
+Disconnect preserves tab navigation refs but closes live transports; Forget or
+an endpoint/token change clears the refs. Provider API keys are never persisted
+in browser storage.
 
 Unsent composer text uses separate localStorage entries scoped to the server,
 the user id confirmed by REST `/api/auth/me`, and the exact

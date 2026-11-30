@@ -86,7 +86,7 @@ The browser suites prove:
 2. A/B/C turns and timelines remain independent through rapid selection. Unsent
    per-record FIFO work drains in order even while another record is selected;
    refocusing never replays an admitted turn.
-3. A held start acknowledgement does not block New Session or retained-record
+3. A held start acknowledgement does not block New session or retained-record
    selection. Starting is not acceptance: Stop is absent and `/stop` sends no
    interrupt. Rejecting A's start leaves B selected and reports the error only
    when A is selected. A failed B candidate leaves A's source record intact.

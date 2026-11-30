@@ -205,13 +205,15 @@ does not cache Session titles, prompts, transcripts, model output, or other
 durable projections. Multiple confirmed Sessions may share one Workspace path
 without replacing each other.
 
-Those rows remain incomplete navigation memory. Core rc.9 can silently ignore
-the requested cwd and loses the target Profile for some unscoped/admin
-`session/list({cwd})` calls; its response does not echo either effective scope.
-The Web therefore does not project that list as a catalog. A new tab can reopen
-an exact saved conversation link after authenticating, but cannot browse a
-complete server Session directory until the scoped catalog tracked in
-[octos#2146](https://github.com/octos-org/octos/issues/2146) lands.
+When `session/list` returns a Workspace/Profile-attested response, the sidebar
+shows that Workspace's Session history and merges the tab-confirmed references.
+Older or unscoped responses fall back to tab-confirmed references only. Core
+rc.9 can silently ignore the requested cwd and lose the target Profile for some
+unscoped/admin `session/list({cwd})` calls; its response does not echo either
+effective scope, so the Web rejects those rows. A new tab can reopen an exact
+saved conversation link after authenticating, but cannot browse a complete
+server-wide Session directory. The remaining scoped-catalog work is tracked in
+[octos#2146](https://github.com/octos-org/octos/issues/2146).
 
 ## Session navigation and running turns
 

@@ -131,12 +131,12 @@ same versions, and later releases keep that setting in `pnpm-workspace.yaml`.
    restores it after a custom address was saved. Authentication happens before
    work selection; there are no Workspace path, profile, or Session identity
    fields on this screen.
-5. On your first connection, enter a workspace path, or select **Browse…**, and
-   select **Start session**. For later conversations, select **New Session** in
-   the sidebar and choose a recent Workspace, or select **Add workspace**. Enter
-   paths on the **Octos server host**, not the browser device. Add workspace
-   validates that path and creates a fresh Session; it is not Workspace-registry
-   CRUD.
+5. On your first connection, enter a workspace path and select **Start
+   session**; or select **Browse…**, choose a folder, and finish with **Use this
+   folder**. For later conversations, select **New session** in the sidebar and
+   choose a recent Workspace, or select **Add workspace**. Enter paths on the
+   **Octos server host**, not the browser device. Add workspace validates that
+   path and creates a fresh Session; it is not Workspace-registry CRUD.
 6. The first time, **Set up your coding assistant** opens:
    1. **Step 1 of 2 · Model service**: choose a provider and a **Model**, then
       select **Continue**. **More providers** lists the rest. **Advanced** holds
@@ -148,11 +148,12 @@ same versions, and later releases keep that setting in `pnpm-workspace.yaml`.
 
    The conversation then opens. [Kimi](#kimi) covers the Kimi Coding Plan.
 
-7. Select any Session this tab has already confirmed to reopen it. Chat and
-   Trajectory both follow the selected Session. Multiple Sessions can share the
-   same Workspace path without replacing one another. Do not assume the list is
-   complete on Core rc.9; unscoped/admin connections can misroute a known-path
-   list to the wrong Profile (octos#2146).
+7. Select a Session in the sidebar to reopen it. Chat and Trajectory both follow
+   the selected Session. Multiple Sessions can share the same Workspace path
+   without replacing one another. A Workspace/Profile-attested server list
+   supplies that Workspace's history; an older or unscoped response leaves only
+   references confirmed in this tab. Core rc.9's unscoped/admin responses are
+   not projected into the wrong Workspace (octos#2146).
 
 Workspace is the coding object that groups Sessions for one server path. Core
 validates and canonicalizes that path and owns every durable Session. For New
@@ -162,17 +163,18 @@ flow and Core creates the durable ledger; users never enter an id.
 Current Core builds do not provide a complete server-wide Workspace catalog. In
 the current tab, the sidebar remembers a bounded list of recent server paths and
 the minimal Workspace/Profile/Session routing tuples returned by successful
-opens. A local recency timestamp orders those confirmed rows. Session titles,
-prompts, transcripts, model output, and other durable projections never enter
-that cache.
+opens. When `session/list` returns a Workspace/Profile-attested response, the
+sidebar shows that Workspace's Session history and merges those tab-confirmed
+references. Older or unscoped responses fall back to tab-confirmed references
+only. Session titles, prompts, transcripts, model output, and other durable
+projections never enter the tab's navigation cache.
 
 Core rc.9 can lose the requested Profile or silently ignore cwd on an
 unscoped/admin list call, and its response does not report the effective scope.
-The Web therefore does not project those rows as a catalog. It shows only
-Sessions this tab has successfully opened, while a recent path remains an entry
-point for a new Session. Recents and confirmed refs have no individual
-edit/remove action and never become a second database. The missing Core object
-contract is tracked in
+The Web rejects those rows instead of placing them under the wrong Workspace. A
+recent path remains an entry point for a new Session. Recents and confirmed refs
+have no individual edit/remove action and never become a second database. The
+remaining Core object contract is tracked in
 [octos#2146](https://github.com/octos-org/octos/issues/2146).
 
 ## Share a session with the terminal
@@ -208,6 +210,10 @@ it. The queue above the composer shows each pending message and its remove
 control. The shared WebSocket stays open across selection changes. There is no
 eight-connection Session cap or deferred-until-ACK navigation action. Stop and
 other mutations remain subject to the selected Session's own readiness checks.
+
+**In progress** below the Workspace tree and on the mode home lists running,
+waiting and failed Sessions; selecting one opens it. The dock does not reorder
+the Workspace rows.
 
 Use the sidebar's waiting state to return to the Session that owns an approval
 or question. Native peer Sessions are also retained without stealing focus; use
@@ -291,7 +297,7 @@ commands.
 
 | Command                                          | Browser interaction                                                                               |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `/sessions`                                      | Focus the confirmed-Session search; switching does not pause other records.                       |
+| `/sessions`                                      | Focus Session search; switching does not pause other records.                                     |
 | `/resume [search]`                               | Browse scoped historical candidates and explicitly confirm opening one.                           |
 | `/btw question` or `/aside question`             | Ask an ephemeral side question; its reply stays with the originating Session.                     |
 | `/steer on` / `/steer off`                       | Opt into native mid-turn text steering for this Session; otherwise inputs remain FIFO.            |
@@ -308,6 +314,12 @@ the browser's automatic light/dark appearance; named palettes also affect code
 highlighting. Language changes UI text, not user/model content or wire values.
 Changes take effect immediately, but only **Save browser preferences** or
 `/saveconfig` persists them. This is not a write to the server's TUI config.
+
+**Settings → General → Usage and defaults → Spending limits** provides **Daily
+limit (USD, UTC)** and **Per-session limit (USD)**, saved with **Save spending
+limits**. These optional limits are local to this browser and count only runs
+with price records. A warning appears at 80%; at a limit, sending asks **Send
+this request anyway?** before proceeding.
 
 Vim starts in Insert when enabled or toggled. In the focused composer, Escape
 enters Normal without interrupting. A Normal-mode pending operator is cancelled
@@ -404,10 +416,9 @@ An empty solo server offers profile and provider onboarding after a Workspace is
 selected. Provider data comes from Core, the credential is tested before saving,
 and the API key is never written to browser storage. A server started without
 `--solo`, or one too old for Web onboarding, shows **This server cannot onboard
-from the Web** and names `octoscode onboard`. Octoscode has no such subcommand.
-Restart the server with `--solo` instead, or set up from the terminal: run
-`octoscode` on the server machine and finish its first-launch setup (`/onboard`
-in the TUI reopens it later), then restart `octos serve` and reconnect.
+from the Web** and tells you to run **`octos init`** on the server, then
+reconnect. For a server on your own machine, the dialog also offers the
+alternative of restarting `octos serve --solo` and finishing setup in the Web.
 
 After a successful connection, refreshing the same tab reopens the established
 Session. Only the server origin and explicitly saved local display preferences
@@ -553,8 +564,6 @@ To roll back, stop the server, put the copy back
 again. Their files stay in place, but a server older than v2.1.0 cannot see the
 chats v2.1.0 created, and the page shows **Chat** as unavailable. Code mode
 works with v2.0.3 or newer.
-
-## Common commands
 
 ## Common commands
 
