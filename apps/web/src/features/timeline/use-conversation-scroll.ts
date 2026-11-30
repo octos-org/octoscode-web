@@ -124,6 +124,41 @@ export function useConversationScroll(
     [rememberPosition],
   );
 
+  /** Scrolls a specific timeline entry into view and disengages tail-follow. */
+  const revealEntry = useCallback(
+    (entryId: string) => {
+      const element = scrollRef.current;
+      const target = element?.querySelector<HTMLElement>(
+        `[data-timeline-entry="${CSS.escape(entryId)}"]`,
+      );
+      if (!element || !target) return false;
+      restoreAfterLayout.current = false;
+      following.current = false;
+      // Atomic jump prevents rapid prev/next clicks or newly mounted earlier
+      // entries from cancelling a smooth scroll mid-flight.
+      target.scrollIntoView({ block: "start", behavior: "auto" });
+      previousTop.current = element.scrollTop;
+      const atBottom =
+        element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+      if (atBottom) following.current = true;
+      setShowJumpLatest(!atBottom);
+      rememberPosition(element);
+      // Correct once after content-visibility replaces offscreen height estimates.
+      requestAnimationFrame(() => {
+        if (!target.isConnected) return;
+        const rect = target.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        if (rect.top < box.top - 4 || rect.top > box.bottom - 40) {
+          target.scrollIntoView({ block: "start", behavior: "auto" });
+          previousTop.current = element.scrollTop;
+          rememberPosition(element);
+        }
+      });
+      return true;
+    },
+    [rememberPosition],
+  );
+
   const onDisclosureInteraction = useCallback(
     (event: SyntheticEvent) => {
       if (
@@ -134,6 +169,11 @@ export function useConversationScroll(
         return;
       const target = event.target;
       if (!(target instanceof Element)) return;
+      if (target.closest("[data-toc-jump]")) {
+        following.current = false;
+        if (scrollRef.current) rememberPosition(scrollRef.current);
+        return;
+      }
       const attachmentPreview = target.closest("[data-attachment-preview]");
       if (attachmentPreview?.getAttribute("aria-expanded") === "false") {
         // Preview contents can grow substantially after the click. Do not let
@@ -224,5 +264,6 @@ export function useConversationScroll(
     showJumpLatest,
     jumpToLatest,
     revealTurn,
+    revealEntry,
   };
 }

@@ -52,6 +52,16 @@
   font-size: 0.9375rem;
 }
 
+.markdown-body :where(h1, h2, h3, h4, h5, h6)[data-md-heading] {
+  scroll-margin-top: 16px;
+}
+
+.markdown-body :where(h1, h2, h3, h4, h5, h6)[data-md-heading]:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
 .markdown-body strong {
   font-weight: 600;
 }
