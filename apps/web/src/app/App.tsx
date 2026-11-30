@@ -2534,7 +2534,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         conversation.setReasoningEffort(intent.value);
         return;
       case "attach":
-        attachInputRef.current?.click();
+        openAttachmentPicker();
         return;
       case "peers":
         // TUI parity 2500 §2 `/peer clear`: prune the ACTIVE record's FINISHED
@@ -4978,8 +4978,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setAttachNotice(
       text ? { sessionKey: activeSessionKey, text, untilUploaded } : null,
     );
+  function openAttachmentPicker(kind: "files" | "photos" = "files") {
+    const input = attachInputRef.current;
+    if (!input) return;
+    input.accept = kind === "photos" ? "image/*" : "";
+    input.click();
+  }
   /** Picked, dropped and pasted files all land in this Session's tray. */
-  const attachFiles = async (files: readonly File[]) => {
+  const attachFiles = async (
+    files: readonly File[],
+    source: "files" | "clipboard" = "files",
+  ) => {
     noteAttachment(null);
     if (files.length === 0) return;
     const store = await conversation.prepareAttachments();
@@ -4988,7 +4997,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       return;
     }
     try {
-      noteAttachment(attachmentRejectionNotice(store.selectFiles(files), t));
+      noteAttachment(
+        attachmentRejectionNotice(store.selectFiles(files, source), t),
+      );
       await store.uploadSelected();
     } catch (reason) {
       noteAttachment(errorMessage(reason));
@@ -6409,7 +6420,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           onPaste: (event: ReactClipboardEvent) => {
                             if (!event.clipboardData.files.length) return;
                             event.preventDefault();
-                            void attachFiles([...event.clipboardData.files]);
+                            void attachFiles(
+                              [...event.clipboardData.files],
+                              "clipboard",
+                            );
                           },
                         }
                       : {})}
@@ -6704,7 +6718,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             ) : null}
                             {!compact && attachmentsAvailable ? (
                               <AttachChip
-                                onOpen={() => attachInputRef.current?.click()}
+                                onOpen={() => openAttachmentPicker()}
                               />
                             ) : null}
                           </ComposerSettingsRow>
@@ -6744,7 +6758,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               }
                               onAttachFiles={
                                 attachmentsAvailable
-                                  ? () => attachInputRef.current?.click()
+                                  ? openAttachmentPicker
                                   : null
                               }
                             />

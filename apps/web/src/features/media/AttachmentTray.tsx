@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { ModelFacts } from "../composer-bar/model-facts.ts";
 import { FileIcon } from "../../ui/Icon.tsx";
 import { CloseIcon } from "../../ui/ShellIcons.tsx";
@@ -74,11 +74,21 @@ function TrayItem({
   onRemove: () => void;
 }) {
   const t = useUiText();
+  const [previewFailed, setPreviewFailed] = useState(false);
   const { stem, extension } = attachmentNameParts(entry.name);
   const stalled = entry.status === "selected" || entry.status === "error";
   return (
     <li className={styles.item} data-status={entry.status} title={entry.name}>
-      <FileIcon className={styles.icon} />
+      {entry.previewUrl && !previewFailed ? (
+        <img
+          className={styles.thumbnail}
+          src={entry.previewUrl}
+          alt=""
+          onError={() => setPreviewFailed(true)}
+        />
+      ) : (
+        <FileIcon className={styles.icon} />
+      )}
       <span className={styles.name} translate="no">
         <span className={styles.stem}>{stem}</span>
         {extension ? <span>{extension}</span> : null}

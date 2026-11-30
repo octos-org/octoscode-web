@@ -416,7 +416,7 @@ export function ComposerAddMenu({
   } | null;
   /** Phone entry to skill actions (T-0422): same content as the desktop chip. */
   skillActions: SkillActionsStateProps | null;
-  onAttachFiles: (() => void) | null;
+  onAttachFiles: ((kind?: "files" | "photos") => void) | null;
 }) {
   const t = useUiText();
   const popover = usePopover();
@@ -477,6 +477,19 @@ export function ComposerAddMenu({
             >
               <PaperclipIcon />
               {t("Attach files")}
+            </button>
+          ) : null}
+          {onAttachFiles ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={`${controlStyles.option} ${styles.addOption}`}
+              onClick={() => {
+                popover.close(false);
+                onAttachFiles("photos");
+              }}
+            >
+              {t("Choose photos")}
             </button>
           ) : null}
           {skills ? (

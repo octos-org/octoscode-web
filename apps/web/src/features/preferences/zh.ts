@@ -2833,6 +2833,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Attached files": "已附加的文件",
   ", ": "、",
   "Attach files to this Session’s next prompt": "为此会话的下一条消息附加文件",
+  "Choose photos": "从相册选择",
   "Choose files to attach": "选择要附加的文件",
   "Upload failed": "上传失败",
   "Not uploaded": "未上传",
