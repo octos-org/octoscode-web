@@ -397,18 +397,11 @@ import {
   AttachmentAccessContext,
   type AttachmentAccess,
 } from "../features/timeline/attachment-access.ts";
-import {
-  deliveredArtifactWorkspacePath,
-  isWorkspaceReadLimitError,
-  MAX_FILE_BYTES as SESSION_FILE_READ_LIMIT_BYTES,
-  readSessionFileBlob,
-  readSessionFileSize,
-  workspaceRelativeArtifactPath,
-} from "../features/timeline/session-file-read.ts";
-import {
-  uniqueProfileFileForWorkspacePath,
-  uniqueWorkspaceAttachmentFile,
-} from "../features/timeline/attachments.ts";
+import { createSessionAttachmentAccess } from "../features/timeline/session-attachment-access.ts";
+import type {
+  RecentOutputRecord,
+  RecentOutputSession,
+} from "../features/recent-outputs/recent-outputs-model.ts";
 import { useConversationSearch } from "../features/timeline/use-conversation-search.ts";
 import { useTabSessionLock } from "../features/session/use-tab-session-lock.ts";
 import { ShortcutHelp } from "../features/commands/ShortcutHelp.tsx";
@@ -517,6 +510,10 @@ const ConnectorsSettingsContent = lazyNamed(
 const UsageLedgerPage = lazyNamed(
   () => import("../features/usage/UsageLedgerPage.tsx"),
   (module) => module.UsageLedgerPage,
+);
+const RecentOutputsPage = lazyNamed(
+  () => import("../features/recent-outputs/RecentOutputsPage.tsx"),
+  (module) => module.RecentOutputsPage,
 );
 const ScheduledTasksPage = lazyNamed(
   () => import("../features/cron/ScheduledTasksPage.tsx"),
@@ -796,12 +793,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId>("general");
   const [productRoute, setProductRoute] = useState<
-    "fleet" | "scheduled" | "experts" | "usage" | null
+    "fleet" | "scheduled" | "experts" | "usage" | "recent-outputs" | null
   >(null);
   const fleetRouteActive = productRoute === "fleet";
   const scheduledRouteActive = productRoute === "scheduled";
   const expertsRouteActive = productRoute === "experts";
   const usageRouteActive = productRoute === "usage";
+  const recentOutputsRouteActive = productRoute === "recent-outputs";
   // A scheduled run to scroll to once its Session's timeline has it.
   const [revealTurnId, setRevealTurnId] = useState<string | null>(null);
   /** Alt+D requests focus inside Fleet once the routed pane is visible. */
@@ -1201,264 +1199,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const attachmentAccess = useMemo((): AttachmentAccess | null => {
     const client = protocol.client;
     const capabilities = session.capabilities;
-    if (
-      !client ||
-      !capabilities ||
-      !attachmentSessionId ||
-      !attachmentProfileId
-    )
-      return null;
-    const canReadWorkspace = supportsMethod(
+    if (!client || !capabilities) return null;
+    return createSessionAttachmentAccess({
+      client,
       capabilities,
-      CORE_UI_METHODS.SESSION_FILES_READ,
-    );
-    const canUseBlob = supportsMethod(
-      capabilities,
-      CORE_UI_METHODS.SESSION_FILES_LIST,
-    );
-    const listedWorkspaceFile = async (reference: string) => {
-      if (!canUseBlob) return null;
-      const result = await client.listSessionFiles({
-        session_id: attachmentSessionId,
-      });
-      const handle = uniqueWorkspaceAttachmentFile(
-        reference,
-        attachmentWorkspaceRoot,
-        result.files,
-      );
-      if (handle)
-        return { sizeBytes: handle.size_bytes, saveHandle: handle.path };
-      // Current Core lists Chat uploads by workspace-relative path. This row
-      // supplies metadata; only a profile file handle is an unbounded blob route.
-      const relative = workspaceRelativeArtifactPath(
-        reference,
-        attachmentWorkspaceRoot,
-      );
-      const matches = result.files.filter((file) => file.path === relative);
-      return matches.length === 1
-        ? { sizeBytes: matches[0]!.size_bytes, saveHandle: null }
-        : null;
-    };
-    const downloadBlob = async (reference: string, signal?: AbortSignal) => {
-      const commands = await client.mediaCommands(
-        attachmentSessionId,
-        attachmentProfileId,
-        capabilities,
-      );
-      return commands.download(reference, signal);
-    };
-    return {
-      ...(canReadWorkspace || canUseBlob
-        ? {
-            async describe(reference: string, workspaceFile = false) {
-              if (workspaceFile) {
-                const path = workspaceRelativeArtifactPath(
-                  reference,
-                  attachmentWorkspaceRoot,
-                );
-                if (!path || !canReadWorkspace) return null;
-                try {
-                  return {
-                    sizeBytes: await readSessionFileSize(
-                      client,
-                      attachmentSessionId,
-                      path,
-                    ),
-                  };
-                } catch (reason) {
-                  if (!isWorkspaceReadLimitError(reason)) throw reason;
-                  const listed = await listedWorkspaceFile(reference);
-                  // Listing is metadata-only and scoped to this Session. A
-                  // unique full-path handle preserves large tenant-contained
-                  // downloads; external files without one fail closed.
-                  return listed
-                    ? {
-                        sizeBytes: listed.sizeBytes,
-                        saveAvailable: !!listed.saveHandle,
-                      }
-                    : {
-                        largerThanBytes: SESSION_FILE_READ_LIMIT_BYTES,
-                        saveAvailable: false,
-                      };
-                }
-              }
-              if (!canUseBlob) return null;
-              // Core's reader refusing a file as too large is the only size
-              // fact left when nothing lists it exactly.
-              let overReaderLimit = false;
-              const noted = (reason: unknown) => {
-                if (isWorkspaceReadLimitError(reason)) overReaderLimit = true;
-              };
-              const unknownSize = () =>
-                overReaderLimit
-                  ? { largerThanBytes: SESSION_FILE_READ_LIMIT_BYTES }
-                  : null;
-              const workspacePath = workspaceRelativeArtifactPath(
-                reference,
-                attachmentWorkspaceRoot,
-              );
-              const deliveredPath = canReadWorkspace
-                ? await deliveredArtifactWorkspacePath(reference)
-                : null;
-              if (deliveredPath && !workspacePath) {
-                try {
-                  return {
-                    sizeBytes: await readSessionFileSize(
-                      client,
-                      attachmentSessionId,
-                      deliveredPath,
-                    ),
-                  };
-                } catch (reason) {
-                  // The durable copy is the correct source for an external
-                  // delivery, but older deliveries may not have one.
-                  noted(reason);
-                }
-              }
-              if (workspacePath && canReadWorkspace) {
-                try {
-                  return {
-                    sizeBytes: await readSessionFileSize(
-                      client,
-                      attachmentSessionId,
-                      workspacePath,
-                    ),
-                  };
-                } catch (reason) {
-                  // Fall back to delivery-time metadata when the current
-                  // source cannot be read through the workspace route.
-                  noted(reason);
-                }
-              }
-              const sizeBytes =
-                attachmentSizeMetadataRef.current.get(reference);
-              if (sizeBytes !== undefined && sizeBytes > 0) {
-                return { sizeBytes };
-              }
-              if (deliveredPath && workspacePath) {
-                try {
-                  return {
-                    sizeBytes: await readSessionFileSize(
-                      client,
-                      attachmentSessionId,
-                      deliveredPath,
-                    ),
-                  };
-                } catch (reason) {
-                  // Older deliveries may predate the durable copy. Fall back
-                  // to the current workspace source only as a last resort.
-                  noted(reason);
-                }
-              }
-              try {
-                const result = await client.listSessionFiles({
-                  session_id: attachmentSessionId,
-                });
-                const deliveredCopy = deliveredPath
-                  ? uniqueProfileFileForWorkspacePath(
-                      deliveredPath,
-                      result.files,
-                    )
-                  : null;
-                if (deliveredCopy) {
-                  return { sizeBytes: deliveredCopy.size_bytes };
-                }
-                const exact = result.files.filter(
-                  (file) => file.path === reference,
-                );
-                return exact.length === 1
-                  ? { sizeBytes: exact[0]!.size_bytes }
-                  : unknownSize();
-              } catch {
-                return unknownSize();
-              }
-            },
-          }
-        : {}),
-      workspacePathAvailable(reference) {
-        const path = workspaceRelativeArtifactPath(
-          reference,
-          attachmentWorkspaceRoot,
-        );
-        return Boolean(path && (canReadWorkspace || canUseBlob));
-      },
-      previewAvailable: supportsMethod(
-        capabilities,
-        CORE_UI_METHODS.SESSION_FILES_READ,
-      ),
-      deliveredPreviewAvailable: supportsMethod(
-        capabilities,
-        CORE_UI_METHODS.SESSION_FILES_LIST,
-      ),
-      async download(reference, signal) {
-        return downloadBlob(reference, signal);
-      },
-      async downloadForSave(reference, signal) {
-        return downloadBlob(reference, signal);
-      },
-      async downloadWorkspaceFile(reference, signal) {
-        const workspacePath = workspaceRelativeArtifactPath(
-          reference,
-          attachmentWorkspaceRoot,
-        );
-        if (
-          workspacePath &&
-          supportsMethod(capabilities, CORE_UI_METHODS.SESSION_FILES_READ)
-        ) {
-          return readSessionFileBlob(
-            client,
-            attachmentSessionId,
-            workspacePath,
-            signal,
-          );
-        }
-        return downloadBlob(reference, signal);
-      },
-      async saveWorkspaceFile(reference, sizeBytes, signal) {
-        const workspacePath = workspaceRelativeArtifactPath(
-          reference,
-          attachmentWorkspaceRoot,
-        );
-        const canReadWorkspace = supportsMethod(
-          capabilities,
-          CORE_UI_METHODS.SESSION_FILES_READ,
-        );
-        let limitError: unknown;
-        if (workspacePath && canReadWorkspace) {
-          if (sizeBytes !== undefined && sizeBytes > 32 * 1024 * 1024) {
-            limitError = new Error(
-              "workspace_file_too_large: session file exceeds the read limit",
-            );
-          } else {
-            try {
-              return await readSessionFileBlob(
-                client,
-                attachmentSessionId,
-                workspacePath,
-                signal,
-              );
-            } catch (reason) {
-              if (!isWorkspaceReadLimitError(reason)) throw reason;
-              limitError = reason;
-            }
-          }
-          const listed = await listedWorkspaceFile(reference);
-          if (!listed?.saveHandle) throw limitError;
-          const commands = await client.mediaCommands(
-            attachmentSessionId,
-            attachmentProfileId,
-            capabilities,
-          );
-          return commands.download(listed.saveHandle, signal);
-        }
-        const commands = await client.mediaCommands(
-          attachmentSessionId,
-          attachmentProfileId,
-          capabilities,
-        );
-        return commands.download(reference, signal);
-      },
-    };
+      sessionId: attachmentSessionId,
+      profileId: attachmentProfileId,
+      workspaceRoot: attachmentWorkspaceRoot,
+      getSizeMetadata: (reference) =>
+        attachmentSizeMetadataRef.current.get(reference),
+    });
   }, [
     protocol.client,
     session.capabilities,
@@ -1683,6 +1433,91 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     chatSessions,
     workspaceProduct.backgroundTurns,
     deletedSessionIds,
+  ]);
+  const recentOutputSessions = useMemo((): RecentOutputSession[] => {
+    const rows = new Map<string, RecentOutputSession>();
+    for (const [workspaceRoot, workspace] of visibleCatalog.entries()) {
+      const workspaceLabel = workspaceName(workspaceRoot);
+      for (const row of workspace.sessions) {
+        if (row.profileId !== catalogProfileId || rows.has(row.sessionId))
+          continue;
+        rows.set(row.sessionId, {
+          sessionId: row.sessionId,
+          profileId: row.profileId,
+          workspaceRoot: row.workspaceRoot,
+          workspaceLabel,
+          workMode: "code",
+          title: row.title,
+          updatedAt: row.updatedAt,
+        });
+      }
+    }
+    if (twoModes) {
+      for (const row of chatSessions) {
+        if (row.profileId !== catalogProfileId || rows.has(row.sessionId))
+          continue;
+        rows.set(row.sessionId, {
+          sessionId: row.sessionId,
+          profileId: row.profileId,
+          workspaceRoot: row.workspaceRoot,
+          workspaceLabel: t("Chat"),
+          workMode: "chat",
+          title: row.title,
+          updatedAt: row.updatedAt,
+        });
+      }
+    }
+    for (const ref of navigableSessions) {
+      if (ref.profileId !== catalogProfileId || rows.has(ref.sessionId))
+        continue;
+      const refMode = ref.workMode === "chat" ? "chat" : "code";
+      if (refMode === "chat" && !twoModes) continue;
+      rows.set(ref.sessionId, {
+        sessionId: ref.sessionId,
+        profileId: ref.profileId,
+        workspaceRoot: ref.workspaceRoot,
+        workspaceLabel:
+          refMode === "chat" ? t("Chat") : workspaceName(ref.workspaceRoot),
+        workMode: refMode,
+        title: null,
+        updatedAt: ref.lastOpenedAt,
+      });
+    }
+    const current = session.opened;
+    if (
+      current &&
+      !deletedSessionIds.includes(current.session_id) &&
+      !rows.has(current.session_id)
+    ) {
+      const currentProfile =
+        current.active_profile_id?.trim() || catalogProfileId;
+      const currentMode = current.work_mode === "chat" ? "chat" : "code";
+      if (currentMode === "code" || twoModes) {
+        rows.set(current.session_id, {
+          sessionId: current.session_id,
+          profileId: currentProfile,
+          workspaceRoot: attachmentWorkspaceRoot,
+          workspaceLabel:
+            currentMode === "chat"
+              ? t("Chat")
+              : workspaceName(attachmentWorkspaceRoot),
+          workMode: currentMode,
+          title: null,
+          updatedAt: Number.MAX_SAFE_INTEGER,
+        });
+      }
+    }
+    return [...rows.values()];
+  }, [
+    visibleCatalog,
+    chatSessions,
+    navigableSessions,
+    twoModes,
+    catalogProfileId,
+    session.opened,
+    deletedSessionIds,
+    attachmentWorkspaceRoot,
+    t,
   ]);
   // T-0082: peers staged before a reload are only listed as Sessions; let the
   // coordinator ask the server which of them are peers and whose.
@@ -4422,6 +4257,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setProductRoute(null);
     return true;
   };
+  const openRecentOutputSession = async (
+    record: RecentOutputRecord,
+  ): Promise<boolean> => {
+    const key = workspaceSessionKey(
+      record.workspaceRoot,
+      record.profileId,
+      record.sessionId,
+    );
+    const moved = await openProductSession(key);
+    if (!moved) return false;
+    if (twoModes) setWorkMode(record.workMode);
+    setConversationTab("chat");
+    setRevealTurnId(record.turnId);
+    setProductRoute(null);
+    setSettingsOpen(false);
+    revealRemoteSession();
+    return true;
+  };
   const dismissSavedLink = () => {
     setSavedLink(null);
     setSavedLinkError(null);
@@ -5995,6 +5848,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               onUsage={() => {
                 if (compact) setSidebarCollapsed(true);
                 setProductRoute("usage");
+                setSettingsOpen(false);
+              }}
+              recentOutputsAvailable={Boolean(
+                protocol.client &&
+                session.opened &&
+                supportsMethod(
+                  session.capabilities,
+                  CORE_UI_METHODS.SESSION_HYDRATE,
+                ),
+              )}
+              recentOutputsActive={recentOutputsRouteActive}
+              onRecentOutputs={() => {
+                if (compact) setSidebarCollapsed(true);
+                setProductRoute("recent-outputs");
                 setSettingsOpen(false);
               }}
               expertsAvailable={expertTeamsSupported}
@@ -7886,6 +7753,39 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               ) : (
                 <p className="product-route-note">
                   {t("Connect to a server to see its usage.")}
+                </p>
+              )}
+            </div>
+          ) : null}
+          {recentOutputsRouteActive ? (
+            <div className="conversation recent-outputs-pane">
+              <header className="conversation-header">
+                <button
+                  type="button"
+                  className="scheduled-back"
+                  onClick={onBackFromProductRoute}
+                >
+                  {t("Back")}
+                </button>
+              </header>
+              {protocol.client && session.opened && session.capabilities ? (
+                <Suspense
+                  fallback={<DeferredSurface label="Loading recent outputs…" />}
+                >
+                  <RecentOutputsPage
+                    key={JSON.stringify([
+                      protocol.authorityKey,
+                      catalogProfileId,
+                    ])}
+                    client={protocol.client}
+                    capabilities={session.capabilities}
+                    sessions={recentOutputSessions}
+                    onOpenSourceSession={openRecentOutputSession}
+                  />
+                </Suspense>
+              ) : (
+                <p className="product-route-note">
+                  {t("Connect to a server to see recent outputs.")}
                 </p>
               )}
             </div>

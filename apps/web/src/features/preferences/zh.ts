@@ -3644,6 +3644,38 @@ const catalog: Readonly<Record<string, string>> = {
   "Could not archive these sessions.": "无法归档这些会话。",
   "This browser could not save the archive.": "这个浏览器无法保存归档。",
   "Could not export this session.": "无法导出这个会话。",
+  // N82: Recent outputs across sessions.
+  "Recent outputs": "最近产物",
+  "Loading recent outputs…": "正在加载最近产物…",
+  "Connect to a server to see recent outputs.":
+    "连上服务器后才能查看最近产物。",
+  "This server does not support reading delivered files across sessions.":
+    "这台服务器不支持跨会话读取已交付的产物。",
+  "Files Octos delivered across your recent sessions, newest first.":
+    "最近会话里 Octos 交付的文件，按时间倒序排列。",
+  "Filter by file type": "按文件类型筛选",
+  All: "全部",
+  Documents: "文档",
+  Data: "数据",
+  Images: "图片",
+  "Audio & video": "音视频",
+  Audio: "音频",
+  Video: "视频",
+  Text: "文本",
+  "Time unknown": "时间未知",
+  "Could not open this session. It may have been deleted or become unavailable.":
+    "无法打开这个会话，它可能已被删除或暂时不可用。",
+  "Could not read deliveries from {count} sessions.":
+    "有 {count} 个会话的交付记录未能读取。",
+  "No delivered files yet. Files Octos sends with its replies across your sessions appear here.":
+    "还没有已交付的产物。各会话里 Octos 随回复交付的文件会列在这里。",
+  "No delivered files match this type.": "当前类型下没有已交付的产物。",
+  "Show all": "查看全部",
+  "Load older sessions ({count} more)": "加载更早的会话（还有 {count} 个）",
+  "Back to list": "返回列表",
+  "Open source session": "跳回来源会话",
+  "Select a delivered file to preview it here or jump back to its session.":
+    "点选一个已交付的文件，即可在这里预览或跳回原会话。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

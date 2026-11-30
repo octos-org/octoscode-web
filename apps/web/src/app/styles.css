@@ -233,6 +233,7 @@ label > span {
 .fleet-pane,
 .scheduled-pane,
 .usage-pane,
+.recent-outputs-pane,
 .experts-pane {
   grid-template-rows: 52px minmax(0, 1fr);
 }
