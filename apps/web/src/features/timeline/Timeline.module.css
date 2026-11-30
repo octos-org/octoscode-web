@@ -436,3 +436,20 @@ section.toolBlock > .toolHeader {
   margin-inline-end: 3px;
   vertical-align: -2px;
 }
+
+.editMessage {
+  display: block;
+  margin: var(--dsw-space-1) 0 0 auto;
+  padding: var(--dsw-space-1) var(--dsw-space-2);
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--dsw-space-1);
+  font: inherit;
+  font-size: var(--dsw-font-size-micro);
+  cursor: pointer;
+}
+.editMessage:hover,
+.editMessage:focus-visible {
+  text-decoration: underline;
+}

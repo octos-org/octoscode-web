@@ -26,7 +26,7 @@ export interface HistoryMutation {
   isCurrent(): boolean;
   release(): void;
   rehydrate(): Promise<SessionHydrateResult>;
-  openFork(sessionId: string, copiedMessages: number): Promise<void>;
+  openFork(sessionId: string, copiedMessages: number): Promise<HistoryBinding>;
   applyPrefill(text: string): boolean;
 }
 
@@ -203,7 +203,9 @@ export function createHistoryBinding({
             throw new Error(
               "The fork opened outside its owning Session scope.",
             );
-          if (child.payload && onForkOpened) {
+          if (!child.payload)
+            throw new Error("The fork history could not be read.");
+          if (onForkOpened) {
             const messages = child.payload.hydrated.messages;
             // A full fork copies its parent's available transcript. Count the
             // user-rooted threads only when the child confirms the entire copy.
@@ -222,7 +224,12 @@ export function createHistoryBinding({
               turn,
             });
           }
-          // No select(), turn start, or replacement queue: opening is background-only.
+          return createHistoryBinding({
+            manager,
+            record: child,
+            ...(applyPrefill && { applyPrefill }),
+            ...(onForkOpened && { onForkOpened }),
+          });
         },
         applyPrefill(text) {
           assertLease();

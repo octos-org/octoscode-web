@@ -80,6 +80,8 @@ interface TimelineProps {
   turnChanges?:
     ReadonlyMap<string, ReadonlyMap<string, string | null>> | undefined;
   receiptSource?: TurnReceiptSource;
+  onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
+  editUnavailable?: string | undefined;
   onContinueTask?: ((prompt: string) => void) | undefined;
   fileOutputRecovery?: ReactNode;
   /** Chat labels the usual turn steps as Activity. */
@@ -111,6 +113,8 @@ export const Timeline = memo(function Timeline({
   turnUndo,
   turnChanges,
   receiptSource,
+  onEditMessage,
+  editUnavailable,
   onContinueTask,
   fileOutputRecovery,
   chat = false,
@@ -340,6 +344,9 @@ export const Timeline = memo(function Timeline({
           <TimelineEntryView
             key={item.entry.id}
             entry={item.entry}
+            onEditMessage={
+              item.entry.kind === "user" ? onEditMessage : undefined
+            }
             expanded={entryExpanded(folds, item.entry.id)}
             onToggleFold={toggleFold}
             onSetFold={setFold}
@@ -352,6 +359,10 @@ export const Timeline = memo(function Timeline({
           />
         ),
       )}
+      {editUnavailable &&
+      visibleEntries.some((entry) => entry.kind === "user") ? (
+        <p>{editUnavailable}</p>
+      ) : null}
       {fileOutputRecovery}
       <TurnActivityIndicator activity={activity} />
     </div>
@@ -364,6 +375,7 @@ export const Timeline = memo(function Timeline({
  * markdown for the whole timeline.
  */
 const TimelineEntryView = memo(function TimelineEntryView({
+  onEditMessage,
   entry,
   expanded,
   onToggleFold,
@@ -372,6 +384,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
   turnEnded,
   workspaceFileReadAvailable,
 }: {
+  onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   entry: TimelineEntry;
   expanded: boolean | undefined;
   onToggleFold: (id: string) => void;
@@ -401,6 +414,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
     default:
       return (
         <DefaultEntry
+          onEditMessage={onEditMessage}
           entry={entry}
           turnEnded={turnEnded}
           planOpen={planOpen}
@@ -780,11 +794,13 @@ function ActivityGlyph({
 
 /** Assistant and user messages: full markdown rendering. */
 function DefaultEntry({
+  onEditMessage,
   entry,
   turnEnded,
   planOpen,
   onSetFold,
 }: {
+  onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   entry: TimelineEntry;
   turnEnded: boolean;
   planOpen: boolean | undefined;
@@ -887,6 +903,15 @@ function DefaultEntry({
           )
         ) : null}
         {entry.media?.length ? <AttachmentList media={entry.media} /> : null}
+        {onEditMessage && (
+          <button
+            type="button"
+            className={styles.editMessage}
+            onClick={() => onEditMessage(entry)}
+          >
+            {t("Edit and resend")}
+          </button>
+        )}
       </div>
     </article>
   );

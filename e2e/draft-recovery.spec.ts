@@ -87,3 +87,41 @@ test("a Ctrl+K palette command keeps an unsent plain-text draft; a typed command
   await expect(rewindDialog).toBeHidden();
   expect(rollbacks()).toHaveLength(0);
 });
+
+test("editing a sent message keeps the old turn on its own branch", async ({
+  page,
+}) => {
+  const starts = observeSent(page, "turn/start");
+  const rewinds = observeSent(page, "session/rollback");
+  await startSession(page, "/workspace/edit-resend");
+  const input = page.getByRole("textbox", { name: "Message Octos" });
+  await input.fill("Original instruction");
+  await input.press("Enter");
+  await expect.poll(() => starts().length).toBe(1);
+  await expect(stopButton(page)).toBeHidden();
+  const row = page
+    .locator(".entry-user")
+    .filter({ hasText: "Original instruction" });
+  await input.fill("Unsent original draft");
+  await row.getByRole("button", { name: "Edit and resend" }).click();
+  await page.getByRole("button", { name: "Edit in new branch" }).click();
+  await expect(input).toHaveValue("Original instruction");
+  await expect(row).toHaveCount(0);
+  expect(rewinds()).toHaveLength(1);
+  expect(starts()).toHaveLength(1);
+  await input.fill("Revised instruction");
+  await input.press("Enter");
+  await expect.poll(() => starts().length).toBe(2);
+  await expect(stopButton(page)).toBeHidden();
+  await page.getByRole("button", { name: "Branches", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Session branches" })
+    .getByRole("listitem")
+    .getByRole("button", { disabled: false })
+    .click();
+  await expect(row).toBeVisible();
+  await expect(input).toHaveValue("Unsent original draft");
+  await expect(
+    page.locator(".entry-user").filter({ hasText: "Revised instruction" }),
+  ).toHaveCount(0);
+});
