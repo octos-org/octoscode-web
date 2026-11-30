@@ -85,4 +85,23 @@ test("review above an approval owns Tab and Escape at 320px", async ({
   // The underlying approval retains its own Escape-to-stop behavior.
   await page.keyboard.press("Escape");
   await expect.poll(() => interrupts.length).toBe(1);
+  // A phone composer skips focus on mount; a keyboard decision still lands in
+  // it rather than on <body>.
+  await expect(approval).toBeHidden();
+  await expect(composer).toBeFocused();
+});
+
+test("a tapped approval decision on a phone leaves focus on the composer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startSession(page, "/workspace/approval-phone-focus");
+  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  await composer.fill("Request approval fixture");
+  await composer.press("Enter");
+  const approval = page.getByRole("dialog", { name: "Run product checks?" });
+  await approval.getByRole("button", { name: /^Allow once/ }).click();
+  await expect(approval).toBeHidden();
+  // Not the text box itself: that would raise the on-screen keyboard.
+  await expect(page.locator(".composer")).toBeFocused();
 });
