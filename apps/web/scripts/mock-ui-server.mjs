@@ -391,7 +391,12 @@ function freshWorkspaceBrowseTree() {
     ],
     [
       "/",
-      { writable: false, dirs: ["srv", "home"], hidden: 4, truncated: false },
+      {
+        writable: false,
+        dirs: ["srv", "home", "tmp"],
+        hidden: 4,
+        truncated: false,
+      },
     ],
     [
       "/srv",
@@ -438,6 +443,31 @@ function freshWorkspaceBrowseTree() {
     [
       "/srv/fixture/restricted",
       { writable: false, dirs: [], hidden: 0, truncated: false },
+    ],
+    [
+      "/tmp",
+      {
+        writable: false,
+        dirs: ["t0875-home", "t0875-safe", "t0875-broken"],
+        hidden: 0,
+        truncated: false,
+      },
+    ],
+    [
+      // T-0875: a home-shaped folder Core reserves for Chat workspaces whose
+      // path does not match /home|Users/<name>, so the web-side home check
+      // cannot preempt the refusal; the server answers it on session/open.
+      "/tmp/t0875-home",
+      { writable: true, dirs: [], hidden: 1, truncated: false },
+    ],
+    [
+      "/tmp/t0875-safe",
+      { writable: true, dirs: [], hidden: 0, truncated: false },
+    ],
+    [
+      // A plain refusal with no reserved kind, for the generic error path.
+      "/tmp/t0875-broken",
+      { writable: true, dirs: [], hidden: 0, truncated: false },
     ],
   ]);
 }
@@ -4772,7 +4802,8 @@ sockets.on("connection", (socket, request) => {
       const requestedCwd = request.params?.cwd ?? "";
       if (
         /^\/home\/[^/]+$/.test(requestedCwd) ||
-        requestedCwd === "/home/t0740-fresh"
+        requestedCwd === "/home/t0740-fresh" ||
+        requestedCwd === "/tmp/t0875-home"
       ) {
         replyError(
           socket,
@@ -4781,6 +4812,12 @@ sockets.on("connection", (socket, request) => {
           "folder is reserved for Chat workspaces",
           { kind: "chat_workspace_reserved" },
         );
+        return;
+      }
+      if (requestedCwd === "/tmp/t0875-broken") {
+        replyError(socket, request.id, -32_120, "workspace validation failed", {
+          kind: "invalid_workspace",
+        });
         return;
       }
       if (fixtureDeletedSessionIds.has(sessionId)) {
