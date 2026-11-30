@@ -87,6 +87,20 @@
   padding: 0;
 }
 
+.attachWithLimits {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.fileLimits {
+  display: block;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-micro);
+  font-weight: normal;
+}
+
 .addOption {
   flex: none;
   color: var(--dsw-alias-label-primary);

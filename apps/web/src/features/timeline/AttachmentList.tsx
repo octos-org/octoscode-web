@@ -266,7 +266,14 @@ function AttachmentItem({
           ) : null}
         </span>
         {size ? (
-          <span className={styles.fileSize}>{size}</span>
+          <span
+            className={styles.fileSize}
+            title={
+              sizeBytes === null ? undefined : `${sizeBytes.toLocaleString()} B`
+            }
+          >
+            {size}
+          </span>
         ) : largerThanBytes !== null ? (
           <span className={styles.fileSize}>
             {t("Over {size}", { size: formatAttachmentSize(largerThanBytes) })}

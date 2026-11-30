@@ -358,21 +358,29 @@ export function SkillsChip({
   );
 }
 
+const attachmentLimits = "Files up to 50 MiB · Images up to 20 MiB";
+
 export function AttachChip({ onOpen }: { onOpen: () => void }) {
   const t = useUiText();
+  const limitsId = useId();
   return (
-    <button
-      type="button"
-      className={controlStyles.trigger}
-      aria-label={t("Attach files")}
-      title={t("Attach CSV, Markdown, text, PDF or image files")}
-      onClick={onOpen}
-    >
-      <span className={controlStyles.triggerIcon}>
-        <PaperclipIcon />
-      </span>
-      <span className={controlStyles.triggerLabel}>{t("Files")}</span>
-    </button>
+    <div className={styles.attachWithLimits}>
+      <button
+        type="button"
+        className={controlStyles.trigger}
+        aria-label={t("Attach files")}
+        aria-describedby={limitsId}
+        onClick={onOpen}
+      >
+        <span className={controlStyles.triggerIcon}>
+          <PaperclipIcon />
+        </span>
+        <span className={controlStyles.triggerLabel}>{t("Files")}</span>
+      </button>
+      <small id={limitsId} className={styles.fileLimits}>
+        {t(attachmentLimits)}
+      </small>
+    </div>
   );
 }
 
@@ -421,6 +429,7 @@ export function ComposerAddMenu({
   const t = useUiText();
   const popover = usePopover();
   const menuId = useId();
+  const limitsId = useId();
   const skillsHeadingId = useId();
   const actionsHeadingId = useId();
   const list = useSkillsList(popover.open && skills !== null, () =>
@@ -466,18 +475,24 @@ export function ComposerAddMenu({
           aria-busy={list.status === "loading"}
         >
           {onAttachFiles ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={`${controlStyles.option} ${styles.addOption}`}
-              onClick={() => {
-                popover.close(false);
-                onAttachFiles();
-              }}
-            >
-              <PaperclipIcon />
-              {t("Attach files")}
-            </button>
+            <>
+              <small id={limitsId} className={styles.fileLimits}>
+                {t(attachmentLimits)}
+              </small>
+              <button
+                type="button"
+                role="menuitem"
+                className={`${controlStyles.option} ${styles.addOption}`}
+                onClick={() => {
+                  popover.close(false);
+                  onAttachFiles();
+                }}
+                aria-describedby={limitsId}
+              >
+                <PaperclipIcon />
+                <span>{t("Attach files")}</span>
+              </button>
+            </>
           ) : null}
           {onAttachFiles ? (
             <button

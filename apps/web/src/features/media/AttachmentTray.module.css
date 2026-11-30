@@ -1,3 +1,19 @@
+.batch {
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  padding: 8px 12px 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-micro);
+}
+
+.batch progress {
+  width: 5rem;
+}
+.activity {
+  width: 2rem;
+  margin-inline-end: 4px;
+}
 .tray {
   display: flex;
   flex-wrap: wrap;

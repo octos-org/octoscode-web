@@ -113,6 +113,30 @@ describe("per-Session attachment drafts", () => {
     expect(JSON.stringify(store.getSnapshot())).not.toContain("private-path");
   });
 
+  it("retries only the chosen attachment after a mixed batch", async () => {
+    let connected = false;
+    const { store, upload } = fixture({
+      upload: async (image) => {
+        if (!connected && image.name !== "ready.png")
+          throw new Error("offline");
+        return receipt(image, scope.profileId);
+      },
+    });
+    store.selectFiles(
+      ["ready.png", "first.png", "second.png"].map((name) => file(name)),
+    );
+    await store.uploadSelected();
+    connected = true;
+    const first = store.getSnapshot().entries[1]!;
+    await store.uploadSelected(first.id);
+    expect(upload).toHaveBeenCalledTimes(4);
+    expect(store.getSnapshot().entries.map((item) => item.status)).toEqual([
+      "ready",
+      "ready",
+      "error",
+    ]);
+  });
+
   it("refuses files over the upload size caps before they become drafts", () => {
     const { store } = fixture();
     const sized = (name: string, type: string, bytes: number) =>
@@ -124,8 +148,8 @@ describe("per-Session attachment drafts", () => {
         sized("edge.png", "image/png", MAX_IMAGE_BYTES),
       ]),
     ).toEqual([
-      { name: "photo.png", reason: "too-large" },
-      { name: "report.pdf", reason: "too-large" },
+      { name: "photo.png", reason: "too-large", bytes: MAX_IMAGE_BYTES + 1 },
+      { name: "report.pdf", reason: "too-large", bytes: MAX_UPLOAD_BYTES + 1 },
     ]);
     expect(store.getSnapshot().entries.map((entry) => entry.name)).toEqual([
       "edge.png",

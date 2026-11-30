@@ -1156,11 +1156,23 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       const result = await client.listSessionFiles({
         session_id: attachmentSessionId,
       });
-      return uniqueWorkspaceAttachmentFile(
+      const handle = uniqueWorkspaceAttachmentFile(
         reference,
         attachmentWorkspaceRoot,
         result.files,
       );
+      if (handle)
+        return { sizeBytes: handle.size_bytes, saveHandle: handle.path };
+      // Current Core lists Chat uploads by workspace-relative path. This row
+      // supplies metadata; only a profile file handle is an unbounded blob route.
+      const relative = workspaceRelativeArtifactPath(
+        reference,
+        attachmentWorkspaceRoot,
+      );
+      const matches = result.files.filter((file) => file.path === relative);
+      return matches.length === 1
+        ? { sizeBytes: matches[0]!.size_bytes, saveHandle: null }
+        : null;
     };
     const downloadBlob = async (reference: string, signal?: AbortSignal) => {
       const commands = await client.mediaCommands(
@@ -1195,8 +1207,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   // unique full-path handle preserves large tenant-contained
                   // downloads; external files without one fail closed.
                   return listed
-                    ? { sizeBytes: listed.size_bytes }
-                    : { saveAvailable: false };
+                    ? {
+                        sizeBytes: listed.sizeBytes,
+                        saveAvailable: !!listed.saveHandle,
+                      }
+                    : {
+                        largerThanBytes: SESSION_FILE_READ_LIMIT_BYTES,
+                        saveAvailable: false,
+                      };
                 }
               }
               if (!canUseBlob) return null;
@@ -1360,13 +1378,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }
           }
           const listed = await listedWorkspaceFile(reference);
-          if (!listed) throw limitError;
+          if (!listed?.saveHandle) throw limitError;
           const commands = await client.mediaCommands(
             attachmentSessionId,
             attachmentProfileId,
             capabilities,
           );
-          return commands.download(listed.path, signal);
+          return commands.download(listed.saveHandle, signal);
         }
         const commands = await client.mediaCommands(
           attachmentSessionId,
@@ -5033,9 +5051,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       noteAttachment(errorMessage(reason));
     }
   };
-  const retryAttachments = () => {
+  const retryAttachment = (id: string) => {
     void conversation.attachments
-      ?.uploadSelected()
+      ?.uploadSelected(id)
       .catch((reason: unknown) => noteAttachment(errorMessage(reason)));
   };
   // A missed drop would otherwise navigate away and lose the Session view.
@@ -6519,7 +6537,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       <AttachmentTray
                         modelFacts={servingFacts}
                         store={conversation.attachments}
-                        onRetry={retryAttachments}
+                        onRetry={retryAttachment}
                         onRemoved={() => composerRef.current?.focus()}
                       />
                     ) : null}

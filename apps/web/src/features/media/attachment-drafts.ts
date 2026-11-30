@@ -73,6 +73,7 @@ export type AttachmentRejection =
 export interface RejectedAttachment {
   readonly name: string;
   readonly reason: AttachmentRejection;
+  readonly bytes?: number;
 }
 export interface AttachmentSnapshot {
   readonly entries: readonly AttachmentDraft[];
@@ -209,6 +210,7 @@ export class AttachmentDraftStore {
         rejected.push({
           name: file.name,
           reason: mime as AttachmentRejection,
+          ...(mime === "too-large" ? { bytes: file.size } : {}),
         });
         continue;
       }
@@ -254,14 +256,16 @@ export class AttachmentDraftStore {
     return rejected;
   }
 
-  /** Upload only selected/failed entries; same-tick repeated clicks cannot duplicate work. */
-  async uploadSelected(): Promise<void> {
+  /** New selections start automatically. A retry affects only the chosen file. */
+  async uploadSelected(retryId?: string): Promise<void> {
     this.#assertCurrent();
     if (!this.uploadAvailable)
       throw new Error("File uploads are unavailable on this server.");
-    const selected = [...this.#entries.entries()].filter(
-      ([, entry]) =>
-        entry.draft.status === "selected" || entry.draft.status === "error",
+    const selected = [...this.#entries.entries()].filter(([id, entry]) =>
+      retryId === undefined
+        ? entry.draft.status === "selected"
+        : id === retryId &&
+          (entry.draft.status === "error" || entry.draft.status === "selected"),
     );
     await Promise.all(selected.map(([id, entry]) => this.#upload(id, entry)));
   }
