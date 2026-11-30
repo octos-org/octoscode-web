@@ -38,9 +38,12 @@ const ImageLightbox = lazy(() =>
 export function AttachmentList({
   media,
   workspaceFile = false,
+  compareVersions,
 }: {
   media: readonly string[];
   workspaceFile?: boolean;
+  /** N84: resolves to a compare handler when a path has 2+ versions. */
+  compareVersions?: ((path: string) => (() => void) | undefined) | undefined;
 }) {
   const t = useUiText();
   const access = useContext(AttachmentAccessContext);
@@ -52,6 +55,7 @@ export function AttachmentList({
           reference={reference}
           access={access}
           workspaceFile={workspaceFile || isWorkspaceUpload(reference)}
+          onCompareVersions={compareVersions?.(reference)}
         />
       ))}
     </ul>
@@ -62,10 +66,12 @@ function AttachmentItem({
   reference,
   access,
   workspaceFile,
+  onCompareVersions,
 }: {
   reference: string;
   access: AttachmentAccess | null;
   workspaceFile: boolean;
+  onCompareVersions?: (() => void) | undefined;
 }) {
   const t = useUiText();
   const name = attachmentName(reference);
@@ -335,6 +341,15 @@ function AttachmentItem({
         >
           {busy ? t("Downloading…") : t("Download")}
         </button>
+        {onCompareVersions ? (
+          <button
+            type="button"
+            aria-label={t("Compare versions of {name}", { name })}
+            onClick={onCompareVersions}
+          >
+            {t("Compare versions")}
+          </button>
+        ) : null}
       </div>
       {previewOpen &&
       access &&

@@ -1,0 +1,89 @@
+.pick {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+.field select {
+  min-width: 12rem;
+}
+.swap {
+  border: 1px solid var(--dsw-alias-border-1);
+  background: var(--dsw-surface-raised);
+  color: inherit;
+  border-radius: 6px;
+  padding: 0.3rem 0.7rem;
+}
+.diff {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem;
+  font-family: monospace;
+  font-size: 0.8rem;
+  max-height: 50vh;
+  overflow: auto;
+  border: 1px solid var(--dsw-alias-border-1);
+  border-radius: 6px;
+}
+.add {
+  background: var(--dsw-alias-bg-success-1, transparent);
+}
+.remove {
+  background: var(--dsw-alias-bg-danger-1, transparent);
+}
+.sign {
+  display: inline-block;
+  width: 1.2em;
+  color: var(--dsw-text-secondary);
+}
+.meta,
+.cells {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.meta td,
+.meta th,
+.cells td,
+.cells th {
+  border: 1px solid var(--dsw-alias-border-1);
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+}
+.unavailable {
+  color: var(--dsw-text-secondary);
+  font-size: 0.85rem;
+}
+.summary {
+  font-size: 0.85rem;
+  margin: 0 0 0.5rem;
+}
+.csv {
+  max-height: 50vh;
+  overflow: auto;
+}
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--dsw-alias-bg-mask-1);
+  display: grid;
+  place-items: center;
+  z-index: 60;
+}
+.dialog {
+  background: var(--dsw-surface-raised);
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  max-width: min(560px, 92vw);
+  max-height: 80vh;
+  overflow: auto;
+}
+.title {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
