@@ -129,6 +129,8 @@ export interface TurnRecoveryState {
   turnId: string;
   phase: "checking" | "unknown" | "unavailable" | "error";
   message?: string;
+  /** Octos acknowledged this start, so its text is never offered again (N79). */
+  acknowledged?: boolean;
 }
 
 export interface QueueBackedTurnController {
@@ -259,6 +261,7 @@ export function createQueueBackedTurnController(options: {
   // Absence from hydrate cannot prove an RPC was rejected. Retain attempted
   // IDs across suspension, so an ambiguous accepted start is never replayed.
   const attemptedTurns = new Set<string>();
+  const acknowledgedTurns = new Set<string>();
   // Review loading and control handback happen before a turn crosses the wire.
   let preflightTurnId: string | null = null;
   let steeringEnabled = true;
@@ -276,7 +279,10 @@ export function createQueueBackedTurnController(options: {
   }> = [];
 
   const publishRecovery = (value: TurnRecoveryState | null) => {
-    recovery = value;
+    recovery =
+      value && acknowledgedTurns.has(value.turnId)
+        ? { ...value, acknowledged: true }
+        : value;
     sync();
   };
   const clearRecovery = () => {
@@ -298,6 +304,7 @@ export function createQueueBackedTurnController(options: {
     interruptRequests.invalidate();
     queueOf().clear();
     attemptedTurns.clear();
+    acknowledgedTurns.clear();
     preflightTurnId = null;
     locallyStartedTurn = null;
     acceptedOwner = null;
@@ -1521,6 +1528,7 @@ export function createQueueBackedTurnController(options: {
     // observer notification cannot cancel the authoritative status lookup.
     if (recovery?.turnId === turnId) clearRecovery();
     if (timedOutStartTurnId === turnId) timedOutStartTurnId = null;
+    acknowledgedTurns.add(turnId);
     acceptedOwner = { ...dispatch, state };
     if (preflightTurnId === turnId) preflightTurnId = null;
     locallyStartedTurn = null;

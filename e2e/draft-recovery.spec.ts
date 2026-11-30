@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type WebSocketRoute } from "@playwright/test";
 import { startSession } from "./fixture-session";
 import { observeSent } from "./turn-observers";
 import { stopButton } from "./sessions";
@@ -23,6 +23,48 @@ test("reload restores exact unsent text without dispatching it, and sent drafts 
   await expect(stopButton(page)).toBeHidden();
   await page.reload();
   await expect(input).toHaveValue("");
+  expect(starts()).toHaveLength(1);
+});
+
+test("a message sent while Octos is unreachable waits, survives reload, and goes out once on Send", async ({
+  page,
+}) => {
+  // N79: the socket stays down until the test lets it back.
+  let offline = false;
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
+    if (offline) return void socket.close();
+    sockets.push(socket);
+    const server = socket.connectToServer();
+    socket.onMessage((message) => server.send(message));
+  });
+  const starts = observeSent(page, "turn/start");
+  await startSession(page, "/workspace/offline-hold");
+  const input = page.getByRole("textbox", { name: "Message Octos" });
+  offline = true;
+  for (const socket of sockets) await socket.close();
+  await expect(page.getByText("Reconnecting to Octos")).toBeVisible();
+  await input.fill("Written and sent while offline");
+  await input.press("Enter");
+  const held = page.getByRole("region", { name: "1 waiting to send" });
+  await expect(held).toContainText("Written and sent while offline");
+  await expect(input).toHaveValue("");
+  await expect(
+    held.getByRole("button", { name: "Send waiting message 1" }),
+  ).toBeDisabled();
+  offline = false;
+  await page.reload();
+  await expect(held).toContainText("Connected. Nothing is sent until");
+  expect(starts()).toHaveLength(0);
+  await held.getByRole("button", { name: "Send waiting message 1" }).click();
+  await expect.poll(() => starts().length).toBe(1);
+  expect(starts()[0]).toMatchObject({
+    input: [{ kind: "text", text: "Written and sent while offline" }],
+  });
+  await expect(held).toHaveCount(0);
+  await page.reload();
+  await expect(input).toBeEnabled();
+  await expect(held).toHaveCount(0);
   expect(starts()).toHaveLength(1);
 });
 

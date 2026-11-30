@@ -124,7 +124,7 @@ function UnavailableSurface({
           </details>
           <p>
             {t(
-              "Reloading keeps the drafts this browser saved; messages waiting to send are lost.",
+              "Reloading keeps the drafts and waiting messages this browser saved; queued messages are lost.",
             )}
           </p>
         </div>

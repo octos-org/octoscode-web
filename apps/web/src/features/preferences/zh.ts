@@ -1275,8 +1275,8 @@ const catalog: Readonly<Record<string, string>> = {
   "{value0} failed": "{value0} 失败",
   "Technical details": "技术详情",
   "Session ID": "会话 ID",
-  "The connection to Octos was interrupted. Reconnecting; queued messages will wait until the session is ready.":
-    "与 Octos 的连接已中断，正在重连；排队的消息会等到会话恢复后再发送。",
+  "The connection to Octos was interrupted. Reconnecting. Keep writing: what you send now waits here until you send it again.":
+    "与 Octos 的连接已中断，正在重连。可以继续写：现在发送的内容会先留在这里，等你再次发送。",
   "The connection was restored. Reloading the session before accepting more work.":
     "连接已恢复，正在重新加载会话，完成后才能继续工作。",
   "Octos could not restore this session automatically. Check the technical details, then retry the connection.":
@@ -2450,8 +2450,8 @@ const catalog: Readonly<Record<string, string>> = {
     "这里出错了。可以在此重试。",
   "Octoscode was updated on the server, so this window can no longer load this view. Reload to use the new version.":
     "Octoscode 已在服务器上更新，这个窗口无法再加载这个视图。重新加载以使用新版本。",
-  "Reloading keeps the drafts this browser saved; messages waiting to send are lost.":
-    "重新加载会保留这个浏览器已保存的草稿，等待发送的消息会丢失。",
+  "Reloading keeps the drafts and waiting messages this browser saved; queued messages are lost.":
+    "重新加载会保留这个浏览器已保存的草稿和等待发送的消息，排队中的消息会丢失。",
   "Thought process": "思考过程",
   "Use this page": "使用当前页面",
   "Usually the address of this page. Change it to use another server.":
@@ -3564,6 +3564,31 @@ const catalog: Readonly<Record<string, string>> = {
   "Dismiss what's new": "关闭新功能提示",
   "Open a session to use this.": "先打开一个会话才能使用。",
   "This server does not offer this.": "这台服务器不提供这项功能。",
+  // N79: messages kept while Octos was unreachable.
+  "{count} waiting to send": "{count} 条等待发送",
+  "Connected. Nothing is sent until you choose Send.":
+    "已连上。你点“发送”才会发出。",
+  "Octos can't be reached. Nothing is sent until you choose Send after it reconnects.":
+    "现在连不上 Octos。重新连上后，你点“发送”才会发出。",
+  "This browser can't save them; keep this tab open.":
+    "这个浏览器存不下它们，请不要关闭这个标签页。",
+  "Files: {names}": "文件：{names}",
+  "Octos may already have this message. Check the conversation above before you send it again.":
+    "Octos 可能已经收到这条消息。再次发送前，先看看上面的对话。",
+  Discard: "丢弃",
+  Send: "发送",
+  "Discard waiting message {index}": "丢弃第 {index} 条等待发送的消息",
+  "Edit waiting message {index}": "编辑第 {index} 条等待发送的消息",
+  "Send waiting message {index}": "发送第 {index} 条等待发送的消息",
+  "To edit one, send or clear the message box first.":
+    "要编辑其中一条，请先发送或清空输入框。",
+  "Commands need Octos. Run it again after it reconnects.":
+    "命令需要连上 Octos，重新连上后再运行。",
+  "Its files can't go back into the message box now. Send it, or edit it after Octos reconnects.":
+    "现在无法把它的文件放回输入框。可以直接发送，或等重新连上 Octos 后再编辑。",
+  "Keep to send after reconnecting": "先留着，重新连上后再发送",
+  "Your message stays below so you can check the conversation and send it again.":
+    "你的消息会留在下方，看过对话后可以再次发送。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };
