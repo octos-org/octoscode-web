@@ -408,6 +408,7 @@ export function addOptimisticUser(
     turnId,
     ...(media.length
       ? {
+          submittedMedia: media,
           media: media.map((item) => item.path),
           attachmentSizes: Object.fromEntries(
             media.map((item) => [item.path, item.size_bytes]),
@@ -439,17 +440,36 @@ export function foldNotification(
       return upsertCanonicalUser(
         entries,
         envelope.turn_id,
-        `user-event:${JSON.stringify([envelope.thread_id, envelope.seq])}`,
+        canonicalUserId(envelope.thread_id, envelope.seq),
         textOf(envelope.payload.data),
         envelope.payload.data.files,
       );
     }
-    return foldProjection(
+    const folded = foldProjection(
       entries,
       envelope.turn_id,
       envelope.payload.type,
       envelope.payload.data,
     );
+    // Sequence 1 must be the input on this same thread. A terminal by itself
+    // (e.g. compacted hydrate) cannot establish that no tool ran.
+    if (
+      envelope.payload.type === "turn_terminal" &&
+      envelope.seq === 2 &&
+      entries.some(
+        (entry) =>
+          entry.turnId === envelope.turn_id &&
+          entry.streamId === canonicalUserId(envelope.thread_id, 1),
+      )
+    ) {
+      return folded.map((entry) =>
+        entry.id === `terminal:${envelope.turn_id}` &&
+        entry.latestTurnOutcome !== "completed"
+          ? { ...entry, failedBeforeWork: true }
+          : entry,
+      );
+    }
+    return folded;
   }
 
   const params = notification.params;
@@ -1177,6 +1197,10 @@ function toolPreviewPrefix(preview: string): string | null {
     : null;
 }
 
+function canonicalUserId(thread: string, seq: number): string {
+  return `user-event:${JSON.stringify([thread, seq])}`;
+}
+
 function upsertCanonicalUser(
   entries: readonly TimelineEntry[],
   turnId: string,
@@ -1211,6 +1235,9 @@ function upsertCanonicalUser(
       : {}),
     ...(optimistic?.attachmentSizes
       ? { attachmentSizes: optimistic.attachmentSizes }
+      : {}),
+    ...(optimistic?.submittedMedia
+      ? { submittedMedia: optimistic.submittedMedia }
       : {}),
     ...canonicalUserFiles(files, optimistic),
   };

@@ -3,7 +3,8 @@ import { diffKind } from "../review/diff-presentation.ts";
 import { outputFileKey } from "./session-file-read.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { useState, type ReactNode } from "react";
-import type { TimelineEntry } from "./entry-model.ts";
+import type { RecoveryPrompt, TimelineEntry } from "./entry-model.ts";
+import { failedTurnAction, turnFailureReason } from "./turn-recovery.ts";
 import { summarizeTurn } from "./turn-summary.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./TurnSummary.module.css";
@@ -21,14 +22,19 @@ export function TurnSummary({
   entries,
   undo,
   onContinue,
+  latest = false,
+  transcript,
   changes,
   source,
   workspaceRoot = "",
 }: {
   turnId: string;
   terminal: TimelineEntry;
-  onContinue?: ((prompt: string) => void) | undefined;
+  onContinue?: ((prompt: RecoveryPrompt) => void) | undefined;
+  latest?: boolean;
   entries: readonly TimelineEntry[];
+  /** The visible transcript, for what came after this turn's input. */
+  transcript?: readonly TimelineEntry[] | undefined;
   /** Undo / redo for this turn, given whether it changed or may have changed files. */
   undo?:
     ((turn: { turnId: string; changed: boolean }) => ReactNode) | undefined;
@@ -62,19 +68,11 @@ export function TurnSummary({
         ? "failed"
         : "ended";
 
-  const restarted = terminal.terminalErrorCode === "orphaned_by_restart";
-  const limited =
-    terminal.terminalErrorCode === "rate_limited" ||
-    terminal.latestTurnOutcome === "rate_limited";
-  const terminalSummary = t(
-    restarted
-      ? "The server restarted before this response finished."
-      : limited
-        ? "The model provider is busy. You can continue this task when capacity returns."
-        : terminal.latestTurnOutcome === "interrupted"
-          ? "This turn was stopped before it completed."
-          : "This turn failed before it completed.",
-  );
+  const reason = turnFailureReason(terminal);
+  const recovery =
+    onContinue && reason
+      ? failedTurnAction(terminal, transcript ?? entries, latest, t)
+      : null;
   const terminalDetail =
     terminal.body !== "This turn was stopped before it completed." &&
     terminal.body !== "This turn failed before it completed."
@@ -180,10 +178,10 @@ export function TurnSummary({
         ) : null}
         {undo?.({ turnId, changed: recorded > 0 || summary.changesUnknown })}
       </details>
-      {terminal.latestTurnOutcome !== "completed" && terminal.body ? (
+      {outcome !== "complete" ? (
         <>
           <p className={failed ? styles.error : styles.meta}>
-            {terminalSummary}
+            {t(reason ?? "This turn was stopped before it completed.")}
           </p>
           {terminalDetail ? (
             <details>
@@ -195,39 +193,19 @@ export function TurnSummary({
           ) : null}
         </>
       ) : null}
-      {onContinue && (failed || limited) ? (
-        <button
-          type="button"
-          className="button button-sm"
-          onClick={() => {
-            // A restarted Core replays partial text in the UI, but its model history
-            // may contain only the user's message. Include the visible reply tail.
-            const partial =
-              restarted &&
-              entries
-                .findLast(
-                  (entry) =>
-                    entry.turnId === turnId &&
-                    entry.kind === "assistant" &&
-                    entry.body.trim(),
-                )
-                ?.body.trim();
-            const request = t(
-              "Continue the last request from the work already completed in this conversation.",
-            );
-            onContinue(
-              partial
-                ? request +
-                    "\n\n" +
-                    t("End of the partial reply:") +
-                    "\n" +
-                    Array.from(partial).slice(-4000).join("")
-                : request,
-            );
-          }}
-        >
-          {t("Continue this task")}
-        </button>
+      {onContinue && recovery ? (
+        <>
+          {recovery.detail && (
+            <p className={styles.meta}>{t(recovery.detail)}</p>
+          )}
+          <button
+            type="button"
+            className="button button-sm"
+            onClick={() => onContinue(recovery.prompt)}
+          >
+            {t(recovery.label)}
+          </button>
+        </>
       ) : null}
     </section>
   );
