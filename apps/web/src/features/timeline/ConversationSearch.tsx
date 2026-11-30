@@ -36,24 +36,6 @@ export function ConversationSearch({
     inputRef.current?.focus();
   }, []);
 
-  // Escape is two-stage (the standard search pattern): with a query it
-  // clears first, and an empty query closes the bar and returns focus to
-  // the composer.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && event.target === inputRef.current) {
-        event.preventDefault();
-        if (query.length > 0) {
-          onQueryChange("");
-          return;
-        }
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, onQueryChange, query]);
-
   return (
     <div className={styles.searchBar} role="search">
       <input
@@ -67,7 +49,16 @@ export function ConversationSearch({
         spellCheck={false}
         onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
+          if (
+            event.nativeEvent.isComposing ||
+            event.nativeEvent.keyCode === 229
+          )
+            return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            if (query) onQueryChange("");
+            else onClose();
+          } else if (event.key === "Enter") {
             event.preventDefault();
             if (event.shiftKey) {
               onPrevious();
