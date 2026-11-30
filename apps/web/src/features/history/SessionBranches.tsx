@@ -40,6 +40,7 @@ export function SessionBranches({
       <button
         type="button"
         className={styles.branchTrigger}
+        data-branches-trigger=""
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}

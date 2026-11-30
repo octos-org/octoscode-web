@@ -22,6 +22,8 @@ const ConversationExportDialog = lazy(
 interface ConversationActionsMenuProps {
   exportTitle: string;
   copySource?: ConversationCopySource | undefined;
+  /** Open the conversation fork dialog from a touch-reachable menu. */
+  onForkConversation?: (() => void) | undefined;
   /** Offered on phones: switch to the remote-control overview. */
   onOpenRemote?: (() => void) | undefined;
   /** Open the shared Help dialog; offered on phones from the header menu. */
@@ -36,6 +38,7 @@ interface ConversationActionsMenuProps {
 /** Secondary conversation actions leave the header's primary space to Panel. */
 export function ConversationActionsMenu({
   copySource,
+  onForkConversation,
   exportTitle,
   onOpenRemote,
   onOpenHelp,
@@ -104,6 +107,7 @@ export function ConversationActionsMenu({
 
   if (
     !copySource &&
+    !onForkConversation &&
     !onOpenRemote &&
     !phoneHandoff &&
     !onViewRememberedApprovals
@@ -152,6 +156,20 @@ export function ConversationActionsMenu({
               }}
             >
               {t("Export conversation…")}
+            </button>
+          ) : null}
+          {onForkConversation ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => {
+                close();
+                triggerRef.current?.focus();
+                onForkConversation();
+              }}
+            >
+              {t("Fork conversation…")}
             </button>
           ) : null}
           {onViewRememberedApprovals ? (

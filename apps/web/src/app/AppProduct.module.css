@@ -464,19 +464,26 @@
   }
 }
 
-/* Large text needs a second row to keep both tabs and header actions reachable. */
+/* Large text or a Branches trigger needs a second row to keep workspace name,
+   tabs and header actions reachable without overlap on narrow phones. */
 @media (max-width: 520px) {
   :global(
     :root:is([data-text-size="large"], [data-text-size="extra-large"])
       .conversation
-  ):has(> header > .conversationTabs) {
+  ):has(> header > .conversationTabs),
+  :global(.workspace-grid .conversation):has(
+      > header [data-branches-trigger]
+    ):has(> header > .conversationTabs) {
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
 
   :global(
     :root:is([data-text-size="large"], [data-text-size="extra-large"])
       .conversation-header
-  ):has(> .conversationTabs) {
+  ):has(> .conversationTabs),
+  :global(.workspace-grid .conversation-header):has(
+      [data-branches-trigger]
+    ):has(> .conversationTabs) {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 0;
 

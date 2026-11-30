@@ -23,6 +23,7 @@ export interface HistoryDialogProps {
   editMessage?: EditMessage | undefined;
   editBlocked?: string | null;
   onEditReady?: (fork: string) => void;
+  onOpenFork?: (fork: string) => void;
 }
 
 /** Selection is presentation only; the binding owns every asynchronous result. */
@@ -42,6 +43,7 @@ function BoundHistoryDialog({
   editMessage,
   editBlocked,
   onEditReady,
+  onOpenFork,
 }: HistoryDialogProps) {
   const t = useUiText();
   const coordinator = useMemo(
@@ -116,6 +118,13 @@ function BoundHistoryDialog({
       : mode === "rewind"
         ? "Rewind conversation"
         : "Fork conversation";
+  const canOpenFork = Boolean(
+    !editMessage &&
+    mode === "fork" &&
+    state.completed &&
+    state.forkedSessionId &&
+    onOpenFork,
+  );
   return (
     <ModalSurface
       backdropClassName={styles.backdrop!}
@@ -254,41 +263,55 @@ function BoundHistoryDialog({
                 )}
             </p>
           ) : null}
-          <button type="button" disabled={locked} onClick={() => void apply()}>
-            {editMessage ? (
-              t("Edit in new branch")
-            ) : (
-              <>
-                {t("Confirm")}{" "}
-                {mode === "undo"
-                  ? t("workspace restore")
-                  : t("conversation rewind")}
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            disabled={mutating}
-            onClick={() => {
-              if (editMessage) {
-                onClose();
-                return;
-              }
-              setSelectedSnapshot(null);
-              setSelectedCheckpoint(null);
-            }}
-          >
-            {t("Cancel")}
-          </button>
+          <div className={styles.confirmActions}>
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => void apply()}
+            >
+              {editMessage ? (
+                t("Edit in new branch")
+              ) : (
+                <>
+                  {t("Confirm")}{" "}
+                  {mode === "undo"
+                    ? t("workspace restore")
+                    : t("conversation rewind")}
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={mutating}
+              onClick={() => {
+                if (editMessage) {
+                  onClose();
+                  return;
+                }
+                setSelectedSnapshot(null);
+                setSelectedCheckpoint(null);
+              }}
+            >
+              {t("Cancel")}
+            </button>
+          </div>
         </section>
       ) : null}
-      {notice ? <p role="status">{notice}</p> : null}
+      {notice ? <p role="status">{t(notice)}</p> : null}
       {error ? <p role="alert">{t(error)}</p> : null}
       {state.forkedSessionId ? (
         <p className={styles.scope}>
           {t("Fork:") + " "}
           {state.forkedSessionId}
         </p>
+      ) : null}
+      {canOpenFork ? (
+        <button
+          type="button"
+          onClick={() => onOpenFork?.(state.forkedSessionId!)}
+        >
+          {t("Open fork")}
+        </button>
       ) : null}
       {editMessage &&
         state.completed &&
