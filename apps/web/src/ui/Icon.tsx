@@ -224,3 +224,13 @@ export function LinkIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+/** A four-point spark: What's new (N74). */
+export function SparkIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 24 24", className)}>
+      <path d="M12 3.5c.6 4.3 2.2 5.9 6.5 6.5-4.3.6-5.9 2.2-6.5 6.5-.6-4.3-2.2-5.9-6.5-6.5 4.3-.6 5.9-2.2 6.5-6.5Z" />
+      <path d="M18.5 15.5v4M16.5 17.5h4" />
+    </svg>
+  );
+}

@@ -59,6 +59,13 @@ const settings: readonly Setting[] = [
     keywords: "keyboard editor shortcuts 键盘 编辑 快捷键",
   },
   {
+    id: "whats-new",
+    section: "general",
+    label: "What's new",
+    keywords:
+      "release notes changes new features updates 新功能 更新 发布说明 变化",
+  },
+  {
     id: "notifications",
     section: "general",
     label: "Browser notifications",

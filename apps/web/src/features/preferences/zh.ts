@@ -3547,6 +3547,21 @@ const catalog: Readonly<Record<string, string>> = {
     "显示执行环境需要 Octos {version} 或更新版本。",
   "Listing the files in each folder needs Octos {version} or newer.":
     "列出各文件夹里的文件需要 Octos {version} 或更新版本。",
+  // N74 What's new
+  "What's new": "新功能",
+  "Close what's new": "关闭新功能",
+  "The main changes since v0.22. Go there opens each one.":
+    "v0.22 之后的主要变化。点“前往”打开每一项所在的位置。",
+  "Go there": "前往",
+  "Go there: {name}": "前往：{name}",
+  "Full release notes": "完整发布说明",
+  "The main changes since v0.22, each with a way to it.":
+    "v0.22 之后的主要变化，每一项都能直接前往。",
+  "Show what's new": "查看新功能",
+  "What's new since v0.22": "v0.22 之后的新功能",
+  "Dismiss what's new": "关闭新功能提示",
+  "Open a session to use this.": "先打开一个会话才能使用。",
+  "This server does not offer this.": "这台服务器不提供这项功能。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

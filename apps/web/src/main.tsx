@@ -7,6 +7,7 @@ import { consumePairingLink } from "./features/connection/pairing.ts";
 import { consumeOAuthCallback } from "./features/connectors/connector-oauth.ts";
 import { OAuthCallbackPage } from "./features/connectors/OAuthCallbackPage.tsx";
 import { installTouchPress } from "./app/touch-press.ts";
+import { noteWhatsNewAtStartup } from "./features/whats-new/whats-new-seen.ts";
 import "./app/theme.css";
 import "./app/base.css";
 
@@ -15,6 +16,9 @@ import "./app/base.css";
 // the resource requests made before this module runs.
 consumePairingLink();
 installTouchPress();
+// N74: whether this browser used the app before, read before connecting
+// writes anything, so a first visit is not told about "new" features.
+noteWhatsNewAtStartup();
 // A connector sign-in returning here: take its address off the page before the
 // first render, the same way as a pairing link.
 const oauthCallback = consumeOAuthCallback(window.location, window.history);
