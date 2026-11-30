@@ -1,4 +1,10 @@
-import { useId, useRef, useState, type MouseEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { TemplateShortcuts, UiLanguage } from "../preferences/model.ts";
@@ -263,6 +269,7 @@ export function ResumeSessionLink({
 }
 
 export interface TaskTemplateHomeProps {
+  activity?: ReactNode;
   variant: "session" | "chooser" | "workspace";
   language: UiLanguage;
   workspaceName?: string | undefined;
@@ -381,6 +388,7 @@ function keepUnderPointer(event: MouseEvent<HTMLElement>, change: () => void) {
 }
 
 export function TaskTemplateHome({
+  activity,
   variant,
   language,
   workspaceName,
@@ -470,6 +478,7 @@ export function TaskTemplateHome({
                 : copy.chooserLead}
         </p>
       </header>
+      {activity}
       {session && resume ? (
         <ResumeSessionLink language={language} target={resume} />
       ) : null}

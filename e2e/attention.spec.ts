@@ -7,7 +7,7 @@ import {
   productNavigation,
   selectSession,
   sendPrompt,
-  stopButton,
+  selectedSessionId,
 } from "./sessions";
 
 const WORKSPACE = "/workspace/attention-check";
@@ -49,18 +49,16 @@ test("a background Session completing while another is selected signals and ackn
   await enable(page);
   const navigation = productNavigation(page);
   const sessions = navigation.locator('[role="treeitem"][data-session-id]');
-  const originalSessionTitle = await sessions
-    .first()
-    .getAttribute("data-session-id");
-  if (!originalSessionTitle)
-    throw new Error("Expected a confirmed Session title");
+  const originalSessionTitle = await selectedSessionId(navigation);
+  const activity = navigation.getByRole("region", { name: "In progress" });
   await sendPrompt(page, "Continue this turn while I open another Session");
-  await expect(stopButton(page)).toBeVisible();
+  await expect(activity.getByRole("button", { name: /Running/ })).toBeVisible();
   await newSessionIn(navigation, "attention-check");
   await expect(sessions).toHaveCount(2);
   await expect(
     navigation.locator('[title="Completed in background"]'),
   ).toBeVisible();
+  await expect(activity).toHaveCount(0);
   await expect(page).toHaveTitle(`(1) ${originalTitle}`);
   expect(
     await page.evaluate(() => window.__attentionProbe.notices),

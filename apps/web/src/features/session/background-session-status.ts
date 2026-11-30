@@ -15,6 +15,15 @@ export function backgroundSessionState(
   if (queue.active || queue.pending.length) return "running";
   for (let index = timeline.length - 1; index >= 0; index -= 1) {
     const entry = timeline[index];
+    switch (entry?.latestTurnOutcome) {
+      case "completed":
+        return "completed";
+      case "errored":
+      case "rate_limited":
+        return "failed";
+      case "interrupted":
+        return "idle";
+    }
     if (
       entry?.kind === "system" &&
       entry.id.startsWith("terminal:") &&
@@ -22,6 +31,7 @@ export function backgroundSessionState(
     ) {
       if (entry.status === "complete") return "completed";
       if (entry.status === "error") return "failed";
+      return "idle";
     }
   }
   return "idle";

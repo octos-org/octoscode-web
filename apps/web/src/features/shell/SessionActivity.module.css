@@ -1,0 +1,89 @@
+.activity {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+  margin-block-end: 0.75rem;
+  text-align: start;
+}
+.activity h2 {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  font-size: 0.875rem;
+  color: var(--dsw-alias-label-primary);
+}
+.activity ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.activity button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: start;
+  cursor: pointer;
+}
+.activity button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.activity button:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: -2px;
+}
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status {
+  flex: none;
+  max-width: 55%;
+  color: var(--dsw-alias-label-secondary);
+}
+@media (pointer: coarse) {
+  .activity button {
+    min-height: 44px;
+  }
+}
+
+.activity li {
+  --indicator: var(--dsw-alias-state-business-primary);
+}
+.activity li[data-state="waiting"] {
+  --indicator: var(--dsw-alias-state-warn-primary);
+}
+.activity li[data-state="failed"] {
+  --indicator: var(--dsw-alias-state-error-primary);
+}
+.status::before {
+  content: "";
+  display: inline-block;
+  vertical-align: 0.1em;
+  margin-inline-end: 0.4em;
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: var(--indicator);
+}
+@container (max-width: 20rem) {
+  .activity button {
+    display: grid;
+    gap: 0.125rem;
+    justify-content: stretch;
+  }
+  .status {
+    max-width: none;
+    font-size: 0.75rem;
+  }
+}

@@ -178,7 +178,7 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
   await selectSession(sidebar, bKey);
   await expect(
     page
-      .getByRole("region", { name: "Conversation", exact: true })
+      .getByRole("log", { name: "Conversation timeline", exact: true })
       .getByText(/Peer results gathered|Keep A active/),
   ).toHaveCount(0);
   await releaseTerminal(request, sessionId);
@@ -207,7 +207,7 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
   await expect(b).toHaveAttribute("aria-current", "page");
   await expect(
     page
-      .getByRole("region", { name: "Conversation", exact: true })
+      .getByRole("log", { name: "Conversation timeline", exact: true })
       .getByText(/Peer results gathered|Keep A active/),
   ).toHaveCount(0);
   await a.click();
