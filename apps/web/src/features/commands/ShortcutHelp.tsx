@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { CloseButton } from "../../ui/CloseButton.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { CopyDiagnostics } from "../error/diagnostics.tsx";
 import styles from "./ShortcutHelp.module.css";
 import {
   providerKeyGuide,
@@ -13,6 +14,8 @@ export interface ShortcutHelpProps {
   chat: boolean;
   /** Compact/phone viewport: attachments live under "+" → Attach files (T-0769). */
   compact?: boolean;
+  /** N76: one-tap redacted diagnostics snapshot, built at click time. */
+  diagnosticsReport?: string | (() => string) | undefined;
   onClose: () => void;
 }
 
@@ -72,6 +75,7 @@ const CURATED_KEY_PAGES = [
 export function ShortcutHelp({
   chat,
   compact = false,
+  diagnosticsReport,
   onClose,
 }: ShortcutHelpProps) {
   const t = useUiText();
@@ -192,6 +196,17 @@ export function ShortcutHelp({
             </div>
           ))}
         </dl>
+        {diagnosticsReport ? (
+          <>
+            <h3 className={styles.sectionTitle}>{t("Diagnostics")}</h3>
+            <p className={styles.text}>
+              {t(
+                "Copies app and server versions, browser and connection state, and the recent error. Tokens, your folder names, and conversation content are left out. Nothing is sent anywhere.",
+              )}
+            </p>
+            <CopyDiagnostics report={diagnosticsReport} />
+          </>
+        ) : null}
       </div>
     </ModalSurface>
   );

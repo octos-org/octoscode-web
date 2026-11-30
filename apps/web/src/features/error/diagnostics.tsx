@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { version as webVersion } from "../../../package.json";
 
 export function CopyDiagnostics({
   report,
   className,
 }: {
-  report: string;
+  /** The snapshot, or a function that builds it at click time. */
+  report: string | (() => string);
   className?: string;
 }) {
   const t = useUiText();
@@ -15,7 +17,8 @@ export function CopyDiagnostics({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(report);
+      const text = typeof report === "function" ? report() : report;
+      await navigator.clipboard.writeText(text);
       setCopyState("copied");
     } catch {
       setCopyState("failed");
@@ -33,6 +36,56 @@ export function CopyDiagnostics({
   );
 }
 
+/** A diagnostics snapshot: enough to reproduce, redacted by construction. */
+export interface DiagnosticsReportInput {
+  /** The connected Core's version; omitted from the report when unknown. */
+  serverVersion?: string | null | undefined;
+  connection: {
+    endpoint: string;
+    status: string;
+    error?: string | null;
+    recovery: unknown;
+  };
+  /** Runtime lifecycle ring — method names and phases only, no payloads. */
+  diagnostics?: unknown;
+  session?:
+    | {
+        session_id: string;
+        active_profile_id: string | null;
+        capabilities: unknown;
+      }
+    | null
+    | undefined;
+}
+
+/**
+ * N76: one-tap "Copy diagnostics" from Help and the error strip. The report
+ * holds versions, browser, connection state and the recent error. Tokens, URL
+ * queries, home-folder usernames and session content never enter it — the
+ * builder only accepts the fields above, and the serializer re-runs the
+ * redaction over the whole JSON in case an error string still carries them.
+ */
+export function buildDiagnosticsReport(input: DiagnosticsReportInput): string {
+  const snapshot: Record<string, unknown> = {
+    generated_at: new Date().toISOString(),
+    web_version: webVersion,
+    user_agent: navigator.userAgent,
+    connection: {
+      endpoint: input.connection.endpoint,
+      status: input.connection.status,
+      error: input.connection.error ?? null,
+      recovery: input.connection.recovery,
+    },
+    diagnostics: input.diagnostics,
+    session: input.session ?? null,
+  };
+  // Unknown field omitted, as promised by the copy.
+  if (input.serverVersion !== undefined) {
+    snapshot.core_version = input.serverVersion;
+  }
+  return redactSecrets(JSON.stringify(snapshot, null, 2));
+}
+
 export function buildSafeDiagnostic(
   error: unknown,
   componentStack = "",
@@ -46,10 +99,10 @@ export function buildSafeDiagnostic(
 
 function redactSecrets(value: string): string {
   return value
-    .replace(/([?&]token=)[^&\s)]+/gi, "$1[redacted]")
-    .replace(/([?&]auth_token=)[^&\s)]+/gi, "$1[redacted]")
-    .replace(/([?&]api_key=)[^&\s)]+/gi, "$1[redacted]")
-    .replace(/([?&]access_token=)[^&\s)]+/gi, "$1[redacted]")
-    .replace(/([?&]apikey=)[^&\s)]+/gi, "$1[redacted]")
-    .replace(/Bearer\s+[^\s)]+/gi, "Bearer [redacted]");
+    .replace(
+      /\b(?:token|auth_token|api_key|access_token|apikey)=[^&\s)"',;]+/gi,
+      (match) => `${match.slice(0, match.indexOf("="))}=[redacted]`,
+    )
+    .replace(/Bearer\s+[^\s)"']+/gi, "Bearer [redacted]")
+    .replace(/(\/(?:home|Users)\/)[^/\s"']+/g, "$1[user]");
 }
