@@ -2175,8 +2175,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Connect your first model": "第一次连接模型",
   "Each provider's official key page: {value0}. For the others, use their official console. The default address is already filled in for the curated providers; only self-hosted or proxy services need a custom endpoint.":
     "各服务商的官方密钥页：{value0}。其他服务商请用其官方控制台。内置服务商的默认地址已经填好；只有自建或代理服务才需要勾「自定义地址」。",
-  "Undo points: with automatic snapshots on, Octos records the folder before each turn so a change can be rolled back. They are off by default. To turn them on, set snapshots.enabled to true in the profile's config on the server, then reopen the session.":
-    "撤销点：开启自动快照后，Octos 会在每一轮开始前记录文件夹，改动可以回退。快照默认关闭；要开启，请在服务端的 profile 配置里把 snapshots.enabled 设为 true，然后重新打开会话。",
+  "Undo points: with automatic snapshots on, Octos records the folder before each turn so a change can be rolled back. They are off by default. To turn them on, set snapshots.enabled to true in the profile's config on the server, then restart octos serve.":
+    "撤销点：开启自动快照后，Octos 会在每一轮开始前记录文件夹，改动可以回退。快照默认关闭；要开启，请在服务端的配置档案里把 snapshots.enabled 设为 true，然后重启 octos serve。",
   "Edit memory": "编辑记忆",
   "Keep it": "保留",
   "Not deleted: {reason}": "没有删除：{reason}",
@@ -2585,6 +2585,7 @@ const catalog: Readonly<Record<string, string>> = {
   "No preview or download route is available for this file.":
     "此文件没有可用的预览或下载途径。",
   "Show more": "显示更多",
+  "Show {count} more": "再显示 {count} 条",
   "Sandboxed preview of {name}": "{name} 的沙箱预览",
   "Previous page": "上一页",
   "Next page": "下一页",
