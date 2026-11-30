@@ -46,21 +46,17 @@ export async function newSessionIn(
   workspaceName: string,
 ): Promise<string> {
   const previous = await selectedSessionId(navigation);
-  // The button shows on hover, and the sidebar can shift under the pointer
-  // (In progress collapses when a turn ends): hover again until it lands.
-  await expect(async () => {
-    await navigation
-      .locator(`[data-workspace-name=${JSON.stringify(workspaceName)}]`)
-      .locator("button")
-      .filter({ hasText: workspaceName })
-      .first()
-      .hover();
-    await navigation
-      .locator(
-        `button[aria-label=${JSON.stringify(`New session in ${workspaceName}`)}]`,
-      )
-      .click({ timeout: 2_000 });
-  }).toPass({ timeout: 15_000 });
+  await navigation
+    .locator(`[data-workspace-name=${JSON.stringify(workspaceName)}]`)
+    .locator("button")
+    .filter({ hasText: workspaceName })
+    .first()
+    .hover();
+  await navigation
+    .locator(
+      `button[aria-label=${JSON.stringify(`New session in ${workspaceName}`)}]`,
+    )
+    .click();
   await expect
     .poll(() => selectedSessionId(navigation).catch(() => previous), {
       timeout: 15_000,
