@@ -3528,7 +3528,24 @@ const catalog: Readonly<Record<string, string>> = {
   "The server answered in a form this page cannot read.":
     "服务器返回的内容这个页面读不懂。",
   "Couldn't read usage. Check the connection and try again.":
-    "读取用量失败。检查连接后再试。",
+    "读取用量失败。检查连接后再试。", // N71: entries an older Octos server does not offer yet.
+  "This server runs Octos {version}.": "此服务器运行的是 Octos {version}。",
+  "This server did not report its version.": "此服务器没有报告版本。",
+  "How to update Octos": "如何更新 Octos",
+  "Creating and deleting scheduled tasks needs Octos {version} or newer.":
+    "新建和删除定时任务需要 Octos {version} 或更新版本。",
+  "Connector status is read-only here. Adding and managing connectors needs Octos {version} or newer.":
+    "这里只能查看连接器状态。添加和管理连接器需要 Octos {version} 或更新版本。",
+  "Reading and writing this session's memory needs Octos {version} or newer.":
+    "读写本会话的记忆需要 Octos {version} 或更新版本。",
+  "Editing and deleting memories needs Octos {version} or newer.":
+    "编辑和删除记忆需要 Octos {version} 或更新版本。",
+  "Installing reviewed skills needs Octos {version} or newer. Skill sources can still be reviewed read-only.":
+    "安装审阅过的技能需要 Octos {version} 或更新版本。现在仍可只读审阅技能来源。",
+  "Showing the execution environment needs Octos {version} or newer.":
+    "显示执行环境需要 Octos {version} 或更新版本。",
+  "Listing the files in each folder needs Octos {version} or newer.":
+    "列出各文件夹里的文件需要 Octos {version} 或更新版本。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

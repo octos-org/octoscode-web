@@ -39,6 +39,11 @@ import {
   type ServerTimeRange,
 } from "./server-clock.ts";
 import { useRunOutcomes } from "./use-run-outcomes.ts";
+import {
+  CORE_RELEASES,
+  CoreUpgradeNotice,
+  coreUpgrade,
+} from "../connection/core-requirements.tsx";
 import styles from "./ScheduledTasksPage.module.css";
 
 interface ScheduledTasksPageProps {
@@ -49,6 +54,8 @@ interface ScheduledTasksPageProps {
   sessionTitle: (sessionId: string) => string | null;
   /** Resolves whether that run's Session opened. */
   onOpenRun: (sessionId: string, turnId: string | null) => Promise<boolean>;
+  /** The connected Core's version: undefined until known, null when unreported. */
+  serverVersion?: string | null | undefined;
 }
 
 /** The list has no change event, so an open page reads it again on this beat. */
@@ -69,11 +76,17 @@ export function ScheduledTasksPage({
   sessionId,
   sessionTitle,
   onOpenRun,
+  serverVersion,
 }: ScheduledTasksPageProps) {
   const t = useUiText();
   const canToggle = supportsMethod(capabilities, CORE_UI_METHODS.CRON_TOGGLE);
   const canCreate = supportsMethod(capabilities, CRON_CREATE);
   const canDelete = supportsMethod(capabilities, CRON_DELETE);
+  const writesUpgrade = coreUpgrade(
+    canCreate && canDelete,
+    CORE_RELEASES.scheduledTaskWrites,
+    serverVersion,
+  );
   const [state, setState] = useState<CronListResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -490,12 +503,19 @@ export function ScheduledTasksPage({
               ) : null}
             </form>
           </details>
-        ) : (
+        ) : writesUpgrade ? null : (
           <p className={styles.notice}>
             {t("Creating scheduled tasks is not supported by this server.")}
           </p>
         )}
-        {!canDelete ? (
+        {writesUpgrade ? (
+          <CoreUpgradeNotice upgrade={writesUpgrade} className={styles.notice}>
+            {t(
+              "Creating and deleting scheduled tasks needs Octos {version} or newer.",
+              { version: writesUpgrade.since },
+            )}
+          </CoreUpgradeNotice>
+        ) : !canDelete ? (
           <p className={styles.hint}>
             {t("Deleting scheduled tasks is not supported by this server.")}
           </p>

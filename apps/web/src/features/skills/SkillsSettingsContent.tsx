@@ -28,6 +28,11 @@ import {
   skillJobsActive,
   skillJobStatus,
 } from "./action-fields.ts";
+import {
+  CORE_RELEASES,
+  CoreUpgradeNotice,
+  coreUpgrade,
+} from "../connection/core-requirements.tsx";
 import styles from "./SkillsSettings.module.css";
 
 interface SkillsSettingsContentProps {
@@ -37,6 +42,8 @@ interface SkillsSettingsContentProps {
   capabilities: UiProtocolCapabilities;
   /** Opens the surface where a skill source can be reviewed. */
   onManage: () => void;
+  /** The connected Core's version: undefined until known, null when unreported. */
+  serverVersion?: string | null | undefined;
 }
 
 export function SkillsSettingsContent({
@@ -45,11 +52,17 @@ export function SkillsSettingsContent({
   sessionId,
   capabilities,
   onManage,
+  serverVersion,
 }: SkillsSettingsContentProps) {
   const t = useUiText();
   const reviewedInstallAvailable =
     supportsFeature(capabilities, SKILLS_REVIEWED_INSTALL_FEATURE) &&
     supportsMethod(capabilities, APPUI_SKILL_METHODS.INSTALL_REVIEWED);
+  const installUpgrade = coreUpgrade(
+    reviewedInstallAvailable,
+    CORE_RELEASES.reviewedSkillInstall,
+    serverVersion,
+  );
   const actionsAvailable =
     supportsFeature(capabilities, SKILL_ACTIONS_UI_FEATURE) &&
     supportsMethod(capabilities, APPUI_SKILL_ACTION_METHODS.LIST) &&
@@ -201,7 +214,15 @@ export function SkillsSettingsContent({
           {t("Refresh skills")}
         </button>
       </header>
-      {!reviewedInstallAvailable && (
+      {installUpgrade ? (
+        <CoreUpgradeNotice upgrade={installUpgrade} className={styles.notice}>
+          {t(
+            "Installing reviewed skills needs Octos {version} or newer. Skill sources can still be reviewed read-only.",
+            { version: installUpgrade.since },
+          )}
+        </CoreUpgradeNotice>
+      ) : null}
+      {!reviewedInstallAvailable && !installUpgrade && (
         <p className={styles.notice}>
           {t(
             "Install is only offered when the server can prove it installs exactly the reviewed commit and checksum; everything else is reviewed read-only.",

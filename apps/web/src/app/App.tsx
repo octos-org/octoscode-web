@@ -298,6 +298,11 @@ import {
 } from "../features/work-mode/file-outputs.ts";
 import { ChatFileOutputsControl } from "../features/work-mode/ChatFileOutputsControl.tsx";
 import { SessionActivity } from "../features/shell/SessionActivity.tsx";
+import {
+  CORE_RELEASES,
+  coreUpgrade,
+  useServerVersion,
+} from "../features/connection/core-requirements.tsx";
 // Not lazy: a phone's first drawer open waited for the chunk and React's
 // Suspense reveal throttle (about 300 ms more than later opens, N70).
 import { SessionSidebar } from "../features/shell/SessionSidebar.tsx";
@@ -1440,6 +1445,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // unambiguous; mixed profiles still wait for the authoritative one.
   const knownProfiles = new Set(
     knownSessions.map((ref) => ref.profileId).filter(Boolean),
+  );
+  // N71: the Core's own version, so an entry it is too old for can say which
+  // release offers it.
+  const serverVersion = useServerVersion(
+    protocol.client,
+    session.capabilities,
+    protocol.authorityKey,
   );
   const catalogProfileId =
     session.opened?.active_profile_id?.trim() ||
@@ -3343,6 +3355,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
+      serverVersion={serverVersion}
       onCompose={() => {
         if (presentation === "drawer") closePanelDrawer();
         setConversationTab("chat");
@@ -5307,21 +5320,32 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     session.status,
   ]);
 
-  const executionEnvironment = useExecutionEnvironment({
+  const executionEnvironmentAvailable =
+    supportsFeature(
+      session.opened?.capabilities,
+      SESSION_EXECUTION_ENVIRONMENT_FEATURE,
+    ) &&
+    supportsMethod(
+      session.opened?.capabilities,
+      SESSION_EXECUTION_ENVIRONMENT_READ,
+    );
+  const executionEnvironmentRead = useExecutionEnvironment({
     client: protocol.client,
     sessionId: session.opened?.session_id ?? null,
     profileId: session.opened?.active_profile_id ?? null,
-    available:
-      supportsFeature(
-        session.opened?.capabilities,
-        SESSION_EXECUTION_ENVIRONMENT_FEATURE,
-      ) &&
-      supportsMethod(
-        session.opened?.capabilities,
-        SESSION_EXECUTION_ENVIRONMENT_READ,
-      ),
+    available: executionEnvironmentAvailable,
     enabled: sessionConfigOpen,
   });
+  const executionEnvironmentUpgrade = coreUpgrade(
+    executionEnvironmentAvailable,
+    CORE_RELEASES.executionEnvironment,
+    serverVersion,
+  );
+  const executionEnvironment =
+    executionEnvironmentRead ??
+    (sessionConfigOpen && session.opened && executionEnvironmentUpgrade
+      ? { status: "upgrade" as const, upgrade: executionEnvironmentUpgrade }
+      : null);
 
   if (!showProductShell) {
     const gateStatus =
@@ -5986,7 +6010,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 ? { serverWorkingDirectory }
                                 : {})}
                               {...(recentWorkspaces[0]
-                                ? { recentWorkspaceId: recentWorkspaces[0].id }
+                                ? {
+                                    recentWorkspaceId: recentWorkspaces[0].id,
+                                  }
                                 : {})}
                               {...(workspaceBrowse
                                 ? { browse: workspaceBrowse }
@@ -6271,7 +6297,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             <small data-waiting-feedback="true">
                               <br />
                               {t(longWait.phase)} ·{" "}
-                              {t("Elapsed {value0}", { value0: waitDuration })}
+                              {t("Elapsed {value0}", {
+                                value0: waitDuration,
+                              })}
                               <br />
                               <span aria-live="polite">
                                 {t(
@@ -7329,6 +7357,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       return null;
                     }}
                     onOpenRun={openScheduledRun}
+                    serverVersion={serverVersion}
                   />
                 </Suspense>
               ) : null}
@@ -8088,6 +8117,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             setSettingsOpen(false);
                             setProfileExtensionsMode("skills");
                           }}
+                          serverVersion={serverVersion}
                         />
                       </Suspense>
                     ),
@@ -8106,6 +8136,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           authenticatedProfileId={authenticatedMemoryProfileId}
                           sessionProfileId={memoryProfileId}
                           capabilities={session.capabilities!}
+                          serverVersion={serverVersion}
                           onUnsavedEditChange={handleMemoryUnsavedEditChange}
                           leaveIntent={pendingMemoryLeave?.kind ?? null}
                           onCancelLeave={() => setPendingMemoryLeave(null)}
@@ -8141,6 +8172,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           profileId={settingsProfileId}
                           sessionId={session.opened.session_id}
                           capabilities={session.capabilities!}
+                          serverVersion={serverVersion}
                         />
                       </Suspense>
                     ),

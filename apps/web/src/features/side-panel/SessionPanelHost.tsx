@@ -6,6 +6,10 @@ import {
   useState,
   type RefObject,
 } from "react";
+import {
+  CORE_RELEASES,
+  compareVersions,
+} from "../connection/core-requirements.tsx";
 import type {
   PlanUpdated,
   UiProtocolCapabilities,
@@ -64,6 +68,8 @@ export interface SessionPanelHostProps {
   tree: FilesTabProps["tree"];
   /** Open a workspace file that is not a recorded change: select + preview. */
   onOpenPath?: ((path: string) => void) | undefined;
+  /** The connected Core's version: undefined until known, null when unreported. */
+  serverVersion?: string | null | undefined;
   changes: readonly SessionFileChange[];
   /** This tab undid the Session's latest turn (and has not redone it). */
   changesUndone?: boolean;
@@ -104,9 +110,15 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       | null
       | undefined;
   }>({ root: props.workspaceRoot, page: undefined });
+  // N71: the tree listing is not advertised. A server older than the release
+  // that added it answers the probe with its flat listing, which is often
+  // empty and must not pass for an empty tree.
+  const treeTooOld =
+    Boolean(props.serverVersion) &&
+    compareVersions(props.serverVersion!, CORE_RELEASES.workspaceTree) < 0;
   useEffect(() => {
     const tree = props.tree;
-    if (!tree) return;
+    if (!tree || treeTooOld) return;
     let live = true;
     const root = props.workspaceRoot;
     setTreeProbe({ root, page: undefined });
@@ -119,9 +131,10 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
     return () => {
       live = false;
     };
-  }, [props.tree, props.workspaceRoot]);
-  const treePage =
-    props.tree && treeProbe.root === props.workspaceRoot
+  }, [props.tree, props.workspaceRoot, treeTooOld]);
+  const treePage = treeTooOld
+    ? null
+    : props.tree && treeProbe.root === props.workspaceRoot
       ? treeProbe.page
       : undefined;
   const treeListed = props.tree !== null && Boolean(treePage);
@@ -292,6 +305,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           browse={props.browse}
           tree={props.tree}
           treePage={treePage}
+          serverVersion={props.serverVersion}
           changes={props.changes}
           onOpenChange={openChange}
           onOpenPath={(path) =>
