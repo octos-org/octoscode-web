@@ -384,6 +384,16 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .progress > span {
+    animation: none;
+  }
+}
+
+:global(:root[data-reduced-motion="true"]) .progress > span {
+  animation: none;
+}
+
 @media (max-width: 760px) {
   .fields,
   .profileFields,

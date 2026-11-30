@@ -1,4 +1,5 @@
 import { collectMatchOffsets } from "./search-matches.ts";
+import { prefersReducedMotion } from "../preferences/motion.ts";
 import {
   useCallback,
   useEffect,
@@ -172,10 +173,8 @@ export function useConversationSearch(
       const element =
         range.startContainer.parentElement ?? (range.startContainer as Element);
       // 反-8: the CSS reduced-motion rule cannot reach a scripted smooth
-      // scroll, so ask the media query directly.
-      const reduce = window.matchMedia?.(
-        "(prefers-reduced-motion: reduce)",
-      ).matches;
+      // scroll, so check both the in-app override and the system media query.
+      const reduce = prefersReducedMotion();
       element.scrollIntoView({
         block: "center",
         behavior: reduce ? "auto" : "smooth",

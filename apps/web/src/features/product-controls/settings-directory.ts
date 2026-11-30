@@ -53,6 +53,13 @@ const settings: readonly Setting[] = [
     keywords: "spacing compact comfortable 密度 间距 紧凑 舒适",
   },
   {
+    id: "motion",
+    section: "general",
+    label: "Interface animations",
+    keywords:
+      "motion animations reduce transitions accessibility 动画 动效 减少动态效果 过渡 关闭动画 无障碍",
+  },
+  {
     id: "vim",
     section: "general",
     label: "Vim editing",

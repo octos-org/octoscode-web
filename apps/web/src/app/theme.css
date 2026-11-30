@@ -188,6 +188,24 @@
   --shiki-token-link: light-dark(#1864ab, #74c0fc);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dsw-motion-enter: 0ms;
+    --dsw-motion-feedback: 0ms;
+    --dsw-transition-duration: 0s;
+    --dsw-transition-duration-slow: 0s;
+    --dsw-press-scale: none;
+  }
+}
+
+:root[data-reduced-motion="true"] {
+  --dsw-motion-enter: 0ms;
+  --dsw-motion-feedback: 0ms;
+  --dsw-transition-duration: 0s;
+  --dsw-transition-duration-slow: 0s;
+  --dsw-press-scale: none;
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
 }

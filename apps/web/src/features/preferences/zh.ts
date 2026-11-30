@@ -3740,6 +3740,12 @@ const catalog: Readonly<Record<string, string>> = {
   "No matching results.": "没有匹配的结果。",
   "Type to search sessions, files, templates and settings.":
     "输入文字即可搜索会话、文件、模板和设置。",
+  // N85: Respect system prefers-reduced-motion and allow disabling UI animations.
+  "Interface animations": "界面动画",
+  "Follow system": "跟随系统",
+  "Off (reduce motion)": "关闭（减少动态效果）",
+  "Follow system respects your operating system's reduced-motion setting. Choose Off to turn off transitions and loading animations in this browser.":
+    "跟随系统会尊重操作系统的减少动态效果设置。选择关闭可在此浏览器中单独关闭过渡与加载动画。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

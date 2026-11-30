@@ -173,6 +173,16 @@
   }
 }
 
+:global(:root[data-reduced-motion="true"])
+  .reasoningBlockLive
+  .reasoningHeader
+  strong,
+:global(:root[data-reduced-motion="true"]) .toolBlockLive .toolHeader strong {
+  animation: none;
+  background-image: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .reasoningHeader,
 .toolHeader {
   display: flex;
@@ -317,11 +327,19 @@
   .toolBlock,
   .reasoningHeader,
   .toolHeader,
+  .stepGroupHeader,
   .chevron,
   .statusGlyph[data-status="running"],
   .reasoningBlock::details-content,
   .toolBlock::details-content {
     animation: none;
+    transition: none;
+  }
+}
+
+@supports (interpolate-size: allow-keywords) {
+  :global(:root[data-reduced-motion="true"]) .reasoningBlock::details-content,
+  :global(:root[data-reduced-motion="true"]) .toolBlock::details-content {
     transition: none;
   }
 }

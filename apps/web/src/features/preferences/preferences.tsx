@@ -1,7 +1,7 @@
 import {
   createContext,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -42,7 +42,7 @@ export function PreferencesProvider({
     ownedStore.getSnapshot,
     ownedStore.getSnapshot,
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof document !== "undefined")
       return bindPreferencesDocument(ownedStore, document.documentElement);
   }, [ownedStore]);
@@ -69,6 +69,7 @@ export function usePreferences() {
       setVimMode: providedStore?.setVimMode ?? ignoreChange,
       setTextSize: providedStore?.setTextSize ?? ignoreChange,
       setDensity: providedStore?.setDensity ?? ignoreChange,
+      setMotion: providedStore?.setMotion ?? ignoreChange,
       save: providedStore?.save ?? cannotSave,
       toggleFavoriteTemplate:
         providedStore?.toggleFavoriteTemplate ?? ignoreChange,

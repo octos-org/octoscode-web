@@ -6,6 +6,7 @@ import {
   isUiLanguage,
   isTextSize,
   isInterfaceDensity,
+  isMotionPreference,
 } from "./model.ts";
 import { usePreferences } from "./preferences.tsx";
 import { useUiText } from "./ui-text.tsx";
@@ -99,6 +100,25 @@ export function BrowserPreferencesContent() {
             <option value="compact">{t("Compact")}</option>
           </select>
         </label>
+        <label>
+          {t("Interface animations")}
+          <select
+            data-setting="motion"
+            value={preferences.motion}
+            onChange={(event) => {
+              if (isMotionPreference(event.target.value))
+                preferences.setMotion(event.target.value);
+            }}
+          >
+            <option value="system">{t("Follow system")}</option>
+            <option value="reduce">{t("Off (reduce motion)")}</option>
+          </select>
+        </label>
+        <p className={styles.note}>
+          {t(
+            "Follow system respects your operating system's reduced-motion setting. Choose Off to turn off transitions and loading animations in this browser.",
+          )}
+        </p>
         <label className={styles.toggle}>
           <input
             type="checkbox"
