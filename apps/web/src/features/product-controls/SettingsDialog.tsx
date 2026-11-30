@@ -3,7 +3,13 @@
  * SettingsRoot at revision b150a551b8d465e31e418e1b2eaf5e79bbb7d28e.
  * Copyright (c) 2026 DeepSeek, MIT License. See THIRD_PARTY_NOTICES.md.
  */
-import { useId, useRef, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { SurfaceBoundary } from "../error/SurfaceBoundary.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import {
@@ -13,6 +19,7 @@ import {
   MemoryIcon,
   ModelsIcon,
   SkillsIcon,
+  SearchIcon,
 } from "../../ui/Icon.tsx";
 import { CloseButton } from "../../ui/CloseButton.tsx";
 import { settingsNavigationIntent } from "./selection-policy.ts";
@@ -21,6 +28,11 @@ import type {
   SettingsSectionId,
   SettingsSlots,
 } from "./types.ts";
+import { useUiText } from "../preferences/ui-text.tsx";
+import {
+  findSettings,
+  type SettingsAvailability,
+} from "./settings-directory.ts";
 import styles from "./SettingsDialog.module.css";
 import shell from "../../ui/SettingsSurface.module.css";
 
@@ -37,7 +49,8 @@ export interface SettingsDialogProps {
   labels: SettingsLabels;
   slots: SettingsSlots;
   actions?: ReactNode;
-  onSectionChange: (section: SettingsSectionId) => void;
+  available: SettingsAvailability;
+  onSectionChange: (section: SettingsSectionId, entered?: () => void) => void;
   onClose: () => void;
 }
 
@@ -75,34 +88,86 @@ export function SettingsDialog({
   labels,
   slots,
   actions,
+  available,
   onSectionChange,
   onClose,
 }: SettingsDialogProps) {
   const titleId = useId();
   const navId = useId();
-  const generalId = `${navId}-general`;
-  const modelsId = `${navId}-models`;
-  const skillsId = `${navId}-skills`;
-  const memoryId = `${navId}-memory`;
-  const connectorsId = `${navId}-connectors`;
-  const storageId = `${navId}-storage`;
+  const t = useUiText();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const [query, setQuery] = useState("");
+  const [destination, setDestination] = useState<{
+    section: SettingsSectionId;
+    id: string;
+  } | null>(null);
+  const groups: { title: string; sections: SettingsSectionId[] }[] = [
+    { title: t("Workspace"), sections: ["general", "connectors", "storage"] },
+    { title: t("Assistant"), sections: ["models", "skills", "memory"] },
+  ];
+  const sections = groups.flatMap((group) =>
+    group.sections.filter((section) => slots[section] !== undefined),
+  );
+  const effectiveSection = sections.includes(activeSection)
+    ? activeSection
+    : "general";
+  const activeButtonId = navId + "-" + effectiveSection;
+  const searching = Boolean(query.trim());
+  const matches = searching ? findSettings(query, sections, available, t) : [];
+  const icons = {
+    general: GearIcon,
+    models: ModelsIcon,
+    skills: SkillsIcon,
+    memory: MemoryIcon,
+    connectors: ConnectorsIcon,
+    storage: FolderIcon,
+  };
+
+  useLayoutEffect(() => {
+    const container = panel.current;
+    if (!container || !destination || destination.section !== effectiveSection)
+      return;
+    const focus = () => {
+      const target =
+        destination.id === destination.section
+          ? container
+          : container.querySelector<HTMLElement>(
+              `[data-setting="${destination.id}"]`,
+            );
+      if (!target) return false;
+      const node = target.matches(":disabled")
+        ? (target.closest("label") ?? target)
+        : target;
+      if (
+        !node.hasAttribute("tabindex") &&
+        !node.matches("input,select,button,a[href]")
+      )
+        node.tabIndex = -1;
+      node.focus({ preventScroll: true });
+      if (node === container) container.scrollTop = 0;
+      else node.scrollIntoView({ block: "center", inline: "nearest" });
+      setDestination(null);
+      return true;
+    };
+    if (focus()) return;
+    // The requested settings surface can still be loading inside Suspense.
+    const observer = new MutationObserver(() => {
+      if (focus()) observer.disconnect();
+    });
+    observer.observe(container, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [destination, effectiveSection]);
   if (!open) return null;
 
-  const hasModels = slots.models !== undefined;
-  const hasSkills = slots.skills !== undefined;
-  const hasMemory = slots.memory !== undefined;
-  const hasConnectors = slots.connectors !== undefined;
-  const effectiveSection =
-    slots[activeSection] === undefined ? "general" : activeSection;
-
-  const choose = (next: SettingsSectionId) => {
-    const intent = settingsNavigationIntent(activeSection, next);
-    if (intent !== null) onSectionChange(intent);
-  };
-  const activeButtonId = `${navId}-${effectiveSection}`;
-  const content = slots[effectiveSection];
-
+  function openMatch(item: { section: SettingsSectionId; id: string }) {
+    const entered = () => {
+      setQuery("");
+      setDestination(item);
+    };
+    if (item.section === effectiveSection) entered();
+    else onSectionChange(item.section, entered);
+  }
   return (
     <ModalSurface
       backdropClassName={shell.overlay!}
@@ -116,104 +181,99 @@ export function SettingsDialog({
         <div id={titleId} className={styles.navTitle}>
           {labels.title}
         </div>
-        <div className={styles.navList}>
-          <button
-            id={generalId}
-            type="button"
-            className={
-              effectiveSection === "general"
-                ? `${styles.navCell} ${styles.active}`
-                : styles.navCell
-            }
-            aria-current={effectiveSection === "general" ? "page" : undefined}
-            onClick={() => choose("general")}
-          >
-            <GearIcon />
-            <span className={styles.navLabel}>{labels.general}</span>
-          </button>
-          {hasModels ? (
-            <button
-              id={modelsId}
-              type="button"
-              className={
-                effectiveSection === "models"
-                  ? `${styles.navCell} ${styles.active}`
-                  : styles.navCell
+        <label className={styles.search}>
+          <SearchIcon size={16} />
+          <input
+            type="search"
+            aria-label={t("Search settings")}
+            placeholder={t("Search settings")}
+            value={query}
+            onChange={(e) => {
+              setDestination(null);
+              setQuery(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter" && matches.length) {
+                e.preventDefault();
+                openMatch(matches[0]!);
               }
-              aria-current={effectiveSection === "models" ? "page" : undefined}
-              onClick={() => choose("models")}
-            >
-              <ModelsIcon />
-              <span className={styles.navLabel}>{labels.models}</span>
-            </button>
-          ) : null}
-          {hasSkills ? (
-            <button
-              id={skillsId}
-              type="button"
-              className={
-                effectiveSection === "skills"
-                  ? `${styles.navCell} ${styles.active}`
-                  : styles.navCell
-              }
-              aria-current={effectiveSection === "skills" ? "page" : undefined}
-              onClick={() => choose("skills")}
-            >
-              <SkillsIcon />
-              <span className={styles.navLabel}>{labels.skills}</span>
-            </button>
-          ) : null}
-          {hasMemory ? (
-            <button
-              id={memoryId}
-              type="button"
-              className={
-                effectiveSection === "memory"
-                  ? `${styles.navCell} ${styles.active}`
-                  : styles.navCell
-              }
-              aria-current={effectiveSection === "memory" ? "page" : undefined}
-              onClick={() => choose("memory")}
-            >
-              <MemoryIcon />
-              <span className={styles.navLabel}>{labels.memory}</span>
-            </button>
-          ) : null}
-          {hasConnectors ? (
-            <button
-              id={connectorsId}
-              type="button"
-              className={
-                effectiveSection === "connectors"
-                  ? `${styles.navCell} ${styles.active}`
-                  : styles.navCell
-              }
-              aria-current={
-                effectiveSection === "connectors" ? "page" : undefined
-              }
-              onClick={() => choose("connectors")}
-            >
-              <ConnectorsIcon />
-              <span className={styles.navLabel}>{labels.connectors}</span>
-            </button>
-          ) : null}
-          {slots.storage !== undefined && (
-            <button
-              id={storageId}
-              type="button"
-              className={
-                effectiveSection === "storage"
-                  ? `${styles.navCell} ${styles.active}`
-                  : styles.navCell
-              }
-              aria-current={effectiveSection === "storage" ? "page" : undefined}
-              onClick={() => choose("storage")}
-            >
-              <FolderIcon />
-              <span className={styles.navLabel}>{labels.storage}</span>
-            </button>
-          )}
-        </div>
+            }}
+          />
+        </label>
+        {searching ? (
+          <div className={styles.results}>
+            {matches.length ? (
+              matches.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  aria-label={item.label}
+                  className={styles.result}
+                  onClick={() => openMatch(item)}
+                >
+                  <span>{item.label}</span>
+                  <small>{labels[item.section]}</small>
+                </button>
+              ))
+            ) : (
+              <p role="status">{t("No matching settings")}</p>
+            )}
+          </div>
+        ) : (
+          <div className={styles.navList}>
+            {groups.map((group) => {
+              const visible = group.sections.filter((section) =>
+                sections.includes(section),
+              );
+              return (
+                visible.length > 0 && (
+                  <div
+                    key={group.title}
+                    className={styles.group}
+                    role="group"
+                    aria-label={group.title}
+                  >
+                    <div className={styles.groupTitle}>{group.title}</div>
+                    <div className={styles.groupButtons}>
+                      {visible.map((section) => {
+                        const Icon = icons[section];
+                        return (
+                          <button
+                            key={section}
+                            id={navId + "-" + section}
+                            type="button"
+                            className={
+                              effectiveSection === section
+                                ? `${styles.navCell} ${styles.active}`
+                                : styles.navCell
+                            }
+                            aria-current={
+                              effectiveSection === section ? "page" : undefined
+                            }
+                            onClick={() => {
+                              setDestination(null);
+                              const next = settingsNavigationIntent(
+                                activeSection,
+                                section,
+                              );
+                              if (next) onSectionChange(next);
+                            }}
+                          >
+                            <Icon />
+                            <span className={styles.navLabel}>
+                              {labels[section]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )
+              );
+            })}
+          </div>
+        )}
       </nav>
       <div className={styles.content}>
         <div className={styles.header}>
@@ -227,14 +287,17 @@ export function SettingsDialog({
         <section
           className={styles.options}
           role="tabpanel"
-          aria-labelledby={activeButtonId}
+          ref={panel}
+          tabIndex={-1}
+          aria-label={searching ? labels[effectiveSection] : undefined}
+          aria-labelledby={searching ? undefined : activeButtonId}
           data-settings-section={effectiveSection}
         >
           <SurfaceBoundary
             key={effectiveSection}
             name={labels[effectiveSection]}
           >
-            {content}
+            {slots[effectiveSection]}
           </SurfaceBoundary>
         </section>
       </div>

@@ -17,7 +17,6 @@ export type ProductConnectionStatus =
 
 export interface GeneralSettingsContentProps {
   serverOrigin: string;
-  attentionSettings?: AttentionSettings;
   connectionStatus: ProductConnectionStatus;
   workspaceLabel?: string | null;
   workspacePath?: string | null;
@@ -66,6 +65,7 @@ function statusClass(status: ProductConnectionStatus): string {
 }
 
 interface SettingRowProps {
+  setting?: string;
   title: string;
   description: string;
   value?: string | null;
@@ -73,13 +73,14 @@ interface SettingRowProps {
 }
 
 function SettingRow({
+  setting,
   title,
   description,
   value,
   valueIsPath = false,
 }: SettingRowProps) {
   return (
-    <div className={styles.settingRow}>
+    <div data-setting={setting} className={styles.settingRow}>
       <div className={styles.settingCopy}>
         <div className={styles.settingTitle}>{title}</div>
         <div className={styles.settingDescription}>{description}</div>
@@ -106,7 +107,6 @@ function SettingRow({
  */
 export function GeneralSettingsContent({
   serverOrigin,
-  attentionSettings,
   connectionStatus,
   workspaceLabel,
   workspacePath,
@@ -123,11 +123,6 @@ export function GeneralSettingsContent({
   onStopServer,
 }: GeneralSettingsContentProps) {
   const t = useUiText();
-  const attentionAction = attentionSettings?.pending
-    ? t("Enabling…")
-    : attentionSettings?.enabled
-      ? t("On")
-      : t("Enable");
   const [diagnosticsCopied, setDiagnosticsCopied] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState(false);
   const connectionBusy = connectionStatus === "connecting";
@@ -168,7 +163,7 @@ export function GeneralSettingsContent({
 
   return (
     <div className={styles.section} data-product-settings="general">
-      <div className={styles.settingRow}>
+      <div data-setting="server" className={styles.settingRow}>
         <div className={styles.settingCopy}>
           <div className={styles.settingTitle}>{t("Octos server")}</div>
           <div className={styles.connectionStatus} role="status">
@@ -188,7 +183,7 @@ export function GeneralSettingsContent({
       </div>
 
       {chat ? (
-        <div className={styles.settingRow}>
+        <div data-setting="workspace" className={styles.settingRow}>
           <div className={styles.settingCopy}>
             <div className={styles.settingTitle}>{t("This chat's folder")}</div>
             <div className={styles.settingDescription}>
@@ -219,6 +214,7 @@ export function GeneralSettingsContent({
         </div>
       ) : workspaceLabel || workspacePath ? (
         <SettingRow
+          setting="workspace"
           title={t("Current workspace")}
           description={
             workspacePath ?? t("The workspace attached to this session.")
@@ -238,13 +234,17 @@ export function GeneralSettingsContent({
 
       {displayProfile && !chat ? (
         <SettingRow
+          setting="profile"
           title={t("Profile")}
           description={t("The Octos profile backing this session.")}
           value={displayProfile}
         />
       ) : null}
 
-      <div className={`${styles.settingRow} ${styles.connectionActionsRow}`}>
+      <div
+        data-setting="remembered-approvals"
+        className={`${styles.settingRow} ${styles.connectionActionsRow}`}
+      >
         <div className={styles.settingCopy}>
           <div className={styles.settingTitle}>{t("Remembered approvals")}</div>
           <div className={styles.settingDescription}>
@@ -268,7 +268,10 @@ export function GeneralSettingsContent({
       </div>
 
       {sessionReference ? (
-        <div className={`${styles.settingRow} ${styles.connectionActionsRow}`}>
+        <div
+          data-setting="link"
+          className={`${styles.settingRow} ${styles.connectionActionsRow}`}
+        >
           <div className={styles.settingCopy}>
             <div className={styles.settingTitle}>{t("Conversation link")}</div>
             <div className={styles.settingDescription}>
@@ -285,53 +288,11 @@ export function GeneralSettingsContent({
         </div>
       ) : null}
 
-      {attentionSettings ? (
-        <div className={`${styles.settingRow} ${styles.connectionActionsRow}`}>
-          <div className={styles.settingCopy}>
-            <div
-              className={styles.settingTitle}
-              id="desktop-notifications-title"
-            >
-              {t("Browser notifications")}
-            </div>
-            <div
-              className={styles.settingDescription}
-              id="desktop-notifications-description"
-              role={attentionSettings.error ? "alert" : "status"}
-            >
-              {t(attentionSettings.message)}
-            </div>
-            {attentionSettings.sessionMute ? (
-              <label className={styles.appearanceOption}>
-                <input
-                  type="checkbox"
-                  checked={attentionSettings.sessionMute.muted}
-                  onChange={attentionSettings.sessionMute.toggle}
-                />{" "}
-                {t("Mute this session")}
-              </label>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            // WCAG 2.5.3: the visible action word must be part of the
-            // accessible name, with the setting it belongs to.
-            aria-label={t("{action} — browser notifications", {
-              action: attentionAction,
-            })}
-            aria-describedby="desktop-notifications-description"
-            aria-pressed={attentionSettings.enabled}
-            disabled={attentionSettings.pending || !attentionSettings.available}
-            onClick={attentionSettings.onToggle}
-          >
-            {attentionAction}
-          </button>
-        </div>
-      ) : null}
-
       {onCopyDiagnostics ? (
-        <div className={`${styles.settingRow} ${styles.connectionActionsRow}`}>
+        <div
+          data-setting="diagnostics"
+          className={`${styles.settingRow} ${styles.connectionActionsRow}`}
+        >
           <div className={styles.settingCopy}>
             <div className={styles.settingTitle}>{t("Diagnostics")}</div>
             <div className={styles.settingDescription}>
@@ -371,7 +332,10 @@ export function GeneralSettingsContent({
         </div>
       ) : null}
 
-      <div className={`${styles.settingRow} ${styles.connectionActionsRow}`}>
+      <div
+        data-setting="connection"
+        className={`${styles.settingRow} ${styles.connectionActionsRow}`}
+      >
         <div className={styles.settingCopy}>
           <div className={styles.settingTitle}>{t("Connection")}</div>
           <div className={styles.settingDescription}>
@@ -408,7 +372,10 @@ export function GeneralSettingsContent({
       </div>
 
       {showStopServer ? (
-        <div className={`${styles.settingRow} ${styles.connectionActionsRow}`}>
+        <div
+          data-setting="stop"
+          className={`${styles.settingRow} ${styles.connectionActionsRow}`}
+        >
           <div className={styles.settingCopy}>
             <div className={styles.settingTitle}>{t("Stop server")}</div>
             <div className={styles.settingDescription}>
@@ -475,6 +442,64 @@ export function GeneralSettingsContent({
           </div>
         </ModalSurface>
       ) : null}
+    </div>
+  );
+}
+
+export function NotificationSettings({
+  attentionSettings,
+}: {
+  attentionSettings: AttentionSettings;
+}) {
+  const t = useUiText();
+  const attentionAction = attentionSettings.pending
+    ? t("Enabling…")
+    : attentionSettings.enabled
+      ? t("On")
+      : t("Enable");
+  return (
+    <div
+      data-setting="notifications"
+      className={`${styles.settingRow} ${styles.connectionActionsRow}`}
+    >
+      <div className={styles.settingCopy}>
+        <div className={styles.settingTitle} id="desktop-notifications-title">
+          {t("Browser notifications")}
+        </div>
+        <div
+          className={styles.settingDescription}
+          id="desktop-notifications-description"
+          role={attentionSettings.error ? "alert" : "status"}
+        >
+          {t(attentionSettings.message)}
+        </div>
+        {attentionSettings.sessionMute ? (
+          <label className={styles.appearanceOption}>
+            <input
+              data-setting="mute"
+              type="checkbox"
+              checked={attentionSettings.sessionMute.muted}
+              onChange={attentionSettings.sessionMute.toggle}
+            />{" "}
+            {t("Mute this session")}
+          </label>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        className={styles.secondaryButton}
+        // WCAG 2.5.3: the visible action word must be part of the
+        // accessible name, with the setting it belongs to.
+        aria-label={t("{action} — browser notifications", {
+          action: attentionAction,
+        })}
+        aria-describedby="desktop-notifications-description"
+        aria-pressed={attentionSettings.enabled}
+        disabled={attentionSettings.pending || !attentionSettings.available}
+        onClick={attentionSettings.onToggle}
+      >
+        {attentionAction}
+      </button>
     </div>
   );
 }

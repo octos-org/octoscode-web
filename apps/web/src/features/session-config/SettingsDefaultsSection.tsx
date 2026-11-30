@@ -83,6 +83,7 @@ export function SettingsDefaultsSection({
           </span>
           <select
             className={styles["session-config-select"]}
+            data-setting="permission"
             value={current.permissionMode}
             onChange={(event) =>
               next({
@@ -107,6 +108,7 @@ export function SettingsDefaultsSection({
           </span>
           <input
             type="checkbox"
+            data-setting="sandbox"
             checked={current.sandbox.enabled}
             onChange={(event) =>
               next({
@@ -127,6 +129,7 @@ export function SettingsDefaultsSection({
           </span>
           <input
             type="checkbox"
+            data-setting="sandbox-network"
             checked={current.sandbox.networkAccess}
             disabled={!current.sandbox.enabled}
             onChange={(event) =>

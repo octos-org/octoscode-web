@@ -24,6 +24,7 @@ export function AppearanceSettings({
       </p>
       <div
         className={styles.appearanceOptions}
+        data-setting="appearance"
         role="radiogroup"
         aria-label={t("Light / dark appearance")}
       >

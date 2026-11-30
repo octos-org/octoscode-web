@@ -623,10 +623,9 @@ async function checkSessionRuntimeAndProfileDefault(page: Page) {
   await expect(pane).toHaveCount(0);
   const settings = await openSettingsPastPicker(page);
   await expect(settings).toBeVisible();
-  await settings
-    .getByRole("navigation", { name: "Settings sections" })
-    .getByRole("button", { name: "Models" })
-    .click();
+  const search = settings.getByRole("searchbox", { name: "Search settings" });
+  await search.fill("profile model");
+  await search.press("Enter");
   await expect(
     settings.getByRole("heading", { name: "Profile model" }),
   ).toBeVisible();

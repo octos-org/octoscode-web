@@ -65,7 +65,9 @@ export function ModelsSettingsContent({
     >
       <div className={styles.sectionHeading}>
         <div className={styles.headingCopy}>
-          <h2 className={styles.sectionTitle}>{t("Profile model")}</h2>
+          <h2 className={styles.sectionTitle} data-setting="profile-model">
+            {t("Profile model")}
+          </h2>
           <p className={styles.sectionIntro}>
             {t(
               "Sets the default for the active Octos profile and affects every Session using that profile. This is not a Session-only override.",

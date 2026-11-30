@@ -41,6 +41,7 @@ export function SpendingLimitSettings({
               : t("Per-session limit (USD)")}
             <input
               key={limits[period] ?? "off"}
+              data-setting={period === "daily" ? "daily" : "session-limit"}
               name={period}
               type="number"
               min="0"
