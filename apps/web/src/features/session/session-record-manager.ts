@@ -137,6 +137,8 @@ export interface SessionRecord<Client extends ActiveSessionClient> {
   timeline: TimelineEntry[];
   /** Retained file changes, including mutations received while in the background. */
   changes: SessionFileChange[];
+  /** Only notices carrying both the turn and path can identify its historical diff. */
+  turnChanges: Map<string, Map<string, string | null>>;
   /**
    * Read-only driver-inventory observation for THIS record. Presentation
    * of server facts only — never execution ownership, scheduling or
@@ -391,6 +393,7 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
       payload: null,
       timeline: [],
       changes: [],
+      turnChanges: new Map(),
       driverInventory: { kind: "unavailable" },
       get controlReadiness(): SessionControlReadiness {
         return deriveControlReadiness({
@@ -1213,6 +1216,13 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
       mutation &&
       (!mutation.sessionId || mutation.sessionId === record.scope.sessionId)
     ) {
+      if (mutation.turnId) {
+        const changes =
+          record.turnChanges.get(mutation.turnId) ??
+          new Map<string, string | null>();
+        changes.set(mutation.path, mutation.previewId);
+        record.turnChanges.set(mutation.turnId, changes);
+      }
       record.changes = applyFileMutation(
         record.changes,
         mutation,

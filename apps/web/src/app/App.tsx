@@ -387,6 +387,7 @@ import { useTabSessionLock } from "../features/session/use-tab-session-lock.ts";
 import { ShortcutHelp } from "../features/commands/ShortcutHelp.tsx";
 import { TabLockBanner } from "../features/session/TabLockBanner.tsx";
 import { TurnUndoControl } from "../features/history/TurnUndoControl.tsx";
+import { turnReceiptSource } from "../features/timeline/turn-receipt-source.ts";
 import type { TurnUndoSlot } from "../features/timeline/Timeline.tsx";
 import { useSessionTurnUndone } from "../features/history/turn-undo.ts";
 import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octoscode-client/history";
@@ -1027,6 +1028,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const workspaceBrowse = useMemo(
     () => workspaceBrowseAdapter(protocol.client, session.capabilities),
     [protocol.client, session.capabilities],
+  );
+  const receiptSessionId = session.opened?.session_id;
+  const receiptSource = useMemo(
+    () =>
+      turnReceiptSource(
+        protocol.client,
+        receiptSessionId,
+        session.capabilities,
+      ),
+    [protocol.client, receiptSessionId, session.capabilities],
   );
   // T-0417: the real workspace tree over session/files.list's tree fields;
   // the Files tab probes it and falls back to browse+changes on older Cores.
@@ -5916,6 +5927,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             CORE_UI_METHODS.SESSION_FILES_READ,
                           )}
                           workspaceRoot={attachmentWorkspaceRoot}
+                          turnChanges={safety.turnChanges}
+                          receiptSource={receiptSource}
                           turnUndo={
                             turnUndoAvailable ? renderTurnUndo : undefined
                           }

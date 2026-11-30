@@ -453,6 +453,8 @@ export interface OctosSessionRuntime {
     diffReview: DiffReviewRuntimeState;
     /** Files this Session's tools touched since this view opened it. */
     changes: readonly SessionFileChange[];
+    turnChanges:
+      ReadonlyMap<string, ReadonlyMap<string, string | null>> | undefined;
     refreshPermission: () => Promise<void>;
     /** The user asked: may also settle an unconfirmed change (T-0666). */
     rereadPermission: () => Promise<void>;
@@ -4247,6 +4249,7 @@ export function useOctosSession({
       permission,
       diffReview,
       changes: viewRecord?.changes ?? [],
+      turnChanges: viewRecord?.turnChanges,
       refreshPermission: () => codingSafetyController.refreshPermission(),
       rereadPermission: codingSafetyController.rereadPermission,
       updatePermission: codingSafetyController.updatePermission,

@@ -321,7 +321,12 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   await expect(activity).not.toHaveAttribute("open", "");
   await expect(page.getByRole("heading", { name: "Next week" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Open tickets" })).toBeVisible();
-  await expect(page.getByText("Turn complete")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("region", { name: "Turn summary" })
+      .locator("details")
+      .first(),
+  ).not.toHaveAttribute("open", "");
   await activity.getByText("Activity").click();
   await expect(activity.getByText("Read file notes.md")).toBeVisible();
 

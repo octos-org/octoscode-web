@@ -35,6 +35,9 @@ export function parseTurnStateGetResult(
     ...(typeof value.started_at === "string"
       ? { started_at: value.started_at }
       : {}),
+    ...(value.completed_at_durable === true
+      ? { completed_at_durable: true }
+      : {}),
     ...(typeof value.completed_at === "string"
       ? { completed_at: value.completed_at }
       : {}),
