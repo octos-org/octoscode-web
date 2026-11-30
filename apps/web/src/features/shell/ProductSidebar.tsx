@@ -34,6 +34,8 @@ import {
 } from "./SessionActions.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { sessionMatchesQuery } from "./session-search.ts";
+import type { RowError } from "../error/failure.ts";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import type { BulkRow, SessionBulkActions } from "./SessionBulkBar.tsx";
 import {
   PeerDock,
@@ -152,13 +154,15 @@ export interface ProductSidebarProps {
    * or null once the server accepted the title. Absent: no Rename action.
    */
   onSessionRename?:
-    ((sessionId: string, title: string) => Promise<string | null>) | undefined;
+    | ((sessionId: string, title: string) => Promise<RowError | null>)
+    | undefined;
   /**
    * Deletes a session row after the user confirmed. Resolves to the error to
    * show in the dialog, or null once the server deleted it. Absent: no
    * Delete action.
    */
-  onSessionDelete?: ((sessionId: string) => Promise<string | null>) | undefined;
+  onSessionDelete?:
+    ((sessionId: string) => Promise<RowError | null>) | undefined;
   /** N77: archive, delete and export picked sessions. Absent: no Select. */
   bulk?: SessionBulkActions | undefined;
   /** Sessions archived in this browser, and where to find them again. */
@@ -319,14 +323,14 @@ export function ProductSidebar({
     sessionId: string;
     rowId: string;
     saving: boolean;
-    error: string | null;
+    error: RowError | null;
   } | null>(null);
   const [deleting, setDeleting] = useState<{
     sessionId: string;
     rowId: string;
     title: string;
     busy: boolean;
-    error: string | null;
+    error: RowError | null;
   } | null>(null);
   // A saved title shows at once; the server's list catches up on refresh.
   /** N77: the picked rows while selecting, or null when not selecting. */
@@ -483,7 +487,7 @@ export function ProductSidebar({
     if (!onSessionRename || !renaming) return;
     const { rowId } = renaming;
     setRenaming({ sessionId, rowId, saving: true, error: null });
-    let error: string | null;
+    let error: RowError | null;
     try {
       error = await onSessionRename(sessionId, title);
     } catch {
@@ -514,7 +518,7 @@ export function ProductSidebar({
     if (!onSessionDelete || !deleting || deleting.busy) return;
     const target = deleting;
     setDeleting({ ...target, busy: true, error: null });
-    let error: string | null;
+    let error: RowError | null;
     try {
       error = await onSessionDelete(target.sessionId);
     } catch {
@@ -1336,26 +1340,36 @@ export function ProductSidebar({
                                   `tree-session-${session.id}`,
                                 ),
                               )}
-                              {orderedSessions.length === 0 ? (
+                              {orderedSessions.length === 0 &&
+                              workspace.sessionCatalogStatus === "error" ? (
+                                <ErrorNotice
+                                  compact
+                                  className={styles.catalogError}
+                                  title={t(
+                                    "This workspace's sessions could not be read.",
+                                  )}
+                                  error={
+                                    workspace.sessionCatalogError ?? undefined
+                                  }
+                                  onRetry={onRetry}
+                                />
+                              ) : orderedSessions.length === 0 ? (
                                 <p className={styles.emptyWorkspace}>
                                   {workspace.sessionCatalogStatus === "loading"
                                     ? t("Loading sessions…")
-                                    : workspace.sessionCatalogStatus === "error"
-                                      ? (workspace.sessionCatalogError ??
-                                        "Could not load sessions.")
+                                    : workspace.sessionCatalogStatus ===
+                                          "current-only" ||
+                                        workspace.sessionCatalogStatus ===
+                                          "known-only"
+                                      ? t(
+                                          "Start a session to open this workspace.",
+                                        )
                                       : workspace.sessionCatalogStatus ===
-                                            "current-only" ||
-                                          workspace.sessionCatalogStatus ===
-                                            "known-only"
-                                        ? t(
-                                            "Start a session to open this workspace.",
-                                          )
-                                        : workspace.sessionCatalogStatus ===
-                                            "unknown"
-                                          ? t("Expand to load sessions.")
-                                          : t(
-                                              "Sessions you start in this folder will appear here.",
-                                            )}
+                                          "unknown"
+                                        ? t("Expand to load sessions.")
+                                        : t(
+                                            "Sessions you start in this folder will appear here.",
+                                          )}
                                 </p>
                               ) : null}
                               {orderedSessions.length > 0 &&

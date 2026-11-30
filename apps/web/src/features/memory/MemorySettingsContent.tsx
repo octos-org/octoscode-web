@@ -32,6 +32,7 @@ import type {
 import { errorMessage } from "../../shared/errors.ts";
 import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import {
   CORE_RELEASES,
   CoreUpgradeNotice,
@@ -215,7 +216,8 @@ export function MemorySettingsContent({
   const inflight = useRef(false);
   const detailRef = useRef<HTMLElement>(null);
   const [detailRevealSeq, setDetailRevealSeq] = useState(0);
-  const [overviewError, setOverviewError] = useState<string | null>(null);
+  // N90: the failure itself, so its code reaches the details.
+  const [overviewError, setOverviewError] = useState<unknown>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailNotice, setDetailNotice] = useState<string | null>(null);
@@ -263,7 +265,7 @@ export function MemorySettingsContent({
         (commands) => commands.overview(),
         (reason: unknown) => {
           if (current) {
-            setOverviewError(errorMessage(reason));
+            setOverviewError(reason ?? "memory read failed");
             setLoading(false);
           }
         },
@@ -277,7 +279,7 @@ export function MemorySettingsContent({
         },
         (reason: unknown) => {
           if (current) {
-            setOverviewError(errorMessage(reason));
+            setOverviewError(reason ?? "memory read failed");
             setLoading(false);
           }
         },
@@ -927,7 +929,7 @@ export function MemorySettingsContent({
       setEntriesEpoch((epoch) => epoch + 1);
       setOverview(await commands.overview());
     } catch (reason) {
-      setOverviewError(errorMessage(reason));
+      setOverviewError(reason ?? "memory read failed");
     } finally {
       inflight.current = false;
       setRefreshing(false);
@@ -1145,10 +1147,12 @@ export function MemorySettingsContent({
       ) : editDeleteNotice ? (
         <p className={styles.notice}>{editDeleteNotice}</p>
       ) : null}
-      {overviewError ? (
-        <p className={styles.error} role="alert">
-          {overviewError}
-        </p>
+      {overviewError !== null ? (
+        <ErrorNotice
+          title={t("Memory could not be read.")}
+          error={overviewError}
+          onRetry={() => void refresh()}
+        />
       ) : null}
       <div className={styles.layout}>
         <div className={styles.main}>

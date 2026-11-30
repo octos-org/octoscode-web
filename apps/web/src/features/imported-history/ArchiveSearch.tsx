@@ -11,6 +11,9 @@ import {
 } from "./file-selection.ts";
 import styles from "./ArchiveSearch.module.css";
 
+/** N90: the browser's own reader failed; the file is not to blame. */
+const READER_FAILED =
+  "This browser could not start reading the file. Reload the page, then choose it again.";
 export function ArchiveSearch({
   selection,
   open,
@@ -54,7 +57,7 @@ export function ArchiveSearch({
         type: "module",
       });
     } catch {
-      setError("Could not read this file. Choose it again.");
+      setError(READER_FAILED);
       setBusy(false);
       return;
     }
@@ -67,7 +70,7 @@ export function ArchiveSearch({
       setError(reason);
       setBusy(false);
     };
-    next.onerror = () => fail("Could not read this file. Choose it again.");
+    next.onerror = () => fail(READER_FAILED);
     next.onmessage = async ({ data }: MessageEvent<ArchiveReply>) => {
       if (data.kind === "error") {
         fail(
@@ -186,7 +189,11 @@ export function ArchiveSearch({
       await load(await handle.getFile(), handle, !reopen);
     } catch (cause) {
       if (!mounted.current) return;
-      if (!(cause instanceof DOMException && cause.name === "AbortError"))
+      if (cause instanceof Error && cause.message === "permission")
+        setError(
+          "This browser did not allow reading the saved file. Choose it again.",
+        );
+      else if (!(cause instanceof DOMException && cause.name === "AbortError"))
         setError("Could not read this file. Choose it again.");
       setBusy(false);
     }

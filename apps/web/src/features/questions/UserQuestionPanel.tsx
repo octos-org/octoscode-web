@@ -19,6 +19,7 @@ import {
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import styles from "./UserQuestionPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 
 interface UserQuestionPanelProps {
   request: UserQuestionRequested;
@@ -179,9 +180,15 @@ export function UserQuestionPanel({
         })}
       </div>
       {error ? (
-        <span className={`takeover-error ${styles.error}`} role="alert">
-          {error}
-        </span>
+        <ErrorNotice
+          compact
+          className={styles.error}
+          title={t("Your answer was not confirmed.")}
+          next={t(
+            "Choose again. If it keeps failing, copy the diagnostics for whoever runs the server.",
+          )}
+          error={error}
+        />
       ) : null}
       <div className={styles.actions}>
         {onInterrupt ? (

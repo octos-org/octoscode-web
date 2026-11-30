@@ -772,6 +772,10 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.catalogError {
+  margin: 6px var(--dsw-space-3);
+}
+
 .emptyWorkspace,
 .emptyState,
 .errorState,

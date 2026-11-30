@@ -8,6 +8,7 @@
  * entry type, the system-notice writer and the activity label, and those live
  * here as a leaf module with no transcript dependencies.
  */
+import type { FailureFacts } from "../error/diagnostics.tsx";
 import {
   CORE_UI_METHODS,
   isRecord,
@@ -47,6 +48,8 @@ export interface TimelineEntry {
   readOnlyWriteDenied?: boolean;
   latestTurnOutcome?: string;
   terminalErrorCode?: string;
+  /** N90: a client notice's underlying failure, shown under its details. */
+  failure?: FailureFacts;
   /** The thread contains only its first user input and its failure receipt. */
   failedBeforeWork?: true;
   /** The original upload references, before Core replaces them with landed paths. */
@@ -103,8 +106,16 @@ export function addSystemMessage(
   title: string,
   body: string,
   status: TimelineStatus = "info",
+  failure?: FailureFacts,
 ): TimelineEntry[] {
-  return upsert(entries, { id, kind: "system", title, body, status });
+  return upsert(entries, {
+    id,
+    kind: "system",
+    title,
+    body,
+    status,
+    ...(failure ? { failure } : {}),
+  });
 }
 
 export function terminalTurnId(notification: RpcNotification): string | null {

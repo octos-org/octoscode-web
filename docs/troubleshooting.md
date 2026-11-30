@@ -1,5 +1,27 @@
 # Troubleshooting
 
+## Reading an error message
+
+An error message says what did not happen first, then what to do next. When the
+next step is yours, it names the place to fix it. When the cause is the server,
+the connection or something Octoscode cannot tell, the message does not ask you
+to change your input; it offers **Try again** when trying again can work, and
+points to the diagnostics.
+
+- **Try again** repeats the request that failed. For a turn it reads **Retry
+  this turn** or **Continue from here**, and says when retrying could repeat
+  work.
+- **Technical details** opens with a click, or with Enter or Space from the
+  keyboard. It holds what the server or the browser said, unchanged except for
+  redaction, and whatever identifies the failure: the error code, the server's
+  reason (kind), the request method and its ID on this connection, and the turn
+  ID. The turn ID is the one in the server's session history.
+- **Copy diagnostics**, inside Technical details, copies a JSON report: the web
+  and server versions, the browser, the connection state, and this failure. Home
+  folder names and token-like values are replaced, and the access token is never
+  included. Paste it into a bug report or send it to whoever runs the server.
+  **Help › Copy diagnostics** copies the same report without a failure.
+
 ## The browser cannot connect
 
 - Confirm `octos serve` is running and `/health` responds from the browser's
@@ -198,7 +220,9 @@ separate authorization.
 
 The app pauses prompts until hydrate and durable cursor replay agree. A gap,
 lossy replay signal, or wrong-session envelope causes another authoritative
-hydrate instead of continuing with partial state. If reconnect keeps failing,
+hydrate instead of continuing with partial state. When it cannot restore the
+session by itself, the banner says so and offers **Try again**, which asks the
+server for the session again, and **Copy diagnostics**. If that keeps failing,
 verify server availability and disconnect/reconnect explicitly. Clearing browser
 storage cannot repair the server ledger and can remove saved unsent drafts,
 navigation references, and preferences.

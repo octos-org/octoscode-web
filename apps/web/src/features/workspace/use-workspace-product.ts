@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { errorMessage } from "../../shared/errors.ts";
 import {
   CORE_UI_METHODS,
   supportsMethod,
@@ -20,7 +19,7 @@ import {
  * flight); `failed` carries the server's reason for the row or dialog.
  */
 export type SessionMutationOutcome =
-  { kind: "done" } | { kind: "skipped" } | { kind: "failed"; error: string };
+  { kind: "done" } | { kind: "skipped" } | { kind: "failed"; error: unknown };
 
 interface WorkspaceConnectionConfig {
   cwd: string;
@@ -145,7 +144,7 @@ export function useWorkspaceProduct(
     } catch (reason) {
       if (dependencies.client() !== client) return { kind: "skipped" };
       setState((current) => ({ ...current, deletingSessionId: null }));
-      return { kind: "failed", error: errorMessage(reason) };
+      return { kind: "failed", error: reason };
     } finally {
       if (deletingSessionRef.current === sessionId) {
         deletingSessionRef.current = null;
@@ -177,7 +176,7 @@ export function useWorkspaceProduct(
       return { kind: "done" };
     } catch (reason) {
       if (dependencies.client() !== client) return { kind: "skipped" };
-      return { kind: "failed", error: errorMessage(reason) };
+      return { kind: "failed", error: reason };
     } finally {
       if (renamingSessionRef.current === sessionId) {
         renamingSessionRef.current = null;

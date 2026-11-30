@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { TurnRecoveryState } from "./use-turn-controller.ts";
 import styles from "./TurnRecoveryNotice.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { FailureDetails } from "../error/ErrorNotice.tsx";
 
 export function TurnRecoveryNotice({
   recovery,
@@ -49,6 +50,12 @@ export function TurnRecoveryNotice({
         ) : null}
         {recovery.phase === "error" ? (
           <p>{t("The status check failed. You can try again.")}</p>
+        ) : null}
+        {!checking ? (
+          // N90: the check's own answer and the turn, for a report.
+          <FailureDetails
+            facts={{ message: recovery.message ?? "", turnId: recovery.turnId }}
+          />
         ) : null}
         {!checking && onContinue ? (
           <p>

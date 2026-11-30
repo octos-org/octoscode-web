@@ -8,6 +8,7 @@ import { failedTurnAction, turnFailureReason } from "./turn-recovery.ts";
 import { summarizeTurn } from "./turn-summary.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./TurnSummary.module.css";
+import { FailureDetails } from "../error/ErrorNotice.tsx";
 
 type ReadTurnPreview = (id: string) => Promise<DiffPreviewFile[]>;
 
@@ -183,13 +184,16 @@ export function TurnSummary({
           <p className={failed ? styles.error : styles.meta}>
             {t(reason ?? "This turn was stopped before it completed.")}
           </p>
-          {terminalDetail ? (
-            <details>
-              <summary>{t("Technical details")}</summary>
-              <p className={failed ? styles.error : styles.meta}>
-                {terminalDetail}
-              </p>
-            </details>
+          {terminalDetail || terminal.terminalErrorCode ? (
+            <FailureDetails
+              facts={{
+                message: terminalDetail,
+                ...(terminal.terminalErrorCode
+                  ? { code: terminal.terminalErrorCode }
+                  : {}),
+                turnId,
+              }}
+            />
           ) : null}
         </>
       ) : null}

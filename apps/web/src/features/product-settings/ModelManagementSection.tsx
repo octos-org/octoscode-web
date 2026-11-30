@@ -11,6 +11,8 @@ import styles from "./ModelManagementSection.module.css";
 import { PlusIcon } from "../../ui/Icon.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { FailureDetails } from "../error/ErrorNotice.tsx";
+import { redactModelSettingsError } from "../models/model-settings.ts";
 
 export type ModelManagementState =
   | { status: "ready" }
@@ -129,6 +131,8 @@ type Feedback = {
   tone: "success" | "error";
   message: string;
   params?: Record<string, string | number>;
+  /** N90: the server's or provider's answer, with the submitted key removed. */
+  detail?: string;
 };
 
 interface OpenEditor {
@@ -865,6 +869,9 @@ function ModelProviderEditor({
           {t(feedback.message, feedback.params)}
         </div>
       ) : null}
+      {feedback?.detail ? (
+        <FailureDetails facts={{ message: feedback.detail }} />
+      ) : null}
 
       {issues.length ? (
         <p className={styles.validationHint}>
@@ -1091,12 +1098,14 @@ export function ModelManagementSection({
     try {
       await onTestConnection(draft);
       setEditorFeedback({ tone: "success", message: "Connection succeeded." });
-    } catch {
-      // Provider errors may echo submitted secrets, so render fixed copy only.
+    } catch (error) {
+      // Provider errors may echo submitted secrets: the answer is shown only
+      // under Technical details, with the submitted key removed.
       setEditorFeedback({
         tone: "error",
         message:
           "Connection failed. Check the endpoint, protocol, model, and credential.",
+        detail: redactModelSettingsError(error, draft.apiKey),
       });
     } finally {
       setEditorAction(null);
@@ -1122,11 +1131,12 @@ export function ModelManagementSection({
           : "The endpoint returned no models.",
         params: { count: fetchedModels.length },
       });
-    } catch {
+    } catch (error) {
       setEditorFeedback({
         tone: "error",
         message:
           "Could not fetch available models. The unsaved provider draft was kept.",
+        detail: redactModelSettingsError(error, draft.apiKey),
       });
     } finally {
       setEditorAction(null);
@@ -1153,10 +1163,11 @@ export function ModelManagementSection({
           ? "Provider saved. Restart Octos before relying on this route or credential change."
           : "Provider saved.",
       });
-    } catch {
+    } catch (error) {
       setEditorFeedback({
         tone: "error",
         message: "Could not save this provider. The unsaved draft was kept.",
+        detail: redactModelSettingsError(error, draft.apiKey),
       });
     } finally {
       setEditorAction(null);

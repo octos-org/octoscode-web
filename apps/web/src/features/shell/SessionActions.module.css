@@ -212,9 +212,6 @@
 
 .dialogError {
   margin: 12px 0 0;
-  color: var(--dsw-alias-state-error-text);
-  font-size: 0.875rem;
-  line-height: 1.5;
 }
 
 .actions {

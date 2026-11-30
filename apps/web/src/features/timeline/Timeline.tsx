@@ -42,6 +42,8 @@ import { AttachmentList } from "./AttachmentList.tsx";
 import { workspaceRelativeArtifactPath } from "./session-file-read.ts";
 import foldStyles from "./TimelineFolds.module.css";
 import type { ConversationViewState } from "./use-conversation-scroll.ts";
+import { FailureDetails } from "../error/ErrorNotice.tsx";
+import type { FailureFacts } from "../error/diagnostics.tsx";
 
 const MarkdownBody = lazy(() =>
   import("../markdown/MarkdownBody.tsx").then((module) => ({
@@ -887,6 +889,16 @@ function DefaultEntry({
     markdown !== "This turn failed before it completed."
       ? markdown
       : "";
+  // N90: Core's own words, its error code and the turn, behind the details.
+  const failure: FailureFacts | undefined =
+    entry.failure ??
+    (terminalNotice && (terminalDetail || entry.terminalErrorCode)
+      ? {
+          message: terminalDetail,
+          ...(entry.terminalErrorCode ? { code: entry.terminalErrorCode } : {}),
+          ...(entry.turnId ? { turnId: entry.turnId } : {}),
+        }
+      : undefined);
   return (
     <article
       data-timeline-entry={entry.id}
@@ -954,12 +966,7 @@ function DefaultEntry({
                       )
                     : markdown}
               </pre>
-              {terminalDetail ? (
-                <details>
-                  <summary>{t("Technical details")}</summary>
-                  <pre>{terminalDetail}</pre>
-                </details>
-              ) : null}
+              {failure ? <FailureDetails facts={failure} /> : null}
             </>
           )
         ) : null}

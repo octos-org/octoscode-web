@@ -1,6 +1,12 @@
 import { useRef, useState } from "react";
 import { downloadText } from "../../shared/download-text.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { FailureDetails } from "../error/ErrorNotice.tsx";
+import {
+  failureFacts,
+  rowErrorFacts,
+  rowErrorText,
+  type RowError,
+} from "../error/failure.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { DeleteSessionsDialog } from "./SessionActions.tsx";
 import styles from "./SessionBulkBar.module.css";
@@ -20,7 +26,7 @@ export interface BulkRow {
  */
 export interface SessionBulkActions {
   /** Deletes one session; resolves to its error, or null once deleted. */
-  remove?: ((id: string) => Promise<string | null>) | undefined;
+  remove?: ((id: string) => Promise<RowError | null>) | undefined;
   /** Hides the rows in this browser; resolves to an error, or null. */
   archive?: ((rows: readonly BulkRow[]) => string | null) | undefined;
   /** One conversation as Export conversation writes it; "" when empty. */
@@ -37,7 +43,7 @@ interface Job {
   done: number;
   current: string | null;
   succeeded: number;
-  failed: { row: BulkRow; error: string }[];
+  failed: { row: BulkRow; error: RowError }[];
   skipped: BulkRow[];
   notStarted: number;
   file: string | null;
@@ -117,7 +123,16 @@ export function SessionBulkBar({
             }
           }
         } catch (reason) {
-          report.failed.push({ row, error: t(errorMessage(reason)) });
+          report.failed.push({
+            row,
+            error: {
+              message:
+                kind === "delete"
+                  ? t("The server did not delete this session. Try again.")
+                  : t("This conversation could not be read for export."),
+              failure: failureFacts(reason),
+            },
+          });
         }
       }
     }
@@ -300,7 +315,10 @@ export function SessionBulkBar({
                   <ul>
                     {job.failed.map(({ row, error }) => (
                       <li key={row.id}>
-                        {row.title}: {error}
+                        {row.title}: {rowErrorText(error)}
+                        {rowErrorFacts(error) ? (
+                          <FailureDetails facts={rowErrorFacts(error)!} />
+                        ) : null}
                       </li>
                     ))}
                   </ul>

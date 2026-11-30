@@ -1,3 +1,4 @@
+import type { FailureFacts } from "../error/diagnostics.tsx";
 import type { UiText } from "../preferences/ui-text.tsx";
 
 /** Cold presentation for local diagnostic commands; no transport or task owner. */
@@ -27,6 +28,8 @@ export function localCommandReport(
   title: string;
   body: string;
   error: boolean;
+  /** N90: the browser's own words, for the row's details. */
+  failure?: FailureFacts;
 } {
   switch (report.kind) {
     case "copy":
@@ -38,15 +41,17 @@ export function localCommandReport(
               ? "Copied"
               : "Copy failed",
         ),
-        body:
+        body: t(
           report.outcome === "failed"
-            ? (report.reason ?? t("Copy failed"))
-            : t(
-                report.outcome === "empty"
-                  ? "There is no assistant reply in this session yet."
-                  : "The last assistant reply is on the clipboard.",
-              ),
+            ? "This browser did not allow copying. Select the reply and copy it by hand."
+            : report.outcome === "empty"
+              ? "There is no assistant reply in this session yet."
+              : "The last assistant reply is on the clipboard.",
+        ),
         error: report.outcome === "failed",
+        ...(report.outcome === "failed" && report.reason
+          ? { failure: { message: report.reason } }
+          : {}),
       };
     case "save-config":
       return {

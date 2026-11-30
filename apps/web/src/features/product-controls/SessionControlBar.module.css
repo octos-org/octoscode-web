@@ -155,28 +155,7 @@
 }
 
 .error {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
   margin-bottom: 4px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  background: var(--dsw-alias-interactive-bg-hover-danger);
-  color: var(--dsw-alias-state-error-text);
-  font-size: 0.75rem;
-  line-height: 1.125rem;
-}
-
-.retry {
-  flex: none;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .options,

@@ -382,6 +382,8 @@ export interface OctosSessionRuntime {
     dismissRecoveryNotice: () => void;
     recoveryPending: boolean;
     retryRecovery: () => void;
+    /** N90: clear a failed request's error once its notice was read. */
+    dismissError: () => void;
     connect: (input: SessionConnectionInput) => void;
     restore: (input: SessionConnectionInput) => void;
     disconnect: () => void;
@@ -4124,6 +4126,7 @@ export function useOctosSession({
       dismissRecoveryNotice: () => setRecoveryNotice(null),
       recoveryPending,
       retryRecovery,
+      dismissError: () => selectedRecord()?.runtime.reportError(null),
       connect,
       restore,
       disconnect,

@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { downloadText } from "../../shared/download-text.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
 import type { ConversationCopySource } from "./copy-conversation.ts";
 import {
@@ -28,23 +28,25 @@ export default function ConversationExportDialog({
   const id = useId();
   const preview = useRef<HTMLElement>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const scopeNote = t(
     "This Core can export its loaded history. Earlier archived messages may be missing.",
   );
   useEffect(() => {
     let current = true;
+    setError(null);
     loadTranscript({ client, sessionId })
       .then((loaded) => {
         if (current) setTranscript(loaded);
       })
       .catch((reason) => {
-        if (current) setError(errorMessage(reason));
+        if (current) setError(reason ?? "export read failed");
       });
     return () => {
       current = false;
     };
-  }, [client, sessionId]);
+  }, [client, sessionId, attempt]);
 
   const speakerLabel = (role: "user" | "assistant") =>
     role === "user" ? t("User") : t("Assistant");
@@ -99,8 +101,15 @@ export default function ConversationExportDialog({
           {t("Close")}
         </button>
       </header>
-      {error && <p role="alert">{t(error)}</p>}
-      {!transcript && !error && (
+      {error !== null ? (
+        <ErrorNotice
+          title={t("This conversation could not be read for export.")}
+          next={t("Nothing was exported. Try again.")}
+          error={error}
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
+      ) : null}
+      {!transcript && error === null && (
         <p role="status">{t("Loading conversation…")}</p>
       )}
       {transcript && !hasContent && (

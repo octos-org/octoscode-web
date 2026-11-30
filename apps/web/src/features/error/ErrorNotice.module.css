@@ -1,0 +1,114 @@
+.notice {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-text);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.said {
+  display: grid;
+  gap: 2px;
+}
+
+/* Colors set here, not inherited: a host's own `.x p` rule must not win. */
+.notice .title {
+  color: var(--dsw-alias-state-error-text);
+  font-weight: 600;
+}
+
+.notice .next {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Doubled class: a host's own `.x button` rule must not restyle these. */
+.notice .actions button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.details {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.details summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.details dl {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+}
+
+.details dl div {
+  display: flex;
+  gap: 8px;
+}
+
+.details dt {
+  flex: none;
+  min-width: 6.5em;
+}
+
+.details dd {
+  margin: 0;
+  font-family: var(--dsw-font-family-code);
+  font-size: 0.75rem;
+}
+
+.details pre {
+  max-height: 10rem;
+  margin: 6px 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: var(--dsw-font-family-code);
+  font-size: 0.75rem;
+}
+
+.details > button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.compact {
+  padding: 7px 8px;
+  font-size: 0.75rem;
+}
+
+@media (pointer: coarse) {
+  .notice .actions button,
+  .details > button {
+    min-height: 44px;
+  }
+}

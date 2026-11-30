@@ -1092,6 +1092,7 @@ export class OctosUiClient {
           frame.value.error.code,
           frame.value.error.message,
           frame.value.error.data,
+          { method: pending.method, id },
         ),
       );
     }

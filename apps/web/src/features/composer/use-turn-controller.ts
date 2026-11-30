@@ -28,6 +28,7 @@ import {
 import { RequestAuthorityGate } from "../async/request-authority.ts";
 import { boundedTurnAdmissionError } from "./composer-seat-handover.ts";
 import { turnCollisionFrom } from "./turn-collision.ts";
+import { failureFacts } from "../error/failure.ts";
 
 export interface TurnControllerDependencies {
   client: () => OctosUiClient | null;
@@ -460,11 +461,11 @@ export function createQueueBackedTurnController(options: {
               : "Turn start unconfirmed",
             "The server did not acknowledge the turn. It may still be running — do not resubmit; check its status after reconnecting.",
             "error",
+            failureFacts(reason, { turnId: turn.turnId }),
           ),
         );
         return;
       }
-      const message = reason instanceof Error ? reason.message : String(reason);
       if (
         turn.kind === "review" &&
         reviewSent &&
@@ -479,8 +480,9 @@ export function createQueueBackedTurnController(options: {
             current,
             `review-uncertain:${turn.turnId}`,
             "Native review outcome unknown",
-            `The request may have started. Wait for Session recovery; it will not be sent again. ${message}`,
+            "The request may have started. Wait for Session recovery; it will not be sent again.",
             "error",
+            failureFacts(reason, { turnId: turn.turnId }),
           ),
         );
         sync();
@@ -525,8 +527,12 @@ export function createQueueBackedTurnController(options: {
           current,
           `send-error:${turn.turnId}`,
           turn.kind === "review" ? "Native review rejected" : "Turn rejected",
-          message,
+          // N90: what it means here; the server's own reason is in the details.
+          turn.kind === "review"
+            ? "Octos did not start the review, so nothing ran. Its reason is under Technical details."
+            : "Octos did not accept this message, so nothing ran. Your text was kept; its reason is under Technical details.",
           "error",
+          failureFacts(reason, { turnId: turn.turnId }),
         ),
       );
       settleTurn(turn.turnId, "failed");

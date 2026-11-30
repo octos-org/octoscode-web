@@ -8,7 +8,7 @@ import {
 import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octoscode-client/history";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { formatAttachmentSize } from "../timeline/attachments.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import styles from "./StorageSettings.module.css";
 
 type SessionChoice = { sessionId: string; title: string | null };
@@ -72,35 +72,53 @@ function SessionStorageDetails({
       <dl className={styles.categories} aria-busy={!inspection}>
         <div>
           <dt>{t("Listed workspace files")}</dt>
-          <dd>
-            {fileResult?.status === "rejected"
-              ? t("File list failed: {reason}", {
-                  reason: errorMessage(fileResult.reason),
-                })
-              : fileValue
-                ? t("{size} in {count} listed files", {
-                    size: formatAttachmentSize(fileValue.bytes),
-                    count: fileValue.count,
-                  })
-                : inspection
-                  ? missing
-                  : t("Loading…")}
+          <dd
+            className={
+              fileResult?.status === "rejected" ? styles.failed : undefined
+            }
+          >
+            {fileResult?.status === "rejected" ? (
+              <ErrorNotice
+                compact
+                title={t("The server did not list the files.")}
+                next={t("Refresh to ask again.")}
+                error={fileResult.reason}
+              />
+            ) : fileValue ? (
+              t("{size} in {count} listed files", {
+                size: formatAttachmentSize(fileValue.bytes),
+                count: fileValue.count,
+              })
+            ) : inspection ? (
+              missing
+            ) : (
+              t("Loading…")
+            )}
           </dd>
         </div>
         <div>
           <dt>{t("Snapshots")}</dt>
-          <dd>
-            {snapshotResult?.status === "rejected"
-              ? t("Snapshot list failed: {reason}", {
-                  reason: errorMessage(snapshotResult.reason),
-                })
-              : snapshotCount !== null
-                ? t("{count} restore points · size not reported", {
-                    count: snapshotCount,
-                  })
-                : inspection
-                  ? missing
-                  : t("Loading…")}
+          <dd
+            className={
+              snapshotResult?.status === "rejected" ? styles.failed : undefined
+            }
+          >
+            {snapshotResult?.status === "rejected" ? (
+              <ErrorNotice
+                compact
+                title={t("The server did not list the snapshots.")}
+                next={t("Refresh to ask again.")}
+                error={snapshotResult.reason}
+              />
+            ) : snapshotCount !== null ? (
+              t("{count} restore points · size not reported", {
+                count: snapshotCount,
+              })
+            ) : inspection ? (
+              missing
+            ) : (
+              t("Loading…")
+            )}
           </dd>
         </div>
         <div>

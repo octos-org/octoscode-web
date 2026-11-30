@@ -59,21 +59,7 @@
 }
 
 .actions button,
-.error button {
-  min-height: 28px;
-  padding: 0 var(--dsw-space-2);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--dsw-font-size-button);
-  touch-action: manipulation;
-}
-
-.actions button:hover:not(:disabled),
-.error button:hover {
+.actions button:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
@@ -84,8 +70,7 @@
 }
 
 @media (pointer: coarse) {
-  .actions button,
-  .error button {
+  .actions button {
     min-height: var(--dsw-control-h-lg);
   }
 }
@@ -122,14 +107,7 @@
 }
 
 .error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--dsw-space-3);
-  padding: var(--dsw-space-2) var(--dsw-space-3);
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-  color: var(--dsw-alias-state-error-text);
-  font-size: var(--dsw-font-size-micro);
+  margin: var(--dsw-space-2) var(--dsw-space-3);
 }
 
 .textPage {

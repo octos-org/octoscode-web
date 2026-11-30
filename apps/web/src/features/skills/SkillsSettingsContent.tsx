@@ -18,7 +18,7 @@ import {
   type SkillActionInvocation,
   type SkillActionJob,
 } from "@octos-org/octoscode-client/skill-actions";
-import { errorMessage } from "../../shared/errors.ts";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {
   actionArguments,
@@ -83,7 +83,12 @@ export function SkillsSettingsContent({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  // N90: which step failed, and the server's own words for its details.
+  const [error, setError] = useState<{
+    title: string;
+    reason: unknown;
+    retry: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -99,7 +104,12 @@ export function SkillsSettingsContent({
         const result = await commands.list();
         if (current) setInstalled(result);
       } catch (reason) {
-        if (current) setError(errorMessage(reason));
+        if (current)
+          setError({
+            title: t("Installed skills could not be read."),
+            reason,
+            retry: true,
+          });
       }
       if (actionsAvailable) {
         try {
@@ -117,7 +127,12 @@ export function SkillsSettingsContent({
             setJobs(nextJobs);
           }
         } catch (reason) {
-          if (current) setError(errorMessage(reason));
+          if (current)
+            setError({
+              title: t("Skill actions could not be read."),
+              reason,
+              retry: true,
+            });
         }
       }
       if (current) setLoading(false);
@@ -193,7 +208,13 @@ export function SkillsSettingsContent({
         setJobs((current) => mergeSkillJobs(current, result.jobs));
       }
     } catch (reason) {
-      setError(errorMessage(reason));
+      setError({
+        title: t(
+          "The action was not confirmed. Check its result before running it again.",
+        ),
+        reason,
+        retry: false,
+      });
     } finally {
       setBusyAction(null);
     }
@@ -242,13 +263,21 @@ export function SkillsSettingsContent({
         </button>
       ) : null}
       {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
+        <ErrorNotice
+          title={error.title}
+          error={error.reason}
+          onRetry={
+            error.retry
+              ? () => setRefreshToken((value) => value + 1)
+              : undefined
+          }
+        />
       ) : null}
       <section aria-labelledby="installed-skills-heading">
         <h3 id="installed-skills-heading">{t("Installed skills")}</h3>
-        {loading ? <p role="status">{t("Waiting for the server…")}</p> : null}
+        {loading && !error ? (
+          <p role="status">{t("Waiting for the server…")}</p>
+        ) : null}
         {installed?.length === 0 ? (
           <p>
             {t(

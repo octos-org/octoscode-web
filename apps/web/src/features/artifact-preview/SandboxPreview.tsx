@@ -4,6 +4,7 @@ import { useUiText } from "../preferences/ui-text.tsx";
 import { sandboxDocument } from "./sandbox-document.ts";
 import { sanitizeSandboxMarkup } from "./sandbox-markup.ts";
 import styles from "./ArtifactPreview.module.css";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 
 export function SandboxPreview({
   blob,
@@ -41,8 +42,13 @@ export function SandboxPreview({
   }, [blob, svg]);
   if (error) {
     return (
-      <div className={styles.message} role="alert" title={error}>
-        {t("This preview could not be loaded. Try again or download the file.")}
+      <div className={styles.message}>
+        <ErrorNotice
+          compact
+          title={t("This preview could not be shown.")}
+          next={t("Download the file to open it elsewhere.")}
+          error={error}
+        />
       </div>
     );
   }

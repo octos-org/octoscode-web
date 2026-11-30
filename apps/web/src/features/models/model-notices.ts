@@ -135,6 +135,10 @@ export interface DispositionNoticeOutcome {
   message: string;
   /** `restart_required`: the model the boot snapshot keeps serving. */
   runningModel?: string | undefined;
+  /** N90: the server's own words, kept so the notice can be rebuilt with them. */
+  condition?: string | undefined;
+  runtimeError?: string | undefined;
+  reason?: string | undefined;
   atMs: number;
 }
 
@@ -297,6 +301,9 @@ export function nextModelNoticeBoard(
     model: identity,
     message: messageFor(),
     ...(event.runningModel ? { runningModel: event.runningModel } : {}),
+    ...(event.condition ? { condition: event.condition } : {}),
+    ...(event.runtimeError ? { runtimeError: event.runtimeError } : {}),
+    ...(event.reason ? { reason: event.reason } : {}),
     atMs,
   };
   return {

@@ -668,8 +668,6 @@ const catalog: Readonly<Record<string, string>> = {
   Storage: "存储",
   "Listed workspace files": "已列出的工作区文件",
   "{size} in {count} listed files": "{count} 个已列出的文件，共 {size}",
-  "File list failed: {reason}": "读取文件列表失败：{reason}",
-  "Snapshot list failed: {reason}": "读取快照列表失败：{reason}",
   "{count} restore points · size not reported": "{count} 个还原点 · 大小未报告",
   "File sizes cover the entries this session can list. Sessions in the same folder can show the same files.":
     "大小仅统计此会话列出的文件。共用文件夹的会话可能列出相同文件。",
@@ -1287,8 +1285,8 @@ const catalog: Readonly<Record<string, string>> = {
     "与 Octos 的连接已中断，正在重连。可以继续写：现在发送的内容会先留在这里，等你再次发送。",
   "The connection was restored. Reloading the session before accepting more work.":
     "连接已恢复，正在重新加载会话，完成后才能继续工作。",
-  "Octos could not restore this session automatically. Check the technical details, then retry the connection.":
-    "Octos 无法自动恢复此会话。请查看技术详情，然后重试连接。",
+  "Octos could not restore this session automatically. This is not something you did. Try again; if it keeps failing, copy the diagnostics for whoever runs the server.":
+    "Octos 没能自动恢复这个会话。这不是你的操作造成的。请重试；如果一直失败，复制诊断信息交给服务器的管理者。",
   "This connector uses a private or loopback address, which the server refuses. Use an approved public HTTP(S) endpoint.":
     "连接器使用了服务器拒绝的私有或回环地址，请改用获准的公网 HTTP(S) 地址。",
   "saved model": "已保存的模型",
@@ -2303,8 +2301,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Client view unavailable": "界面无法显示",
   "Clipboard unavailable. Select and copy the link below.":
     "无法使用剪贴板。请选中下面的链接手动复制。",
-  "Command unavailable. Nothing was sent. Try the command again when the connection is stable.":
-    "命令暂时不可用，什么都没有发送。连接稳定后再试一次。",
   "Connect to your server to open a repository and start working.":
     "连接服务器后，选一个工作文件夹开始工作。",
   "Connect your server, then open a project to start coding.":
@@ -2613,13 +2609,9 @@ const catalog: Readonly<Record<string, string>> = {
   "Copy path": "复制路径",
   "Path copied": "路径已复制",
   "File path copied to clipboard.": "文件路径已复制到剪贴板。",
-  "Could not copy the path. Select it and copy it manually.":
-    "无法复制路径，请手动选择并复制。",
   "Loading preview…": "正在加载预览…",
   "This server can't read the file for preview.":
     "此服务器无法读取该文件以提供预览。",
-  "This preview could not be loaded. Try again or download the file.":
-    "无法加载预览，请重试或下载文件。",
   "This file type doesn't have an inline preview.":
     "此文件类型不支持内联预览。",
   "Download it to open it in another app.": "下载后可使用其他应用打开。",
@@ -3767,6 +3759,63 @@ const catalog: Readonly<Record<string, string>> = {
   "Off (reduce motion)": "关闭（减少动态效果）",
   "Follow system respects your operating system's reduced-motion setting. Choose Off to turn off transitions and loading animations in this browser.":
     "跟随系统会尊重操作系统的减少动态效果设置。选择关闭可在此浏览器中单独关闭过渡与加载动画。",
+  // N90: errors say what happened, whose it is, and what to do next.
+  "Error code": "错误码",
+  Request: "请求",
+  "Request ID": "请求 ID",
+  "Turn ID": "轮次 ID",
+  "Something went wrong talking to Octos.": "与 Octos 通信时出错了。",
+  "Try what you were doing again; if it keeps happening, copy the diagnostics for whoever runs the server.":
+    "请再做一次刚才的操作；如果一直出现，复制诊断信息交给服务器的管理者。",
+  "Its controls could not be loaded. Check the connection and try again; if Octoscode was just updated, reload the page.":
+    "它的控件没能加载。请检查连接后重试；如果 Octoscode 刚更新过，请刷新页面。",
+  "The command could not be loaded, so nothing was sent. Try it again; if Octoscode was just updated, reload the page.":
+    "命令没能加载，所以什么都没有发送。请再试一次；如果 Octoscode 刚更新过，请刷新页面。",
+  "Could not read this server's model setup, so no chat was started. Try again; if it keeps failing, copy the diagnostics from Help.":
+    "没能读取这台服务器的模型设置，所以没有开始对话。请重试；如果一直失败，从帮助里复制诊断信息。",
+  "The server did not rename this session. Try again.":
+    "服务器没有重命名这个会话。请重试。",
+  "The server did not delete this session. Try again.":
+    "服务器没有删除这个会话。请重试。",
+  "This session is no longer on the server; another tab or device may have deleted it.":
+    "这个会话已不在服务器上，可能已在另一个标签页或设备上删除。",
+  "This workspace's sessions could not be read.": "没能读取这个工作区的会话。",
+  "Your answer was not confirmed.": "你的回答没有得到确认。",
+  "Choose again. If it keeps failing, copy the diagnostics for whoever runs the server.":
+    "请重新选择。如果一直失败，复制诊断信息交给服务器的管理者。",
+  "Permissions could not be read or changed.": "没能读取或更改权限。",
+  "Models could not be read or changed.": "没能读取或更改模型。",
+  "Octos did not accept this message, so nothing ran. Your text was kept; its reason is under Technical details.":
+    "Octos 没有接受这条消息，所以什么都没有运行。你的文字已保留；原因见“技术详情”。",
+  "Octos did not start the review, so nothing ran. Its reason is under Technical details.":
+    "Octos 没有开始审查，所以什么都没有运行。原因见“技术详情”。",
+  "This preview could not be loaded.": "这个预览没能加载。",
+  "Try again, or download the file to open it elsewhere.":
+    "请重试，或下载文件用别的程序打开。",
+  "The download did not finish.": "下载没有完成。",
+  "Nothing was saved. Try again.": "没有保存任何内容。请重试。",
+  "The download did not finish. Try again.": "下载没有完成。请重试。",
+  "This preview could not be shown.": "这个预览无法显示。",
+  "Download the file to open it elsewhere.": "下载文件后用别的程序打开。",
+  "Could not copy the path.": "没能复制路径。",
+  "This browser did not allow it. Select the path and copy it manually.":
+    "这个浏览器不允许复制。请选中路径后手动复制。",
+  "This browser did not allow copying. Select the reply and copy it by hand.":
+    "这个浏览器不允许复制。请选中回复后手动复制。",
+  "This conversation could not be read for export.": "没能读取这段对话来导出。",
+  "Nothing was exported. Try again.": "没有导出任何内容。请重试。",
+  "This browser could not start reading the file. Reload the page, then choose it again.":
+    "这个浏览器没能开始读取文件。请刷新页面后重新选择。",
+  "This browser did not allow reading the saved file. Choose it again.":
+    "这个浏览器不允许读取之前保存的文件。请重新选择。",
+  "The server did not list the files.": "服务器没有列出文件。",
+  "The server did not list the snapshots.": "服务器没有列出快照。",
+  "Refresh to ask again.": "点“刷新”重新获取。",
+  "Installed skills could not be read.": "没能读取已安装的技能。",
+  "Skill actions could not be read.": "没能读取技能操作。",
+  "The action was not confirmed. Check its result before running it again.":
+    "这次操作没有得到确认。再次运行前请先查看它的结果。",
+  "Memory could not be read.": "没能读取记忆。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };
