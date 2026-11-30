@@ -54,7 +54,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Current session": "当前会话",
   "From {parent}": "源自 {parent}",
   "{count} messages copied · turn unknown":
-    "已复制 {count} 条消息 · 分叉回合未知",
+    "已复制 {count} 条消息 · 分叉的一轮未知",
   "Before the first turn": "第一轮之前",
   "After turn {turn}": "第 {turn} 轮之后",
   Off: "关闭",
@@ -862,7 +862,7 @@ const catalog: Readonly<Record<string, string>> = {
     "未能确认最新的审批决定，请刷新列表。",
   Denied: "已拒绝",
   "Tool: {name}": "工具：{name}",
-  "Turn: {id}": "回合：{id}",
+  "Turn: {id}": "本轮：{id}",
   "Remembered approvals": "已记住的审批",
   Remove: "移除",
   "Remove the selected user-rooted thread and all later user turns, then edit and resend its initial prompt. Workspace files and unthreaded system messages are not restored or removed.":
@@ -2673,7 +2673,7 @@ const catalog: Readonly<Record<string, string>> = {
   "{count} waiting to take effect": "{count} 个待生效",
   "Waiting to take effect": "待生效",
   "Saved, takes effect after the server restarts": "已保存，重启服务后生效",
-  "Saved, takes effect from the next turn": "已保存，下次回合生效",
+  "Saved, takes effect from the next turn": "已保存，下一轮生效",
   "Saved, not in effect yet": "已保存，还没有生效",
   "Saved as disabled, won't run": "已保存为停用，不会运行",
   "It isn't running yet. This row is only kept on this page: after a page refresh it won't show until the connector loads, but the saved setup stays.":
@@ -3394,14 +3394,14 @@ const catalog: Readonly<Record<string, string>> = {
   Experts: "成员",
   Merges: "汇总",
   Total: "合计",
-  "This conversation's turns could not be read.": "读不到当前对话的回合。",
+  "This conversation's turns could not be read.": "读不到当前对话的各轮。",
   "Not merged in this conversation yet.": "还没有在当前对话里汇总。",
   "{tokens} (merges: {count})": "{tokens}（{count} 次）",
   "Experts plus merges ({count}).": "成员加 {count} 次汇总。",
   "Experts only; no merge yet.": "只含成员，还没有汇总。",
   "Left out, no figure: {count}.": "有 {count} 项没有数字，未计入。",
   "This conversation also has turns the server started on its own ({count}), such as a summary after experts deliver: {tokens}. They have no message from you and are not counted in any team.":
-    "当前对话里还有 {count} 轮是服务器自己发起的（比如专家交付后的自动汇总）：{tokens}。这些回合没有你发的消息，不计入任何专家团。",
+    "当前对话里还有 {count} 轮是服务器自己发起的（比如专家交付后的自动汇总）：{tokens}。这些轮没有你发的消息，不计入任何专家团。",
   "usage unknown": "用量未知",
   "Without a figure: {count}.": "其中 {count} 轮没有数字。",
   // T-0426: data cleanup and document delivery teams.

@@ -28,7 +28,8 @@
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:live": "node scripts/run-live-e2e.mjs glm-model.spec.ts",
     "test:e2e:collision": "node scripts/run-live-e2e.mjs turn-collision.spec.ts",
-    "check": "pnpm format:check && pnpm policy:verify && pnpm licenses:verify && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm deploy:verify"
+    "check": "pnpm format:check && pnpm policy:verify && pnpm licenses:verify && pnpm lint && pnpm typecheck && pnpm test && pnpm l10n:verify && pnpm build && pnpm deploy:verify",
+    "l10n:verify": "node scripts/verify-l10n.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
