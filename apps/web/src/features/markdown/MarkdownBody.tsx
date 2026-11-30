@@ -16,6 +16,7 @@ import "./markdown.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
 import { MarkdownLink } from "./MarkdownLink.tsx";
+import { MarkdownImage } from "./MarkdownImage.tsx";
 import { AttachmentAccessContext } from "../timeline/attachment-access.ts";
 
 const CodeBlock = lazy(() =>
@@ -27,17 +28,21 @@ interface MarkdownBodyProps {
   streaming?: boolean;
 }
 
-// Only the link renderer consumes model-authored URLs. Images stay inert.
+// Model-authored external URLs never reach a raw <img>; MarkdownImage resolves
+// only authorized workspace files via AttachmentAccessContext and keeps all
+// other image URLs inert.
 export const safeUrlTransform: UrlTransform = (url, key, node) =>
-  key === "href" && node.tagName === "a" ? url : "";
+  (key === "href" && node.tagName === "a") ||
+  (key === "src" && node.tagName === "img")
+    ? url
+    : "";
 
 export const markdownComponents: Components = {
   a({ href, children }) {
     return <MarkdownLink href={href ?? ""}>{children}</MarkdownLink>;
   },
   img({ src, alt }) {
-    if (!src) return <ImageAlt alt={alt} />;
-    return <img src={src} alt={alt ?? ""} loading="lazy" />;
+    return <MarkdownImage src={src} alt={alt} />;
   },
   input({ type, checked, ...props }) {
     if (type !== "checkbox") return <input type={type} {...props} />;
@@ -80,11 +85,6 @@ export const markdownComponents: Components = {
  * doing that on every streamed token is the expensive part of live rendering.
  * The finished reply is highlighted once, when the turn completes.
  */
-function ImageAlt({ alt }: { alt?: string | undefined }) {
-  const t = useUiText();
-  return <span className="md-image-alt">{alt ?? t("Image")}</span>;
-}
-
 function TaskCheckbox({ checked, ...props }: ComponentProps<"input">) {
   const t = useUiText();
   return (

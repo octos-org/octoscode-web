@@ -3706,6 +3706,18 @@ const catalog: Readonly<Record<string, string>> = {
   "Remove {name} from recent workspaces": "从最近工作区中移除 {name}",
   "Remove from recent workspaces. Its sessions stay on the server.":
     "从最近工作区中移除。它的会话仍保留在服务器上。",
+  // N87: Full-screen image and chart lightbox viewer.
+  "Full screen": "全屏查看",
+  "View {name} full screen": "全屏查看 {name}",
+  "Close image viewer": "关闭图片查看器",
+  "Image viewer: {label}": "图片查看器：{label}",
+  "Zoom {percent}%": "缩放 {percent}%",
+  "Zoom controls": "缩放控制",
+  "Zoom out": "缩小",
+  "Zoom in": "放大",
+  "{percent}%, reset zoom": "{percent}%，重置缩放",
+  "{label} ({width} by {height} pixels)": "{label}（{width} × {height} 像素）",
+  "Could not load image {label}.": "无法加载图片 {label}。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

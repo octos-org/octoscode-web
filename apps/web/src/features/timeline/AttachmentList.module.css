@@ -28,6 +28,23 @@
   min-height: 240px;
 }
 
+.previewButton {
+  display: inline-grid;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: zoom-in;
+  justify-self: start;
+  touch-action: manipulation;
+}
+
+.previewButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
 .preview {
   display: block;
   max-width: 100%;

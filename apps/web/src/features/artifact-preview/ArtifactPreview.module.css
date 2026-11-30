@@ -160,6 +160,23 @@
   background: var(--dsw-specific-sidebar-fill);
 }
 
+.imageTrigger {
+  display: inline-grid;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: zoom-in;
+  place-items: center;
+  touch-action: manipulation;
+}
+
+.imageTrigger:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 3px;
+}
+
 .imagePage img {
   display: block;
   max-width: 100%;
