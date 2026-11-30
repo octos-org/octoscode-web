@@ -82,6 +82,8 @@ interface TimelineProps {
     ReadonlyMap<string, ReadonlyMap<string, string | null>> | undefined;
   receiptSource?: TurnReceiptSource;
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
+  /** N78: offer "Save as my template" on user turns. */
+  onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
   editUnavailable?: string | undefined;
   onContinueTask?: ((prompt: RecoveryPrompt) => void) | undefined;
   fileOutputRecovery?: ReactNode;
@@ -115,6 +117,7 @@ export const Timeline = memo(function Timeline({
   turnChanges,
   receiptSource,
   onEditMessage,
+  onSaveTemplate,
   editUnavailable,
   onContinueTask,
   fileOutputRecovery,
@@ -348,6 +351,7 @@ export const Timeline = memo(function Timeline({
               onEditMessage={
                 item.entry.kind === "user" ? onEditMessage : undefined
               }
+              onSaveTemplate={onSaveTemplate}
               expanded={entryExpanded(folds, item.entry.id)}
               onToggleFold={toggleFold}
               onSetFold={setFold}
@@ -378,6 +382,7 @@ export const Timeline = memo(function Timeline({
  */
 const TimelineEntryView = memo(function TimelineEntryView({
   onEditMessage,
+  onSaveTemplate,
   entry,
   expanded,
   onToggleFold,
@@ -387,6 +392,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
   workspaceFileReadAvailable,
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
+  onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
   entry: TimelineEntry;
   expanded: boolean | undefined;
   onToggleFold: (id: string) => void;
@@ -417,6 +423,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
       return (
         <DefaultEntry
           onEditMessage={onEditMessage}
+          onSaveTemplate={onSaveTemplate}
           entry={entry}
           turnEnded={turnEnded}
           planOpen={planOpen}
@@ -797,12 +804,14 @@ function ActivityGlyph({
 /** Assistant and user messages: full markdown rendering. */
 function DefaultEntry({
   onEditMessage,
+  onSaveTemplate,
   entry,
   turnEnded,
   planOpen,
   onSetFold,
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
+  onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
   entry: TimelineEntry;
   turnEnded: boolean;
   planOpen: boolean | undefined;
@@ -914,6 +923,15 @@ function DefaultEntry({
             {t("Edit and resend")}
           </button>
         )}
+        {onSaveTemplate && entry.kind === "user" ? (
+          <button
+            type="button"
+            className={styles.editMessage}
+            onClick={() => onSaveTemplate(entry)}
+          >
+            {t("Save as my template")}
+          </button>
+        ) : null}
       </div>
     </article>
   );

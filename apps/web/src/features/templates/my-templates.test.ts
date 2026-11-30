@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearMyTemplates,
+  deleteMyTemplate,
+  loadMyTemplates,
+  MY_TEMPLATE_LIMIT,
+  myTemplateScope,
+  renameMyTemplate,
+  saveMyTemplate,
+  type MyTemplate,
+} from "./my-templates.ts";
+
+const scopeA = myTemplateScope("http://127.0.0.1:50080", "alice");
+const scopeB = myTemplateScope("http://127.0.0.1:50080", "bob");
+const row = (name: string): MyTemplate => ({
+  id: crypto.randomUUID(),
+  name,
+  prompt: "Do the thing",
+  materials: "",
+  access: "read",
+  network: "none",
+  mode: "code",
+  createdAt: Date.now(),
+});
+
+describe("my-templates storage (N78)", () => {
+  const storage = new Map<string, string>();
+  beforeEach(() => {
+    storage.clear();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => void storage.delete(key),
+      },
+    });
+  });
+
+  it("saves, renames and deletes within the server+user scope", () => {
+    const mine = row("Weekly notes");
+    expect(saveMyTemplate(scopeA, mine)).toBe(true);
+    expect(loadMyTemplates(scopeA)).toEqual([mine]);
+    // Another account on the same server sees nothing.
+    expect(loadMyTemplates(scopeB)).toEqual([]);
+    expect(renameMyTemplate(scopeA, mine.id, "Weekly recap")).toBe(true);
+    expect(loadMyTemplates(scopeA)[0]!.name).toBe("Weekly recap");
+    expect(deleteMyTemplate(scopeA, mine.id)).toBe(true);
+    expect(loadMyTemplates(scopeA)).toEqual([]);
+  });
+
+  it("caps at the limit and clears on Forget", () => {
+    for (let i = 0; i < MY_TEMPLATE_LIMIT + 3; i += 1) {
+      saveMyTemplate(scopeA, row(`t${i}`));
+    }
+    expect(loadMyTemplates(scopeA).length).toBe(MY_TEMPLATE_LIMIT);
+    clearMyTemplates(scopeA);
+    expect(loadMyTemplates(scopeA)).toEqual([]);
+  });
+});

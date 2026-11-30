@@ -34,6 +34,10 @@ import {
   durableDraftScope,
 } from "../features/session/durable-session-drafts.ts";
 import {
+  clearMyTemplates,
+  myTemplateScope,
+} from "../features/templates/my-templates.ts";
+import {
   clearHeldMessages,
   heldScope,
 } from "../features/composer/held-messages.ts";
@@ -360,6 +364,9 @@ export function ConnectionGate() {
       failedDraftCleanupRef.current.add(
         durableDraftScope(connection.endpoint, principal),
       );
+      // N78: Forget also clears this user's browser-local templates on
+      // this server, the same scope as their drafts.
+      clearMyTemplates(myTemplateScope(connection.endpoint, principal));
     }
     for (const scope of failedDraftCleanupRef.current) {
       clearHeldMessages(heldScope(scope));
