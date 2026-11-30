@@ -21,14 +21,19 @@ const generatedVocabulary = [
   ...valuesFromObject("CORE_UI_METHODS"),
   ...valuesFromObject("CORE_UI_FEATURES"),
 ];
+const shellStyles = ["app/base.css", "app/styles.css"].map((file) =>
+  resolve(sourceRoot, file),
+);
 const legacyGlobalCss = new Set([
   resolve(sourceRoot, "app/theme.css"),
-  resolve(sourceRoot, "app/styles.css"),
+  ...shellStyles,
   resolve(sourceRoot, "features/markdown/markdown.css"),
 ]);
 
+let globalStyleLines = 0;
 for (const file of cssFiles) {
   const text = await readFile(file, "utf8");
+  if (shellStyles.includes(file)) globalStyleLines += text.split("\n").length;
   if (!file.endsWith(".module.css") && !legacyGlobalCss.has(file)) {
     violations.push(`${relative(file)} is new global CSS; use a CSS Module`);
   }
@@ -66,17 +71,6 @@ for (const file of cssFiles) {
         }
       }
     }
-  }
-
-  const globalStyle = resolve(sourceRoot, "app/styles.css");
-  const globalStyleLines = (await readFile(globalStyle, "utf8")).split(
-    "\n",
-  ).length;
-  const globalStyleBudget = 2_877;
-  if (globalStyleLines > globalStyleBudget) {
-    violations.push(
-      `apps/web/src/app/styles.css grew to ${globalStyleLines} lines (budget ${globalStyleBudget}); new feature styles belong in CSS Modules`,
-    );
   }
 
   const markdownStyle = await readFile(
@@ -141,6 +135,13 @@ for (const file of cssFiles) {
       ].join(", ")}); CSS import and rehype-katex engine must use one version`,
     );
   }
+}
+
+const globalStyleBudget = 2_877;
+if (globalStyleLines > globalStyleBudget) {
+  violations.push(
+    `Global app styles grew to ${globalStyleLines} lines (budget ${globalStyleBudget}); new feature styles belong in CSS Modules`,
+  );
 }
 
 if (violations.length > 0) {
