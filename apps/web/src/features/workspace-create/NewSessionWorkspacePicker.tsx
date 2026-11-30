@@ -17,12 +17,12 @@ import { useUiText } from "../preferences/ui-text.tsx";
 import { WorkspaceFolderBrowser } from "./WorkspaceFolderBrowser.tsx";
 import { workspaceBrowseOpenPath } from "./workspace-browse.ts";
 import type { WorkspaceBrowseAdapter } from "./workspace-browse.ts";
+import {
+  RecentWorkspaceRows,
+  type RecentWorkspacePath,
+} from "./RecentWorkspaceRows.tsx";
 
-export interface RecentWorkspacePath {
-  id: string;
-  name: string;
-  path: string;
-}
+export type { RecentWorkspacePath };
 
 /**
  * §5.1: the picker's FIRST entry — the server's working directory, obtained by
@@ -50,7 +50,12 @@ export interface NewSessionWorkspacePickerProps {
   /** §5.1 first entry; omit while no session has reported a root. */
   serverWorkingDirectory?: ServerWorkingDirectoryEntry | null;
   selectedWorkspaceId?: string;
-  recentWorkspaceId?: string;
+  /** N83: what a click on a recent workspace does; "start" by default. */
+  primaryAction?: "open" | "start";
+  /** Returns to a workspace's newest session. */
+  onOpen?: (workspace: RecentWorkspacePath) => void;
+  /** Drops a workspace from the recent list only. */
+  onRemove?: (workspace: RecentWorkspacePath) => void;
   loading?: boolean;
   error?: string | null;
   /** Typed cause of `error`; "chat_workspace_reserved" shows the folder-swap recovery. */
@@ -101,7 +106,9 @@ function PickerBody({
   workspaces,
   serverWorkingDirectory = null,
   selectedWorkspaceId,
-  recentWorkspaceId,
+  primaryAction = "start",
+  onOpen,
+  onRemove,
   loading = false,
   error = null,
   errorKind = null,
@@ -156,7 +163,9 @@ function PickerBody({
           </h2>
           <p id={descriptionId} className={styles.description}>
             {view === "choose"
-              ? t("Choose where this coding session will run.")
+              ? primaryAction === "open" && hasWorkspaces
+                ? t("Return to a recent workspace, or add another.")
+                : t("Choose where this coding session will run.")
               : view === "browse"
                 ? t(
                     "Pick a folder on the Octos server to open existing sessions or start a new one.",
@@ -241,54 +250,20 @@ function PickerBody({
                   </button>
                 </li>
               ) : null}
-              {workspaces.map((workspace, index) => {
-                const selected = workspace.id === selectedWorkspaceId;
-                const recent = workspace.id === recentWorkspaceId;
-                const request = workspaceCreateRequest(workspace.path);
-                return (
-                  <li key={workspace.id}>
-                    <button
-                      ref={index === 0 ? firstWorkspaceRef : undefined}
-                      type="button"
-                      className={`${styles.workspace} ${selected ? styles.selected : ""}`}
-                      title={t("Start a new session in {value0}", {
-                        value0: String(workspace.name),
-                      })}
-                      aria-describedby={`${titleId}-workspace-${index}`}
-                      aria-current={selected ? "true" : undefined}
-                      disabled={creating || request === null}
-                      onClick={() => {
-                        if (request) onCreate(request);
-                      }}
-                    >
-                      <span className={styles.folder} aria-hidden="true">
-                        <FolderIcon />
-                      </span>
-                      <span className={styles.workspaceText}>
-                        <span className={styles.workspaceName}>
-                          {workspace.name}
-                        </span>
-                        <span
-                          id={`${titleId}-workspace-${index}`}
-                          className={styles.workspacePath}
-                          title={workspace.path}
-                        >
-                          {workspace.path}
-                        </span>
-                      </span>
-                      <span className={styles.badges} aria-hidden="true">
-                        {selected ? (
-                          <span className={styles.badge}>{t("Current")}</span>
-                        ) : null}
-                        {recent ? (
-                          <span className={styles.badge}>{t("Recent")}</span>
-                        ) : null}
-                      </span>
-                      <span className={styles.rowAction}>{t("Start")}</span>
-                    </button>
-                  </li>
-                );
-              })}
+              <RecentWorkspaceRows
+                workspaces={workspaces}
+                selectedWorkspaceId={selectedWorkspaceId}
+                primary={primaryAction}
+                creating={creating}
+                browse={browse}
+                firstRef={firstWorkspaceRef}
+                onStart={(path) => {
+                  const request = workspaceCreateRequest(path);
+                  if (request) onCreate(request);
+                }}
+                onOpen={onOpen}
+                onRemove={onRemove}
+              />
             </ul>
           ) : !loading && !error ? (
             <div className={styles.empty}>

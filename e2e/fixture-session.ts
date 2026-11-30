@@ -86,6 +86,11 @@ export async function startSession(
   await authenticate(page, token);
   const manual = page.getByRole("button", { name: "Enter path manually" });
   const path = page.getByLabel("Server workspace path");
+  // N83: a browser that already used folders lists them first.
+  const recent = page.getByRole("region", { name: "Choose a workspace" });
+  await expect(manual.or(path).or(recent).first()).toBeVisible();
+  if (await recent.isVisible())
+    await recent.getByRole("button", { name: "Add workspace" }).click();
   await expect(manual.or(path).first()).toBeVisible();
   if (await manual.isVisible()) await manual.click();
   await page.getByLabel("Server workspace path").fill(cwd);
