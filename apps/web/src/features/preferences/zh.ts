@@ -3690,6 +3690,22 @@ const catalog: Readonly<Record<string, string>> = {
   "Open source session": "跳回来源会话",
   "Select a delivered file to preview it here or jump back to its session.":
     "点选一个已交付的文件，即可在这里预览或跳回原会话。",
+  // N83: recent workspaces on the home and in the folder picker.
+  "Recent workspaces": "最近工作区",
+  "Return to a recent workspace, or add another.":
+    "回到最近用过的工作区，或添加新的工作区。",
+  "Last used {when}": "最近使用：{when}",
+  "Latest: {title}": "最近会话：{title}",
+  "No sessions yet": "还没有会话",
+  "{count} days ago": "{count} 天前",
+  "Folder not found on the server": "服务器上找不到这个文件夹",
+  "Not a folder on the server": "服务器上的这个路径不是文件夹",
+  "No permission to open this folder": "没有权限打开这个文件夹",
+  "Outside the folders this server allows":
+    "不在这台服务器允许使用的文件夹范围内",
+  "Remove {name} from recent workspaces": "从最近工作区中移除 {name}",
+  "Remove from recent workspaces. Its sessions stay on the server.":
+    "从最近工作区中移除。它的会话仍保留在服务器上。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

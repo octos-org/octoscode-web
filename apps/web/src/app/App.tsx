@@ -196,6 +196,7 @@ import {
   saveComposerDrafts,
   loadAutoConnect,
   setAutoConnect,
+  type StorageLike,
 } from "../features/connection/preferences.ts";
 import {
   bindWebSessionIdToProfile,
@@ -281,11 +282,18 @@ import type {
   ModelSelection,
   SettingsSectionId,
 } from "../features/product-controls/types.ts";
-import type { WorkspacePickerView } from "../features/workspace-create/NewSessionWorkspacePicker.tsx";
+import type {
+  RecentWorkspacePath,
+  WorkspacePickerView,
+} from "../features/workspace-create/NewSessionWorkspacePicker.tsx";
 import {
+  accountRecentsNamespace,
   clearRecentWorkspaces,
+  forgetWorkspace,
   loadRecentWorkspaces,
-  rememberWorkspace,
+  mergeRecentWorkspaces,
+  saveRecentWorkspaces,
+  touchWorkspace,
   workspaceName,
   type RecentWorkspace,
 } from "../features/workspace/workspace-recents.ts";
@@ -552,6 +560,10 @@ const UserQuestionPanel = lazyNamed(
 const NewSessionWorkspacePicker = lazyNamed(
   () => import("../features/workspace-create/NewSessionWorkspacePicker.tsx"),
   (module) => module.NewSessionWorkspacePicker,
+);
+const RecentWorkspaceList = lazyNamed(
+  () => import("../features/workspace-create/RecentWorkspaceRows.tsx"),
+  (module) => module.RecentWorkspaceList,
 );
 const SessionTrajectory = lazyNamed(
   () => import("../features/supervision/SessionTrajectory.tsx"),
@@ -1015,6 +1027,59 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         connection.endpoint,
       ),
   );
+  // N83: once the server says who this is, recent workspaces follow the user
+  // across tabs on this server; before that, or without it, this tab's list
+  // stands. What this tab knew joins the user's list, unless the tab was
+  // last another user's (the drafts' rule).
+  const recentsNamespace = draftScope
+    ? accountRecentsNamespace(draftScope)
+    : null;
+  const tabRecentsAreUsersRef = useRef(false);
+  useEffect(() => {
+    if (!recentsNamespace) return;
+    const local = browserStorage("localStorage");
+    const account = loadRecentWorkspaces(local, recentsNamespace);
+    setRecentWorkspaces(
+      tabRecentsAreUsersRef.current
+        ? saveRecentWorkspaces(
+            local,
+            recentsNamespace,
+            mergeRecentWorkspaces(
+              account,
+              loadRecentWorkspaces(
+                browserStorage("sessionStorage"),
+                connection.endpoint,
+              ),
+            ),
+          )
+        : account,
+    );
+  }, [connection.endpoint, recentsNamespace]);
+  const touchedRecentRef = useRef("");
+  // The sidebar lists workspaces by place, not by use: a new use alone keeps
+  // its input, so 1,000 rows are not projected again for a timestamp.
+  const sidebarOrderKey = recentWorkspaces
+    .map((workspace) => `${workspace.lastOpenedAt}\t${workspace.path}`)
+    .join("\n");
+  const sidebarWorkspaces = useMemo(
+    () => recentWorkspaces,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sidebarOrderKey],
+  );
+  /** One change to this tab's list and, once known, to the user's. */
+  const changeRecents = useCallback(
+    (
+      change: (storage: StorageLike, namespace: string) => RecentWorkspace[],
+    ) => {
+      const tab = change(browserStorage("sessionStorage"), connection.endpoint);
+      setRecentWorkspaces(
+        recentsNamespace
+          ? change(browserStorage("localStorage"), recentsNamespace)
+          : tab,
+      );
+    },
+    [connection.endpoint, recentsNamespace],
+  );
   const [knownSessions, setKnownSessions] = useState<KnownSessionRef[]>(() =>
     loadKnownSessions(browserStorage("sessionStorage"), connection),
   );
@@ -1295,10 +1360,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       session.opened,
     ],
   );
+  // N83: a fresh tab knows no session yet; the profile its recent workspaces
+  // were last used under lists them, when there is exactly one.
+  const recentProfiles = new Set(
+    recentWorkspaces.flatMap((workspace) =>
+      workspace.profileId ? [workspace.profileId] : [],
+    ),
+  );
   const catalogProfileId =
     session.opened?.active_profile_id?.trim() ||
     protocol.profileId.trim() ||
-    (knownProfiles.size === 1 ? [...knownProfiles][0]! : "");
+    (knownProfiles.size === 1 ? [...knownProfiles][0]! : "") ||
+    (knownProfiles.size === 0 && recentProfiles.size === 1
+      ? [...recentProfiles][0]!
+      : "");
   const sessionCatalog = useWorkspaceSessionCatalog({
     client: protocol.client,
     capabilities: session.capabilities,
@@ -1903,6 +1978,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           return;
         }
         const migrateTabDrafts = draftPrincipalRef.current === null;
+        tabRecentsAreUsersRef.current =
+          migrateTabDrafts || draftPrincipalRef.current === principal;
         setConfirmedPrincipal({
           endpoint: connection.endpoint,
           token: connection.token,
@@ -2074,16 +2151,23 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     const path = opened?.workspace_root?.trim();
     if (!session.connected || !opened || !path) return;
     // A chat's own folder is not a project workspace (two-modes flag).
-    if (!(twoModes && opened.work_mode === "chat"))
-      setRecentWorkspaces((current) =>
-        current.some((workspace) => workspace.path === path)
-          ? current
-          : rememberWorkspace(
-              browserStorage("sessionStorage"),
-              connection.endpoint,
-              path,
-            ),
+    // N83: every open counts as use, so the recent list orders by real use;
+    // once per session opened, not on every update of it.
+    const touched = `${recentsNamespace}\n${path}\n${opened.session_id}`;
+    if (
+      !(twoModes && opened.work_mode === "chat") &&
+      touchedRecentRef.current !== touched
+    ) {
+      touchedRecentRef.current = touched;
+      changeRecents((storage, namespace) =>
+        touchWorkspace(
+          storage,
+          namespace,
+          path,
+          opened.active_profile_id ?? "",
+        ),
       );
+    }
     setKnownSessions(
       rememberKnownSession(
         browserStorage("sessionStorage"),
@@ -2092,6 +2176,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ),
     );
   }, [
+    changeRecents,
+    recentsNamespace,
     connection.endpoint,
     connection.token,
     session.connected,
@@ -3280,6 +3366,81 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     () => new Set(archivedSessions.map((entry) => entry.key)),
     [archivedSessions],
   );
+  // N83: the recent workspaces for the home and the folder picker, most
+  // recently used first: this browser's last open there, or the server's
+  // newest session, whichever is later. Only sessions the lists already hold,
+  // and only while one of those surfaces shows them.
+  const recentsShown =
+    !session.opened ||
+    workspacePicker.open ||
+    (modeHomeActive && mode === "code");
+  const recentEntries = useMemo<RecentWorkspacePath[]>(() => {
+    if (!recentsShown) return [];
+    const code = knownSessions.filter((ref) => ref.workMode !== "chat");
+    return recentWorkspaces
+      .map((workspace) => {
+        const listed = visibleCatalog.get(workspace.path);
+        const attested =
+          listed?.status === "loaded" || listed?.status === "error";
+        // Each session once: the server's title, the later of its time and
+        // this tab's last open of it.
+        const sessions = new Map<
+          string,
+          { title: string | null; at: number }
+        >();
+        for (const row of attested ? listed.sessions : [])
+          sessions.set(
+            workspaceSessionKey(workspace.path, row.profileId, row.sessionId),
+            { title: row.title ?? row.lastPrompt, at: row.updatedAt ?? 0 },
+          );
+        for (const ref of code) {
+          if (ref.workspaceRoot !== workspace.path) continue;
+          const key = workspaceSessionKey(
+            workspace.path,
+            ref.profileId,
+            ref.sessionId,
+          );
+          const listedRow = sessions.get(key);
+          sessions.set(key, {
+            title: listedRow?.title ?? null,
+            at: Math.max(listedRow?.at ?? 0, ref.lastOpenedAt),
+          });
+        }
+        let newest: { key: string; title: string | null; at: number } | null =
+          null;
+        for (const [key, row] of sessions)
+          if (!archivedKeys.has(key) && (!newest || row.at > newest.at))
+            newest = { key, ...row };
+        return {
+          id: workspace.id,
+          name: workspace.name,
+          path: workspace.path,
+          lastUsedAt: Math.max(
+            workspace.usedAt ?? workspace.lastOpenedAt,
+            newest?.at ?? 0,
+          ),
+          // null: the lists say there is none; absent: nobody has said yet.
+          ...(newest
+            ? {
+                latestSession: {
+                  key: newest.key,
+                  title: newest.title ?? t("New session"),
+                },
+              }
+            : attested || sessions.size
+              ? { latestSession: null }
+              : {}),
+        };
+      })
+      .sort((left, right) => right.lastUsedAt - left.lastUsedAt);
+  }, [
+    archivedKeys,
+    knownSessions,
+    recentWorkspaces,
+    recentsShown,
+    t,
+    visibleCatalog,
+  ]);
   useEffect(() => {
     if (!archivedStorageScope) return;
     const changed = (event: StorageEvent) => {
@@ -4729,6 +4890,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       workspaces.findIndex((candidate) => candidate.path === workspace.path) ===
       index,
   );
+  /** N83: back to a recent workspace's newest session, else one there. */
+  const openRecentWorkspace = async (workspace: RecentWorkspacePath) => {
+    if (
+      workspace.latestSession &&
+      (await moveToProductSession(workspace.latestSession.key))
+    ) {
+      setWorkspacePicker((current) => ({ ...current, open: false }));
+      return;
+    }
+    await createSessionInWorkspace(workspace.path, undefined, {
+      preferExisting: true,
+    });
+  };
+  /** N83: off this browser's recent list; nothing changes on the server. */
+  const removeRecentWorkspace = (workspace: RecentWorkspacePath) =>
+    changeRecents((storage, namespace) =>
+      forgetWorkspace(storage, namespace, workspace.path),
+    );
   const switchWorkMode = (next: WorkMode) => {
     if (next === mode) return;
     setWorkMode(next);
@@ -5881,7 +6060,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             <SessionSidebar
               activity={activity}
               collapsed={sidebarCollapsed}
-              recentWorkspaces={recentWorkspaces}
+              recentWorkspaces={sidebarWorkspaces}
               knownSessions={navigableSessions}
               sessionCatalog={visibleCatalog}
               activeWorkspacePath={activeWorkspacePath}
@@ -6471,18 +6650,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             <NewSessionWorkspacePicker
                               presentation="hero"
                               cancelLabel={t("Change server")}
-                              workspaces={recentWorkspaces.map((workspace) => ({
-                                id: workspace.id,
-                                name: workspace.name,
-                                path: workspace.path,
-                              }))}
+                              workspaces={recentEntries}
+                              primaryAction="open"
+                              onOpen={(workspace) =>
+                                void openRecentWorkspace(workspace)
+                              }
+                              onRemove={removeRecentWorkspace}
                               {...(serverWorkingDirectory
                                 ? { serverWorkingDirectory }
-                                : {})}
-                              {...(recentWorkspaces[0]
-                                ? {
-                                    recentWorkspaceId: recentWorkspaces[0].id,
-                                  }
                                 : {})}
                               {...(workspaceBrowse
                                 ? { browse: workspaceBrowse }
@@ -7672,6 +7847,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       ))
               }
               navigationTriggerClassName={productStyles.navigationTrigger ?? ""}
+              recents={
+                mode === "code" && recentEntries.length ? (
+                  <Suspense fallback={null}>
+                    <RecentWorkspaceList
+                      workspaces={recentEntries}
+                      browse={workspaceBrowse}
+                      creating={
+                        session.status === "connecting" ||
+                        workspaceProduct.transitioning
+                      }
+                      onStart={(path) => void createSessionInWorkspace(path)}
+                      onOpen={(workspace) =>
+                        void openRecentWorkspace(workspace)
+                      }
+                      onRemove={removeRecentWorkspace}
+                    />
+                  </Suspense>
+                ) : null
+              }
               templates={
                 mode === "chat" && newChatAvailable ? (
                   <TaskTemplateHome
@@ -8351,11 +8545,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <NewSessionWorkspacePicker
             open
             initialView={workspacePicker.view}
-            workspaces={sessionWorkspaces.map((workspace) => ({
-              id: workspace.id,
-              name: workspace.name,
-              path: workspace.path,
-            }))}
+            workspaces={recentEntries}
+            onOpen={(workspace) => void openRecentWorkspace(workspace)}
+            onRemove={removeRecentWorkspace}
             {...(serverWorkingDirectory &&
             !sessionWorkspaces.some(
               (workspace) => workspace.path === serverWorkingDirectory.path,
@@ -8364,9 +8556,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               : {})}
             {...(activeWorkspacePath
               ? { selectedWorkspaceId: activeWorkspacePath }
-              : {})}
-            {...(sessionWorkspaces[0]
-              ? { recentWorkspaceId: sessionWorkspaces[0].id }
               : {})}
             {...(workspaceBrowse ? { browse: workspaceBrowse } : {})}
             error={workspaceError}

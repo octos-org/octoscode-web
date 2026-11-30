@@ -55,7 +55,10 @@ import {
 } from "../features/connection/pairing.ts";
 import { readRemoteHandoff } from "../features/remote/remote-handoff.ts";
 import { clearRememberedTokens } from "../features/connection/remembered-token.ts";
-import { clearRecentWorkspaces } from "../features/workspace/workspace-recents.ts";
+import {
+  accountRecentsNamespace,
+  clearRecentWorkspaces,
+} from "../features/workspace/workspace-recents-scope.ts";
 import { useTheme, type ThemePreference } from "./use-theme.ts";
 
 /**
@@ -371,6 +374,11 @@ export function ConnectionGate() {
     for (const scope of failedDraftCleanupRef.current) {
       clearHeldMessages(heldScope(scope));
       clearArchivedSessions(archivedScope(scope));
+      // N83: this user's recent workspaces on this server.
+      clearRecentWorkspaces(
+        browserStorage("localStorage"),
+        accountRecentsNamespace(scope),
+      );
       if (clearDurableDrafts(scope))
         failedDraftCleanupRef.current.delete(scope);
     }

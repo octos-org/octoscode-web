@@ -1,20 +1,32 @@
 import { isRecord } from "../../shared/guards.ts";
+import { recentsStorageKey as storageKey } from "./workspace-recents-scope.ts";
+
+export {
+  accountRecentsNamespace,
+  clearRecentWorkspaces,
+} from "./workspace-recents-scope.ts";
+
 export interface RecentWorkspace {
   id: string;
   name: string;
   path: string;
+  /** When it joined the list; the sidebar keeps this order. */
   lastOpenedAt: number;
+  /** N83: when a session there was last opened, if since then. */
+  usedAt?: number;
+  /** The profile that session ran under, so a fresh tab can list there. */
+  profileId?: string;
 }
 
-const STORAGE_PREFIX = "octoscode.product.workspace-recents.v2";
-const LEGACY_STORAGE_PREFIX = "octoscode.product.workspace-recents.v1";
 const MAX_WORKSPACES = 20;
 
 /**
- * Browser recents are a tab-scoped workspace navigation cache, never a session
+ * Browser recents are a workspace navigation cache (this tab's, or once the
+ * server names the user, that user's on this server; N83), never a session
  * catalog. In particular, do not persist session ids, titles, prompts, or
  * protocol projections here: only Core can say which sessions are valid for
- * the current authenticated principal.
+ * the current authenticated principal. A profile id is kept only so a fresh
+ * tab can ask Core for those sessions.
  */
 export function loadRecentWorkspaces(
   storage: Pick<Storage, "getItem">,
@@ -49,33 +61,116 @@ export function rememberWorkspace(
     name: workspaceName(canonicalPath),
     path: canonicalPath,
     lastOpenedAt: now,
+    usedAt: now,
   };
-  const next = [
-    workspace,
-    ...current.filter((candidate) => candidate.path !== canonicalPath),
-  ].slice(0, MAX_WORKSPACES);
-  try {
-    storage.setItem(storageKey(endpoint), JSON.stringify(next));
-  } catch {
-    // Workspace navigation remains usable when this tab cannot save recents.
-  }
-  return next;
+  return save(
+    storage,
+    endpoint,
+    [
+      workspace,
+      ...current.filter((candidate) => candidate.path !== canonicalPath),
+    ].slice(0, MAX_WORKSPACES),
+  );
 }
 
-export function clearRecentWorkspaces(
-  storage: Pick<Storage, "getItem" | "removeItem">,
+/**
+ * N83: a session in `path` was opened. Known workspaces keep their place (the
+ * sidebar's fixed order) and only record the time; new ones join at the top.
+ */
+export function touchWorkspace(
+  storage: Pick<Storage, "getItem" | "setItem">,
   endpoint: string,
-): boolean {
-  let cleared = true;
-  for (const key of [storageKey(endpoint), legacyStorageKey(endpoint)]) {
-    try {
-      storage.removeItem(key);
-      if (storage.getItem(key) !== null) cleared = false;
-    } catch {
-      cleared = false;
-    }
+  path: string,
+  profileId: string,
+  now = Date.now(),
+): RecentWorkspace[] {
+  const canonicalPath = path.trim();
+  let current = loadRecentWorkspaces(storage, endpoint);
+  if (!current.some((workspace) => workspace.path === canonicalPath))
+    current = rememberWorkspace(storage, endpoint, canonicalPath, now);
+  return save(
+    storage,
+    endpoint,
+    current.map((workspace) =>
+      workspace.path === canonicalPath
+        ? {
+            ...workspace,
+            usedAt: now,
+            ...(profileId.trim() ? { profileId: profileId.trim() } : {}),
+          }
+        : workspace,
+    ),
+  );
+}
+
+/** N83: drops the folder from this list only; its sessions stay on the server. */
+export function forgetWorkspace(
+  storage: Pick<Storage, "getItem" | "setItem">,
+  endpoint: string,
+  path: string,
+): RecentWorkspace[] {
+  return save(
+    storage,
+    endpoint,
+    loadRecentWorkspaces(storage, endpoint).filter(
+      (workspace) => workspace.path !== path,
+    ),
+  );
+}
+
+/**
+ * N83: one list from two, each folder once: the earliest join (the sidebar's
+ * order) and the latest use. Over the cap, the least recently used go.
+ */
+export function mergeRecentWorkspaces(
+  first: readonly RecentWorkspace[],
+  second: readonly RecentWorkspace[],
+): RecentWorkspace[] {
+  const merged = new Map(first.map((workspace) => [workspace.path, workspace]));
+  for (const workspace of second) {
+    const known = merged.get(workspace.path);
+    merged.set(
+      workspace.path,
+      known
+        ? {
+            ...workspace,
+            ...known,
+            lastOpenedAt: Math.min(known.lastOpenedAt, workspace.lastOpenedAt),
+            usedAt: Math.max(lastUse(known), lastUse(workspace)),
+          }
+        : workspace,
+    );
   }
-  return cleared;
+  return [...merged.values()]
+    .sort((left, right) => lastUse(right) - lastUse(left))
+    .slice(0, MAX_WORKSPACES)
+    .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt);
+}
+
+function lastUse(workspace: RecentWorkspace): number {
+  return workspace.usedAt ?? workspace.lastOpenedAt;
+}
+
+/** Saves the list as given; the stored order is the caller's. */
+export function saveRecentWorkspaces(
+  storage: Pick<Storage, "setItem">,
+  endpoint: string,
+  workspaces: readonly RecentWorkspace[],
+): RecentWorkspace[] {
+  return save(storage, endpoint, workspaces.slice(0, MAX_WORKSPACES));
+}
+
+function save(
+  storage: Pick<Storage, "setItem">,
+  endpoint: string,
+  workspaces: RecentWorkspace[],
+): RecentWorkspace[] {
+  try {
+    storage.setItem(storageKey(endpoint), JSON.stringify(workspaces));
+  } catch {
+    // Workspace navigation remains usable when this browser cannot save recents.
+  }
+  return workspaces;
 }
 
 export function workspaceName(path: string): string {
@@ -84,24 +179,26 @@ export function workspaceName(path: string): string {
   return name || path;
 }
 
-function storageKey(endpoint: string): string {
-  return `${STORAGE_PREFIX}:${encodeURIComponent(endpoint.trim())}`;
-}
-
 function parseWorkspace(value: unknown): RecentWorkspace | null {
   if (!isRecord(value)) return null;
   const id = text(value.id);
   const name = text(value.name);
   const path = text(value.path);
-  const lastOpenedAt = value.lastOpenedAt;
+  const { lastOpenedAt, usedAt } = value;
+  const profileId = text(value.profileId);
   if (!id || !name || !path || typeof lastOpenedAt !== "number") return null;
-  return { id, name, path, lastOpenedAt };
+  return {
+    id,
+    name,
+    path,
+    lastOpenedAt,
+    ...(typeof usedAt === "number" && Number.isFinite(usedAt)
+      ? { usedAt }
+      : {}),
+    ...(profileId ? { profileId } : {}),
+  };
 }
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
-}
-
-function legacyStorageKey(endpoint: string): string {
-  return `${LEGACY_STORAGE_PREFIX}:${encodeURIComponent(endpoint.trim())}`;
 }

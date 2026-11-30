@@ -21,6 +21,8 @@ interface ModeHomeProps {
   /** Examples under the button; picking one starts with it filled in. */
   templates?: ReactNode;
   activity?: ReactNode;
+  /** N83: Code's recent workspaces, one click from their newest session. */
+  recents?: ReactNode;
 }
 
 /**
@@ -39,6 +41,7 @@ export function ModeHome({
   navigationTriggerClassName,
   templates,
   activity,
+  recents,
 }: ModeHomeProps) {
   const t = useUiText();
   const title = WORK_MODE_NAMES[useUiLanguage()][mode];
@@ -81,6 +84,7 @@ export function ModeHome({
             {mode === "chat" ? t("New chat") : t("New session")}
           </button>
         ) : null}
+        {recents}
         {activity}
         {templates}
       </section>

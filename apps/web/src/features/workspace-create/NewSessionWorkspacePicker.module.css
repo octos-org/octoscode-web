@@ -247,6 +247,98 @@
   opacity: 1;
 }
 
+/* N83: a recent workspace with its own Open/New and Remove beside it. */
+.recentRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.recentRow .workspace {
+  flex: 1;
+  min-width: 0;
+}
+
+.workspaceMeta {
+  display: flex;
+  min-width: 0;
+  gap: 0 6px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-micro);
+  line-height: 1.0625rem;
+  white-space: nowrap;
+}
+
+.workspaceMeta > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspaceMeta > span + span::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.pathTail {
+  text-align: left;
+}
+
+.workspaceMeta[data-unavailable] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.rowButton,
+.removeButton {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-state-business-primary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.removeButton {
+  padding: 0;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.rowButton:hover:not(:disabled),
+.removeButton:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.rowButton:disabled,
+.removeButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.recentSection {
+  display: grid;
+  gap: 8px;
+  width: min(36rem, 100%);
+  margin-top: 8px;
+  text-align: left;
+}
+
+.recentSection h2 {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
 .state,
 .empty {
   display: flex;
@@ -439,6 +531,8 @@
 
 .back:focus-visible,
 .workspace:focus-visible,
+.rowButton:focus-visible,
+.removeButton:focus-visible,
 .retry:focus-visible,
 .pathInput:focus-visible,
 .addButton:focus-visible,
@@ -485,6 +579,31 @@
 
   .badges {
     display: none;
+  }
+
+  .rowButton,
+  .removeButton {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  /* The whole row opens; the name, the path's end and the meta need the room. */
+  .recentRow .rowAction {
+    display: none;
+  }
+
+  .workspaceMeta {
+    flex-wrap: wrap;
+  }
+
+  .workspaceMeta > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .workspaceMeta > span + span::before {
+    content: none;
   }
 
   .pathInput {
