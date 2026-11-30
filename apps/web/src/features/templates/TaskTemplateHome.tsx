@@ -8,6 +8,7 @@ import {
 import { flushSync } from "react-dom";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { TemplateShortcuts, UiLanguage } from "../preferences/model.ts";
+import type { MyTemplate } from "./my-templates.ts";
 import { EyeIcon, PencilIcon, SearchIcon, StarIcon } from "../../ui/Icon.tsx";
 import {
   TASK_TEMPLATES,
@@ -52,6 +53,12 @@ interface HomeCopy {
   restoreSwitching: string;
   favorites: string;
   recent: string;
+  mine: string;
+  mineEmpty: string;
+  rename: string;
+  renameTitle: string;
+  delete: string;
+  confirmDelete: string;
   favorite: string;
   addFavorite: string;
   removeFavorite: string;
@@ -117,6 +124,13 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     restoreSwitching: "Restoring the previous permission…",
     favorites: "Favorites",
     recent: "Recently used",
+    mine: "My templates",
+    mineEmpty:
+      "No templates of your own yet. Choose “Save as my template” on a message you sent to add one.",
+    rename: "Rename",
+    renameTitle: "New name",
+    delete: "Delete",
+    confirmDelete: "Confirm delete",
     favorite: "Favorite",
     addFavorite: "Add to favorites",
     removeFavorite: "Remove from favorites",
@@ -171,6 +185,12 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     restoreSwitching: "正在恢复模板前的权限…",
     favorites: "收藏",
     recent: "最近使用",
+    mine: "我的模板",
+    mineEmpty: "还没有我的模板。在你自己发的消息上选「存为我的模板」就会出现。",
+    rename: "改名",
+    renameTitle: "新名称",
+    delete: "删除",
+    confirmDelete: "确认删除",
     favorite: "收藏",
     addFavorite: "加入收藏",
     removeFavorite: "取消收藏",
@@ -294,6 +314,15 @@ export interface TaskTemplateHomeProps {
   onUse: (template: TaskTemplate, by: TemplateUseSource) => void;
   /** The catalog to show; the shipped one unless a test passes another. */
   catalog?: readonly TaskTemplate[] | undefined;
+  /** N78: browser-local "My templates" with rename and delete. */
+  mine?:
+    | {
+        templates: readonly MyTemplate[];
+        onUse: (my: MyTemplate, by: TemplateUseSource) => void;
+        onRename: (id: string, name: string) => void;
+        onDelete: (id: string) => void;
+      }
+    | undefined;
   /**
    * Chat's templates (two-modes): no folder in the lead, no search or scenes.
    * As the chooser on Chat's home, a pick starts a new chat.
@@ -402,6 +431,7 @@ export function TaskTemplateHome({
   onToggleFavorite,
   onUse,
   catalog = TASK_TEMPLATES,
+  mine,
   chat = false,
 }: TaskTemplateHomeProps) {
   const copy = COPY[language];
@@ -552,6 +582,28 @@ export function TaskTemplateHome({
           />
         ) : null,
       )}
+      {mine && mine.templates.length > 0 ? (
+        <section
+          className={styles.group}
+          aria-label={copy.mine}
+          data-my-templates="true"
+        >
+          <h3>{copy.mine}</h3>
+          <ul className={styles.rows}>
+            {mine.templates.map((my) => (
+              <MyTemplateRow
+                key={my.id}
+                template={my}
+                copy={copy}
+                disabled={templatesDisabled}
+                onUse={(by) => mine.onUse(my, by)}
+                onRename={mine.onRename}
+                onDelete={mine.onDelete}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {catalog.length > 0 && !chat ? (
         <div className={styles.browse}>
           <div className={styles.searchField}>
@@ -878,5 +930,83 @@ function TemplateGroup({
       <h3 id={headingId}>{copy.categories[category]}</h3>
       {cards}
     </section>
+  );
+}
+
+/** N78 row: use, inline rename, and a two-step delete for a saved template. */
+function MyTemplateRow({
+  template,
+  copy,
+  disabled,
+  onUse,
+  onRename,
+  onDelete,
+}: {
+  template: MyTemplate;
+  copy: (typeof COPY)["en"];
+  disabled: boolean;
+  onUse: (by: TemplateUseSource) => void;
+  onRename: (id: string, name: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <li className={styles.row} data-my-template={template.id}>
+      {renaming !== null ? (
+        <input
+          type="text"
+          aria-label={copy.renameTitle}
+          value={renaming}
+          onChange={(event) => setRenaming(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              if (renaming.trim()) onRename(template.id, renaming.trim());
+              setRenaming(null);
+            }
+            if (event.key === "Escape") setRenaming(null);
+          }}
+          onBlur={() => {
+            if (renaming.trim()) onRename(template.id, renaming.trim());
+            setRenaming(null);
+          }}
+        />
+      ) : (
+        <span className={styles.rowName}>{template.name}</span>
+      )}
+      {template.materials ? (
+        <span className={styles.rowDetail}>{template.materials}</span>
+      ) : null}
+      <span className={styles.rowActions}>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={(event) =>
+            onUse(event.detail === 0 ? "keyboard" : "pointer")
+          }
+        >
+          {copy.use}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRenaming(template.name);
+            setConfirming(false);
+          }}
+        >
+          {copy.rename}
+        </button>
+        <button
+          type="button"
+          data-confirm={confirming ? "true" : undefined}
+          onClick={() => {
+            if (confirming) onDelete(template.id);
+            else setConfirming(true);
+          }}
+        >
+          {confirming ? copy.confirmDelete : copy.delete}
+        </button>
+      </span>
+    </li>
   );
 }

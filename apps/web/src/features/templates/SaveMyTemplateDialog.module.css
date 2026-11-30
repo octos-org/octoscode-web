@@ -1,0 +1,112 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--dsw-z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--dsw-spacing-4);
+  background: var(--dsw-alias-bg-mask-1);
+}
+
+.card {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  border: 1px solid var(--dsw-border);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-surface-raised);
+  padding: var(--dsw-spacing-4);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--dsw-spacing-3);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--dsw-text-lg, 1.125rem);
+  font-weight: var(--dsw-font-semibold, 600);
+}
+
+.body {
+  display: grid;
+  gap: var(--dsw-spacing-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--dsw-spacing-1);
+}
+
+.label {
+  font-size: var(--dsw-text-sm, 0.875rem);
+  font-weight: var(--dsw-font-medium, 500);
+}
+
+.input {
+  border: 1px solid var(--dsw-border);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-background);
+  color: var(--dsw-foreground);
+  padding: var(--dsw-spacing-2) var(--dsw-spacing-3);
+  font: inherit;
+  resize: vertical;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring, currentColor);
+  outline-offset: 1px;
+}
+
+.rowGroup {
+  display: grid;
+  gap: var(--dsw-spacing-1);
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dsw-spacing-1);
+  margin-right: var(--dsw-spacing-3);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--dsw-text-sm, 0.875rem);
+  color: var(--dsw-text-secondary, currentColor);
+  opacity: 0.8;
+}
+
+.error {
+  margin: 0;
+  color: var(--dsw-error);
+}
+
+.actions {
+  display: flex;
+  gap: var(--dsw-spacing-2);
+  justify-content: flex-end;
+}
+
+.primary,
+.secondary {
+  border: 1px solid var(--dsw-border);
+  border-radius: var(--dsw-radius-md);
+  padding: var(--dsw-spacing-2) var(--dsw-spacing-3);
+  font: inherit;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--dsw-accent);
+  color: var(--dsw-accent-foreground);
+  border-color: transparent;
+}
+
+.secondary {
+  background: transparent;
+  color: inherit;
+}

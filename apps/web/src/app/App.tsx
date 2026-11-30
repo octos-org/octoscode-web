@@ -317,6 +317,17 @@ import { backgroundSessionState } from "../features/session/background-session-s
 import { sessionTitleFromPrompt } from "../features/session/session-title.ts";
 import { ModeHome } from "../features/work-mode/ModeHome.tsx";
 import type { BackgroundTurnSessionScope } from "../features/session/background-turn-manager.ts";
+import { SaveMyTemplateDialog } from "../features/templates/SaveMyTemplateDialog.tsx";
+import {
+  deleteMyTemplate,
+  loadMyTemplates,
+  MY_TEMPLATE_TEXT_LIMIT,
+  myTemplateScope,
+  myTemplateToTaskTemplate,
+  renameMyTemplate,
+  saveMyTemplate,
+  type MyTemplate,
+} from "../features/templates/my-templates.ts";
 import {
   TaskTemplateHome,
   type TemplateUseSource,
@@ -2061,6 +2072,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         const scope = durableDraftScope(connection.endpoint, principal);
         durableDraftScopeRef.current = scope;
         setDraftScope(scope);
+        // N78: browser-local templates share the drafts' server+user scope.
+        const myScope = myTemplateScope(connection.endpoint, principal);
+        myTemplateScopeRef.current = myScope;
+        setMyTemplates(loadMyTemplates(myScope));
         const stored = loadDurableDrafts(scope);
         if (!stored) {
           if (sessionDrafts.size) setDraftSaved(false);
@@ -4166,6 +4181,48 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     shortcuts: preferences.templates,
     shortcutsUnsaved: preferences.templatesError !== null,
     onToggleFavorite: preferences.toggleFavoriteTemplate,
+  };
+  // N78 "My templates": browser-local rows under the drafts' scope. Save
+  // opens from a user turn's menu; using a row fills the composer only.
+  const [myTemplates, setMyTemplates] = useState<MyTemplate[]>([]);
+  const myTemplateScopeRef = useRef<string | null>(null);
+  const [saveTemplateEntry, setSaveTemplateEntry] = useState<{
+    prompt: string;
+  } | null>(null);
+  const myTemplateHandlers = {
+    onUse: (my: MyTemplate, by: TemplateUseSource) =>
+      chooseTemplate(myTemplateToTaskTemplate(my), by),
+    onRename: (id: string, name: string) => {
+      const scope = myTemplateScopeRef.current;
+      if (scope && renameMyTemplate(scope, id, name)) {
+        setMyTemplates(loadMyTemplates(scope));
+      }
+    },
+    onDelete: (id: string) => {
+      const scope = myTemplateScopeRef.current;
+      if (scope && deleteMyTemplate(scope, id)) {
+        setMyTemplates(loadMyTemplates(scope));
+      }
+    },
+  };
+  const saveTemplateFromDialog = (
+    draft: Omit<MyTemplate, "id" | "createdAt">,
+  ) => {
+    const scope = myTemplateScopeRef.current;
+    if (!scope) {
+      setSaveTemplateEntry(null);
+      return;
+    }
+    const template: MyTemplate = {
+      ...draft,
+      prompt: draft.prompt.slice(0, MY_TEMPLATE_TEXT_LIMIT),
+      id: randomUUID(),
+      createdAt: Date.now(),
+    };
+    if (saveMyTemplate(scope, template)) {
+      setMyTemplates(loadMyTemplates(scope));
+    }
+    setSaveTemplateEntry(null);
   };
   // Composer settings row: choosing another folder starts a new session
   // there and carries the unsent text along; a cancelled picker drops it.
@@ -6468,6 +6525,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         {...templateShortcuts}
                         onUse={chooseTemplate}
                         catalog={templateCatalog}
+                        mine={{ templates: myTemplates, ...myTemplateHandlers }}
                       />
                     ) : null}
                   </div>
@@ -6571,6 +6629,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               ? editUserMessage
                               : undefined
                           }
+                          onSaveTemplate={(entry) =>
+                            setSaveTemplateEntry({ prompt: entry.body })
+                          }
                           editUnavailable={
                             session.connected && !editHistoryAvailable
                               ? t(
@@ -6637,6 +6698,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 chat={chatOnScreen}
                                 catalog={templateCatalog}
                                 notice={templateHomeNotice}
+                                mine={{
+                                  templates: myTemplates,
+                                  ...myTemplateHandlers,
+                                }}
                                 writeAccess={
                                   templateWriteProfile
                                     ? {
@@ -8294,6 +8359,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           compact={compact}
           diagnosticsReport={diagnosticsReport}
           onClose={() => setShortcutHelpOpen(false)}
+        />
+      ) : null}
+      {saveTemplateEntry ? (
+        <SaveMyTemplateDialog
+          prompt={saveTemplateEntry.prompt}
+          mode={chatOnScreen ? "chat" : "code"}
+          permission={
+            currentPermission?.mode === "read_only"
+              ? "read_only"
+              : "workspace_write"
+          }
+          existingNames={myTemplates.map((my) => my.name)}
+          onSave={saveTemplateFromDialog}
+          onClose={() => setSaveTemplateEntry(null)}
         />
       ) : null}
       {whatsNewOpen ? (
