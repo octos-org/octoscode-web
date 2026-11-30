@@ -315,6 +315,17 @@ function PickerBody({
         </div>
       ) : view === "browse" && browse ? (
         <>
+          {/* T-0875: a server refusal for the browsed folder used to vanish
+              in this view — the typed/manual views show it, browse must too.
+              Choosing another folder or typing a path stays possible. */}
+          {error ? (
+            <div
+              className={`${styles.state} ${styles.errorState}`}
+              role="alert"
+            >
+              <span>{error}</span>
+            </div>
+          ) : null}
           <WorkspaceFolderBrowser
             adapter={browse}
             initialPath={workspaceBrowseOpenPath(serverPath)}
