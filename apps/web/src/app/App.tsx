@@ -1917,10 +1917,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         const scope = durableDraftScope(connection.endpoint, principal);
         durableDraftScopeRef.current = scope;
         setDraftScope(scope);
-        // N78: browser-local templates share the drafts' server+user scope.
-        const myScope = myTemplateScope(connection.endpoint, principal);
-        myTemplateScopeRef.current = myScope;
-        setMyTemplates(loadMyTemplates(myScope));
+        // N78: browser-local templates share the drafts' server+user scope,
+        // narrowed to the workspace (T-0882 rework): one shelf per workspace,
+        // nothing copied across.
+        myTemplatePrincipalRef.current = {
+          endpoint: connection.endpoint,
+          principal,
+        };
         const stored = loadDurableDrafts(scope);
         if (!stored) {
           if (sessionDrafts.size) setDraftSaved(false);
@@ -4087,7 +4090,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // N78 "My templates": browser-local rows under the drafts' scope. Save
   // opens from a user turn's menu; using a row fills the composer only.
   const [myTemplates, setMyTemplates] = useState<MyTemplate[]>([]);
+  const myTemplatePrincipalRef = useRef<{
+    endpoint: string;
+    principal: string;
+  } | null>(null);
   const myTemplateScopeRef = useRef<string | null>(null);
+  // One template shelf per workspace: switching workspaces reloads the rows,
+  // and the same user's other workspace never sees them (T-0882 rework).
+  const myScope = myTemplatePrincipalRef.current
+    ? myTemplateScope(
+        myTemplatePrincipalRef.current.endpoint,
+        myTemplatePrincipalRef.current.principal,
+        activeWorkspacePath,
+      )
+    : null;
+  useEffect(() => {
+    myTemplateScopeRef.current = myScope;
+    setMyTemplates(myScope ? loadMyTemplates(myScope) : []);
+  }, [myScope]);
   const [saveTemplateEntry, setSaveTemplateEntry] = useState<{
     prompt: string;
   } | null>(null);

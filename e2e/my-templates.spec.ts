@@ -87,3 +87,40 @@ test.describe("zh", () => {
     await expect(dialog).toBeHidden();
   });
 });
+
+test("my templates stay inside their workspace and restore on switch (N78)", async ({
+  page,
+}) => {
+  // Workspace A: save a template from a real turn.
+  await connectAndStartWorkspace(page, "/srv/work/my-templates-a");
+  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  await composer.fill(PROMPT);
+  await composer.press("Enter");
+  await page.getByRole("button", { name: "Save as my template" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save as my template" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Weekly notes");
+  await dialog.getByRole("button", { name: "Save template" }).click();
+
+  // Workspace B: the same user's shelf does not show up there.
+  await page.getByRole("button", { name: "New session", exact: true }).click();
+  await page.getByRole("button", { name: "Add workspace" }).first().click();
+  await page
+    .getByLabel("Server workspace path")
+    .fill("/srv/work/my-templates-b");
+  await page
+    .getByRole("button", { name: /^(Add & Start|Start session)$/ })
+    .click();
+  await page.getByRole("textbox", { name: "Message Octos" }).waitFor();
+  await expect(page.locator('[data-my-templates="true"]')).toHaveCount(0);
+
+  // Switching back to workspace A's blank session restores its shelf —
+  // the empty home shows workspace A's own rows again.
+  await page
+    .locator('[role="treeitem"][data-session-id*="/srv/work/my-templates-a"]', {
+      hasText: "New session",
+    })
+    .click();
+  await expect(
+    page.locator("[data-my-template]").filter({ hasText: "Weekly notes" }),
+  ).toBeVisible();
+});
