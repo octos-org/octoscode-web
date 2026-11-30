@@ -50,6 +50,8 @@ export interface SettingsDialogProps {
   slots: SettingsSlots;
   actions?: ReactNode;
   available: SettingsAvailability;
+  /** Open at this setting (What's new, N74); a new object asks again. */
+  focusRequest?: { section: SettingsSectionId; id: string } | null;
   onSectionChange: (section: SettingsSectionId, entered?: () => void) => void;
   onClose: () => void;
 }
@@ -89,6 +91,7 @@ export function SettingsDialog({
   slots,
   actions,
   available,
+  focusRequest = null,
   onSectionChange,
   onClose,
 }: SettingsDialogProps) {
@@ -101,7 +104,12 @@ export function SettingsDialog({
   const [destination, setDestination] = useState<{
     section: SettingsSectionId;
     id: string;
-  } | null>(null);
+  } | null>(focusRequest);
+  const [requested, setRequested] = useState(focusRequest);
+  if (requested !== focusRequest) {
+    setRequested(focusRequest);
+    if (focusRequest) setDestination(focusRequest);
+  }
   const groups: { title: string; sections: SettingsSectionId[] }[] = [
     { title: t("Workspace"), sections: ["general", "connectors", "storage"] },
     { title: t("Assistant"), sections: ["models", "skills", "memory"] },

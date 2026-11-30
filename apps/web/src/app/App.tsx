@@ -7,6 +7,7 @@ import { SettingsDefaultsSection } from "../features/session-config/SettingsDefa
 import {
   GeneralSettingsContent,
   NotificationSettings,
+  WhatsNewSettings,
 } from "../features/product-settings/GeneralSettingsContent.tsx";
 import { SettingsDialog } from "../features/product-controls/SettingsDialog.tsx";
 import { AppearanceSettings } from "../features/product-settings/AppearanceSettings.tsx";
@@ -331,7 +332,8 @@ import {
 import { SkeletonRows } from "../ui/Skeleton.tsx";
 import { OctopusLogo } from "../ui/OctopusLogo.tsx";
 import { RefreshIcon, MenuIcon, HelpIcon } from "../ui/ShellIcons.tsx";
-import { ArrowLeftIcon, PanelRightIcon } from "../ui/Icon.tsx";
+import { ArrowLeftIcon, PanelRightIcon, SparkIcon } from "../ui/Icon.tsx";
+import { CloseButton } from "../ui/CloseButton.tsx";
 import { CopySessionLinkButton } from "../features/session-links/CopySessionLinkButton.tsx";
 import {
   readPanelLayout,
@@ -398,6 +400,16 @@ import {
 import { useConversationSearch } from "../features/timeline/use-conversation-search.ts";
 import { useTabSessionLock } from "../features/session/use-tab-session-lock.ts";
 import { ShortcutHelp } from "../features/commands/ShortcutHelp.tsx";
+import {
+  WhatsNewDialog,
+  type WhatsNewAvailability,
+} from "../features/whats-new/WhatsNewDialog.tsx";
+import type { WhatsNewTarget } from "../features/whats-new/whats-new-content.ts";
+import {
+  dismissWhatsNewHint,
+  recordWhatsNewShown,
+  whatsNewHintPending,
+} from "../features/whats-new/whats-new-seen.ts";
 import { TabLockBanner } from "../features/session/TabLockBanner.tsx";
 import { TurnUndoControl } from "../features/history/TurnUndoControl.tsx";
 import { turnReceiptSource } from "../features/timeline/turn-receipt-source.ts";
@@ -650,9 +662,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [commandError, setCommandError] = useState<string | null>(null);
   const [sendingNow, setSendingNow] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
   const composerBoxRef = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  // N74: What's new, pointed out once beside Help after the notes change.
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [whatsNewHint, setWhatsNewHint] = useState(whatsNewHintPending);
+  useEffect(() => recordWhatsNewShown(), []);
+  const [exportRequest, setExportRequest] = useState(0);
   // N12/T-0763: one honest, dismissible note per session when snapshots are
   // off but available, so a Code change starts without a hidden surprise.
   const [snapshotNotice, setSnapshotNotice] = useState<"hidden" | "show">(
@@ -685,6 +703,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     ReadonlySet<string>
   >(() => new Set());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFocus, setSettingsFocus] = useState<{
+    section: SettingsSectionId;
+    id: string;
+  } | null>(null);
+  if (!settingsOpen && settingsFocus) setSettingsFocus(null);
   const [memoryUnsavedEdit, setMemoryUnsavedEdit] = useState(false);
   const [pendingMemoryLeave, setPendingMemoryLeave] = useState<
     | { kind: "close" }
@@ -4496,6 +4519,115 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         : null,
     );
   };
+  // N74: each What's new item opens where it lives, or says why it can't.
+  const conversationExportAvailable = Boolean(
+    protocol.client &&
+    session.opened &&
+    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_HYDRATE),
+  );
+  const whatsNewAvailability = (
+    target: WhatsNewTarget,
+  ): WhatsNewAvailability => {
+    const needsSession = { reason: t("Open a session to use this.") };
+    const offered = (available: boolean) =>
+      available
+        ? "ready"
+        : session.opened
+          ? { reason: t("This server does not offer this.") }
+          : needsSession;
+    if (typeof target === "object") {
+      if (target.section === "memory") return offered(memorySettingsAvailable);
+      if (target.section === "skills") return offered(skillsSettingsAvailable);
+      return target.setting === "notifications" && !attentionSettings
+        ? "hidden"
+        : "ready";
+    }
+    switch (target) {
+      case "chat":
+        if (!mode) return "hidden";
+        return chatAvailable
+          ? "ready"
+          : {
+              reason: t(
+                "Chat needs a server that gives every chat its own folder. This server does not yet.",
+              ),
+            };
+      case "help":
+      case "search":
+        return "ready";
+      case "composer":
+      case "outputs":
+        return session.opened ? "ready" : needsSession;
+      case "export":
+        return offered(conversationExportAvailable);
+      case "approvals":
+        return offered(Boolean(viewRememberedApprovals));
+      case "usage":
+        return offered(Boolean(protocol.client && session.opened));
+      case "scheduled":
+        return offered(scheduledTasksAvailable);
+    }
+  };
+  const openWhatsNew = () => {
+    dismissWhatsNewHint();
+    setWhatsNewOpen(true);
+  };
+  const closeWhatsNew = () => {
+    setWhatsNewOpen(false);
+    // The hint that opened it is gone now; Help beside it takes focus.
+    if (whatsNewHint) {
+      setWhatsNewHint(false);
+      requestAnimationFrame(() => helpButtonRef.current?.focus());
+    }
+  };
+  const goToWhatsNewItem = (target: WhatsNewTarget) => {
+    setWhatsNewOpen(false);
+    setWhatsNewHint(false);
+    if (typeof target === "object") {
+      // After this dialog has handed focus back (to Settings, when opened
+      // from there), so the setting itself ends up focused.
+      requestAnimationFrame(() => {
+        setSettingsSection(target.section);
+        setSettingsFocus({ section: target.section, id: target.setting });
+        setSettingsOpen(true);
+      });
+      return;
+    }
+    setSettingsOpen(false);
+    if (target !== "search" && target !== "help" && target !== "approvals")
+      setProductRoute(null);
+    switch (target) {
+      case "chat":
+        switchWorkMode("chat");
+        return;
+      case "help":
+        setShortcutHelpOpen(true);
+        return;
+      case "composer":
+        if (compact) setSidebarCollapsed(true);
+        window.setTimeout(() => composerRef.current?.focus(), 0);
+        return;
+      case "export":
+        setExportRequest((count) => count + 1);
+        return;
+      case "outputs":
+        showPanel("outputs");
+        setPanelFocusRequest((count) => count + 1);
+        return;
+      case "search":
+        setSidebarCollapsed(false);
+        setSessionSearchRequest((count) => count + 1);
+        return;
+      case "approvals":
+        viewRememberedApprovals?.();
+        return;
+      case "usage":
+      case "scheduled":
+        if (compact) setSidebarCollapsed(true);
+        setProductRoute(target);
+        return;
+    }
+  };
   // The server's listing that would hold the remembered Session, fetched after
   // the switch; null while it is on its way.
   const restoreListing = (restore: {
@@ -5674,7 +5806,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           tabIndex={-1}
         >
           <section
-            className="conversation"
+            className={
+              whatsNewHint && compact
+                ? `conversation ${productStyles.withWhatsNewStrip}`
+                : "conversation"
+            }
             hidden={
               productRoute !== null || remoteView === "home" || modeHomeActive
             }
@@ -5811,9 +5947,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 </nav>
               ) : null}
               <div className="header-actions">
+                {whatsNewHint && !compact ? (
+                  <button
+                    className={`${productStyles.headerAction} ${productStyles.whatsNewHint}`}
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(event) => {
+                      event.currentTarget.focus();
+                      openWhatsNew();
+                    }}
+                  >
+                    <SparkIcon />
+                    {t("What's new")}
+                  </button>
+                ) : null}
                 {/* N15: a visible Help entry beside the panel, on the home and
                     inside a session — `?` stays, the sidebar keeps its own. */}
                 <button
+                  ref={helpButtonRef}
                   className={
                     compact
                       ? (productStyles.compactReview ?? "")
@@ -5878,6 +6029,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     protocol.authorityKey,
                     activeSessionKey,
                   ])}
+                  exportRequest={exportRequest}
                   exportTitle={
                     chatOnScreen
                       ? chatTitle
@@ -5929,6 +6081,28 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 />
               </div>
             </header>
+            {whatsNewHint && compact ? (
+              // A phone's header has no room left beside Help, so the one-time
+              // pointer sits right under it instead.
+              <div className={productStyles.whatsNewStrip}>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={openWhatsNew}
+                >
+                  <SparkIcon />
+                  {t("What's new since v0.22")}
+                </button>
+                <CloseButton
+                  label={t("Dismiss what's new")}
+                  onClick={() => {
+                    dismissWhatsNewHint();
+                    setWhatsNewHint(false);
+                    helpButtonRef.current?.focus();
+                  }}
+                />
+              </div>
+            ) : null}
             {cleanupFailed ? (
               <p className="recovery-banner recovery-error" role="alert">
                 {STORAGE_CLEAR_WARNING}
@@ -7848,6 +8022,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           onClose={() => setShortcutHelpOpen(false)}
         />
       ) : null}
+      {whatsNewOpen ? (
+        <WhatsNewDialog
+          availability={whatsNewAvailability}
+          onGo={goToWhatsNewItem}
+          onClose={closeWhatsNew}
+        />
+      ) : null}
       {settingsOpen ? (
         <SurfaceBoundary
           name="Settings"
@@ -7858,6 +8039,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <SettingsDialog
             open
             activeSection={settingsSection}
+            focusRequest={settingsFocus}
             labels={translateLabels(SETTINGS_LABELS, t)}
             available={{
               notifications: Boolean(attentionSettings),
@@ -7914,6 +8096,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         attentionSettings={attentionSettings}
                       />
                     )}
+                    <WhatsNewSettings onOpen={openWhatsNew} />
                   </section>
                   <section data-settings-group="">
                     <h2>{t("Usage and defaults")}</h2>

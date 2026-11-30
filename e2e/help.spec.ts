@@ -116,3 +116,47 @@ test("Help opens from the sidebar on desktop and phone and returns focus", async
     page.evaluate(() => document.documentElement.scrollWidth),
   ).resolves.toBe(390);
 });
+
+/**
+ * What's new (N74): a browser that used the app before is pointed at the new
+ * notes once, beside Help; the panel opens each item where it lives, and
+ * Settings reopens it. A reload does not point it out again.
+ */
+test("What's new is pointed out once and opens each item where it lives", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("octoscode-web:search-case-sensitive", "0"),
+  );
+  await connectAndStartWorkspace(page, "/srv/work/whats-new");
+  const header = page.locator(".header-actions");
+  const hint = header.getByRole("button", { name: "What's new" });
+  const panel = page.getByRole("dialog", { name: "What's new" });
+  await hint.click();
+  await expect(
+    panel.getByRole("button", { name: /^Go there: / }),
+  ).not.toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
+  await expect(
+    header.getByRole("button", { name: "Help", exact: true }),
+  ).toBeFocused();
+
+  await page
+    .getByRole("button", { name: "Settings", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Show what's new" }).click();
+  await panel
+    .getByRole("button", {
+      name: "Go there: Text size, density and settings search",
+    })
+    .click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('[data-setting="text-size"]')).toBeFocused();
+
+  await page.reload();
+  await expect(page.getByPlaceholder(/^Ask Octos/)).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});

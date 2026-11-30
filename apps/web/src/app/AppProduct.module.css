@@ -179,6 +179,25 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* N74: the one-time pointer to What's new, beside Help. On a phone it is an
+   icon like its neighbours; the accent ring and dot tell it apart. */
+.whatsNewHint {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.whatsNewHint::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+}
+
 /* Skip-link target that hosts both routed panes (chat + Fleet) in the
    workspace grid's content column; only one pane is unhidden at a time. */
 .workspaceMain {
@@ -678,4 +697,34 @@
   min-width: 0;
   align-items: center;
   gap: 4px;
+}
+
+/* The strip takes its own row between the header and the transcript. */
+:global(.conversation).withWhatsNewStrip {
+  grid-template-rows: 52px auto minmax(0, 1fr) auto;
+}
+
+.whatsNewStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dsw-space-2);
+  padding: 2px var(--dsw-space-2) 2px var(--dsw-space-3);
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.whatsNewStrip > button:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: var(--dsw-font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
 }

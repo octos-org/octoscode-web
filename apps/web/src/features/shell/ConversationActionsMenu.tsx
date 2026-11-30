@@ -28,6 +28,8 @@ interface ConversationActionsMenuProps {
   onOpenHelp?: (() => void) | undefined;
   phoneHandoff?: { endpoint: string; folders: readonly string[] } | undefined;
   onViewRememberedApprovals?: (() => void) | undefined;
+  /** A new count opens the export dialog (What's new, N74). */
+  exportRequest?: number;
   triggerClassName: string;
 }
 
@@ -38,6 +40,7 @@ export function ConversationActionsMenu({
   onOpenRemote,
   onOpenHelp,
   onViewRememberedApprovals,
+  exportRequest = 0,
   phoneHandoff,
   triggerClassName,
 }: ConversationActionsMenuProps) {
@@ -49,6 +52,12 @@ export function ConversationActionsMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  // Requests made before this mount (a remount per Session) stay handled.
+  const [exportHandled, setExportHandled] = useState(exportRequest);
+  if (exportHandled !== exportRequest) {
+    setExportHandled(exportRequest);
+    if (copySource) setExportOpen(true);
+  }
   const close = (restoreFocus = false) => {
     setOpen(false);
     if (restoreFocus) queueMicrotask(() => triggerRef.current?.focus());
