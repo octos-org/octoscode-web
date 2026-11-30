@@ -33,6 +33,7 @@ import {
   type SessionRowActions,
 } from "./SessionActions.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { sessionMatchesQuery } from "./session-search.ts";
 import type { BulkRow, SessionBulkActions } from "./SessionBulkBar.tsx";
 import {
   PeerDock,
@@ -106,6 +107,8 @@ export interface ProductSidebarProps {
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
   onRecentOutputs?: (() => void) | undefined;
+  /** N86: opens the search palette, the Ctrl+K of a phone. */
+  onSearchEverything?: (() => void) | undefined;
   /** Expert teams need peer staging, gather, session open and turn start. */
   expertsAvailable?: boolean;
   expertsActive?: boolean;
@@ -235,6 +238,7 @@ export function ProductSidebar({
   recentOutputsAvailable = false,
   recentOutputsActive = false,
   onRecentOutputs,
+  onSearchEverything,
   expertsAvailable = false,
   expertsActive = false,
   onExperts,
@@ -367,12 +371,17 @@ export function ProductSidebar({
 
   const searchResults = useMemo<SearchResult[]>(() => {
     if (!normalizedQuery) return [];
-    return flatSessions.filter(({ session, workspace }) => {
-      const title = titleOverrides.get(session.id) ?? session.title;
-      return [title, workspace.label, workspace.path, session.lastPrompt].some(
-        (value) => value?.toLocaleLowerCase().includes(normalizedQuery),
-      );
-    });
+    return flatSessions.filter(({ session, workspace }) =>
+      sessionMatchesQuery(
+        {
+          title: titleOverrides.get(session.id) ?? session.title,
+          lastPrompt: session.lastPrompt,
+          workspaceLabel: workspace.label,
+          workspacePath: workspace.path,
+        },
+        normalizedQuery,
+      ),
+    );
   }, [flatSessions, normalizedQuery, titleOverrides]);
   // A new query or view starts again from the first page.
   const listKey = normalizedQuery ? `search\n${normalizedQuery}` : viewMode;
@@ -1544,6 +1553,19 @@ export function ProductSidebar({
       />
 
       <div className={styles.footer}>
+        {onSearchEverything ? (
+          <button
+            type="button"
+            className={styles.settings}
+            aria-label={t("Search everything")}
+            aria-keyshortcuts="Control+K Meta+K"
+            title={collapsed ? t("Search everything") : undefined}
+            onClick={onSearchEverything}
+          >
+            <SearchIcon />
+            {!collapsed ? <span>{t("Search everything")}</span> : null}
+          </button>
+        ) : null}
         {scheduledAvailable && onScheduled ? (
           <button
             type="button"

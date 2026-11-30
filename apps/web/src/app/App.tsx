@@ -282,6 +282,7 @@ import type {
   ModelSelection,
   SettingsSectionId,
 } from "../features/product-controls/types.ts";
+import type { SettingsAvailability } from "../features/product-controls/settings-directory.ts";
 import type {
   RecentWorkspacePath,
   WorkspacePickerView,
@@ -326,7 +327,11 @@ import {
 } from "../features/connection/core-requirements.tsx";
 // Not lazy: a phone's first drawer open waited for the chunk and React's
 // Suspense reveal throttle (about 300 ms more than later opens, N70).
-import { SessionSidebar } from "../features/shell/SessionSidebar.tsx";
+import {
+  projectSessionWorkspaces,
+  SessionSidebar,
+  withoutArchived,
+} from "../features/shell/SessionSidebar.tsx";
 import { backgroundSessionState } from "../features/session/background-session-status.ts";
 import { sessionTitleFromPrompt } from "../features/session/session-title.ts";
 import { ModeHome } from "../features/work-mode/ModeHome.tsx";
@@ -475,6 +480,17 @@ const CommandPalette = lazyNamed(
   () => import("../features/commands/CommandPalette.tsx"),
   (module) => module.CommandPalette,
 );
+// N86: loaded on the first Ctrl+K and rendered without Suspense, which holds
+// a new boundary's reveal for 300 ms.
+let searchPaletteModule:
+  typeof import("../features/commands/SearchPalette.tsx") | undefined;
+const openSearchPalette = (open: () => void) => {
+  if (searchPaletteModule) return open();
+  void import("../features/commands/SearchPalette.tsx").then((module) => {
+    searchPaletteModule = module;
+    open();
+  });
+};
 const ActivityNavigator = lazyNamed(
   () => import("../features/activity/ActivityDialog.tsx"),
   (module) => module.ActivityDialog,
@@ -744,7 +760,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const profileMutationBusy = mutationLeases.current.held(profileMutationScope);
   const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
   const [commandPaletteDismissed, setCommandPaletteDismissed] = useState(false);
-  const [commandPaletteForced, setCommandPaletteForced] = useState(false);
+  // N86: Ctrl+K searches sessions, outputs, templates, settings and commands.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [recentOutputPick, setRecentOutputPick] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(compact);
   useEffect(() => setSidebarCollapsed(compact), [compact]);
   const [sidebarOrder, setSidebarOrder] =
@@ -2233,7 +2251,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // `peer_dock_collapsed`). The TUI's Ctrl+L alias is deliberately DROPPED:
   // Ctrl+L focuses the browser's own location bar on Chromium/Firefox/Safari,
   // so it would be UA-swallowed. Like show-approval, the matcher requires Alt
-  // Cmd/Ctrl+K toggles the command palette (all commands, no draft filter).
+  // Cmd/Ctrl+K opens the search palette (N86); "/" in the composer still
+  // lists the commands.
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       // §8 suppression exists to keep SINGLE-key shortcuts (like `?`)
@@ -2252,9 +2271,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       if (event.repeat && (event.metaKey || event.ctrlKey)) return;
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
-        setCommandPaletteDismissed(false);
-        setCommandPaletteForced((prev) => !prev);
-        composerRef.current?.focus();
+        openSearchPalette(() => setPaletteOpen(true));
       }
       if ((event.metaKey || event.ctrlKey) && event.key === "f") {
         event.preventDefault();
@@ -2652,7 +2669,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       draftRef.current = "";
       setDraft("");
     }
-    setCommandPaletteForced(false);
     setCommandError(null);
 
     // Capture the originating timeline and immutable projection before loading
@@ -3079,11 +3095,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const suggestedCommands =
     commandPaletteDismissed || navigationPending
       ? []
-      : commandPaletteForced
-        ? commandSuggestions("/", session.opened?.capabilities)
-        : commandSuggestions(draft, session.opened?.capabilities);
+      : commandSuggestions(draft, session.opened?.capabilities);
   const chooseCommand = (command: WebCommandSpec) => {
-    setCommandPaletteForced(false);
     submit(`/${command.name}`);
   };
   // A server-accepted turn may keep running on its owner socket while this
@@ -6083,6 +6096,101 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ? { status: "upgrade" as const, upgrade: executionEnvironmentUpgrade }
       : null);
 
+  // The settings dialog and the search palette (N86) find the same sections.
+  const storageSettingsAvailable = Boolean(
+    protocol.client &&
+    (supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_FILES_LIST) ||
+      supportsMethod(session.capabilities, APPUI_SNAPSHOT_METHODS.LIST)),
+  );
+  const settingsAvailable: SettingsAvailability = {
+    notifications: Boolean(attentionSettings),
+    mute: Boolean(attentionSettings?.sessionMute),
+    workspace: openedMode === "chat" || Boolean(activeWorkspacePath),
+    chat: openedMode === "chat",
+    profile:
+      Boolean(session.opened?.active_profile_id) && openedMode !== "chat",
+    sessionLink: Boolean(
+      session.opened?.active_profile_id && session.opened.workspace_root,
+    ),
+    stopServer:
+      session.status === "connected" &&
+      supportsMethod(session.capabilities, APPUI_SERVER_METHODS.SHUTDOWN),
+    defaults: models.state.available,
+    providers: models.management.available,
+  };
+  const settingsShown: Record<SettingsSectionId, boolean> = {
+    general: true,
+    connectors: connectorsSettingsAvailable,
+    storage: storageSettingsAvailable,
+    models: showModelsSettings,
+    skills: skillsSettingsAvailable,
+    memory: memorySettingsAvailable,
+  };
+  // The palette searches the rows the sidebar lists for this mode, projected
+  // only while it is open.
+  const paletteSessions = useMemo(() => {
+    if (!paletteOpen) return [];
+    const firstPrompt = conversation.timeline.find(
+      (entry) => entry.kind === "user" && entry.body.trim(),
+    )?.body;
+    return withoutArchived(
+      projectSessionWorkspaces(
+        {
+          peerRoster: peers.roster,
+          peerDirectory: peers.directory,
+          recentWorkspaces: sidebarWorkspaces,
+          knownSessions: navigableSessions,
+          sessionCatalog: visibleCatalog,
+          activeWorkspacePath,
+          opened: session.opened,
+          collapsedWorkspaceIds: new Set(),
+          backgroundTurns: [],
+          openingSessionId: null,
+          selectedSessionId: activeSessionKey,
+          workMode: mode,
+          chatSessions,
+          activeStatus: {},
+          activePromptTitle: firstPrompt
+            ? sessionTitleFromPrompt(firstPrompt)
+            : null,
+        },
+        t,
+      ),
+      archivedKeys,
+      activeSessionKey,
+    ).flatMap((workspace) =>
+      workspace.sessions.map((row) => {
+        const updatedAt =
+          typeof row.updatedAt === "string"
+            ? Date.parse(row.updatedAt)
+            : row.updatedAt;
+        return {
+          key: row.id,
+          title: row.title,
+          lastPrompt: row.lastPrompt ?? null,
+          workspaceLabel: workspace.label,
+          workspacePath: workspace.path,
+          updatedAt: Number.isFinite(updatedAt) ? updatedAt : undefined,
+        };
+      }),
+    );
+  }, [
+    paletteOpen,
+    conversation.timeline,
+    peers.roster,
+    peers.directory,
+    sidebarWorkspaces,
+    navigableSessions,
+    visibleCatalog,
+    activeWorkspacePath,
+    session.opened,
+    activeSessionKey,
+    mode,
+    chatSessions,
+    archivedKeys,
+    t,
+  ]);
+
   if (!showProductShell) {
     const gateStatus =
       session.status === "connected" ? "connecting" : session.status;
@@ -6239,6 +6347,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               recentOutputsActive={recentOutputsRouteActive}
               onRecentOutputs={() => {
                 if (compact) setSidebarCollapsed(true);
+                setRecentOutputPick(null);
                 setProductRoute("recent-outputs");
                 setSettingsOpen(false);
               }}
@@ -6372,6 +6481,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               // Help opens over the phone drawer rather than closing it, so
               // closing Help returns focus to its button.
               onHelp={() => setShortcutHelpOpen(true)}
+              // Over the phone drawer too, so Escape returns to this entry.
+              onSearchEverything={() =>
+                openSearchPalette(() => setPaletteOpen(true))
+              }
               onSettings={() => {
                 if (compact) setSidebarCollapsed(true);
                 setSettingsOpen(true);
@@ -7570,7 +7683,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           onSelectedIndexChange={setSelectedCommandIndex}
                           onDismiss={() => {
                             setCommandPaletteDismissed(true);
-                            setCommandPaletteForced(false);
                             setSelectedCommandIndex(0);
                             composerRef.current?.focus();
                           }}
@@ -7658,11 +7770,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                         onCommandDismiss={() => {
                           // T-0756: both dismiss paths reset the same state.
-                          // Without clearing forced, the next typed text kept
-                          // showing the ALL-commands list and Enter re-picked
-                          // its first option (an unknown /x became /review).
                           setCommandPaletteDismissed(true);
-                          setCommandPaletteForced(false);
                           setSelectedCommandIndex(0);
                         }}
                         onSubmit={() => {
@@ -8188,11 +8296,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     key={JSON.stringify([
                       protocol.authorityKey,
                       catalogProfileId,
+                      recentOutputPick,
                     ])}
                     client={protocol.client}
                     capabilities={session.capabilities}
                     sessions={recentOutputSessions}
                     onOpenSourceSession={openRecentOutputSession}
+                    initialSelectedId={recentOutputPick ?? undefined}
                   />
                 </Suspense>
               ) : (
@@ -8712,6 +8822,67 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           />
         </SurfaceBoundary>
       ) : null}
+      {paletteOpen && searchPaletteModule ? (
+        <searchPaletteModule.SearchPalette
+          sessions={paletteSessions}
+          outputs={
+            protocol.client &&
+            session.opened &&
+            supportsMethod(
+              session.capabilities,
+              CORE_UI_METHODS.SESSION_HYDRATE,
+            )
+              ? {
+                  client: protocol.client,
+                  sessions: recentOutputSessions,
+                  mode,
+                }
+              : undefined
+          }
+          templates={myTemplates.filter(
+            (my) => my.mode === (mode === "chat" ? "chat" : "code"),
+          )}
+          settings={{
+            sections: (
+              Object.keys(settingsShown) as SettingsSectionId[]
+            ).filter((section) => settingsShown[section]),
+            available: settingsAvailable,
+            labels: translateLabels(SETTINGS_LABELS, t),
+          }}
+          commandsFor={(query) =>
+            session.opened && !navigationPending
+              ? commandSuggestions(`/${query}`, session.opened.capabilities)
+              : []
+          }
+          onSession={(key) => {
+            void moveToProductSession(key).then((moved) => {
+              if (moved) revealRemoteSession();
+            });
+          }}
+          onOutput={(record) => {
+            if (compact) setSidebarCollapsed(true);
+            setRecentOutputPick(record.id);
+            setProductRoute("recent-outputs");
+          }}
+          onTemplate={(my) => {
+            if (compact) setSidebarCollapsed(true);
+            setProductRoute(null);
+            myTemplateHandlers.onUse(my, "keyboard");
+          }}
+          onSetting={(setting) => {
+            if (compact) setSidebarCollapsed(true);
+            setSettingsSection(setting.section);
+            setSettingsFocus({ section: setting.section, id: setting.id });
+            setSettingsOpen(true);
+          }}
+          onCommand={(command) => {
+            if (compact) setSidebarCollapsed(true);
+            setProductRoute(null);
+            chooseCommand(command);
+          }}
+          onClose={() => setPaletteOpen(false)}
+        />
+      ) : null}
       {shortcutHelpOpen ? (
         <ShortcutHelp
           chat={twoModes}
@@ -8762,38 +8933,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             activeSection={settingsSection}
             focusRequest={settingsFocus}
             labels={translateLabels(SETTINGS_LABELS, t)}
-            available={{
-              notifications: Boolean(attentionSettings),
-              mute: Boolean(attentionSettings?.sessionMute),
-              workspace: openedMode === "chat" || Boolean(activeWorkspacePath),
-              chat: openedMode === "chat",
-              profile:
-                Boolean(session.opened?.active_profile_id) &&
-                openedMode !== "chat",
-              sessionLink: Boolean(
-                session.opened?.active_profile_id &&
-                session.opened.workspace_root,
-              ),
-              stopServer:
-                session.status === "connected" &&
-                supportsMethod(
-                  session.capabilities,
-                  APPUI_SERVER_METHODS.SHUTDOWN,
-                ),
-              defaults: models.state.available,
-              providers: models.management.available,
-            }}
+            available={settingsAvailable}
             slots={{
-              ...(protocol.client &&
-              session.capabilities &&
-              (supportsMethod(
-                session.capabilities,
-                CORE_UI_METHODS.SESSION_FILES_LIST,
-              ) ||
-                supportsMethod(
-                  session.capabilities,
-                  APPUI_SNAPSHOT_METHODS.LIST,
-                ))
+              ...(storageSettingsAvailable &&
+              protocol.client &&
+              session.capabilities
                 ? {
                     storage: (
                       <StorageSettings

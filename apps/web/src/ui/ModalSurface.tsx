@@ -118,7 +118,11 @@ export function ModalSurface({
       backdropElement.style.zIndex = String(1000 + modalStack.length * 10);
     }
     const frame = requestAnimationFrame(() => {
-      if (modalStack.at(-1) === dialog) {
+      // A child that already took focus (a requested setting) keeps it.
+      if (
+        modalStack.at(-1) === dialog &&
+        !dialog.contains(document.activeElement)
+      ) {
         (initialFocusRef?.current ?? dialog).focus();
       }
     });
@@ -204,6 +208,11 @@ export function ModalSurface({
       const index = modalStack.indexOf(dialog);
       if (index !== -1) modalStack.splice(index, 1);
       if (!wasTop) return;
+      // Hand focus back only when closing lost it. Whatever opened as this
+      // closed (Settings or the composer, from the phone drawer) keeps it.
+      const active = document.activeElement;
+      if (active && active !== document.body && !dialog.contains(active))
+        return;
       const parent = modalStack.at(-1);
       if (previous?.isConnected && (!parent || parent.contains(previous))) {
         previous.focus();

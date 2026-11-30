@@ -78,7 +78,7 @@ test("a Ctrl+K palette command keeps an unsent plain-text draft; a typed command
   const input = page.getByRole("textbox", { name: "Message Octos" });
   const text = "DRAFT_PARENT_KEEP 未发送的审阅意见";
   await input.fill(text);
-  const palette = page.getByRole("listbox", { name: "Commands" });
+  const palette = page.getByRole("dialog", { name: "Search and commands" });
 
   const forkDialog = page.getByRole("dialog", { name: "Fork conversation" });
   const rewindDialog = page.getByRole("dialog", {

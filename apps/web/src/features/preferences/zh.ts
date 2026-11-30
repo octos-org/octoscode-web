@@ -1749,7 +1749,7 @@ const catalog: Readonly<Record<string, string>> = {
   "To attach files, select {add} in the message box and choose {attach}, or drag or paste them: text, images, Markdown, CSV and PDF, not Office files. Your attachments and the files Octos sends or saves appear in the conversation with {preview} and {download}. Files from Octos are also listed under {outputs}.":
     "添加附件请点输入框里的{add}，再选「{attach}」，也可以拖进来或粘贴：支持文本、图片、Markdown、CSV 和 PDF，不支持 Office 文件。你的附件，以及 Octos 发给你或存下的文件，都会显示在对话里，带{preview}和{download}。Octos 给的文件也会列在{outputs}里。",
   "While a turn is running": "这一轮运行期间",
-  "Command palette": "命令面板",
+  "Search and commands": "搜索和命令",
   "Search conversation (palette)": "搜索对话",
   "Show approval panel": "显示审批面板",
   "Toggle peer dock": "切换协作者面板",
@@ -3728,6 +3728,18 @@ const catalog: Readonly<Record<string, string>> = {
   "My message {index} of {total}: {snippet}":
     "我的第 {index}/{total} 条消息：{snippet}",
   "My message {index} of {total}": "我的第 {index}/{total} 条消息",
+  // N86 search palette
+  "My templates": "我的模板",
+  Results: "结果",
+  "Search everything": "全局搜索",
+  "{shown} of {count}": "{shown} / {count}",
+  "Search sessions, files, templates and settings":
+    "搜索会话、文件、模板和设置",
+  "Looking through recent outputs…": "正在查找最近产物…",
+  "Recent outputs could not be read.": "无法读取最近产物。",
+  "No matching results.": "没有匹配的结果。",
+  "Type to search sessions, files, templates and settings.":
+    "输入文字即可搜索会话、文件、模板和设置。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

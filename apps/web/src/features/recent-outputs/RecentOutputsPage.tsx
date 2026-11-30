@@ -15,7 +15,6 @@ import {
   countByCategory,
   filterRecentOutputs,
   formatTypeLabel,
-  loadRecentOutputsBatch,
   orderSessionsForRecentOutputs,
   RECENT_OUTPUT_FILTERS,
   RECENT_OUTPUT_SESSION_PAGE,
@@ -24,6 +23,10 @@ import {
   type RecentOutputRecord,
   type RecentOutputSession,
 } from "./recent-outputs-model.ts";
+import {
+  loadRecentOutputs,
+  recentOutputsSignature,
+} from "./recent-outputs-cache.ts";
 import styles from "./RecentOutputsPage.module.css";
 
 export interface RecentOutputsPageProps {
@@ -33,6 +36,8 @@ export interface RecentOutputsPageProps {
   sessions: readonly RecentOutputSession[];
   /** Jump back to the originating session without mixing Chat and Code modes. */
   onOpenSourceSession: (record: RecentOutputRecord) => Promise<boolean>;
+  /** N86: the output picked in the palette, shown in the preview. */
+  initialSelectedId?: string | undefined;
 }
 
 const FILTER_LABELS: Readonly<Record<RecentOutputFilter, string>> = {
@@ -50,6 +55,7 @@ export function RecentOutputsPage({
   capabilities,
   sessions,
   onOpenSourceSession,
+  initialSelectedId,
 }: RecentOutputsPageProps) {
   const t = useUiText();
   const { language } = usePreferences();
@@ -64,7 +70,9 @@ export function RecentOutputsPage({
   const [loading, setLoading] = useState(false);
   const [records, setRecords] = useState<readonly RecentOutputRecord[]>([]);
   const [failedSessions, setFailedSessions] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialSelectedId ?? null,
+  );
   const [openingSource, setOpeningSource] = useState(false);
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
@@ -83,12 +91,10 @@ export function RecentOutputsPage({
     [orderedSessions, sessionLimit],
   );
   const targetSessionSignature = useMemo(
-    () =>
-      targetSessions
-        .map((row) => `${row.sessionId}\0${row.updatedAt ?? ""}`)
-        .join("\n"),
+    () => recentOutputsSignature(targetSessions),
     [targetSessions],
   );
+  const usedRefresh = useRef(refreshNonce);
 
   useEffect(() => {
     if (!hydrateSupported || targetSessions.length === 0) {
@@ -98,8 +104,10 @@ export function RecentOutputsPage({
       return;
     }
     const controller = new AbortController();
+    const refresh = usedRefresh.current !== refreshNonce;
+    usedRefresh.current = refreshNonce;
     setLoading(true);
-    void loadRecentOutputsBatch(client, targetSessions, controller.signal).then(
+    void loadRecentOutputs(client, targetSessions, refresh).then(
       (result) => {
         if (controller.signal.aborted) return;
         setRecords(result.records);
@@ -136,11 +144,13 @@ export function RecentOutputsPage({
   );
 
   useEffect(() => {
+    // A pick from the search palette waits for the list it came from.
+    if (loading || !records.length) return;
     if (selectedId && !visibleRecords.some((item) => item.id === selectedId)) {
       setSelectedId(null);
       setJumpNotice(null);
     }
-  }, [selectedId, visibleRecords]);
+  }, [loading, records.length, selectedId, visibleRecords]);
 
   useEffect(() => {
     if (!selected) return;

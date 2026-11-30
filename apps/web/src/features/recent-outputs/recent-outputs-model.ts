@@ -231,6 +231,28 @@ export function filterRecentOutputs(
   return records.filter((record) => record.category === filter);
 }
 
+/** N86: every word must appear in the name, folder or type; newest first. */
+export function searchRecentOutputs(
+  records: readonly RecentOutputRecord[],
+  query: string,
+  translate: (key: string) => string = (key) => key,
+): RecentOutputRecord[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return sortRecentOutputs(
+    records.filter((record) => {
+      const type = formatTypeLabel(record.reference, record.kind);
+      const text = [
+        record.name,
+        record.workspaceLabel,
+        type.literal ?? translate(type.key),
+      ]
+        .join("\n")
+        .toLocaleLowerCase();
+      return words.every((word) => text.includes(word));
+    }),
+  );
+}
+
 export function countByCategory(
   records: readonly RecentOutputRecord[],
 ): Record<RecentOutputFilter, number> {
