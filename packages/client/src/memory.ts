@@ -43,6 +43,16 @@ export interface MemoryEntityDetail {
   contentTruncated: boolean;
   contentTotalBytes: number;
 }
+export type MemoryRecordKind = "document" | "episode" | "knowledge";
+
+export interface MemorySearchOptions {
+  limit?: number | undefined;
+  sources?: readonly string[] | undefined;
+  kinds?: readonly MemoryRecordKind[] | undefined;
+  since?: string | undefined;
+  until?: string | undefined;
+}
+
 export interface MemoryRecord {
   id: string;
   kind: string;
@@ -418,8 +428,16 @@ export function createMemoryCommands(
       if (!parsed) throw new Error("Invalid or mismatched memory entity");
       return parsed;
     },
-    async search(query: string, limit = 10): Promise<MemoryRecord[]> {
+    async search(
+      query: string,
+      limitOrOptions: number | MemorySearchOptions = 10,
+    ): Promise<MemoryRecord[]> {
       available(CORE_UI_METHODS.MEMORY_SEARCH);
+      const options: MemorySearchOptions =
+        typeof limitOrOptions === "number"
+          ? { limit: limitOrOptions }
+          : limitOrOptions;
+      const limit = options.limit ?? 10;
       if (
         !text(query) ||
         !Number.isSafeInteger(limit) ||
@@ -428,10 +446,54 @@ export function createMemoryCommands(
       ) {
         throw new Error("Invalid memory search");
       }
+      const kinds = options.kinds
+        ? [
+            ...new Set(
+              options.kinds.map((kind) => {
+                if (
+                  kind !== "document" &&
+                  kind !== "episode" &&
+                  kind !== "knowledge"
+                ) {
+                  throw new Error("Invalid memory search kind");
+                }
+                return kind;
+              }),
+            ),
+          ]
+        : [];
+      const sources = options.sources
+        ? [
+            ...new Set(
+              options.sources
+                .map((source) => {
+                  if (!text(source)) {
+                    throw new Error("Invalid memory search source");
+                  }
+                  return source.trim();
+                })
+                .filter((source) => source.length > 0),
+            ),
+          ]
+        : [];
+      const since =
+        options.since !== undefined ? options.since.trim() : undefined;
+      const until =
+        options.until !== undefined ? options.until.trim() : undefined;
+      if (
+        (since !== undefined && !nonEmpty(since)) ||
+        (until !== undefined && !nonEmpty(until))
+      ) {
+        throw new Error("Invalid memory search time bound");
+      }
       const value = await client.request(CORE_UI_METHODS.MEMORY_SEARCH, {
         ...scope,
         query,
         limit,
+        ...(kinds.length ? { kinds } : {}),
+        ...(sources.length ? { sources } : {}),
+        ...(since !== undefined ? { since } : {}),
+        ...(until !== undefined ? { until } : {}),
       });
       const parsed = parseMemorySearch(value);
       if (!parsed) throw new Error("Invalid memory search results");

@@ -6267,10 +6267,23 @@ sockets.on("connection", (socket, request) => {
         return;
       }
       const query = String(request.params.query ?? "").toLowerCase();
-      const hits = [...memoryRecords.values()].filter((record) =>
-        `${record.title} ${record.abstract} ${record.body}`
-          .toLowerCase()
-          .includes(query),
+      const sources = Array.isArray(request.params.sources)
+        ? request.params.sources
+            .map((value) => String(value).trim())
+            .filter(Boolean)
+        : [];
+      const kinds = Array.isArray(request.params.kinds)
+        ? request.params.kinds
+            .map((value) => String(value).trim())
+            .filter(Boolean)
+        : [];
+      const hits = [...memoryRecords.values()].filter(
+        (record) =>
+          `${record.title} ${record.abstract} ${record.body}`
+            .toLowerCase()
+            .includes(query) &&
+          (!sources.length || sources.includes(record.source)) &&
+          (!kinds.length || kinds.includes(record.kind)),
       );
       reply(socket, request.id, { hits });
       return;
@@ -6294,11 +6307,29 @@ sockets.on("connection", (socket, request) => {
       let updated = 0;
       let unchanged = 0;
       for (const record of request.params.records ?? []) {
-        if (memoryRecords.has(record.id)) {
-          if (memoryRecords.get(record.id).body === record.body) unchanged += 1;
+        const previous = memoryRecords.get(record.id);
+        if (previous) {
+          if (
+            previous.title === record.title &&
+            previous.abstract === record.abstract &&
+            previous.body === record.body
+          )
+            unchanged += 1;
           else updated += 1;
         } else inserted += 1;
-        memoryRecords.set(record.id, record);
+        memoryRecords.set(record.id, {
+          ...record,
+          trust: "untrusted",
+          ...(previous?.visits !== undefined
+            ? { visits: previous.visits }
+            : {}),
+          ...(previous?.last_visit !== undefined
+            ? { last_visit: previous.last_visit }
+            : {}),
+          ...(previous?.promoted !== undefined
+            ? { promoted: previous.promoted }
+            : {}),
+        });
       }
       reply(socket, request.id, {
         inserted,

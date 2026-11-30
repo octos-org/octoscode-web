@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  chooseMemoryFile,
   doubleClick,
   expectNoStoredMemory,
   fillRememberForm,
@@ -95,11 +96,42 @@ test("ingest → search → detail survives a page refresh, and failures stay ho
   await expect(detail.getByText("refresh-kept body")).toBeVisible();
   await expect(
     detail.getByText(
-      "Reference documents and entities can't be edited or deleted here.",
+      /Editing overwrites this reference document.*Deleting reference documents isn't supported/,
     ),
   ).toBeVisible();
   await expect(detail).toBeInViewport();
   expect(ingestCalls()).toHaveLength(1);
+
+  // Edit the open reference document in place (upsert by id) and verify it
+  // persists across search and reload without losing its source.
+  await detail.getByRole("button", { name: "Edit document" }).click();
+  await detail.getByLabel("Title").fill("Refresh proof v2");
+  await detail.getByLabel("Memory content").fill("refresh-updated body");
+  await detail.getByRole("button", { name: "Save document" }).click();
+  await expect(
+    detail.getByText("Saved. The detail below is the server's copy."),
+  ).toBeVisible();
+  await expect(detail.getByText("refresh-updated body")).toBeVisible();
+
+  // Source & type filters forward directly to memory/search and clear cleanly.
+  await searchSection.getByLabel("Filter by source").fill("octoscode-web");
+  await searchSection.getByLabel("Type").selectOption("document");
+  await searchMemory(settings, "Refresh proof", false);
+  await expect(
+    searchSection.getByRole("button", { name: /Refresh proof v2/ }),
+  ).toBeVisible();
+  expect(searchCalls().at(-1)).toMatchObject({
+    query: "Refresh proof",
+    sources: ["octoscode-web"],
+    kinds: ["document"],
+    limit: 50,
+  });
+  await searchSection.getByLabel("Filter by source").fill("mail");
+  await searchMemory(settings, "Refresh proof", false);
+  await expect(searchSection.getByText("No matching memories.")).toBeVisible();
+  await clearSearchBtn.click();
+  await expect(searchSection.getByLabel("Filter by source")).toHaveValue("");
+  await expect(searchSection.getByLabel("Type")).toHaveValue("");
 
   // A failed ingest says so inside Add to memory and keeps the form.
   await fillRememberForm(settings, {
@@ -123,8 +155,8 @@ test("ingest → search → detail survives a page refresh, and failures stay ho
   await page.reload();
   const again = await openMemory(page);
   await searchMemory(again, "Refresh proof", false);
-  await again.getByRole("button", { name: /Refresh proof/ }).click();
-  await expect(again.getByText("refresh-kept body")).toBeVisible();
+  await again.getByRole("button", { name: /Refresh proof v2/ }).click();
+  await expect(again.getByText("refresh-updated body")).toBeVisible();
 });
 
 test("fails closed when authenticated memory ownership differs from the Session profile", async ({
@@ -350,6 +382,16 @@ test("long-term memory and daily notes export as the page shows them, with the s
   ];
   for (const body of bodies)
     await expect(settings.getByText(body)).toBeVisible();
+  // Client-side filter narrows loaded long-term entries without mutating export.
+  const entryFilter = settings.getByLabel("Filter long-term memories");
+  await entryFilter.fill("偏好中文");
+  await expect(settings.getByText(chinese)).toBeVisible();
+  await expect(settings.getByText(/dark roast coffee/)).toHaveCount(0);
+  await settings.getByRole("button", { name: "Clear filter" }).click();
+  await expect(settings.getByText(/dark roast coffee/)).toBeVisible();
+  await expect(
+    settings.getByText(/Daily notes are read-only here/),
+  ).toBeVisible();
   const save = async (group: string, format: string) => {
     const download = page.waitForEvent("download");
     await settings
@@ -377,7 +419,8 @@ test("long-term memory and daily notes export as the page shows them, with the s
   expect(longMd.name).toMatch(/\.md$/);
   for (const body of bodies)
     expect(longMd.text).toContain(`\`\`\`text\n${body}\n\`\`\``);
-  const daily = JSON.parse((await save("Export daily notes", "JSON")).text);
+  const dailyJson = await save("Export daily notes", "JSON");
+  const daily = JSON.parse(dailyJson.text);
   expect(daily).toMatchObject({
     scope: { what: "daily_notes" },
     today: { content: "Today’s memory note." },
@@ -388,6 +431,13 @@ test("long-term memory and daily notes export as the page shows them, with the s
   expect(dailyMd).toContain(
     "## 2026-10-28\n\n```text\nRecent memory note.\n```",
   );
+  // Trying to import long-term or daily exports explains the exact server limit.
+  await chooseMemoryFile(settings, longJson.name, longJson.text);
+  await expect(settings.getByRole("alert")).toContainText(
+    "long-term memory export",
+  );
+  await chooseMemoryFile(settings, dailyJson.name, dailyJson.text);
+  await expect(settings.getByRole("alert")).toContainText("daily notes export");
 
   // With nothing to export, the page says so instead of making an empty file.
   for (const id of ["^maaaaaa", "^mbbbbbb", "^mzh0001"])

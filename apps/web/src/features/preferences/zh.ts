@@ -2087,6 +2087,49 @@ const catalog: Readonly<Record<string, string>> = {
     "当前协议不支持删除记忆。",
   "Reference documents and entities can't be edited or deleted here.":
     "参考资料和实体只能查看，不能在这里编辑或删除。",
+  "Entities can't be edited or deleted here.":
+    "实体页只能查看，不能在这里编辑或删除。",
+  "Editing overwrites this reference document on the server by id. Deleting reference documents isn't supported on this server yet.":
+    "编辑会按原 id 覆盖服务器上的这条参考资料；当前服务器暂不支持删除参考资料。",
+  "This server doesn't support editing or deleting reference documents here.":
+    "当前服务器不支持在这里编辑或删除参考资料。",
+  "Conversation episodes can't be edited or deleted here.":
+    "对话片段只能查看，不能在这里编辑或删除。",
+  "Knowledge records can't be edited or deleted here.":
+    "知识条目只能查看，不能在这里编辑或删除。",
+  "Daily notes are read-only here: this server doesn't support editing, deleting, or searching daily notes.":
+    "每日笔记在此仅支持查看与导出：当前服务器暂不支持编辑、删除或搜索每日笔记。",
+  "Saves the title, summary and content as a reference document. Find it with Search memories. You can open it to edit its text; deleting reference documents isn't supported on this server yet.":
+    "将标题、摘要和正文存为参考资料，可通过「搜索记忆」找到；打开详情后可修改内容，当前服务器暂不支持删除参考资料。",
+  "Edit document": "编辑文档",
+  "Save document": "保存文档",
+  "Saved. The detail below is the server's copy.":
+    "已保存。下面显示的是服务器上的最新内容。",
+  "Filter long-term memories": "筛选长期记忆",
+  "Filter loaded entries": "筛选已加载条目",
+  "Clear filter": "清除筛选",
+  "No loaded long-term memories match “{query}”.":
+    "已加载的长期记忆中没有匹配“{query}”的条目。",
+  "Showing {shown} of {total} memories; filter applies to loaded entries only, and the rest can't be edited here.":
+    "当前仅显示前 {shown} / {total} 条长期记忆；筛选仅覆盖已加载条目，其余条目不能在此编辑。",
+  "Long-term entries don't carry a source field on this server; filter by source in Search below.":
+    "当前服务器的长期记忆条目不含来源字段；按来源筛选请使用下方的记忆搜索。",
+  "Filter by source": "按来源筛选",
+  "e.g. octoscode-web": "例如 octoscode-web",
+  "All types": "全部类型",
+  "Reference document": "参考资料",
+  "Reference documents": "参考资料",
+  "Conversation episode": "对话片段",
+  "Conversation episodes": "对话片段",
+  Knowledge: "知识条目",
+  "Source: {sources}": "来源：{sources}",
+  "Type: {kind}": "类型：{kind}",
+  "Filter results by source": "按来源筛选结果",
+  "All sources": "全部来源",
+  "This is a long-term memory export. Import writes reference documents and episodes only; use Request memory to add long-term memories.":
+    "这是一份长期记忆导出文件。当前导入仅支持写入参考资料和对话片段；如需添加长期记忆，请使用「请求写入记忆」。",
+  "This is a daily notes export. This server doesn't support importing daily notes.":
+    "这是一份每日笔记导出文件。当前服务器暂不支持导入每日笔记。",
   "This connection doesn't support requesting long-term memories or promoting documents.":
     "当前连接不支持请求写入长期记忆或提升为知识。",
   "Couldn't read the memories again: {reason}": "没能重新读取记忆：{reason}",

@@ -85,6 +85,14 @@ export function importProblemText(problem: ImportProblem, t: UiText): string {
       return t(
         "This is a memory entity, which can't be written through import.",
       );
+    case "long_term_export":
+      return t(
+        "This is a long-term memory export. Import writes reference documents and episodes only; use Request memory to add long-term memories.",
+      );
+    case "daily_notes_export":
+      return t(
+        "This is a daily notes export. This server doesn't support importing daily notes.",
+      );
     case "empty":
       return t("The file has no records.");
     case "too_many":

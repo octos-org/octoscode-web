@@ -4,6 +4,7 @@ import type {
   MemoryEntry,
   MemoryLoadResult,
   MemoryRecord,
+  MemoryRecordKind,
 } from "@octos-org/octoscode-client/memory";
 import type { UiText } from "../preferences/ui-text.tsx";
 
@@ -16,6 +17,8 @@ export type MemoryExportScope =
       profileId: string;
       /** The query these results answered, not what the box says now. */
       query: string;
+      sources?: readonly string[] | undefined;
+      kinds?: readonly MemoryRecordKind[] | undefined;
       records: readonly MemoryRecord[];
       /** How many results the page asked for. */
       limit: number;
@@ -93,6 +96,8 @@ export function memoryExportJson(
         what: "search_results",
         profile_id: scope.profileId,
         query: scope.query,
+        ...(scope.sources?.length ? { sources: [...scope.sources] } : {}),
+        ...(scope.kinds?.length ? { kinds: [...scope.kinds] } : {}),
         count: scope.records.length,
         requested_limit: scope.limit,
         may_have_more: mayHaveMore(scope),
@@ -239,6 +244,9 @@ export function memoryExportMarkdown(
   };
   if (scope.kind === "search") {
     header(t("Memory export: search “{query}”", { query: plain(scope.query) }));
+    if (scope.sources?.length)
+      meta(t("Source"), scope.sources.map(code).join(", "));
+    if (scope.kinds?.length) meta(t("Kind"), scope.kinds.map(code).join(", "));
     meta(
       t("Scope"),
       mayHaveMore(scope)
