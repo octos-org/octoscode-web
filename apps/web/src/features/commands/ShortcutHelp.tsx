@@ -26,7 +26,7 @@ interface Entry {
 
 const GLOBAL_ENTRIES: readonly Entry[] = [
   { keys: "?", label: "Open this help, outside the message box" },
-  { keys: "⌘K / Ctrl+K", label: "Command palette" },
+  { keys: "⌘K / Ctrl+K", label: "Search and commands" },
   { keys: "⌘F / Ctrl+F", label: "Search conversation" },
   { keys: "Alt+A", label: "Show approval panel" },
   { keys: "Alt+P", label: "Toggle peer dock" },

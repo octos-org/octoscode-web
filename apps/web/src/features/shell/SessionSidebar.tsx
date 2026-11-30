@@ -20,7 +20,7 @@ import {
   type ProductSidebarSession,
   type ProductSidebarWorkspace,
 } from "./ProductSidebar.tsx";
-import { useUiText } from "../preferences/ui-text.tsx";
+import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import type { PeerRosterEntry } from "../peers/peer-roster.ts";
 
 interface SessionSidebarProps extends Omit<ProductSidebarProps, "workspaces"> {
@@ -110,7 +110,7 @@ export function SessionSidebar({
     )?.body;
     return firstPrompt ? sessionTitleFromPrompt(firstPrompt) : null;
   }, [timeline]);
-  const workspaces = useMemo(() => {
+  const activeStatus = useMemo(() => {
     let activeStatus: Pick<ProductSidebarSession, "status" | "statusLabel"> =
       {};
     if (hasPendingInteraction) {
@@ -146,236 +146,63 @@ export function SessionSidebar({
               : "Failed",
       };
     }
-    const backgroundBySession = new Map(
-      backgroundTurns.map((turn) => [
-        workspaceSessionKey(turn.workspaceRoot, turn.profileId, turn.sessionId),
-        turn,
-      ]),
-    );
-    // T-0682 (F-02): the roster only holds the OPEN master's peers, so a
-    // reloaded or second Session would list a finished peer as a plain row.
-    // The directory is `peer/gather`-attested and does not depend on which
-    // Session this tab opened.
-    const peerSessionIds = new Set([
-      ...(peerRoster ?? []).map((peer) => peer.identity),
-      ...(peerDirectory ? [...peerDirectory.keys()] : []),
-    ]);
-    const projectRow = (
-      workspaceRoot: string,
-      item: Pick<
-        WorkspaceSessionRow,
-        "sessionId" | "profileId" | "lastPrompt"
-      > & { title: string },
-      updatedAt: number | undefined,
-    ): ProductSidebarSession => {
-      const productId = workspaceSessionKey(
-        workspaceRoot,
-        item.profileId,
-        item.sessionId,
-      );
-      const active = productId === selectedSessionId;
-      const background = backgroundBySession.get(productId);
-      const updatedLabel = formatRelativeTime(updatedAt);
-      return {
-        id: productId,
-        title: item.title,
-        lastPrompt: item.lastPrompt,
-        opening: productId === openingSessionId,
-        ...(updatedLabel ? { updatedLabel } : {}),
-        ...(Number.isFinite(updatedAt) ? { updatedAt } : {}),
-        ...(active
-          ? activeStatus
-          : background
-            ? backgroundSessionStatus(background.state)
-            : {}),
-      };
-    };
-    const openedChat = opened?.work_mode === "chat";
-    if (workMode === "chat") {
-      type ChatRow = WorkspaceSessionRow & { workspaceRoot: string };
-      const rows = new Map<string, ChatRow>();
-      const remember = (row: ChatRow) => {
-        const key = `${row.profileId}\n${row.sessionId}`;
-        const previous = rows.get(key);
-        rows.set(key, {
-          ...row,
-          title: previous?.title ?? row.title,
-          lastPrompt: previous?.lastPrompt ?? row.lastPrompt ?? null,
-          updatedAt: Math.max(previous?.updatedAt ?? 0, row.updatedAt),
-        });
-      };
-      for (const row of chatSessions ?? [])
-        remember({
-          ...row,
-          title: row.title ?? row.lastPrompt,
-          updatedAt: row.updatedAt ?? 0,
-        });
-      for (const ref of knownSessions)
-        if (ref.workMode === "chat")
-          remember({ ...ref, title: null, updatedAt: ref.lastOpenedAt });
-      if (openedChat && opened.workspace_root)
-        remember({
-          sessionId: opened.session_id,
-          profileId: opened.active_profile_id ?? "",
-          workspaceRoot: opened.workspace_root,
-          title: null,
-          updatedAt: Date.now(),
-        });
-      const chats: ProductSidebarWorkspace = {
-        id: "chats",
-        label: t("Chats"),
-        expanded: true,
-        sessionCatalogStatus: chatCatalogError ? "error" : "loaded",
-        ...(chatCatalogError ? { sessionCatalogError: chatCatalogError } : {}),
-        sessions: [...rows.values()]
-          .filter((row) => !peerSessionIds.has(row.sessionId))
-          .sort((left, right) => right.updatedAt - left.updatedAt)
-          .map((row) => {
-            const selected =
-              workspaceSessionKey(
-                row.workspaceRoot,
-                row.profileId,
-                row.sessionId,
-              ) === selectedSessionId;
-            return projectRow(
-              row.workspaceRoot,
-              {
-                ...row,
-                title:
-                  row.title ??
-                  (selected ? activePromptTitle : null) ??
-                  t("New chat"),
-              },
-              row.updatedAt,
-            );
-          }),
-      };
-      return [chats];
-    }
-    // Code (or one list without the flag): chats this tab opened stay in Chat.
-    const codeSessions =
-      workMode === "code"
-        ? knownSessions.filter((ref) => ref.workMode !== "chat")
-        : knownSessions;
-    const workspaces = knownSessionWorkspaces(
-      recentWorkspaces,
-      codeSessions,
-      workMode === "code" && openedChat ? "" : activeWorkspacePath,
-    );
-    const projected: ProductSidebarWorkspace[] = workspaces.map((workspace) => {
-      const isActiveWorkspace = workspace.path === activeWorkspacePath;
-      // A workspace the server has not attested a scoped listing for keeps
-      // the tab-known behavior exactly (see WorkspaceCatalogState).
-      const listed = sessionCatalog?.get(workspace.path);
-      const catalog = listed?.status === "unscoped" ? undefined : listed;
-      const sourceSessions = mergeWorkspaceSessionRows(
-        codeSessions.filter((item) => item.workspaceRoot === workspace.path),
-        catalog?.sessions ?? [],
-      )
-        .map((item) => {
-          const productId = workspaceSessionKey(
-            workspace.path,
-            item.profileId,
-            item.sessionId,
-          );
-          const selected = productId === selectedSessionId;
-          const backgroundPrompt =
-            backgroundBySession.get(productId)?.firstPrompt;
-          const peerName = peerDirectory?.get(item.sessionId)?.name;
-          return {
-            sessionId: item.sessionId,
-            profileId: item.profileId,
-            title:
-              (peerName ? t("Peer {value0}", { value0: peerName }) : null) ??
-              item.title ??
-              (selected
-                ? activePromptTitle
-                : backgroundPrompt
-                  ? sessionTitleFromPrompt(backgroundPrompt)
-                  : null) ??
-              (selected && sessionError ? item.sessionId : null) ??
-              t("New session"),
-            lastPrompt: item.lastPrompt ?? null,
-            updatedAt: item.updatedAt,
-          };
-        })
-        .filter((item) => !peerSessionIds.has(item.sessionId));
-      if (
-        isActiveWorkspace &&
-        opened &&
-        !(workMode === "code" && openedChat) &&
-        !peerSessionIds.has(opened.session_id) &&
-        !sourceSessions.some(
-          (item) =>
-            item.sessionId === opened?.session_id &&
-            item.profileId === (opened.active_profile_id ?? ""),
-        )
-      ) {
-        sourceSessions.unshift({
-          sessionId: opened.session_id,
-          profileId: opened.active_profile_id ?? "",
-          title: activePromptTitle ?? t("New session"),
-          lastPrompt: null,
-          updatedAt: Date.now(),
-        });
-      }
-      return {
-        id: workspace.id,
-        label: workspace.name,
-        path: workspace.path,
-        expanded: !collapsedWorkspaceIds.has(workspace.id),
-        // With the server's per-workspace catalog these rows are the
-        // workspace's whole history; without it, only the refs opened in
-        // this tab.
-        sessionCatalogStatus:
-          catalog?.status === "loaded" || catalog?.status === "error"
-            ? catalog.status
-            : "known-only",
-        ...(catalog?.status === "error" && catalog.error
-          ? { sessionCatalogError: catalog.error }
-          : {}),
-        sessions: sourceSessions.map((item) =>
-          projectRow(workspace.path, item, item.updatedAt),
-        ),
-      };
-    });
-    return projected;
+    return activeStatus;
   }, [
-    selectedSessionId,
-    activeTurnId,
-    activeWorkspacePath,
-    collapsedWorkspaceIds,
-    recoveryPhase,
     hasPendingInteraction,
-    knownSessions,
-    sessionCatalog,
-    recentWorkspaces,
+    recoveryPhase,
+    activeTurnId,
     turnStarting,
-    backgroundTurns,
-    opened,
     terminal,
-    activePromptTitle,
-    openingSessionId,
-    peerRoster,
-    peerDirectory,
-    sessionError,
-    workMode,
-    chatSessions,
-    chatCatalogError,
+    failedSteps,
     t,
   ]);
-
-  const listed = useMemo(
+  const workspaces = useMemo(
     () =>
-      archivedKeys?.size
-        ? workspaces.map((workspace) => ({
-            ...workspace,
-            sessions: workspace.sessions.filter(
-              (row) =>
-                row.id === selectedSessionId || !archivedKeys.has(row.id),
-            ),
-          }))
-        : workspaces,
+      projectSessionWorkspaces(
+        {
+          peerRoster,
+          peerDirectory,
+          recentWorkspaces,
+          knownSessions,
+          sessionCatalog,
+          activeWorkspacePath,
+          opened,
+          collapsedWorkspaceIds,
+          backgroundTurns,
+          openingSessionId,
+          sessionError,
+          selectedSessionId,
+          workMode,
+          chatSessions,
+          chatCatalogError,
+          activeStatus,
+          activePromptTitle,
+        },
+        t,
+      ),
+    [
+      selectedSessionId,
+      activeWorkspacePath,
+      collapsedWorkspaceIds,
+      knownSessions,
+      sessionCatalog,
+      recentWorkspaces,
+      backgroundTurns,
+      opened,
+      activeStatus,
+      activePromptTitle,
+      openingSessionId,
+      peerRoster,
+      peerDirectory,
+      sessionError,
+      workMode,
+      chatSessions,
+      chatCatalogError,
+      t,
+    ],
+  );
+  const listed = useMemo(
+    () => withoutArchived(workspaces, archivedKeys, selectedSessionId),
     [archivedKeys, selectedSessionId, workspaces],
   );
 
@@ -387,6 +214,264 @@ export function SessionSidebar({
       workspaces={listed}
     />
   );
+}
+
+/** What the session list is projected from; N86's palette searches the same. */
+export interface SessionListInput {
+  peerRoster?: readonly PeerRosterEntry[] | undefined;
+  peerDirectory?: ReadonlyMap<string, { readonly name: string }> | undefined;
+  recentWorkspaces: readonly RecentWorkspace[];
+  knownSessions: readonly KnownSessionRef[];
+  sessionCatalog?: WorkspaceSessionCatalogSnapshot | undefined;
+  activeWorkspacePath: string;
+  opened: SessionOpened | null;
+  collapsedWorkspaceIds: ReadonlySet<string>;
+  backgroundTurns: SessionSidebarProps["backgroundTurns"];
+  openingSessionId: string | null;
+  sessionError?: string | null | undefined;
+  selectedSessionId?: string | null | undefined;
+  workMode?: WorkMode | undefined;
+  chatSessions?: readonly WorkspaceCatalogSession[] | undefined;
+  chatCatalogError?: string | undefined;
+  /** The open session's state, read from its timeline. */
+  activeStatus: Pick<ProductSidebarSession, "status" | "statusLabel">;
+  /** Its first prompt as a title, until the server names it. */
+  activePromptTitle: string | null;
+}
+
+/** The sidebar's workspaces and rows, archived ones included. */
+export function projectSessionWorkspaces(
+  {
+    peerRoster,
+    peerDirectory,
+    recentWorkspaces,
+    knownSessions,
+    sessionCatalog,
+    activeWorkspacePath,
+    opened,
+    collapsedWorkspaceIds,
+    backgroundTurns,
+    openingSessionId,
+    sessionError,
+    selectedSessionId,
+    workMode,
+    chatSessions,
+    chatCatalogError,
+    activeStatus,
+    activePromptTitle,
+  }: SessionListInput,
+  t: UiText,
+): ProductSidebarWorkspace[] {
+  const backgroundBySession = new Map(
+    backgroundTurns.map((turn) => [
+      workspaceSessionKey(turn.workspaceRoot, turn.profileId, turn.sessionId),
+      turn,
+    ]),
+  );
+  // T-0682 (F-02): the roster only holds the OPEN master's peers, so a
+  // reloaded or second Session would list a finished peer as a plain row.
+  // The directory is `peer/gather`-attested and does not depend on which
+  // Session this tab opened.
+  const peerSessionIds = new Set([
+    ...(peerRoster ?? []).map((peer) => peer.identity),
+    ...(peerDirectory ? [...peerDirectory.keys()] : []),
+  ]);
+  const projectRow = (
+    workspaceRoot: string,
+    item: Pick<
+      WorkspaceSessionRow,
+      "sessionId" | "profileId" | "lastPrompt"
+    > & { title: string },
+    updatedAt: number | undefined,
+  ): ProductSidebarSession => {
+    const productId = workspaceSessionKey(
+      workspaceRoot,
+      item.profileId,
+      item.sessionId,
+    );
+    const active = productId === selectedSessionId;
+    const background = backgroundBySession.get(productId);
+    const updatedLabel = formatRelativeTime(updatedAt);
+    return {
+      id: productId,
+      title: item.title,
+      lastPrompt: item.lastPrompt,
+      opening: productId === openingSessionId,
+      ...(updatedLabel ? { updatedLabel } : {}),
+      ...(Number.isFinite(updatedAt) ? { updatedAt } : {}),
+      ...(active
+        ? activeStatus
+        : background
+          ? backgroundSessionStatus(background.state)
+          : {}),
+    };
+  };
+  const openedChat = opened?.work_mode === "chat";
+  if (workMode === "chat") {
+    type ChatRow = WorkspaceSessionRow & { workspaceRoot: string };
+    const rows = new Map<string, ChatRow>();
+    const remember = (row: ChatRow) => {
+      const key = `${row.profileId}\n${row.sessionId}`;
+      const previous = rows.get(key);
+      rows.set(key, {
+        ...row,
+        title: previous?.title ?? row.title,
+        lastPrompt: previous?.lastPrompt ?? row.lastPrompt ?? null,
+        updatedAt: Math.max(previous?.updatedAt ?? 0, row.updatedAt),
+      });
+    };
+    for (const row of chatSessions ?? [])
+      remember({
+        ...row,
+        title: row.title ?? row.lastPrompt,
+        updatedAt: row.updatedAt ?? 0,
+      });
+    for (const ref of knownSessions)
+      if (ref.workMode === "chat")
+        remember({ ...ref, title: null, updatedAt: ref.lastOpenedAt });
+    if (openedChat && opened.workspace_root)
+      remember({
+        sessionId: opened.session_id,
+        profileId: opened.active_profile_id ?? "",
+        workspaceRoot: opened.workspace_root,
+        title: null,
+        updatedAt: Date.now(),
+      });
+    const chats: ProductSidebarWorkspace = {
+      id: "chats",
+      label: t("Chats"),
+      expanded: true,
+      sessionCatalogStatus: chatCatalogError ? "error" : "loaded",
+      ...(chatCatalogError ? { sessionCatalogError: chatCatalogError } : {}),
+      sessions: [...rows.values()]
+        .filter((row) => !peerSessionIds.has(row.sessionId))
+        .sort((left, right) => right.updatedAt - left.updatedAt)
+        .map((row) => {
+          const selected =
+            workspaceSessionKey(
+              row.workspaceRoot,
+              row.profileId,
+              row.sessionId,
+            ) === selectedSessionId;
+          return projectRow(
+            row.workspaceRoot,
+            {
+              ...row,
+              title:
+                row.title ??
+                (selected ? activePromptTitle : null) ??
+                t("New chat"),
+            },
+            row.updatedAt,
+          );
+        }),
+    };
+    return [chats];
+  }
+  // Code (or one list without the flag): chats this tab opened stay in Chat.
+  const codeSessions =
+    workMode === "code"
+      ? knownSessions.filter((ref) => ref.workMode !== "chat")
+      : knownSessions;
+  const workspaces = knownSessionWorkspaces(
+    recentWorkspaces,
+    codeSessions,
+    workMode === "code" && openedChat ? "" : activeWorkspacePath,
+  );
+  const projected: ProductSidebarWorkspace[] = workspaces.map((workspace) => {
+    const isActiveWorkspace = workspace.path === activeWorkspacePath;
+    // A workspace the server has not attested a scoped listing for keeps
+    // the tab-known behavior exactly (see WorkspaceCatalogState).
+    const listed = sessionCatalog?.get(workspace.path);
+    const catalog = listed?.status === "unscoped" ? undefined : listed;
+    const sourceSessions = mergeWorkspaceSessionRows(
+      codeSessions.filter((item) => item.workspaceRoot === workspace.path),
+      catalog?.sessions ?? [],
+    )
+      .map((item) => {
+        const productId = workspaceSessionKey(
+          workspace.path,
+          item.profileId,
+          item.sessionId,
+        );
+        const selected = productId === selectedSessionId;
+        const backgroundPrompt =
+          backgroundBySession.get(productId)?.firstPrompt;
+        const peerName = peerDirectory?.get(item.sessionId)?.name;
+        return {
+          sessionId: item.sessionId,
+          profileId: item.profileId,
+          title:
+            (peerName ? t("Peer {value0}", { value0: peerName }) : null) ??
+            item.title ??
+            (selected
+              ? activePromptTitle
+              : backgroundPrompt
+                ? sessionTitleFromPrompt(backgroundPrompt)
+                : null) ??
+            (selected && sessionError ? item.sessionId : null) ??
+            t("New session"),
+          lastPrompt: item.lastPrompt ?? null,
+          updatedAt: item.updatedAt,
+        };
+      })
+      .filter((item) => !peerSessionIds.has(item.sessionId));
+    if (
+      isActiveWorkspace &&
+      opened &&
+      !(workMode === "code" && openedChat) &&
+      !peerSessionIds.has(opened.session_id) &&
+      !sourceSessions.some(
+        (item) =>
+          item.sessionId === opened?.session_id &&
+          item.profileId === (opened.active_profile_id ?? ""),
+      )
+    ) {
+      sourceSessions.unshift({
+        sessionId: opened.session_id,
+        profileId: opened.active_profile_id ?? "",
+        title: activePromptTitle ?? t("New session"),
+        lastPrompt: null,
+        updatedAt: Date.now(),
+      });
+    }
+    return {
+      id: workspace.id,
+      label: workspace.name,
+      path: workspace.path,
+      expanded: !collapsedWorkspaceIds.has(workspace.id),
+      // With the server's per-workspace catalog these rows are the
+      // workspace's whole history; without it, only the refs opened in
+      // this tab.
+      sessionCatalogStatus:
+        catalog?.status === "loaded" || catalog?.status === "error"
+          ? catalog.status
+          : "known-only",
+      ...(catalog?.status === "error" && catalog.error
+        ? { sessionCatalogError: catalog.error }
+        : {}),
+      sessions: sourceSessions.map((item) =>
+        projectRow(workspace.path, item, item.updatedAt),
+      ),
+    };
+  });
+  return projected;
+}
+
+/** Archived rows leave the list; the open one stays. */
+export function withoutArchived(
+  workspaces: ProductSidebarWorkspace[],
+  archivedKeys: ReadonlySet<string> | undefined,
+  selectedSessionId: string | null | undefined,
+): ProductSidebarWorkspace[] {
+  return archivedKeys?.size
+    ? workspaces.map((workspace) => ({
+        ...workspace,
+        sessions: workspace.sessions.filter(
+          (row) => row.id === selectedSessionId || !archivedKeys.has(row.id),
+        ),
+      }))
+    : workspaces;
 }
 
 function workspaceSessionKey(
