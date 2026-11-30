@@ -349,9 +349,7 @@ export function ProductSidebar({
   const renderShowMoreRows = (hidden: number) =>
     hidden > 0 ? (
       <button type="button" className={styles.showMore} onClick={showMoreRows}>
-        {t("Show") + " "}
-        {Math.min(hidden, LIST_PAGE)}
-        {" " + t("more")}
+        {t("Show {count} more", { count: Math.min(hidden, LIST_PAGE) })}
       </button>
     ) : null;
   const sessionsById = useMemo(
@@ -1235,9 +1233,9 @@ export function ProductSidebar({
                                   className={styles.showMore}
                                   onClick={() => revealWorkspace(workspace.id)}
                                 >
-                                  {t("Show") + " "}
-                                  {hiddenCount}
-                                  {" " + t("more")}
+                                  {t("Show {count} more", {
+                                    count: hiddenCount,
+                                  })}
                                 </button>
                               ) : null}
                             </div>

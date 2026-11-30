@@ -299,8 +299,7 @@ rollback steps.
 - **Snapshots are off by default, so changes have no undo point.** To turn them
   on, edit the profile file on the server, `~/.octos/profiles/<profile>.json`.
   Under `config`, add `"snapshots": { "enabled": true }`, then restart
-  `octos serve`. Reopening the session is not enough, although the in-app help
-  says so.
+  `octos serve`. Reopening the session is not enough.
 - **Performance has measured limits.** With 1,000 sessions in 200 workspaces,
   the first switch to a session in a fresh phone page took 281–307 ms at 4× CPU
   slowdown. The desktop's first screen showed the conversation at about 526 ms.

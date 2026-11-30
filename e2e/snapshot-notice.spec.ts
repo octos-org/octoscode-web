@@ -23,7 +23,7 @@ test("a snapshots-off writable Code session shows one dismissible no-undo note b
   await page.getByRole("button", { name: "How to turn them on" }).click();
   await expect(page.getByRole("dialog", { name: "Help" })).toBeVisible();
   await expect(
-    page.getByText(/set snapshots\.enabled to true.*reopen the session/),
+    page.getByText(/set snapshots\.enabled to true.*restart octos serve/),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Help" })).toHaveCount(0);
