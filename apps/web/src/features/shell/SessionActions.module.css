@@ -179,6 +179,37 @@
   overflow-wrap: anywhere;
 }
 
+.deleteList {
+  display: grid;
+  gap: 6px;
+  max-height: min(240px, 40dvh);
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.deleteList li {
+  display: grid;
+  min-width: 0;
+}
+
+.deleteList span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deleteList small {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .dialogError {
   margin: 12px 0 0;
   color: var(--dsw-alias-state-error-text);

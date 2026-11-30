@@ -38,6 +38,10 @@ import {
   heldScope,
 } from "../features/composer/held-messages.ts";
 import {
+  archivedScope,
+  clearArchivedSessions,
+} from "../features/shell/archived-scope.ts";
+import {
   claimPairingCodeOnce,
   consumePairingLink,
   loopbackOrigin,
@@ -359,6 +363,7 @@ export function ConnectionGate() {
     }
     for (const scope of failedDraftCleanupRef.current) {
       clearHeldMessages(heldScope(scope));
+      clearArchivedSessions(archivedScope(scope));
       if (clearDurableDrafts(scope))
         failedDraftCleanupRef.current.delete(scope);
     }

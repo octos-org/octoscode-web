@@ -1037,3 +1037,31 @@
     min-height: 44px;
   }
 }
+
+/* N77: the pick box a row shows while sessions are being selected. */
+.pickBox {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border: 1.5px solid var(--dsw-alias-label-tertiary);
+  border-radius: 4px;
+  color: var(--dsw-alias-label-on-accent);
+}
+
+.pickBox[data-checked] {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-business-primary);
+}
+
+.pickBox svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Below the list, clear of the fade that covers its last pixels. */
+.archivedEntry {
+  margin-bottom: 20px;
+}

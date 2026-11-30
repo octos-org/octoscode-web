@@ -3597,6 +3597,53 @@ const catalog: Readonly<Record<string, string>> = {
   "Keep to send after reconnecting": "先留着，重新连上后再发送",
   "Your message stays below so you can check the conversation and send it again.":
     "你的消息会留在下方，看过对话后可以再次发送。",
+  // N77: many sessions at once, and the archive in this browser.
+  "Select sessions": "选择会话",
+  "Selected sessions": "已选会话",
+  "{count} selected": "已选 {count} 个",
+  "Select all {count}": "全选 {count} 个",
+  Clear: "清除",
+  "Done selecting": "完成选择",
+  Archive: "归档",
+  Export: "导出",
+  "Running sessions and those waiting for you are not archived or deleted.":
+    "运行中和等你处理的会话不会被归档或删除。",
+  "Archiving {done} of {total}": "正在归档第 {done} 个，共 {total} 个",
+  "Deleting {done} of {total}": "正在删除第 {done} 个，共 {total} 个",
+  "Exporting {done} of {total}": "正在导出第 {done} 个，共 {total} 个",
+  "Stop after this one": "做完这个就停",
+  "Archived {count} of {total}.": "已归档 {count} 个，共 {total} 个。",
+  "Deleted {count} of {total}.": "已删除 {count} 个，共 {total} 个。",
+  "Exported {count} of {total} to {file}.":
+    "已导出 {count} 个，共 {total} 个，保存为 {file}。",
+  "Exported {count} of {total}.": "已导出 {count} 个，共 {total} 个。",
+  "Stopped; {count} not started.": "已停下，还有 {count} 个没开始。",
+  "Skipped {count}: running or waiting for you.":
+    "跳过 {count} 个：正在运行或等你处理。",
+  "Failed {count}:": "失败 {count} 个：",
+  "Retry failed": "重试失败的",
+  "Delete 1 session?": "删除这 1 个会话？",
+  "Delete {count} sessions?": "删除这 {count} 个会话？",
+  "These sessions and their conversations will be deleted from the server, one at a time. This cannot be undone.":
+    "这些会话和其中的对话会逐个从服务器上删除，删除后无法恢复。",
+  "Left out because they are running or waiting for you: {count}. Stop their work first.":
+    "另有 {count} 个正在运行或等你处理，不在其中；要删除请先停止它们的工作。",
+  "Delete {count}": "删除 {count} 个",
+  "Archived sessions ({count})": "已归档的会话（{count}）",
+  "Archived sessions": "已归档的会话",
+  "Close archived sessions": "关闭已归档的会话",
+  "Archived in this browser only. They stay on the server, and other browsers still list them.":
+    "只在这个浏览器里归档。会话仍保留在服务器上，其他浏览器照常列出。",
+  "Search archived sessions": "搜索已归档的会话",
+  "Titles and folders": "标题和文件夹",
+  "Restore {title}": "恢复“{title}”",
+  Restore: "恢复",
+  "Restore {count}": "恢复 {count} 个",
+  "No archived sessions match “{query}”.": "没有与“{query}”匹配的已归档会话。",
+  "Nothing is archived in this browser.": "这个浏览器里还没有归档的会话。",
+  "Could not archive these sessions.": "无法归档这些会话。",
+  "This browser could not save the archive.": "这个浏览器无法保存归档。",
+  "Could not export this session.": "无法导出这个会话。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

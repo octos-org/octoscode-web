@@ -54,6 +54,12 @@ import { useCompactLayout } from "../features/shell/use-compact-layout.ts";
 import { NavigationSurface } from "../features/shell/NavigationSurface.tsx";
 import { parseSavedSessionReference } from "../features/session-links/saved-session-link.ts";
 import { QueuedPrompts } from "../features/composer/QueuedPrompts.tsx";
+import { archivedScope } from "../features/shell/archived-scope.ts";
+import {
+  loadArchivedSessions,
+  saveArchivedSessions,
+} from "../features/shell/archived-sessions.ts";
+import type { BulkRow } from "../features/shell/SessionBulkBar.tsx";
 import {
   heldScope,
   loadHeldMessages,
@@ -570,6 +576,10 @@ const TurnRecoveryNotice = lazyNamed(
 const HeldMessages = lazyNamed(
   () => import("../features/composer/HeldMessages.tsx"),
   (module) => module.HeldMessages,
+);
+const ArchivedSessionsDialog = lazyNamed(
+  () => import("../features/shell/ArchivedSessionsDialog.tsx"),
+  (module) => module.ArchivedSessionsDialog,
 );
 const SavedSessionLinkPanel = lazyNamed(
   () => import("../features/session-links/SavedSessionLinkPanel.tsx"),
@@ -3402,6 +3412,63 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return true;
   };
 
+  // N77: archiving hides sessions from the lists in this browser only; the
+  // list shares the drafts' server-and-user scope. Another tab's change
+  // arrives as a storage event.
+  const archivedStorageScope = draftScope ? archivedScope(draftScope) : null;
+  const [archivedRevision, setArchivedRevision] = useState(0);
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const archivedSessions = useMemo(
+    () =>
+      archivedStorageScope ? loadArchivedSessions(archivedStorageScope) : [],
+    [archivedStorageScope, archivedRevision],
+  );
+  const archivedKeys = useMemo(
+    () => new Set(archivedSessions.map((entry) => entry.key)),
+    [archivedSessions],
+  );
+  useEffect(() => {
+    if (!archivedStorageScope) return;
+    const changed = (event: StorageEvent) => {
+      if (event.key === archivedStorageScope)
+        setArchivedRevision((value) => value + 1);
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, [archivedStorageScope]);
+  const archiveRows = (rows: readonly BulkRow[]): string | null => {
+    if (!archivedStorageScope) return t("Could not archive these sessions.");
+    const current = loadArchivedSessions(archivedStorageScope);
+    const known = new Set(current.map((entry) => entry.key));
+    const now = Date.now();
+    const next = [
+      ...current,
+      ...rows
+        .filter((row) => !known.has(row.id))
+        .map((row) => ({
+          key: row.id,
+          title: row.title,
+          workspace: row.workspace,
+          archivedAt: now,
+        })),
+    ];
+    if (!saveArchivedSessions(archivedStorageScope, next))
+      return t("This browser could not save the archive.");
+    setArchivedRevision((value) => value + 1);
+    return null;
+  };
+  const restoreArchived = (keys: readonly string[]) => {
+    if (!archivedStorageScope) return;
+    const restored = new Set(keys);
+    saveArchivedSessions(
+      archivedStorageScope,
+      loadArchivedSessions(archivedStorageScope).filter(
+        (entry) => !restored.has(entry.key),
+      ),
+    );
+    setArchivedRevision((value) => value + 1);
+  };
+
   // The session panel (T-0011). Desktop keeps it as a column whose open state,
   // tab and width are a display preference. The drawer is its overlay form:
   // phones always use it, and a review asked for from a modal (an approval)
@@ -4273,12 +4340,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   /** Resolves whether `productSessionId` ended up the active session. */
   const moveToProductSession = async (
     productSessionId: string,
+    keepNavigation = false,
   ): Promise<boolean> => {
     setProductRoute(null);
-    return openProductSession(productSessionId);
+    return openProductSession(productSessionId, keepNavigation);
   };
+  /** keepNavigation: a phone's drawer stays open (N77 batch delete). */
   const openProductSession = async (
     productSessionId: string,
+    keepNavigation = false,
   ): Promise<boolean> => {
     const target = navigableSessions.find(
       (item) =>
@@ -4325,7 +4395,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       return false;
     }
     if (outcome !== "opened") return false;
-    if (compact) setSidebarCollapsed(true);
+    if (compact && !keepNavigation) setSidebarCollapsed(true);
     return true;
   };
   const openScheduledRun = async (
@@ -4751,6 +4821,77 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         : null,
     );
   };
+  /** Deletes one session row; resolves to its error, or null once deleted.
+      A batch (N77) reads the session lists again once, at its end. */
+  /**
+   * batch (N77): the bar refreshes the list once at the end, and a phone's
+   * drawer stays open on the batch's report.
+   */
+  const deleteSessionRow = async (
+    rowKey: string,
+    batch = false,
+  ): Promise<string | null> => {
+    const reference = parseSavedSessionReference(rowKey);
+    if (!reference) return t("Could not delete this session.");
+    const sessionId = reference.sessionId;
+    // Another tab or client may be running it; the server
+    // would keep writing to a conversation shown as gone.
+    const running = [...sessionCatalog.values()].some((workspace) =>
+      workspace.sessions.some(
+        (row) => row.sessionId === sessionId && row.activeTurn,
+      ),
+    );
+    if (running) return t("Stop this session’s work first.");
+    const outcome = await workspaceProduct.deleteSession(sessionId);
+    if (outcome.kind === "done") {
+      if (session.opened?.session_id === sessionId && resumeSession) {
+        await moveToProductSession(
+          workspaceSessionKey(
+            resumeSession.workspaceRoot,
+            resumeSession.profileId,
+            resumeSession.sessionId,
+          ),
+          batch,
+        );
+      }
+      workspaceProduct.evictSession(sessionId);
+      setKnownSessions(
+        forgetKnownSession(
+          browserStorage("sessionStorage"),
+          connection,
+          sessionId,
+        ),
+      );
+      setDeletedSessionIds((current) =>
+        current.includes(sessionId) ? current : [...current, sessionId],
+      );
+      if (!batch) setCatalogRefreshNonce((current) => current + 1);
+      return null;
+    }
+    return outcome.kind === "failed"
+      ? outcome.error
+      : t("Could not delete this session.");
+  };
+  /** N77: one conversation in Export conversation's Markdown; "" when empty. */
+  const exportSessionMarkdown = async (rowKey: string, title: string) => {
+    const reference = parseSavedSessionReference(rowKey);
+    const client = protocol.client;
+    if (!reference || !client)
+      throw new Error("Could not export this session.");
+    const { loadTranscript, transcriptMarkdown } =
+      await import("../features/transcript-export/transcript.ts");
+    const transcript = await loadTranscript({
+      client,
+      sessionId: reference.sessionId,
+    });
+    return transcript.sections.length || transcript.files.length
+      ? transcriptMarkdown(transcript, title, t)
+      : "";
+  };
+  // A batch awaits each delete: it calls the newest closure, which knows
+  // which session is open after the previous one moved away.
+  const deleteSessionRowRef = useRef(deleteSessionRow);
+  deleteSessionRowRef.current = deleteSessionRow;
   // N74: each What's new item opens where it lives, or says why it can't.
   const conversationExportAvailable = Boolean(
     protocol.client &&
@@ -5955,58 +6096,34 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               }
               onSessionDelete={
                 workspaceProduct.state.deleteAvailable
-                  ? async (rowKey) => {
-                      const reference = parseSavedSessionReference(rowKey);
-                      if (!reference)
-                        return t("Could not delete this session.");
-                      const sessionId = reference.sessionId;
-                      // Another tab or client may be running it; the server
-                      // would keep writing to a conversation shown as gone.
-                      const running = [...sessionCatalog.values()].some(
-                        (workspace) =>
-                          workspace.sessions.some(
-                            (row) =>
-                              row.sessionId === sessionId && row.activeTurn,
-                          ),
-                      );
-                      if (running) return t("Stop this session’s work first.");
-                      const outcome =
-                        await workspaceProduct.deleteSession(sessionId);
-                      if (outcome.kind === "done") {
-                        if (
-                          session.opened?.session_id === sessionId &&
-                          resumeSession
-                        ) {
-                          await moveToProductSession(
-                            workspaceSessionKey(
-                              resumeSession.workspaceRoot,
-                              resumeSession.profileId,
-                              resumeSession.sessionId,
-                            ),
-                          );
-                        }
-                        workspaceProduct.evictSession(sessionId);
-                        setKnownSessions(
-                          forgetKnownSession(
-                            browserStorage("sessionStorage"),
-                            connection,
-                            sessionId,
-                          ),
-                        );
-                        setDeletedSessionIds((current) =>
-                          current.includes(sessionId)
-                            ? current
-                            : [...current, sessionId],
-                        );
-                        setCatalogRefreshNonce((current) => current + 1);
-                        return null;
-                      }
-                      return outcome.kind === "failed"
-                        ? outcome.error
-                        : t("Could not delete this session.");
-                    }
+                  ? (rowKey) => deleteSessionRow(rowKey)
                   : undefined
               }
+              bulk={
+                remote
+                  ? undefined
+                  : {
+                      ...(workspaceProduct.state.deleteAvailable
+                        ? {
+                            remove: (rowKey: string) =>
+                              deleteSessionRowRef.current(rowKey, true),
+                          }
+                        : {}),
+                      ...(archivedStorageScope ? { archive: archiveRows } : {}),
+                      ...(protocol.client &&
+                      supportsMethod(
+                        session.capabilities,
+                        CORE_UI_METHODS.SESSION_HYDRATE,
+                      )
+                        ? { exportMarkdown: exportSessionMarkdown }
+                        : {}),
+                      finished: () =>
+                        setCatalogRefreshNonce((current) => current + 1),
+                    }
+              }
+              archivedKeys={archivedKeys}
+              archivedCount={archivedSessions.length}
+              onOpenArchived={() => setArchivedOpen(true)}
               // Help opens over the phone drawer rather than closing it, so
               // closing Help returns focus to its button.
               onHelp={() => setShortcutHelpOpen(true)}
@@ -8302,6 +8419,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           onGo={goToWhatsNewItem}
           onClose={closeWhatsNew}
         />
+      ) : null}
+      {archivedOpen ? (
+        <Suspense fallback={null}>
+          <ArchivedSessionsDialog
+            sessions={archivedSessions}
+            onRestore={restoreArchived}
+            onClose={() => setArchivedOpen(false)}
+          />
+        </Suspense>
       ) : null}
       {settingsOpen ? (
         <SurfaceBoundary
