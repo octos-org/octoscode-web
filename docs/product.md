@@ -87,7 +87,7 @@ and neither opens Chat to users: the flag stays off until the release gate below
 is cleared. Chat sources reuse the existing attachments (pasted text, images,
 Markdown, CSV, PDF; no Office files), and the network stays blocked in Chat
 mode. The release that opens it to users is planned as octoscode-web 1.0; its
-notes are a [draft](release-notes-1.0-draft.md) until then.
+[release notes](release-notes-1.0.md) are written but not yet published.
 
 ## Supported surface
 

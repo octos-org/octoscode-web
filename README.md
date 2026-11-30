@@ -53,9 +53,12 @@ that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
 
 - [Product scope](docs/product.md#code-and-chat-modes): what Chat mode does and
   how it is kept apart from Code.
-- [1.0 release notes draft](docs/release-notes-1.0-draft.md) and
-  [1.0 flag drill](docs/release-1.0-flag-drill.md): release preparation, in
-  Chinese.
+- [1.0 release notes](docs/release-notes-1.0.md)
+  ([中文](docs/release-notes-1.0.zh-CN.md)): what is new since v0.22, which
+  Octos each part needs, and known issues. Not released yet.
+- [Upgrade to 1.0](docs/upgrading.md): steps, what is kept, and rollback.
+- [1.0 flag drill](docs/release-1.0-flag-drill.md): turning Chat on and off in a
+  test environment, in Chinese.
 
 ## What is included
 
@@ -265,8 +268,29 @@ Serving this app somewhere without that proxy? Tell the server to trust its
 address: `OCTOS_APPUI_ALLOWED_ORIGINS=http://<host>:<port>` on the server, or
 `appui.allowed_origins` in its config.
 
-To upgrade either part or go back to an earlier release, see
-[Upgrade or roll back](docs/getting-started.md#upgrade-or-roll-back).
+### Upgrade from an earlier release
+
+Upgrade this app first, then the Octos server. 1.0 runs Code mode on Octos
+v2.0.3, so it does not need the new server to start. Sessions, chats and their
+files stay on the server. Unsent drafts and settings stay in the browser, as
+long as you open the app at the same address.
+
+Once 1.0 is published, stop the preview and run this in the checkout:
+
+```sh
+git fetch --tags
+git checkout v1.0.0
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+Then start the preview as in step 3, on the same port. For the server, stop it,
+keep a copy with `cp -a ~/.octos/bin ~/.octos/bin-previous`, and repeat step 1
+with `VERSION=v2.1.0`. Before that, export any session whose workspace is your
+home folder, because v2.1.0 refuses that folder.
+
+[Upgrade to 1.0](docs/upgrading.md) has every step, what is kept, and how to
+roll back each part.
 
 ### Developing this app
 

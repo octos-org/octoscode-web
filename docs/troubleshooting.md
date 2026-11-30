@@ -130,7 +130,7 @@ only with the tester preview on; see
 when the connection lacks `session.work_mode.v1` or `session.chat_workspace.v1`.
 Octos v2.1.0 is the first release with both; an older server always shows this.
 Upgrade the server
-([Upgrade or roll back](getting-started.md#upgrade-or-roll-back)). It is not a
+([Upgrade the Octos server](upgrading.md#upgrade-the-octos-server)). It is not a
 connection fault, and Code mode is unaffected. The page never falls back to a
 shared folder to make Chat work.
 
