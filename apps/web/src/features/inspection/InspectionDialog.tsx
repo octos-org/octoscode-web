@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
+import type { InspectionApprovalScope } from "@octos-org/octoscode-client/inspection";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { InspectionBinding } from "./inspection-binding.ts";
 import {
@@ -34,6 +35,7 @@ function BoundInspectionDialog({
     controller.getSnapshot,
   );
   const kind = request.kind;
+  const approvalsView = kind === "approval-scopes";
   const turnId = request.kind === "turn" ? request.turnId : null;
   const visibleResult =
     binding.isCurrent() &&
@@ -42,9 +44,7 @@ function BoundInspectionDialog({
       ? state.result
       : null;
   useEffect(() => {
-    void controller.load(
-      kind === "turn" ? { kind, turnId: turnId! } : { kind },
-    );
+    void controller.run(kind === "turn" ? { kind, turnId: turnId! } : { kind });
     return controller.cancel;
   }, [controller, kind, turnId]);
   return (
@@ -76,31 +76,50 @@ function BoundInspectionDialog({
           {turnId}
         </p>
       ) : null}
-      <p>
-        {t(
-          "Read-only server snapshot. Reading does not change the conversation, queued prompts, or active Session.",
-        )}
-      </p>
+      {!approvalsView && (
+        <p>
+          {t(
+            "Read-only server snapshot. Reading does not change the conversation, queued prompts, or active Session.",
+          )}
+        </p>
+      )}
       <button
         type="button"
         disabled={
           state.phase === "loading" ||
+          state.phase === "revoking" ||
           state.phase === "retired" ||
           !binding.isCurrent()
         }
-        onClick={() => void controller.load(request)}
+        onClick={() => void controller.run(request)}
       >
         {state.phase === "loading" ? t("Reading…") : t("Refresh inspection")}
       </button>
       {state.phase === "loading" ? (
         <p role="status">{t("Reading the captured Session…")}</p>
       ) : null}
-      {state.error ? <p role="alert">{state.error}</p> : null}
-      {visibleResult ? <InspectionContent result={visibleResult} /> : null}
+      {state.phase === "revoking" ? (
+        <p role="status">{t("Revoking approval…")}</p>
+      ) : null}
+      {state.error ? <p role="alert">{t(state.error)}</p> : null}
+      {visibleResult ? (
+        <InspectionContent
+          result={visibleResult}
+          onRevoke={(entry) =>
+            void controller.run({ kind: "revoke-approval", entry })
+          }
+        />
+      ) : null}
     </ModalSurface>
   );
 }
-export function InspectionContent({ result }: { result: InspectionResult }) {
+function InspectionContent({
+  result,
+  onRevoke,
+}: {
+  result: InspectionResult;
+  onRevoke: (entry: InspectionApprovalScope) => void;
+}) {
   const t = useUiText();
   if (result.kind === "approval-scopes") {
     return (
@@ -110,8 +129,8 @@ export function InspectionContent({ result }: { result: InspectionResult }) {
           <p>{t("No remembered approval scopes for this Session.")}</p>
         ) : (
           <ul className={styles.rows}>
-            {result.value.scopes.map((scope, index) => (
-              <li key={index}>
+            {result.value.scopes.map((scope) => (
+              <li key={JSON.stringify([scope.scope, scope.scope_match])}>
                 <strong>
                   {scope.decision === "approve"
                     ? t("Allowed")
@@ -130,11 +149,16 @@ export function InspectionContent({ result }: { result: InspectionResult }) {
                           })
                         : `${scope.scope} · ${scope.scope_match}`}
                 </p>
+                {result.canRevoke && (
+                  <button type="button" onClick={() => onRevoke(scope)}>
+                    {t("Revoke decision")}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         )}
-        {result.value.scopes.length > 0 ? (
+        {result.value.scopes.length > 0 && !result.canRevoke ? (
           <p>{t("This server cannot revoke individual approvals.")}</p>
         ) : null}
       </section>

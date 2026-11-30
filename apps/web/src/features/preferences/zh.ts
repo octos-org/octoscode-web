@@ -824,6 +824,10 @@ const catalog: Readonly<Record<string, string>> = {
     "这些审批决定仅在此会话中生效。",
   "This server cannot revoke individual approvals.":
     "此服务器暂不支持逐条撤销审批。",
+  "Revoke decision": "撤销此决定",
+  "Revoking approval…": "正在撤销审批决定…",
+  "Could not confirm the updated approvals. Refresh the list.":
+    "未能确认最新的审批决定，请刷新列表。",
   Denied: "已拒绝",
   "Tool: {name}": "工具：{name}",
   "Turn: {id}": "回合：{id}",

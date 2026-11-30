@@ -220,9 +220,10 @@ and full validation results.
   conversion, within the pinned Core range of 60–86,400 seconds. See TUI
   `autonomy.rs:535–632`, `store.rs:2377`.
 - **Remembered approvals:** `approval/scopes/list {session_id}` returns
-  `{scopes:[{session_id,scope,scope_match,decision,turn_id?}]}`. This is an
-  inspection action, not response/revocation. Pinned TUI scopes-clear is itself
-  explicitly an unwired disabled action (`menu/providers.rs:6433`).
+  `{scopes:[{session_id,scope,scope_match,decision,turn_id?}]}`. When Core
+  advertises `approval/scopes/revoke` (UPCR-2026-R3F8ED0A0), a row can be
+  revoked using its exact session, scope, and match. The list is then read
+  again. Older servers retain the read-only view.
 
 The controls above do not claim full native inline grammar parity. For example,
 `/agents spawn N prompt`, `/goal pause`, `/loop every 5m prompt`, and numeric

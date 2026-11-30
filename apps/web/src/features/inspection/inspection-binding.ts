@@ -2,7 +2,10 @@ import type {
   OctosUiClient,
   UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
-import type { InspectionCommands } from "@octos-org/octoscode-client/inspection";
+import type {
+  InspectionApprovalScope,
+  InspectionCommands,
+} from "@octos-org/octoscode-client/inspection";
 import type {
   SessionRecord,
   SessionRecordManager,
@@ -95,6 +98,11 @@ export function createInspectionBinding({
       guarded ??= Object.freeze({
         scope: commands.scope,
         available: commands.available,
+        async revokeApprovalScope(entry: InspectionApprovalScope) {
+          assertCurrent();
+          await commands.revokeApprovalScope(entry);
+          assertCurrent();
+        },
         async readApprovalScopes() {
           assertCurrent();
           const result = await commands.readApprovalScopes();
