@@ -1088,6 +1088,8 @@ const catalog: Readonly<Record<string, string>> = {
   "{value0}m {value1}s": "{value0} 分 {value1} 秒",
   "Risk not specified": "未说明风险",
   "Approve command": "批准命令",
+  "Approve shell command": "批准命令",
+  "Run command:": "运行命令：",
   Workspace: "工作区",
   "Workspace launch": "启动工作区",
   Workspaces: "工作区",

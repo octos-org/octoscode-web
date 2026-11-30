@@ -7,7 +7,7 @@ import {
   type ApprovalScope,
 } from "@octos-org/octoscode-client/protocol";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
-import { useUiText } from "../preferences/ui-text.tsx";
+import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import {
   approvalImpactDetails,
   ESCALATION_DENY_ONLY_NOTE,
@@ -45,6 +45,7 @@ export function ApprovalPanel({
   const allowSession = !onceOnly;
   const allowOnce = !escalation;
   const command = approvalCommand(approval.typedDetails);
+  const body = approvalBody(approval.body, command, t);
   const previewId = approvalDiffPreviewId(approval);
   const impact = approvalImpactDetails(approval);
   const risk = approval.risk?.toLowerCase();
@@ -61,7 +62,7 @@ export function ApprovalPanel({
   const describedBy = [
     approval.risk ? "approval-risk" : null,
     "approval-impact",
-    approval.body ? "approval-body" : null,
+    body ? "approval-body" : null,
     command ? "approval-command" : null,
   ]
     .filter(Boolean)
@@ -132,7 +133,7 @@ export function ApprovalPanel({
             ),
           })}
         </p>
-        <p id="approval-body">{approval.body}</p>
+        {body ? <p id="approval-body">{body}</p> : null}
         {command ? <code id="approval-command">{command}</code> : null}
         <span className="approval-tool">
           {approval.toolName}
@@ -205,6 +206,27 @@ function approvalCommand(typedDetails: unknown): string | null {
     return command.argv.join(" ");
   }
   return null;
+}
+
+// Core words a command approval's body as "Run command: <command>"
+// (octos-agent shell.rs, coding_tools.rs) and sends the command itself, which
+// the card shows below. That standard body becomes a translated lead-in and a
+// body of only the command is dropped, so the command is read once. Any other
+// body is the tool's own words and stays as written.
+function approvalBody(
+  body: string,
+  command: string | null,
+  t: UiText,
+): string | null {
+  const text = body.trim();
+  if (!command) return text ? body : null;
+  const exact = command.trim();
+  if (text === exact) return null;
+  const lead = "Run command:";
+  if (text.startsWith(lead) && text.slice(lead.length).trim() === exact) {
+    return t("Run command:");
+  }
+  return text ? body : null;
 }
 
 function isString(value: unknown): value is string {

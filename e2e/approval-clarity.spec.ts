@@ -73,6 +73,30 @@ test("switching stops the running workaround, then redoes the request with write
   ).toEqual(watched);
 });
 
+// Core words a shell approval's body "Run command: <command>" and also sends
+// the command, which the card shows on its own: it is read once (T-0857).
+test("a standard command approval reads its command once", async ({ page }) => {
+  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      const frame = JSON.parse(String(message));
+      if (frame.method === "approval/requested")
+        frame.params.body = "Run command: pnpm check";
+      socket.send(JSON.stringify(frame));
+    });
+  });
+  await connectAndStartWorkspace(page, `/workspace/command-once-${Date.now()}`);
+  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  await composer.fill("Request approval fixture");
+  await composer.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Run product checks?" }),
+  ).toHaveAccessibleDescription(
+    /^Medium risk Impact: .+ Run command: pnpm check$/,
+  );
+});
+
 // A permission retry redoes the request only on an applied workspace-write
 // receipt for the network the user chose; any other answer is reported and
 // starts nothing (T-0530).

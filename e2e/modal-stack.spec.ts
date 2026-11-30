@@ -32,7 +32,7 @@ test("review above an approval owns Tab and Escape at 320px", async ({
   const approval = page.getByRole("dialog", { name: "Run product checks?" });
   // A screen reader hears the risk, its reach and the exact command on entry.
   await expect(approval).toHaveAccessibleDescription(
-    /^Medium risk Impact: .+ pnpm check$/,
+    /^Medium risk Impact: .+ The agent wants to run the repository checks\. pnpm check$/,
   );
   const reviewTrigger = approval.getByRole("button", { name: /Review diff/ });
   await reviewTrigger.click();
