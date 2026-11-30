@@ -192,18 +192,27 @@
 .md-code-banner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 13px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 10px;
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-secondary);
   font: 500 var(--dsw-font-size-micro)/1.125rem var(--dsw-font-family-code);
 }
 
+.md-code-banner > span {
+  overflow-wrap: anywhere;
+}
+
+.md-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
 .md-code-banner button {
-  /* 交-12: padding widens the hit area to 24px (44px on touch); the
-     negative margin keeps the banner's height and the label's place. */
-  margin: -3px -6px;
+  min-height: 24px;
   border: 0;
   padding: 3px 6px;
   border-radius: var(--dsw-radius-sm);
@@ -217,6 +226,11 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.md-code-banner button[aria-pressed="true"] {
+  background: var(--dsw-specific-tip);
+  color: var(--dsw-alias-label-primary);
+}
+
 .md-code-banner button:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 0;
@@ -224,8 +238,8 @@
 
 @media (pointer: coarse) {
   .md-code-banner button {
-    margin: -13px -13px -13px 0;
-    padding: 13px;
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -243,6 +257,20 @@
   background: var(--dsw-specific-tip) !important;
   white-space: pre;
   font: 400 0.75rem/1.25rem var(--dsw-font-family-code);
+}
+
+.md-code-block pre[data-numbered]:not([hidden]) {
+  display: flex;
+  gap: 12px;
+}
+
+.md-code-line-numbers {
+  flex: none;
+  padding-inline-end: 10px;
+  border-inline-end: 1px solid var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-secondary);
+  text-align: end;
+  user-select: none;
 }
 
 .md-code-block pre code {

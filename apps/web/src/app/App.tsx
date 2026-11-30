@@ -6251,7 +6251,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               ) : null}
               {conversation.btw ? (
                 <Suspense fallback={<DeferredSurface label="Loading aside…" />}>
-                  <BtwAsidePanel controller={conversation.btw} />
+                  <BtwAsidePanel
+                    controller={conversation.btw}
+                    mode={chatOnScreen ? "chat" : "code"}
+                  />
                 </Suspense>
               ) : null}
               <p className="sr-only" role="status" aria-live="polite">

@@ -85,7 +85,9 @@ that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
   and resend** on a sent message opens its text as a draft in a rewound branch.
   The original conversation remains available under **Branches**.
 - Session-local Chat and Trajectory views, safe Markdown/code rendering,
-  approvals, questions, plans, tasks, output, artifacts, and diff review.
+  approvals, questions, plans, tasks, output, artifacts, and diff review. In
+  replies, each code block has a language label, a line-number toggle, and a
+  copy button. Code mode can also fold blocks of 20 or more lines.
 - In-conversation search (⌘F/Ctrl+F): live in-place highlighting, match
   navigation, case-sensitive matching, and two-stage Escape.
 - Keep Changes before the first turn: review the session change preview and
