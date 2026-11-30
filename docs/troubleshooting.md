@@ -33,16 +33,16 @@ recognized `/commands` are resolved locally.
 
 ## Workspaces or Sessions are missing from the sidebar
 
-Current Core builds cannot yet provide an authoritative Workspace/Session
-catalog. During the current tab, the sidebar remembers recent paths, but it
-shows only the Sessions that this tab successfully opened and confirmed. Two
-Sessions with the same Workspace path remain separate rows. Core rc.9 can route
-an unscoped/admin `session/list({cwd})` through `_main` instead of the
+Current Core builds do not provide a complete server-wide Workspace catalog.
+When `session/list` returns a Workspace/Profile-attested response, the sidebar
+shows that Workspace's Session history and merges references confirmed in this
+tab. Two Sessions with the same Workspace path remain separate rows. An older or
+unscoped response falls back to tab-confirmed references only. Core rc.9 can
+route an unscoped/admin `session/list({cwd})` through `_main` instead of the
 Workspace's coding Profile, or silently ignore cwd, without reporting the
 effective scope. The Web rejects those rows instead of placing them under the
-wrong Workspace. A new tab therefore begins with no Workspace recents or
-confirmed Session refs even though the durable server has other work; only the
-endpoint survives.
+wrong Workspace. A new tab begins with no Workspace recents or confirmed Session
+refs even though the durable server has other work; only the endpoint survives.
 
 Use **Add workspace** with the server path. This creates a fresh Session and
 makes the path available as a recent navigation hint; it does not import a
@@ -56,7 +56,7 @@ This wire-contract gap is tracked in octos#2146.
 
 ## A new session does not open
 
-**New Session** first asks for a recent Workspace path. Choosing it creates a
+**New session** first asks for a recent Workspace path. Choosing it creates a
 fresh Web Session; **Add workspace** does the same after accepting a new server
 path. There is no user-entered Session identity and neither action means “resume
 the canonical TUI coding Session.” The adapter waits for Core's Profile decision
@@ -202,14 +202,10 @@ navigation references, and preferences.
 
 Browser onboarding appears only if the server advertises the complete solo
 onboarding method set; the client does not guess missing provider APIs. Without
-it the page shows **This server cannot onboard from the Web** and names
-`octoscode onboard`, which is not an Octoscode subcommand. Instead:
-
-- Restart the server with `--solo`; a fresh server needs it to onboard from the
-  Web. Upgrade Core if it is older than v2.0.3.
-- Or set up from the terminal: run `octoscode` on the server machine and finish
-  its first-launch setup (`/onboard` in the TUI reopens it later), then restart
-  `octos serve` and reconnect.
+it the page shows **This server cannot onboard from the Web** and tells you to
+run **`octos init`** on the server, then reconnect. For a server on your own
+machine, you can instead restart `octos serve --solo` and finish setup in the
+Web. Upgrade Core if it is older than v2.0.3.
 
 ## A slash or bang command is unavailable
 

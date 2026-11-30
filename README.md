@@ -21,9 +21,9 @@ octoscode-web brings the interaction model of
 is intentionally separate from the general-purpose
 [`octos-web`](https://github.com/octos-org/octos-web) product.
 
-| Coding session (light)                                                                                                                                           | Coding session (dark)                                                                  |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| ![A coding session in the light theme, with Shiki-highlighted TypeScript, a reasoning trace, and capability controls](docs/screenshots/coding-session-light.png) | ![The same coding session in the dark theme](docs/screenshots/coding-session-dark.png) |
+| Coding session (light)                                                                                                                                                 | Coding session (dark)                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| ![The current Code session in the light theme, with durable Markdown, code controls, and Workspace and permission controls](docs/screenshots/coding-session-light.png) | ![The same coding session in the dark theme](docs/screenshots/coding-session-dark.png) |
 
 ```text
  Octoscode TUI ──┐
@@ -65,13 +65,21 @@ that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
   Capability-gated turn-state checks preserve uncertainty without resending.
 - Saved conversation links can reopen an exact server-confirmed reference in a
   new browser after authentication and explicit review.
-- A DSH-aligned Workspace/Session sidebar with search, New Session, Add
-  workspace, tab-confirmed Session navigation, and Settings. Search Settings by
-  name or keyword, such as “budget” or “MCP”, to jump to an available control.
+- A DSH-aligned Workspace/Session sidebar with search, New session, Add
+  workspace, workspace-scoped Session history when the server attests it, and
+  Settings. Search Settings by name or keyword, such as “budget” or “MCP”, to
+  jump to an available control.
 - Concurrent retained Sessions on one pooled WebSocket, with independent prompt
   queues, approvals, questions, and native peer hosting while switching views.
   Enter steers a compatible running turn by default; Tab queues deliberately,
   and Send now interrupts the active turn to release pending input.
+- **In progress** below the Workspace tree and on the mode home lists running,
+  waiting and failed Sessions. Select one to open it; the dock does not reorder
+  the Workspace rows.
+- **Settings → General → Usage and defaults → Spending limits** sets optional
+  daily (UTC) and per-session limits in this browser. A warning appears at 80%;
+  at the limit, sending asks **Send this request anyway?** Only runs with price
+  records count toward these local limits.
 - In Settings, enable browser notifications or mute an individual session. An
   open, connected background tab can notify you when work finishes, fails, or
   needs approval, including confirmed scheduled runs. Select a notification to
@@ -208,9 +216,10 @@ though both are fine.
 
 **4. Open <http://127.0.0.1:4173>**, the address step 3 prints. Leave **Server
 origin** as it is, paste the token into **Access token**, and select
-**Connect**. Under **Add workspace** enter a project folder's full path, or
-select **Browse…**, then select **Start session**. The first time, **Set up your
-coding assistant** opens:
+**Connect**. Under **Add workspace**, enter a project folder's full path and
+select **Start session**; or select **Browse…**, choose a folder, and finish
+with **Use this folder**. The first time, **Set up your coding assistant**
+opens:
 
 1. **Step 1 of 2 · Model service**: choose a provider and a **Model**, then
    select **Continue**. You can leave **Advanced** closed: it holds the
@@ -341,24 +350,24 @@ connection form defaults to this page's origin; **Use this page** restores that
 address after a custom server was saved. A server that does not offer pairing
 shows this form with no extra step.
 
-Then choose where the session runs: type a path on the Octos server, or select
-**Browse…** to walk the server's folders, which appears when the server
-advertises `onboarding.workspace_browse.v1`. The browser lists subfolders only,
-goes up and down, and **New folder** creates one and moves into it. Select
-**Start session** to open the conversation. For later conversations, **New
-Session** offers recent Workspaces and **Add workspace**. The sidebar remembers
-the Sessions this tab successfully opens, so multiple conversations in the same
-Workspace remain distinct and can be selected again. The selected Session is
-restored on refresh in the same tab. Unsent composer drafts also survive closing
-the tab: sign in again and open the same Session to restore its text. Drafts
-stay scoped to the server, authenticated user and Session; they are never sent
-automatically after restoration. These confirmed references are navigation
-memory, not a complete Session catalog: Core rc.9 can misroute
-`session/list({cwd})` for unscoped/admin connections, so the Web client cannot
-promise a complete or correctly grouped catalog until the server-owned
-SessionRef contract in
-[octos#2146](https://github.com/octos-org/octos/issues/2146) lands. The browser
-cannot start or provision the Octos binary.
+Then choose where the session runs: enter a path on the Octos server and select
+**Start session**, or select **Browse…** when the server advertises
+`onboarding.workspace_browse.v1`. The browser lists subfolders only, goes up and
+down, and **New folder** creates one and moves into it; finish browsing with
+**Use this folder**. For later conversations, **New session** offers recent
+Workspaces and **Add workspace**. Where the server returns a Workspace/Profile-
+attested `session/list`, the sidebar shows that Workspace's Session history and
+merges references confirmed in this tab. Older or unscoped responses fall back
+to tab-confirmed references only; this is not a server-wide Workspace catalog.
+Multiple conversations in the same Workspace remain distinct, and the selected
+Session is restored on refresh in the same tab. Unsent composer drafts also
+survive closing the tab: sign in again and open the same Session to restore its
+text. Drafts stay scoped to the server, authenticated user and Session; they are
+never sent automatically after restoration. Core rc.9 can misroute
+`session/list({cwd})` for unscoped/admin connections, so those responses are not
+projected into the wrong Workspace; the remaining server-owned SessionRef work
+is tracked in [octos#2146](https://github.com/octos-org/octos/issues/2146). The
+browser cannot start or provision the Octos binary.
 
 Switch or create Sessions while other Sessions are running, starting, waiting,
 or holding queued prompts. Each confirmed Session retains its own controller,

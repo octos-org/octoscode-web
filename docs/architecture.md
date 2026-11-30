@@ -144,10 +144,10 @@ See [ADR 0002](adr/0002-dsh-evaluation.md) and
   selected Session.
 - Per-server Workspace recents and server-confirmed Session routing tuples are
   bounded, tab-scoped navigation memory, not a durable catalog. Multiple tuples
-  can share one Workspace path. Current `session/list` results carry no
-  effective Workspace/Profile scope, so they are not used as a product catalog;
-  only a successful exact open can add a Session row until Core exposes
-  Workspace/SessionRef.
+  can share one Workspace path. A Workspace/Profile-attested `session/list`
+  response adds that Workspace's Session history to the sidebar; older or
+  unscoped responses fall back to tab-confirmed references only. Neither path is
+  a server-wide Workspace catalog.
 - The client does not provide detached continuation. Switching views does not
   close the shared socket, but refresh, tab close, network loss, and Disconnect
   can interrupt all connection-owned work. In-memory queues survive ordinary
