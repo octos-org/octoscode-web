@@ -1,10 +1,11 @@
 import {
   connectZh,
   COMPOSER_PLACEHOLDER,
+  submitConnection,
   FIXTURE_ORIGIN,
   FIXTURE_TOKEN,
 } from "./fixture-session";
-import { postFixture } from "./fixture-controls";
+import { fixtureCommand, postFixture } from "./fixture-controls";
 import {
   expect,
   test,
@@ -36,9 +37,7 @@ async function connectServer(
   await expect(page.getByLabel("Profile id")).toHaveCount(0);
   await expect(page.getByLabel("Server workspace")).toHaveCount(0);
 
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await submitConnection(page, token);
 
   const navigation = productNavigation(page);
   const chooser = page.getByRole("region", {
@@ -113,10 +112,8 @@ interface TurnStartControlState {
 }
 
 async function holdNextTurnStart(request: APIRequestContext): Promise<void> {
-  const reset = await postFixture(request, "turn-start/reset");
-  expect(reset.status()).toBe(204);
-  const armed = await postFixture(request, "turn-start/hold-next");
-  expect(armed.status()).toBe(204);
+  await fixtureCommand(request, "turn-start/reset");
+  await fixtureCommand(request, "turn-start/hold-next");
 }
 
 async function waitForHeldTurnStart(
@@ -141,8 +138,7 @@ async function settleHeldTurnStart(
   request: APIRequestContext,
   outcome: "release" | "reject",
 ): Promise<void> {
-  const response = await postFixture(request, `turn-start/${outcome}`);
-  expect(response.status()).toBe(204);
+  await fixtureCommand(request, `turn-start/${outcome}`);
 }
 
 test.afterEach(async ({ request }) => {

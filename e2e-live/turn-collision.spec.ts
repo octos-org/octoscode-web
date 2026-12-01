@@ -1,3 +1,5 @@
+import { cwd, token, required, openWorkspace } from "./support/workspace";
+import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -12,20 +14,10 @@ import { expect, test } from "@playwright/test";
  * rather than claim the turn as ours, and a send that the server refuses must
  * keep the operator's text.
  */
-const endpoint = `http://127.0.0.1:${process.env.OCTOSCODE_LIVE_WEB_PORT ?? "4174"}`;
-const token = required("OCTOSCODE_LIVE_TOKEN");
-const cwd = required("OCTOSCODE_LIVE_WORKSPACE");
 const holderScript = fileURLToPath(
   new URL("./support/second-client.mjs", import.meta.url),
 );
 const corePort = required("OCTOSCODE_LIVE_CORE_PORT");
-const COMPOSER_PLACEHOLDER = "Ask Octos to change, explain, or review code…";
-
-function required(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is required for the collision gate`);
-  return value;
-}
 
 test("discloses the other client's turn instead of claiming it", async ({
   page,
@@ -63,15 +55,7 @@ test("discloses the other client's turn instead of claiming it", async ({
   });
 
   try {
-    await page.goto("/");
-    await page.getByLabel("Server origin").fill(endpoint);
-    await page.getByLabel("Access token", { exact: true }).fill(token);
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
-
-    const addWorkspace = page.getByRole("region", { name: "Add workspace" });
-    await expect(addWorkspace).toBeVisible({ timeout: 30_000 });
-    await addWorkspace.getByLabel("Server workspace path").fill(cwd);
-    await addWorkspace.getByRole("button", { name: "Start session" }).click();
+    await openWorkspace(page);
 
     const composer = page.getByPlaceholder(COMPOSER_PLACEHOLDER);
     await expect(composer).toBeEnabled({ timeout: 60_000 });
@@ -167,10 +151,8 @@ test("discloses the other client's turn instead of claiming it", async ({
     //    behaviour the disclosure makes legible: you can see whose turn it is
     //    and still line yours up.
     await composer.fill("my queued message");
-    // Submit with Enter, not the send button: while a turn is live the button
-    // is the Stop control, so clicking "Send prompt" would silently wait for
-    // the other client's turn to end and test nothing.
-    await composer.press("Enter");
+    // Tab explicitly queues behind the active turn, including when Enter steers.
+    await composer.press("Tab");
     await expect(page.getByText("1 queued")).toBeVisible({ timeout: 30_000 });
     // Never the old failure copy: a busy session is not a rejected turn.
     await expect(page.getByText("Turn rejected")).toHaveCount(0);

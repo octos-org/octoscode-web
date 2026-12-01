@@ -1,3 +1,10 @@
+import {
+  cwd,
+  timeline,
+  navigation as productNavigation,
+  openWorkspace,
+} from "./support/workspace";
+import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Long-history / multi-session acceptance probe for the 0.20 ledger: three
@@ -5,26 +12,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // repeated reselections, then a reload — no reordering, no cross-session
 // mixing, everything still present. One-off acceptance tool for
 // docs/release-readiness-020.md; keep the landmarks boring on purpose.
-const endpoint = `http://127.0.0.1:${process.env.OCTOSCODE_LIVE_WEB_PORT ?? "4174"}`;
-const token = required("OCTOSCODE_LIVE_TOKEN");
-const cwd = required("OCTOSCODE_LIVE_WORKSPACE");
 const SESSIONS = 3;
 const CYCLES = 18;
-const COMPOSER_PLACEHOLDER = "Ask Octos to change, explain, or review code…";
-
-function required(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is required for the probe`);
-  return value;
-}
-
-function productNavigation(page: Page): Locator {
-  return page.getByRole("complementary", { name: "Product navigation" });
-}
-
-function timeline(page: Page): Locator {
-  return page.getByRole("log", { name: "Conversation timeline" });
-}
 
 async function sessionOrder(
   navigation: Locator,
@@ -49,17 +38,7 @@ test("three sessions survive repeated reselection and reload", async ({
   page,
 }) => {
   test.setTimeout(12 * 60_000);
-  await page.goto("/");
-  await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-
-  const navigation = productNavigation(page);
-  await expect(navigation).toBeVisible({ timeout: 30_000 });
-  const addWorkspace = page.getByRole("region", { name: "Add workspace" });
-  await expect(addWorkspace).toBeVisible();
-  await addWorkspace.getByLabel("Server workspace path").fill(cwd);
-  await addWorkspace.getByRole("button", { name: "Start session" }).click();
+  const navigation = await openWorkspace(page);
 
   const workspaceLabel = cwd.split("/").filter(Boolean).at(-1) ?? cwd;
   // Unique prompt prefixes become unique session titles; select treeitems by

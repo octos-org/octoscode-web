@@ -1,4 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { timeline, openWorkspace } from "./support/workspace";
+import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
+import { expect, test, type Page } from "@playwright/test";
 
 // Durability probe for octoscode-web#78 / octos-org/octos#2831: a prompt sent
 // while a turn is in flight must survive a page refresh. Real `octos serve`,
@@ -9,38 +11,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // The post-stop variant needs a Core containing octos#2849; the
 // still-running variant needs octos#2881 (fixed by #2882, fe3f36c1e): a
 // refresh ends the socket, and the server-owned turn must keep its prompt.
-const endpoint = `http://127.0.0.1:${process.env.OCTOSCODE_LIVE_WEB_PORT ?? "4174"}`;
-const token = required("OCTOSCODE_LIVE_TOKEN");
-const cwd = required("OCTOSCODE_LIVE_WORKSPACE");
-const COMPOSER_PLACEHOLDER = "Ask Octos to change, explain, or review code…";
-
-function required(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is required for the probe`);
-  return value;
-}
-
-function timeline(page: Page): Locator {
-  return page.getByRole("log", { name: "Conversation timeline" });
-}
 
 /** Send a marker prompt and prove the turn is genuinely in flight. */
 async function sendInFlight(page: Page, marker: string): Promise<void> {
-  await page.goto("/");
-  await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-
-  // A real server opens its folder browser first; type the path instead.
-  const addWorkspace = page.getByRole("region", { name: "Add workspace" });
-  const manual = page.getByRole("button", { name: "Enter path manually" });
-  await expect(addWorkspace.or(manual).first()).toBeVisible({
-    timeout: 30_000,
-  });
-  if (await manual.isVisible()) await manual.click();
-  await expect(addWorkspace).toBeVisible();
-  await addWorkspace.getByLabel("Server workspace path").fill(cwd);
-  await addWorkspace.getByRole("button", { name: "Start session" }).click();
+  await openWorkspace(page);
 
   const composer = page.getByPlaceholder(COMPOSER_PLACEHOLDER);
   await expect(composer).toBeEnabled({ timeout: 60_000 });
