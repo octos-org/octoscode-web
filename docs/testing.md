@@ -17,6 +17,20 @@ complete gate before review. A fixture pass is not live Core or model evidence.
 | Deployment            | `pnpm build && pnpm deploy:verify`              | artifact, CSP, nginx contract, and size budgets                                    |
 | Complete local gate   | `pnpm check`                                    | all deterministic non-browser gates                                                |
 
+The deployment verifier measures uncompressed bytes in the production build. It
+counts JS and CSS linked by `index.html` (including module preloads) and
+separately sums every file in `apps/web/dist`, including lazy chunks, fonts,
+workers and data files. Each limit allows 5% above its measured baseline.
+
+| Scope              | Baseline (bytes) | Limit (bytes) |
+| ------------------ | ---------------: | ------------: |
+| Initial JavaScript |          285,103 |       299,358 |
+| Initial CSS        |           26,046 |        27,348 |
+| Full distribution  |       15,726,214 |    16,512,524 |
+
+If a build exceeds a limit, reduce the assets or explain in the PR why the
+additional bytes are necessary and propose a new limit for review.
+
 [`apps/web/TESTS-KEPT.md`](../apps/web/TESTS-KEPT.md) lists the apps/web unit
 tests that stay; apps/web unit tests not on it are slated for deletion.
 

@@ -1,8 +1,8 @@
 import type { UiLanguage } from "../preferences/model.ts";
 
 /**
- * Starter templates for an empty Session ("填入示例"). Add, remove, or reorder
- * entries here; nothing else needs to change.
+ * Starter templates for an empty Session ("填入示例"). Keep the public ID
+ * index in public-template-ids.ts in sync when adding or removing entries.
  *
  * A template only fills the composer. The user edits the bracketed parts and
  * sends it themselves. `access` is the least permission the work needs; the
@@ -33,7 +33,7 @@ export interface TaskTemplate {
   copy: Readonly<Record<UiLanguage, TaskTemplateCopy>>;
 }
 
-export const TASK_TEMPLATES: readonly TaskTemplate[] = [
+export const TASK_TEMPLATES = [
   {
     id: "explain-repository",
     category: "code",
@@ -283,7 +283,7 @@ export const TASK_TEMPLATES: readonly TaskTemplate[] = [
       },
     },
   },
-];
+] as const satisfies readonly TaskTemplate[];
 
 export const TASK_TEMPLATE_CATEGORIES: readonly TaskTemplateCategory[] = [
   "code",
@@ -298,7 +298,7 @@ export const TASK_TEMPLATE_CATEGORIES: readonly TaskTemplateCategory[] = [
  * none promises a saved file. `access: "draft"` keeps the template flow from
  * changing the chat's permission either way.
  */
-export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
+export const CHAT_TEMPLATES = [
   {
     id: "chat-summarize-document",
     category: "general",
@@ -544,7 +544,7 @@ export const CHAT_TEMPLATES: readonly TaskTemplate[] = [
       },
     },
   },
-];
+] as const satisfies readonly TaskTemplate[];
 
 export function findTaskTemplate(id: string): TaskTemplate | undefined {
   return [...TASK_TEMPLATES, ...CHAT_TEMPLATES].find(
