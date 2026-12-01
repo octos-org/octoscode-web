@@ -36,11 +36,12 @@ function minimalPdf(text: string): Buffer {
   return Buffer.from(out, "binary");
 }
 
+test.beforeEach(({ page }) => turnFlagOn(page));
+
 test("the outputs drawer lists and previews a folder input the model never wrote", async ({
   page,
   request,
 }) => {
-  await turnFlagOn(page);
   const frames = observeFrames(page);
   await newChat(page);
   const chatId = frames.calls("session/chat/create")[0]!.params!.session_id;
@@ -95,9 +96,7 @@ test("the outputs drawer lists and previews a folder input the model never wrote
     .click();
   const folder = page.getByRole("heading", { name: "Already in this folder" });
   await expect(folder).toBeVisible();
-  const folderSection = page.locator("section", {
-    has: page.getByRole("heading", { name: "Already in this folder" }),
-  });
+  const folderSection = page.locator("section", { has: folder });
   const inputRow = folderSection.getByRole("button", {
     name: /季度产品评审简报\.pdf/,
   });
@@ -119,7 +118,6 @@ test("the outputs drawer lists and previews a folder input the model never wrote
 test("an ended plan with unticked items shows the count, not a misleading fraction", async ({
   page,
 }) => {
-  await turnFlagOn(page);
   await newChat(page);
   await composer(page).fill("Chat plan fixture");
   await composer(page).press("Enter");
@@ -142,7 +140,6 @@ test("an ended plan with unticked items shows the count, not a misleading fracti
 test("toggling chat file outputs via keyboard keeps focus in the control and announces state", async ({
   page,
 }) => {
-  await turnFlagOn(page);
   await newChat(page);
   const control = page.getByRole("region", { name: "File outputs" }).first();
   const allow = control.getByRole("button", { name: "Allow file outputs" });
