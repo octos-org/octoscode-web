@@ -7598,6 +7598,7 @@ const freshAdmin = () => ({
   emailLogin: false,
   rotated: false,
   setupDone: null,
+  profiles: new Map(),
   smtp: {
     host: "smtp.example.com",
     port: 465,
@@ -7781,6 +7782,23 @@ async function handleAdmin(request, response, path) {
   else if (route === "POST setup/complete") {
     state.setupDone = new Date().toISOString();
     response.writeHead(204).end();
+  } else if (route === "GET profiles") {
+    const query = new URL(request.url, "http://fixture").searchParams;
+    const offset = Number(query.get("offset") ?? 0);
+    json(
+      200,
+      [...state.profiles.values()].slice(
+        offset,
+        offset + Number(query.get("limit") ?? 100),
+      ),
+    );
+  } else if (route === "POST profiles") {
+    if (state.profiles.has(body.id)) response.writeHead(409).end();
+    else {
+      const profile = { id: body.id, name: body.name };
+      state.profiles.set(body.id, profile);
+      json(201, profile);
+    }
   } else if (route === "GET smtp") json(200, state.smtp);
   else if (route === "POST smtp") {
     const { password, ...rest } = body;

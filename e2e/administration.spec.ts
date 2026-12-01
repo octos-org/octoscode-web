@@ -81,6 +81,24 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
   await expect(
     (await openSettings(page)).getByRole("button", { name: "Users" }),
   ).toBeVisible();
+
+  await settings.getByRole("button", { name: "Server setup" }).click();
+  await settings.getByRole("button", { name: "Mark setup done" }).click();
+  await settings
+    .getByRole("button", { name: "Create a separate profile" })
+    .click();
+  await settings.getByLabel("Profile ID", { exact: true }).fill("office-bot");
+  await settings.getByLabel("Profile name").fill("Office bot");
+  await settings
+    .getByRole("button", { name: "Create profile", exact: true })
+    .click();
+  await expect(settings.getByText("Created profile office-bot.")).toBeVisible();
+  await page.reload();
+  const setup = await openSettings(page, "Server setup");
+  await setup.getByText("Existing profiles", { exact: true }).click();
+  await expect(
+    setup.getByRole("listitem").filter({ hasText: "office-bot" }),
+  ).toContainText("Office bot");
 });
 
 test("an invited person signs in with a code sent to their email", async ({

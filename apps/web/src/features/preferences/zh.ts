@@ -4328,6 +4328,20 @@ const catalog: Readonly<Record<string, string>> = {
   "Setup is not marked done yet. Connect a model in Models, then mark it done here.":
     "初始设置尚未标记为完成。请先在“模型”中连接模型，再回到这里标记完成。",
   "Setup was not marked done": "初始设置未能标记为完成",
+  "Created profile {id}.": "已创建配置档案 {id}。",
+  "Keep using your admin profile, or create a separate profile for a person or bot.":
+    "可以继续使用管理员档案，也可以为其他人或机器人创建独立档案。",
+  "Continue with admin profile": "继续使用管理员档案",
+  "Create a separate profile": "创建独立档案",
+  "Couldn’t load profiles": "无法读取配置档案",
+  "Existing profiles": "已有配置档案",
+  "No profiles found.": "未找到配置档案。",
+  "Use lowercase letters, digits or hyphens. Start and end with a letter or digit.":
+    "可使用小写字母、数字和连字符，开头和结尾须为字母或数字。",
+  "Profile creation failed": "未能创建配置档案",
+  "That profile ID already exists. Choose another ID.":
+    "该档案 ID 已存在，请换一个 ID。",
+  "Create profile": "创建配置档案",
   "Mark setup done": "标记初始设置完成",
   Never: "从未",
   Users: "用户",
