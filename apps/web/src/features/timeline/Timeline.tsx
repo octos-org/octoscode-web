@@ -3,6 +3,7 @@ import {
   memo,
   Suspense,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -90,6 +91,8 @@ interface TimelineProps {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   /** N78: offer "Save as my template" on user turns. */
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
+  /** N93: the session search query; folded step groups with a match open. */
+  searchQuery?: string | undefined;
   /** N84: paths with more than one delivery in this session. */
   deliveryVersions?: ReadonlyMap<string, readonly unknown[]> | undefined;
   /** N84: open the version compare dialog for a delivered path. */
@@ -134,6 +137,7 @@ export const Timeline = memo(function Timeline({
   onSaveTemplate,
   onCompareVersions,
   deliveryVersions,
+  searchQuery,
   editUnavailable,
   onContinueTask,
   fileOutputRecovery,
@@ -189,6 +193,31 @@ export const Timeline = memo(function Timeline({
       setRef.current ? setRef.current(id, open) : toggleRef.current?.(id),
     [],
   );
+  // N93: a search hit inside a collapsed step group opens that group so the
+  // DOM search can see (and highlight) the match.
+  useEffect(() => {
+    const query = searchQuery?.trim().toLowerCase();
+    if (!query || !folds) return;
+    const matches = (entry: TimelineEntry) =>
+      `${entry.title} ${entry.body}`.toLowerCase().includes(query);
+    for (const item of items) {
+      if (item.type === "steps") {
+        const collapsed = (folds[item.id] ?? false) === false;
+        const hit = item.entries.some(matches);
+        if (hit && collapsed) setFold(item.id, true);
+        // Also open the matching tool cards inside the group.
+        if (hit)
+          for (const entry of item.entries)
+            if (matches(entry) && folds[entry.id] !== true)
+              setFold(entry.id, true);
+        continue;
+      }
+      if (item.type === "entry" && item.entry.kind === "tool")
+        if (matches(item.entry) && folds[item.entry.id] !== true)
+          setFold(item.entry.id, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery]);
   // Keep the server-provided projection intact; only bound the initial DOM.
   // Anchoring by identity prevents incoming messages evicting a reader's row.
   const [firstVisibleId, setFirstVisibleId] = useState<string | null>(

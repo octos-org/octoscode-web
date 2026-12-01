@@ -2303,7 +2303,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       if ((event.metaKey || event.ctrlKey) && event.key === "f") {
         event.preventDefault();
         if (!sessionOpenForShortcuts) return;
-        setConversationTab("chat");
+        // N93: search whatever tab is open — Code timelines and Chat alike.
         setSearchOpen(true);
       }
       // `?` (Shift+/) opens the shortcuts help — only outside text
@@ -7073,7 +7073,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </SurfaceBoundary>
                 ) : (
                   <>
-                    {searchOpen && conversationTab === "chat" ? (
+                    {searchOpen ? (
                       <Suspense fallback={null}>
                         <ConversationSearch
                           query={conversationSearch.query}
@@ -7163,6 +7163,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           }
                           deliveryVersions={versionsByPath}
                           onCompareVersions={(path) => setComparePath(path)}
+                          searchQuery={
+                            searchOpen ? conversationSearch.query : undefined
+                          }
                           editUnavailable={
                             session.connected && !editHistoryAvailable
                               ? t(
