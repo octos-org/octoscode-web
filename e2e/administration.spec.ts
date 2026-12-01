@@ -29,26 +29,26 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
   const settings = await openSettings(page, "Users");
   const accounts = settings.getByRole("list", { name: "Accounts" });
   const invitations = settings.getByRole("list", { name: "Invitations" });
-  await settings.getByLabel("Email address").fill("li@example.com");
+  const email = settings.getByLabel("Email address");
+  await email.fill("li@example.com");
   await settings.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(invitations).toContainText("li@example.com");
-  await settings.getByLabel("Email address").fill("li@example.com");
+  await email.fill("li@example.com");
   await settings.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(settings.getByRole("alert")).toContainText("already invited");
-  await expect(settings.getByLabel("Email address")).toHaveValue(
-    "li@example.com",
-  );
+  await expect(email).toHaveValue("li@example.com");
 
-  const wang = accounts
-    .getByRole("listitem")
-    .filter({ hasText: "wang@example.com" });
-  await wang.getByLabel("Role of wang@example.com").selectOption("admin");
-  await expect(wang.getByLabel("Role of wang@example.com")).toHaveValue(
-    "admin",
-  );
-  await wang.getByRole("button", { name: "Delete…" }).click();
-  await expect(wang.getByRole("checkbox")).toBeChecked();
-  await wang.getByRole("button", { name: "Delete account" }).click();
+  const role = accounts.getByLabel("Role of wang@example.com");
+  await role.selectOption("admin");
+  await expect(role).toHaveValue("admin");
+  await settings.getByLabel("Filter by role").selectOption("admin");
+  await settings.getByLabel("Select all matching accounts").check();
+  await settings.getByRole("button", { name: "Delete selected (1)…" }).click();
+  const review = page.getByRole("dialog", { name: "Review account deletion" });
+  await expect(review.getByRole("checkbox")).toBeChecked();
+  await expect(review.getByRole("listitem")).toHaveText(/wang@example.com/);
+  await review.getByRole("button", { name: "Delete account" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(accounts).not.toContainText("wang@example.com");
   await expect(invitations).not.toContainText("wang@example.com");
 

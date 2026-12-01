@@ -9909,6 +9909,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     users: (
                       <Suspense fallback={<DeferredSurface label="Loading…" />}>
                         <AdminUsers
+                          key={protocol.authorityKey}
                           commands={admin.commands}
                           access={admin.access}
                         />
