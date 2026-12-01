@@ -1,3 +1,4 @@
+import { addWorkspace } from "./workspace-picker";
 import {
   deliverFile,
   connectAndStartWorkspace,
@@ -11,8 +12,7 @@ test("Recent outputs lists cross-session deliveries, filters, previews, and jump
   request,
 }) => {
   const deliver = async (sessionId: string, name: string) => {
-    const res = await deliverFile(request, sessionId, name);
-    expect(res.ok()).toBe(true);
+    await deliverFile(request, sessionId, name);
     await expect(page.locator(`[data-attachment="${name}"]`)).toBeVisible();
   };
 
@@ -21,13 +21,7 @@ test("Recent outputs lists cross-session deliveries, filters, previews, and jump
   await connectAndStartWorkspace(page, cwdA);
   await deliver(await openSessionId(page), "brief.md");
 
-  await page.getByRole("button", { name: "Add workspace" }).click();
-  const add = page.getByRole("dialog", { name: "Add workspace" });
-  await add.getByLabel("Server workspace path").fill(cwdB);
-  await add
-    .getByRole("button", { name: /^(Add & Start|Start session)$/ })
-    .click();
-  await expect(page.getByText(cwdB, { exact: true })).toBeVisible();
+  await addWorkspace(page, cwdB);
   await deliver(await openSessionId(page), "chart.png");
 
   const navBtn = page.getByRole("button", {

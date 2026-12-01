@@ -1,3 +1,4 @@
+import { addWorkspace } from "./workspace-picker";
 import {
   deliverFile,
   connectAndStartWorkspace,
@@ -16,18 +17,11 @@ test("Ctrl+K finds sessions, outputs and settings in one list and lands on each,
   const betaPath = runFolder("palette-beta");
   await connectAndStartWorkspace(page, alphaPath);
   const alpha = await openSessionId(page);
-  const delivered = await deliverFile(request, alpha, "palette-notes.md");
-  expect(delivered.ok()).toBe(true);
+  await deliverFile(request, alpha, "palette-notes.md");
   await expect(
     page.locator('[data-attachment="palette-notes.md"]'),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Add workspace" }).click();
-  const add = page.getByRole("dialog", { name: "Add workspace" });
-  await add.getByLabel("Server workspace path").fill(betaPath);
-  await add
-    .getByRole("button", { name: /^(Add & Start|Start session)$/ })
-    .click();
-  await expect(page.getByText(betaPath, { exact: true })).toBeVisible();
+  await addWorkspace(page, betaPath);
   const beta = await openSessionId(page);
 
   const palette = page.getByRole("dialog", { name: "Search and commands" });

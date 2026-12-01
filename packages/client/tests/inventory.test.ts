@@ -27,6 +27,18 @@ const managementCapabilities: UiProtocolCapabilities = {
     APPUI_INVENTORY_METHODS.MCP,
   ],
 };
+function inventory(
+  request: Parameters<typeof createInventoryCommands>[0]["request"],
+  caps = managementCapabilities,
+) {
+  return createInventoryCommands(
+    { request },
+    scope.session_id,
+    scope.profile_id,
+    caps,
+  );
+}
+const connectorTarget = { session_id: "s1", connector_id: "mcp-1" };
 const mcpStatus = { ...scope, servers: [], summary };
 describe("runtime inventory contracts", () => {
   it("projects MCP management fields without connector configuration", () => {
@@ -96,11 +108,11 @@ describe("runtime inventory contracts", () => {
       policy_id: "profile",
       tools: [],
     }));
-    await expect(
-      createInventoryCommands({ request }, "s1", "p1", capabilities).tools(),
-    ).rejects.toThrow("not advertised");
+    await expect(inventory(request, capabilities).tools()).rejects.toThrow(
+      "not advertised",
+    );
     expect(request).not.toHaveBeenCalled();
-    const commands = createInventoryCommands({ request }, "s1", "p1", {
+    const commands = inventory(request, {
       ...capabilities,
       supported_methods: ["tool/status/list"],
     });
@@ -113,12 +125,7 @@ describe("runtime inventory contracts", () => {
     await expect(commands.mcp()).rejects.toThrow("not advertised");
     expect(request).toHaveBeenCalledTimes(1);
 
-    const connectors = createInventoryCommands(
-      { request },
-      "s1",
-      "p1",
-      managementCapabilities,
-    );
+    const connectors = inventory(request);
     await expect(connectors.mcp()).rejects.toThrow("wrong-scope");
     expect(request).toHaveBeenCalledTimes(2);
   });
@@ -138,7 +145,7 @@ describe("runtime inventory contracts", () => {
         "approval/respond",
       ],
     });
-    const commands = createInventoryCommands({ request }, "s1", "p1", caps);
+    const commands = inventory(request, caps);
     await expect(
       commands.setChatConnectorAccess("sqlite", true),
     ).rejects.toThrow("wrong-scope");
@@ -155,45 +162,35 @@ describe("runtime inventory contracts", () => {
     const request = vi.fn(async (method: string) => ({
       status: method === MCP_CONNECTOR_METHODS.DELETE ? null : { id: "mcp-1" },
     }));
-    const commands = createInventoryCommands(
-      { request },
-      "s1",
-      "p1",
-      managementCapabilities,
-    );
+    const commands = inventory(request);
     await commands.createHttpConnector("Docs", "https://docs.example/mcp");
     await commands.updateConnector("mcp-1", { name: "Renamed" });
     await commands.deleteConnector("mcp-1");
     await commands.setConnectorEnabled("mcp-1", false);
     await commands.reconnectConnector("mcp-1");
-    expect(request).toHaveBeenNthCalledWith(1, MCP_CONNECTOR_METHODS.CREATE, {
-      session_id: "s1",
-      connector: {
-        transport: "http",
-        name: "Docs",
-        url: "https://docs.example/mcp",
-      },
-    });
-    expect(request).toHaveBeenNthCalledWith(2, MCP_CONNECTOR_METHODS.UPDATE, {
-      session_id: "s1",
-      connector_id: "mcp-1",
-      patch: { name: "Renamed" },
-    });
-    expect(request).toHaveBeenNthCalledWith(3, MCP_CONNECTOR_METHODS.DELETE, {
-      session_id: "s1",
-      connector_id: "mcp-1",
-    });
-    expect(request).toHaveBeenNthCalledWith(
-      4,
-      MCP_CONNECTOR_METHODS.SET_ENABLED,
-      { session_id: "s1", connector_id: "mcp-1", enabled: false },
-    );
-    expect(request).toHaveBeenNthCalledWith(
-      5,
-      MCP_CONNECTOR_METHODS.RECONNECT,
-      { session_id: "s1", connector_id: "mcp-1" },
-    );
-    expect(request).toHaveBeenCalledTimes(5);
+    expect(request.mock.calls).toEqual([
+      [
+        MCP_CONNECTOR_METHODS.CREATE,
+        {
+          session_id: "s1",
+          connector: {
+            transport: "http",
+            name: "Docs",
+            url: "https://docs.example/mcp",
+          },
+        },
+      ],
+      [
+        MCP_CONNECTOR_METHODS.UPDATE,
+        { ...connectorTarget, patch: { name: "Renamed" } },
+      ],
+      [MCP_CONNECTOR_METHODS.DELETE, connectorTarget],
+      [
+        MCP_CONNECTOR_METHODS.SET_ENABLED,
+        { ...connectorTarget, enabled: false },
+      ],
+      [MCP_CONNECTOR_METHODS.RECONNECT, connectorTarget],
+    ]);
   });
   it("reads what the server saved from Core's real create result", async () => {
     // Captured from a startup-pinned profile on Core 4748d11b.
@@ -218,12 +215,7 @@ describe("runtime inventory contracts", () => {
       },
       created: true,
     }));
-    const commands = createInventoryCommands(
-      { request },
-      "s1",
-      "p1",
-      managementCapabilities,
-    );
+    const commands = inventory(request);
     await expect(
       commands.createHttpConnector("Fixture", "https://fixture.invalid/mcp"),
     ).resolves.toEqual({
@@ -278,12 +270,7 @@ describe("runtime inventory contracts", () => {
     const request = vi.fn(async (method: string) =>
       method === APPUI_INVENTORY_METHODS.MCP ? mcpStatus : { status: null },
     );
-    const commands = createInventoryCommands(
-      { request },
-      "s1",
-      "p1",
-      managementCapabilities,
-    );
+    const commands = inventory(request);
     await commands.createStdioConnector("Shared files", "local-fs");
     expect(request).toHaveBeenNthCalledWith(1, MCP_CONNECTOR_METHODS.CREATE, {
       session_id: "s1",
@@ -308,12 +295,7 @@ describe("runtime inventory contracts", () => {
       supported_features: [],
     };
     expect(supportsMcpConnectorManagement(withoutFeature)).toBe(true);
-    const noFeature = createInventoryCommands(
-      { request },
-      "s1",
-      "p1",
-      withoutFeature,
-    );
+    const noFeature = inventory(request, withoutFeature);
     await expect(
       noFeature.createHttpConnector("Docs", "https://docs.example/mcp"),
     ).resolves.toMatchObject({ listed: true });
@@ -326,12 +308,7 @@ describe("runtime inventory contracts", () => {
         (method) => method !== MCP_CONNECTOR_METHODS.DELETE,
       ),
     };
-    const noDelete = createInventoryCommands(
-      { request },
-      "s1",
-      "p1",
-      withoutDelete,
-    );
+    const noDelete = inventory(request, withoutDelete);
     await expect(noDelete.deleteConnector("mcp-1")).rejects.toThrow(
       "not advertised",
     );
@@ -339,23 +316,18 @@ describe("runtime inventory contracts", () => {
     expect(supportsMcpConnectorManagement(managementCapabilities)).toBe(true);
     expect(supportsMcpConnectorManagement(withoutDelete)).toBe(false);
 
-    const disabledSetEnabled = createInventoryCommands(
-      { request },
-      "s1",
-      "p1",
-      {
-        ...managementCapabilities,
-        unsupported: [
-          { method: MCP_CONNECTOR_METHODS.SET_ENABLED, reason: "disabled" },
-        ],
-      },
-    );
+    const disabledSetEnabled = inventory(request, {
+      ...managementCapabilities,
+      unsupported: [
+        { method: MCP_CONNECTOR_METHODS.SET_ENABLED, reason: "disabled" },
+      ],
+    });
     await expect(
       disabledSetEnabled.setConnectorEnabled("mcp-1", true),
     ).rejects.toThrow("not advertised");
     expect(request).not.toHaveBeenCalled();
 
-    const readOnly = createInventoryCommands({ request }, "s1", "p1", {
+    const readOnly = inventory(request, {
       ...capabilities,
       supported_methods: [APPUI_INVENTORY_METHODS.MCP],
     });
@@ -442,12 +414,7 @@ describe("runtime inventory contracts", () => {
                 token_storage: "keyring",
               },
       );
-      const commands = createInventoryCommands(
-        { request },
-        "s1",
-        "p1",
-        oauthCapabilities,
-      );
+      const commands = inventory(request, oauthCapabilities);
       await commands.startOAuth("mcp-1", started.redirect_uri);
       await commands.startOAuth("mcp-1");
       const completed = await commands.completeOAuth(
@@ -460,12 +427,11 @@ describe("runtime inventory contracts", () => {
         [
           MCP_OAUTH_METHODS.START,
           {
-            session_id: "s1",
-            connector_id: "mcp-1",
+            ...connectorTarget,
             redirect_uri: started.redirect_uri,
           },
         ],
-        [MCP_OAUTH_METHODS.START, { session_id: "s1", connector_id: "mcp-1" }],
+        [MCP_OAUTH_METHODS.START, connectorTarget],
         [
           MCP_OAUTH_METHODS.COMPLETE,
           {
@@ -475,7 +441,7 @@ describe("runtime inventory contracts", () => {
           },
         ],
         [MCP_OAUTH_METHODS.CANCEL, { session_id: "s1", flow_id: "flow-2" }],
-        [MCP_OAUTH_METHODS.REVOKE, { session_id: "s1", connector_id: "mcp-1" }],
+        [MCP_OAUTH_METHODS.REVOKE, connectorTarget],
       ]);
       expect(completed).toMatchObject({
         completed: true,

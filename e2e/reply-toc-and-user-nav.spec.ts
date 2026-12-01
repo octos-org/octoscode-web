@@ -16,10 +16,9 @@ test("collapsible reply TOC jumps with focus and prev/next my-message crosses in
   const longReply =
     "## Overview\n\nIntro.\n\n```sh\n# Code comment not in TOC\n```\n\n### Details\n\nOne.\n\n### Details\n\nTwo.";
 
-  const res = await deliverFile(request, sessionId, "note.md", {
+  await deliverFile(request, sessionId, "note.md", {
     caption: longReply,
   });
-  expect(res.ok()).toBe(true);
 
   const toc = page.locator("[data-reply-toc]");
   await expect(toc).toBeVisible();

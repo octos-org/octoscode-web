@@ -49,3 +49,14 @@ export async function openFolderPicker(page: Page) {
   await expect(picker.surface).toBeVisible();
   return picker;
 }
+
+/** Add another workspace from an open session. */
+export async function addWorkspace(page: Page, path: string) {
+  await page.getByRole("button", { name: "Add workspace" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add workspace" });
+  await dialog.getByLabel("Server workspace path").fill(path);
+  await dialog
+    .getByRole("button", { name: /^(Add & Start|Start session)$/ })
+    .click();
+  await expect(page.getByText(path, { exact: true })).toBeVisible();
+}

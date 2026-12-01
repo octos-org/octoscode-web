@@ -27,17 +27,20 @@ test("compares two delivered versions of the same file (N84)", async ({
     // Wait until the app has captured this version's bytes (N84 shelf).
     await expect.poll(() => reads(name)).toBeGreaterThan(before);
   };
+  async function compare(name: string) {
+    await page
+      .locator(`[data-attachment="${name}"]`)
+      .last()
+      .getByRole("button", { name: `Compare versions of ${name}` })
+      .click();
+    return page.getByRole("dialog", {
+      name: `Compare delivered versions of ${name}`,
+    });
+  }
   await deliver("report.md", "first\nkeep\nold tail");
   await deliver("report.md", "first\nkeep\nnew tail");
 
-  await page
-    .locator('[data-attachment="report.md"]')
-    .last()
-    .getByRole("button", { name: "Compare versions of report.md" })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Compare delivered versions of report.md",
-  });
+  const dialog = await compare("report.md");
   await expect(dialog.getByLabel("Older version")).toBeVisible();
   await expect(dialog.getByLabel("Newer version")).toBeVisible();
   await expect(dialog.locator('[data-diff="remove"]')).toHaveText(/old tail/);
@@ -48,14 +51,7 @@ test("compares two delivered versions of the same file (N84)", async ({
 
   await deliver("sales.csv", "name,qty\napples,2");
   await deliver("sales.csv", "name,qty\napples,5");
-  await page
-    .locator('[data-attachment="sales.csv"]')
-    .last()
-    .getByRole("button", { name: "Compare versions of sales.csv" })
-    .click();
-  const csvDialog = page.getByRole("dialog", {
-    name: "Compare delivered versions of sales.csv",
-  });
+  const csvDialog = await compare("sales.csv");
   await expect(csvDialog.getByText("R2C2")).toBeVisible();
   await expect(csvDialog.getByText("2", { exact: true })).toBeVisible();
   await expect(csvDialog.getByText("5", { exact: true })).toBeVisible();
@@ -63,14 +59,7 @@ test("compares two delivered versions of the same file (N84)", async ({
 
   await deliverFile(request, sessionId, "chart.png");
   await deliverFile(request, sessionId, "chart.png");
-  await page
-    .locator('[data-attachment="chart.png"]')
-    .last()
-    .getByRole("button", { name: "Compare versions of chart.png" })
-    .click();
-  const pngDialog = page.getByRole("dialog", {
-    name: "Compare delivered versions of chart.png",
-  });
+  const pngDialog = await compare("chart.png");
   await expect(
     pngDialog.getByRole("button", { name: "Download older" }),
   ).toBeVisible();

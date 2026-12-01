@@ -9,8 +9,10 @@ import {
   parseSessionDriverGetResult,
 } from "../src/external-driver.ts";
 
-import { driverCaps as caps } from "./fixtures/external-driver-wire.ts";
-import type { UiProtocolCapabilities } from "../src/types.ts";
+import {
+  driverCaps as caps,
+  driverHarness,
+} from "./fixtures/external-driver-wire.ts";
 
 const METHOD = EXTERNAL_DRIVER_METHODS.SESSION_DRIVER_GET;
 
@@ -80,27 +82,11 @@ describe("parseSessionDriverGetResult", () => {
 });
 
 describe("createExternalDriverCommands", () => {
-  function harness(
-    capabilities: UiProtocolCapabilities,
-    sessionId = "dev:local:tui#peer-abc",
-  ) {
-    const calls: Array<{ method: string; params: unknown }> = [];
-    const commands = createExternalDriverCommands(
-      {
-        request: async (method, params) => {
-          calls.push({ method, params });
-          return structuredClone(LIVE_EXTERNAL);
-        },
-      },
-      sessionId,
-      capabilities,
-      { profileId: "dev", topic: "peer-abc" },
-    );
-    return { calls, commands };
-  }
-
   it("sends exactly the captured owning session/topic scope", async () => {
-    const { calls, commands } = harness(FULL_CAPS);
+    const { calls, commands } = driverHarness(
+      () => structuredClone(LIVE_EXTERNAL),
+      FULL_CAPS,
+    );
     await commands.driverGet();
     expect(calls).toEqual([
       {
@@ -134,7 +120,10 @@ describe("createExternalDriverCommands", () => {
   });
 
   it("sends ONE typed RPC for a valid operations request; missing inventory is an explicit unsupported failure", async () => {
-    const { calls, commands } = harness(FULL_CAPS);
+    const { calls, commands } = driverHarness(
+      () => structuredClone(LIVE_EXTERNAL),
+      FULL_CAPS,
+    );
     const rejection = commands.driverGet({ operations: {} });
     await expect(rejection).rejects.toBeInstanceOf(ExternalDriverProtocolError);
     const message = String(
@@ -176,33 +165,6 @@ describe("createExternalDriverCommands", () => {
 });
 
 describe("driverGet typed operations integration", () => {
-  function recordingRpc(
-    result: unknown,
-    calls: Array<{ method: string; params: unknown }>,
-    error?: Error,
-  ) {
-    return {
-      request: async (method: string, params: unknown) => {
-        calls.push({ method, params });
-        if (error) throw error;
-        return structuredClone(result);
-      },
-    };
-  }
-
-  function commandsWith(
-    result: unknown,
-    calls: Array<{ method: string; params: unknown }>,
-    error?: Error,
-  ) {
-    return createExternalDriverCommands(
-      recordingRpc(result, calls, error),
-      "dev:local:tui#peer-abc",
-      FULL_CAPS,
-      { profileId: "dev", topic: "peer-abc" },
-    );
-  }
-
   const GOOD_ROW = {
     operation_id: "op-1",
     kind: "peer_dispatch",
@@ -232,8 +194,10 @@ describe("driverGet typed operations integration", () => {
   };
 
   it("valid first page passes validated operations in the SAME single RPC as binding", async () => {
-    const calls: Array<{ method: string; params: unknown }> = [];
-    const commands = commandsWith(PAGE_RESULT, calls);
+    const { calls, commands } = driverHarness(
+      () => structuredClone(PAGE_RESULT),
+      FULL_CAPS,
+    );
     const view = await commands.driverGet({
       operations: { limit: 25 },
     });

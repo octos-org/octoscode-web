@@ -13,12 +13,7 @@ test("opens reply and artifact images/SVGs full screen with zoom, download, Esca
 }) => {
   await connectAndStartWorkspace(page, `/workspace/lightbox-${Date.now()}`);
   const sessionId = await openSessionId(page);
-  const deliver = (name: string, body?: Buffer) =>
-    deliverFile(request, sessionId, name, {
-      ...(body === undefined ? {} : { body }),
-    });
-
-  expect((await deliver("chart.png")).ok()).toBe(true);
+  await deliverFile(request, sessionId, "chart.png");
   const thumbBtn = page.getByRole("button", {
     name: "View chart.png full screen",
   });
@@ -51,7 +46,9 @@ test("opens reply and artifact images/SVGs full screen with zoom, download, Esca
   await page.keyboard.press("Escape");
   await expect(svgBtn).toBeFocused();
 
-  expect((await deliver("broken.png", Buffer.from("bad"))).ok()).toBe(true);
+  await deliverFile(request, sessionId, "broken.png", {
+    body: Buffer.from("bad"),
+  });
   await expect(page.locator('[data-attachment="broken.png"]')).toContainText(
     "This image can't be shown.",
   );

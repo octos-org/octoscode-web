@@ -26,13 +26,9 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
     page,
     `/workspace/delivered-files-${Date.now()}`,
   );
-  const deliver = async (name: string, caption = "") => {
-    const response = await deliverFile(request, sessionId, name, { caption });
-    expect(response.ok()).toBe(true);
-  };
 
   // A caption-less image delivery (most `send_file` calls) still shows up.
-  await deliver("p20-art.png");
+  await deliverFile(request, sessionId, "p20-art.png", { caption: "" });
   const image = page.locator('[data-attachment="p20-art.png"]');
   await expect(image).toBeVisible();
   await expect(image.getByRole("img", { name: "p20-art.png" })).toBeVisible();
@@ -44,7 +40,9 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
     )
     .toBe(1);
 
-  await deliver("Single-Panel-Pilot-3p.pptx", "The pilot deck");
+  await deliverFile(request, sessionId, "Single-Panel-Pilot-3p.pptx", {
+    caption: "The pilot deck",
+  });
   await expect(page.getByText("The pilot deck")).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
   await page
@@ -135,13 +133,9 @@ test("a keyboard download keeps focus on the button through success, repeat, and
   }
 
   // A failed download reports the error and still keeps focus (no BODY drop).
-  const failing = await deliverFile(
-    page.request,
-    sessionId,
-    "focus-broken.md",
-    { failread: "1" },
-  );
-  expect(failing.ok()).toBe(true);
+  await deliverFile(page.request, sessionId, "focus-broken.md", {
+    failread: "1",
+  });
   const broken = page.locator('[data-attachment="focus-broken.md"]');
   const brokenDownload = broken.getByRole("button", {
     name: "Download focus-broken.md",
