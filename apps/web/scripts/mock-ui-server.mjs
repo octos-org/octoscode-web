@@ -7473,6 +7473,37 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     text,
     files: [],
   });
+  // N92: a prompt like "[command-output exit=1] line1\nline2" runs a bash
+  // tool whose result carries the payload plus Core's exit-code trailer.
+  const commandOutput =
+    /^\[command-output(?: exit=(-?\d+))?\]\n?([\s\S]*)$/.exec(text);
+  if (commandOutput) {
+    const exit = commandOutput[1] ?? "0";
+    const output = `${commandOutput[2]}\n\nExit code: ${exit}`;
+    notify(socket, sessionId, threadId, turnId, 2, nextCursor(), "tool_start", {
+      tool_call_id: `cmd-${turnId}`,
+      name: "bash",
+      arguments_preview: JSON.stringify({ command: "fixture" }),
+    });
+    notify(socket, sessionId, threadId, turnId, 3, nextCursor(), "tool_end", {
+      tool_call_id: `cmd-${turnId}`,
+      status: exit === "0" ? "complete" : "error",
+      output_preview: output,
+    });
+    notify(
+      socket,
+      sessionId,
+      threadId,
+      turnId,
+      4,
+      nextCursor(),
+      "turn_terminal",
+      {
+        outcome: "completed",
+      },
+    );
+    return null;
+  }
   if (
     text.startsWith(CHAT_PLAN_PROMPT) &&
     chatWorkspaceBySession.has(sessionId)

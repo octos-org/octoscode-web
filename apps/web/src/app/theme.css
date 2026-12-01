@@ -177,6 +177,21 @@
   --dsw-specific-tip: light-dark(#f5f6f7, #353638);
   --shiki-foreground: var(--dsw-alias-label-primary);
   --shiki-background: var(--dsw-specific-tip);
+
+  /* N92: safe ANSI SGR colours rendered in command output (30-37/90-97). */
+  --dsw-ansi-red: light-dark(#c92a2a, #ff8787);
+  --dsw-ansi-green: light-dark(#2b8a3e, #69db7c);
+  --dsw-ansi-yellow: light-dark(#e67700, #ffd43b);
+  --dsw-ansi-blue: light-dark(#1971c2, #74c0fc);
+  --dsw-ansi-magenta: light-dark(#9c36b5, #da77f2);
+  --dsw-ansi-cyan: light-dark(#0c8599, #66d9e8);
+  --dsw-ansi-bright-red: light-dark(#e03131, #ffa8a8);
+  --dsw-ansi-bright-green: light-dark(#37b24d, #8ce99a);
+  --dsw-ansi-bright-yellow: light-dark(#f08c00, #ffe066);
+  --dsw-ansi-bright-blue: light-dark(#1c7ed6, #a5d8ff);
+  --dsw-ansi-bright-magenta: light-dark(#ae3ec9, #e599f7);
+  --dsw-ansi-bright-cyan: light-dark(#1098ad, #99e9f2);
+  --dsw-ansi-match-bg: light-dark(rgb(255 212 59 / 40%), rgb(255 212 59 / 22%));
   --shiki-token-constant: light-dark(#1864ab, #4dabf7);
   --shiki-token-string: light-dark(#2b6f3a, #69db7c);
   --shiki-token-comment: light-dark(#5f666d, #adb5bd);
