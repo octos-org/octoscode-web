@@ -5,7 +5,7 @@ import { productNavigation } from "./sessions";
 /**
  * Chat / Code navigation (two-modes proposal §6 T-C), behind the default-off
  * `octoscode-web.two-modes` flag. For this token the fixture plays a server
- * with both features below; like Core it reports them only when the page asks
+ * with work modes and chat workspaces; it reports them only when the page asks
  * for them. Then there are two chats, each in its own folder, and new chats
  * made with `session/chat/create` (T-D). Fixture evidence, not a real Core.
  */
@@ -14,6 +14,7 @@ export const FLAG = "octoscode-web.two-modes";
 export const CHAT_FEATURES = [
   "session.work_mode.v1",
   "session.chat_workspace.v1",
+  "mcp.chat_consent.v1",
 ];
 
 export function turnFlagOn(page: Page) {

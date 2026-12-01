@@ -12,6 +12,7 @@ import type {
 } from "@octos-org/octoscode-client/protocol";
 import {
   supportsMcpConnectorManagement,
+  supportsChatConnectorConsent,
   supportsMcpOAuth,
   type McpConnectorMutation,
   type McpStdioAllowlistEntry,
@@ -161,6 +162,7 @@ export function ConnectorsSettingsContent({
   const [restartNotice, setRestartNotice] = useState<string | null>(null);
   const generation = useRef(0);
   const entryDescriptionId = useId();
+  const chatConsent = chatMode && supportsChatConnectorConsent(capabilities);
   const managementAvailable = supportsMcpConnectorManagement(capabilities);
   const managementUpgrade = coreUpgrade(
     managementAvailable,
@@ -377,6 +379,62 @@ export function ConnectorsSettingsContent({
     }
   }
 
+  async function changeChatAccess(
+    server: RuntimeMcpServer,
+    forgetTool?: string,
+  ) {
+    if (
+      busy ||
+      refreshing ||
+      !chatConsent ||
+      !server.chatAccess ||
+      state?.sessionId !== sessionId ||
+      state.profileId !== profileId
+    )
+      return;
+    const ticket = ++generation.current;
+    setBusy(`chat:${server.id}`);
+    setError(null);
+    setErrorDetail(null);
+    try {
+      const commands = await client.inventoryCommands(
+        sessionId,
+        profileId,
+        capabilities,
+      );
+      if (ticket !== generation.current) return;
+      const access =
+        forgetTool === undefined
+          ? await commands.setChatConnectorAccess(
+              server.id,
+              !server.chatAccess.enabled,
+            )
+          : await commands.forgetChatConnectorTool(server.id, forgetTool);
+      if (ticket === generation.current)
+        setState(
+          (current) =>
+            current && {
+              ...current,
+              servers: current.servers.map((row) =>
+                row.id === server.id ? { ...row, chatAccess: access } : row,
+              ),
+            },
+        );
+    } catch (reason) {
+      if (ticket === generation.current) {
+        setError(
+          t(
+            "Chat access could not be confirmed. Refresh to check its current state.",
+          ),
+        );
+        setErrorDetail(errorMessage(reason).slice(0, 512));
+        setState(null);
+      }
+    } finally {
+      if (ticket === generation.current) setBusy(null);
+    }
+  }
+
   function saveEditor() {
     if (!editor || busy || refreshing) return;
     const name = editor.name.trim();
@@ -475,7 +533,13 @@ export function ConnectorsSettingsContent({
           ) : null}
           {chatMode && (
             <p>
-              {t("This chat can't use connectors. Switch to Code to use them.")}
+              {chatConsent
+                ? t(
+                    "Choose which connectors this chat can use. Each tool asks for approval unless you remember it.",
+                  )
+                : t(
+                    "This chat can't use connectors. Switch to Code to use them.",
+                  )}
             </p>
           )}
         </div>
@@ -773,6 +837,36 @@ export function ConnectorsSettingsContent({
                   </p>
                   {server.error && !(showSignIn && signInNeeded) ? (
                     <p className={styles.error}>{server.error.slice(0, 512)}</p>
+                  ) : null}
+                  {chatConsent &&
+                  state?.sessionId === sessionId &&
+                  state.profileId === profileId &&
+                  server.chatAccess ? (
+                    <div>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={server.chatAccess.enabled}
+                          disabled={
+                            Boolean(busy) ||
+                            refreshing ||
+                            (!server.enabled && !server.chatAccess.enabled)
+                          }
+                          onChange={() => void changeChatAccess(server)}
+                        />
+                        {t("Allow {name} in this chat", { name })}
+                      </label>
+                      {server.chatAccess.alwaysAllowedTools.map((tool) => (
+                        <button
+                          type="button"
+                          key={tool}
+                          disabled={Boolean(busy) || refreshing}
+                          onClick={() => void changeChatAccess(server, tool)}
+                        >
+                          {t("Ask again for {tool}", { tool })}
+                        </button>
+                      ))}
+                    </div>
                   ) : null}
                   {showSignIn ? (
                     <ConnectorSignIn

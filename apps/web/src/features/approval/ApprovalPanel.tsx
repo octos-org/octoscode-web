@@ -18,6 +18,7 @@ import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import {
   approvalImpactDetails,
+  connectorApproval,
   ESCALATION_DENY_ONLY_NOTE,
   isSandboxEscalation,
 } from "./approval-presentation.ts";
@@ -34,6 +35,7 @@ interface ApprovalPanelProps {
    * ("for this session") and sandbox escalations stay on the computer.
    */
   onceOnly?: boolean;
+  chatConnectorConsent: boolean;
   ruleContext?: RuleContext | null;
   ruleContextKey?: string;
   onSaveRule?: (id: string, commit: RuleCommit) => Promise<void>;
@@ -49,6 +51,7 @@ export function ApprovalPanel({
   onInterrupt,
   onReviewDiff,
   onceOnly = false,
+  chatConnectorConsent,
   ruleContext,
   ruleContextKey,
   onSaveRule,
@@ -56,7 +59,10 @@ export function ApprovalPanel({
 }: ApprovalPanelProps) {
   const t = useUiText();
   const escalation = onceOnly && isSandboxEscalation(approval);
-  const resource = approvalResource(approval);
+  const connector = connectorApproval(approval);
+  const isConnector = connector !== undefined;
+  const canApproveConnector = chatConnectorConsent && Boolean(connector);
+  const resource = isConnector ? null : approvalResource(approval);
   const [editing, setEditing] = useState(false);
   const [manifestOpen, setManifestOpen] = useState(false);
   const [boundApproval, setBoundApproval] = useState(approval);
@@ -78,12 +84,14 @@ export function ApprovalPanel({
     ) &&
     canCommitApprovalRule(ruleContext.caps);
   const ruleEditor = Boolean(canOffer && editing);
-  const allowSession = !onceOnly && !resource?.once;
+  const allowSession = !isConnector && !onceOnly && !resource?.once;
   const allowOnce =
-    !escalation && (!resource?.bulk || (resource.complete && manifestOpen));
-  const command = approvalCommand(approval.typedDetails);
+    (!isConnector || canApproveConnector) &&
+    !escalation &&
+    (!resource?.bulk || (resource.complete && manifestOpen));
+  const command = isConnector ? null : approvalCommand(approval.typedDetails);
   const body = approvalBody(approval.body, command, t);
-  const previewId = approvalDiffPreviewId(approval);
+  const previewId = isConnector ? null : approvalDiffPreviewId(approval);
   const impact = approvalImpactDetails(approval);
   const risk = approval.risk?.toLowerCase();
   const riskLabel =
@@ -192,25 +200,42 @@ export function ApprovalPanel({
       </div>
       <div className="approval-body">
         <strong id="approval-title">{t(approval.title)}</strong>
-        <p id="approval-impact" className="approval-impact">
-          {t("Impact: {directory} · {network} · {deletion}", {
-            directory: impact.directory
-              ? t("Directory {path}", { path: impact.directory })
-              : t("Current workspace"),
-            network: t(
-              impact.network === "allowed"
-                ? "Network allowed"
-                : impact.network === "blocked"
-                  ? "Network blocked"
-                  : "Network not specified",
-            ),
-            deletion: t(
-              resource?.bulk || impact.destructive
-                ? "May delete files"
-                : "No deletion indicated",
-            ),
-          })}
-        </p>
+        {isConnector ? (
+          <div id="approval-impact" className="approval-impact">
+            {connector ? (
+              <>
+                <p>{t("Connector: {name}", { name: connector.connectorId })}</p>
+                <p>{t("Tool: {name}", { name: connector.tool })}</p>
+                <pre>{JSON.stringify(connector.args, null, 2)}</pre>
+              </>
+            ) : null}
+            {!canApproveConnector && (
+              <p role="alert">
+                {t("This connector request cannot be approved here.")}
+              </p>
+            )}
+          </div>
+        ) : (
+          <p id="approval-impact" className="approval-impact">
+            {t("Impact: {directory} · {network} · {deletion}", {
+              directory: impact.directory
+                ? t("Directory {path}", { path: impact.directory })
+                : t("Current workspace"),
+              network: t(
+                impact.network === "allowed"
+                  ? "Network allowed"
+                  : impact.network === "blocked"
+                    ? "Network blocked"
+                    : "Network not specified",
+              ),
+              deletion: t(
+                resource?.bulk || impact.destructive
+                  ? "May delete files"
+                  : "No deletion indicated",
+              ),
+            })}
+          </p>
+        )}
         {body ? <p id="approval-body">{body}</p> : null}
         {command ? <code id="approval-command">{command}</code> : null}
         <span className="approval-tool">
@@ -229,11 +254,13 @@ export function ApprovalPanel({
         ) : null}
         {onceOnly ? (
           <p className="approval-remote-note" role="note">
-            {escalation
-              ? t(ESCALATION_DENY_ONLY_NOTE)
-              : t(
-                  "From the phone you can allow this one request. To allow it for the whole session or raise permissions, use your computer.",
-                )}
+            {isConnector
+              ? t("You can answer only this request from remote control.")
+              : escalation
+                ? t(ESCALATION_DENY_ONLY_NOTE)
+                : t(
+                    "From the phone you can allow this one request. To allow it for the whole session or raise permissions, use your computer.",
+                  )}
           </p>
         ) : null}
       </div>
@@ -275,6 +302,16 @@ export function ApprovalPanel({
             {t("Deny") + " "}
             <kbd>N</kbd>
           </button>
+          {canApproveConnector && !onceOnly ? (
+            <button
+              className="takeover-button"
+              type="button"
+              disabled={busy}
+              onClick={() => onDecide("approve", "chat_connector_tool")}
+            >
+              {t("Always allow this tool in this chat")}
+            </button>
+          ) : null}
           {allowSession ? (
             <button
               className="takeover-button"

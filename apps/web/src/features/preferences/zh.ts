@@ -2954,6 +2954,22 @@ const catalog: Readonly<Record<string, string>> = {
   Tool: "工具",
   Tools: "工具",
   Connectors: "连接器",
+  "Choose which connectors this chat can use. Each tool asks for approval unless you remember it.":
+    "选择本对话可用的连接器。每次调用工具都会询问，除非你已对该工具选择始终允许。",
+  "Allow {name} in this chat": "允许本对话使用 {name}",
+  "Ask again for {tool}": "对 {tool} 恢复逐次询问",
+  "Manage this chat’s connector access in Settings.":
+    "可在设置里管理本对话的连接器授权。",
+  "Allowed in this chat": "本对话已允许",
+  "Off in this chat": "本对话未开启",
+  "Chat access could not be confirmed. Refresh to check its current state.":
+    "未能确认本对话的授权状态，请刷新查看。",
+  "Connector: {name}": "连接器：{name}",
+  "This connector request cannot be approved here.":
+    "无法在此批准这个连接器请求。",
+  "You can answer only this request from remote control.":
+    "远程控制仅能处理本次请求。",
+  "Always allow this tool in this chat": "在本对话中始终允许这个工具",
   "This chat can't use connectors. Switch to Code to use them.":
     "当前对话无法使用连接器。要使用连接器，请切换到编码模式。",
   "Read-only MCP server status for this Session.":

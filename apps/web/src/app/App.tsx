@@ -87,7 +87,10 @@ import {
   saveHeldMessages,
   type HeldMessage,
 } from "../features/composer/held-messages.ts";
-import { supportsMcpConnectorManagement } from "@octos-org/octoscode-client/inventory";
+import {
+  supportsChatConnectorConsent,
+  supportsMcpConnectorManagement,
+} from "@octos-org/octoscode-client/inventory";
 import type { DiscoveryTarget } from "../features/discovery/registry.ts";
 import { AttachmentTray } from "../features/media/AttachmentTray.tsx";
 import { attachmentRejectionNotice } from "../features/media/rejection-notice.ts";
@@ -8154,6 +8157,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   fallback={<DeferredSurface label="Loading approval…" />}
                 >
                   <ApprovalPanel
+                    chatConnectorConsent={
+                      mode === "chat" &&
+                      supportsChatConnectorConsent(session.capabilities)
+                    }
                     ruleContext={ruleContext}
                     ruleContextKey={ruleContextKey}
                     onSaveRule={interactions.respondWithRule}

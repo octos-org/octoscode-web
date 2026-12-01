@@ -65,45 +65,22 @@ describe("runtime inventory contracts", () => {
     expect(JSON.stringify(result)).not.toContain("secret-token");
   });
   it("rejects malformed nullable fields and unsafe counts", () => {
-    expect(
-      parseRuntimeMcp(
-        {
-          ...scope,
-          servers: [
-            {
-              id: "x",
-              display_name: {},
-              status: "failed",
-              tool_count: 0,
-              tools: [],
-            },
-          ],
-          summary,
-        },
-        "s1",
-        "p1",
-      ),
-    ).toBeNull();
-    expect(
-      parseRuntimeMcp(
-        {
-          ...scope,
-          servers: [
-            {
-              id: "x",
-              status: "failed",
-              enabled: "false",
-              authorization: {},
-              tool_count: 0,
-              tools: [],
-            },
-          ],
-          summary,
-        },
-        "s1",
-        "p1",
-      ),
-    ).toBeNull();
+    for (const invalid of [
+      { display_name: {} },
+      { enabled: "false", authorization: {} },
+      { chat_access: { enabled: true, always_allowed_tools: "all" } },
+    ]) {
+      const row = {
+        id: "x",
+        status: "failed",
+        tool_count: 0,
+        tools: [],
+        ...invalid,
+      };
+      expect(
+        parseRuntimeMcp({ ...scope, servers: [row], summary }, "s1", "p1"),
+      ).toBeNull();
+    }
     expect(
       parseRuntimeMcp(
         { ...scope, servers: [], summary: { ...summary, connected: 2 ** 54 } },
@@ -114,12 +91,10 @@ describe("runtime inventory contracts", () => {
   });
   it("gates each status method before sending and validates returned scope", async () => {
     const request = vi.fn(async () => ({
-      ...scope,
+      ...mcpStatus,
       profile_id: "wrong",
       policy_id: "profile",
       tools: [],
-      servers: [],
-      summary,
     }));
     await expect(
       createInventoryCommands({ request }, "s1", "p1", capabilities).tools(),
@@ -138,18 +113,43 @@ describe("runtime inventory contracts", () => {
     await expect(commands.mcp()).rejects.toThrow("not advertised");
     expect(request).toHaveBeenCalledTimes(1);
 
-    const wrongScopeMcp = vi.fn(async () => ({
-      ...mcpStatus,
-      profile_id: "other",
-    }));
-    const connectorCommands = createInventoryCommands(
-      { request: wrongScopeMcp },
+    const connectors = createInventoryCommands(
+      { request },
       "s1",
       "p1",
       managementCapabilities,
     );
-    await expect(connectorCommands.mcp()).rejects.toThrow("wrong-scope");
-    expect(wrongScopeMcp).toHaveBeenCalledTimes(1);
+    await expect(connectors.mcp()).rejects.toThrow("wrong-scope");
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it("accepts a Chat grant only for the requested session and connector", async () => {
+    const chat_access = { enabled: true, always_allowed_tools: ["read_query"] };
+    const response = { session_id: "s1", connector_id: "sqlite", chat_access };
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ ...response, session_id: "other" })
+      .mockResolvedValue(response);
+    const caps = makeCaps({
+      features: ["approval.typed.v1", "mcp.chat_consent.v1"],
+      methods: [
+        "mcp/status/list",
+        "mcp/chat/set_access",
+        "mcp/chat/forget_tool",
+        "approval/respond",
+      ],
+    });
+    const commands = createInventoryCommands({ request }, "s1", "p1", caps);
+    await expect(
+      commands.setChatConnectorAccess("sqlite", true),
+    ).rejects.toThrow("wrong-scope");
+    await expect(
+      commands.setChatConnectorAccess("sqlite", true),
+    ).resolves.toEqual({ enabled: true, alwaysAllowedTools: ["read_query"] });
+    expect(request).toHaveBeenLastCalledWith("mcp/chat/set_access", {
+      session_id: "s1",
+      connector_id: "sqlite",
+      enabled: true,
+    });
   });
   it("sends exact connector management payloads without reading status", async () => {
     const request = vi.fn(async (method: string) => ({
