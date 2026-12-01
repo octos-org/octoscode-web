@@ -804,6 +804,7 @@ function foldProjection(
       );
     }
     case "background/spawn_complete": {
+      const parentTurnId = stringOf(data.parent_turn_id, turnId);
       const messageId = stringOf(data.message_id);
       const hydrated = messageId
         ? entries.find(
@@ -818,9 +819,9 @@ function foldProjection(
         body: stringOf(data.content, "Background task completed."),
         ...withMedia(mediaOf(data.media)),
         status: "complete",
-        turnId,
+        turnId: parentTurnId,
         ...(messageId ? { messageId } : {}),
-        ...(hasTerminal(entries, turnId) ? { turnSettled: true } : {}),
+        ...(hasTerminal(entries, parentTurnId) ? { turnSettled: true } : {}),
       });
     }
     case "file_attached": {
