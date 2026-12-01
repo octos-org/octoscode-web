@@ -1,7 +1,13 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { connectAndStartWorkspace } from "./fixture-session";
 import { composer } from "./sessions";
-import { sendError, sendResult } from "./wire";
+import {
+  advertiseOperations,
+  interceptRequests,
+  sendError,
+  sendResult,
+  type WireRequest,
+} from "./wire";
 
 const METHODS = [
   "profile/skills/list",
@@ -11,70 +17,51 @@ const METHODS = [
   "profile/sub_providers/upsert",
   "profile/sub_providers/remove",
 ];
-type Rpc = { id: string; method: string; params: Record<string, unknown> };
-type HeldWrite = { request: Rpc; route: WebSocketRoute };
+type HeldWrite = { request: WireRequest; route: WebSocketRoute };
 
 /** Only the baseline fixture is proxied. Every profile write is held locally. */
 async function interceptProfileWrites(page: Page, installedAtStart = false) {
   const writes: HeldWrite[] = [];
-  const turnStarts: Rpc[] = [];
+  const turnStarts: WireRequest[] = [];
   const confirmedProfiles = new Set<string>();
   let installed = installedAtStart;
   const lanes: Record<string, unknown>[] = [];
-  function advertise(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(advertise);
-    if (value === null || typeof value !== "object") return value;
-    return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [
-        key,
-        key === "supported_methods" && Array.isArray(entry)
-          ? [...new Set([...entry, ...METHODS])]
-          : advertise(entry),
-      ]),
-    );
-  }
   const reply = (held: HeldWrite, result: unknown) =>
     sendResult(held.route, held.request.id, result);
-  await page.routeWebSocket(
-    (url) => url.origin === FIXTURE_ORIGIN.replace("http:", "ws:"),
-    (route) => {
-      const server = route.connectToServer();
-      server.onMessage((message) => {
-        const frame = JSON.parse(String(message));
-        const profile = frame.result?.opened?.active_profile_id;
-        if (typeof profile === "string") confirmedProfiles.add(profile);
-        route.send(JSON.stringify(advertise(frame)));
-      });
-      route.onMessage((message) => {
-        const request = JSON.parse(String(message)) as Rpc;
-        const held = { request, route };
-        const profile_id = request.params?.profile_id;
-        if (request.method === "turn/start") {
-          turnStarts.push(request);
-          sendError(route, request.id, {
-            code: -32603,
-            message: "This test never runs turns",
-          });
-        } else if (request.method === "profile/skills/list") {
-          const skills = installed
-            ? [
-                {
-                  name: "sample",
-                  version: null,
-                  tool_count: 0,
-                  source_repo: null,
-                },
-              ]
-            : [];
-          reply(held, { profile_id, count: skills.length, skills });
-        } else if (request.method === "profile/sub_providers/list") {
-          reply(held, { profile_id, sub_providers: lanes });
-        } else if (METHODS.includes(request.method)) {
-          writes.push(held);
-        } else {
-          server.send(message);
-        }
-      });
+  await interceptRequests(
+    page,
+    (request, route) => {
+      const held = { request, route };
+      const profile_id = request.params?.profile_id;
+      if (request.method === "turn/start") {
+        turnStarts.push(request);
+        sendError(route, request.id, {
+          code: -32603,
+          message: "This test never runs turns",
+        });
+      } else if (request.method === "profile/skills/list") {
+        const skills = installed
+          ? [
+              {
+                name: "sample",
+                version: null,
+                tool_count: 0,
+                source_repo: null,
+              },
+            ]
+          : [];
+        reply(held, { profile_id, count: skills.length, skills });
+      } else if (request.method === "profile/sub_providers/list") {
+        reply(held, { profile_id, sub_providers: lanes });
+      } else if (request.method && METHODS.includes(request.method)) {
+        writes.push(held);
+      } else return false;
+      return true;
+    },
+    (frame) => {
+      advertiseOperations(frame.result, METHODS);
+      const profile = frame.result?.opened?.active_profile_id;
+      if (typeof profile === "string") confirmedProfiles.add(profile);
     },
   );
   return {

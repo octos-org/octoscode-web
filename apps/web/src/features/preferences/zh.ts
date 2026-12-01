@@ -22,6 +22,19 @@ const catalog: Readonly<Record<string, string>> = {
     "此服务器不提供旧首页设置。",
   "Could not load previous home settings. Close and reopen this section to retry.":
     "无法读取旧首页设置。收起后重新展开即可重试。",
+  "Build a website": "创建网站",
+  "Website presets": "建站预设",
+  "Website preset": "建站预设",
+  "Site pages": "网站页面",
+  Learning: "课程",
+  Docs: "文档",
+  App: "应用",
+  Prototype: "原型",
+  "Template: {template}": "模板：{template}",
+  "Website presets are unavailable for this installed skill version.":
+    "没有与当前安装的技能版本匹配的建站预设。",
+  "Build a website using the {preset} preset from mofa-site, the {template} template, and these pages: {pages}.":
+    "请使用 mofa-site 的 {preset} 预设和 {template} 模板创建网站，包含这些页面：{pages}。",
   "Skill workflows": "技能工作流",
   Workflow: "工作流",
   "News brief": "新闻简报",

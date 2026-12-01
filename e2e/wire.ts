@@ -45,6 +45,33 @@ export function sendEnvelope(
   );
 }
 
+/** Add the same advertised operations to the handshake and session/open replies. */
+export function advertiseOperations(
+  result:
+    | {
+        capabilities?: WireCapabilities;
+        opened?: { capabilities?: WireCapabilities };
+      }
+    | undefined,
+  methods: readonly string[],
+  features: readonly string[] = [],
+) {
+  for (const caps of [result?.capabilities, result?.opened?.capabilities]) {
+    if (!caps) continue;
+    caps.supported_methods = [
+      ...new Set([...caps.supported_methods, ...methods]),
+    ];
+    if (features.length)
+      caps.supported_features = [
+        ...new Set([...(caps.supported_features ?? []), ...features]),
+      ];
+  }
+}
+interface WireCapabilities {
+  supported_methods: string[];
+  supported_features?: string[];
+}
+
 /** A request the page sent. */
 export interface WireRequest {
   id: string | number;

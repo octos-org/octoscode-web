@@ -7,6 +7,7 @@ import {
 import type { SkillPackage } from "@octos-org/octoscode-client/skills";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { SitePresetPicker } from "./SitePresetPicker.tsx";
 import { SkillsDialog } from "./SkillsDialog.tsx";
 import { skillErrorText } from "./install-review.ts";
 import styles from "./SkillsDialog.module.css";
@@ -37,7 +38,9 @@ type Source = NonNullable<Props["initialSource"]>;
 
 export function SkillWorkflowsDialog(props: Props) {
   const t = useUiText();
-  const [workflow, setWorkflow] = useState<Workflow>("News brief");
+  const [workflow, setWorkflow] = useState<Workflow | "Build a website">(
+    "News brief",
+  );
   const [source, setSource] = useState<Source | null>(null);
   const [revision, setRevision] = useState(0);
 
@@ -70,21 +73,33 @@ export function SkillWorkflowsDialog(props: Props) {
         {t("Workflow")}{" "}
         <select
           value={workflow}
-          onChange={(event) => setWorkflow(event.target.value as Workflow)}
+          onChange={(event) =>
+            setWorkflow(event.target.value as typeof workflow)
+          }
         >
-          {Object.keys(workflows).map((name) => (
+          {[...Object.keys(workflows), "Build a website"].map((name) => (
             <option key={name} value={name}>
               {t(name)}
             </option>
           ))}
         </select>
       </label>
-      <WorkflowSkills
-        key={workflow + revision}
-        {...props}
-        workflow={workflow}
-        onReview={setSource}
-      />
+      {workflow === "Build a website" ? (
+        <SitePresetPicker
+          key={revision}
+          client={props.client}
+          profileId={props.profileId}
+          capabilities={props.capabilities}
+          onDraft={props.onDraft}
+        />
+      ) : (
+        <WorkflowSkills
+          key={workflow + revision}
+          {...props}
+          workflow={workflow}
+          onReview={setSource}
+        />
+      )}
       <button type="button" onClick={() => setRevision((n) => n + 1)}>
         {t("Refresh skills")}
       </button>

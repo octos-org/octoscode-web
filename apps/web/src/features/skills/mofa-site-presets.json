@@ -1,0 +1,84 @@
+{
+  "skill": "mofa-site",
+  "version": "0.1.0",
+  "sourceRepo": "mofa-org/mofa-skills",
+  "sourceCommit": "d8e2beaf3db5e3a14db5fb6d6131a468b07d3121",
+  "presets": [
+    {
+      "id": "learning",
+      "template": "quarto-lesson",
+      "label": "Learning",
+      "pages": [
+        {
+          "slug": "home",
+          "title": "Course Home"
+        },
+        {
+          "slug": "lesson-1",
+          "title": "Lesson 1"
+        },
+        {
+          "slug": "lesson-2",
+          "title": "Lesson 2"
+        }
+      ]
+    },
+    {
+      "id": "astro",
+      "template": "astro-site",
+      "label": "Docs",
+      "pages": [
+        {
+          "slug": "overview",
+          "title": "Overview"
+        },
+        {
+          "slug": "guide",
+          "title": "Guide"
+        },
+        {
+          "slug": "reference",
+          "title": "Reference"
+        }
+      ]
+    },
+    {
+      "id": "nextjs",
+      "template": "nextjs-app",
+      "label": "App",
+      "pages": [
+        {
+          "slug": "home",
+          "title": "Home"
+        },
+        {
+          "slug": "contact",
+          "title": "Contact"
+        },
+        {
+          "slug": "privacy",
+          "title": "Privacy"
+        }
+      ]
+    },
+    {
+      "id": "react",
+      "template": "react-vite",
+      "label": "Prototype",
+      "pages": [
+        {
+          "slug": "home",
+          "title": "Home"
+        },
+        {
+          "slug": "workspace",
+          "title": "Workspace"
+        },
+        {
+          "slug": "roadmap",
+          "title": "Roadmap"
+        }
+      ]
+    }
+  ]
+}
