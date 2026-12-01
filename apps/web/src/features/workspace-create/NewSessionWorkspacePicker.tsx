@@ -60,6 +60,8 @@ export interface NewSessionWorkspacePickerProps {
   error?: string | null;
   /** Typed cause of `error`; "chat_workspace_reserved" shows the folder-swap recovery. */
   errorKind?: string | null;
+  /** T-0924: open Models settings from a no-model launch failure. */
+  onOpenModelSettings?: (() => void) | undefined;
   creating?: boolean;
   cancelLabel?: string;
   /** The server's verbatim path rejection ("not a directory", …). */
@@ -112,6 +114,7 @@ function PickerBody({
   loading = false,
   error = null,
   errorKind = null,
+  onOpenModelSettings,
   creating = false,
   cancelLabel = "Cancel",
   serverPathError = null,
@@ -192,6 +195,15 @@ function PickerBody({
               role="alert"
             >
               <span>{error}</span>
+              {errorKind === "model_config_missing" && onOpenModelSettings ? (
+                <button
+                  type="button"
+                  className={styles.retry}
+                  onClick={onOpenModelSettings}
+                >
+                  {t("Open model settings")}
+                </button>
+              ) : null}
               {errorKind === "chat_workspace_reserved" ? (
                 <button
                   type="button"
@@ -385,6 +397,15 @@ function PickerBody({
               role="alert"
             >
               <span>{error}</span>
+              {errorKind === "model_config_missing" && onOpenModelSettings ? (
+                <button
+                  type="button"
+                  className={styles.retry}
+                  onClick={onOpenModelSettings}
+                >
+                  {t("Open model settings")}
+                </button>
+              ) : null}
               {errorKind === "chat_workspace_reserved" ? (
                 <button
                   type="button"

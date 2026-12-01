@@ -931,6 +931,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId>("general");
+  // T-0924: from a "profile has no model" launch failure straight into the
+  // fix — the picker keeps its folder underneath.
+  const openModelsSettings = () => {
+    setSettingsSection("models");
+    setSettingsOpen(true);
+  };
   const [productRoute, setProductRoute] = useState<
     | "discover"
     | "fleet"
@@ -6185,8 +6191,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       : selfSeatHeld
                         ? { kind: "peers-running", count: 1 }
                         : { kind: "ready" };
+  // T-0924: model management is connection-level (profile/llm/*), so the
+  // Models section also opens before any session — that is exactly the
+  // recovery surface for a profile saved without a model.
   const showModelsSettings = Boolean(
-    session.opened && (models.state.available || models.management.available),
+    models.management.available || (session.opened && models.state.available),
   );
   // §5.1: the picker's FIRST entry, ALWAYS present when a session is open —
   // even on a fresh profile with no recents (walkthrough 4200 defect 2: the
@@ -7443,6 +7452,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 : {})}
                               error={workspaceError}
                               errorKind={workspaceErrorKind}
+                              onOpenModelSettings={openModelsSettings}
                               creating={
                                 session.status === "connecting" ||
                                 workspaceProduct.transitioning
@@ -9491,6 +9501,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             {...(workspaceBrowse ? { browse: workspaceBrowse } : {})}
             error={workspaceError}
             errorKind={workspaceErrorKind}
+            onOpenModelSettings={openModelsSettings}
             creating={
               session.status === "connecting" || workspaceProduct.transitioning
             }

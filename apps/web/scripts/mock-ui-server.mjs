@@ -4426,6 +4426,24 @@ sockets.on("connection", (socket, request) => {
           },
         );
       }
+      // T-0924: Core's not_found for a profile without a configured model
+      // (ui_protocol.rs not_found shape: resource_type + identifier).
+      if (requestedCwd === "/tmp/t0924-nomodel") {
+        const identifier =
+          "fixture-model (not configured on profile 'coding' — save it first via profile/llm/upsert / the onboarding provider step)";
+        replyError(
+          socket,
+          request.id,
+          -32_002,
+          `configured model not found: ${identifier}`,
+          {
+            kind: "not_found",
+            resource_type: "configured model",
+            identifier,
+          },
+        );
+        return;
+      }
       if (requestedCwd === "/tmp/t0875-broken") {
         return rejectRequest(-32_120, "workspace validation failed", {
           kind: "invalid_workspace",

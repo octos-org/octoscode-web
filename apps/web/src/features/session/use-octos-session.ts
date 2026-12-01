@@ -23,6 +23,7 @@ import {
 import {
   isChatWorkspaceReservedError,
   launchFailureMessage,
+  launchFailureNeedsModel,
 } from "./launch-failure.ts";
 import { bindWebSessionIdToProfile } from "./session-identity.ts";
 import { findExistingWorkspaceSession } from "./workspace-recovery.ts";
@@ -3382,7 +3383,10 @@ export function useOctosSession({
         launchFailureMessage(reason),
         isChatWorkspaceReservedError(reason)
           ? "chat_workspace_reserved"
-          : undefined,
+          : // T-0924: the picker offers "Open model settings" for this one.
+            launchFailureNeedsModel(reason)
+            ? "model_config_missing"
+            : undefined,
       );
     if (!restoreLaunchChoice(lease)) {
       launchTransitionRef.current.discard(lease);

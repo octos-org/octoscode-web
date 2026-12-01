@@ -2526,6 +2526,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Saved only in this browser for this server and your account. It is never uploaded, and it fills the message box without sending.":
     "只保存在这台浏览器里，只属于这台服务器和你的账号；不会上传，使用时只填入输入框，不会自动发送。",
   "Save template": "保存模板",
+  "Open model settings": "打开模型设置",
   "Exit code": "退出码",
   "Exit code {code}": "退出码 {code}",
   "Search output": "搜索输出",

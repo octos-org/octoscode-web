@@ -46,3 +46,22 @@ export function launchFailureMessage(reason: unknown): string {
     return PROFILE_ACCESS_DENIED_MESSAGE;
   return errorMessage(reason);
 }
+
+/**
+ * N97/T-0924: Core answers a launch whose profile has no configured model
+ * with a not_found "configured model" error naming the profile. That is a
+ * recoverable configuration gap — the picker offers "Open model settings"
+ * for it. Match Core's stable phrase, never a permission guess.
+ */
+export function launchFailureNeedsModel(reason: unknown): boolean {
+  // Core's not_found("configured model", …) carries the resource type in
+  // data (ui_protocol.rs); the message keeps the phrase for older servers.
+  const data = (reason as { data?: unknown } | null)?.data;
+  if (
+    data &&
+    typeof data === "object" &&
+    (data as Record<string, unknown>).resource_type === "configured model"
+  )
+    return true;
+  return errorMessage(reason).includes("not configured on profile");
+}
