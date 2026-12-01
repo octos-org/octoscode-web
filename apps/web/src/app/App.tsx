@@ -4618,6 +4618,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [saveTemplateEntry, setSaveTemplateEntry] = useState<{
     prompt: string;
   } | null>(null);
+  const saveEntryAsTemplate = useCallback(
+    (entry: { body: string }) => setSaveTemplateEntry({ prompt: entry.body }),
+    [],
+  );
   const myTemplateHandlers = {
     onUse: (my: MyTemplate, by: TemplateUseSource) =>
       chooseTemplate(myTemplateToTaskTemplate(my), by),
@@ -7406,11 +7410,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               ? editUserMessage
                               : undefined
                           }
-                          onSaveTemplate={(entry) =>
-                            setSaveTemplateEntry({ prompt: entry.body })
-                          }
+                          onSaveTemplate={saveEntryAsTemplate}
                           deliveryVersions={versionsByPath}
-                          onCompareVersions={(path) => setComparePath(path)}
+                          onCompareVersions={setComparePath}
                           searchQuery={
                             searchOpen ? conversationSearch.query : undefined
                           }
