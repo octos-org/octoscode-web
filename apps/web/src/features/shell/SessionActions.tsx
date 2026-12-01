@@ -24,6 +24,8 @@ export const SESSION_TITLE_MAX_CHARS = 200;
  * hiding the item, so the menu can say what to do first.
  */
 export interface SessionRowActions {
+  pin?: "pin" | "unpin" | null;
+  tags?: boolean;
   rename: boolean;
   delete: "available" | "open" | "running" | null;
 }
@@ -41,6 +43,8 @@ export function SessionActionsMenu({
   anchor,
   container,
   actions,
+  onTogglePin,
+  onManageTags,
   onRename,
   onDelete,
   onClose,
@@ -49,6 +53,8 @@ export function SessionActionsMenu({
   anchor: HTMLElement;
   container: HTMLElement;
   actions: SessionRowActions;
+  onTogglePin?: () => void;
+  onManageTags?: () => void;
   onRename: () => void;
   onDelete: () => void;
   /** `restoreFocus` is false when the pointer moved focus elsewhere. */
@@ -149,6 +155,26 @@ export function SessionActionsMenu({
       aria-label={t("Session actions")}
       onKeyDown={onKeyDown}
     >
+      {actions.pin && onTogglePin ? (
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          onClick={onTogglePin}
+        >
+          <span>{actions.pin === "unpin" ? t("Unpin") : t("Pin")}</span>
+        </button>
+      ) : null}
+      {actions.tags && onManageTags ? (
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          onClick={onManageTags}
+        >
+          <span>{t("Tags…")}</span>
+        </button>
+      ) : null}
       {actions.rename ? (
         <button
           type="button"

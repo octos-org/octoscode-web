@@ -32,6 +32,7 @@ import {
   SessionRenameField,
   type SessionRowActions,
 } from "./SessionActions.tsx";
+import { SessionTagsDialog } from "./SessionTagsDialog.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { sessionMatchesQuery } from "./session-search.ts";
 import type { RowError } from "../error/failure.ts";
@@ -69,6 +70,9 @@ export interface ProductSidebarSession {
   updatedLabel?: string | undefined;
   status?: ProductSessionStatus | undefined;
   statusLabel?: string | undefined;
+  /** N91: browser-local pin & tag preferences. */
+  pinned?: boolean | undefined;
+  tags?: readonly string[] | undefined;
 }
 
 export interface ProductSidebarWorkspace {
@@ -163,6 +167,12 @@ export interface ProductSidebarProps {
    */
   onSessionDelete?:
     ((sessionId: string) => Promise<RowError | null>) | undefined;
+  /** N91: browser-local pin and tag preference handlers. */
+  onTogglePin?: ((sessionId: string) => void) | undefined;
+  onAddTag?: ((sessionId: string, tag: string) => void) | undefined;
+  onRenameTag?:
+    ((sessionId: string, oldTag: string, newTag: string) => void) | undefined;
+  onRemoveTag?: ((sessionId: string, tag: string) => void) | undefined;
   /** N77: archive, delete and export picked sessions. Absent: no Select. */
   bulk?: SessionBulkActions | undefined;
   /** Sessions archived in this browser, and where to find them again. */
@@ -214,6 +224,8 @@ const DEFAULT_SESSION_LIMIT = 5;
 // hundreds of listed sessions, building every row took more than 300 ms on
 // a phone (N70).
 const LIST_PAGE = 50;
+const PINNED_FILTER = "__pinned__";
+const MAX_VISIBLE_ROW_TAGS = 2;
 
 export interface ProductSidebarViewOptionsMenuProps {
   viewMode: ProductSidebarViewMode;
@@ -266,6 +278,10 @@ export function ProductSidebar({
   onSessionSelect,
   onSessionRename,
   onSessionDelete,
+  onTogglePin,
+  onAddTag,
+  onRenameTag,
+  onRemoveTag,
   bulk,
   archivedCount = 0,
   onOpenArchived,
@@ -332,6 +348,12 @@ export function ProductSidebar({
     busy: boolean;
     error: RowError | null;
   } | null>(null);
+  const [tagging, setTagging] = useState<{
+    sessionId: string;
+    rowId: string;
+  } | null>(null);
+  const [activeFilter, setActiveFilter] = useState<string | null>(null);
+  const [pinAnnouncement, setPinAnnouncement] = useState("");
   // A saved title shows at once; the server's list catches up on refresh.
   /** N77: the picked rows while selecting, or null when not selecting. */
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
@@ -366,12 +388,44 @@ export function ProductSidebar({
     onOrderModeChange?.(next);
   };
 
+  const { hasPinned, availableTags } = useMemo(() => {
+    let anyPinned = false;
+    const tagMap = new Map<string, string>();
+    for (const workspace of workspaces) {
+      for (const session of workspace.sessions) {
+        if (session.pinned) anyPinned = true;
+        if (session.tags) {
+          for (const tag of session.tags) {
+            const folded = tag.toLocaleLowerCase();
+            if (!tagMap.has(folded)) tagMap.set(folded, tag);
+          }
+        }
+      }
+    }
+    const tags = [...tagMap.values()].sort((a, b) => a.localeCompare(b));
+    return { hasPinned: anyPinned, availableTags: tags };
+  }, [workspaces]);
+
+  const matchesActiveFilter = useCallback(
+    (session: ProductSidebarSession): boolean => {
+      if (activeFilter === null) return true;
+      if (activeFilter === PINNED_FILTER) return Boolean(session.pinned);
+      const needle = activeFilter.toLocaleLowerCase();
+      return Boolean(
+        session.tags?.some((tag) => tag.toLocaleLowerCase() === needle),
+      );
+    },
+    [activeFilter],
+  );
+
   const flatSessions = useMemo<SearchResult[]>(() => {
     const sessions = workspaces.flatMap((workspace) =>
-      workspace.sessions.map((session) => ({ session, workspace })),
+      workspace.sessions
+        .filter(matchesActiveFilter)
+        .map((session) => ({ session, workspace })),
     );
     return orderSearchResults(sessions, orderMode);
-  }, [orderMode, workspaces]);
+  }, [matchesActiveFilter, orderMode, workspaces]);
 
   const searchResults = useMemo<SearchResult[]>(() => {
     if (!normalizedQuery) return [];
@@ -382,13 +436,14 @@ export function ProductSidebar({
           lastPrompt: session.lastPrompt,
           workspaceLabel: workspace.label,
           workspacePath: workspace.path,
+          tags: session.tags,
         },
         normalizedQuery,
       ),
     );
   }, [flatSessions, normalizedQuery, titleOverrides]);
-  // A new query or view starts again from the first page.
-  const listKey = normalizedQuery ? `search\n${normalizedQuery}` : viewMode;
+  // A new query, filter, or view starts again from the first page.
+  const listKey = `${normalizedQuery ? `search\n${normalizedQuery}` : viewMode}\n${activeFilter ?? ""}`;
   const listRows = listPage.key === listKey ? listPage.rows : LIST_PAGE;
   const showMoreRows = () =>
     setListPage({ key: listKey, rows: listRows + LIST_PAGE });
@@ -423,13 +478,20 @@ export function ProductSidebar({
   }, [sessionsById]);
   const displayTitle = (session: ProductSidebarSession) =>
     titleOverrides.get(session.id) ?? session.title;
+  const canManageTags = Boolean(onAddTag && onRenameTag && onRemoveTag);
   const rowActions = (
     session: ProductSidebarSession,
   ): SessionRowActions | null => {
-    if (picked || session.blank || (!onSessionRename && !onSessionDelete))
+    if (
+      picked ||
+      session.blank ||
+      (!onTogglePin && !canManageTags && !onSessionRename && !onSessionDelete)
+    )
       return null;
     const status = session.opening ? "running" : session.status;
     return {
+      pin: onTogglePin ? (session.pinned ? "unpin" : "pin") : null,
+      tags: canManageTags,
       rename: Boolean(onSessionRename),
       delete: !onSessionDelete
         ? null
@@ -536,6 +598,35 @@ export function ProductSidebar({
   const cancelDelete = () => {
     const rowId = deleting?.rowId ?? null;
     setDeleting(null);
+    requestAnimationFrame(() => focusTreeRow(rowId));
+  };
+
+  const handleTogglePin = (sessionId: string) => {
+    if (!onTogglePin) return;
+    const session = sessionsById.get(sessionId);
+    const wasPinned = Boolean(session?.pinned);
+    const title = session ? displayTitle(session) : "";
+    onTogglePin(sessionId);
+    if (title) {
+      setPinAnnouncement(
+        wasPinned
+          ? t("Unpinned “{title}”.", { title })
+          : t("Pinned “{title}”.", { title }),
+      );
+    }
+    closeSessionMenu(true);
+  };
+
+  const startTagging = (sessionId: string, rowId: string) => {
+    if (!canManageTags) return;
+    setSessionMenu(null);
+    setActiveTreeItemId(rowId);
+    setTagging({ sessionId, rowId });
+  };
+
+  const closeTagging = () => {
+    const rowId = tagging?.rowId ?? null;
+    setTagging(null);
     requestAnimationFrame(() => focusTreeRow(rowId));
   };
 
@@ -1178,6 +1269,80 @@ export function ProductSidebar({
               />
             ) : null}
 
+            {hasPinned || availableTags.length > 0 || activeFilter !== null ? (
+              <div
+                className={styles.filterBar}
+                role="group"
+                aria-label={t("Filter sessions by tag")}
+              >
+                <button
+                  type="button"
+                  className={`${styles.filterChip} ${activeFilter === null ? styles.filterChipActive : ""}`}
+                  aria-pressed={activeFilter === null}
+                  onClick={() => setActiveFilter(null)}
+                >
+                  {t("All")}
+                </button>
+                {hasPinned || activeFilter === PINNED_FILTER ? (
+                  <button
+                    type="button"
+                    className={`${styles.filterChip} ${activeFilter === PINNED_FILTER ? styles.filterChipActive : ""}`}
+                    aria-pressed={activeFilter === PINNED_FILTER}
+                    onClick={() =>
+                      setActiveFilter((current) =>
+                        current === PINNED_FILTER ? null : PINNED_FILTER,
+                      )
+                    }
+                  >
+                    {t("Pinned")}
+                  </button>
+                ) : null}
+                {availableTags.map((tag) => {
+                  const active =
+                    activeFilter !== null &&
+                    activeFilter !== PINNED_FILTER &&
+                    activeFilter.toLocaleLowerCase() ===
+                      tag.toLocaleLowerCase();
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={`${styles.filterChip} ${active ? styles.filterChipActive : ""}`}
+                      aria-pressed={active}
+                      onClick={() =>
+                        setActiveFilter((current) =>
+                          current !== null &&
+                          current !== PINNED_FILTER &&
+                          current.toLocaleLowerCase() ===
+                            tag.toLocaleLowerCase()
+                            ? null
+                            : tag,
+                        )
+                      }
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+                {activeFilter !== null &&
+                activeFilter !== PINNED_FILTER &&
+                !availableTags.some(
+                  (tag) =>
+                    tag.toLocaleLowerCase() ===
+                    activeFilter.toLocaleLowerCase(),
+                ) ? (
+                  <button
+                    type="button"
+                    className={`${styles.filterChip} ${styles.filterChipActive}`}
+                    aria-pressed
+                    onClick={() => setActiveFilter(null)}
+                  >
+                    {activeFilter}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             <div
               ref={treeBodyRef}
               className={styles.treeBody}
@@ -1243,20 +1408,34 @@ export function ProductSidebar({
                 viewMode === "grouped" &&
                 workspaces.length > 0
                   ? workspaces.map((workspace) => {
+                      const filteredSessions = activeFilter
+                        ? workspace.sessions.filter(matchesActiveFilter)
+                        : workspace.sessions;
+                      if (activeFilter && filteredSessions.length === 0)
+                        return null;
                       const orderedSessions = orderSessions(
-                        workspace.sessions,
+                        filteredSessions,
                         orderMode,
                       );
-                      const expanded = workspace.expanded !== false;
+                      const pinnedCount = orderedSessions.reduce(
+                        (count, session) => count + (session.pinned ? 1 : 0),
+                        0,
+                      );
+                      const workspaceLimit = Math.min(
+                        LIST_PAGE,
+                        Math.max(visibleSessionLimit, pinnedCount),
+                      );
+                      const expanded =
+                        activeFilter !== null || workspace.expanded !== false;
                       const selectedIndex = orderedSessions.findIndex(
                         (session) => session.id === selectedSessionId,
                       );
                       const showAll =
                         revealedWorkspaceIds.has(workspace.id) ||
-                        selectedIndex >= visibleSessionLimit;
+                        selectedIndex >= workspaceLimit;
                       const visibleSessions = showAll
                         ? orderedSessions
-                        : orderedSessions.slice(0, visibleSessionLimit);
+                        : orderedSessions.slice(0, workspaceLimit);
                       const hiddenCount =
                         orderedSessions.length - visibleSessions.length;
 
@@ -1475,6 +1654,24 @@ export function ProductSidebar({
               {!error &&
               !loading &&
               !normalizedQuery &&
+              activeFilter !== null &&
+              flatSessions.length === 0 ? (
+                <div className={styles.emptyState}>
+                  <p>
+                    {activeFilter === PINNED_FILTER
+                      ? t("No pinned sessions.")
+                      : t("No sessions with tag “{tag}”.", {
+                          tag: activeFilter,
+                        })}
+                  </p>
+                  <button type="button" onClick={() => setActiveFilter(null)}>
+                    {t("Clear filter")}
+                  </button>
+                </div>
+              ) : null}
+              {!error &&
+              !loading &&
+              !normalizedQuery &&
               workspaces.length === 0 ? (
                 <div className={styles.emptyState}>
                   <p className={styles.emptyStateTitle}>
@@ -1514,6 +1711,21 @@ export function ProductSidebar({
                       },
                     ) ?? { rename: false, delete: null }
                   }
+                  {...(onTogglePin
+                    ? {
+                        onTogglePin: () =>
+                          handleTogglePin(sessionMenu.sessionId),
+                      }
+                    : {})}
+                  {...(canManageTags
+                    ? {
+                        onManageTags: () =>
+                          startTagging(
+                            sessionMenu.sessionId,
+                            sessionMenu.anchor.id,
+                          ),
+                      }
+                    : {})}
                   onRename={() =>
                     startRename(sessionMenu.sessionId, sessionMenu.anchor.id)
                   }
@@ -1523,6 +1735,37 @@ export function ProductSidebar({
                   onClose={closeSessionMenu}
                 />
               ) : null}
+              {tagging &&
+              canManageTags &&
+              onAddTag &&
+              onRenameTag &&
+              onRemoveTag ? (
+                <SessionTagsDialog
+                  title={(() => {
+                    const session = sessionsById.get(tagging.sessionId);
+                    return session ? displayTitle(session) : "";
+                  })()}
+                  tags={sessionsById.get(tagging.sessionId)?.tags ?? []}
+                  availableTags={availableTags}
+                  onAddTag={(tag) => onAddTag(tagging.sessionId, tag)}
+                  onRenameTag={(oldTag, newTag) => {
+                    onRenameTag(tagging.sessionId, oldTag, newTag);
+                    if (
+                      activeFilter &&
+                      activeFilter !== PINNED_FILTER &&
+                      activeFilter.toLocaleLowerCase() ===
+                        oldTag.toLocaleLowerCase()
+                    ) {
+                      setActiveFilter(newTag);
+                    }
+                  }}
+                  onRemoveTag={(tag) => onRemoveTag(tagging.sessionId, tag)}
+                  onClose={closeTagging}
+                />
+              ) : null}
+              <span className={styles.visuallyHidden} role="status">
+                {pinAnnouncement}
+              </span>
               {deleting ? (
                 <DeleteSessionDialog
                   title={deleting.title}
@@ -1822,14 +2065,26 @@ export function ProductSidebarViewOptionsMenu(
   );
 }
 
+function partitionPinnedFirst<T>(
+  items: readonly T[],
+  isPinned: (item: T) => boolean,
+): T[] {
+  const pinned: T[] = [];
+  const rest: T[] = [];
+  for (const item of items) {
+    if (isPinned(item)) pinned.push(item);
+    else rest.push(item);
+  }
+  return pinned.length > 0 ? [...pinned, ...rest] : rest;
+}
+
 function orderSessions(
   sessions: readonly ProductSidebarSession[],
   orderMode: ProductSidebarOrderMode,
 ): readonly ProductSidebarSession[] {
-  return stableUpdatedOrder(
-    sessions,
-    orderMode,
-    (session) => session.updatedAt,
+  return partitionPinnedFirst(
+    stableUpdatedOrder(sessions, orderMode, (session) => session.updatedAt),
+    (session) => Boolean(session.pinned),
   );
 }
 
@@ -1837,10 +2092,9 @@ function orderSearchResults(
   results: readonly SearchResult[],
   orderMode: ProductSidebarOrderMode,
 ): SearchResult[] {
-  return stableUpdatedOrder(
-    results,
-    orderMode,
-    ({ session }) => session.updatedAt,
+  return partitionPinnedFirst(
+    stableUpdatedOrder(results, orderMode, ({ session }) => session.updatedAt),
+    ({ session }) => Boolean(session.pinned),
   );
 }
 
@@ -1970,6 +2224,37 @@ function SessionRow({
       {label}
     </span>
   );
+  const visibleTags =
+    !rename && session.tags ? session.tags.slice(0, MAX_VISIBLE_ROW_TAGS) : [];
+  const extraTagCount =
+    !rename && session.tags && session.tags.length > MAX_VISIBLE_ROW_TAGS
+      ? session.tags.length - MAX_VISIBLE_ROW_TAGS
+      : 0;
+  const extraTagLabel = extraTagCount > 0 ? `+${extraTagCount}` : "";
+  const pinSlot = session.pinned ? (
+    <span className={styles.pinBadge} title={t("Pinned")}>
+      <PinIcon />
+      <span className={styles.visuallyHidden}>{t("Pinned")}</span>
+    </span>
+  ) : null;
+  const tagBadges =
+    visibleTags.length > 0 ? (
+      <span className={styles.sessionTags}>
+        {visibleTags.map((tag) => (
+          <span key={tag} className={styles.sessionTag} title={tag}>
+            {tag}
+          </span>
+        ))}
+        {extraTagLabel ? (
+          <span
+            className={styles.sessionTagOverflow}
+            title={session.tags?.slice(MAX_VISIBLE_ROW_TAGS).join(", ")}
+          >
+            {extraTagLabel}
+          </span>
+        ) : null}
+      </span>
+    ) : null;
   const menuButton =
     actions && !rename ? (
       <button
@@ -1996,6 +2281,7 @@ function SessionRow({
       ref={rowRef}
       id={id}
       data-session-id={session.id}
+      data-pinned={session.pinned ? "true" : undefined}
       className={className}
       role="treeitem"
       tabIndex={-1}
@@ -2003,14 +2289,19 @@ function SessionRow({
       aria-selected={checked ?? selected}
       aria-busy={session.opening || undefined}
       // WCAG 2.5.3 (axe label-content-name-mismatch): the accessible name
-      // must contain the row's visible text, and axe compares it as the
-      // whitespace-free concatenation of the row's text nodes ("Completed"
-      // + title + time). Build the name from the same strings so it matches
-      // that concatenation exactly. Search rows are named by their content.
+      // must contain the row's visible text as a contiguous token sequence.
+      // Visually hidden status/pin labels are excluded from axe's visible text,
+      // so separate them with spaces from the concatenated visible text nodes.
       aria-label={
         search
           ? undefined
-          : [showStatus ? statusLabel : "", label, time].join("")
+          : [
+              showStatus ? statusLabel : "",
+              session.pinned ? t("Pinned") : "",
+              [label, time, ...visibleTags, extraTagLabel].join(""),
+            ]
+              .filter(Boolean)
+              .join(" ")
       }
       onClick={() => {
         if (!rename) onSelect(session.id);
@@ -2029,22 +2320,28 @@ function SessionRow({
           <span className={styles.searchResultHeading}>
             {pickBox}
             {statusSlot}
+            {pinSlot}
             {titleText}
             {menuButton}
           </span>
           <span className={styles.searchResultMeta} title={meta}>
             {session.opening ? t("Opening…") : meta}
           </span>
+          {tagBadges}
         </>
       ) : (
         <>
-          {pickBox}
-          {statusSlot}
-          {titleText}
-          {!rename && time ? (
-            <span className={styles.sessionTime}>{time}</span>
-          ) : null}
-          {menuButton}
+          <span className={styles.sessionRowMain}>
+            {pickBox}
+            {statusSlot}
+            {pinSlot}
+            {titleText}
+            {!rename && time ? (
+              <span className={styles.sessionTime}>{time}</span>
+            ) : null}
+            {menuButton}
+          </span>
+          {tagBadges}
         </>
       )}
     </div>
@@ -2202,6 +2499,14 @@ function ChevronIcon({ className }: IconProps) {
   return (
     <SvgIcon className={`${styles.chevronIcon} ${className ?? ""}`}>
       <path d="m9 6 6 6-6 6" />
+    </SvgIcon>
+  );
+}
+
+function PinIcon() {
+  return (
+    <SvgIcon className={styles.pinIcon}>
+      <path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76Z" />
     </SvgIcon>
   );
 }
