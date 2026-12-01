@@ -24,6 +24,31 @@ export function isSandboxEscalation(approval: ApprovalRequested): boolean {
   );
 }
 
+/** Undefined for other approvals, null for an unreviewable connector request. */
+export function connectorApproval(approval: ApprovalRequested) {
+  const details = isRecord(approval.typedDetails)
+    ? approval.typedDetails
+    : undefined;
+  if (details?.kind !== "mcp_tool" && approval.approvalKind !== "mcp_tool")
+    return undefined;
+  const call = details?.mcp_tool;
+  if (
+    details?.kind !== "mcp_tool" ||
+    !isRecord(call) ||
+    typeof call.connector_id !== "string" ||
+    !call.connector_id.trim() ||
+    typeof call.tool_name !== "string" ||
+    !call.tool_name.trim() ||
+    !isRecord(call.arguments)
+  )
+    return null;
+  return {
+    connectorId: call.connector_id,
+    tool: call.tool_name,
+    args: call.arguments,
+  };
+}
+
 export function approvalImpactDetails(
   approval: ApprovalRequested,
 ): ApprovalImpactDetails {

@@ -3,9 +3,10 @@ import type {
   OctosUiClient,
   UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
-import type {
-  RuntimeTools,
-  RuntimeMcp,
+import {
+  supportsChatConnectorConsent,
+  type RuntimeTools,
+  type RuntimeMcp,
 } from "@octos-org/octoscode-client/inventory";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import styles from "./InventoryDialog.module.css";
@@ -29,6 +30,7 @@ export function InventoryDialog({
   onClose: () => void;
 }) {
   const t = useUiText();
+  const chatConsent = chatMode && supportsChatConnectorConsent(capabilities);
   const [tools, setTools] = useState<RuntimeTools | null>(null);
   const [mcp, setMcp] = useState<RuntimeMcp | null>(null);
   const [query, setQuery] = useState("");
@@ -129,7 +131,9 @@ export function InventoryDialog({
       </p>
       {mode === "mcp" && chatMode ? (
         <p>
-          {t("This chat can't use connectors. Switch to Code to use them.")}
+          {chatConsent
+            ? t("Manage this chat’s connector access in Settings.")
+            : t("This chat can't use connectors. Switch to Code to use them.")}
         </p>
       ) : null}
       <input
@@ -194,6 +198,13 @@ export function InventoryDialog({
                   {server.toolCount}
                   {" " + t("tools")}
                 </p>
+                {chatConsent && server.chatAccess ? (
+                  <p>
+                    {server.chatAccess.enabled
+                      ? t("Allowed in this chat")
+                      : t("Off in this chat")}
+                  </p>
+                ) : null}
                 {server.tools.length ? <p>{server.tools.join(", ")}</p> : null}
                 {server.error ? <p role="alert">{server.error}</p> : null}
               </article>
