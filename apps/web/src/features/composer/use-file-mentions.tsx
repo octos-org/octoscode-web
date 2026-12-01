@@ -98,8 +98,6 @@ export function useFileMentions(
   value: string,
   replace: (value: string, caret: number) => void,
 ) {
-  const t = useUiText();
-  const listId = useId();
   // A native select event can follow a handled key without moving the caret.
   // It must not reset the highlighted row or reopen a dismissed list.
   const lastInput = useRef<{
@@ -115,47 +113,22 @@ export function useFileMentions(
   } | null>(null);
   const token =
     edit?.owner === tree && edit.value === value ? edit.token : null;
-  const page = useFileSearch(token ? tree : null);
-  const [index, setIndex] = useState(0);
-  const selected = useRef<HTMLButtonElement>(null);
-  const matches =
-    token && page
-      ? page.paths.filter((path) =>
-          path.toLowerCase().includes(token.query.toLowerCase()),
-        )
-      : [];
-  const paths = matches.slice(0, 30);
-  const count = paths.length + (page?.more ? 1 : 0);
-  const current = Math.min(index, count - 1);
-  useEffect(() => {
-    selected.current?.scrollIntoView({ block: "nearest" });
-  }, [current, token?.query]);
-  function choose(i: number) {
-    if (!token) return;
-    const path = paths[i];
-    if (path === undefined) {
-      page?.more?.();
-      return;
-    }
-    const tail = value.slice(token.end);
-    const insert = "@" + JSON.stringify(path) + (tail ? "" : " ");
-    const next = value.slice(0, token.start) + insert + tail;
-    setEdit(null);
-    replace(next, token.start + insert.length);
-  }
-  const status =
-    searchNotes[page?.state ?? "loading"] ||
-    (matches.length > paths.length
-      ? "Showing the first 30 matches. Type more to narrow the list."
-      : !paths.length
-        ? page?.more
-          ? "No matching files in the folders searched."
-          : "No matching files."
-        : "");
+  const picker = useFileOptions(
+    tree,
+    token?.query ?? null,
+    (path) => {
+      if (!token) return;
+      const tail = value.slice(token.end);
+      const insert = fileReference(path) + (tail ? "" : " ");
+      const next = value.slice(0, token.start) + insert + tail;
+      setEdit(null);
+      replace(next, token.start + insert.length);
+    },
+    () => setEdit(null),
+  );
   return {
+    ...picker,
     active: Boolean(token),
-    listId,
-    selectedId: token && current >= 0 ? listId + "-" + current : undefined,
     update(input: HTMLTextAreaElement) {
       if (!tree) return;
       const { value: text, selectionStart: start, selectionEnd: end } = input;
@@ -170,22 +143,74 @@ export function useFileMentions(
       lastInput.current = { tree, text, start, end };
       const found = mentionAtCaret(text, start, end);
       setEdit(found ? { owner: tree, value: text, token: found } : null);
-      setIndex(0);
+      picker.resetIndex();
     },
     dismiss() {
       lastInput.current = null;
       setEdit(null);
     },
-    keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  };
+}
+
+function fileReference(path: string) {
+  return "@" + JSON.stringify(path);
+}
+
+function useFileOptions(
+  tree: MentionTree | null,
+  query: string | null,
+  onPick: (path: string) => void,
+  dismiss: () => void,
+) {
+  const t = useUiText();
+  const listId = useId();
+  const page = useFileSearch(query === null ? null : tree);
+  const [index, setIndex] = useState(0);
+  const selected = useRef<HTMLButtonElement>(null);
+  const matches =
+    query !== null && page
+      ? page.paths.filter((path) =>
+          path.toLowerCase().includes(query.toLowerCase()),
+        )
+      : [];
+  const paths = matches.slice(0, 30);
+  const count = paths.length + (page?.more ? 1 : 0);
+  const current = Math.min(index, count - 1);
+  useEffect(() => {
+    selected.current?.scrollIntoView({ block: "nearest" });
+  }, [current, query]);
+  function choose(i: number) {
+    const path = paths[i];
+    if (path === undefined) {
+      page?.more?.();
+      return;
+    }
+    onPick(path);
+  }
+  const status =
+    searchNotes[page?.state ?? "loading"] ||
+    (matches.length > paths.length
+      ? "Showing the first 30 matches. Type more to narrow the list."
+      : !paths.length
+        ? page?.more
+          ? "No matching files in the folders searched."
+          : "No matching files."
+        : "");
+  return {
+    resetIndex: () => setIndex(0),
+    listId,
+    selectedId:
+      query !== null && current >= 0 ? listId + "-" + current : undefined,
+    keyDown(event: KeyboardEvent<HTMLElement>) {
       if (
-        !token ||
+        query === null ||
         event.altKey ||
         event.metaKey ||
         event.ctrlKey ||
         event.shiftKey
       )
         return false;
-      if (event.key === "Escape") setEdit(null);
+      if (event.key === "Escape") dismiss();
       else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         if (count)
           setIndex(
@@ -199,7 +224,7 @@ export function useFileMentions(
       event.preventDefault();
       return true;
     },
-    menu: token && (
+    menu: query !== null && (
       <div className={"command-palette " + styles.filePicker}>
         {status && <p role="status">{t(status)}</p>}
         <div id={listId} role="listbox" aria-label={t("Workspace files")}>
@@ -230,4 +255,67 @@ export function useFileMentions(
       </div>
     ),
   };
+}
+
+export function WorkspaceReferencePicker({
+  tree,
+  fileName,
+  onPick,
+  onCancel,
+}: {
+  tree: MentionTree;
+  fileName: string;
+  onPick: (reference: string) => void;
+  onCancel: () => void;
+}) {
+  const t = useUiText();
+  const [query, setQuery] = useState<string | null>(null);
+  function close() {
+    setQuery(null);
+    onCancel();
+  }
+  const picker = useFileOptions(
+    tree,
+    query,
+    (path) => onPick(fileReference(path)),
+    close,
+  );
+  if (query === null)
+    return (
+      <button
+        type="button"
+        className={`button button-sm ${styles.chooseWorkspace}`}
+        onClick={() => setQuery(fileName)}
+      >
+        {t("Choose from current workspace")}
+      </button>
+    );
+  return (
+    <div className={styles.workspaceSearch}>
+      <input
+        autoFocus
+        type="text"
+        role="combobox"
+        aria-expanded="true"
+        aria-label={t("Search workspace files")}
+        aria-controls={picker.listId}
+        aria-autocomplete="list"
+        aria-activedescendant={picker.selectedId}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          picker.resetIndex();
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key !== "Tab") picker.keyDown(event);
+          if (event.key === "Enter") event.preventDefault();
+        }}
+      />
+      <button type="button" className="button button-sm" onClick={close}>
+        {t("Cancel")}
+      </button>
+      {picker.menu}
+    </div>
+  );
 }

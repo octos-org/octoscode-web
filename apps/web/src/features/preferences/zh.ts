@@ -615,6 +615,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Download {name}": "下载 {name}",
   "Downloading…": "正在下载…",
   "This file could not be loaded.": "无法加载此文件。",
+  "Choose from current workspace": "从当前工作区选择",
+  "Search workspace files": "搜索工作区文件",
   "Workspace files": "工作区文件",
   "Searching workspace files…": "正在搜索工作区文件…",
   "Workspace file search is unavailable.": "当前会话无法搜索工作区文件。",

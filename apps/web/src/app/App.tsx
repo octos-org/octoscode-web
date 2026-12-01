@@ -2782,7 +2782,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         t(
           "Some files aren't uploaded yet. Wait for them, or retry or remove them, then send.",
         ),
-        true,
+        { untilUploaded: true },
       );
       return;
     }
@@ -3516,7 +3516,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           t(
             "Some files aren't uploaded yet. Wait for them, or retry or remove them, then send.",
           ),
-          true,
+          { untilUploaded: true },
         );
         return;
       }
@@ -4869,7 +4869,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     sessionKey: string | null;
     text: string;
     /** Answers a send that came too early, so it ends with the uploads. */
-    untilUploaded: boolean;
+    untilUploaded?: boolean;
+    officeName?: string | undefined;
   } | null>(null);
   const resumeSession = navigableSessions.reduce<
     (typeof navigableSessions)[number] | undefined
@@ -6533,9 +6534,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         : t("Send prompt");
   const attachmentsAvailable =
     session.connected && codingCapabilities.turnStartAvailable;
-  const noteAttachment = (text: string | null, untilUploaded = false) =>
+  const noteAttachment = (
+    text: string | null,
+    options: { untilUploaded?: boolean; officeName?: string | undefined } = {},
+  ) =>
     setAttachNotice(
-      text ? { sessionKey: activeSessionKey, text, untilUploaded } : null,
+      text ? { sessionKey: activeSessionKey, text, ...options } : null,
     );
   function openAttachmentPicker(kind: "files" | "photos" = "files") {
     const input = attachInputRef.current;
@@ -6556,9 +6560,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       return;
     }
     try {
-      noteAttachment(
-        attachmentRejectionNotice(store.selectFiles(files, source), t),
-      );
+      const rejected = store.selectFiles(files, source);
+      noteAttachment(attachmentRejectionNotice(rejected, t), {
+        officeName: rejected.find((file) => file.reason === "office")?.name,
+      });
       await store.uploadSelected();
     } catch (reason) {
       noteAttachment(errorMessage(reason));
@@ -8450,15 +8455,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     {conversation.inputError ? (
                       <p role="alert">{t(conversation.inputError)}</p>
                     ) : null}
-                    {attachNotice?.sessionKey === activeSessionKey &&
-                    (!attachNotice.untilUploaded ||
-                      conversation.attachments
-                        ?.getSnapshot()
-                        .entries.some((file) => file.status !== "ready")) ? (
-                      <p className="field-note" role="status">
-                        {attachNotice.text}
-                      </p>
-                    ) : null}
                     {conversation.attachments ? (
                       <AttachmentTray
                         modelFacts={servingFacts}
@@ -8513,6 +8509,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       fallback={<DeferredSurface label="Loading composer…" />}
                     >
                       <ComposerInput
+                        attachmentNotice={
+                          attachNotice?.sessionKey === activeSessionKey &&
+                          (!attachNotice.untilUploaded ||
+                            conversation.attachments
+                              ?.getSnapshot()
+                              .entries.some((file) => file.status !== "ready"))
+                            ? attachNotice
+                            : null
+                        }
                         phoneDictation={
                           compact &&
                           Boolean(activeSessionKey) &&
