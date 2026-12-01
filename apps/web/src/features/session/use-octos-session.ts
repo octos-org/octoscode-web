@@ -3015,8 +3015,8 @@ export function useOctosSession({
   // surface can edit.
   const [modelRecoveryProfileId, setModelRecoveryProfileId] = useState("");
   const activeProfileId = () =>
-    currentAuthority()?.profileId ??
-    connectionSnapshot.session?.opened.active_profile_id ??
+    currentAuthority()?.profileId?.trim() ||
+    connectionSnapshot.session?.opened.active_profile_id?.trim() ||
     modelRecoveryProfileId;
   const modelController = useModelSelection({
     client: currentClient,
