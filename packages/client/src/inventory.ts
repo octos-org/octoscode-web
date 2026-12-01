@@ -21,6 +21,7 @@ export interface RuntimeTools {
   profileId: string;
   policyId: string;
   tools: RuntimeTool[];
+  deferredModelTools?: string[];
 }
 export interface RuntimeMcpServer {
   id: string;
@@ -176,7 +177,18 @@ export function parseRuntimeTools(
       ...(text(row.detail) ? { detail: row.detail } : {}),
     });
   }
-  return { sessionId, profileId, policyId: value.policy_id, tools };
+  const contract = value.coding_tool_contract;
+  const deferred = isRecord(contract)
+    ? contract.deferred_model_tools
+    : undefined;
+  if (deferred !== undefined && !strings(deferred)) return null;
+  return {
+    sessionId,
+    profileId,
+    policyId: value.policy_id,
+    tools,
+    ...(deferred === undefined ? {} : { deferredModelTools: deferred }),
+  };
 }
 
 export function parseRuntimeMcp(

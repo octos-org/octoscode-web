@@ -122,3 +122,23 @@
     gap: 0;
   }
 }
+
+.workflowStatus {
+  padding: var(--dsw-space-3);
+  margin-bottom: var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+}
+.workflowStatus > p:first-child {
+  margin-top: 0;
+}
+.workflowStatus p:last-child {
+  margin-bottom: 0;
+}
+.dialog select {
+  padding: 8px;
+  color: inherit;
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+}
