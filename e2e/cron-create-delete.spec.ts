@@ -9,11 +9,10 @@ test.beforeEach(async ({ request }) => {
   await postFixture(request, "cron/reset");
 });
 
-async function openCron(page: Page) {
-  return openCronWith(page, /Queue check|No scheduled tasks yet|暂无定时任务/);
-}
-
-async function openCronWith(page: Page, firstRow: string | RegExp) {
+async function openCron(
+  page: Page,
+  firstRow: string | RegExp = /Queue check|No scheduled tasks yet|暂无定时任务/,
+) {
   const entry = page
     .locator("aside")
     .getByRole("button", { name: /^Scheduled tasks$|^定时任务$/ });
@@ -38,12 +37,6 @@ async function openCreate(tasks: Locator) {
   await expect(submit).toBeVisible();
 }
 
-async function useCron(tasks: Locator) {
-  if (!(await tasks.getByLabel("Cron expression").isVisible())) {
-    await tasks.getByText("Advanced options").click();
-  }
-}
-
 test("creates At, Every and Cron jobs, then deletes one after confirmation", async ({
   page,
 }) => {
@@ -54,6 +47,7 @@ test("creates At, Every and Cron jobs, then deletes one after confirmation", asy
     frames.calls("cron/create").map((frame) => frame.params!);
   await startSession(page, `/workspace/cron-create-${Date.now()}`);
   const tasks = await openCron(page);
+  const prompt = tasks.getByRole("textbox", { name: "What should Octos do?" });
   await tasks.locator('[data-cron-job="cron-1"]').getByRole("checkbox").click();
   await expect
     .poll(() => calls().some((call) => call.method === "cron/toggle"))
@@ -62,15 +56,12 @@ test("creates At, Every and Cron jobs, then deletes one after confirmation", asy
 
   await tasks.getByRole("radio", { name: "Once" }).check();
   await tasks.getByLabel("Run at").fill("2027-01-02T03:04");
-  await tasks
-    .getByRole("textbox", { name: "What should Octos do?" })
-    .fill("Run once");
+  await prompt.fill("Run once");
   // A one-time run outside the current year must name the year, both in the
   // creation summary and later in the list (T-0352).
   await expect(tasks.getByText(/Once, on .*(2027)/)).toBeVisible();
   await tasks.getByRole("button", { name: "Create scheduled task" }).click();
   const once = tasks.locator('[data-cron-job="cron-2"]');
-  await expect(once).toBeVisible();
   await expect(once.getByRole("heading", { name: "Run once" })).toBeVisible();
   await expect(once.getByRole("checkbox")).toBeChecked();
   await expect(once.getByText("Has not run yet")).toBeVisible();
@@ -82,12 +73,11 @@ test("creates At, Every and Cron jobs, then deletes one after confirmation", asy
   await tasks.getByLabel("Every", { exact: true }).fill("45");
   await tasks.getByLabel("Unit").selectOption("minutes");
   await tasks.getByRole("radio", { name: "Run tests and report" }).check();
-  await expect(
-    tasks.getByRole("textbox", { name: "What should Octos do?" }),
-  ).toHaveValue(/^Run tests and report\nRun this project's tests\./);
+  await expect(prompt).toHaveValue(
+    /^Run tests and report\nRun this project's tests\./,
+  );
   await tasks.getByRole("button", { name: "Create scheduled task" }).click();
   const interval = tasks.locator('[data-cron-job="cron-3"]');
-  await expect(interval).toBeVisible();
   await expect(
     interval.getByRole("heading", { name: "Run tests and report" }),
   ).toBeVisible();
@@ -97,23 +87,20 @@ test("creates At, Every and Cron jobs, then deletes one after confirmation", asy
   await tasks.getByRole("radio", { name: "Every week" }).check();
   await tasks.getByRole("combobox", { name: /^Day/ }).selectOption("WED");
   await tasks.getByLabel("Time", { exact: true }).fill("18:30");
-  await tasks
-    .getByRole("textbox", { name: "What should Octos do?" })
-    .fill("Weekly check");
+  await prompt.fill("Weekly check");
   await tasks.getByRole("button", { name: "Create scheduled task" }).click();
   const weekly = tasks.locator('[data-cron-job="cron-4"]');
-  await expect(weekly).toBeVisible();
   await expect(weekly.getByText(/^Every Wednesday at 18:30/)).toBeVisible();
 
   await openCreate(tasks);
-  await useCron(tasks);
+  if (!(await tasks.getByLabel("Cron expression").isVisible())) {
+    await tasks.getByText("Advanced options").click();
+  }
   await tasks
     .getByLabel("Cron expression", { exact: true })
     .fill("0 0 9 1 * *");
   await tasks.getByLabel("Timezone").fill("UTC");
-  await tasks
-    .getByRole("textbox", { name: "What should Octos do?" })
-    .fill("Cron check");
+  await prompt.fill("Cron check");
   await tasks.getByRole("button", { name: "Create scheduled task" }).click();
   await expect(tasks.locator('[data-cron-job="cron-5"]')).toBeVisible();
   expect(created().map((params) => params.schedule)).toEqual([
@@ -125,7 +112,7 @@ test("creates At, Every and Cron jobs, then deletes one after confirmation", asy
   await openCreate(tasks);
   await tasks.getByRole("radio", { name: "Every month" }).check();
   await tasks.getByLabel("Day of month").fill("31");
-  await tasks.getByLabel("What should Octos do?").fill("Month-end report");
+  await prompt.fill("Month-end report");
   await tasks.getByRole("button", { name: "Create scheduled task" }).click();
   const monthly = tasks
     .locator("[data-cron-job]")
@@ -202,8 +189,13 @@ test("shows how each run really went and opens the run it points at", async ({
         job("job-ok", "Weekly report", ago(20.1), session),
         job("job-bad", "Run tests", ago(10.1), session),
         job("job-gone", "Old task", ago(30), "coding:api:gone"),
+        {
+          ...job("job-retry", "Restarted task", ago(5), session),
+          last_status: "error",
+          last_error: "session_open_required",
+        },
       ];
-      frame.result.count = 3;
+      frame.result.count = frame.result.jobs.length;
     }
     if (request?.method === "session/hydrate" && frame.result) {
       frame.result.turns = turns.map((turn) => ({
@@ -249,7 +241,7 @@ test("shows how each run really went and opens the run it points at", async ({
     }
   });
   await startSession(page, `/workspace/cron-create-${Date.now()}`);
-  const tasks = await openCronWith(page, /^Weekly report$/);
+  const tasks = await openCron(page, /^Weekly report$/);
 
   const ok = tasks.locator('[data-cron-job="job-ok"]');
   const bad = tasks.locator('[data-cron-job="job-bad"]');
@@ -257,6 +249,12 @@ test("shows how each run really went and opens the run it points at", async ({
   await expect(bad.getByText(/^Run failed · 10 min ago$/)).toBeVisible();
   await expect(
     bad.getByText("The model is down", { exact: true }),
+  ).toBeVisible();
+
+  await expect(
+    tasks
+      .locator('[data-cron-job="job-retry"]')
+      .getByRole("button", { name: "Open conversation" }),
   ).toBeVisible();
 
   const gone = tasks.locator('[data-cron-job="job-gone"]');

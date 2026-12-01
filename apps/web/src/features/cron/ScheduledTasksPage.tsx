@@ -357,12 +357,7 @@ export function ScheduledTasksPage({
   if (selected) {
     const outcome = outcomes.get(selected.id) ?? { kind: "never" };
     const turn = "turnId" in outcome ? outcome.turnId : null;
-    const reason =
-      outcome.kind === "undelivered"
-        ? outcome.reason
-        : outcome.kind === "failed"
-          ? reasons.get(outcome.turnId)
-          : null;
+    const reason = outcomeReason(outcome, reasons, t);
     return (
       <div className={styles.scroll} data-scheduled-tasks>
         <section className={styles.page} key={selected.id}>
@@ -842,18 +837,14 @@ function JobRow({
 }) {
   const t = useUiText();
   const detail = jobDetail(job);
-  const reason =
-    outcome.kind === "failed"
-      ? (reasons.get(outcome.turnId) ?? null)
-      : outcome.kind === "undelivered"
-        ? outcome.reason
-        : null;
+  const reason = outcomeReason(outcome, reasons, t);
   const turnId = "turnId" in outcome ? outcome.turnId : null;
   const showRun =
     Boolean(job.originSessionId) &&
     outcome.kind !== "reserved" &&
     outcome.kind !== "never" &&
-    outcome.kind !== "undelivered" &&
+    (outcome.kind !== "undelivered" ||
+      outcome.reason === "session_open_required") &&
     outcome.kind !== "pending";
   return (
     <article
@@ -988,6 +979,19 @@ function toneOf(outcome: RunOutcome): string {
     default:
       return "neutral";
   }
+}
+
+function outcomeReason(
+  outcome: RunOutcome,
+  reasons: ReadonlyMap<string, string | null>,
+  t: UiText,
+) {
+  if (outcome.kind === "failed") return reasons.get(outcome.turnId);
+  if (outcome.kind !== "undelivered") return null;
+  if (outcome.reason !== "session_open_required") return outcome.reason;
+  return outcome.stopped
+    ? t("Open the original conversation, then turn this task back on.")
+    : t("Open the original conversation before the next retry.");
 }
 
 function outcomeText(

@@ -3027,6 +3027,10 @@ const catalog: Readonly<Record<string, string>> = {
     "已运行，之后的回复来得太晚，不能确定是这次运行的",
   "Ran; can't tell which reply is this run's":
     "已运行，分不清哪条回复是这次运行的",
+  "Open the original conversation before the next retry.":
+    "请在下次重试前打开创建此任务的会话。",
+  "Open the original conversation, then turn this task back on.":
+    "请打开创建此任务的会话，然后重新启用此任务。",
   "Could not start, so it was turned off": "启动失败，已自动停用",
   "Could not start; it will try again": "启动失败，稍后重试",
   "Turned off": "已停用，不会运行",
