@@ -1780,12 +1780,20 @@ const http = createServer(async (request, response) => {
     await handleUsageRead(request, response, usagePath);
     return;
   }
-  if (usagePath === "/api/auth/status" || usagePath.startsWith("/api/admin/")) {
+  if (
+    MOCK_SIGN_IN_ROUTES.has(usagePath) ||
+    usagePath.startsWith("/api/admin/")
+  ) {
     await handleAdmin(request, response, usagePath);
     return;
   }
   if (request.method === "POST" && usagePath === "/__test__/admin/reset") {
     mockAdmin = freshAdmin();
+    // Off unless asked, so the connect screen of other tests never changes.
+    mockAdmin.emailLogin = new URL(
+      request.url,
+      "http://fixture",
+    ).searchParams.has("email_login");
     mockAuthTokens.add(MOCK_ADMIN_TOKEN);
     response.writeHead(204).end();
     return;
@@ -8566,8 +8574,16 @@ function authTokenFromRequestUrl(requestUrl) {
 // in Core's admin_auth_middleware, only an administrator gets past 401: here a
 // token in mockAdmin.tokens, the admin token or the one it was replaced by.
 const MOCK_ADMIN_TOKEN = "admin-e2e-token";
+const MOCK_SIGN_IN_ROUTES = new Set([
+  "/api/auth/status",
+  "/api/auth/send-code",
+  "/api/auth/verify",
+]);
+// The code every invited address gets by "email" (Core sends a random one).
+const MOCK_EMAILED_CODE = "424242";
 const freshAdmin = () => ({
   tokens: new Set([MOCK_ADMIN_TOKEN]),
+  emailLogin: false,
   rotated: false,
   setupDone: null,
   smtp: {
@@ -8675,20 +8691,6 @@ async function handleAdmin(request, response, path) {
       .end(JSON.stringify(value));
   const refuse = (status, code, message) => json(status, { code, message });
   const state = mockAdmin;
-  if (path === "/api/auth/status") {
-    json(200, {
-      bootstrap_mode: false,
-      email_login_enabled: state.smtp.host !== "" && state.invites.length > 0,
-      admin_token_login_enabled: true,
-      allow_self_registration: state.smtp.allow_self_registration,
-      local_solo_enabled: false,
-    });
-    return;
-  }
-  if (!state.tokens.has(authTokenFromUpgradeRequest(request))) {
-    response.writeHead(401).end();
-    return;
-  }
   let body = {};
   if (request.method === "POST" || request.method === "PATCH") {
     let text = "";
@@ -8699,6 +8701,47 @@ async function handleAdmin(request, response, path) {
       refuse(400, "bad_json", "the request body is not JSON");
       return;
     }
+  }
+  // Core's email-code sign-in: send-code answers the same for any address.
+  const invited = state.invites.find(
+    (entry) =>
+      entry.email ===
+      String(body.email ?? "")
+        .trim()
+        .toLowerCase(),
+  );
+  if (path === "/api/auth/send-code") {
+    json(200, {
+      ok: state.emailLogin,
+      message: state.emailLogin
+        ? "Verification code sent to your email"
+        : "Email login is not available on this server because SMTP is not configured.",
+    });
+    return;
+  }
+  if (path === "/api/auth/verify") {
+    if (!state.emailLogin || !invited || body.code !== MOCK_EMAILED_CODE) {
+      json(200, { ok: false, message: "Invalid or expired code" });
+      return;
+    }
+    const token = `email-e2e-${invited.email.split("@")[0]}`;
+    mockAuthTokens.add(token);
+    json(200, { ok: true, token, user: { email: invited.email } });
+    return;
+  }
+  if (path === "/api/auth/status") {
+    json(200, {
+      bootstrap_mode: false,
+      email_login_enabled: state.emailLogin,
+      admin_token_login_enabled: true,
+      allow_self_registration: state.smtp.allow_self_registration,
+      local_solo_enabled: false,
+    });
+    return;
+  }
+  if (!state.tokens.has(authTokenFromUpgradeRequest(request))) {
+    response.writeHead(401).end();
+    return;
   }
   const route = `${request.method} ${path.slice("/api/admin/".length)}`;
   const user = /^(PATCH|DELETE) users\/(.+)$/.exec(route);

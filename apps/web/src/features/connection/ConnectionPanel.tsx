@@ -2,6 +2,7 @@ import type { ConnectionStatus } from "@octos-org/octoscode-client/protocol";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { connectionEndpointError } from "./validation.ts";
+import { EmailSignInFields, useEmailSignIn } from "./EmailSignIn.tsx";
 import styles from "./ConnectionPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
@@ -43,7 +44,7 @@ interface ConnectionPanelProps {
   discoveredOrigin?: string | null;
   onUseDiscovered?: () => void;
   onChange: (next: ConnectionDraft) => void;
-  onConnect: () => void;
+  onConnect: (next?: ConnectionDraft) => void;
   onDisconnect: () => void;
   onForget: () => void;
   onPreferences?: () => void;
@@ -73,6 +74,7 @@ export function ConnectionPanel({
   const endpointRef = useRef<HTMLInputElement>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [showToken, setShowToken] = useState(false);
+  const email = useEmailSignIn(value.endpoint, pairing || connected);
   const pageOrigin =
     typeof window === "undefined" ? null : window.location.origin;
   const tokenInputRef = useRef<HTMLInputElement>(null);
@@ -97,11 +99,19 @@ export function ConnectionPanel({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (connecting) return;
+    if (connecting || email.busy) return;
     const invalid = connectionEndpointError(value.endpoint);
     setValidationError(invalid);
     if (invalid) {
       endpointRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (email.active) {
+      void email.next((token) => {
+        const next = { ...value, token };
+        onChange(next);
+        onConnect(next);
+      });
       return;
     }
     if (!value.token.trim()) {
@@ -253,49 +263,72 @@ export function ConnectionPanel({
               </small>
             ) : null}
           </div>
-          <div className={styles.tokenField}>
-            <label htmlFor="connection-token">{t("Access token")}</label>
-            <div className={styles.tokenInput}>
-              <input
-                ref={tokenInputRef}
-                id="connection-token"
-                name="token"
-                value={value.token}
-                onChange={(event) => field("token", event.target.value)}
-                placeholder={t("Paste your access token")}
-                type={showToken ? "text" : "password"}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                disabled={connecting}
-                aria-invalid={tokenInvalid ? "true" : undefined}
-                aria-describedby={`connection-token-help${tokenInvalid ? " connection-token-error" : ""}`}
-              />
-              <button
-                className={styles.showToken}
-                type="button"
-                onClick={() => setShowToken((shown) => !shown)}
-                disabled={connecting}
-                aria-label={
-                  showToken ? t("Hide access token") : t("Show access token")
-                }
-              >
-                {showToken ? t("Hide") : t("Show")}
-              </button>
-            </div>
-            <small id="connection-token-help" className={styles.fieldHelp}>
-              {t("Required only if your server uses authentication.")}
-            </small>
-            {validationError && tokenInvalid ? (
-              <small
-                id="connection-token-error"
-                className={styles.validation}
-                role="alert"
-              >
-                {t(validationError)}
+          {email.active ? (
+            <EmailSignInFields
+              sign={email}
+              disabled={connecting}
+              onUseToken={() => {
+                email.close();
+                tokenInputRef.current?.focus({ preventScroll: true });
+              }}
+            />
+          ) : (
+            <div className={styles.tokenField}>
+              <label htmlFor="connection-token">{t("Access token")}</label>
+              <div className={styles.tokenInput}>
+                <input
+                  ref={tokenInputRef}
+                  id="connection-token"
+                  name="token"
+                  value={value.token}
+                  onChange={(event) => field("token", event.target.value)}
+                  placeholder={t("Paste your access token")}
+                  type={showToken ? "text" : "password"}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={connecting}
+                  aria-invalid={tokenInvalid ? "true" : undefined}
+                  aria-describedby={`connection-token-help${tokenInvalid ? " connection-token-error" : ""}`}
+                />
+                <button
+                  className={styles.showToken}
+                  type="button"
+                  onClick={() => setShowToken((shown) => !shown)}
+                  disabled={connecting}
+                  aria-label={
+                    showToken ? t("Hide access token") : t("Show access token")
+                  }
+                >
+                  {showToken ? t("Hide") : t("Show")}
+                </button>
+              </div>
+              <small id="connection-token-help" className={styles.fieldHelp}>
+                {t("Required only if your server uses authentication.")}
               </small>
-            ) : null}
-          </div>
+              {validationError && tokenInvalid ? (
+                <small
+                  id="connection-token-error"
+                  className={styles.validation}
+                  role="alert"
+                >
+                  {t(validationError)}
+                </small>
+              ) : null}
+              {email.offered ? (
+                <div className={styles.fieldHeading}>
+                  <button
+                    type="button"
+                    className={styles.usePage}
+                    disabled={connecting}
+                    onClick={email.open}
+                  >
+                    {t("Sign in with a code sent to your email instead")}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
         {error ? (
           <div className={styles.error} role="alert">
@@ -354,8 +387,16 @@ export function ConnectionPanel({
             </button>
           </div>
         ) : (
-          <button className={styles.connect} type="submit">
-            {t("Connect")}
+          <button
+            className={styles.connect}
+            type="submit"
+            disabled={email.busy}
+          >
+            {email.active
+              ? email.step === "email"
+                ? t("Email me a code")
+                : t("Sign in with the code")
+              : t("Connect")}
           </button>
         )}
         <p className={styles.note}>

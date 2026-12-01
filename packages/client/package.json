@@ -18,6 +18,7 @@
     "./research": "./src/research.ts",
     "./cron": "./src/cron.ts",
     "./media": "./src/media.ts",
+    "./server-url": "./src/server-url.ts",
     "./usage": "./src/usage.ts",
     "./admin": "./src/admin.ts",
     "./memory": "./src/memory.ts",

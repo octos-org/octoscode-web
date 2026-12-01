@@ -4162,6 +4162,28 @@ const catalog: Readonly<Record<string, string>> = {
   "e.g. user.delete": "例如 user.delete",
   "e.g. octos@example.com": "例如 octos@example.com",
   PID: "进程号",
+  // Email-code sign-in on the connect screen (T-0909).
+  "Sign in with a code sent to your email instead": "改用邮箱验证码登录",
+  "Email me a code": "把验证码发到我的邮箱",
+  "Sign in with the code": "用验证码登录",
+  "Invited by this server's administrator? Enter your email and you'll get a sign-in code.":
+    "受这台服务器的管理员邀请？输入邮箱即可收到登录验证码。",
+  "If {email} may sign in to this server, a code is on its way. It works for 5 minutes.":
+    "如果 {email} 可以登录这台服务器，验证码已经发出，5 分钟内有效。",
+  "Code from the email": "邮件里的验证码",
+  "Send a new code": "重新发送验证码",
+  "Use another email": "换一个邮箱",
+  "Use an access token instead": "改用访问令牌",
+  "Enter your email address.": "请输入你的邮箱地址。",
+  "Enter the code from the email.": "请输入邮件里的验证码。",
+  "Couldn’t reach the server. Check its address, then try again.":
+    "无法连接服务器。请检查地址后重试。",
+  "This server has no email sign-in. Use an access token instead.":
+    "这台服务器不支持邮箱登录，请改用访问令牌。",
+  "This server can’t send sign-in emails yet. Ask its administrator to set up its mail server.":
+    "这台服务器暂时无法发送登录邮件。请联系管理员设置邮件服务器。",
+  "That code is wrong or has expired. Check the email, or send a new code.":
+    "验证码不对或已过期。请核对邮件，或重新发送验证码。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };
