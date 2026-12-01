@@ -445,6 +445,10 @@ export interface OctosSessionRuntime {
     question: UserQuestionRequested | null;
     busy: boolean;
     error: string | null;
+    respondWithRule: (
+      approvalId: string,
+      commit: import("@octos-org/octoscode-client/approval-rules").RuleCommit,
+    ) => Promise<void>;
     respondApproval: (
       decision: ApprovalDecision,
       scope: ApprovalScope,
@@ -4240,6 +4244,13 @@ export function useOctosSession({
     },
     interactions: {
       ...interactionSnapshot,
+      respondWithRule: (id, commit) =>
+        interactionLedger &&
+        interactionSnapshot.approval?.approvalId === id &&
+        interactionLedger.getSnapshot().approval ===
+          interactionSnapshot.approval
+          ? interactionLedger.respondWithRule(id, commit)
+          : Promise.reject(new Error("Approval is no longer available")),
       respondApproval: (decision, scope) =>
         interactionLedger?.getSnapshot().approval ===
         interactionSnapshot.approval

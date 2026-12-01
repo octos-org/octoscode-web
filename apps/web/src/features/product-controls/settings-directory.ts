@@ -23,6 +23,13 @@ interface Setting {
 
 const settings: readonly Setting[] = [
   {
+    id: "approval-rules",
+    section: "rules",
+    label: "Approval rules",
+    keywords:
+      "permission path command domain policy workspace 审批 规则 命令 路径 域名",
+  },
+  {
     id: "appearance",
     section: "general",
     label: "Light / dark appearance",

@@ -936,6 +936,14 @@ label > span {
   flex-direction: column;
 }
 
+.approval-card > [data-setting-id="approval-rules"] {
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+}
+.approval-card details {
+  overflow-wrap: anywhere;
+}
 .approval-card {
   border: 1px solid var(--dsw-alias-state-warn-secondary);
 }
@@ -1020,6 +1028,7 @@ label > span {
 
 .approval-actions {
   display: flex;
+  flex-wrap: wrap;
   flex: none;
   align-items: center;
   justify-content: flex-end;

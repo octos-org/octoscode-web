@@ -17,6 +17,9 @@ export function parseApprovalRespondResult(
     return null;
   }
   return {
+    ...(value.rule_receipt === undefined
+      ? {}
+      : { rule_receipt: value.rule_receipt }),
     approval_id: value.approval_id,
     accepted: value.accepted,
     status: value.status,
