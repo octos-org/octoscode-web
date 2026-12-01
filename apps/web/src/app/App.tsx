@@ -4064,11 +4064,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
       serverVersion={serverVersion}
-      onCompose={() => {
-        if (presentation === "drawer") closePanelDrawer();
-        setConversationTab("chat");
-        requestAnimationFrame(() => composerRef.current?.focus());
-      }}
+      onCompose={
+        !offlineHold && interactions.approval
+          ? null
+          : () => {
+              if (presentation === "drawer") closePanelDrawer();
+              setConversationTab("chat");
+              requestAnimationFrame(() => {
+                const input = composerRef.current;
+                if (input && !input.disabled) input.focus();
+                else conversationScrollRef.current?.focus();
+              });
+            }
+      }
       width={panelLayout.width}
       availableWidth={() =>
         workspaceMainRef.current?.clientWidth ?? window.innerWidth

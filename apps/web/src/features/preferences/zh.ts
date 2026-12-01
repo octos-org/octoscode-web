@@ -1152,6 +1152,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Retry opening": "重试打开",
   Changes: "改动",
   "Changes scope": "改动范围",
+  "Back to conversation": "返回对话",
   "Session change preview": "会话改动预览",
   "Workspace uncommitted changes": "工作区未提交改动",
   "Includes staged, unstaged and untracked files. Changes may come from other sessions.":

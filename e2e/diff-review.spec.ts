@@ -92,20 +92,12 @@ test("diff syntax and word marks keep inert, selectable text beside the chat and
     replacement.map((line) => line.content),
   );
   expect(await dialog.locator("img, script").count()).toBe(0);
-  expect(
+  const changedWords = async (row: string) =>
     (
-      await dialog
-        .locator('.diff-removed [class*="changedWord"]')
-        .allTextContents()
-    ).join(""),
-  ).toBe("旧值😀false");
-  expect(
-    (
-      await dialog
-        .locator('.diff-added [class*="changedWord"]')
-        .allTextContents()
-    ).join(""),
-  ).toBe("新值🌏true");
+      await dialog.locator(`${row} [class*="changedWord"]`).allTextContents()
+    ).join("");
+  expect(await changedWords(".diff-removed")).toBe("旧值😀false");
+  expect(await changedWords(".diff-added")).toBe("新值🌏true");
   // The conversation stays readable beside the open diff.
   await expect(messageBox(page)).toBeInViewport();
   const selected = await codes.nth(2).evaluate((element) => {
@@ -124,6 +116,14 @@ test("diff syntax and word marks keep inert, selectable text beside the chat and
   expect(await hunk.evaluate((element) => element.scrollLeft)).toBeGreaterThan(
     0,
   );
+  await hunk.press("Tab");
+  const back = dialog.getByRole("button", { name: "Back to conversation" });
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(hunk).toBeFocused();
+  await hunk.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(messageBox(page)).toBeFocused();
   await page.getByRole("button", { name: "Close session panel" }).click();
   await expect(dialog).toBeHidden();
   // On a phone the same tab opens as a drawer that fits the screen.

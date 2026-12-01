@@ -48,7 +48,7 @@ export interface OutputsTabProps {
   onOpenTask?: ((taskId: string) => void) | undefined;
   /** Chat's file-outputs permission entry (T-E); absent in Code. */
   headerNote?: React.ReactNode | undefined;
-  onCompose: () => void;
+  onCompose: (() => void) | null;
   /** A chat's folder is "this folder", never a workspace. */
   chat?: boolean | undefined;
 }
@@ -209,9 +209,11 @@ export function OutputsTab(props: OutputsTabProps) {
               "Nothing yet. Files Octos writes or sends in this session show here.",
             )}
           </p>
-          <button type="button" onClick={props.onCompose}>
-            {t("Write a request")}
-          </button>
+          {props.onCompose ? (
+            <button type="button" onClick={props.onCompose}>
+              {t("Write a request")}
+            </button>
+          ) : null}
         </div>
       </div>
     );
