@@ -1,36 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   SessionInteractionLedger,
   StaleInteractionGenerationError,
-  type SessionInteractionClient,
 } from "./session-interaction-ledger.ts";
 
 const endpoint = "ws://server.test/ui";
 const cfg = { endpoint, sessionId: "s1" };
 
-interface Call {
-  method: string;
-  params: Record<string, unknown>;
-}
-
-function fakeClient() {
-  const calls: Call[] = [];
-  const client: SessionInteractionClient = {
-    respondApproval: async (params) => {
-      calls.push({ method: "approval/respond", params: { ...params } });
-      return { approval_id: params.approval_id, accepted: true };
-    },
-    respondUserQuestion: async (params) => {
-      calls.push({ method: "user_question/respond", params: { ...params } });
-      return { question_id: params.question_id, accepted: true };
-    },
-  };
-  return { client, calls };
-}
-
 describe("SessionInteractionLedger", () => {
   it("resolve fails closed when the Session reconnected since observation", async () => {
-    const { client, calls } = fakeClient();
+    const send = vi.fn();
+    const client = { respondApproval: send, respondUserQuestion: send };
     let generation = 5;
     const ledger = new SessionInteractionLedger({
       authorityFor: () => ({ generation, client, sessionId: "s1" }),
@@ -51,6 +31,6 @@ describe("SessionInteractionLedger", () => {
     await expect(
       ledger.resolve(record, { decision: "approve" }),
     ).rejects.toBeInstanceOf(StaleInteractionGenerationError);
-    expect(calls).toHaveLength(0); // never write into a stale socket
+    expect(send).not.toHaveBeenCalled(); // never write into a stale socket
   });
 });

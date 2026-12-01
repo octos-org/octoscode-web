@@ -1,3 +1,4 @@
+import { RULES_FEATURE } from "./approval-rules.ts";
 import {
   SESSION_HISTORY_SEARCH,
   parseHistoryPage,
@@ -150,6 +151,7 @@ const loadInteractionResponses = () => import("./interaction-responses.ts");
 export const EXTERNAL_DRIVER_V1_UI_FEATURE = "external_driver_v1";
 
 export const DEFAULT_UI_FEATURES = [
+  RULES_FEATURE,
   "catalog.bootstrap.v1",
   DELIVERED_TEXT_EDIT_FEATURE,
   CORE_UI_FEATURES.APPROVAL_TYPED_V1,
@@ -373,6 +375,14 @@ export class OctosUiClient {
   ) {
     const { createMemoryCommands } = await import("./memory.ts");
     return createMemoryCommands(this.invoke, capabilities, sessionId);
+  }
+
+  async approvalRuleCommands(
+    sessionId: string,
+    capabilities: UiProtocolCapabilities,
+  ) {
+    const { createRuleCommands } = await import("./approval-rules.ts");
+    return createRuleCommands(this.invoke, sessionId, capabilities);
   }
 
   async notificationCommands(capabilities: UiProtocolCapabilities) {

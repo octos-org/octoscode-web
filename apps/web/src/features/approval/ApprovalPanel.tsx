@@ -1,4 +1,10 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  approvalResource,
+  canCommitApprovalRule,
+  type RuleCommit,
+} from "@octos-org/octoscode-client/approval-rules";
+import { ApprovalRules, type RuleContext } from "./ApprovalRules.tsx";
 import {
   approvalDiffPreviewId,
   isRecord,
@@ -6,6 +12,7 @@ import {
   type ApprovalRequested,
   type ApprovalScope,
 } from "@octos-org/octoscode-client/protocol";
+import { matchesSessionScope } from "../session/scope.ts";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
@@ -27,6 +34,9 @@ interface ApprovalPanelProps {
    * ("for this session") and sandbox escalations stay on the computer.
    */
   onceOnly?: boolean;
+  ruleContext?: RuleContext | null;
+  ruleContextKey?: string;
+  onSaveRule?: (id: string, commit: RuleCommit) => Promise<void>;
   /** Stays in reach here: the card covers the dock while it waits. */
   notice?: ReactNode;
 }
@@ -39,12 +49,38 @@ export function ApprovalPanel({
   onInterrupt,
   onReviewDiff,
   onceOnly = false,
+  ruleContext,
+  ruleContextKey,
+  onSaveRule,
   notice,
 }: ApprovalPanelProps) {
   const t = useUiText();
   const escalation = onceOnly && isSandboxEscalation(approval);
-  const allowSession = !onceOnly;
-  const allowOnce = !escalation;
+  const resource = approvalResource(approval);
+  const [editing, setEditing] = useState(false);
+  const [manifestOpen, setManifestOpen] = useState(false);
+  const [boundApproval, setBoundApproval] = useState(approval);
+  if (boundApproval !== approval) {
+    setBoundApproval(approval);
+    setManifestOpen(false);
+    setEditing(false);
+  }
+  const canOffer =
+    !onceOnly &&
+    !isSandboxEscalation(approval) &&
+    resource?.persist &&
+    ruleContext?.writable &&
+    onSaveRule &&
+    matchesSessionScope(
+      ruleContext.sessionId,
+      approval.sessionId,
+      approval.topic,
+    ) &&
+    canCommitApprovalRule(ruleContext.caps);
+  const ruleEditor = Boolean(canOffer && editing);
+  const allowSession = !onceOnly && !resource?.once;
+  const allowOnce =
+    !escalation && (!resource?.bulk || (resource.complete && manifestOpen));
   const command = approvalCommand(approval.typedDetails);
   const body = approvalBody(approval.body, command, t);
   const previewId = approvalDiffPreviewId(approval);
@@ -72,6 +108,8 @@ export function ApprovalPanel({
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
       busy ||
+      ruleEditor ||
+      event.target instanceof HTMLSelectElement ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
@@ -79,7 +117,12 @@ export function ApprovalPanel({
       event.nativeEvent.keyCode === 229
     )
       return;
-    if (event.key.toLowerCase() === "d" && previewId && onReviewDiff) {
+    if (
+      event.key.toLowerCase() === "d" &&
+      !resource?.bulk &&
+      previewId &&
+      onReviewDiff
+    ) {
       event.preventDefault();
       onReviewDiff(previewId);
     } else if (event.key.toLowerCase() === "y" && allowOnce) {
@@ -102,10 +145,42 @@ export function ApprovalPanel({
       dialogClassName="approval-card"
       labelledBy="approval-title"
       describedBy={describedBy}
-      {...(busy || !onInterrupt ? {} : { onEscape: onInterrupt })}
+      {...(ruleEditor
+        ? {}
+        : busy || !onInterrupt
+          ? {}
+          : { onEscape: onInterrupt })}
       onKeyDown={handleKeyDown}
     >
-      {notice}
+      {!resource?.bulk && notice}
+      {resource?.bulk && (
+        <div className="approval-body">
+          <strong>
+            {resource.count === null
+              ? t("This deletion requires individual approval.")
+              : t("Deleting {count} files requires individual approval.", {
+                  count: resource.count,
+                })}
+          </strong>
+          {resource.complete ? (
+            <details
+              open={manifestOpen}
+              onToggle={(e) => setManifestOpen(e.currentTarget.open)}
+            >
+              <summary>{t("View deletion manifest")}</summary>
+              <ul>
+                {resource.manifest?.map((path, i) => (
+                  <li key={i}>{path}</li>
+                ))}
+              </ul>
+            </details>
+          ) : (
+            <p role="alert">
+              {t("The complete deletion manifest is unavailable.")}
+            </p>
+          )}
+        </div>
+      )}
       <div className="approval-strip">
         <span className="approval-dot" />
         <span>{t("Approval required")}</span>
@@ -130,7 +205,9 @@ export function ApprovalPanel({
                   : "Network not specified",
             ),
             deletion: t(
-              impact.destructive ? "May delete files" : "No deletion indicated",
+              resource?.bulk || impact.destructive
+                ? "May delete files"
+                : "No deletion indicated",
             ),
           })}
         </p>
@@ -160,50 +237,73 @@ export function ApprovalPanel({
           </p>
         ) : null}
       </div>
-      <div className="approval-actions">
-        {previewId && onReviewDiff ? (
+      {ruleEditor && ruleContext && onSaveRule ? (
+        <ApprovalRules
+          key={ruleContextKey}
+          context={ruleContext}
+          card={{ approval, save: onSaveRule, cancel: () => setEditing(false) }}
+        />
+      ) : (
+        <div className="approval-actions">
+          {canOffer && (
+            <button
+              type="button"
+              className="takeover-button"
+              disabled={busy}
+              onClick={() => setEditing(true)}
+            >
+              {t("Always allow this kind…")}
+            </button>
+          )}
+          {!resource?.bulk && previewId && onReviewDiff ? (
+            <button
+              className="takeover-button"
+              type="button"
+              disabled={busy}
+              onClick={() => onReviewDiff(previewId)}
+            >
+              {t("Review diff") + " "}
+              <kbd>D</kbd>
+            </button>
+          ) : null}
           <button
-            className="takeover-button"
+            className="takeover-button reject"
             type="button"
             disabled={busy}
-            onClick={() => onReviewDiff(previewId)}
+            onClick={() => onDecide("deny", "request")}
           >
-            {t("Review diff") + " "}
-            <kbd>D</kbd>
+            {t("Deny") + " "}
+            <kbd>N</kbd>
           </button>
-        ) : null}
-        <button
-          className="takeover-button reject"
-          type="button"
-          disabled={busy}
-          onClick={() => onDecide("deny", "request")}
-        >
-          {t("Deny") + " "}
-          <kbd>N</kbd>
-        </button>
-        {allowSession ? (
-          <button
-            className="takeover-button"
-            type="button"
-            disabled={busy}
-            onClick={() => onDecide("approve", "session")}
-          >
-            {t("Allow for this session") + " "}
-            <kbd>S</kbd>
-          </button>
-        ) : null}
-        {allowOnce ? (
-          <button
-            className="takeover-button primary"
-            type="button"
-            disabled={busy}
-            aria-busy={busy || undefined}
-            onClick={() => onDecide("approve", "request")}
-          >
-            {busy ? t("Sending…") : t("Allow once")} <kbd>Y</kbd>
-          </button>
-        ) : null}
-      </div>
+          {allowSession ? (
+            <button
+              className="takeover-button"
+              type="button"
+              disabled={busy}
+              onClick={() => onDecide("approve", "session")}
+            >
+              {t("Allow for this session") + " "}
+              <kbd>S</kbd>
+            </button>
+          ) : null}
+          {allowOnce ? (
+            <button
+              className="takeover-button primary"
+              type="button"
+              disabled={busy}
+              aria-busy={busy || undefined}
+              onClick={() => onDecide("approve", "request")}
+            >
+              {busy
+                ? t("Sending…")
+                : resource?.bulk
+                  ? t("Approve this deletion once")
+                  : t("Allow once")}{" "}
+              <kbd>Y</kbd>
+            </button>
+          ) : null}
+        </div>
+      )}
     </ModalSurface>
   );
 }

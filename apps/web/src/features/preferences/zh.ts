@@ -4334,6 +4334,60 @@ const catalog: Readonly<Record<string, string>> = {
     "这台服务器暂时无法发送登录邮件。请联系管理员设置邮件服务器。",
   "That code is wrong or has expired. Check the email, or send a new code.":
     "验证码不对或已过期。请核对邮件，或重新发送验证码。",
+  "The workspace changed. Review the current workspace before continuing.":
+    "工作区已变更，请核对当前工作区再继续。",
+  "This server does not offer workspace approval rules.":
+    "此服务器不支持工作区审批规则。",
+  "You can view approval rules for this workspace.":
+    "当前可查看此工作区的审批规则。",
+  "Approval rules": "审批规则",
+  "Core confirmed revision {revision}.": "Core 已确认修订 {revision}。",
+  "Could not load approval rules.": "无法加载审批规则。",
+  "Permission to change rules was refused.": "服务器拒绝了修改规则的请求。",
+  "The rules changed or the preview expired. Review the latest revision and preview again.":
+    "规则已变更或预览已过期。请核对最新修订并重新预览。",
+  "Core did not confirm the change. Retry the same request or preview again.":
+    "Core 尚未确认此次更改，可重试原请求或重新预览。",
+  "Could not verify the rule preview. Check the selection and retry.":
+    "无法确认规则预览，请核对所选范围后重试。",
+  "Loading approval rules…": "正在加载审批规则…",
+  Effective: "生效",
+  Restricted: "受限",
+  "Revoke rule": "撤销规则",
+  "No approval rules in this workspace.": "当前工作区没有审批规则。",
+  "Add approval rule": "添加审批规则",
+  "Remembered session decisions": "本会话已记住的决定",
+  "Save a rule for this approval": "为此次审批保存规则",
+  "Approval rule": "审批规则",
+  "Rule scope": "规则范围",
+  "Resource type": "资源类型",
+  Executable: "可执行程序",
+  "Argument prefix (one argument per line)": "参数前缀（每行一个参数）",
+  "Include subdirectories": "包含子目录",
+  "Match direct subdomains only": "仅匹配下一层子域名",
+  Decision: "决定",
+  "Preview rule change": "预览规则变更",
+  "Core preview": "Core 预览",
+  "Shadowed by": "优先覆盖此规则的规则",
+  "Overlapping rules": "部分重叠的规则",
+  "Revoke this rule in Workspace → Approval rules.":
+    "可在「工作区 → 审批规则」中撤销此规则。",
+  "Save rule and allow once": "保存规则并允许本次",
+  "Confirm revocation": "确认撤销",
+  "Save rule": "保存规则",
+  "Back to approval": "返回审批",
+  Allow: "允许",
+  Ask: "询问",
+  Execute: "执行",
+  "File path": "文件路径",
+  "Network domain": "网络域名",
+  "This deletion requires individual approval.": "此次删除需要单独确认。",
+  "Deleting {count} files requires individual approval.":
+    "将删除 {count} 个文件，需要单独确认。",
+  "View deletion manifest": "查看删除清单",
+  "The complete deletion manifest is unavailable.": "无法读取完整删除清单。",
+  "Always allow this kind…": "以后这一类都允许…",
+  "Approve this deletion once": "仅批准这次删除",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

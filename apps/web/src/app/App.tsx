@@ -50,6 +50,7 @@ import { useAdminState } from "../features/admin/use-admin-state.ts";
 import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
 import { useSpendingLimits } from "../features/usage/spending-limits.ts";
 import { swarmLocation, writeSwarmLocation } from "../features/swarm/route.ts";
+import { canListRules } from "@octos-org/octoscode-client/approval-rules";
 import { sessionUsage } from "../features/composer-bar/session-usage.ts";
 import { draftEstimate } from "../features/composer-bar/draft-estimate.ts";
 import { useLiveContext } from "../features/context/live-context.ts";
@@ -623,6 +624,10 @@ const DRAFT_ESTIMATE_DELAY_MS = 300;
 const RemoteHome = lazyNamed(
   () => import("../features/remote/RemoteHome.tsx"),
   (module) => module.RemoteHome,
+);
+const ApprovalRules = lazyNamed(
+  () => import("../features/approval/ApprovalRules.tsx"),
+  (module) => module.ApprovalRules,
 );
 const ApprovalPanel = lazyNamed(
   () => import("../features/approval/ApprovalPanel.tsx"),
@@ -6578,6 +6583,29 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     (supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_FILES_LIST) ||
       supportsMethod(session.capabilities, APPUI_SNAPSHOT_METHODS.LIST)),
   );
+  const ruleContext =
+    session.authenticated &&
+    protocol.client &&
+    session.opened &&
+    session.capabilities &&
+    canListRules(session.capabilities)
+      ? {
+          client: protocol.client,
+          caps: session.capabilities,
+          sessionId: session.opened.session_id,
+          writable:
+            !remote &&
+            !readOnlyPeer &&
+            tabLock.state.kind !== "held-elsewhere" &&
+            !offlineHold,
+        }
+      : null;
+  const ruleContextKey = JSON.stringify([
+    protocol.authorityKey,
+    session.opened?.session_id,
+    activeWorkspacePath,
+    ruleContext?.writable,
+  ]);
   const settingsAvailable: SettingsAvailability = {
     notifications: Boolean(attentionSettings),
     mute: Boolean(attentionSettings?.sessionMute),
@@ -6597,6 +6625,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const settingsShown: Record<SettingsSectionId, boolean> = {
     general: true,
     connectors: connectorsSettingsAvailable,
+    rules: Boolean(ruleContext),
     storage: storageSettingsAvailable,
     models: showModelsSettings,
     skills: skillsSettingsAvailable,
@@ -7566,6 +7595,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           key={activeSessionKey ?? undefined}
                           chat={chatOnScreen}
                           approval={interactions.approval}
+
                           revealEntryId={revealUserEntry?.id ?? null}
                           highlightedEntryId={highlightedUserEntryId}
                           fileOutputRecovery={
@@ -7951,6 +7981,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   fallback={<DeferredSurface label="Loading approval…" />}
                 >
                   <ApprovalPanel
+                    ruleContext={ruleContext}
+                    ruleContextKey={ruleContextKey}
+                    onSaveRule={interactions.respondWithRule}
                     approval={interactions.approval}
                     busy={interactions.busy}
                     error={interactions.error}
@@ -9643,6 +9676,30 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             labels={translateLabels(SETTINGS_LABELS, t)}
             available={settingsAvailable}
             slots={{
+              ...(ruleContext
+                ? {
+                    rules: (
+                      <Suspense
+                        fallback={
+                          <DeferredSurface label="Loading approval rules…" />
+                        }
+                      >
+                        <ApprovalRules
+                          key={ruleContextKey}
+                          context={ruleContext}
+                          {...(viewRememberedApprovals
+                            ? {
+                                onRemembered: () => {
+                                  setSettingsOpen(false);
+                                  viewRememberedApprovals();
+                                },
+                              }
+                            : {})}
+                        />
+                      </Suspense>
+                    ),
+                  }
+                : {}),
               ...(storageSettingsAvailable &&
               protocol.client &&
               session.capabilities
@@ -9800,6 +9857,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </section>
                   <section data-settings-group="">
                     <h2>{t("Server and workspace")}</h2>
+                    {session.authenticated &&
+                      session.opened &&
+                      session.capabilities &&
+                      !canListRules(session.capabilities) && (
+                        <p>
+                          {t(
+                            "This server does not offer workspace approval rules.",
+                          )}
+                        </p>
+                      )}
                     <GeneralSettingsContent
                       onViewRememberedApprovals={viewRememberedApprovals}
                       {...(session.opened?.active_profile_id &&
@@ -10411,6 +10478,7 @@ const SETTINGS_LABELS = {
   skills: "Skills",
   memory: "Memory",
   connectors: "Connectors",
+  rules: "Approval rules",
   storage: "Storage",
   setup: "Server setup",
   users: "Users",

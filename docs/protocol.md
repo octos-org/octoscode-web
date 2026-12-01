@@ -8,6 +8,27 @@ Octos Core. The authoritative Rust contract lives in:
 
 The browser client must not become a second protocol authority.
 
+## Candidate workspace approval rules
+
+N115 awaits the Core UPCR and live integration. The Web adapter requests
+`approval.resource_rules.v1` during negotiation. The workspace settings entry
+requires the feature and `approval/rules/list`. Editing also requires a host
+connection, Core's `can_manage` flag and the advertised mutation methods.
+
+| Candidate call           | Scope and receipt                                                                                                                                                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approval/rules/list`    | The session selects the workspace. The first page returns its identity, revision, permission mode, authority and rules with effective status and reasons. Continuation requests carry the same workspace and revision. |
+| `approval/rules/preview` | The workspace, expected revision and structured intent identify the change. Core describes the effective before/after, overlaps and deny exceptions. An applicable preview carries an opaque token.                    |
+| `approval/rules/apply`   | Submit the token with its workspace, expected revision and a stable idempotency key. A matching receipt identifies the action, rule and new revision.                                                                  |
+| `approval/respond`       | For an explicitly persistable request, send a single request-scoped approval with a `rule_commit`. The accepted response must include a matching creation receipt.                                                     |
+
+The approval event supplies the narrowest scope and selectable scope IDs in
+`typed_details.resource_rules`. Changing the selection discards its preview. A
+revision conflict or expired preview requires a fresh preview. An uncertain
+write can be retried with its original key. A bulk deletion requires an explicit
+one-time decision on the complete file manifest. Core owns the manifest binding,
+durable policy, idempotency and enforcement at execution.
+
 ## Connection and capability negotiation
 
 The React-free client connects to `/api/ui-protocol/ws`, validates JSON-RPC

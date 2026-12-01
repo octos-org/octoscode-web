@@ -16,6 +16,7 @@
     "./skills": "./src/skills.ts",
     "./skill-actions": "./src/skill-actions.ts",
     "./research": "./src/research.ts",
+    "./approval-rules": "./src/approval-rules.ts",
     "./notification-subscriptions": "./src/notification-subscriptions.ts",
     "./cron": "./src/cron.ts",
     "./media": "./src/media.ts",

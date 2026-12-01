@@ -95,6 +95,7 @@ export type SettingsSectionId =
   | "skills"
   | "memory"
   | "connectors"
+  | "rules"
   | "storage"
   // Administration (RFC octos#3456): present only for a server administrator.
   | "setup"
@@ -110,6 +111,7 @@ export interface SettingsLabels {
   skills: string;
   memory: string;
   connectors: string;
+  rules: string;
   storage: string;
   setup: string;
   users: string;
@@ -124,6 +126,7 @@ export interface SettingsSlots {
   skills?: ReactNode;
   memory?: ReactNode;
   connectors?: ReactNode;
+  rules?: ReactNode;
   storage?: ReactNode;
   setup?: ReactNode;
   users?: ReactNode;

@@ -115,7 +115,10 @@ export function SettingsDialog({
     if (focusRequest) setDestination(focusRequest);
   }
   const groups: { title: string; sections: SettingsSectionId[] }[] = [
-    { title: t("Workspace"), sections: ["general", "connectors", "storage"] },
+    {
+      title: t("Workspace"),
+      sections: ["general", "rules", "connectors", "storage"],
+    },
     { title: t("Assistant"), sections: ["models", "skills", "memory"] },
     {
       title: t("Administration"),
@@ -137,6 +140,7 @@ export function SettingsDialog({
     skills: SkillsIcon,
     memory: MemoryIcon,
     connectors: ConnectorsIcon,
+    rules: ShieldIcon,
     storage: FolderIcon,
     setup: ShieldIcon,
     users: ExpertsIcon,
