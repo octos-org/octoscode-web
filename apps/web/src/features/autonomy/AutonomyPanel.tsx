@@ -217,7 +217,6 @@ export function AutonomyPanel({
               ) : null}
               <button
                 type="submit"
-                aria-label={t("Set session goal")}
                 disabled={state.goalBusy || objective.trim() === ""}
               >
                 {t("Set goal")}

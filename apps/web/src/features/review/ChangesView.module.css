@@ -87,33 +87,10 @@
 }
 
 .changedPath {
-  display: grid;
   min-width: 0;
-}
-
-.changedPath strong,
-.changedPath small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.changedPath strong {
+  overflow-wrap: anywhere;
   color: var(--dsw-alias-label-primary);
   font: 500 0.75rem/1.125rem var(--dsw-font-family-code);
-}
-
-.changedPath small {
-  color: var(--dsw-alias-label-tertiary);
-  font: 400 var(--dsw-font-size-micro)/1rem var(--dsw-font-family-code);
-}
-
-.changed em {
-  margin-left: auto;
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsw-font-size-micro);
-  font-style: normal;
 }
 
 .preview {
@@ -232,4 +209,9 @@
 
 .code :global(.shiki-underline) {
   text-decoration: underline;
+}
+
+/* Word changes have a second tinted background under the syntax token. */
+.code .changedWord {
+  color: var(--dsw-alias-label-primary);
 }

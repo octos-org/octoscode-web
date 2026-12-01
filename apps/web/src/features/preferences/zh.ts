@@ -980,7 +980,6 @@ const catalog: Readonly<Record<string, string>> = {
   Sessions: "会话",
   "Sessions are still loading.": "会话仍在加载。",
   "Set goal": "设置目标",
-  "Set session goal": "设置会话目标",
   "Sets the default for the active Octos profile and affects every Session using that profile. This is not a Session-only override.":
     "设置当前 Octos 配置档案的默认值，影响使用该档案的所有会话，而非仅覆盖当前会话。",
   Settings: "设置",
@@ -3331,7 +3330,7 @@ const catalog: Readonly<Record<string, string>> = {
   "You are “{name}”. Your angle: {focus}": "你是「{name}」。你的角度：{focus}",
   // T-0440: a member's angle reworded for one team only.
   "Adjust for this task": "按这次任务调整",
-  "Adjust {member}'s angle for this task": "按这次任务调整「{member}」的分工",
+  "Adjust for this task: {member}": "按这次任务调整：{member}",
   "{member}: angle for this task": "「{member}」这次的分工",
   "Same as the default. One paragraph; line breaks become spaces.":
     "和默认一样。写成一段，换行会变成空格。",

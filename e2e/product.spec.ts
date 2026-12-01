@@ -981,24 +981,7 @@ test("keeps the DSH-aligned dark product shell WCAG A/AA clean", async ({
     )
     .toBe(true);
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
-  const violations = await axeViolations(page, undefined, tags);
-  // axe's label-content-name-mismatch walks the whole subtree of an
-  // aria-labelled element, so a workspace TREE CONTAINER (role=treeitem with
-  // aria-expanded) is flagged even though its accessible name is exactly the
-  // workspace's own visible row text and the nested session rows are
-  // interactive elements with accessible names of their own. Container tree
-  // items are scoped out here, documented; every other violation must be
-  // empty.
-  const containerTreeLabelMismatch = (violation: {
-    id: string;
-    nodes: { html: string }[];
-  }) =>
-    violation.id === "label-content-name-mismatch" &&
-    violation.nodes.length > 0 &&
-    violation.nodes.every((node) => node.html.includes("aria-expanded"));
-  expect(
-    violations.filter((violation) => !containerTreeLabelMismatch(violation)),
-  ).toEqual([]);
+  expect(await axeViolations(page, undefined, tags)).toEqual([]);
 
   const settings = await openSettingsPastPicker(page);
   expect(await axeViolations(page, '[role="dialog"]', tags)).toEqual([]);

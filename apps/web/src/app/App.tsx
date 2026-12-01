@@ -6931,6 +6931,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         className={productStyles.panelBadge}
                         aria-hidden="true"
                       >
+                        {" "}
                         {safety.changes.length}
                       </span>
                     ) : null}

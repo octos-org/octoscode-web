@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { axeViolations } from "./axe";
 import { runFolder, startSession } from "./fixture-session";
+import { productNavigation } from "./sessions";
 
 function connect(page: Page) {
   return startSession(
@@ -47,6 +49,50 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
   await page.locator(".md-code-block").first().scrollIntoViewIfNeeded();
   await expect(page.locator(".md-code-block pre.shiki").first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("workspace pages and search dialogs have no serious or critical accessibility violations", async ({
+  page,
+}) => {
+  test.slow();
+  const check = async (surface: string) => {
+    const violations = await axeViolations(page);
+    expect(
+      violations.filter(
+        ({ impact }) => impact === "serious" || impact === "critical",
+      ),
+      surface,
+    ).toEqual([]);
+  };
+  await connect(page);
+  await check("Workspace");
+  const sidebar = productNavigation(page);
+  for (const name of [
+    "Scheduled tasks",
+    "Usage",
+    "Recent outputs",
+    "Expert teams",
+    "Agents",
+  ]) {
+    await sidebar.getByRole("button", { name, exact: true }).click();
+    const heading = name === "Agents" ? "Fleet" : name;
+    await expect(
+      page.getByRole("heading", { name: heading, exact: true }).first(),
+    ).toBeVisible();
+    await check(name);
+  }
+  await sidebar.getByRole("button", { name: "Search everything" }).click();
+  await page.getByRole("combobox").fill("dark");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await check("Search and commands");
+  await page.keyboard.press("Escape");
+  await sidebar.getByRole("button", { name: "Settings", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.fill("dark");
+  await expect(
+    page.getByRole("button", { name: /Light \/ dark appearance/ }),
+  ).toBeVisible();
+  await check("Settings search results");
 });
 
 test("theme choice and keyboard Settings navigation work with reduced motion", async ({

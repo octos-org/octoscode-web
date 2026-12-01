@@ -1067,7 +1067,7 @@ export function ExpertCenter({
                                     className={styles.inlineButton}
                                     disabled={launching}
                                     aria-label={t(
-                                      "Adjust {member}'s angle for this task",
+                                      "Adjust for this task: {member}",
                                       { member: t(member.label) },
                                     )}
                                     onClick={() => {
