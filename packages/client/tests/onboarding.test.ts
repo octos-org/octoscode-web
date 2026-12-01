@@ -8,6 +8,7 @@ describe("solo onboarding transport contract", () => {
   it("projects the server-owned provider catalog into bounded arrays", () => {
     const model = {
       id: "deepseek-chat",
+      rates: { input: 0.1, output: 0.5 },
       supports_vision: false,
       supports_tools: true,
       endpoints: [
@@ -21,7 +22,12 @@ describe("solo onboarding transport contract", () => {
       ],
     };
     const family = { env: "DEEPSEEK_API_KEY", models: [model] };
-    const parsed = parseLlmCatalogResult({ families: { deepseek: family } });
+    const { rates, ...wireModel } = model;
+    const parsed = parseLlmCatalogResult({
+      families: {
+        deepseek: { ...family, models: [{ ...wireModel, ...rates }] },
+      },
+    });
     expect(parsed).toEqual({ families: [{ id: "deepseek", ...family }] });
   });
 
@@ -39,23 +45,11 @@ describe("solo onboarding transport contract", () => {
   });
 
   it("accepts a catalog-advertised keyless provider family", () => {
-    expect(
-      parseLlmCatalogResult({
-        families: {
-          ollama: {
-            env: "",
-            models: [{ id: "qwen3", endpoints: [] }],
-          },
-        },
-      }),
-    ).toEqual({
-      families: [
-        {
-          id: "ollama",
-          env: "",
-          models: [{ id: "qwen3", endpoints: [] }],
-        },
-      ],
+    const model = { id: "qwen3", endpoints: [] };
+    const family = { env: "", models: [model] };
+    const unpriced = { ...family, models: [{ ...model, input: 0, output: 0 }] };
+    expect(parseLlmCatalogResult({ families: { ollama: unpriced } })).toEqual({
+      families: [{ id: "ollama", ...family }],
     });
   });
 

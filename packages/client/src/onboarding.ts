@@ -27,6 +27,8 @@ export interface LlmCatalogEndpoint {
 export interface LlmCatalogModel {
   id: string;
   endpoints: LlmCatalogEndpoint[];
+  /** USD per million uncached input / output tokens from the Core catalog. */
+  rates?: { input: number; output: number };
   /** Tokens, from Core's model catalog; absent when it records none. */
   context_window?: number;
   /** Tokens, from Core's model catalog; absent when it records none. */
@@ -283,11 +285,23 @@ export function parseLlmCatalogResult(value: unknown): LlmCatalogResult | null {
           ...(apiType ? { api_type: apiType } : {}),
         });
       }
+      const { input, output } = modelSource;
+      const rates =
+        typeof input === "number" &&
+        Number.isFinite(input) &&
+        input >= 0 &&
+        typeof output === "number" &&
+        Number.isFinite(output) &&
+        output >= 0 &&
+        (input > 0 || output > 0)
+          ? { input, output }
+          : undefined;
       const contextWindow = catalogTokenLimit(modelSource.context_window);
       const maxOutput = catalogTokenLimit(modelSource.max_output);
       models.push({
         id,
         endpoints,
+        ...(rates ? { rates } : {}),
         ...(contextWindow === undefined
           ? {}
           : { context_window: contextWindow }),

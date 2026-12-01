@@ -3,10 +3,13 @@ import type {
   ProfileLlmConfigResult,
   ProfileLlmModel,
 } from "@octos-org/octoscode-client/protocol";
+import { isSubscriptionPlan } from "../onboarding/provider-presentation.ts";
 import type { UiText } from "../preferences/ui-text.tsx";
 import { formatTokenCount } from "./session-usage.ts";
 
 export interface ModelFacts {
+  rates?: { input: number; output: number };
+  subscription?: true;
   contextWindow?: number;
   maxOutput?: number;
   imagesStripped?: true;
@@ -49,6 +52,11 @@ export function modelFacts(
   // Core resolves the configured window ahead of the catalog's.
   const contextWindow = configured?.context_window ?? listed?.context_window;
   return {
+    ...(official && isSubscriptionPlan(family)
+      ? { subscription: true as const }
+      : official && listed?.rates
+        ? { rates: listed.rates }
+        : {}),
     ...(contextWindow ? { contextWindow } : {}),
     ...(listed?.max_output ? { maxOutput: listed.max_output } : {}),
     ...(stripsImages ? { imagesStripped: true } : {}),
@@ -59,6 +67,39 @@ export function modelFacts(
         : undefined,
     tools: official ? listed?.supports_tools : undefined,
   };
+}
+
+/** Compare the same unit and token direction across configured routes. */
+export function modelPriceLabels(
+  facts: ModelFacts,
+  reference: ModelFacts,
+  t: UiText,
+  locale: string,
+): string[] {
+  if (facts.subscription) return [t("Subscription plan")];
+  const rates = facts.rates;
+  if (!rates) return [t("Price unknown")];
+  const number = new Intl.NumberFormat(locale, { maximumSignificantDigits: 4 });
+  const labels = [
+    t("USD per 1M tokens · {input} input · {output} output", {
+      input: number.format(rates.input),
+      output: number.format(rates.output),
+    }),
+  ];
+  if (
+    reference.rates &&
+    reference.rates.output > 0 &&
+    reference.rates.output !== rates.output
+  ) {
+    const ratio = rates.output / reference.rates.output;
+    if (Number.isFinite(ratio))
+      labels.push(
+        t("{ratio}× default model’s output price", {
+          ratio: number.format(ratio),
+        }),
+      );
+  }
+  return labels;
 }
 
 export function modelCapabilityLabels(facts: ModelFacts, t: UiText): string[] {

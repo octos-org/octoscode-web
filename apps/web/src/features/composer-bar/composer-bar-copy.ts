@@ -43,6 +43,11 @@ export const COMPOSER_BAR_ZH_COPY: Readonly<Record<string, string>> =
     "Image support unknown": "看图能力未知",
     "Can call tools": "能调用工具",
     "No tool calling": "不支持工具调用",
+    "Subscription plan": "订阅套餐",
+    "Price unknown": "价格未知",
+    "USD per 1M tokens · {input} input · {output} output":
+      "每百万 token（美元）· 输入 {input} · 输出 {output}",
+    "{ratio}× default model’s output price": "输出单价为默认模型的 {ratio} 倍",
     "Tool support unknown": "工具调用能力未知",
     "This model cannot read the attached image. Choose a model with image support.":
       "此模型无法读取所附图片。请选择支持看图的模型。",
@@ -68,8 +73,8 @@ export const COMPOSER_BAR_ZH_COPY: Readonly<Record<string, string>> =
       "上下文窗口要等这个会话在本页收到回复后才知道。",
     "{count} attachments are not counted; their size is only known once sent.":
       "{count} 个附件未计入，发送后才知道它们有多大。",
-    "No price before sending: nothing here knows one. Usage and the server’s cost estimate appear after the reply.":
-      "发送前不显示价格：这里没有可靠的单价。实际用量和服务器的费用估算会在回复后显示。",
+    "Usage and the server’s estimated cost for this turn appear after the reply.":
+      "回复后会显示本轮的实际用量和服务器估算的费用。",
     "{label}, estimated. The server will compact first.":
       "{label}（估算）。服务器会先压缩上下文。",
     "With this message the context reaches the server’s compaction threshold of about {threshold}, so it will compact older messages first.":
