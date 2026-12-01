@@ -125,6 +125,27 @@ disabled there. The image composer has a stricter 20 MiB per-image limit.
 Preserve these route-specific settings in custom ingress configurations or
 otherwise valid images larger than 1 MiB will be rejected before reaching Core.
 
+### Existing admin bookmarks on an intranet
+
+The reference ingress sends the following paths, with or without a final slash,
+to the web bundle's `/index.html` through an internal rewrite. The browser
+retains the bookmark on refresh. Once the connection is authenticated, Web opens
+the corresponding Settings section if Core grants admin portal access. Regular
+accounts return to the app’s home URL.
+
+| Old dashboard path | Web destination           |
+| ------------------ | ------------------------- |
+| `/admin/users`     | Settings → Users          |
+| `/admin/audit`     | Settings → Audit log      |
+| `/admin/server`    | Settings → Server metrics |
+
+The remaining `/admin/` routes and assets pass to the configured Core upstream
+with their original paths. Keep the dashboard-equipped Core distribution
+installed. A root-hosted release only needs its local static files and this Core
+for these pages. If the web bundle is built under a subpath, point the
+three-path rewrite at that bundle's `index.html`. Removing that rewrite sends
+all dashboard bookmarks back to Core.
+
 ## Octos runtime boundary
 
 Run a compatible `octos serve` separately: Octos v2.0.3 or newer for Code mode,
