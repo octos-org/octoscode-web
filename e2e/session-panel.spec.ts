@@ -4,7 +4,7 @@ import {
   sessionPanelToggle,
   startSession,
 } from "./fixture-session";
-import { sendError, sendResult } from "./wire";
+import { interceptRequests, sendError, sendResult } from "./wire";
 
 const panel = (page: Page) =>
   page.getByRole("complementary", { name: "Session panel" });
@@ -103,20 +103,9 @@ test("editing workspace instructions keeps the draft when the saved file changes
     content: "Use Markdown.",
     writable: true,
   };
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    server.onMessage((message) => {
-      const frame = JSON.parse(String(message));
-      const caps = frame.result?.opened?.capabilities;
-      if (caps)
-        caps.supported_methods.push(
-          "session/instructions/read",
-          "session/instructions/update",
-        );
-      socket.send(JSON.stringify(frame));
-    });
-    socket.onMessage((message) => {
-      const { id, method, params } = JSON.parse(String(message));
+  await interceptRequests(
+    page,
+    ({ id, method, params }, socket) => {
       if (method === "session/instructions/read")
         sendResult(socket, id, { sources: [source] });
       else if (method === "session/instructions/update") {
@@ -126,9 +115,18 @@ test("editing workspace instructions keeps the draft when the saved file changes
           source = { ...source, revision: "saved", content: params.content };
           sendResult(socket, id, { source });
         }
-      } else server.send(message);
-    });
-  });
+      } else return;
+      return true;
+    },
+    (frame) => {
+      const caps = frame.result?.opened?.capabilities;
+      if (caps)
+        caps.supported_methods.push(
+          "session/instructions/read",
+          "session/instructions/update",
+        );
+    },
+  );
   await startSession(page, "/workspace/instructions");
   await sessionPanelToggle(page).click();
   await panel(page).getByRole("tab", { name: "Instructions" }).click();

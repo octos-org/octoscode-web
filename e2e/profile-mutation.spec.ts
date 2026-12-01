@@ -1,5 +1,8 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { connectAndStartWorkspace } from "./fixture-session";
+import {
+  FIXTURE_PROTOCOL_SOCKET,
+  connectAndStartWorkspace,
+} from "./fixture-session";
 import { composer } from "./sessions";
 import {
   advertiseOperations,
@@ -63,6 +66,7 @@ async function interceptProfileWrites(page: Page, installedAtStart = false) {
       const profile = frame.result?.opened?.active_profile_id;
       if (typeof profile === "string") confirmedProfiles.add(profile);
     },
+    FIXTURE_PROTOCOL_SOCKET,
   );
   return {
     writes,

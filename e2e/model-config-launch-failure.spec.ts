@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { connect, connectZh } from "./fixture-session";
 
 // T-0924: a launch that fails with Core's "configured model" not_found (the
 // profile was saved without a model after a timed-out first test) offers a
@@ -8,12 +8,7 @@ import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
 test("no-model launch failure offers Open model settings (T-0924)", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page
-    .getByLabel("Access token", { exact: true })
-    .fill("tab-scoped-e2e-token");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await connect(page);
   const path = page.getByLabel("Server workspace path");
   await path.fill("/tmp/t0924-nomodel");
   await path.press("Enter");
@@ -42,12 +37,7 @@ test.describe("zh", () => {
   test("390px zh failure shows the settings action (T-0924)", async ({
     page,
   }) => {
-    await page.goto("/");
-    await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
-    await page
-      .getByLabel("访问令牌", { exact: true })
-      .fill("tab-scoped-e2e-token");
-    await page.getByRole("button", { name: "连接", exact: true }).click();
+    await connectZh(page);
     const path = page.getByLabel("服务器工作区路径");
     await path.fill("/tmp/t0924-nomodel");
     await path.press("Enter");

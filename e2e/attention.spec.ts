@@ -1,7 +1,11 @@
-import { fixtureState, postFixture } from "./fixture-controls";
+import {
+  fixtureCommand,
+  holdTerminals,
+  releaseTerminal,
+} from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
 import { hidden, instrument } from "./attention-probe";
-import { messageBox, startSession } from "./fixture-session";
+import { messageBox, openSessionId, startSession } from "./fixture-session";
 import {
   newSessionIn,
   openSettings,
@@ -118,30 +122,9 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
   page,
   request,
 }) => {
-  const releaseHeld = async () => {
-    let heldId = "";
-    await expect
-      .poll(async () => {
-        const body = (await fixtureState(request, "terminal/state")) as {
-          held: { session_id: string }[];
-        };
-        heldId = body.held[0]?.session_id ?? "";
-        return heldId;
-      })
-      .not.toBe("");
-    expect(
-      (
-        await postFixture(
-          request,
-          `terminal/release?session_id=${encodeURIComponent(heldId)}`,
-        )
-      ).ok(),
-    ).toBe(true);
-  };
-
   // Desktop: stationary pointer over hover-only "New session in" lands across real completion.
   const desktopWs = `sidebar-stable-d-${Date.now()}`;
-  await postFixture(request, "terminal/reset");
+  await fixtureCommand(request, "terminal/reset");
   try {
     await startSession(page, `/workspace/${desktopWs}`);
     const nav = productNavigation(page);
@@ -153,7 +136,7 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
     const idleY = (await wsRow.boundingBox())!.y;
     const idleSettingsY = (await settings.boundingBox())!.y;
 
-    await postFixture(request, "terminal/hold-next");
+    await holdTerminals(request);
     await sendPrompt(page, "Hold turn while hovering workspace row");
     await expect(
       activity.getByRole("button", { name: /Running/ }),
@@ -170,7 +153,7 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
       btnBox.x + btnBox.width / 2,
       btnBox.y + btnBox.height / 2,
     );
-    await releaseHeld();
+    await releaseTerminal(request, await openSessionId(page));
     await expect(activity).toHaveCount(0);
     expect((await wsRow.boundingBox())!.y).toBe(idleY);
     expect((await settings.boundingBox())!.y).toBe(idleSettingsY);
@@ -206,7 +189,7 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
       const mActivity = mNav.getByRole("region", { name: "In progress" });
       const mIdleY = (await mWsRow.boundingBox())!.y;
 
-      await postFixture(request, "terminal/hold-next");
+      await holdTerminals(request);
       await mobile.keyboard.press("Escape");
       await sendPrompt(mobile, "Hold turn on mobile drawer");
       await openDrawer();
@@ -220,7 +203,7 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
       const mNewBox = (await mNav
         .getByRole("button", { name: `New session in ${mobileWs}` })
         .boundingBox())!;
-      await releaseHeld();
+      await releaseTerminal(request, await openSessionId(mobile));
       await expect(mActivity).toHaveCount(0);
       expect((await mWsRow.boundingBox())!.y).toBe(mIdleY);
       await expect(wsToggle).toBeFocused();
@@ -236,6 +219,6 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
       await mobileCtx.close();
     }
   } finally {
-    await postFixture(request, "terminal/reset");
+    await fixtureCommand(request, "terminal/reset");
   }
 });
