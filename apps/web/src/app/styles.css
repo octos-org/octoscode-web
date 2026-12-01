@@ -805,6 +805,18 @@ label > span {
   gap: var(--dsw-space-2);
 }
 
+.composer-submit-actions {
+  display: contents;
+}
+
+.composer-submit-actions[data-followup] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--dsw-space-2);
+  max-width: 100%;
+}
+
 /* 美-9: phones give the actions their own full line, "+" at its start. */
 .composer-add {
   margin-right: auto;

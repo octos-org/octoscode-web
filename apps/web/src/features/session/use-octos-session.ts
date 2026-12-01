@@ -399,7 +399,11 @@ export interface OctosSessionRuntime {
     continueWithoutTurn: () => void;
     interruptible: boolean;
     interruptingTurnId: string | null;
-    enqueuePrompt: (text: string, queueOnly?: boolean) => boolean;
+    enqueuePrompt: (
+      text: string,
+      queueOnly?: boolean,
+      expectedSteerTurn?: string,
+    ) => boolean;
     redoRequest: (text: string, media: readonly TurnMedia[]) => boolean;
     canSendPendingNow: boolean;
     sendPendingNow: () => Promise<void>;
@@ -2913,6 +2917,11 @@ export function useOctosSession({
     publish();
     return recordManager.subscribe(publish);
   }, [recordManager]);
+  const canSteerInputNow = () =>
+    Boolean(
+      viewRecord?.controller.canSteerText(viewDraft?.effort) &&
+      !viewDraft?.images?.getSnapshot().entries.length,
+    );
   const turnController = {
     queue: selectedQueue,
     dispatchingTurnId: selectedDispatching,
@@ -2929,7 +2938,19 @@ export function useOctosSession({
       selectedDispatching !== selectedQueue.active.turnId &&
       selectedRecord()?.controller.interruptibleNow(),
     ),
-    enqueuePrompt: (text: string, queueOnly = false) => {
+    enqueuePrompt: (
+      text: string,
+      queueOnly = false,
+      expectedSteerTurn?: string,
+    ) => {
+      // A confirmation can outlive the turn shown on the composer button.
+      if (
+        expectedSteerTurn &&
+        (viewRecord?.controller.queueSnapshot().active?.turnId !==
+          expectedSteerTurn ||
+          !canSteerInputNow())
+      )
+        return false;
       const readOnlyPeer = viewRecord
         ? peerReadonlySlug(
             peerCoordinator.readonlyRows(viewRecord),
@@ -4203,10 +4224,7 @@ export function useOctosSession({
           viewRecord.controller.retrySteerDelivery();
         }
       },
-      canSteerInput: Boolean(
-        viewRecord?.controller.canSteerText(viewDraft?.effort) &&
-        !viewDraft?.images?.getSnapshot().entries.length,
-      ),
+      canSteerInput: canSteerInputNow(),
       setSteeringEnabled: (value) => {
         if (
           !viewRecord ||
