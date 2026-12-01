@@ -3939,6 +3939,179 @@ const catalog: Readonly<Record<string, string>> = {
   "Browser storage could not be read.": "无法读取浏览器存储。",
   "Browser preferences could not be saved. Previous settings were restored.":
     "未能保存浏览器偏好，已恢复导入前的设置。",
+  // Administration (T-0909, RFC octos#3456).
+  "Admin token": "管理员访问令牌",
+  "Couldn’t read the admin token status": "无法读取管理员访问令牌的状态",
+  "Email sign-in": "邮箱登录",
+  "Couldn’t read how people sign in": "无法读取登录方式",
+  "People you invite can sign in with a code sent to their email.":
+    "受邀的人可以用发到邮箱的验证码登录。",
+  "Email sign-in is off. It needs a mail server below and at least one invited person.":
+    "邮箱登录未开启。需要在下方设置邮件服务器，并至少邀请一个人。",
+  "The admin token signs in as the server's administrator.":
+    "用管理员访问令牌登录即为服务器管理员。",
+  "This server has no admin token sign-in.":
+    "这台服务器不支持用管理员访问令牌登录。",
+  "Couldn’t read the mail server settings": "无法读取邮件服务器设置",
+  Deployment: "部署",
+  "Couldn’t read the deployment mode": "无法读取部署模式",
+  Setup: "初始设置",
+  "Couldn’t read the setup state": "无法读取初始设置状态",
+  "Admin token replaced. This browser now connects with the new one; keep it somewhere safe.":
+    "管理员访问令牌已更换。此浏览器已改用新的令牌连接，请妥善保存。",
+  "Admin token replaced. Keep it somewhere safe.":
+    "管理员访问令牌已更换，请妥善保存。",
+  "This server uses an admin token you chose. To choose another one, run “octos admin reset-token” on the server, then set it here.":
+    "这台服务器使用的是你自己设定的管理员访问令牌。要再换一个，请先在服务器上运行“octos admin reset-token”，再回到这里设置。",
+  "Remove the spaces at the start or end.": "请去掉开头或结尾的空格。",
+  "Use at least 8 characters ({count} now).":
+    "至少需要 8 个字符（现在 {count} 个）。",
+  "The two entries are different.": "两次输入不一致。",
+  "This server still accepts the token it started with. Replace it with one you choose; the old one stops working at once.":
+    "这台服务器仍接受启动时的初始访问令牌。请换成你自己设定的令牌，旧令牌会立即失效。",
+  "New admin token": "新的管理员访问令牌",
+  "Type it again": "再输入一次",
+  "Show what I type": "显示输入内容",
+  "The admin token was not replaced": "管理员访问令牌未更换",
+  "Replacing…": "正在更换…",
+  "Replace admin token": "更换管理员访问令牌",
+  "Sign-in codes are sent through this mail server. Codes expire after 5 minutes.":
+    "登录验证码通过这个邮件服务器发送，5 分钟后失效。",
+  "Mail server (SMTP host)": "邮件服务器（SMTP 主机）",
+  Port: "端口",
+  "User name": "用户名",
+  Password: "密码",
+  "Saved; leave empty to keep it": "已保存；留空则保持不变",
+  "Send codes from": "发件地址",
+  "Anyone with an email address may create an account":
+    "任何人都可以用邮箱注册账号",
+  "The mail server settings were not saved": "邮件服务器设置未保存",
+  "Save mail server": "保存邮件服务器",
+  "Send a test email to": "发送测试邮件到",
+  "Send test": "发送测试邮件",
+  "Sent. Check that inbox.": "已发送，请查看该邮箱。",
+  "The mail server did not take the test email":
+    "邮件服务器没有接收这封测试邮件",
+  "Check the host, port, user name and password, then try again.":
+    "请检查主机、端口、用户名和密码后重试。",
+  "The test email was not sent": "测试邮件未发出",
+  "Local: on this computer or one private server":
+    "本地：在这台电脑或一台私有服务器上",
+  "Tenant: reached through an Octos tunnel": "租户：通过 Octos 隧道访问",
+  "Cloud: a public server that relays for others": "云：为他人中转的公网服务器",
+  "How this server is reached": "这台服务器的访问方式",
+  Detected: "检测结果",
+  "This host looks like “{mode}”. Check before saving.":
+    "这台主机看起来是“{mode}”，保存前请确认。",
+  "The deployment mode was not saved": "部署模式未保存",
+  "Save deployment mode": "保存部署模式",
+  "Setup was marked done on {date}.": "初始设置已于 {date} 标记为完成。",
+  "Setup was skipped. Everything above can still be changed.":
+    "初始设置已跳过，上面的各项仍可随时修改。",
+  "Setup is not marked done yet. Connect a model in Models, then mark it done here.":
+    "初始设置尚未标记为完成。请先在“模型”中连接模型，再回到这里标记完成。",
+  "Setup was not marked done": "初始设置未能标记为完成",
+  "Mark setup done": "标记初始设置完成",
+  Never: "从未",
+  Users: "用户",
+  "Couldn’t list the accounts on this server": "无法列出这台服务器上的账号",
+  Accounts: "账号",
+  "Administrators can open these settings. Only the server's admin token can change a role.":
+    "管理员可以打开这些设置。只有服务器的管理员访问令牌可以修改角色。",
+  "Search accounts": "搜索账号",
+  "Search by email or name": "按邮箱或名称搜索",
+  "The role was not changed": "角色未修改",
+  "The account was not deleted": "账号未删除",
+  "No account matches.": "没有匹配的账号。",
+  Invitations: "邀请",
+  "An invited email address can sign in with a code sent by email and gets its own account the first time.":
+    "受邀的邮箱可以用邮件验证码登录，第一次登录时会自动创建账号。",
+  "The invitation was not added": "邀请未添加",
+  "The invitation was not removed": "邀请未移除",
+  "No one is invited yet.": "还没有邀请任何人。",
+  "last signed in: {date}": "上次登录：{date}",
+  you: "你",
+  "Role of {email}": "{email} 的角色",
+  "Only the server's admin token can change a role.":
+    "只有服务器的管理员访问令牌可以修改角色。",
+  Administrator: "管理员",
+  "Delete account": "删除账号",
+  "Delete {email}? Their profile on this server and what it holds are deleted too. This can't be undone.":
+    "删除 {email}？其在这台服务器上的配置档案及其中内容也会一并删除，且无法恢复。",
+  "Also remove their invitation, so they can't sign in again":
+    "同时移除其邀请，使其无法再次登录",
+  "Email address": "邮箱地址",
+  "Note (optional)": "备注（可选）",
+  Invite: "邀请",
+  "has an account": "已有账号",
+  "has not signed in yet": "尚未登录",
+  "invited {date}": "{date} 受邀",
+  "Remove the invitation for {email}": "移除 {email} 的邀请",
+  "Audit log": "审计日志",
+  "Changes made through the server's administration: invitations, deleted accounts, profiles and other server settings.":
+    "通过服务器管理所做的更改：邀请、删除的账号、配置档案及其他服务器设置。",
+  "Filter the audit log": "筛选审计日志",
+  By: "操作者",
+  Action: "操作",
+  From: "起始日期",
+  To: "截止日期",
+  Filter: "筛选",
+  "Couldn’t read the audit log": "无法读取审计日志",
+  "Nothing recorded matches these filters.": "没有符合筛选条件的记录。",
+  "Nothing recorded yet.": "还没有任何记录。",
+  "Audit entries": "审计记录",
+  "by {actor}": "操作者：{actor}",
+  "Before and after": "更改前后",
+  Before: "更改前",
+  After: "更改后",
+  "Audit pages": "审计日志分页",
+  Newer: "较新",
+  "{from}–{to} of {total}": "第 {from}–{to} 条，共 {total} 条",
+  Older: "较早",
+  "Server metrics": "服务器指标",
+  "Updated {time}": "更新于 {time}",
+  "every 5 seconds": "每 5 秒更新",
+  paused: "已暂停",
+  "These numbers are no longer current": "这些数字已不是最新",
+  "Couldn’t read the server metrics": "无法读取服务器指标",
+  CPU: "CPU",
+  "{cores} cores · {brand}": "{cores} 核 · {brand}",
+  "{used} of {total}": "{used} / {total}",
+  Swap: "交换空间",
+  Host: "主机",
+  "up {time}": "已运行 {time}",
+  Disks: "磁盘",
+  "{used} of {total} used": "已用 {used} / {total}",
+  "{mount}: {value}% used": "{mount}：已用 {value}%",
+  "Show the busiest processes": "显示占用最多的进程",
+  "Busiest processes by CPU": "按 CPU 排序的占用最多的进程",
+  RAM: "内存",
+  "A process's CPU is per core: 100% is one full core.":
+    "进程的 CPU 按单核计算：100% 即占满一个核。",
+  Process: "进程",
+  "{days} d {hours} h": "{days} 天 {hours} 小时",
+  "{hours} h {minutes} min": "{hours} 小时 {minutes} 分钟",
+  "{minutes} min": "{minutes} 分钟",
+  "Check the connection, then try again.": "请检查连接后重试。",
+  "The token needs at least 8 characters, with no spaces at the start or end.":
+    "访问令牌至少需要 8 个字符，开头和结尾不能有空格。",
+  "The admin token was already replaced. To choose another one, run “octos admin reset-token” on the server first.":
+    "管理员访问令牌已经更换过。要再换一个，请先在服务器上运行“octos admin reset-token”。",
+  "That email address is already invited.": "这个邮箱已经受邀。",
+  "The server no longer accepts this connection as an administrator. Connect again with an administrator account.":
+    "服务器不再把这个连接当作管理员。请用管理员账号重新连接。",
+  "Only the server's admin token may do this. Connect with the admin token and try again.":
+    "只有服务器的管理员访问令牌可以执行此操作。请用管理员访问令牌连接后重试。",
+  "This server does not offer it. Update Octos on the server to use it here.":
+    "这台服务器不提供此功能。请在服务器上更新 Octos 后再在这里使用。",
+  "The server refused this change. Check the values and try again.":
+    "服务器拒绝了这项更改。请检查填写的内容后重试。",
+  Administration: "管理",
+  "Server setup": "服务器设置",
+  "e.g. admin-token": "例如 admin-token",
+  "e.g. user.delete": "例如 user.delete",
+  "e.g. octos@example.com": "例如 octos@example.com",
+  PID: "进程号",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

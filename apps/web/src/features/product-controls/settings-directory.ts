@@ -220,6 +220,53 @@ const settings: readonly Setting[] = [
     label: "Connectors",
     keywords: "mcp integrations servers tools OAuth 连接器 集成 工具 授权",
   },
+  // Administration: listed only when the section is (a server administrator).
+  {
+    id: "admin-token",
+    section: "setup",
+    label: "Admin token",
+    keywords:
+      "bootstrap rotate password replace reset admin token 管理员令牌 引导令牌 轮换 更换 密码",
+  },
+  {
+    id: "email-sign-in",
+    section: "setup",
+    label: "Email sign-in",
+    keywords:
+      "login code OTP SMTP mail server self registration 登录 验证码 邮件服务器 邮箱 注册",
+  },
+  {
+    id: "deployment",
+    section: "setup",
+    label: "Deployment",
+    keywords: "deployment mode local tenant cloud 部署模式 本地 租户 云",
+  },
+  {
+    id: "accounts",
+    section: "users",
+    label: "Accounts",
+    keywords:
+      "users people roles administrators delete 用户 账号 角色 管理员 删除",
+  },
+  {
+    id: "invitations",
+    section: "users",
+    label: "Invitations",
+    keywords: "invite allowlist allowed emails 邀请 白名单 允许的邮箱",
+  },
+  {
+    id: "audit",
+    section: "audit",
+    label: "Audit log",
+    keywords: "history changes who did actions 审计 日志 操作记录 历史",
+  },
+  {
+    id: "metrics",
+    section: "metrics",
+    label: "Server metrics",
+    keywords:
+      "cpu memory disk processes host health 指标 内存 磁盘 进程 主机 资源",
+  },
 ];
 
 export function findSettings(
