@@ -1,8 +1,7 @@
+import { cwd, endpoint, openWorkspace } from "./support/workspace";
+import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-const endpoint = `http://127.0.0.1:${process.env.OCTOSCODE_LIVE_WEB_PORT ?? "4174"}`;
-const token = required("OCTOSCODE_LIVE_TOKEN");
-const cwd = required("OCTOSCODE_LIVE_WORKSPACE");
 // The live gate must not assume a specific provider model. Supply the exact
 // runtime model id Core is configured to serve; the gate verifies the Session
 // runtime label matches it before any turn starts.
@@ -10,11 +9,6 @@ const expectedModel =
   process.env.OCTOSCODE_LIVE_EXPECTED_MODEL ?? "glm-5.3-flash";
 const expectedModelLabel = modelLabel(expectedModel);
 const MARKER = "GLM_E2E_OK";
-const COMPOSER_PLACEHOLDER = "Ask Octos to change, explain, or review code…";
-
-function productNavigation(page: Page): Locator {
-  return page.getByRole("complementary", { name: "Product navigation" });
-}
 
 // Since the composer controls collapsed into the session status strip, the
 // permission selector and runtime model readback live in the Session settings
@@ -57,73 +51,7 @@ function modelLabel(modelId: string): string {
 test("runs a coding turn with the expected runtime model and restores it after refresh", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-
-  const navigation = productNavigation(page);
-  await expect(navigation).toBeVisible({ timeout: 30_000 });
-  const addWorkspace = page.getByRole("region", { name: "Add workspace" });
-  await expect(addWorkspace).toBeVisible();
-  await addWorkspace.getByLabel("Server workspace path").fill(cwd);
-  await addWorkspace.getByRole("button", { name: "Start session" }).click();
-
-  const onboarding = page.getByRole("dialog", {
-    name: "Create your local coding profile",
-  });
-  const sessionSettings = page.getByRole("button", {
-    name: /Session settings/,
-  });
-  await expect(sessionSettings.or(onboarding).first()).toBeVisible({
-    timeout: 30_000,
-  });
-  if (await onboarding.isVisible()) {
-    throw new Error(
-      "The live server requires Profile onboarding; configure it before the GLM gate.",
-    );
-  }
-  await expect(
-    page.getByRole("heading", { name: "Activate this coding workspace?" }),
-  ).toHaveCount(0);
-
-  await expect(page.locator(".workspace-title small")).toHaveText(cwd, {
-    timeout: 30_000,
-  });
-
-  const launchError = page.getByRole("alert").first();
-  await expect(sessionSettings.or(launchError).first()).toBeVisible({
-    timeout: 30_000,
-  });
-  if (await launchError.isVisible()) {
-    throw new Error(
-      `The live Session could not open: ${await launchError.innerText()}`,
-    );
-  }
-
-  const dialog = await openSessionSettings(page);
-  const permission = dialog.getByRole("button", { name: /^Permission:/ });
-  await expect(permission).toBeVisible({ timeout: 30_000 });
-  await permission.click();
-  const permissionMenu = page.getByRole("menu", { name: "Permission" });
-  const workspaceWrite = permissionMenu
-    .getByRole("menuitemradio", { name: /^Write ·/ })
-    .first();
-  await expect(workspaceWrite).toBeVisible();
-  if ((await workspaceWrite.getAttribute("aria-checked")) !== "true") {
-    await workspaceWrite.click();
-  } else {
-    await page.keyboard.press("Escape");
-  }
-  await closeSessionSettings(page);
-  await expect(dialog).toHaveCount(0);
-
-  const statusStrip = page.getByTestId("session-status-strip");
-  await expectStripRuntimeModel(page, expectedModel);
-  await expect(statusStrip).toContainText("Workspace write");
-
-  const composer = page.getByPlaceholder(COMPOSER_PLACEHOLDER);
-  await expect(composer).toBeEnabled({ timeout: 30_000 });
+  const { navigation, composer } = await openLiveWorkspace(page);
   await composer.fill(
     `Create MODEL_E2E.md in this workspace with exactly one line: ${expectedModelLabel} web end-to-end verified. Read the file back with a tool. Do not modify anything else. After verification, reply with the exact marker ${MARKER}.`,
   );
@@ -171,7 +99,7 @@ test("runs a coding turn with the expected runtime model and restores it after r
   ).toBeVisible();
   await expectStripRuntimeModel(page, expectedModel);
 
-  const settingsButton = productNavigation(page).getByRole("button", {
+  const settingsButton = navigation.getByRole("button", {
     name: "Settings",
   });
   await settingsButton.click();
@@ -259,17 +187,7 @@ async function openLiveWorkspace(page: Page): Promise<{
   navigation: Locator;
   composer: Locator;
 }> {
-  await page.goto("/");
-  await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-
-  const navigation = productNavigation(page);
-  await expect(navigation).toBeVisible({ timeout: 30_000 });
-  const addWorkspace = page.getByRole("region", { name: "Add workspace" });
-  await expect(addWorkspace).toBeVisible();
-  await addWorkspace.getByLabel("Server workspace path").fill(cwd);
-  await addWorkspace.getByRole("button", { name: "Start session" }).click();
+  const navigation = await openWorkspace(page);
 
   const onboarding = page.getByRole("dialog", {
     name: "Create your local coding profile",
@@ -285,6 +203,23 @@ async function openLiveWorkspace(page: Page): Promise<{
       "The live server requires Profile onboarding; configure it before the GLM gate.",
     );
   }
+  await expect(
+    page.getByRole("heading", { name: "Activate this coding workspace?" }),
+  ).toHaveCount(0);
+
+  await expect(page.locator(".workspace-title small")).toHaveText(cwd, {
+    timeout: 30_000,
+  });
+
+  const launchError = page.getByRole("alert").first();
+  await expect(sessionSettings.or(launchError).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  if (await launchError.isVisible()) {
+    throw new Error(
+      `The live Session could not open: ${await launchError.innerText()}`,
+    );
+  }
 
   const dialog = await openSessionSettings(page);
   const permission = dialog.getByRole("button", { name: /^Permission:/ });
@@ -294,6 +229,7 @@ async function openLiveWorkspace(page: Page): Promise<{
   const workspaceWrite = permissionMenu
     .getByRole("menuitemradio", { name: /^Write ·/ })
     .first();
+  await expect(workspaceWrite).toBeVisible();
   if ((await workspaceWrite.getAttribute("aria-checked")) !== "true") {
     await workspaceWrite.click();
   } else {
@@ -305,13 +241,8 @@ async function openLiveWorkspace(page: Page): Promise<{
   const statusStrip = page.getByTestId("session-status-strip");
   await expectStripRuntimeModel(page, expectedModel);
   await expect(statusStrip).toContainText("Workspace write");
+
   const composer = page.getByPlaceholder(COMPOSER_PLACEHOLDER);
   await expect(composer).toBeEnabled({ timeout: 30_000 });
   return { navigation, composer };
-}
-
-function required(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is required for the live model gate`);
-  return value;
 }

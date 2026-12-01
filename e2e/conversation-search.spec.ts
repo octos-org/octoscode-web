@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { messageBox, connectAndStartWorkspace } from "./fixture-session";
+import {
+  messageBox,
+  connectAndStartWorkspace,
+  startChineseWorkspace,
+} from "./fixture-session";
 
 import {
   expectCurrentRow,
@@ -98,17 +102,10 @@ test("Code session: search covers replies and opens folded tool output (N93)", a
 test.describe("zh", () => {
   test.use({ locale: "zh-CN", viewport: { width: 390, height: 844 } });
   test("390px zh search bar over a code session (N93)", async ({ page }) => {
-    await page.goto("/");
-    await page.getByLabel("服务器地址").fill("http://127.0.0.1:50080");
-    await page
-      .getByLabel("访问令牌", { exact: true })
-      .fill("tab-scoped-e2e-token");
-    await page.getByRole("button", { name: "连接", exact: true }).click();
-    const path = page.getByLabel("服务器工作区路径");
-    await path.fill(`/workspace/n93-zh-${Date.now()}`);
-    await path.press("Enter");
-    const composer = page.getByRole("textbox", { name: "给 Octos 发消息" });
-    await composer.waitFor({ state: "visible" });
+    const composer = await startChineseWorkspace(
+      page,
+      `/workspace/n93-zh-${Date.now()}`,
+    );
     await composer.press("Control+f");
     const search = page.getByPlaceholder("搜索对话");
     await expect(search).toBeVisible();

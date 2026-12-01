@@ -1,26 +1,15 @@
+import { token, openWorkspace } from "./support/workspace";
+import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
 import { expect, test, type Page } from "@playwright/test";
 
 // Run against a real Core containing #2882 and a slow streaming provider
 // (the durability harness recognizes this prompt). No mocked OUP responses.
-const endpoint = `http://127.0.0.1:${process.env.OCTOSCODE_LIVE_WEB_PORT ?? "4174"}`;
-const token = process.env.OCTOSCODE_LIVE_TOKEN!;
-const cwd = process.env.OCTOSCODE_LIVE_WORKSPACE!;
-const composerPlaceholder = "Ask Octos to change, explain, or review code…";
 const prompt = (marker: string) =>
   `Durability probe. Keep counting slowly from 1 to 300, then reply with the exact marker ${marker} and nothing else. Use no tools.`;
 
 async function openSession(page: Page) {
-  await page.goto("/");
-  await page.getByLabel("Server origin").fill(endpoint);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  const workspace = page.getByRole("region", { name: "Add workspace" });
-  const manual = page.getByRole("button", { name: "Enter path manually" });
-  await expect(workspace.or(manual).first()).toBeVisible({ timeout: 30_000 });
-  if (await manual.isVisible()) await manual.click();
-  await workspace.getByLabel("Server workspace path").fill(cwd);
-  await workspace.getByRole("button", { name: "Start session" }).click();
-  await expect(page.getByPlaceholder(composerPlaceholder)).toBeEnabled({
+  await openWorkspace(page);
+  await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled({
     timeout: 60_000,
   });
 }
@@ -62,7 +51,7 @@ test("reload recognizes this tab's running turn without sending it again", async
   const observed = observe(page);
   await openSession(page);
   const marker = `OWN_RELOAD_${Date.now()}`;
-  await page.getByPlaceholder(composerPlaceholder).fill(prompt(marker));
+  await page.getByPlaceholder(COMPOSER_PLACEHOLDER).fill(prompt(marker));
   await page.getByRole("button", { name: "Send prompt" }).click();
   await expect(stop(page)).toBeEnabled({ timeout: 30_000 });
   await page.reload();
@@ -73,14 +62,14 @@ test("reload recognizes this tab's running turn without sending it again", async
   await expect(strip(page)).not.toContainText("Another client");
   await expect(strip(page)).toHaveAttribute("data-state", "responding");
   await expect(strip(page)).toContainText(/Responding|Writing…|Thinking…/);
-  await expect(page.getByPlaceholder(composerPlaceholder)).toBeEnabled();
+  await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled();
   await page
-    .getByPlaceholder(composerPlaceholder)
+    .getByPlaceholder(COMPOSER_PLACEHOLDER)
     .fill("Continue counting slowly.");
   await expect(
     page.getByRole("button", { name: "Steer prompt", exact: true }),
   ).toBeEnabled();
-  await page.getByPlaceholder(composerPlaceholder).fill("");
+  await page.getByPlaceholder(COMPOSER_PLACEHOLDER).fill("");
   expect(observed.starts).toHaveLength(1);
   await stop(page).click();
   await expect(stop(page)).toHaveCount(0, { timeout: 30_000 });

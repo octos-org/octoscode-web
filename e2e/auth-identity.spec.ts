@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FIXTURE_ORIGIN } from "./fixture-session";
+import { submitConnection } from "./fixture-session";
 
 test("rejects invalid auth before the product shell is ever mounted", async ({
   page,
@@ -21,11 +21,7 @@ test("rejects invalid auth before the product shell is ever mounted", async ({
     scan();
   });
 
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page
-    .getByLabel("Access token", { exact: true })
-    .fill("fixture-invalid-auth-token");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await submitConnection(page, "fixture-invalid-auth-token");
 
   await expect(page.locator('[role="alert"]')).toContainText(
     "Could not connect",

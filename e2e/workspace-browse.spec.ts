@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FIXTURE_ORIGIN, FIXTURE_TOKEN } from "./fixture-session";
+import { submitConnection, FIXTURE_TOKEN } from "./fixture-session";
 import { composer } from "./sessions";
 import { axeViolations } from "./axe";
 
@@ -14,9 +14,7 @@ const BROWSE_TOKEN = "workspace-browse-e2e-token";
 async function connect(page: Page, token: string): Promise<Locator> {
   await page.goto("/");
   await expect(page.locator("#connection-title")).toBeVisible();
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await submitConnection(page, token);
   const form = page.getByRole("region", {
     name: /Add workspace|Browse server folders/,
   });

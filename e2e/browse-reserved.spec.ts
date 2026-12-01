@@ -1,4 +1,4 @@
-import { messageBox, connectZh, FIXTURE_ORIGIN } from "./fixture-session";
+import { messageBox, connectZh, connect } from "./fixture-session";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -12,10 +12,7 @@ const BROWSE_TOKEN = "workspace-browse-e2e-token";
 const RESERVED = "protected Chat workspace";
 
 async function connectBrowse(page: import("@playwright/test").Page) {
-  await page.goto("/");
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Access token", { exact: true }).fill(BROWSE_TOKEN);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await connect(page, "/", BROWSE_TOKEN);
   const form = page.getByRole("region", {
     name: /Add workspace|Browse server folders/,
   });

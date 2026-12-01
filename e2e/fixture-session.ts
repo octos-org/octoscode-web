@@ -58,16 +58,26 @@ export async function authenticate(
   await tokenField.press("Enter");
 }
 
+/** Submit the visible connection form with the Connect button. */
+export async function submitConnection(
+  page: Page,
+  token: string,
+  origin = FIXTURE_ORIGIN,
+) {
+  await page.getByLabel("Server origin").fill(origin);
+  await page.getByLabel("Access token", { exact: true }).fill(token);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+}
+
 /** Opens `url` and connects from the connect form with `token`. */
 export async function connect(
   page: Page,
   url = "/",
   token = FIXTURE_TOKEN,
-): Promise<void> {
+  origin = FIXTURE_ORIGIN,
+) {
   await page.goto(url);
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await submitConnection(page, token, origin);
 }
 
 /** Connect using the Chinese form, preserving its translated accessible names. */
