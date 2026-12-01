@@ -1,3 +1,4 @@
+import { storedBrowserData } from "./browser-storage";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   chooseMemoryFile,
@@ -97,9 +98,7 @@ test("previews a file in full, writes nothing until confirmed, then reports the 
     .click();
   await expect(settings.getByText("京都 ✈️", { exact: false })).toBeVisible();
   expect(await page.evaluate(() => "__ran" in window)).toBe(false);
-  const stored = await page.evaluate(() =>
-    JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
-  );
+  const stored = await storedBrowserData(page);
   expect(stored).not.toContain(mark);
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(
     storedBefore,

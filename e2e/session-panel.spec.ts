@@ -69,34 +69,20 @@ test("desktop Session panel closes on Escape and close button and returns focus 
 }) => {
   await startSession(page, `/workspace/panel-focus-${Date.now()}`);
   const toggle = sessionPanelToggle(page);
+  const drawer = panel(page);
+  const overview = drawer.getByRole("tab", { name: "Overview" });
+  const close = drawer.getByRole("button", { name: "Close session panel" });
   await toggle.focus();
-  await page.keyboard.press("Enter");
-  await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByRole("tab", { name: "Browser" })).toHaveCount(
-    0,
-  );
-  // Opening moves keyboard focus into the panel (T-0868): without it the
-  // panel is last in the page's tab order, sixteen Tab presses away.
-  await expect(
-    panel(page).getByRole("tab", { name: "Overview" }),
-  ).toBeFocused();
-
-  await panel(page).getByRole("tab", { name: "Overview" }).focus();
-  await page.keyboard.press("Escape");
-  await expect(panel(page)).toBeHidden();
-  await expect(toggle).toBeFocused();
-
-  await page.keyboard.press("Enter");
-  await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByRole("tab", { name: "Browser" })).toHaveCount(
-    0,
-  );
-  await panel(page)
-    .getByRole("button", { name: "Close session panel" })
-    .focus();
-  await page.keyboard.press("Enter");
-  await expect(panel(page)).toBeHidden();
-  await expect(toggle).toBeFocused();
+  for (const key of ["Escape", "Enter"]) {
+    await page.keyboard.press("Enter");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("tab", { name: "Browser" })).toHaveCount(0);
+    await expect(overview).toBeFocused();
+    await (key === "Escape" ? overview : close).focus();
+    await page.keyboard.press(key);
+    await expect(drawer).toBeHidden();
+    await expect(toggle).toBeFocused();
+  }
 });
 
 test("editing workspace instructions keeps the draft when the saved file changes", async ({

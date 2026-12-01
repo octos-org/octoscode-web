@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openSessionController } from "./session-settings.ts";
+import { openSessionController, sessionSettings } from "./session-settings.ts";
 import { connectAndStartWorkspace } from "./fixture-session.ts";
 import { observeFrames } from "./turn-observers";
 
@@ -20,11 +20,8 @@ type CommandKind = (typeof COMMAND_KINDS)[number];
  * The seat commands inside the pane's Advanced section. The pane is a dialog
  * named "Session settings"; Advanced is a <details> the helper opens.
  */
-function pane(page: Page) {
-  return page.getByRole("dialog", { name: "Session settings", exact: true });
-}
 function panel(page: Page) {
-  return pane(page).locator('[data-control-panel="peer"]');
+  return sessionSettings(page).locator('[data-control-panel="peer"]');
 }
 function command(page: Page, kind: CommandKind) {
   return panel(page).locator(`[data-control-command="${kind}"]`);
@@ -39,10 +36,7 @@ function receipt(page: Page) {
  * the seat must be acquired through the pane's own Acquire affordance (P2q:
  * the seat is opt-in, never automatic).
  */
-async function connect(
-  page: Page,
-  variant: string,
-): Promise<{ workspace: string }> {
+async function connect(page: Page, variant: string): Promise<void> {
   const workspace = `${WORKSPACE_PREFIX}${variant}`;
   await connectAndStartWorkspace(page, `/srv/work/${workspace}`);
   await openSessionController(page);
@@ -56,7 +50,6 @@ async function connect(
       page.getByRole("button", { name: "Release seat", exact: true }),
     ).toBeEnabled();
   }
-  return { workspace };
 }
 
 test.describe("peer/control seat semantics (pane Advanced, synthetic fixture)", () => {

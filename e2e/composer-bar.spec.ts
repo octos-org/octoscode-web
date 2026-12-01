@@ -1,3 +1,4 @@
+import { deferred } from "../apps/web/src/test-fixtures/deferred";
 import { expect, test, type Page } from "@playwright/test";
 import { messageBox, startSession } from "./fixture-session.ts";
 import { interceptRequests, sendResult } from "./wire.ts";
@@ -45,12 +46,9 @@ function attached(page: Page) {
 test("sending waits for uploads, then carries the files and shows them on the message", async ({
   page,
 }) => {
-  let finishUpload: () => void = () => {};
-  const uploadHeld = new Promise<void>((resolve) => {
-    finishUpload = resolve;
-  });
+  const upload = deferred<void>();
   await page.route("**/api/upload", async (route) => {
-    await uploadHeld;
+    await upload.promise;
     const profile = route.request().headers()["x-profile-id"];
     await route.fulfill({
       json: [
@@ -89,7 +87,7 @@ test("sending waits for uploads, then carries the files and shows them on the me
   expect(turnStarts()).toEqual([]);
   await expect(composer).toHaveValue("Clean this up");
 
-  finishUpload();
+  upload.resolve();
   await expect(attached(page).locator('li[data-status="ready"]')).toHaveCount(
     1,
   );

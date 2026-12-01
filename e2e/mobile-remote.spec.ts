@@ -4,11 +4,14 @@ import {
   FIXTURE_TOKEN,
   runFolder,
 } from "./fixture-session";
-import { postFixture, fixtureState } from "./fixture-controls";
+import {
+  postFixture,
+  fixtureState,
+  scopeSessionList,
+} from "./fixture-controls";
 import {
   expect,
   test,
-  type APIRequestContext,
   type Browser,
   type Locator,
   type Page,
@@ -27,13 +30,6 @@ test.afterEach(async ({ request }) => {
   for (const resource of ["terminal", "session-list", "peers"])
     await postFixture(request, `${resource}/reset`);
 });
-
-async function scoped(request: APIRequestContext, folder: string) {
-  const response = await postFixture(request, "session-list/scoped", {
-    params: { workspace: folder },
-  });
-  expect(response.status()).toBe(204);
-}
 
 async function desktopSends(browser: Browser, folder: string, prompt: string) {
   const page = await browser.newPage();
@@ -75,7 +71,7 @@ test("a phone starts a new session in a watched folder, keeps a refused first ta
 }) => {
   const folder = runFolder("remote-create");
   const name = folder.split("/").at(-1);
-  await scoped(request, folder);
+  await scopeSessionList(request, folder);
   const desktop = await desktopSends(
     browser,
     folder,
@@ -181,7 +177,7 @@ test("a sandbox escalation can only be denied from the phone", async ({
   request,
 }) => {
   const folder = runFolder("remote-escalation");
-  await scoped(request, folder);
+  await scopeSessionList(request, folder);
   const desktop = await desktopSends(
     browser,
     folder,

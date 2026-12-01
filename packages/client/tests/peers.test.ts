@@ -71,29 +71,16 @@ describe("peer wire authority", () => {
       params: { ...peer, session_id: scope.sessionId, brief: "x" },
     };
     expect(parsePeerNotification(notification, scope)?.kind).toBe("staged");
-    expect(
-      parsePeerNotification(
-        {
-          ...notification,
-          params: { ...notification.params, session_id: "foreign" },
-        },
-        scope,
-      ),
-    ).toBeNull();
-    expect(
-      parsePeerNotification(
-        {
-          ...notification,
-          params: { ...notification.params, profile_id: "foreign" },
-        },
-        scope,
-      ),
-    ).toBeNull();
-    expect(
-      parsePeerNotification(
-        { ...notification, params: { ...notification.params, brief: "" } },
-        scope,
-      ),
-    ).toBeNull();
+    for (const invalid of [
+      { session_id: "foreign" },
+      { profile_id: "foreign" },
+      { brief: "" },
+    ]) {
+      const params = { ...notification.params, ...invalid };
+      expect(
+        parsePeerNotification({ ...notification, params }, scope),
+        JSON.stringify(invalid),
+      ).toBeNull();
+    }
   });
 });

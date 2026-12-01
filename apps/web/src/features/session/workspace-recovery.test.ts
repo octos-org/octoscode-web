@@ -14,30 +14,19 @@ const SCOPED_CAPS = {
 
 describe("findExistingWorkspaceSession", () => {
   it("picks the newest attested canonical session for the profile and ignores foreign or retired rows", async () => {
+    const row = (id: string, hour: string) => ({
+      id,
+      message_count: 1,
+      updated_at: `2026-11-28T${hour}:00:00Z`,
+    });
     const listSessions = vi.fn(async () => ({
       workspace_root: "/srv/proj",
       profile_id: "coding",
       sessions: [
-        {
-          id: "other:api:web-foreign",
-          message_count: 1,
-          updated_at: "2026-11-28T05:00:00Z",
-        },
-        {
-          id: "coding:api:web-retired",
-          message_count: 1,
-          updated_at: "2026-11-28T04:00:00Z",
-        },
-        {
-          id: "coding:api:web-older",
-          message_count: 1,
-          updated_at: "2026-11-28T02:00:00Z",
-        },
-        {
-          id: "coding:api:web-newest",
-          message_count: 1,
-          updated_at: "2026-11-28T03:00:00Z",
-        },
+        row("other:api:web-foreign", "05"),
+        row("coding:api:web-retired", "04"),
+        row("coding:api:web-older", "02"),
+        row("coding:api:web-newest", "03"),
       ],
     }));
 

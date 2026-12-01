@@ -9,6 +9,14 @@ const capabilities = makeCaps({
   features: ["profile.skills.reviewed_install.v1"],
 });
 
+const reviewedPackage = {
+  package: "sample",
+  repo: "org/sample",
+  sourceCommit: "a".repeat(40),
+  reviewedAt: "2026-11-11T00:00:00Z",
+  platform: "linux-x86_64",
+};
+
 describe("profile skill contracts", () => {
   it("gates before dispatch and binds every read and mutation to the profile", async () => {
     const request = vi.fn(async () => ({}));
@@ -17,15 +25,9 @@ describe("profile skill contracts", () => {
       supported_methods: [],
     });
     await expect(none.list()).rejects.toThrow("not advertised");
-    await expect(
-      none.installReviewed({
-        package: "sample",
-        repo: "org/sample",
-        sourceCommit: "a".repeat(40),
-        reviewedAt: "2026-11-11T00:00:00Z",
-        platform: "linux-x86_64",
-      }),
-    ).rejects.toThrow("not advertised");
+    await expect(none.installReviewed(reviewedPackage)).rejects.toThrow(
+      "not advertised",
+    );
     await expect(none.remove("sample")).rejects.toThrow("not advertised");
     expect(request).not.toHaveBeenCalled();
     request.mockResolvedValueOnce({ profile_id: "p2", count: 0, skills: [] });
@@ -50,13 +52,7 @@ describe("profile skill contracts", () => {
       artifact_bytes: null,
     }));
     const commands = createSkillCommands({ request }, "p1", capabilities);
-    const receipt = await commands.installReviewed({
-      package: "sample",
-      repo: "org/sample",
-      sourceCommit: "a".repeat(40),
-      reviewedAt: "2026-11-11T00:00:00Z",
-      platform: "linux-x86_64",
-    });
+    const receipt = await commands.installReviewed(reviewedPackage);
     expect(receipt.sourceCommit).toBe("a".repeat(40));
     expect(request).toHaveBeenLastCalledWith(
       APPUI_SKILL_METHODS.INSTALL_REVIEWED,

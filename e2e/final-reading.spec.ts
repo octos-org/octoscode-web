@@ -1,5 +1,5 @@
 import { interceptRequests, sendEnvelope, sendResult } from "./wire";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { submitWithEnter, messageBox, startSession } from "./fixture-session";
 import {
   openSettings,
@@ -105,6 +105,23 @@ test("code copy reports rejected and missing clipboard APIs without losing the c
   expect(errors).toEqual([]);
 });
 
+async function stablePosition(read: () => Promise<number>) {
+  let previous = Number.NaN;
+  await expect
+    .poll(async () => {
+      const top = await read();
+      const settled = previous === top;
+      previous = top;
+      return settled;
+    })
+    .toBe(true);
+  return previous;
+}
+
+const topOf = async (row: Locator) => (await row.boundingBox())!.y;
+const expectPosition = (row: Locator, top: number) =>
+  expect.poll(async () => Math.abs((await topOf(row)) - top)).toBeLessThan(4);
+
 test("360-message history stays readable while new output streams and unsafe Markdown stays inert", async ({
   page,
 }) => {
@@ -168,53 +185,46 @@ test("360-message history stays readable while new output streams and unsafe Mar
     },
   );
   await start(page);
-  await expect(page.locator(".timeline-entry")).toHaveCount(40);
+  const rows = page.locator(".timeline-entry");
+  const table = page.locator(".md-table-scroll");
+  const earlier100 = page.getByRole("button", {
+    name: "Show 100 earlier messages",
+  });
+  const earlier = page.getByRole("button", {
+    name: /^Show \d+ earlier messages$/,
+  });
+  const backToLatest = page.getByRole("button", { name: "Back to latest" });
+  await expect(rows).toHaveCount(40);
   const navigation = productNavigation(page);
   const sessionA = await selectedSessionId(navigation);
   const region = page.getByRole("region", {
     name: "Conversation",
     exact: true,
   });
-  await page
-    .getByRole("button", { name: "Show 100 earlier messages" })
-    .scrollIntoViewIfNeeded();
-  const anchorText = await page
-    .locator(".timeline-entry")
-    .first()
-    .locator("pre")
-    .textContent();
+  const expectAtEnd = () =>
+    expect
+      .poll(() =>
+        region.evaluate(
+          (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+        ),
+      )
+      .toBeLessThan(4);
+  await earlier100.scrollIntoViewIfNeeded();
+  const anchorText = await rows.first().locator("pre").textContent();
   const anchor = page.getByText(anchorText!, { exact: true });
-  const anchorTop = (await anchor.boundingBox())!.y;
-  await page.getByRole("button", { name: "Show 100 earlier messages" }).click();
-  await expect(page.locator(".timeline-entry")).toHaveCount(140);
-  expect(Math.abs((await anchor.boundingBox())!.y - anchorTop)).toBeLessThan(4);
-  while (
-    await page
-      .getByRole("button", { name: /^Show \d+ earlier messages$/ })
-      .count()
-  ) {
-    await page
-      .getByRole("button", { name: /^Show \d+ earlier messages$/ })
-      .click();
+  const anchorTop = await topOf(anchor);
+  await earlier100.click();
+  await expect(rows).toHaveCount(140);
+  expect(Math.abs((await topOf(anchor)) - anchorTop)).toBeLessThan(4);
+  while (await earlier.count()) {
+    await earlier.click();
   }
-  await expect(page.locator(".timeline-entry")).toHaveCount(360);
-  await expect(page.locator(".timeline-entry").first()).toContainText(
-    "History 1:",
-  );
-  const readingA = page.locator(".timeline-entry").nth(177);
+  await expect(rows).toHaveCount(360);
+  await expect(rows.first()).toContainText("History 1:");
+  const readingA = rows.nth(177);
   await readingA.scrollIntoViewIfNeeded();
-  await expect(
-    page.getByRole("button", { name: "Back to latest" }),
-  ).toBeVisible();
-  let readingATop = Number.NaN;
-  await expect
-    .poll(async () => {
-      const top = (await readingA.boundingBox())!.y;
-      const settled = top === readingATop;
-      readingATop = top;
-      return settled;
-    })
-    .toBe(true);
+  await expect(backToLatest).toBeVisible();
+  const readingATop = await stablePosition(() => topOf(readingA));
   await page
     .getByRole("button", { name: "final-reading", exact: true })
     .hover();
@@ -222,42 +232,27 @@ test("360-message history stays readable while new output streams and unsafe Mar
     .getByRole("button", { name: "New session in final-reading", exact: true })
     .click();
   // Reused hydrate entry IDs must not borrow A's expansion or reading position.
-  await expect(page.locator(".timeline-entry")).toHaveCount(40);
+  await expect(rows).toHaveCount(40);
   const sessionB = await selectedSessionId(navigation);
-  await page.getByRole("button", { name: "Show 100 earlier messages" }).click();
-  await expect(page.locator(".timeline-entry")).toHaveCount(140);
-  const readingB = page.locator(".timeline-entry").nth(40);
+  await earlier100.click();
+  await expect(rows).toHaveCount(140);
+  const readingB = rows.nth(40);
   await readingB.scrollIntoViewIfNeeded();
-  await expect(
-    page.getByRole("button", { name: "Back to latest" }),
-  ).toBeVisible();
-  let readingBTop = Number.NaN;
-  await expect
-    .poll(async () => {
-      const top = (await readingB.boundingBox())!.y;
-      const settled = top === readingBTop;
-      readingBTop = top;
-      return settled;
-    })
-    .toBe(true);
+  await expect(backToLatest).toBeVisible();
+  const readingBTop = await stablePosition(() => topOf(readingB));
+  const readingPositions = [
+    [sessionA, 360, readingA, readingATop],
+    [sessionB, 140, readingB, readingBTop],
+  ] as const;
   for (let index = 0; index < 3; index++) {
-    await selectSession(navigation, sessionA);
-    await expect(page.locator(".timeline-entry")).toHaveCount(360);
-    await expect
-      .poll(async () =>
-        Math.abs((await readingA.boundingBox())!.y - readingATop),
-      )
-      .toBeLessThan(4);
-    await selectSession(navigation, sessionB);
-    await expect(page.locator(".timeline-entry")).toHaveCount(140);
-    await expect
-      .poll(async () =>
-        Math.abs((await readingB.boundingBox())!.y - readingBTop),
-      )
-      .toBeLessThan(4);
+    for (const [session, count, row, top] of readingPositions) {
+      await selectSession(navigation, session);
+      await expect(rows).toHaveCount(count);
+      await expectPosition(row, top);
+    }
   }
   await selectSession(navigation, sessionA);
-  await page.getByRole("button", { name: "Back to latest" }).click();
+  await backToLatest.click();
   await expect(
     page.getByRole("heading", { name: "Final history entry" }),
   ).toBeVisible();
@@ -276,42 +271,24 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await expect.poll(() => Boolean(emit)).toBe(true);
   await region.hover();
   await page.mouse.wheel(0, -1800);
-  await expect(
-    page.getByRole("button", { name: "Back to latest" }),
-  ).toBeVisible();
+  await expect(backToLatest).toBeVisible();
   // The wheel scroll settles asynchronously: content above the viewport
   // (markdown and code blocks) finishes measuring a frame or two later and
   // nudges the offset — 43041 then 42496 in this fixture. Take the baseline
   // only once it has stopped moving, so this measures what the test is about,
   // that streaming output never moves a detached reader, rather than the tail
   // of the test's own scroll.
-  let settledTop = Number.NaN;
-  await expect
-    .poll(async () => {
-      const top = await region.evaluate((el) => el.scrollTop);
-      const settled = top === settledTop;
-      settledTop = top;
-      return settled;
-    })
-    .toBe(true);
-  const tableTop = (await page.locator(".md-table-scroll").boundingBox())!.y;
+  await stablePosition(() => region.evaluate((el) => el.scrollTop));
+  const tableTop = await topOf(table);
   await selectSession(navigation, sessionB);
-  await expect
-    .poll(async () => Math.abs((await readingB.boundingBox())!.y - readingBTop))
-    .toBeLessThan(4);
+  await expectPosition(readingB, readingBTop);
   for (let index = 0; index < 25; index++)
     emit!("assistant_delta", { text: `Stream chunk ${index}. ` });
   await selectSession(navigation, sessionA);
   await expect(
     page.getByText("Stream chunk 24.", { exact: false }),
   ).toBeAttached();
-  await expect
-    .poll(async () =>
-      Math.abs(
-        (await page.locator(".md-table-scroll").boundingBox())!.y - tableTop,
-      ),
-    )
-    .toBeLessThan(4);
+  await expectPosition(table, tableTop);
   const summaries = page.getByRole("region", {
     name: "Turn summary",
     exact: true,
@@ -336,7 +313,7 @@ test("360-message history stays readable while new output streams and unsafe Mar
     return out;
   });
   for (const top of tops) expect(Math.abs(top - before)).toBeLessThan(4);
-  await page.getByRole("button", { name: "Back to latest" }).click();
+  await backToLatest.click();
   // On a phone, code and tables scroll inside the reader, never the page.
   await page.setViewportSize({ width: 320, height: 480 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -349,7 +326,6 @@ test("360-message history stays readable while new output streams and unsafe Mar
     el.scrollLeft = el.scrollWidth;
   });
   expect(await code.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  const table = page.locator(".md-table-scroll");
   await table.scrollIntoViewIfNeeded();
   await table.focus();
   await table.press("End");
@@ -360,7 +336,7 @@ test("360-message history stays readable while new output streams and unsafe Mar
   );
   await page.setViewportSize({ width: 1280, height: 720 });
   await selectSession(navigation, sessionB);
-  await page.getByRole("button", { name: "Back to latest" }).click();
+  await backToLatest.click();
   const previousEmit = emit;
   await submitWithEnter(
     composer,
@@ -375,14 +351,8 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await expect(
     page.getByText("Background paragraph 24.", { exact: true }),
   ).toBeInViewport();
-  await expect
-    .poll(() =>
-      region.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
-    )
-    .toBeLessThan(4);
-  await expect(
-    page.getByRole("button", { name: "Back to latest" }),
-  ).toBeHidden();
+  await expectAtEnd();
+  await expect(backToLatest).toBeHidden();
 
   // Reading memory ends with the authenticated scope, even for the same IDs.
   const settings = await openSettings(page);
@@ -394,14 +364,8 @@ test("360-message history stays readable while new output streams and unsafe Mar
   ).toBeVisible();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await selectSession(navigation, sessionA);
-  await expect(page.locator(".timeline-entry")).toHaveCount(40);
-  await expect(
-    page.getByRole("button", { name: "Show 100 earlier messages" }),
-  ).toBeAttached();
-  await expect
-    .poll(() =>
-      region.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
-    )
-    .toBeLessThan(4);
+  await expect(rows).toHaveCount(40);
+  await expect(earlier100).toBeAttached();
+  await expectAtEnd();
   expect(errors).toEqual([]);
 });

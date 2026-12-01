@@ -1,3 +1,4 @@
+import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearMyTemplates,
@@ -26,20 +27,8 @@ const row = (name: string): MyTemplate => ({
 });
 
 describe("my-templates storage (N78)", () => {
-  const storage = new Map<string, string>();
   beforeEach(() => {
-    storage.clear();
-    vi.stubGlobal("window", {
-      localStorage: {
-        get length() {
-          return storage.size;
-        },
-        key: (index: number) => [...storage.keys()][index] ?? null,
-        getItem: (key: string) => storage.get(key) ?? null,
-        setItem: (key: string, value: string) => storage.set(key, value),
-        removeItem: (key: string) => void storage.delete(key),
-      },
-    });
+    vi.stubGlobal("window", { localStorage: new MemoryStorage() });
   });
 
   it("saves, renames and deletes within the server+user scope", () => {

@@ -1,9 +1,9 @@
-import { postFixture } from "./fixture-controls";
+import { fixtureCommand } from "./fixture-controls";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { connectAndStartWorkspace, runFolder } from "./fixture-session.ts";
 import { productNavigation } from "./sessions";
 
-import { onSent } from "./turn-observers";
+import { observeFrames, type WireFrame } from "./turn-observers";
 
 const CHOSEN_LANE = "lane-primary";
 const CONTROL_METHOD = "peer/control";
@@ -48,32 +48,9 @@ const fleetAction = (page: Page, slug: string, action: string): Locator =>
 const fleetSteerInput = (page: Page, slug: string): Locator =>
   fleetRow(page, slug).locator(`[data-fleet-field="steer-${slug}"]`);
 
-function wire(page: Page) {
-  const sent: {
-    method: string;
-    sessionId?: string;
-    detail?: string;
-    operationId: string | undefined;
-    steerText?: string;
-    expectedTurnId?: string;
-  }[] = [];
-  onSent(page, ({ method, params }) => {
-    sent.push({
-      method: method!,
-      sessionId: params?.session_id,
-      detail: params?.model ?? params?.command?.kind,
-      operationId:
-        typeof params?.operation_id === "string"
-          ? params.operation_id
-          : undefined,
-      steerText: params?.command?.input?.[0]?.text,
-      expectedTurnId: params?.expected_turn_id,
-    });
-  });
-  return {
-    sent,
-    calls: (method: string) => sent.filter((frame) => frame.method === method),
-  };
+function operationId(frame: WireFrame | undefined) {
+  const id = frame?.params?.operation_id;
+  return typeof id === "string" ? id : undefined;
 }
 
 /** Open Fleet through the sidebar entry (§3: Sessions · Fleet · Settings). */
@@ -111,11 +88,11 @@ async function adoptedRowSlug(page: Page): Promise<string> {
 const fleetFolder = (name: string): string => runFolder(`peer-control-${name}`);
 
 /** The master Session this page opened first, from its own `session/open`. */
-function masterSession(w: ReturnType<typeof wire>): string {
-  const master = w.sent.find(
-    (frame) =>
-      frame.method === "session/open" && typeof frame.sessionId === "string",
-  )?.sessionId;
+function masterSession(w: ReturnType<typeof observeFrames>): string {
+  const master = w
+    .calls("session/open")
+    .find((frame) => typeof frame.params?.session_id === "string")
+    ?.params?.session_id;
   expect(master).toBeTruthy();
   return master as string;
 }
@@ -126,8 +103,8 @@ test.describe("Fleet view (migrated console semantics)", () => {
     page,
     request,
   }) => {
-    await postFixture(request, "peers/reset");
-    const w = wire(page);
+    await fixtureCommand(request, "peers/reset");
+    const w = observeFrames(page);
     await connectAndStartWorkspace(page, fleetFolder("fleet-start"));
     await openFleet(page);
 
@@ -155,8 +132,8 @@ test.describe("Fleet view (migrated console semantics)", () => {
     expect(acquireIndex).toBeGreaterThanOrEqual(0);
     expect(dispatchIndex).toBeGreaterThan(acquireIndex);
     const first = w.calls(DISPATCH_METHOD)[0];
-    expect(first?.detail).toBe(CHOSEN_LANE);
-    expect(first?.operationId).toBeTruthy();
+    expect(first?.params?.model).toBe(CHOSEN_LANE);
+    expect(operationId(first)).toBeTruthy();
 
     // The accepted dispatch stages the adopted peer Session, so a row renders,
     // named "Peer N" — never a raw slug as identity (§4.3).
@@ -176,9 +153,9 @@ test.describe("Fleet view (migrated console semantics)", () => {
     await steer.press("Enter");
     await expect.poll(() => w.calls(CONTROL_METHOD).length).toBe(before + 1);
     const steered = w.calls(CONTROL_METHOD)[before];
-    expect(steered?.detail).toBe("steer");
-    expect(steered?.steerText).toBe("octopus");
-    expect(steered?.expectedTurnId).toBe(ADOPTED_TURN_ID);
+    expect(steered?.params?.command?.kind).toBe("steer");
+    expect(steered?.params?.command?.input?.[0]?.text).toBe("octopus");
+    expect(steered?.params?.expected_turn_id).toBe(ADOPTED_TURN_ID);
 
     // §4.4 / Round 4 C5: Approve is offered only while the row actually waits
     // for an approval. The root composer cannot raise one: Start's acquire
@@ -186,15 +163,11 @@ test.describe("Fleet view (migrated console semantics)", () => {
     // `turn/started` + `approval/requested` on the same owner socket.
     await expect(fleetAction(page, slug, "approve")).toHaveCount(0);
     const master = masterSession(w);
-    const drive = async (kind: string) => {
-      const response = await postFixture(
+    const drive = (kind: string) =>
+      fixtureCommand(
         request,
-        `peer-control/peer-activity?session_id=${encodeURIComponent(
-          master,
-        )}&kind=${kind}&slug=${encodeURIComponent(slug)}`,
+        `peer-control/peer-activity?${new URLSearchParams({ session_id: master, kind, slug })}`,
       );
-      expect(response.status()).toBe(204);
-    };
     await drive("turn");
     await drive("approval");
     // The row settles once the coordinator has attributed the peer's own
@@ -207,20 +180,24 @@ test.describe("Fleet view (migrated console semantics)", () => {
     before = w.calls(CONTROL_METHOD).length;
     await fleetAction(page, slug, "approve").press("Enter");
     await expect.poll(() => w.calls(CONTROL_METHOD).length).toBe(before + 1);
-    expect(w.calls(CONTROL_METHOD)[before]?.detail).toBe("approval_respond");
+    expect(w.calls(CONTROL_METHOD)[before]?.params?.command?.kind).toBe(
+      "approval_respond",
+    );
 
     // Stop sends one interrupt.
     before = w.calls(CONTROL_METHOD).length;
     await fleetAction(page, slug, "stop").press("Enter");
     await expect.poll(() => w.calls(CONTROL_METHOD).length).toBe(before + 1);
-    expect(w.calls(CONTROL_METHOD)[before]?.detail).toBe("interrupt");
+    expect(w.calls(CONTROL_METHOD)[before]?.params?.command?.kind).toBe(
+      "interrupt",
+    );
 
     // A second Start mints a DISTINCT operation id (no accidental replay).
     await startPeer(page);
     await expect.poll(() => w.calls(DISPATCH_METHOD).length).toBe(2);
-    const second = w.calls(DISPATCH_METHOD)[1]?.operationId;
+    const second = operationId(w.calls(DISPATCH_METHOD)[1]);
     expect(second).toBeTruthy();
-    expect(second).not.toBe(first?.operationId);
+    expect(second).not.toBe(operationId(first));
   });
 
   // --------------------------------------------------------- refusals
@@ -228,18 +205,14 @@ test.describe("Fleet view (migrated console semantics)", () => {
     page,
     request,
   }) => {
-    const w = wire(page);
+    const w = observeFrames(page);
     await connectAndStartWorkspace(page, fleetFolder("fleet-refusals"));
     const master = masterSession(w);
-    const variant = async (name: string) => {
-      const response = await postFixture(
+    const variant = (name: string) =>
+      fixtureCommand(
         request,
-        `peer-control/variant?session_id=${encodeURIComponent(
-          master,
-        )}&variant=${name}`,
+        `peer-control/variant?${new URLSearchParams({ session_id: master, variant: name })}`,
       );
-      expect(response.status()).toBe(204);
-    };
 
     // This Session's lease is stale: the dispatch is refused with the typed
     // `driver_fence_stale`, rendered through the §6 label on the row.
@@ -270,7 +243,7 @@ test.describe("Fleet view (migrated console semantics)", () => {
     await fleetBrief(page).fill("Second try after the refusals");
     await fleetStart(page).press("Enter");
     await expect.poll(() => w.calls(DISPATCH_METHOD).length).toBe(3);
-    const ids = w.calls(DISPATCH_METHOD).map((frame) => frame.operationId);
+    const ids = w.calls(DISPATCH_METHOD).map(operationId);
     expect(ids.every(Boolean)).toBe(true);
     expect(new Set(ids).size).toBe(3);
     await adoptedRowSlug(page);

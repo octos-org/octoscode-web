@@ -1,22 +1,14 @@
+import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import { describe, expect, it } from "vitest";
 import { DisplayPreferencesStore } from "./model.ts";
 import * as B from "./preferences-bundle.ts";
 import { myTemplateScope, type MyTemplate } from "../templates/my-templates.ts";
 
-function memStorage(failOn?: string) {
-  const m = new Map<string, string>();
-  return {
-    get length() {
-      return m.size;
-    },
-    key: (i: number) => [...m.keys()][i] ?? null,
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem(k: string, v: string) {
-      if (failOn && k.includes(failOn)) throw new Error("quota");
-      m.set(k, v);
-    },
-    removeItem: (k: string) => void m.delete(k),
-  };
+class QuotaLimitedStorage extends MemoryStorage {
+  override setItem(key: string, value: string) {
+    if (key.includes("dsw-theme")) throw new Error("quota");
+    super.setItem(key, value);
+  }
 }
 
 const d = new DisplayPreferencesStore().getSavedDisplay();
@@ -29,7 +21,7 @@ const ws = myTemplateScope(acct.endpoint, acct.principal, "/srv/a");
 
 describe("preferences bundle (N94)", () => {
   it("exports safely, rejects bad/secret files, previews, and rolls back", () => {
-    const s = memStorage();
+    const s = new MemoryStorage();
     s.setItem(ws, JSON.stringify([{ ...tpl, prompt: "Local" }]));
     const cur = B.exportPreferencesBundle(
       { appearance: "light", display: d, templateShortcuts: sc, account: acct },
@@ -71,7 +63,7 @@ describe("preferences bundle (N94)", () => {
       applyAppearance: (n: typeof app) => void (app = n),
       applyDisplay: () => true,
     };
-    const fail = memStorage("dsw-theme");
+    const fail = new QuotaLimitedStorage();
     fail.setItem(ws, s.getItem(ws)!);
     expect(
       !B.applyPreferencesImport(plan, h, fail).ok &&

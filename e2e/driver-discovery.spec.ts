@@ -1,13 +1,8 @@
-import { fixtureCommand, postFixture } from "./fixture-controls";
+import { fixtureCommand, fixtureState, postFixture } from "./fixture-controls";
 // The selected workspace suffix chooses the synthetic driver variant.
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { connectAndStartWorkspace } from "./fixture-session";
 import {
   closeSessionController,
   openSessionController,
@@ -98,30 +93,6 @@ async function sibling(
   return sessionId;
 }
 
-async function driverControl(
-  request: APIRequestContext,
-  action: string,
-  sessionId: string,
-  method?: string,
-) {
-  const query = new URLSearchParams({
-    session_id: sessionId,
-    ...(method ? { method } : {}),
-  });
-  await fixtureCommand(request, `driver/${action}?${query}`);
-}
-
-async function heldDriver(
-  request: APIRequestContext,
-  sessionId: string,
-): Promise<{ held: string[]; armed: string[] }> {
-  const response = await request.get(
-    `${FIXTURE_ORIGIN}/__test__/driver/state?${new URLSearchParams({ session_id: sessionId })}`,
-  );
-  expect(response.status()).toBe(200);
-  return (await response.json()) as { held: string[]; armed: string[] };
-}
-
 test.describe("external driver discovery (synthetic fixture)", () => {
   // GLOBAL teardown after EVERY test, pass or fail: clears every driver hold,
   // the WORKSPACE-keyed delay arm, and both session-keyed flips. Without this
@@ -166,9 +137,9 @@ test.describe("external driver discovery (synthetic fixture)", () => {
     // opening it must not emit a single control or model RPC.
     const facts = bar.locator("dl > div");
     await expect(facts.filter({ hasText: "Driver" })).not.toBeVisible();
-    const controlModelBefore = probe.sent.filter((frame) =>
-      isControlOrModel(frame.method),
-    ).length;
+    const controlModelCount = () =>
+      probe.sent.filter((frame) => isControlOrModel(frame.method)).length;
+    const before = controlModelCount();
     await bar.locator("summary").focus();
     await page.keyboard.press("Enter");
     await expect(bar).toHaveAttribute("open", "");
@@ -180,10 +151,7 @@ test.describe("external driver discovery (synthetic fixture)", () => {
     await expect(facts.filter({ hasText: "Epoch" })).toContainText("7");
     await expect(facts.filter({ hasText: "Revision" })).toContainText("42");
 
-    const controlModelAfter = probe.sent.filter((frame) =>
-      isControlOrModel(frame.method),
-    ).length;
-    expect(controlModelAfter).toBe(controlModelBefore);
+    expect(controlModelCount()).toBe(before);
   });
 
   test("A/B: exact synthetic driver ID per selected Session; releasing held A never leaks into a selected B", async ({
@@ -192,9 +160,10 @@ test.describe("external driver discovery (synthetic fixture)", () => {
   }) => {
     const probe = observeFrames(page);
     const a = await connect(page, probe, "delay");
-    await expect
-      .poll(async () => (await heldDriver(request, a.sessionId)).held)
-      .toContain(METHOD);
+    const query = new URLSearchParams({ session_id: a.sessionId });
+    const held = async (): Promise<string[]> =>
+      (await fixtureState(request, `driver/state?${query}`)).held;
+    await expect.poll(held).toContain(METHOD);
     await expect(disclosure(page)).toHaveCount(0);
 
     // B (same delay workspace) completes and is selected. Its disclosure must
@@ -203,22 +172,25 @@ test.describe("external driver discovery (synthetic fixture)", () => {
     const aId = `synthetic-driver-${a.sessionId}`;
     const bId = `synthetic-driver-${bSession}`;
     expect(aId).not.toBe(bId);
+    const driver = factRow(page, "Driver");
+    const expectSelected = async (own: string, other: string) => {
+      await expect(driver).toContainText(own);
+      await expect(driver).not.toContainText(other);
+    };
     await expect(disclosure(page)).toHaveCount(1);
-    await expect(factRow(page, "Driver")).toContainText(bId);
-    await expect(factRow(page, "Driver")).not.toContainText(aId);
+    await expectSelected(bId, aId);
 
     // Release A WHILE B is selected: B must retain B, not adopt A.
-    await driverControl(request, "release", a.sessionId, METHOD);
-    await expect
-      .poll(async () => (await heldDriver(request, a.sessionId)).held)
-      .toEqual([]);
-    await expect(factRow(page, "Driver")).toContainText(bId);
-    await expect(factRow(page, "Driver")).not.toContainText(aId);
+    await fixtureCommand(
+      request,
+      `driver/release?${query}&method=${encodeURIComponent(METHOD)}`,
+    );
+    await expect.poll(held).toEqual([]);
+    await expectSelected(bId, aId);
 
     // Switch back to A: A now presents A's OWN id, never B's.
     await returnTo(page, a.title);
     await expect(disclosure(page)).toHaveCount(1);
-    await expect(factRow(page, "Driver")).toContainText(aId);
-    await expect(factRow(page, "Driver")).not.toContainText(bId);
+    await expectSelected(aId, bId);
   });
 });

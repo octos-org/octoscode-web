@@ -1,3 +1,4 @@
+import { storedBrowserData } from "./browser-storage";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   FIXTURE_PROTOCOL_SOCKET,
@@ -267,9 +268,7 @@ test("reviews an unlisted source without storing it", async ({ page }) => {
   );
   await expectNoInstallControl(dialog);
   await expect(dialog.getByRole("link", { name: "#2321" })).toHaveCount(0);
-  const stored = await page.evaluate(() =>
-    JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
-  );
+  const stored = await storedBrowserData(page);
   expect(stored).not.toContain("s3cret-source-token");
   expect(stored).not.toContain("example.com/a.git");
 });

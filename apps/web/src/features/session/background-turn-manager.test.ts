@@ -1,9 +1,7 @@
+import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { SessionTransport } from "./session-transport-fixture.ts";
 import { describe, expect, it } from "vitest";
-import {
-  CORE_UI_METHODS,
-  type RpcNotification,
-} from "@octos-org/octoscode-client";
+import { CORE_UI_METHODS } from "@octos-org/octoscode-client";
 import {
   BackgroundTurnManager,
   type BackgroundTurnIdentity,
@@ -28,14 +26,20 @@ describe("BackgroundTurnManager", () => {
       })
       .commit();
 
-    older.emit(failed("session-a", "turn-a"));
-    newer.emit(failed("session-a", "turn-a"));
+    older.emit(
+      turnNotification(CORE_UI_METHODS.TURN_ERROR, "session-a", "turn-a"),
+    );
+    newer.emit(
+      turnNotification(CORE_UI_METHODS.TURN_ERROR, "session-a", "turn-a"),
+    );
 
     expect(manager.getSnapshot()).toEqual([
       snapshot("turn-a", "failed"),
       snapshot("turn-b", "running"),
     ]);
-    newer.emit(completed("session-a", "turn-b"));
+    newer.emit(
+      turnNotification(CORE_UI_METHODS.TURN_COMPLETED, "session-a", "turn-b"),
+    );
     expect(manager.getSnapshot()).toEqual([
       snapshot("turn-a", "failed"),
       snapshot("turn-b", "completed"),
@@ -54,20 +58,4 @@ function identity(turnId: string): BackgroundTurnIdentity {
 
 function snapshot(turnId: string, state: BackgroundTurnSnapshot["state"]) {
   return { ...identity(turnId), state };
-}
-
-function completed(sessionId: string, turnId: string): RpcNotification {
-  return {
-    jsonrpc: "2.0",
-    method: CORE_UI_METHODS.TURN_COMPLETED,
-    params: { session_id: sessionId, turn_id: turnId },
-  };
-}
-
-function failed(sessionId: string, turnId: string): RpcNotification {
-  return {
-    jsonrpc: "2.0",
-    method: CORE_UI_METHODS.TURN_ERROR,
-    params: { session_id: sessionId, turn_id: turnId },
-  };
 }

@@ -498,32 +498,18 @@ describe("OctosUiClient", () => {
   it("renames a session with session/title.set and validates the echo", async () => {
     const { socket, client } = await connectClient();
 
-    const renamed = client.setSessionTitle({
-      session_id: "coding:api:web-1",
-      title: "第44周周报",
-    });
-    const malformed = client.setSessionTitle({
-      session_id: "coding:api:web-2",
-      title: "x",
-    });
+    const rename = { session_id: "coding:api:web-1", title: "第44周周报" };
+    const renamed = client.setSessionTitle({ ...rename });
+    const other = "coding:api:web-2";
+    const malformed = client.setSessionTitle({ session_id: other, title: "x" });
     const frames = sentFrames(socket);
     expect(frames).toMatchObject([
-      {
-        method: "session/title.set",
-        params: { session_id: "coding:api:web-1", title: "第44周周报" },
-      },
+      { method: "session/title.set", params: rename },
       { method: "session/title.set" },
     ]);
-    for (const [index, result] of [
-      { session_id: "coding:api:web-1", title: "第44周周报" },
-      { session_id: "coding:api:web-2" },
-    ].entries()) {
-      reply(socket, frames[index]!.id, result);
-    }
-    await expect(renamed).resolves.toEqual({
-      session_id: "coding:api:web-1",
-      title: "第44周周报",
-    });
+    reply(socket, frames[0]!.id, { ...rename });
+    reply(socket, frames[1]!.id, { session_id: other });
+    await expect(renamed).resolves.toEqual(rename);
     await expect(malformed).rejects.toThrow();
     client.disconnect();
   });
@@ -566,29 +552,13 @@ describe("OctosUiClient", () => {
       expectedRequests,
     );
     const configured = wireModel(selected);
+    const applied = { ...scope, applied: true };
     const results = [
-      {
-        profile_id: "coding",
-        primary: configured,
-        fallbacks: [],
-      },
-      {
-        profile_id: "coding",
-        family_id: "zai",
-        models: ["glm-5.3-flash"],
-      },
-      {
-        profile_id: "coding",
-        primary: null,
-        fallbacks: [],
-        applied: true,
-      },
-      {
-        profile_id: "coding",
-        applied: true,
-        message: "Provider connection verified",
-      },
-      { profile_id: "coding", applied: true },
+      { ...scope, primary: configured, fallbacks: [] },
+      { ...scope, family_id: "zai", models: ["glm-5.3-flash"] },
+      { ...applied, primary: null, fallbacks: [] },
+      { ...applied, message: "Provider connection verified" },
+      applied,
     ];
     for (const [index, frame] of frames.entries()) {
       reply(socket, frame.id, results[index]);

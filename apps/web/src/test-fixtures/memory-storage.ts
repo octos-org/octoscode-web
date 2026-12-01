@@ -4,6 +4,14 @@ import type { StorageLike } from "../features/connection/preferences.ts";
 export class MemoryStorage implements StorageLike {
   readonly values = new Map<string, string>();
 
+  get length(): number {
+    return this.values.size;
+  }
+
+  key(index: number): string | null {
+    return [...this.values.keys()][index] ?? null;
+  }
+
   getItem(key: string): string | null {
     return this.values.get(key) ?? null;
   }

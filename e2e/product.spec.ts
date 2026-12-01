@@ -8,6 +8,7 @@ import {
 } from "./fixture-session";
 import {
   fixtureCommand,
+  fixtureState,
   postFixture,
   scopeSessionList,
 } from "./fixture-controls";
@@ -111,39 +112,22 @@ function sessionRowsExcept(sidebar: Locator, sessionId: string): Locator {
   );
 }
 
-interface TurnStartControlState {
-  armed: boolean;
-  held: { session_id: string; turn_id: string } | null;
-}
-
 async function holdNextTurnStart(request: APIRequestContext): Promise<void> {
   await fixtureCommand(request, "turn-start/reset");
   await fixtureCommand(request, "turn-start/hold-next");
 }
 
-async function waitForHeldTurnStart(
-  request: APIRequestContext,
-): Promise<TurnStartControlState> {
-  let state: TurnStartControlState | null = null;
+async function heldTurnSession(request: APIRequestContext): Promise<string> {
+  let sessionId: string | undefined;
   await expect
     .poll(async () => {
-      const response = await request.get(
-        `${FIXTURE_ORIGIN}/__test__/turn-start/state`,
-      );
-      expect(response.ok()).toBe(true);
-      state = (await response.json()) as TurnStartControlState;
-      return state.held?.turn_id ?? null;
+      const { held } = await fixtureState(request, "turn-start/state");
+      sessionId = held?.session_id;
+      return held?.turn_id ?? null;
     })
     .not.toBeNull();
-  if (!state) throw new Error("Expected a held turn/start acknowledgement");
-  return state;
-}
-
-async function settleHeldTurnStart(
-  request: APIRequestContext,
-  outcome: "release" | "reject",
-): Promise<void> {
-  await fixtureCommand(request, `turn-start/${outcome}`);
+  if (!sessionId) throw new Error("Expected the held Session identity");
+  return sessionId;
 }
 
 test.afterEach(async ({ request }) => {
@@ -275,9 +259,7 @@ for (const scenario of [
 
     await holdNextTurnStart(request);
     await sendPrompt(page, scenario.prompt);
-    const held = await waitForHeldTurnStart(request);
-    const heldSessionId = held.held?.session_id;
-    if (!heldSessionId) throw new Error("Expected the held Session identity");
+    const heldSessionId = await heldTurnSession(request);
 
     const opensBeforeNavigation = sessionOpens().length;
     await newSessionIn(sidebar, scenario.workspace);
@@ -319,7 +301,7 @@ for (const scenario of [
     ).toHaveCount(0);
     expect(sessionOpens()).toHaveLength(opensBeforeNavigation + 1);
 
-    await settleHeldTurnStart(request, "release");
+    await fixtureCommand(request, "turn-start/release");
     await expect(
       sidebar.locator(`[title="${scenario.released}"]`),
     ).toBeVisible();
@@ -568,8 +550,8 @@ test("separates the Session runtime from the Profile default model", async ({
   // This test saves a new Profile default on the shared fixture. Start every
   // attempt (retries included) from the fixture's configured models, and put
   // them back afterwards for later tests.
-  const resetModels = () => postFixture(request, "models/reset");
-  expect((await resetModels()).status()).toBe(204);
+  const resetModels = () => fixtureCommand(request, "models/reset");
+  await resetModels();
   try {
     await checkSessionRuntimeAndProfileDefault(page);
   } finally {
@@ -785,6 +767,8 @@ test("onboards an empty solo server from workspace creation", async ({
   ).toBeVisible();
   const apiKey = onboarding.getByLabel("API key");
 
+  const save = onboarding.getByRole("button", { name: "Test, save & open" });
+
   // T-0781: paste trims padding whitespace, and the key shows on demand.
   await expect(apiKey).toHaveAttribute("type", "password");
   await apiKey.evaluate((element, text) => {
@@ -801,7 +785,7 @@ test("onboards an empty solo server from workspace creation", async ({
   await expect(apiKey).toHaveAttribute("type", "password");
 
   // An unmatched rejection stays raw — no invented guidance (fail-open).
-  await onboarding.getByRole("button", { name: "Test, save & open" }).click();
+  await save.click();
   const providerError = onboarding.locator('[role="alert"]');
   await expect(providerError).toContainText(
     "Provider rejected the supplied credential",
@@ -813,16 +797,16 @@ test("onboards an empty solo server from workspace creation", async ({
   // The three classified Core failures map to a next step in user language,
   // with the raw error folded into Technical details — never dropped.
   await apiKey.fill("sk-auth-401-secret");
-  await onboarding.getByRole("button", { name: "Test, save & open" }).click();
+  await save.click();
   await expect(providerError).toContainText("The key was rejected");
   await expect(providerError.getByText(/authentication failed/)).toBeHidden();
   await providerError.locator("details").locator("summary").click();
   await expect(providerError.getByText(/authentication failed/)).toBeVisible();
   await apiKey.fill("sk-quota-402-secret");
-  await onboarding.getByRole("button", { name: "Test, save & open" }).click();
+  await save.click();
   await expect(providerError).toContainText("no balance or no active plan");
   await apiKey.fill("sk-network-secret");
-  await onboarding.getByRole("button", { name: "Test, save & open" }).click();
+  await save.click();
   await expect(providerError).toContainText("could not be reached");
 
   // Ultra-conservative recognition: a distinctive prefix hints without
@@ -838,7 +822,6 @@ test("onboards an empty solo server from workspace creation", async ({
 
   // The retry goes to a custom endpoint, which may need no key (T-0676); the
   // official route still requires one. The server gets the keyless probe.
-  const save = onboarding.getByRole("button", { name: "Test, save & open" });
   await apiKey.fill("");
   await expect(save).toBeDisabled();
   await onboarding

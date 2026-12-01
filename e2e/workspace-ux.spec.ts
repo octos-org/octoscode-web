@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  composingKey,
   submitWithEnter,
   messageBox,
   connect,
@@ -58,11 +59,7 @@ test("IME confirmation and multiline editing never send; queued messages can be 
   const input = messageBox(page);
   await expect(input).toBeFocused();
   await input.fill("检查中文输入");
-  await input.dispatchEvent("keydown", {
-    key: "Enter",
-    code: "Enter",
-    isComposing: true,
-  });
+  await composingKey(input, "Enter");
   await expect(input).toHaveValue("检查中文输入");
   expect(turns.sent).toHaveLength(0);
   await input.press("Shift+Enter");

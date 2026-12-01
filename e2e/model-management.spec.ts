@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { secretLeakState } from "./browser-storage";
+import { expect, test, type Locator } from "@playwright/test";
 import { startSession } from "./fixture-session";
 import { openSettings } from "./sessions";
 
@@ -9,22 +10,6 @@ function configuredProvider(settings: Locator, modelId: string): Locator {
     .getByRole("list", { name: "Configured providers" })
     .getByRole("listitem")
     .filter({ hasText: modelId });
-}
-
-async function secretLeakState(page: Page, secret: string) {
-  return page.evaluate((candidate) => {
-    const storageContains = (storage: Storage) =>
-      Object.entries(storage).some(
-        ([key, value]) =>
-          key.includes(candidate) || String(value).includes(candidate),
-      );
-
-    return {
-      dom: document.documentElement.outerHTML.includes(candidate),
-      local: storageContains(window.localStorage),
-      session: storageContains(window.sessionStorage),
-    };
-  }, secret);
 }
 
 test("manages a provider through the DSH-style Models settings flow", async ({

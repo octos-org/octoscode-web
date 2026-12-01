@@ -13,45 +13,32 @@ describe("authoritative coding contract fixtures", () => {
   it("pins each fixture to an exact octos core contract blob", () => {
     const { protocol: _protocol, ...contractSource } = SUPPORTED_OCTOS_CONTRACT;
     expect(fixture.source).toEqual(contractSource);
-    expect(
-      fixture.config_capabilities_list.result.capabilities.version,
-    ).toEqual({
+    const caps = fixture.config_capabilities_list.result.capabilities;
+    expect(caps.version).toEqual({
       protocol: CORE_UI_PROTOCOL.protocol,
       schema_version: CORE_UI_PROTOCOL.schema_version,
       jsonrpc: CORE_UI_PROTOCOL.jsonrpc,
     });
-    expect(
-      fixture.config_capabilities_list.result.capabilities
-        .capabilities_schema_version,
-    ).toBe(CORE_UI_PROTOCOL.capabilities_schema_version);
-    expect(
-      coreProtocolCompatibilityError(
-        fixture.config_capabilities_list.result.capabilities,
-      ),
-    ).toBeNull();
+    expect(caps.capabilities_schema_version).toBe(
+      CORE_UI_PROTOCOL.capabilities_schema_version,
+    );
+    expect(coreProtocolCompatibilityError(caps)).toBeNull();
+    const protocolError = (protocol: string) =>
+      coreProtocolCompatibilityError({
+        ...caps,
+        version: { ...caps.version, protocol },
+      });
+    expect(protocolError("future-ui/v9")).toContain("future-ui/v9");
     expect(
       coreProtocolCompatibilityError({
-        ...fixture.config_capabilities_list.result.capabilities,
-        version: {
-          ...fixture.config_capabilities_list.result.capabilities.version,
-          protocol: "future-ui/v9",
-        },
-      }),
-    ).toContain("future-ui/v9");
-    expect(
-      coreProtocolCompatibilityError({
-        ...fixture.config_capabilities_list.result.capabilities,
+        ...caps,
         capabilities_schema_version: 3,
       }),
     ).toContain("outside 1..2");
 
-    const hostile = coreProtocolCompatibilityError({
-      ...fixture.config_capabilities_list.result.capabilities,
-      version: {
-        ...fixture.config_capabilities_list.result.capabilities.version,
-        protocol: `future\n${"x".repeat(500)}do-not-render-this-tail`,
-      },
-    });
+    const hostile = protocolError(
+      `future\n${"x".repeat(500)}do-not-render-this-tail`,
+    );
     expect(hostile).toContain("future\\n");
     expect(hostile).not.toContain("do-not-render-this-tail");
     expect(hostile?.length).toBeLessThan(180);

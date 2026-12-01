@@ -15,7 +15,7 @@ export function scopeSessionList(
   request: APIRequestContext,
   workspace: string,
 ) {
-  return postFixture(
+  return fixtureCommand(
     request,
     `session-list/scoped?workspace=${encodeURIComponent(workspace)}`,
   );
@@ -32,6 +32,7 @@ export async function fixtureCommand(
 
 export async function fixtureState(request: APIRequestContext, path: string) {
   const response = await request.get(`${FIXTURE_ORIGIN}/__test__/${path}`);
+  expect(response.status(), path).toBe(200);
   return response.json();
 }
 

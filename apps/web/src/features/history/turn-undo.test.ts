@@ -47,10 +47,6 @@ const listing = (
   ...patch,
 });
 
-function memoryStorage(): StorageLike {
-  return new MemoryStorage();
-}
-
 function fake({
   capabilities = FULL,
   lists = [listing([preTurn])],
@@ -90,7 +86,7 @@ function fake({
 let storage: StorageLike;
 beforeEach(() => {
   resetTurnUndoControllers();
-  storage = memoryStorage();
+  storage = new MemoryStorage();
 });
 const controllerFor = (
   source: () => Promise<HistoryBinding>,
@@ -103,7 +99,7 @@ const controllerFor = (
 
 describe("undo and redo", () => {
   it("an unanswered restore is unknown: refreshed, not replayed, not claimed", async () => {
-    const setup = fake({ lists: [listing([preTurn])] });
+    const setup = fake();
     const { controller } = controllerFor(setup.source);
     await controller.load();
     setup.commands.restoreSnapshot.mockRejectedValueOnce(
@@ -150,7 +146,7 @@ describe("undo and redo", () => {
   });
 
   it("a reused point that is not a pre-restore one leaves redo unclear", async () => {
-    const setup = fake({ lists: [listing([preTurn])] });
+    const setup = fake();
     const { controller } = controllerFor(setup.source);
     await controller.load();
     setup.commands.restoreSnapshot.mockResolvedValueOnce({

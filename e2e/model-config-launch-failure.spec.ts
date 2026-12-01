@@ -1,6 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { submitWithEnter, connect, connectZh } from "./fixture-session";
+
+const folder = "/tmp/t0924-nomodel";
+async function launchWithoutModel(
+  page: Page,
+  pathLabel: string,
+  settingsLabel: string,
+) {
+  const path = page.getByLabel(pathLabel);
+  await submitWithEnter(path, folder);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(
+    "requires the routed profile to have an LLM selection",
+  );
+  const action = alert.getByRole("button", { name: settingsLabel });
+  await expect(action).toBeVisible();
+  return { path, action };
+}
 
 // T-0924: a launch that fails with Core's "configured model" not_found (the
 // profile was saved without a model after a timed-out first test) offers a
@@ -9,18 +26,12 @@ test("no-model launch failure offers Open model settings (T-0924)", async ({
   page,
 }) => {
   await connect(page);
-  const path = page.getByLabel("Server workspace path");
-  await submitWithEnter(path, "/tmp/t0924-nomodel");
-
-  // The raw protocol reason stays visible; the recovery action sits beside it.
-  const alert = page.getByRole("alert");
-  await expect(alert).toContainText(
-    "requires the routed profile to have an LLM selection",
+  const { path, action } = await launchWithoutModel(
+    page,
+    "Server workspace path",
+    "Open model settings",
   );
-  await expect(
-    alert.getByRole("button", { name: "Open model settings" }),
-  ).toBeVisible();
-  await alert.getByRole("button", { name: "Open model settings" }).click();
+  await action.click();
 
   // Models settings opens; the picker's folder input kept the user's choice.
   const settings = page.getByRole("dialog");
@@ -28,7 +39,7 @@ test("no-model launch failure offers Open model settings (T-0924)", async ({
   await expect(
     settings.getByRole("button", { name: /^Models$/ }),
   ).toBeVisible();
-  await expect(path).toHaveValue("/tmp/t0924-nomodel");
+  await expect(path).toHaveValue(folder);
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
 });
@@ -39,14 +50,6 @@ test.describe("zh", () => {
     page,
   }) => {
     await connectZh(page);
-    const path = page.getByLabel("服务器工作区路径");
-    await submitWithEnter(path, "/tmp/t0924-nomodel");
-    const alert = page.getByRole("alert");
-    await expect(alert).toContainText(
-      "requires the routed profile to have an LLM selection",
-    );
-    await expect(
-      alert.getByRole("button", { name: "打开模型设置" }),
-    ).toBeVisible();
+    await launchWithoutModel(page, "服务器工作区路径", "打开模型设置");
   });
 });

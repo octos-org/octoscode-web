@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { listWorkspaceTree } from "../src/session-files.ts";
 
 const ENTRY = {
@@ -11,16 +11,16 @@ const ENTRY = {
 
 describe("listWorkspaceTree", () => {
   it("sends the tree params and returns one folder's page", async () => {
-    const seen: unknown[] = [];
-    const rpc = async (_method: string, params: unknown) => {
-      seen.push(params);
-      return {
-        files: [{ filename: "src", path: "src", kind: "dir" }, ENTRY],
-        next_cursor: "src/main.rs",
-      };
-    };
+    const rpc = vi.fn(async () => ({
+      files: [{ filename: "src", path: "src", kind: "dir" }, ENTRY],
+      next_cursor: "src/main.rs",
+    }));
     const result = await listWorkspaceTree(rpc, "s1", { prefix: "" });
-    expect(seen[0]).toEqual({ session_id: "s1", prefix: "", depth: 1 });
+    expect(rpc).toHaveBeenCalledWith("session/files.list", {
+      session_id: "s1",
+      prefix: "",
+      depth: 1,
+    });
     expect(result).toEqual({
       supported: true,
       page: {
@@ -59,17 +59,13 @@ describe("listWorkspaceTree", () => {
   });
 
   it("passes the keyset cursor through and reports the end of the list", async () => {
-    const seen: unknown[] = [];
-    const rpc = async (_method: string, params: unknown) => {
-      seen.push(params);
-      return { files: [ENTRY] };
-    };
+    const rpc = vi.fn(async () => ({ files: [ENTRY] }));
     const result = await listWorkspaceTree(rpc, "s1", {
       prefix: "src",
       limit: 200,
       cursor: "src/lib.rs",
     });
-    expect(seen[0]).toEqual({
+    expect(rpc).toHaveBeenCalledWith("session/files.list", {
       session_id: "s1",
       prefix: "src",
       depth: 1,

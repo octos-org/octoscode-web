@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  composingKey,
   submitWithEnter,
   authenticate,
   COMPOSER_PLACEHOLDER,
@@ -52,11 +53,7 @@ test("explains missing authentication while preserving password privacy and IME 
   await page.goto("/");
   await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
   const token = page.getByLabel("Access token", { exact: true });
-  await token.dispatchEvent("keydown", {
-    key: "Enter",
-    code: "Enter",
-    isComposing: true,
-  });
+  await composingKey(token, "Enter");
   await expect(
     page.getByRole("button", { name: "Connect", exact: true }),
   ).toBeVisible();
