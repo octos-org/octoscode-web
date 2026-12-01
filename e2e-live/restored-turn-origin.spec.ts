@@ -76,7 +76,7 @@ test("reload recognizes this tab's running turn without sending it again", async
   expect(observed.starts).toHaveLength(1);
 });
 
-test("a real second connection's turn is still identified as another client", async ({
+test("a turn from a second connection stays observable and interruptible after reload", async ({
   page,
 }) => {
   const observed = observe(page);
@@ -132,11 +132,11 @@ test("a real second connection's turn is still identified as another client", as
       turn_id: crypto.randomUUID(),
       input: [{ kind: "text", text: prompt(`OTHER_${Date.now()}`) }],
     });
-    await expect(strip(page)).toContainText("Another client", {
+    await expect(strip(page)).toContainText("This session is running", {
       timeout: 30_000,
     });
     await page.reload();
-    await expect(strip(page)).toContainText("Another client", {
+    await expect(strip(page)).toContainText("This session is running", {
       timeout: 30_000,
     });
     await expect(stop(page)).toBeEnabled();

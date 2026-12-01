@@ -1117,21 +1117,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // Round 4 B: classify the observed holder. A binding under OUR id (a peer
   // this app started) is SELF — never "another app". Only a foreign/parked
   // holder is foreign.
-  const seatHolder = useMemo(
-    () =>
-      seatHolderKind({
-        mode:
-          session.driverInventory.kind === "complete"
-            ? session.driverInventory.disclosure.mode
-            : "internal",
-        bindingDriverId:
-          session.driverInventory.kind === "complete"
-            ? (session.driverInventory.disclosure.binding?.driverId ?? null)
-            : null,
-        ownDriverId,
-      }),
-    [session.driverInventory, ownDriverId],
-  );
+  const disclosedDriver =
+    session.driverInventory.kind === "complete"
+      ? session.driverInventory.disclosure
+      : null;
+  const seatHolder = seatHolderKind({
+    mode: disclosedDriver?.mode ?? "internal",
+    bindingDriverId: disclosedDriver?.binding?.driverId ?? null,
+    ownDriverId,
+  });
+  const externalControl = disclosedDriver?.mode === "external";
+  const liveExternalLease =
+    externalControl &&
+    (disclosedDriver.binding?.leaseExpiresAtMs ?? 0) > Date.now();
+  const parkedSeat = externalControl && !liveExternalLease;
   const selfSeatHeld = seatHolder === SEAT_HOLDER_SELF;
   // §4.2 banner/Advanced: whether the pane should offer Resume chat (§5.2
   // case 3: a foreign/parked holder owns the session and chat is refused).
@@ -3206,10 +3205,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       };
   } else activeTurnWaitRef.current = null;
   useEffect(() => {
-    if (!activeTurnId) return;
+    if (!activeTurnId && !liveExternalLease) return;
     const timer = window.setInterval(() => setWaitNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
-  }, [activeTurnId]);
+  }, [activeTurnId, liveExternalLease]);
   const longWait = activityLabel
     ? waitingFeedback({
         activityLabel,
@@ -6177,27 +6176,27 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               ? { kind: "waiting-approval" }
               : interactions.question
                 ? { kind: "waiting-answer" }
-                : foreignSeatHeld
-                  ? { kind: "external-held" }
-                  : conversation.queue.active
-                    ? // The live turn is not ours: another attached client owns it.
-                      // Guarded by `selfSeatHeld` for the same reason §4.3 guards
-                      // the other-app copy — a peer THIS app started is SELF, so
-                      // its turn is never "another client".
-                      conversation.queue.active.origin === "adopted" &&
-                      !selfSeatHeld
-                      ? { kind: "busy-elsewhere" }
-                      : { kind: "responding" }
-                    : peers.manager?.snapshot().peers.some(isPeerRunning)
-                      ? {
-                          kind: "peers-running",
-                          count: peers.manager
-                            .snapshot()
-                            .peers.filter(isPeerRunning).length,
-                        }
-                      : selfSeatHeld
-                        ? { kind: "peers-running", count: 1 }
-                        : { kind: "ready" };
+                : parkedSeat
+                  ? { kind: "external-parked" }
+                  : foreignSeatHeld
+                    ? { kind: "external-held" }
+                    : conversation.queue.active
+                      ? conversation.queue.active.origin === "adopted" ||
+                        conversation.queue.active.origin === "unknown"
+                        ? { kind: "session-running" }
+                        : { kind: "responding" }
+                      : conversation.serverResuming
+                        ? { kind: "server-resuming" }
+                        : peers.manager?.snapshot().peers.some(isPeerRunning)
+                          ? {
+                              kind: "peers-running",
+                              count: peers.manager
+                                .snapshot()
+                                .peers.filter(isPeerRunning).length,
+                            }
+                          : selfSeatHeld
+                            ? { kind: "peers-running", count: 1 }
+                            : { kind: "ready" };
   // T-0924: model management is connection-level (profile/llm/*), so the
   // Models section also opens before any session — that is exactly the
   // recovery surface for a profile saved without a model.
@@ -9294,6 +9293,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <SessionConfigPane
             open
             onClose={() => setSessionConfigOpen(false)}
+            parkedSeat={parkedSeat}
             holderBanner={
               foreignSeatHeld
                 ? {
@@ -9456,12 +9456,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }}
             advanced={{
               present: true,
-              controller:
-                session.driverInventory.kind === "complete"
-                  ? session.driverInventory.disclosure.mode === "external"
+              controller: parkedSeat
+                ? t("External control is enabled")
+                : selfSeatHeld
+                  ? t("This browser")
+                  : foreignSeatHeld
                     ? t("Another controller")
-                    : t("This tab")
-                  : t("Nobody"),
+                    : disclosedDriver
+                      ? t("This tab")
+                      : t("Nobody"),
               ...(session.peerController
                 ? {
                     bindingOwner:

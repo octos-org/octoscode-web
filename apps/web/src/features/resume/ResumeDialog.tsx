@@ -219,9 +219,7 @@ function BoundResumeDialog({
                 {" " + t("listed message(s) · unverified")}
               </p>
               {row.activeTurn === true ? (
-                <p className={styles.busy}>
-                  {t("Busy — another client is working in this session")}
-                </p>
+                <p className={styles.busy}>{t("This session is running")}</p>
               ) : null}
               {row.lastPrompt ? <p>{row.lastPrompt}</p> : null}
               {reason ? <p>{reason}</p> : null}

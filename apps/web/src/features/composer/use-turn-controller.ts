@@ -511,7 +511,7 @@ export function createQueueBackedTurnController(options: {
             current,
             `send-busy:${turn.turnId}`,
             "Session busy",
-            "Another client was working in this session, so this message was not sent. It was kept for retry and will return when the composer is empty. Send it again when the running turn finishes, or Stop that turn to take over.",
+            "A turn was already running, so this message was not sent. It was kept for retry and will return when the composer is empty. Send it again when the running turn finishes, or Stop that turn to take over.",
             "info",
           ),
         );
@@ -904,13 +904,9 @@ export function createQueueBackedTurnController(options: {
   };
 
   /**
-   * A `turn/started` for a turn this app never queued means ANOTHER attached
-   * client began a turn in this session: the server fans every session event
-   * out to every connection that opened it, so a terminal typing into the same
-   * session is visible here. Adopt it the way `reconcileFromHydrate` already
-   * adopts a server-reported active turn. A tab-local sent receipt identifies
-   * our own turn after reload; other turns keep the "adopted" presentation. Without this the adoption only happened at hydrate time, leaving a
-   * live client idle-looking while someone else drove the session.
+   * Adopt a server-reported turn even when it arrives between hydrates. The
+   * notification identifies the active turn but doesn't identify its sender.
+   * A matching local receipt restores this tab's own presentation.
    *
    * Deliberately silent when we already own the foreground (our own turn, a
    * turn we dispatched, or anything already queued). Only one turn can be
