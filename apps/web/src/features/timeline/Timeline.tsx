@@ -39,6 +39,7 @@ import { parseTextPlan, type TextPlan } from "./text-plan.ts";
 import { TurnActivityIndicator } from "./TurnActivityIndicator.tsx";
 import type { TurnActivity } from "./turn-activity.ts";
 import { AttachmentList } from "./AttachmentList.tsx";
+import { CommandOutput } from "../tool-output/CommandOutput.tsx";
 import { workspaceRelativeArtifactPath } from "./session-file-read.ts";
 import foldStyles from "./TimelineFolds.module.css";
 import type { ConversationViewState } from "./use-conversation-scroll.ts";
@@ -503,6 +504,11 @@ function toggleOnActivation(expanded: boolean | undefined, toggle: () => void) {
   };
 }
 
+/** Command tool names whose output is shell text (tool-presentation.ts). */
+function isCommandTool(name: string): boolean {
+  return ["bash", "shell", "run_command"].includes(name.trim().toLowerCase());
+}
+
 /** Disclosure state belongs to the reader, so completion never closes it. */
 function ReasoningBlock(props: FoldableBlockProps) {
   const { entry } = props;
@@ -620,7 +626,16 @@ function ToolBlock(
             {t("Tool")}: <code>{entry.title}</code>
           </div>
           {entry.body ? (
-            <pre className={styles.toolOutput}>{entry.body}</pre>
+            // N92: command tools get folding, safe ANSI, search and the exit
+            // badge; other tools keep the plain block.
+            isCommandTool(entry.title) ? (
+              <CommandOutput
+                body={entry.body}
+                failed={entry.status === "error"}
+              />
+            ) : (
+              <pre className={styles.toolOutput}>{entry.body}</pre>
+            )
           ) : (
             <span className="muted">
               {running
