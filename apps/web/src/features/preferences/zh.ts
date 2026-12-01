@@ -2770,6 +2770,18 @@ const catalog: Readonly<Record<string, string>> = {
   "Saved. This server only loads connector changes when it restarts, so this list still shows what is running now.":
     "已保存。这台服务要重启才会加载连接器的改动，所以这里显示的还是现在运行的状态。",
   "Scheduled tasks": "定时任务",
+  "Task details": "任务详情",
+  "Back to tasks": "返回任务列表",
+  "Task prompt preview": "任务指令预览",
+  "This server only reports the latest run for this task.":
+    "此服务器仅提供该任务最近一次运行的信息。",
+  Weekdays: "周一至周五",
+  "Every month": "每月",
+  "Day of month": "每月几号",
+  "Choose a day from 1 to 31.": "请选择 1 至 31 之间的日期。",
+  "Months without this day are skipped.": "没有这一天的月份会跳过。",
+  "Weekdays at {time}": "周一至周五 {time}",
+  "Day {day} of each month at {time}": "每月 {day} 日 {time}",
   "New scheduled task": "新建定时任务",
   "Octos does these on schedule, even with this page closed, and posts each result to the conversation it was created in.":
     "到点后 Octos 会自动做这些事，关掉这个页面也一样。结果发回创建它的会话。",

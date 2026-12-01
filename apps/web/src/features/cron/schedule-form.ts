@@ -4,7 +4,8 @@ import type {
 } from "@octos-org/octoscode-client/cron";
 import type { UiText } from "../preferences/ui-text.tsx";
 
-export type RepeatKind = "daily" | "weekly" | "interval" | "once" | "folder";
+export type RepeatKind =
+  "daily" | "weekdays" | "monthly" | "weekly" | "interval" | "once" | "folder";
 export type IntervalUnit = "minutes" | "hours";
 
 export const WEEKDAYS = [
@@ -23,6 +24,7 @@ export interface ScheduleDraft {
   folder: string;
   time: string;
   weekday: Weekday;
+  monthDay: string;
   every: string;
   unit: IntervalUnit;
   at: string;
@@ -45,6 +47,7 @@ export function initialDraft(timezone = browserTimezone()): ScheduleDraft {
     folder: "",
     time: "09:00",
     weekday: "MON",
+    monthDay: "1",
     every: "1",
     unit: "hours",
     at: "",
@@ -115,11 +118,20 @@ export function draftSchedule(
   const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(draft.time);
   if (!time) return "Choose a time of day.";
   const [, hour, minute] = time;
-  return cron(
-    `0 ${Number(minute)} ${Number(hour)} * * ${
-      draft.repeat === "weekly" ? draft.weekday : "*"
-    }`,
-  );
+  const fields = `0 ${Number(minute)} ${Number(hour)}`;
+  if (draft.repeat === "monthly") {
+    const day = Number(draft.monthDay);
+    if (!Number.isInteger(day) || day < 1 || day > 31)
+      return "Choose a day from 1 to 31.";
+    return cron(`${fields} ${day} * *`);
+  }
+  const weekday =
+    draft.repeat === "weekly"
+      ? draft.weekday
+      : draft.repeat === "weekdays"
+        ? "MON-FRI"
+        : "*";
+  return cron(`${fields} * * ${weekday}`);
 }
 
 export function isFolderSchedule(
@@ -157,15 +169,30 @@ export function describeSchedule(
     return t("Once, on {time}", { time: formatDateTime(value.at_ms) });
   }
   if (typeof value.expr !== "string") return "";
-  const preset = /^0 (\d{1,2}) (\d{1,2}) \* \* (\*|[A-Z]{3})$/.exec(value.expr);
-  const weekday = WEEKDAYS.find((day) => day.value === preset?.[3]);
-  if (preset && (preset[3] === "*" || weekday)) {
-    const time = `${preset[2]!.padStart(2, "0")}:${preset[1]!.padStart(2, "0")}`;
-    return `${
-      weekday
-        ? t("Every {weekday} at {time}", { weekday: t(weekday.label), time })
-        : t("Every day at {time}", { time })
-    }${zone}`;
+  const preset = /^0 (\d{1,2}) (\d{1,2}) (\*|\d{1,2}) \* (\*|[A-Z,-]+)$/.exec(
+    value.expr,
+  );
+  if (preset) {
+    const [, minute, hour, day, weekdays] = preset;
+    const time = `${hour!.padStart(2, "0")}:${minute!.padStart(2, "0")}`;
+    if (day === "*" && weekdays === "*")
+      return t("Every day at {time}", { time }) + zone;
+    if (
+      day === "*" &&
+      (weekdays === "MON-FRI" || weekdays === "MON,TUE,WED,THU,FRI")
+    )
+      return t("Weekdays at {time}", { time }) + zone;
+    const weekday = WEEKDAYS.find((entry) => entry.value === weekdays);
+    if (day === "*" && weekday)
+      return (
+        t("Every {weekday} at {time}", { weekday: t(weekday.label), time }) +
+        zone
+      );
+    if (day !== "*" && weekdays === "*")
+      return (
+        t("Day {day} of each month at {time}", { day: Number(day), time }) +
+        zone
+      );
   }
   return `${t("Cron: {expression}", { expression: value.expr })}${zone}`;
 }
