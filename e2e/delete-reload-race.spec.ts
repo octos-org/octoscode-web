@@ -1,4 +1,4 @@
-import { postFixture } from "./fixture-controls";
+import { postFixture, scopeSessionList } from "./fixture-controls";
 /**
  * T-0707 (r9 F-01): deleting the selected Session and reloading BEFORE the
  * delete receipt must not resurrect the id or park on unknown_session.
@@ -26,10 +26,7 @@ test("a reload before the delete receipt recovers without the deleted Session", 
   test.setTimeout(90_000);
   const folder = runFolder("delete-reload-race");
   // Attested scoped listing, like the real Core's session/list {cwd}.
-  await postFixture(
-    request,
-    `session-list/scoped?workspace=${encodeURIComponent(folder)}`,
-  );
+  await scopeSessionList(request, folder);
   await connectAndStartWorkspace(page, folder);
   const navigation = productNavigation(page);
   const workspaceName = folder.split("/").pop()!;

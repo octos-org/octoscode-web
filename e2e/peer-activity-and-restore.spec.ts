@@ -1,5 +1,5 @@
 import { preparePeers, stagedSlugs } from "./peer-dialog";
-import { postFixture } from "./fixture-controls";
+import { postFixture, scopeSessionList } from "./fixture-controls";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { connectAndStartWorkspace, runFolder } from "./fixture-session.ts";
 import {
@@ -190,10 +190,7 @@ test.describe("the peer dock follows each peer's own Session", () => {
       const frames = observeFrames(page);
       const folder = runFolder("peer-reload-list");
       // Attested scoped listing, like the real Core's `session/list {cwd}`.
-      await postFixture(
-        request,
-        `session-list/scoped?workspace=${encodeURIComponent(folder)}`,
-      );
+      await scopeSessionList(request, folder);
       await connectAndStartWorkspace(page, folder);
       const workspaceName = folder.split("/").pop() ?? folder;
       const navigation = productNavigation(page);
