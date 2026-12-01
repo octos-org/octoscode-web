@@ -8,3 +8,7 @@ AGENTS.md
 SELF_REVIEW.md
 .octos/
 .octos-workspace.toml
+
+# Exact copies from the Core fixture collection, checked by the contract job.
+apps/web/src/test-fixtures/oup/fixtures/
+apps/web/src/test-fixtures/oup/lib/fixture-types.ts

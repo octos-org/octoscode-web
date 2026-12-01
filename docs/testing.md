@@ -264,3 +264,29 @@ fixed artifact, inspect `test-results/` and `playwright-report/`, and
 distinguish product ownership from incidental markup. Prefer role/text
 assertions to syntax-highlighter span boundaries. CI retains Playwright failure
 artifacts for seven days.
+
+### OUP reducer fixtures across repositories
+
+The seven scenarios under `apps/web/src/test-fixtures/oup/fixtures/` and their
+types are byte-for-byte copies of Core's `crates/octos-web/src/state/__tests__`
+fixture inputs at `2154fd1c1e92a439260f046f3a2838dc8ae9e64f`. They exercise
+interleaved prompts, background and recovery output, reconnection, failed tool
+retries and same-named files under different paths. The assertions come from
+Core's replay suite. The client feeds wire events through its live ordering
+gate, timeline fold and canonical hydrate. The reconnect scenario retransmits
+the original sequences after restoring the snapshot.
+
+Run `bash scripts/check-oup-replay.sh /path/to/isolated/core-checkout` from the
+web checkout after `pnpm install --frozen-lockfile`. It compares the complete
+fixture collection, round-trips notifications through that Core checkout's Rust
+RPC codec, then runs the same assertions on the emitted notifications. A fixture
+difference or an incompatible frame fails the job.
+
+The web CI contract job pins the Core revision. For the reverse direction, the
+existing Core `.github/workflows/web-reducer-fixtures.yml` job can invoke
+`octos-org/octoscode-web/.github/actions/oup-replay@<full web commit SHA>` after
+checking out its own PR merge commit. Use a hosted Linux runner with read-only
+contents permissions and the Core CI Rust toolchain. The action uses the web
+revision from that single pin and the Core checkout from the caller, including
+pull requests from forks. The Core cleanup PR should link the web migration and
+switch the fixture comparison to the new source when it retires the Core copies.

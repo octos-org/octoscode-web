@@ -21,7 +21,7 @@ concurrency:
 jobs:
   contract:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -30,6 +30,19 @@ jobs:
       - run: node scripts/sync-core-contract.mjs --check
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Check out the Core fixture source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: octos-org/octos
+          ref: 2154fd1c1e92a439260f046f3a2838dc8ae9e64f
+          path: core-fixture-source
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: 1.97.1
+      - uses: ./.github/actions/oup-replay
+        with:
+          core-directory: core-fixture-source
 
   check:
     runs-on: ubuntu-latest
