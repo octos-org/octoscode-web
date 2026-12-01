@@ -1,5 +1,15 @@
 import { toolTarget } from "./folds.ts";
 
+export function isCommandTool(name: string): boolean {
+  return [
+    "bash",
+    "shell",
+    "run_command",
+    "exec_command",
+    "write_stdin",
+  ].includes(name.trim().toLowerCase());
+}
+
 export interface ToolTitle {
   key: string;
   params: Record<string, string | number>;
@@ -8,7 +18,7 @@ export interface ToolTitle {
 export function toolTitle(toolName: string, argumentsJson: string): ToolTitle {
   const name = toolName.trim().toLowerCase();
   const target = toolTarget(argumentsJson);
-  if (name === "bash" || name === "shell") {
+  if (name !== "write_stdin" && isCommandTool(name)) {
     return titled("Run a command", "Run command {target}", target);
   }
   if (name === "read_file") {

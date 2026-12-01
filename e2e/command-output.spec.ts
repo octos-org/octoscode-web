@@ -58,7 +58,7 @@ test("failed command output opens at the real stderr section (N92)", async ({
   await composer.press("Enter");
   await page.getByText(/Run command/).click();
   const card = page.locator("[data-command-output]");
-  await card.waitFor({ state: "visible" });
+  await card.getByRole("button", { name: "Load saved output" }).click();
   // Exit badge shows 1; the stderr tail is visible without expanding; the
   // folded middle still reports its count.
   await expect(card.locator("[data-exit='1']")).toBeVisible();

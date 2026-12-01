@@ -1,3 +1,4 @@
+import { isCommandTool } from "./tool-presentation.ts";
 import { turnSeconds } from "./turn-receipt-source.ts";
 import type { TimelineEntry } from "./entry-model.ts";
 import { toolTargetFull } from "./folds.ts";
@@ -18,7 +19,6 @@ export interface TurnSummaryData {
   usage?: { input: number; output: number } | undefined;
 }
 
-const COMMAND_TOOLS = new Set(["exec_command", "write_stdin", "shell", "bash"]);
 const FILE_PATH_KEYS = ["path", "file_path", "filepath", "filePath", "file"];
 const FILE_TOOLS = new Set([
   "write_file",
@@ -133,9 +133,7 @@ export function summarizeTurn(
       !entry.body.startsWith("Command denied by ")
     ) {
       changesUnknown = true;
-      const receipt = COMMAND_TOOLS.has(name)
-        ? commandReceipt(entry.body)
-        : null;
+      const receipt = isCommandTool(name) ? commandReceipt(entry.body) : null;
       if (receipt) {
         for (const path of receipt.paths)
           changed.add(outputFileKey(path, workspaceRoot));
@@ -167,28 +165,33 @@ function legacyUsage(body: string | undefined) {
     : undefined;
 }
 
-/**
- * Failed tool calls that a later call of the same tool in the same turn
- * completed: the model retried or worked around them, so they read as
- * "retried", not as failures of the turn.
- */
+/** Only consecutive attempts with the same complete arguments can establish
+ * recovery. An intervening edit, for example, separates a red test from a
+ * verification run after the fix. */
 export function recoveredFailures(turn: readonly TimelineEntry[]): Set<string> {
   const recovered = new Set<string>();
-  turn.forEach((entry, index) => {
-    if (entry.kind !== "tool" || entry.status !== "error") return;
-    const name = entry.title.toLowerCase();
+  let nextSuccess: TimelineEntry | undefined;
+  for (let i = turn.length - 1; i >= 0; i--) {
+    const entry = turn[i]!;
+    if (entry.kind !== "tool") continue;
     if (
-      turn
-        .slice(index + 1)
-        .some(
-          (later) =>
-            later.kind === "tool" &&
-            later.status === "complete" &&
-            later.title.toLowerCase() === name,
-        )
-    )
-      recovered.add(entry.id);
-  });
+      entry.status === "error" &&
+      nextSuccess &&
+      entry.title === nextSuccess.title &&
+      entry.toolArguments &&
+      entry.toolArguments === nextSuccess.toolArguments
+    ) {
+      // Projection arguments can be shortened in the middle of a JSON value.
+      try {
+        JSON.parse(entry.toolArguments);
+        recovered.add(entry.id);
+        continue;
+      } catch {
+        // Incomplete arguments do not identify the same operation.
+      }
+    }
+    nextSuccess = entry.status === "complete" ? entry : undefined;
+  }
   return recovered;
 }
 

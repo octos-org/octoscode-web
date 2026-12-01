@@ -107,7 +107,9 @@ export function TurnSummary({
             <span>
               {t(
                 summary.changesUnknown
-                  ? "{count} files recorded; other changes not counted"
+                  ? recorded === 1
+                    ? "1 file recorded; other changes not counted"
+                    : "{count} files recorded; other changes not counted"
                   : recorded === 1
                     ? "1 file changed"
                     : "{count} files changed",
@@ -132,14 +134,24 @@ export function TurnSummary({
           ) : null}
           {summary.retriedSteps ? (
             <span className={styles.retried}>
-              {t("Retried automatically {count} times", {
-                count: summary.retriedSteps,
-              })}
+              {t(
+                summary.retriedSteps === 1
+                  ? "1 failed step repeated successfully"
+                  : "{count} failed steps repeated successfully",
+                {
+                  count: summary.retriedSteps,
+                },
+              )}
             </span>
           ) : null}
           {summary.failedSteps ? (
             <span className={styles.failure}>
-              {t("{count} steps failed", { count: summary.failedSteps })}
+              {t(
+                summary.failedSteps === 1
+                  ? "1 step failed"
+                  : "{count} steps failed",
+                { count: summary.failedSteps },
+              )}
             </span>
           ) : null}
         </summary>
