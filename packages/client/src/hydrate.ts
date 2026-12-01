@@ -19,24 +19,50 @@ export function parseSessionHydrateResult(
   const cursor = parseUiCursor(value.cursor);
   if (!cursor) return null;
 
-  const messages = parseOptionalArray(value.messages, parseHydratedMessage);
-  const turns = parseOptionalArray(value.turns, parseHydratedTurn);
-  const fileMutations = parseHydratedFileMutations(value.file_mutations);
+  // An oversized frame comes with the middle of its largest array replaced by
+  // one omission marker. Read around it instead of rejecting the session.
+  const shortenedMessages = withoutOmission(value.messages);
+  const messages = parseOptionalArray(
+    shortenedMessages.items,
+    parseHydratedMessage,
+  );
+  const turns = parseOptionalArray(
+    withoutOmission(value.turns).items,
+    parseHydratedTurn,
+  );
+  const fileMutations = parseHydratedFileMutations(
+    withoutOmission(value.file_mutations).items,
+  );
   const replayedEnvelopes = parseOptionalArray(
-    value.replayed_envelopes,
+    withoutOmission(value.replayed_envelopes).items,
     (entry) => parseHydratedEnvelope(entry, sessionId),
   );
   const replayedToolEnvelopes = parseOptionalArray(
-    value.replayed_tool_envelopes,
+    withoutOmission(value.replayed_tool_envelopes).items,
     (entry) => parseHydratedEnvelope(entry, sessionId),
   );
-  const replayedProjectionEnvelopes = parseOptionalArray(
-    value.replayed_projection_envelopes,
-    (entry) => parseHydratedEnvelope(entry, sessionId),
-  );
-  const threadSequences = parseThreadSequences(
-    value.projection_thread_sequences,
-  );
+  // A shortened canonical replay is never complete: use the durable
+  // transcript, as when Core sends no replay at all.
+  const replayShortened =
+    withoutOmission(value.replayed_projection_envelopes).omitted !== null;
+  const replayedProjectionEnvelopes = replayShortened
+    ? undefined
+    : parseOptionalArray(value.replayed_projection_envelopes, (entry) =>
+        parseHydratedEnvelope(entry, sessionId),
+      );
+  const threadSequences = replayShortened
+    ? undefined
+    : parseThreadSequences(value.projection_thread_sequences);
+  const omittedMessages =
+    shortenedMessages.omitted && messages
+      ? {
+          count: shortenedMessages.omitted.count,
+          after_seq:
+            shortenedMessages.omitted.index > 0
+              ? messages[shortenedMessages.omitted.index - 1]!.seq
+              : null,
+        }
+      : undefined;
   if (
     fileMutations === null ||
     messages === null ||
@@ -91,6 +117,7 @@ export function parseSessionHydrateResult(
     ...(threadSequences === undefined
       ? {}
       : { projection_thread_sequences: threadSequences }),
+    ...(omittedMessages ? { omitted_messages: omittedMessages } : {}),
   };
 }
 
@@ -241,6 +268,35 @@ function validReplayCheckpoint(
           event.cursor.seq <= cursor.seq))
     );
   });
+}
+
+/**
+ * Core's bounded-preview marker, `{__octos_preview_omitted__: {count,
+ * head_kept, tail_kept}}`: removed, with how many rows it stands for and where
+ * it was. Arrays without one come back unchanged.
+ */
+function withoutOmission(value: unknown): {
+  items: unknown;
+  omitted: { count: number; index: number } | null;
+} {
+  if (!Array.isArray(value)) return { items: value, omitted: null };
+  let omitted: { count: number; index: number } | null = null;
+  const items = value.filter((entry, index) => {
+    const marker = isRecord(entry) ? entry.__octos_preview_omitted__ : null;
+    if (
+      !isRecord(marker) ||
+      !isNonNegativeInteger(marker.count) ||
+      marker.head_kept === undefined ||
+      marker.tail_kept === undefined
+    )
+      return true;
+    omitted = {
+      count: (omitted?.count ?? 0) + marker.count,
+      index: omitted?.index ?? index,
+    };
+    return false;
+  });
+  return { items, omitted };
 }
 
 function parseOptionalArray<T>(

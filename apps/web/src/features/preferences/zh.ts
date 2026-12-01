@@ -3816,6 +3816,10 @@ const catalog: Readonly<Record<string, string>> = {
   "The action was not confirmed. Check its result before running it again.":
     "这次操作没有得到确认。再次运行前请先查看它的结果。",
   "Memory could not be read.": "没能读取记忆。",
+  // Core shortened an oversized session history (UPCR-2026-R66A2FE31).
+  "Part of this session is not shown": "这个会话有一部分没有显示",
+  "This session is too long for the server to send in one piece, so it left out messages from the middle. Its start and its newest messages are here.":
+    "这个会话太长，服务器无法一次发完，所以省略了中间的消息。这里显示的是开头和最新的消息。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

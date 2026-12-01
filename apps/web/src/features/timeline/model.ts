@@ -82,9 +82,27 @@ export function timelineFromHydrate(
     if (message.role.toLowerCase() === "user" && turnId !== undefined)
       userInputsByTurn.set(turnId, (userInputsByTurn.get(turnId) ?? 0) + 1);
   }
+  // Core left out the middle of an oversized history: say so where it is.
+  const omitted = result.omitted_messages;
+  let gapShown = !omitted;
+  const showGap = () => {
+    gapShown = true;
+    hydrateEntry({
+      id: "hydrate:omitted-messages",
+      kind: "system",
+      title: "Part of this session is not shown",
+      body: "This session is too long for the server to send in one piece, so it left out messages from the middle. Its start and its newest messages are here.",
+      status: "info",
+    });
+  };
   for (const message of [...(result.messages ?? [])].sort(
     (left, right) => left.seq - right.seq,
   )) {
+    if (
+      !gapShown &&
+      (omitted!.after_seq === null || message.seq > omitted!.after_seq)
+    )
+      showGap();
     const turnId = messageTurnId(message);
     const stableId =
       message.message_id ??
@@ -144,6 +162,7 @@ export function timelineFromHydrate(
       ...(message.message_id ? { messageId: message.message_id } : {}),
     });
   }
+  if (!gapShown) showGap();
 
   // Hydrate prose is authoritative. Retain only a one-to-one, explicitly
   // witnessed message/turn/segment relationship; never correlate by text.
