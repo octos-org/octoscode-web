@@ -3827,6 +3827,36 @@ const catalog: Readonly<Record<string, string>> = {
   "Part of this session is not shown": "这个会话有一部分没有显示",
   "This session is too long for the server to send in one piece, so it left out messages from the middle. Its start and its newest messages are here.":
     "这个会话太长，服务器无法一次发完，所以省略了中间的消息。这里显示的是开头和最新的消息。",
+  // N91: Browser-local session pins, tags, and tag filtering.
+  Pin: "钉住",
+  Unpin: "取消钉住",
+  Pinned: "已钉住",
+  "Tags…": "标签…",
+  "Manage tags": "管理标签",
+  "Close tags": "关闭标签",
+  "Tags for “{title}” are saved only in this browser.":
+    "“{title}”的标签仅保存在此浏览器中。",
+  "New tag name": "新标签名称",
+  "Add tag…": "添加标签…",
+  Add: "添加",
+  "Session tags": "会话标签",
+  "Edit tag {tag}": "编辑标签 {tag}",
+  "Remove tag {tag}": "移除标签 {tag}",
+  "No tags on this session yet.": "此会话还没有标签。",
+  "Existing tags": "已有标签",
+  "Add existing tag {tag}": "添加已有标签 {tag}",
+  "Enter a tag name.": "请输入标签名称。",
+  "Tag “{tag}” is already on this session.": "标签“{tag}”已在此会话上。",
+  "A session can have up to {count} tags.":
+    "单个会话最多可添加 {count} 个标签。",
+  "Added tag “{tag}”.": "已添加标签“{tag}”。",
+  "Renamed tag to “{tag}”.": "已将标签重命名为“{tag}”。",
+  "Removed tag “{tag}”.": "已移除标签“{tag}”。",
+  "Pinned “{title}”.": "已钉住“{title}”。",
+  "Unpinned “{title}”.": "已取消钉住“{title}”。",
+  "Filter sessions by tag": "按标签筛选会话",
+  "No pinned sessions.": "没有已钉住的会话。",
+  "No sessions with tag “{tag}”.": "没有带“{tag}”标签的会话。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

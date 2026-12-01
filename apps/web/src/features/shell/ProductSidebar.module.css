@@ -646,7 +646,8 @@
   display: flex;
   flex: 1;
   min-width: 0;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   width: 100%;
   min-height: calc(1.5rem + var(--dsw-space-2));
   padding: 0 var(--dsw-space-2);
@@ -659,6 +660,99 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.sessionRowMain {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  min-height: calc(1.5rem + var(--dsw-space-2));
+}
+
+.pinBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: 2px;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.pinIcon {
+  width: 12px;
+  height: 12px;
+}
+
+.sessionTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 4px 6px 20px;
+  min-width: 0;
+}
+
+.sessionTag,
+.sessionTagOverflow {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 1px 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-specific-selector);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-micro);
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filterBar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 10px 6px;
+  min-width: 0;
+}
+
+.filterChip {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: var(--dsw-font-size-micro);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.filterChip:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.filterChipActive {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 12%,
+    transparent
+  );
+  color: var(--dsw-alias-label-primary);
+  font-weight: 550;
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  .filterChip {
+    min-height: var(--dsw-control-h-md);
+    padding: 0 10px;
+  }
 }
 
 .sessionRow:hover,

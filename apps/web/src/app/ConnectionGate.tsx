@@ -38,6 +38,10 @@ import {
   myTemplateUserPrefix,
 } from "../features/templates/my-templates.ts";
 import {
+  clearSessionOrganization,
+  sessionOrganizationUserPrefix,
+} from "../features/shell/session-organization.ts";
+import {
   clearHeldMessages,
   heldScope,
 } from "../features/composer/held-messages.ts";
@@ -370,6 +374,10 @@ export function ConnectionGate() {
       // N78: Forget also clears this user's browser-local templates on
       // this server, across every workspace shelf.
       clearMyTemplates(myTemplateUserPrefix(connection.endpoint, principal));
+      // N91: Forget clears this user's session pins and tags across every workspace.
+      clearSessionOrganization(
+        sessionOrganizationUserPrefix(connection.endpoint, principal),
+      );
     }
     for (const scope of failedDraftCleanupRef.current) {
       clearHeldMessages(heldScope(scope));

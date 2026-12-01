@@ -8,6 +8,7 @@ export function sessionMatchesQuery(
     lastPrompt?: string | null | undefined;
     workspaceLabel: string;
     workspacePath?: string | undefined;
+    tags?: readonly string[] | undefined;
   },
   query: string,
 ): boolean {
@@ -17,5 +18,6 @@ export function sessionMatchesQuery(
     session.workspaceLabel,
     session.workspacePath,
     session.lastPrompt,
+    ...(session.tags ?? []),
   ].some((value) => value?.toLocaleLowerCase().includes(needle));
 }

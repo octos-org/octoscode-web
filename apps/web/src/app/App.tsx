@@ -66,6 +66,11 @@ import {
   loadArchivedSessions,
   saveArchivedSessions,
 } from "../features/shell/archived-sessions.ts";
+import {
+  useSessionOrganization,
+  type SessionOrganizationPrincipal,
+  type SessionOrganizationWorkspaceSlice,
+} from "../features/shell/use-session-organization.ts";
 import type { BulkRow } from "../features/shell/SessionBulkBar.tsx";
 import {
   heldScope,
@@ -1169,6 +1174,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       principalRequestRef.current?.abort();
       durableDraftScopeRef.current = null;
       setDraftScope(null);
+      setSessionOrgPrincipal(null);
       pendingDraftEditsRef.current.clear();
       setRecentWorkspaces([]);
       setKnownSessions([]);
@@ -2053,6 +2059,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           endpoint: connection.endpoint,
           principal,
         };
+        setSessionOrgPrincipal({
+          endpoint: connection.endpoint,
+          principal,
+        });
         const stored = loadDurableDrafts(scope);
         if (!stored) {
           if (sessionDrafts.size) setDraftSaved(false);
@@ -4479,6 +4489,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     endpoint: string;
     principal: string;
   } | null>(null);
+  const [sessionOrgPrincipal, setSessionOrgPrincipal] =
+    useState<SessionOrganizationPrincipal | null>(null);
   const myTemplateScopeRef = useRef<string | null>(null);
   // One template shelf per workspace: switching workspaces reloads the rows,
   // and the same user's other workspace never sees them (T-0882 rework).
@@ -5154,6 +5166,70 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         : null,
     );
   };
+  const sessionOrgSlices = useMemo<SessionOrganizationWorkspaceSlice[]>(() => {
+    const byPath = new Map<string, Set<string>>();
+    const addKey = (path: string, profileId: string, sessionId: string) => {
+      if (!path || !sessionId) return;
+      let keys = byPath.get(path);
+      if (!keys) {
+        keys = new Set();
+        byPath.set(path, keys);
+      }
+      keys.add(workspaceSessionKey(path, profileId, sessionId));
+    };
+    if (mode === "chat") {
+      for (const row of chatSessions)
+        addKey(row.workspaceRoot, row.profileId, row.sessionId);
+      for (const ref of navigableSessions)
+        if (ref.workMode === "chat")
+          addKey(ref.workspaceRoot, ref.profileId, ref.sessionId);
+      if (session.opened?.work_mode === "chat" && session.opened.workspace_root)
+        addKey(
+          session.opened.workspace_root,
+          session.opened.active_profile_id ?? "",
+          session.opened.session_id,
+        );
+    } else {
+      for (const workspace of sidebarWorkspaces) {
+        const catalog = visibleCatalog.get(workspace.path);
+        if (catalog && catalog.status !== "unscoped") {
+          for (const row of catalog.sessions)
+            addKey(workspace.path, row.profileId, row.sessionId);
+        }
+      }
+      for (const ref of navigableSessions)
+        if (mode !== "code" || ref.workMode !== "chat")
+          addKey(ref.workspaceRoot, ref.profileId, ref.sessionId);
+      if (
+        session.opened &&
+        activeWorkspacePath &&
+        !(mode === "code" && session.opened.work_mode === "chat")
+      ) {
+        addKey(
+          activeWorkspacePath,
+          session.opened.active_profile_id ?? "",
+          session.opened.session_id,
+        );
+      }
+    }
+    return [...byPath.entries()].map(([path, keys]) => ({
+      path,
+      rowKeys: [...keys],
+    }));
+  }, [
+    activeWorkspacePath,
+    chatSessions,
+    mode,
+    navigableSessions,
+    session.opened,
+    sidebarWorkspaces,
+    visibleCatalog,
+  ]);
+  const sessionOrg = useSessionOrganization(
+    sessionOrgPrincipal,
+    sessionOrgSlices,
+    mode,
+  );
   /** Deletes one session row; resolves to its error, or null once deleted.
       A batch (N77) reads the session lists again once, at its end. */
   /**
@@ -5198,6 +5274,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       setDeletedSessionIds((current) =>
         current.includes(sessionId) ? current : [...current, sessionId],
       );
+      sessionOrg.pruneDeleted(rowKey);
       if (!batch) setCatalogRefreshNonce((current) => current + 1);
       return null;
     }
@@ -6526,6 +6603,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   if (moved) revealRemoteSession();
                 });
               }}
+              pinnedSessionKeys={sessionOrg.pinnedSessionKeys}
+              sessionTagsByKey={sessionOrg.sessionTagsByKey}
+              {...(sessionOrg.enabled
+                ? {
+                    onTogglePin: sessionOrg.togglePin,
+                    onAddTag: sessionOrg.addTag,
+                    onRenameTag: sessionOrg.renameTag,
+                    onRemoveTag: sessionOrg.removeTag,
+                  }
+                : {})}
               onSessionRename={
                 workspaceProduct.state.renameAvailable
                   ? async (rowKey, title) => {
