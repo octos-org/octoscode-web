@@ -7,6 +7,7 @@ import {
   parseSessionListResult,
   parseTokenCostUpdate,
 } from "../src/index.ts";
+import { parseHistoryPage } from "../src/session-search.ts";
 import type { RpcNotification } from "../src/index.ts";
 import fixture from "./fixtures/ui-protocol-v1.json";
 
@@ -17,18 +18,13 @@ describe("workspace product contract", () => {
         fixture.config_capabilities_list.result,
       ),
     ).toEqual(fixture.config_capabilities_list.result);
-    expect(
-      parseLaunchResolveResult(fixture.launch_resolve.results.resume),
-    ).toEqual({
-      ...fixture.launch_resolve.results.resume,
-      existing_profiles: [],
-    });
-    expect(
-      parseLaunchResolveResult(fixture.launch_resolve.results.activate),
-    ).toEqual({
-      ...fixture.launch_resolve.results.activate,
-      existing_profiles: [],
-    });
+    const { resume, activate } = fixture.launch_resolve.results;
+    for (const result of [resume, activate]) {
+      expect(parseLaunchResolveResult(result)).toEqual({
+        ...result,
+        existing_profiles: [],
+      });
+    }
     expect(
       parseLaunchResolveResult(fixture.launch_resolve.results.cross_profile),
     ).toEqual(fixture.launch_resolve.results.cross_profile);
@@ -38,44 +34,26 @@ describe("workspace product contract", () => {
   });
 
   it("rejects ambiguous or unbounded launch profile identities", () => {
-    expect(
-      parseLaunchResolveResult({
-        decision: "cross_profile",
-        resolved_profile: "deepseek",
-        existing_profiles: ["glm", "glm"],
-      }),
-    ).toBeNull();
-    expect(
-      parseLaunchResolveResult({
-        decision: "cross_profile",
-        resolved_profile: "deepseek",
-        existing_profiles: ["glm", "deepseek"],
-      }),
-    ).toBeNull();
-
-    const oversizedProfileId = "p".repeat(65);
+    const oversized = "p".repeat(65);
+    const tooMany = Array.from({ length: 257 }, (_, i) => `profile-${i}`);
+    for (const existing_profiles of [
+      ["glm", "glm"],
+      ["glm", "deepseek"],
+      [oversized],
+      tooMany,
+    ]) {
+      expect(
+        parseLaunchResolveResult({
+          decision: "cross_profile",
+          resolved_profile: "deepseek",
+          existing_profiles,
+        }),
+      ).toBeNull();
+    }
     expect(
       parseLaunchResolveResult({
         decision: "activate",
-        resolved_profile: oversizedProfileId,
-      }),
-    ).toBeNull();
-    expect(
-      parseLaunchResolveResult({
-        decision: "cross_profile",
-        resolved_profile: "deepseek",
-        existing_profiles: [oversizedProfileId],
-      }),
-    ).toBeNull();
-
-    expect(
-      parseLaunchResolveResult({
-        decision: "cross_profile",
-        resolved_profile: "deepseek",
-        existing_profiles: Array.from(
-          { length: 257 },
-          (_, index) => `profile-${index}`,
-        ),
+        resolved_profile: oversized,
       }),
     ).toBeNull();
   });
@@ -88,6 +66,25 @@ describe("workspace product contract", () => {
       parseSessionFilesListResult(fixture.session_files_list.result),
     ).toMatchObject({ files: [{ filename: "check.txt", size_bytes: 42 }] });
     expect(parseSessionDeleteResult(fixture.session_delete.result)).toEqual({});
+  });
+
+  it("accepts a history match only in the requested catalog", () => {
+    const scope = { work_mode: "code" as const, cwd: "/work" };
+    const params = { profile_id: "coding", scope, query: "opaline" };
+    const match = {
+      id: "coding:api:notes",
+      profile_id: "coding",
+      workspace_root: "/work",
+      work_mode: "code",
+      matched: "assistant",
+      title: "Notes",
+      excerpt: "opaline",
+    };
+    const page = { matches: [match], incomplete: false, next_cursor: null };
+    expect(parseHistoryPage(page, params)).toEqual(page);
+    expect(
+      parseHistoryPage(page, { ...params, scope: { ...scope, cwd: "/other" } }),
+    ).toBeNull();
   });
 
   it("decodes live token cost and context-window updates", () => {

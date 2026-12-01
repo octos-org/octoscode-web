@@ -1,3 +1,8 @@
+export {
+  SESSION_HISTORY_SEARCH,
+  type HistoryHit,
+  type SearchScope,
+} from "./session-search.ts";
 export { DIFF_WORKSPACE_GET } from "./diff-methods.ts";
 // Transport-free public protocol surface for render-time consumers.
 export type { OctosUiClient } from "./client.ts";
