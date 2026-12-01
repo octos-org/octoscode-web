@@ -289,6 +289,30 @@ const catalog: Readonly<Record<string, string>> = {
   "Could not replace the saved selection. Your previous file is still selected.":
     "无法更换已保存的文件选择，仍保留原来的文件。",
   "Save changes": "保存修改",
+  Annotate: "添加批注",
+  "The model returned an incomplete or unusable suggestion. Your annotations are still here.":
+    "模型返回的建议不完整或无法读取。你的批注已保留。",
+  "Couldn’t request suggestions. Check access and try again.":
+    "未能获取建议。请检查访问权限后重试。",
+  "Select a cell to annotate": "选择要批注的单元格",
+  "Empty cell": "空单元格",
+  "Select source text to annotate": "选择要批注的源文本",
+  "Requested change": "希望如何修改",
+  "This selection already has an annotation.": "这段选区已有批注。",
+  "Add annotation": "保存批注",
+  "No change": "无改动",
+  "Accept change": "接受此处修改",
+  "Remove annotation": "移除批注",
+  "Apply selected changes": "写入选中的修改",
+  "Requesting suggestions…": "正在获取建议…",
+  "Request suggestions": "提交批注并获取建议",
+  "Line {row}, column {column}": "第 {row} 行，第 {column} 列",
+  "The model is working. You can review your annotations when it finishes.":
+    "模型正在工作。完成后可以继续处理批注。",
+  "The workspace is busy. Try again when the work finishes.":
+    "工作区正忙，请等当前工作结束后重试。",
+  "Access to this original changed. Your annotations are still here.":
+    "原文件的访问权限已变化。你的批注已保留。",
   "Edit original": "编辑原文件",
   "Saved to the workspace and recorded in this conversation.":
     "已保存到工作区，此次修改已记入会话。",

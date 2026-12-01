@@ -29,6 +29,8 @@ export interface OutputsTabProps {
   access: AttachmentAccess | null;
   editCommands?: DeliveredTextCommands | null;
   mayEdit?: boolean;
+  editBusy?: boolean;
+  editScope?: string;
   tasks: readonly SupervisedTask[];
   selectedPath: string | null;
   selected: ReturnType<typeof resolvePanelFile>;
@@ -166,13 +168,20 @@ export function OutputsTab(props: OutputsTabProps) {
         {!deleted &&
         reference &&
         props.editCommands &&
-        /\.(md|markdown|csv)$/i.test(attachmentName(reference)) ? (
+        (/\.(md|markdown|csv)$/i.test(attachmentName(reference)) ||
+          (props.editCommands.supportsHtml &&
+            /\.html?$/i.test(attachmentName(reference)))) ? (
           <Suspense fallback={ordinaryPreview}>
             <DeliveredTextEditor
-              key={reference}
+              key={JSON.stringify([
+                props.editScope,
+                props.editCommands.sessionId,
+                reference,
+              ])}
               refreshVersion={revision}
               commands={props.editCommands}
               writable={Boolean(props.mayEdit)}
+              modelBusy={Boolean(props.editBusy)}
               reference={reference}
             >
               {ordinaryPreview}

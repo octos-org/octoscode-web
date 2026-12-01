@@ -23,6 +23,7 @@ import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import {
   bindDeliveredText,
   DELIVERED_TEXT_EDIT_FEATURE,
+  DELIVERED_HTML_FEATURE,
 } from "./delivered-text.ts";
 import { APPUI_MEMORY_SESSION_SCOPE_FEATURE } from "./memory-methods.ts";
 import {
@@ -154,6 +155,7 @@ export const DEFAULT_UI_FEATURES = [
   RULES_FEATURE,
   "catalog.bootstrap.v1",
   DELIVERED_TEXT_EDIT_FEATURE,
+  DELIVERED_HTML_FEATURE,
   CORE_UI_FEATURES.APPROVAL_TYPED_V1,
   CORE_UI_FEATURES.PANE_SNAPSHOTS_V1,
   CORE_UI_FEATURES.SESSION_WORKSPACE_CWD_V1,
