@@ -27,6 +27,14 @@ const catalog: Readonly<Record<string, string>> = {
   "No reviewed package supplies this skill.":
     "注册表中没有提供此技能的已审查软件包。",
   "Add to draft": "加入草稿",
+  "Open Octoscode in its own desktop window.":
+    "在独立的桌面窗口中打开 Octoscode。",
+  "Install app": "安装应用",
+  "File preview": "文件预览",
+  "File to preview": "选择预览文件",
+  "Close preview": "关闭预览",
+  "Choose a workspace or finish server setup to preview these files in a new session.":
+    "选择工作区或完成服务器设置后，即可在新会话中预览这些文件。",
   Discover: "发现",
   "Browse reviewed connectors, skills and expert teams.":
     "浏览经过审查的连接器、技能和专家团。",

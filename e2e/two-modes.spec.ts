@@ -723,3 +723,43 @@ test("two chats keep their own file-outputs state and files apart", async ({
     )?.height ?? 0,
   ).toBeGreaterThanOrEqual(44);
 });
+
+test("opening a desktop file previews it in a fresh workspace session without sending it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "launchQueue", {
+      value: {
+        setConsumer(consume: (launch: { files: unknown[] }) => void) {
+          window.addEventListener(
+            "open-os-note",
+            () =>
+              consume({
+                files: [
+                  {
+                    kind: "file",
+                    name: "Meeting.txt",
+                    getFile: async () =>
+                      new File(["Budget review on Friday"], "Meeting.txt", {
+                        type: "text/plain",
+                      }),
+                  },
+                ],
+              }),
+            { once: true },
+          );
+        },
+      },
+    });
+  });
+  const frames = observeFrames(page);
+  await startSession(page, runFolder("desktop-files"), TOKEN);
+  const opens = frames.calls("session/open").length;
+  await page.evaluate(() => window.dispatchEvent(new Event("open-os-note")));
+  const preview = page.getByRole("dialog", { name: "File preview" });
+  await expect(preview.getByText("Budget review on Friday")).toBeVisible();
+  expect(frames.calls("session/open")).toHaveLength(opens + 1);
+  expect(frames.calls("session/chat/create")).toHaveLength(0);
+  expect(frames.calls("turn/start")).toHaveLength(0);
+  await preview.getByRole("button", { name: "Close preview" }).click();
+});

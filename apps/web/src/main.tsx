@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { DesktopFrame } from "./features/desktop/DesktopFrame.tsx";
 import { ConnectionGate } from "./app/ConnectionGate.tsx";
 import { FatalErrorBoundary } from "./features/error/FatalErrorBoundary.tsx";
 import { PreferencesProvider } from "./features/preferences/preferences.tsx";
@@ -33,7 +34,9 @@ createRoot(root).render(
         {oauthCallback ? (
           <OAuthCallbackPage href={oauthCallback} />
         ) : (
-          <ConnectionGate />
+          <DesktopFrame>
+            <ConnectionGate />
+          </DesktopFrame>
         )}
       </PreferencesProvider>
     </FatalErrorBoundary>
