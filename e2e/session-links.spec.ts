@@ -35,3 +35,45 @@ test("remote control refuses a pasted conversation link with a different workspa
     JSON.stringify(SAVED_REFERENCE),
   );
 });
+
+test("opens a public HTML share without sending the recipient's session cookie", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const token = "A".repeat(43);
+  await context.addCookies([
+    { name: "session", value: "private-fixture", url: baseURL! },
+  ]);
+  let revoked = false;
+  let headers: Record<string, string> | undefined;
+  await page.route("**/api/shared/read", async (route) => {
+    headers = await route.request().allHeaders();
+    expect(route.request().postDataJSON()).toEqual({ token });
+    if (revoked) return route.fulfill({ status: 404 });
+    await route.fulfill({
+      json: {
+        kind: "artifact",
+        filename: "report.html",
+        media_type: "text/html",
+        content_base64: Buffer.from("<h1>Quarterly report</h1>").toString(
+          "base64",
+        ),
+      },
+    });
+  });
+  await page.goto("/share/#" + token);
+  await expect(
+    page
+      .frameLocator("iframe")
+      .getByRole("heading", { name: "Quarterly report" }),
+  ).toBeVisible();
+  await expect(page.locator("iframe")).toHaveAttribute("sandbox", "");
+  expect(headers?.cookie).toBeUndefined();
+  expect(headers?.authorization).toBeUndefined();
+  expect(new URL(page.url()).hash).toBe("");
+  revoked = true;
+  await page.goto("/share/#" + token);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.getByText("This share is unavailable.")).toBeVisible();
+});

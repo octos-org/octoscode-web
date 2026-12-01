@@ -4,6 +4,11 @@ export {
   type SearchScope,
 } from "./session-search.ts";
 export {
+  supportsSnapshotShares,
+  type SnapshotShare,
+  type ShareSource,
+} from "./snapshot-shares.ts";
+export {
   INSTRUCTIONS_READ,
   INSTRUCTIONS_UPDATE,
   type InstructionSource,

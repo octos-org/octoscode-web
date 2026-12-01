@@ -1,7 +1,10 @@
 import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
 import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
 import { useAppBadge } from "../features/desktop/app-badge.ts";
-import { SESSION_HISTORY_SEARCH } from "@octos-org/octoscode-client/protocol";
+import {
+  SESSION_HISTORY_SEARCH,
+  supportsSnapshotShares,
+} from "@octos-org/octoscode-client/protocol";
 import "./styles.css";
 import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
@@ -7553,6 +7556,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     protocol.authorityKey,
                     activeSessionKey,
                   ])}
+                  shareSource={
+                    protocol.client &&
+                    session.opened &&
+                    session.capabilities &&
+                    supportsSnapshotShares(session.capabilities)
+                      ? {
+                          client: protocol.client,
+                          capabilities: session.capabilities,
+                          sessionId: session.opened.session_id,
+                          files: deliveredFiles,
+                        }
+                      : undefined
+                  }
                   exportRequest={exportRequest}
                   exportTitle={
                     chatOnScreen

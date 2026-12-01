@@ -15,12 +15,17 @@ import { MoreIcon } from "../../ui/ShellIcons.tsx";
 import { PhoneHandoffDialog } from "../remote/PhoneHandoffDialog.tsx";
 import styles from "./ConversationActionsMenu.module.css";
 
+import type { ShareDialogSource } from "../public-share/ShareDialog.tsx";
+
+const ShareDialog = lazy(() => import("../public-share/ShareDialog.tsx"));
+
 const ConversationExportDialog = lazy(
   () => import("../transcript-export/ConversationExportDialog.tsx"),
 );
 
 interface ConversationActionsMenuProps {
   exportTitle: string;
+  shareSource?: ShareDialogSource | undefined;
   copySource?: ConversationCopySource | undefined;
   /** Open the conversation fork dialog from a touch-reachable menu. */
   onForkConversation?: (() => void) | undefined;
@@ -38,6 +43,7 @@ interface ConversationActionsMenuProps {
 /** Secondary conversation actions leave the header's primary space to Panel. */
 export function ConversationActionsMenu({
   copySource,
+  shareSource,
   onForkConversation,
   exportTitle,
   onOpenRemote,
@@ -49,6 +55,7 @@ export function ConversationActionsMenu({
 }: ConversationActionsMenuProps) {
   const t = useUiText();
   const [open, setOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -74,7 +81,7 @@ export function ConversationActionsMenu({
   }, [open]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (handoffOpen || exportOpen) return;
+    if (handoffOpen || exportOpen || shareOpen) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -107,6 +114,7 @@ export function ConversationActionsMenu({
   };
 
   if (
+    !shareSource &&
     !copySource &&
     !onForkConversation &&
     !onOpenRemote &&
@@ -159,6 +167,20 @@ export function ConversationActionsMenu({
               {t("Export conversation…")}
             </button>
           ) : null}
+          {shareSource && (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => {
+                close();
+                triggerRef.current?.focus();
+                setShareOpen(true);
+              }}
+            >
+              {t("Read-only sharing")}
+            </button>
+          )}
           {onForkConversation ? (
             <button
               type="button"
@@ -232,6 +254,14 @@ export function ConversationActionsMenu({
         </div>
       ) : null}
       <div ref={printHost} hidden />
+      {shareOpen && shareSource && (
+        <Suspense fallback={null}>
+          <ShareDialog
+            source={shareSource}
+            onClose={() => setShareOpen(false)}
+          />
+        </Suspense>
+      )}
       {exportOpen && copySource ? (
         <Suspense fallback={null}>
           <ConversationExportDialog

@@ -255,6 +255,29 @@ const catalog: Readonly<Record<string, string>> = {
   Rejected: "已拒绝",
   "No skills are installed in this profile. The server may provide tools separately.":
     "这个配置档案尚未安装技能。服务器还可能单独提供工具。",
+  "Read-only sharing": "只读分享",
+  "What to share": "分享内容",
+  "Conversation snapshot": "会话快照",
+  "Anyone with the link can read this copy of the selected file.":
+    "持有链接的人都能读取所选文件的这份副本。",
+  "Anyone with the link can read the user and assistant messages saved so far. Tool output and attachments are excluded.":
+    "持有链接的人都能读取目前已保存的用户和助手消息。分享不含工具输出和附件。",
+  "Expiry (server default if empty)": "到期时间（留空使用服务器默认值）",
+  "Create read-only link": "创建只读链接",
+  "Read-only link": "只读链接",
+  "My shares": "我的分享",
+  "Could not load My shares.": "无法加载我的分享。",
+  "No shared snapshots yet.": "还没有分享。",
+  "Expires {time}": "到期时间 {time}",
+  "Revoke link": "撤销链接",
+  "Link expired": "链接已过期",
+  "Link revoked.": "链接已撤销。",
+  "Link copied.": "链接已复制。",
+  "Select and copy the link.": "请选择并复制链接。",
+  "The result could not be confirmed. Refresh My shares before trying again.":
+    "无法确认结果。请先刷新“我的分享”，再决定是否重试。",
+  "This share already exists. Revoke it and create a new link if you lost the original.":
+    "此分享已创建。如果已丢失原链接，请先撤销，再创建新链接。",
   "No connectors are loaded. Connectors make tools from other services available to Octos.":
     "当前没有加载连接器。通过连接器，Octos 可以使用其他服务提供的工具。",
   "No long-term memories yet. Notes Octos keeps across conversations appear here.":
