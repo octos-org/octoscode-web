@@ -10,6 +10,17 @@ export function postFixture(
   return request.post(`${FIXTURE_ORIGIN}/__test__/${path}`, options);
 }
 
+/** Make session/list attest to the requested workspace, as Core does. */
+export function scopeSessionList(
+  request: APIRequestContext,
+  workspace: string,
+) {
+  return postFixture(
+    request,
+    `session-list/scoped?workspace=${encodeURIComponent(workspace)}`,
+  );
+}
+
 export async function fixtureCommand(
   request: APIRequestContext,
   path: string,

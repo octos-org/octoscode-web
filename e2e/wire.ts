@@ -89,7 +89,13 @@ export function interceptRequests(
   page: Page,
   onRequest?: (request: WireRequest, socket: WebSocketRoute) => boolean | void,
   editReply?: (
-    frame: { id?: RequestId; method?: string; params?: any; result?: any },
+    frame: {
+      id?: RequestId;
+      method?: string;
+      params?: any;
+      result?: any;
+      error?: unknown;
+    },
     request?: WireRequest,
   ) => void,
   url: Parameters<Page["routeWebSocket"]>[0] = "**/api/ui-protocol/ws**",

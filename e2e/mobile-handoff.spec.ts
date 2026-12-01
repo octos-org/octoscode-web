@@ -1,4 +1,4 @@
-import { postFixture } from "./fixture-controls";
+import { postFixture, scopeSessionList } from "./fixture-controls";
 import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 import { messageBox, connect, FIXTURE_ORIGIN } from "./fixture-session";
@@ -15,10 +15,7 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   request,
 }) => {
   const folder = "/srv/fixture/Projects/octoscode-web";
-  await postFixture(
-    request,
-    `session-list/scoped?workspace=${encodeURIComponent(folder)}`,
-  );
+  await scopeSessionList(request, folder);
   const desktop = await browser.newPage();
   await connect(desktop, "/", TOKEN);
   await desktop.getByRole("button", { name: "Open folder Projects" }).click();

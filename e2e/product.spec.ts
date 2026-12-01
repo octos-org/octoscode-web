@@ -5,7 +5,11 @@ import {
   FIXTURE_ORIGIN,
   FIXTURE_TOKEN,
 } from "./fixture-session";
-import { fixtureCommand, postFixture } from "./fixture-controls";
+import {
+  fixtureCommand,
+  postFixture,
+  scopeSessionList,
+} from "./fixture-controls";
 import {
   expect,
   test,
@@ -350,10 +354,7 @@ test("lists a workspace's server-attested history in a fresh tab and opens a row
   // A unique root per attempt: the fixture is shared across specs (and CI
   // retries), and this test counts the workspace's rows.
   const cwd = `/srv/work/scoped-history-${Date.now()}`;
-  await postFixture(
-    request,
-    `session-list/scoped?workspace=${encodeURIComponent(cwd)}`,
-  );
+  await scopeSessionList(request, cwd);
   const fresh = await browser.newContext();
   try {
     // Tab A creates two existing sessions in the workspace.

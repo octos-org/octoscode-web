@@ -1,4 +1,8 @@
-import { postFixture, fixtureState } from "./fixture-controls";
+import {
+  postFixture,
+  fixtureState,
+  scopeSessionList,
+} from "./fixture-controls";
 import {
   expect,
   test,
@@ -47,10 +51,7 @@ const RUNS = [
 
 async function seed(request: APIRequestContext, workspace: string) {
   await postFixture(request, "usage/reset");
-  await postFixture(
-    request,
-    `session-list/scoped?workspace=${encodeURIComponent(workspace)}`,
-  );
+  await scopeSessionList(request, workspace);
   const response = await postFixture(request, "usage/seed", {
     data: { workspace, profile: "_main", sessions: TITLES, runs: RUNS },
   });

@@ -67,6 +67,21 @@ const MONITOR_RECORD = {
   updated_at_ms: 1_700_000_000_000,
 };
 
+const AGENT_RECORD = {
+  agent_id: "agent_01",
+  session_id: "s1",
+  path: "/repo/src/app.ts",
+  role: "implementer",
+  nickname: "impl-1",
+  backend_kind: "builtin",
+  status: "running",
+  profile_id: "dev",
+  created_at_ms: 1_700_000_000_000,
+  updated_at_ms: 1_700_000_000_000,
+  artifact_count: 0,
+  artifacts: [],
+};
+
 const capabilities = (methods: string[], features: string[] = []) =>
   makeCaps({ methods, features });
 
@@ -278,16 +293,7 @@ describe("monitor contracts", () => {
 
 describe("agent inspection contracts", () => {
   const AGENT = {
-    agent_id: "agent_01",
-    session_id: "s1",
-    path: "/repo/src/app.ts",
-    role: "implementer",
-    nickname: "impl-1",
-    backend_kind: "builtin",
-    status: "running",
-    profile_id: "dev",
-    created_at_ms: 1_700_000_000_000,
-    updated_at_ms: 1_700_000_000_000,
+    ...AGENT_RECORD,
     artifact_count: 1,
     artifacts: [{ id: "a", title: "Diff", kind: "diff", status: "ready" }],
     output_tail: "still working",
@@ -390,7 +396,14 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
   };
 
   const AGENT_WITH_NULLS = {
-    ...AGENT_RECORD_FOR_NULLS,
+    ...AGENT_RECORD,
+    parent_agent_id: null,
+    task_id: null,
+    title: "impl-1",
+    last_task: null,
+    summary: null,
+    output_tail: null,
+    cwd: null,
   };
 
   it("accepts list/control/fire results carrying nulls", () => {
@@ -444,29 +457,6 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
   });
 });
 
-/** Minimal agent row for the rc12 null-family test: only the fields the
- * assertions touch, nulls included, required keys present. */
-const AGENT_RECORD_FOR_NULLS = {
-  agent_id: "agent_01",
-  parent_agent_id: null,
-  session_id: "s1",
-  task_id: null,
-  path: "/repo/src/app.ts",
-  role: "implementer",
-  nickname: "impl-1",
-  title: "impl-1",
-  backend_kind: "builtin",
-  status: "running",
-  last_task: null,
-  summary: null,
-  output_tail: null,
-  cwd: null,
-  profile_id: "dev",
-  artifact_count: 0,
-  artifacts: [],
-  created_at_ms: 1_700_000_000_000,
-  updated_at_ms: 1_700_000_000_000,
-};
 describe("scoped list ownership (session_controls_target mirror)", () => {
   it("base-key matching mirrors Core: topic scope sees its base session", () => {
     expect(sessionControlsTarget("telegram:1#research", "telegram:1")).toBe(
@@ -501,34 +491,8 @@ describe("scoped list ownership (session_controls_target mirror)", () => {
           { ...MONITOR_RECORD, monitor_id: "m2", ...foreign },
         ],
         agent: [
-          {
-            agent_id: "a1",
-            session_id: "dev:local:tui",
-            path: "/repo/src/app.ts",
-            role: "implementer",
-            nickname: "impl-1",
-            backend_kind: "builtin",
-            status: "running",
-            profile_id: "dev",
-            created_at_ms: 1_700_000_000_000,
-            updated_at_ms: 1_700_000_000_000,
-            artifact_count: 0,
-            artifacts: [],
-          },
-          {
-            agent_id: "a2",
-            path: "/repo/src/app.ts",
-            role: "implementer",
-            nickname: "impl-2",
-            backend_kind: "builtin",
-            status: "running",
-            profile_id: "dev",
-            created_at_ms: 1_700_000_000_000,
-            updated_at_ms: 1_700_000_000_000,
-            artifact_count: 0,
-            artifacts: [],
-            ...foreign,
-          },
+          { ...AGENT_RECORD, agent_id: "a1", session_id: "dev:local:tui" },
+          { ...AGENT_RECORD, agent_id: "a2", nickname: "impl-2", ...foreign },
         ],
       }[family];
       const list = (rpc: {

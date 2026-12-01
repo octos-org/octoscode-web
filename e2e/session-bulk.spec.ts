@@ -1,4 +1,4 @@
-import { postFixture } from "./fixture-controls";
+import { scopeSessionList } from "./fixture-controls";
 import { expect, test } from "@playwright/test";
 import { connectAndStartWorkspace, runFolder } from "./fixture-session.ts";
 import {
@@ -17,10 +17,7 @@ test("picked sessions are archived, restored from the archive, and deleted one b
 }) => {
   test.setTimeout(90_000);
   const folder = runFolder("session-bulk");
-  await postFixture(
-    request,
-    `session-list/scoped?workspace=${encodeURIComponent(folder)}`,
-  );
+  await scopeSessionList(request, folder);
   const deletes = observeSent(page, "session/delete");
   await connectAndStartWorkspace(page, folder);
   const navigation = productNavigation(page);

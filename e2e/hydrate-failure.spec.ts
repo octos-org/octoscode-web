@@ -1,51 +1,24 @@
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { messageBox, connect, sessionPanelToggle } from "./fixture-session";
-import { sendError } from "./wire";
-
-async function controlledHydrates(page: Page) {
-  const sockets: WebSocketRoute[] = [];
-  const opens: string[] = [];
-  const hydrates: string[] = [];
-  const control = { failures: 0, unreachable: false };
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    if (control.unreachable) return socket.close({ code: 1006 });
-    sockets.push(socket);
-    const server = socket.connectToServer();
-    const requests = new Map<string, string>();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message));
-      requests.set(String(request.id), request.method);
-      if (request.method === "session/open")
-        opens.push(request.params.session_id);
-      if (request.method === "session/hydrate")
-        hydrates.push(request.params.session_id);
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      const response = JSON.parse(String(message));
-      if (
-        control.failures > 0 &&
-        requests.get(String(response.id)) === "session/hydrate"
-      ) {
-        control.failures -= 1;
-        sendError(socket, response.id, {
-          code: -32603,
-          message: "response_bytes_limit",
-          data: { retryable: false },
-        });
-        return;
-      }
-      socket.send(message);
-    });
-  });
-  return { sockets, opens, hydrates, control };
-}
+import { interceptRequests } from "./wire";
+import { observeSent } from "./turn-observers";
 
 test("a cold hydrate failure stays honest and Start retries without a phantom record", async ({
   page,
 }) => {
-  const probe = await controlledHydrates(page);
-  probe.control.failures = 1;
+  const opens = observeSent(page, "session/open");
+  let failFirstHydrate = true;
+  await interceptRequests(page, undefined, (frame, request) => {
+    if (request?.method === "session/hydrate" && failFirstHydrate) {
+      failFirstHydrate = false;
+      delete frame.result;
+      frame.error = {
+        code: -32603,
+        message: "response_bytes_limit",
+        data: { retryable: false },
+      };
+    }
+  });
   await connect(page);
   const path = page.getByLabel("Server workspace path");
   await path.fill("/workspace/diff-review");
@@ -66,10 +39,11 @@ test("a cold hydrate failure stays honest and Start retries without a phantom re
   await expect(
     page.getByText("response_bytes_limit", { exact: true }),
   ).toHaveCount(0);
-  expect(probe.opens).toHaveLength(2);
+  const sessions = opens().map((params) => params.session_id);
+  expect(sessions).toHaveLength(2);
   // Open already succeeded before hydrate failed. Retry that server Session
   // instead of creating an abandoned Session for every recovery attempt.
-  expect(probe.opens[0]).toBe(probe.opens[1]);
+  expect(sessions[0]).toBe(sessions[1]);
   await expect(page.locator('[role="treeitem"][data-session-id]')).toHaveCount(
     1,
   );
