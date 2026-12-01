@@ -1,4 +1,5 @@
 import { downloadText } from "../../shared/download-text.ts";
+import { prefersReducedMotion } from "../preferences/motion.ts";
 import { randomUUID } from "../../shared/uuid.ts";
 import {
   lazy,
@@ -204,10 +205,7 @@ export function MemorySettingsContent({
     if (!pendingRefresh && !leaveIntent) return;
     const node = leaveGuardRef.current;
     if (!node || typeof node.scrollIntoView !== "function") return;
-    const reduced =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     node.scrollIntoView({
       behavior: reduced ? "auto" : "smooth",
       block: "nearest",
@@ -231,10 +229,7 @@ export function MemorySettingsContent({
     if (!detailRevealSeq) return;
     const node = detailRef.current;
     if (!node || typeof node.scrollIntoView !== "function") return;
-    const reduced =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     node.scrollIntoView({
       behavior: reduced ? "auto" : "smooth",
       block: "nearest",

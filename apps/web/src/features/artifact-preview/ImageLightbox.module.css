@@ -289,3 +289,7 @@
     transform: none;
   }
 }
+
+:global(:root[data-reduced-motion="true"]) .button:active:not(:disabled) {
+  transform: none;
+}

@@ -180,6 +180,11 @@ label[data-pressed] {
   }
 }
 
+:root[data-reduced-motion="true"] button:active:not(:disabled),
+:root[data-reduced-motion="true"] button[data-pressed]:not(:disabled) {
+  scale: none;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

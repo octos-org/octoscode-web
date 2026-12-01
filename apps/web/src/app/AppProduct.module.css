@@ -534,17 +534,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .thinkingOctopus {
-    animation: none;
-  }
-  .thinkingIndicator > span:last-child {
-    animation: none;
-    background-image: none;
-    color: var(--dsw-alias-label-tertiary);
-  }
-}
-
 /* The octopus mark itself lives in the OctopusLogo component; this file only
    moves it. One shape, one component, and the mark carries its own class. */
 .thinkingOctopus {
@@ -592,6 +581,29 @@
     background-clip: text;
     color: transparent;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinkingOctopus {
+    animation: none;
+  }
+  .thinkingIndicator > span:last-child {
+    animation: none;
+    background-image: none;
+    color: var(--dsw-alias-label-tertiary);
+  }
+}
+
+:global(:root[data-reduced-motion="true"]) .thinkingOctopus {
+  animation: none;
+}
+
+:global(:root[data-reduced-motion="true"])
+  .thinkingIndicator
+  > span:last-child {
+  animation: none;
+  background-image: none;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 @keyframes thinking-wave {
@@ -675,6 +687,18 @@
     to {
       transform: scaleX(1);
     }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .progressBar {
+      animation: none;
+      animation-timeline: auto;
+    }
+  }
+
+  :global(:root[data-reduced-motion="true"]) .progressBar {
+    animation: none;
+    animation-timeline: auto;
   }
 }
 

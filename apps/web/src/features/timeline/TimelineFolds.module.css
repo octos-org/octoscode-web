@@ -96,3 +96,13 @@
     color: var(--dsw-alias-label-secondary);
   }
 }
+
+:global(:root[data-reduced-motion="true"]) .thinkingSpinner {
+  animation: none;
+}
+
+:global(:root[data-reduced-motion="true"]) .activityWave {
+  animation: none;
+  background-image: none;
+  color: var(--dsw-alias-label-secondary);
+}

@@ -1,4 +1,5 @@
 import { findTaskTemplate } from "../templates/task-templates.ts";
+import { REDUCED_MOTION_QUERY } from "./motion.ts";
 
 export const DISPLAY_PREFERENCES_KEY = "octoscode.web.display.v1";
 export const DISPLAY_THEMES = [
@@ -12,6 +13,8 @@ export type DisplayTheme = (typeof DISPLAY_THEMES)[number];
 export const TEXT_SIZES = ["small", "medium", "large", "extra-large"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export type InterfaceDensity = "comfortable" | "compact";
+export const MOTION_PREFERENCES = ["system", "reduce"] as const;
+export type MotionPreference = (typeof MOTION_PREFERENCES)[number];
 export type UiLanguage = "en" | "zh";
 
 export interface DisplayPreferences {
@@ -20,6 +23,7 @@ export interface DisplayPreferences {
   readonly vimMode: boolean;
   readonly textSize: TextSize;
   readonly density: InterfaceDensity;
+  readonly motion: MotionPreference;
 }
 
 /**
@@ -67,6 +71,10 @@ export function isInterfaceDensity(value: unknown): value is InterfaceDensity {
   return value === "comfortable" || value === "compact";
 }
 
+export function isMotionPreference(value: unknown): value is MotionPreference {
+  return MOTION_PREFERENCES.some((motion) => motion === value);
+}
+
 function parseRecord(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null;
   try {
@@ -96,6 +104,7 @@ export function parseDisplayPreferences(
           "templates",
           "textSize",
           "density",
+          "motion",
         ].includes(key),
     ) ||
     row.version !== 1 ||
@@ -103,7 +112,8 @@ export function parseDisplayPreferences(
     !isUiLanguage(row.language) ||
     typeof row.vimMode !== "boolean" ||
     (row.textSize !== undefined && !isTextSize(row.textSize)) ||
-    (row.density !== undefined && !isInterfaceDensity(row.density))
+    (row.density !== undefined && !isInterfaceDensity(row.density)) ||
+    (row.motion !== undefined && !isMotionPreference(row.motion))
   )
     return null;
   return Object.freeze({
@@ -112,6 +122,7 @@ export function parseDisplayPreferences(
     vimMode: row.vimMode,
     textSize: row.textSize ?? "medium",
     density: row.density ?? "comfortable",
+    motion: row.motion ?? "system",
   });
 }
 
@@ -159,7 +170,8 @@ function samePreferences(a: DisplayPreferences, b: DisplayPreferences) {
     a.language === b.language &&
     a.vimMode === b.vimMode &&
     a.textSize === b.textSize &&
-    a.density === b.density
+    a.density === b.density &&
+    a.motion === b.motion
   );
 }
 
@@ -187,6 +199,7 @@ export class DisplayPreferencesStore {
       vimMode: false,
       textSize: "medium",
       density: "comfortable",
+      motion: "system",
     };
     this.#snapshot = Object.freeze({
       ...this.#saved,
@@ -227,6 +240,7 @@ export class DisplayPreferencesStore {
       vimMode: preferences.vimMode,
       textSize: preferences.textSize,
       density: preferences.density,
+      motion: preferences.motion,
       dirty,
       error,
       templates,
@@ -238,7 +252,7 @@ export class DisplayPreferencesStore {
   /** Saved display choices plus the shortcuts; nothing else is written. */
   #write(display: DisplayPreferences, templates: TemplateShortcuts) {
     if (!this.#storage) throw new Error(SAVE_ERROR);
-    const { theme, language, vimMode, textSize, density } = display;
+    const { theme, language, vimMode, textSize, density, motion } = display;
     this.#storage.setItem(
       DISPLAY_PREFERENCES_KEY,
       JSON.stringify({
@@ -248,6 +262,7 @@ export class DisplayPreferencesStore {
         vimMode,
         ...(textSize === "medium" ? {} : { textSize }),
         ...(density === "comfortable" ? {} : { density }),
+        ...(motion === "system" ? {} : { motion }),
         ...(templates.favorites.length || templates.recent.length
           ? { templates }
           : {}),
@@ -276,9 +291,15 @@ export class DisplayPreferencesStore {
     this.#publish({ ...this.#snapshot, density });
   };
 
+  setMotion = (motion: MotionPreference): void => {
+    if (isMotionPreference(motion))
+      this.#publish({ ...this.#snapshot, motion });
+  };
+
   save = (): boolean => {
-    const { theme, language, vimMode, textSize, density } = this.#snapshot;
-    const display = { theme, language, vimMode, textSize, density };
+    const { theme, language, vimMode, textSize, density, motion } =
+      this.#snapshot;
+    const display = { theme, language, vimMode, textSize, density, motion };
     try {
       this.#write(display, this.#snapshot.templates);
       this.#saved = display;
@@ -344,32 +365,68 @@ export class DisplayPreferencesStore {
   };
 }
 
+export type ReducedMotionMediaQuery = {
+  readonly matches: boolean;
+  addEventListener?: (type: "change", listener: () => void) => void;
+  removeEventListener?: (type: "change", listener: () => void) => void;
+  addListener?: (listener: () => void) => void;
+  removeListener?: (listener: () => void) => void;
+};
+
+export type MediaQueryProvider = {
+  matchMedia?: (query: string) => ReducedMotionMediaQuery;
+};
+
 /** One subscription updates document presentation without replacing its children. */
 export function bindPreferencesDocument(
   store: DisplayPreferencesStore,
   root: Pick<HTMLElement, "getAttribute" | "setAttribute" | "removeAttribute">,
+  mediaTarget: MediaQueryProvider | null = typeof window === "undefined"
+    ? null
+    : window,
 ): () => void {
   const previousLanguage = root.getAttribute("lang");
   const previousTheme = root.getAttribute("data-display-theme");
   const previousSize = root.getAttribute("data-text-size");
   const previousDensity = root.getAttribute("data-density");
+  const previousMotion = root.getAttribute("data-motion");
+  const previousReducedMotion = root.getAttribute("data-reduced-motion");
+  let media: ReducedMotionMediaQuery | null = null;
+  try {
+    media = mediaTarget?.matchMedia?.(REDUCED_MOTION_QUERY) ?? null;
+  } catch {
+    media = null;
+  }
+  const effectiveReduced = (motion: MotionPreference) =>
+    motion === "reduce" || Boolean(media?.matches);
   const apply = () => {
-    const { language, theme, textSize, density } = store.getSnapshot();
+    const { language, theme, textSize, density, motion } = store.getSnapshot();
     root.setAttribute("lang", language);
     root.setAttribute("data-display-theme", theme);
     root.setAttribute("data-text-size", textSize);
     root.setAttribute("data-density", density);
+    root.setAttribute("data-motion", motion);
+    if (effectiveReduced(motion))
+      root.setAttribute("data-reduced-motion", "true");
+    else root.removeAttribute("data-reduced-motion");
   };
   apply();
   const unsubscribe = store.subscribe(apply);
+  if (media?.addEventListener) media.addEventListener("change", apply);
+  else media?.addListener?.(apply);
   return () => {
     unsubscribe();
-    const { language, theme, textSize, density } = store.getSnapshot();
+    if (media?.removeEventListener) media.removeEventListener("change", apply);
+    else media?.removeListener?.(apply);
+    const { language, theme, textSize, density, motion } = store.getSnapshot();
+    const currentReduced = effectiveReduced(motion) ? "true" : null;
     for (const [name, current, previous] of [
       ["lang", language, previousLanguage],
       ["data-display-theme", theme, previousTheme],
       ["data-text-size", textSize, previousSize],
       ["data-density", density, previousDensity],
+      ["data-motion", motion, previousMotion],
+      ["data-reduced-motion", currentReduced, previousReducedMotion],
     ] as const) {
       if (root.getAttribute(name) !== current) continue;
       if (previous === null) root.removeAttribute(name);
