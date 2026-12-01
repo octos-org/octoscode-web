@@ -138,6 +138,7 @@ const loadInteractionResponses = () => import("./interaction-responses.ts");
 export const EXTERNAL_DRIVER_V1_UI_FEATURE = "external_driver_v1";
 
 export const DEFAULT_UI_FEATURES = [
+  "catalog.bootstrap.v1",
   CORE_UI_FEATURES.APPROVAL_TYPED_V1,
   CORE_UI_FEATURES.PANE_SNAPSHOTS_V1,
   CORE_UI_FEATURES.SESSION_WORKSPACE_CWD_V1,
@@ -351,6 +352,12 @@ export class OctosUiClient {
   ) {
     const { createMemoryCommands } = await import("./memory.ts");
     return createMemoryCommands(this.invoke, capabilities, sessionId);
+  }
+
+  async notificationCommands(capabilities: UiProtocolCapabilities) {
+    const { createNotificationCommands } =
+      await import("./notification-subscriptions.ts");
+    return createNotificationCommands(this.invoke, capabilities);
   }
 
   async cronCommands(capabilities: UiProtocolCapabilities) {
