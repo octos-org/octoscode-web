@@ -3056,6 +3056,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Handing the sign-in back to Octoscode…": "正在把授权交回 Octoscode…",
   "This connector is no longer in the saved setup.":
     "这个连接器已经不在保存的配置里了。",
+  "When a tool returns an interactive card, expand the tool step to read its text result. Card controls are unavailable in this web app.":
+    "如果工具返回交互卡片，可以展开工具步骤阅读文字结果。当前网页不支持操作卡片。",
   "Check that the connector service can start on the Octos server. If it still fails, ask your administrator to check its startup logs.":
     "先检查连接器服务能否在 Octos 服务器上启动。如果仍然失败，请管理员查看该服务的启动日志。",
   "This server only reconnects connectors when it restarts.":
