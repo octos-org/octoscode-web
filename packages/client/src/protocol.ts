@@ -37,6 +37,12 @@ export {
   type SessionBrowserUnavailableReason,
   type SessionBrowserViewport,
 } from "./session-browser.ts";
+export { branchAtSessionOpen } from "./session.ts";
+export type {
+  TurnCommitCommands,
+  CommitReceipt,
+  CommitReview,
+} from "./turn-commit.ts";
 export { DIFF_WORKSPACE_GET } from "./diff-methods.ts";
 // Transport-free public protocol surface for render-time consumers.
 export type { OctosUiClient } from "./client.ts";

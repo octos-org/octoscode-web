@@ -9,6 +9,9 @@ import {
   parsePermissionProfileSetResult,
   SUPPORTED_OCTOS_CONTRACT,
 } from "../src/index.ts";
+const diff = fixture.diff_preview_get.result;
+const permissions = fixture.permission_profile_list.result;
+const update = fixture.permission_profile_set.result;
 describe("authoritative coding contract fixtures", () => {
   it("pins each fixture to an exact octos core contract blob", () => {
     const { protocol: _protocol, ...contractSource } = SUPPORTED_OCTOS_CONTRACT;
@@ -29,12 +32,10 @@ describe("authoritative coding contract fixtures", () => {
         version: { ...caps.version, protocol },
       });
     expect(protocolError("future-ui/v9")).toContain("future-ui/v9");
-    expect(
-      coreProtocolCompatibilityError({
-        ...caps,
-        capabilities_schema_version: 3,
-      }),
-    ).toContain("outside 1..2");
+    const incompatible = { ...caps, capabilities_schema_version: 3 };
+    expect(coreProtocolCompatibilityError(incompatible)).toContain(
+      "outside 1..2",
+    );
 
     const hostile = protocolError(
       `future\n${"x".repeat(500)}do-not-render-this-tail`,
@@ -45,62 +46,28 @@ describe("authoritative coding contract fixtures", () => {
   });
 
   it("decodes permission list and mutation results", () => {
-    expect(
-      parsePermissionProfileListResult(fixture.permission_profile_list.result),
-    ).toEqual(fixture.permission_profile_list.result);
-    expect(
-      parsePermissionProfileSetResult(fixture.permission_profile_set.result),
-    ).toEqual(fixture.permission_profile_set.result);
+    expect(parsePermissionProfileListResult(permissions)).toEqual(permissions);
+    expect(parsePermissionProfileSetResult(update)).toEqual(update);
   });
 
   it("decodes diff previews without narrowing forward-compatible labels", () => {
-    expect(parseDiffPreviewGetResult(fixture.diff_preview_get.result)).toEqual(
-      fixture.diff_preview_get.result,
-    );
-    expect(
-      parseDiffPreviewGetResult({
-        ...fixture.diff_preview_get.result,
-        status: "requires_refresh",
-        source: "future_cache",
-        preview: {
-          ...fixture.diff_preview_get.result.preview,
-          files: [
-            {
-              path: "future.ts",
-              status: "copied",
-              hunks: [
-                {
-                  header: "@@ metadata @@",
-                  lines: [{ kind: "metadata", content: "mode change" }],
-                },
-              ],
-            },
-          ],
-        },
-      }),
-    ).toMatchObject({
-      status: "requires_refresh",
-      source: "future_cache",
-      preview: { files: [{ status: "copied" }] },
-    });
+    expect(parseDiffPreviewGetResult(diff)).toEqual(diff);
+    const future = structuredClone(diff);
+    future.status = "requires_refresh";
+    future.source = "future_cache";
+    const file = future.preview.files[0]!;
+    file.status = "copied";
+    file.hunks[0]!.lines[0]!.kind = "metadata";
+    expect(parseDiffPreviewGetResult(future)).toEqual(future);
   });
 
   it("fails closed on unknown permissions and malformed preview ids", () => {
     expect(isPreviewId("00000000-0000-0000-0000-000000000000")).toBe(true);
-    expect(
-      parsePermissionProfileListResult({
-        ...fixture.permission_profile_list.result,
-        current: { mode: "god_mode", network: "allow" },
-      }),
-    ).toBeNull();
-    expect(
-      parseDiffPreviewGetResult({
-        ...fixture.diff_preview_get.result,
-        preview: {
-          ...fixture.diff_preview_get.result.preview,
-          preview_id: "not-a-preview-id",
-        },
-      }),
-    ).toBeNull();
+    const unknownPermissions = structuredClone(permissions);
+    unknownPermissions.current = { mode: "god_mode", network: "allow" };
+    expect(parsePermissionProfileListResult(unknownPermissions)).toBeNull();
+    const malformed = structuredClone(diff);
+    malformed.preview.preview_id = "not-a-preview-id";
+    expect(parseDiffPreviewGetResult(malformed)).toBeNull();
   });
 });

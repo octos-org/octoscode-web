@@ -125,6 +125,7 @@ import {
   INSTRUCTIONS_READ,
   INSTRUCTIONS_UPDATE,
   CORE_UI_FEATURES,
+  branchAtSessionOpen,
   CORE_UI_METHODS,
   supportsFeature,
   supportsMethod,
@@ -4101,6 +4102,30 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       tree={workspaceTree}
       changes={safety.changes}
       changesUndone={turnUndoAvailable && turnUndone}
+      branchAtOpen={branchAtSessionOpen(
+        session.opened?.panes,
+        activeWorkspacePath,
+      )}
+      turnCommit={
+        session.connected &&
+        session.opened &&
+        !chatOnScreen &&
+        session.opened.work_mode !== "chat" &&
+        !conversation.interruptible &&
+        !turnUndone &&
+        !safety.permission.transition &&
+        safety.permission.result?.session_id === session.opened.session_id &&
+        latestTurnId &&
+        ["workspace_write", "danger_full_access"].includes(
+          safety.permission.result?.current.mode ?? "",
+        )
+          ? (protocol.client?.turnCommitCommands(
+              session.opened.session_id,
+              latestTurnId,
+              session.capabilities,
+            ) ?? null)
+          : null
+      }
       diffReview={safety.diffReview}
       onOpenPreview={(previewId) => void safety.openDiffReview(previewId)}
       onRefreshChanges={() => void safety.openDiffReview()}

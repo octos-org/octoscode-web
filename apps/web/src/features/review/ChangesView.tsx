@@ -1,5 +1,9 @@
 import { useId, useMemo, useSyncExternalStore } from "react";
-import type { DiffPreviewLine } from "@octos-org/octoscode-client/protocol";
+import { TurnCommit } from "./TurnCommit.tsx";
+import type {
+  TurnCommitCommands,
+  DiffPreviewLine,
+} from "@octos-org/octoscode-client/protocol";
 import type { DiffReviewRuntimeState } from "./use-coding-safety.ts";
 import {
   grammarLoadCount,
@@ -17,6 +21,8 @@ import { useUiText } from "../preferences/ui-text.tsx";
 import type { SessionFileChange } from "../side-panel/session-changes.ts";
 
 interface ChangesViewProps {
+  branchAtOpen?: string | null;
+  turnCommit?: TurnCommitCommands | null;
   state: DiffReviewRuntimeState;
   /** Files this Session's tools touched, newest first. */
   changes: readonly SessionFileChange[];
@@ -34,6 +40,8 @@ interface ChangesViewProps {
  * Core kept for it, beside the conversation rather than over it.
  */
 export function ChangesView({
+  branchAtOpen,
+  turnCommit,
   state,
   changes,
   undone = false,
@@ -74,6 +82,7 @@ export function ChangesView({
   }, [state.result, grammarVersion]);
 
   const preview = state.result?.preview;
+  const commitCommands = state.scope === "turn" ? turnCommit : null;
   const shownPreview = state.scope === "turn" ? preview?.preview_id : null;
 
   return (
@@ -115,6 +124,16 @@ export function ChangesView({
           {t("Refresh")}
         </button>
       </div>
+      {branchAtOpen && !commitCommands && (
+        <small>
+          {t("Git branch when this session opened: {branch}", {
+            branch: branchAtOpen,
+          })}
+        </small>
+      )}
+      {commitCommands && (
+        <TurnCommit key={commitCommands.turnId} commands={commitCommands} />
+      )}
       {!state.workspaceAvailable ? (
         <p className={styles.plainNotice}>
           {t("This server does not support uncommitted Git changes.")}

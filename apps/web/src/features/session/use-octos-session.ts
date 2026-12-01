@@ -2996,7 +2996,11 @@ export function useOctosSession({
     sessionId: activeReadSessionId,
     profileId: () => activeProfileId(),
     capabilities: currentCapabilities,
-    onPermissionApplied: (client) => {
+    onPermissionApplied: (client, sessionId) => {
+      void selectedRecord()?.runtime.refreshSessionCapabilities(
+        client,
+        sessionId,
+      );
       void supervisionController.refresh(client);
     },
     transitions: permissionTransitions,

@@ -95,6 +95,41 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
       "已保存版本有变化，请与草稿对照。",
     "Could not read the saved version. Your draft is still here.":
       "无法读取已保存版本。草稿仍在这里。",
+    "This workspace has no Git repository.": "这个工作区没有 Git 仓库。",
+    "Git cannot isolate this turn’s changes for a commit.":
+      "Git 无法单独提取本轮改动进行提交。",
+    "This turn has no recorded changes to commit.":
+      "本轮没有可提交的已记录改动。",
+    "The files or branch changed. Review this turn again.":
+      "文件或分支已变化，请重新核对本轮改动。",
+    "This session does not have permission to commit.":
+      "当前会话没有提交权限。",
+    "That branch already exists. Choose a new name.":
+      "该分支已存在，请换个名称。",
+    "Enter a valid Git branch name.": "请输入有效的 Git 分支名称。",
+    "Enter a commit message of at most 4 KiB.":
+      "请填写不超过 4 KiB 的提交说明。",
+    "Configure your local Git name and email, then try again.":
+      "请配置本地 Git 用户名和邮箱后重试。",
+    "Commit status is unknown. Retry to retrieve the result.":
+      "尚未确认提交结果。请重试以获取结果。",
+    "Could not load the commit review. Try again.":
+      "未能读取待提交的改动，请重试。",
+    "Committed {commit} on {branch}.": "已在 {branch} 提交 {commit}。",
+    "Git branch when this session opened: {branch}":
+      "打开会话时的 Git 分支：{branch}",
+    "Local Git commit": "本地 Git 提交",
+    "Review this turn for commit": "核对本轮改动并准备提交",
+    "Recorded changes in the latest turn": "最近一轮记录的改动",
+    "Based on {branch} at {head}": "基于 {branch} 的 {head}",
+    "Commit message": "提交说明",
+    "Commit to": "提交到",
+    "Current branch ({branch})": "当前分支（{branch}）",
+    "New local branch": "新建本地分支",
+    "New branch name": "新分支名称",
+    "Your checkout stays on {branch}.": "工作区会留在 {branch} 分支。",
+    "Retry confirmation": "重试确认",
+    "Confirm local commit": "确认本地提交",
     // Overview
     "This server doesn't share plans with the Web app.":
       "这个服务器不向网页端提供计划。",

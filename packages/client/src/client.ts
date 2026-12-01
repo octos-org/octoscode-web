@@ -25,6 +25,7 @@ import {
   DELIVERED_TEXT_EDIT_FEATURE,
   DELIVERED_HTML_FEATURE,
 } from "./delivered-text.ts";
+import { bindTurnCommit, TURN_COMMIT_FEATURE } from "./turn-commit.ts";
 import { APPUI_MEMORY_SESSION_SCOPE_FEATURE } from "./memory-methods.ts";
 import {
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
@@ -157,6 +158,7 @@ export const DEFAULT_UI_FEATURES = [
   DELIVERED_TEXT_EDIT_FEATURE,
   DELIVERED_HTML_FEATURE,
   "cron.management.v1",
+  TURN_COMMIT_FEATURE,
   CORE_UI_FEATURES.APPROVAL_TYPED_V1,
   CORE_UI_FEATURES.PANE_SNAPSHOTS_V1,
   CORE_UI_FEATURES.SESSION_WORKSPACE_CWD_V1,
@@ -289,6 +291,14 @@ export class OctosUiClient {
     capabilities: UiProtocolCapabilities,
   ) {
     return bindDeliveredText(this.invoke.request, sessionId, capabilities);
+  }
+
+  turnCommitCommands(
+    sessionId: string,
+    turnId: string,
+    capabilities: UiProtocolCapabilities | undefined,
+  ) {
+    return bindTurnCommit(this.invoke, sessionId, turnId, capabilities);
   }
 
   async contextCommands(

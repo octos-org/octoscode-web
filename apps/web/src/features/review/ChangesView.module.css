@@ -215,3 +215,24 @@
 .code .changedWord {
   color: var(--dsw-alias-label-primary);
 }
+
+.commit {
+  display: grid;
+  min-width: 0;
+  gap: var(--dsw-space-2);
+}
+.commit label {
+  display: grid;
+  gap: 4px;
+}
+.commit details,
+.commit input,
+.commit textarea,
+.commit select {
+  min-width: 0;
+  max-width: 100%;
+}
+.commit pre {
+  overflow: auto;
+  max-height: 20rem;
+}

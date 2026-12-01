@@ -12,6 +12,7 @@ import {
 } from "../connection/core-requirements.tsx";
 import type {
   DeliveredTextCommands,
+  TurnCommitCommands,
   PlanUpdated,
   UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
@@ -78,6 +79,8 @@ export interface SessionPanelHostProps {
   changes: readonly SessionFileChange[];
   /** This tab undid the Session's latest turn (and has not redone it). */
   changesUndone?: boolean;
+  branchAtOpen?: string | null;
+  turnCommit?: TurnCommitCommands | null;
   diffReview: DiffReviewRuntimeState;
   onOpenPreview: (previewId: string) => void;
   onRefreshChanges: () => void;
@@ -340,6 +343,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       ) : props.tab === "changes" ? (
         <Suspense fallback={null}>
           <ChangesView
+            branchAtOpen={props.branchAtOpen ?? null}
+            turnCommit={props.turnCommit ?? null}
             state={
               props.selectedPath &&
               !selectedPreviewId &&

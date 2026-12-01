@@ -77,7 +77,7 @@ interface CodingSafetyDependencies {
   sessionId: () => string;
   profileId: () => string;
   capabilities: () => UiProtocolCapabilities | undefined;
-  onPermissionApplied: (client: OctosUiClient) => void;
+  onPermissionApplied: (client: OctosUiClient, sessionId: string) => void;
   /** Per-Session dispatch gate every permission SET here goes through. */
   transitions: PermissionTransitions;
 }
@@ -226,7 +226,10 @@ export function useCodingSafety(dependencies: CodingSafetyDependencies) {
       await apply();
       transitions.verified(ticket);
       await refreshPermission(client);
-      return !transitions.blocked(sessionId);
+      const confirmed = !transitions.blocked(sessionId);
+      if (confirmed && dependenciesRef.current.sessionId() === sessionId)
+        dependenciesRef.current.onPermissionApplied(client, sessionId);
+      return confirmed;
     } finally {
       transitions.settle(ticket);
     }
@@ -322,7 +325,6 @@ export function useCodingSafety(dependencies: CodingSafetyDependencies) {
         permissionBusyRef.current = false;
       });
       if (!requestIsCurrent()) return false;
-      if (confirmed) dependenciesRef.current.onPermissionApplied(client);
       return confirmed;
     } catch (reason) {
       if (!requestIsCurrent()) return false;
