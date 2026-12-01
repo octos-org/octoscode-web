@@ -31,6 +31,7 @@ of rewriting the original decision.
 | [0020](0020-retained-sessions-on-a-shared-transport.md)              | Retain Session controllers and queues on one shared transport.              |
 | [0021](0021-user-scoped-durable-composer-drafts.md)                  | Persist unsent text by server, verified user, and Session.                  |
 | [0022](0022-activity-for-confirmed-sessions.md)                      | Poll confirmed Session tasks only while Activity is open.                   |
+| [0023](0023-session-browser.md)                                      | Proposed session browser viewing, private login and human handoff.          |
 
 ## Contracts and delivery
 
