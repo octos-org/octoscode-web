@@ -4042,6 +4042,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       delivered={deliveredFiles}
       editCommands={deliveredTextCommands}
       mayEdit={mayEditDeliveredText}
+      editBusy={Boolean(activeTurnId)}
+      editScope={JSON.stringify([protocol.authorityKey, editSession])}
       access={attachmentAccess}
       browser={
         browserAvailable && protocol.client && session.opened

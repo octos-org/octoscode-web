@@ -96,6 +96,8 @@ export interface SessionPanelHostProps {
   instructions: InstructionsTabProps | null;
   editCommands?: DeliveredTextCommands | null;
   mayEdit?: boolean;
+  editBusy?: boolean;
+  editScope?: string;
   automation: {
     client: AutonomyClient;
     sessionId: string;
@@ -369,6 +371,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           access={props.access}
           editCommands={props.editCommands ?? null}
           mayEdit={Boolean(props.mayEdit)}
+          editBusy={Boolean(props.editBusy)}
+          editScope={props.editScope ?? ""}
           workspaceListed={treeListed}
           folderEntries={treeListed ? (treePage?.entries ?? null) : null}
           tasks={props.tasks}

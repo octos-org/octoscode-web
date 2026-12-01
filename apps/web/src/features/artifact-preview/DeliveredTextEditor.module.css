@@ -34,3 +34,56 @@
   max-width: 70vw;
   font: inherit;
 }
+.notes {
+  padding-inline-start: 1.5em;
+}
+.notes li {
+  margin-block: var(--dsw-space-2);
+  overflow-wrap: anywhere;
+}
+.notes pre,
+.notes blockquote {
+  margin: var(--dsw-space-1) 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.editor label > textarea {
+  box-sizing: border-box;
+  display: block;
+  max-width: 100%;
+  width: 100%;
+}
+
+.annotations button {
+  min-height: 32px;
+  padding: 0 var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.annotations button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.annotations button:not(:disabled):hover,
+.annotations button[aria-pressed="true"] {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.notes .accept {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  min-height: 36px;
+  cursor: pointer;
+}
+.notes .accept input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+.notes pre {
+  padding: var(--dsw-space-2);
+  border-inline-start: 2px solid var(--dsw-alias-border-l2);
+}

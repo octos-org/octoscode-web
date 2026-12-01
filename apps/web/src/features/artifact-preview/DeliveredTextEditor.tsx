@@ -1,14 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  MAX_EDIT_BYTES,
-  OctosUiProtocolError,
-  isRecord,
-  type DeliveredTextChange,
   type DeliveredTextCommands,
   type DeliveredTextSnapshot,
 } from "@octos-org/octoscode-client/protocol";
 import { useUiText } from "../preferences/ui-text.tsx";
-import { randomUUID } from "../../shared/uuid.ts";
+import { useDeliveredSave } from "./use-delivered-save.ts";
+import { ArtifactAnnotations } from "./ArtifactAnnotations.tsx";
 import { attachmentName } from "../timeline/attachments.ts";
 import { ArtifactPreview } from "./ArtifactPreview.tsx";
 import { csvCells, markdownSource, writeCsvCells } from "./editable-text.ts";
@@ -18,6 +15,7 @@ export function DeliveredTextEditor({
   reference,
   commands,
   writable,
+  modelBusy,
   refreshVersion,
   children,
 }: {
@@ -25,11 +23,12 @@ export function DeliveredTextEditor({
   commands: DeliveredTextCommands;
   writable: boolean;
   refreshVersion: number;
+  modelBusy: boolean;
   children: ReactNode;
 }) {
   const t = useUiText();
   const [snapshot, setSnapshot] = useState<DeliveredTextSnapshot | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"edit" | "annotate" | null>(null);
   const [saved, setSaved] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [openFailed, setOpenFailed] = useState(false);
@@ -72,6 +71,22 @@ export function DeliveredTextEditor({
         {children}
       </>
     );
+  if (editing === "annotate")
+    return (
+      <ArtifactAnnotations
+        reference={reference}
+        snapshot={snapshot}
+        commands={commands}
+        writable={writable}
+        modelBusy={modelBusy}
+        onCancel={() => setEditing(null)}
+        onSaved={(text, revision) => {
+          setSnapshot({ ...snapshot, text, revision });
+          setSaved(true);
+          setEditing(null);
+        }}
+      />
+    );
   if (editing)
     return (
       <EditForm
@@ -82,9 +97,9 @@ export function DeliveredTextEditor({
         reference={reference}
         commands={commands}
         writable={writable}
-        onCancel={() => setEditing(false)}
+        onCancel={() => setEditing(null)}
         onReload={() => {
-          setEditing(false);
+          setEditing(null);
           setSaved(false);
           setSnapshot(null);
           setRefresh((value) => value + 1);
@@ -92,7 +107,7 @@ export function DeliveredTextEditor({
         onSaved={(text, revision) => {
           setSnapshot({ ...snapshot, text, revision });
           setSaved(true);
-          setEditing(false);
+          setEditing(null);
         }}
       />
     );
@@ -104,16 +119,30 @@ export function DeliveredTextEditor({
             type="button"
             onClick={() => {
               setSaved(false);
-              setEditing(true);
+              setEditing("edit");
             }}
           >
             {t("Edit original")}
           </button>
-        ) : (
+        ) : snapshot.format !== "html" ? (
           <span>
             {t("This file’s formatting cannot be preserved by the editor.")}
           </span>
-        )}
+        ) : null}
+        {commands.ask &&
+        (markdown ||
+          csv ||
+          (snapshot.format === "html" && markdownSource(snapshot.text))) ? (
+          <button
+            type="button"
+            onClick={() => {
+              setSaved(false);
+              setEditing("annotate");
+            }}
+          >
+            {t("Annotate")}
+          </button>
+        ) : null}
         <span role="status">
           {saved
             ? t("Saved to the workspace and recorded in this conversation.")
@@ -158,76 +187,17 @@ function EditForm({
     new Map(),
   );
   const [page, setPage] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<DeliveredTextChange | null>(null);
-  const [error, setError] = useState("");
-  const [conflict, setConflict] = useState(false);
-  const sending = useRef(false);
+  const { busy, pending, conflict, error, save } = useDeliveredSave(
+    reference,
+    snapshot.revision,
+    commands,
+    writable,
+    onSaved,
+  );
   const dirty = markdown ? body !== markdown.body : changes.size > 0;
   const locked = busy || pending !== null || !writable;
   const pageSize = 20;
   const totalPages = Math.ceil((csv?.rows.length ?? 0) / pageSize);
-  async function save() {
-    if (!writable || sending.current || conflict || !dirty) return;
-    const text = markdown
-      ? markdown.bom + body.replaceAll("\n", markdown.newline)
-      : writeCsvCells(snapshot.text, csv!, changes);
-    const bytes = new TextEncoder().encode(text);
-    if (bytes.length > MAX_EDIT_BYTES || bytes.includes(0)) {
-      setError(t("Use UTF-8 text up to 256 KiB."));
-      return;
-    }
-    const change = pending ?? {
-      expectedRevision: snapshot.revision,
-      operationId: randomUUID(),
-      contentBase64: btoa(
-        Array.from(bytes, (b) => String.fromCharCode(b)).join(""),
-      ),
-    };
-    sending.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const revision = await commands.save(reference, change);
-      onSaved(text, revision);
-    } catch (cause) {
-      const kind =
-        cause instanceof OctosUiProtocolError && isRecord(cause.data)
-          ? cause.data.kind
-          : null;
-      if (kind === "artifact_edit_conflict") {
-        setConflict(true);
-        setPending(null);
-        setError(
-          t(
-            "The original changed. Your draft is still here. Copy your changes before reloading.",
-          ),
-        );
-      } else if (kind === "artifact_edit_busy") {
-        setPending(null);
-        setError(
-          t("The workspace is busy. Try saving again when the work finishes."),
-        );
-      } else if (
-        kind === "artifact_edit_denied" ||
-        kind === "artifact_not_editable" ||
-        kind === "artifact_edit_invalid_content" ||
-        kind === "artifact_edit_operation_mismatch"
-      ) {
-        setConflict(true);
-        setPending(null);
-        setError(t("The server refused the edit. Your draft is still here."));
-      } else {
-        setPending(change);
-        setError(
-          t("Save not confirmed. Retry the same save to check its outcome."),
-        );
-      }
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
-  }
   return (
     <div className={styles.editor}>
       {markdown ? (
@@ -314,7 +284,13 @@ function EditForm({
           <button
             type="button"
             disabled={busy || conflict || !dirty}
-            onClick={() => void save()}
+            onClick={() =>
+              void save(
+                markdown
+                  ? markdown.bom + body.replaceAll("\n", markdown.newline)
+                  : writeCsvCells(snapshot.text, csv!, changes),
+              )
+            }
           >
             {pending ? t("Retry save") : t("Save changes")}
           </button>
