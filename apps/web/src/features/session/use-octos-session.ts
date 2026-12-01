@@ -3618,12 +3618,10 @@ export function useOctosSession({
   // Core reports a deleted/never-known Session as -32100 with
   // `data.kind: "unknown_session"` — the ONLY error that means "gone"; every
   // other failure (connection, permission, server) stays a loud failure.
-  function isUnknownSessionError(reason: unknown): boolean {
-    return (
-      reason instanceof OctosUiProtocolError &&
-      isRecord(reason.data) &&
-      reason.data.kind === "unknown_session"
-    );
+  function sessionOpenErrorKind(reason: unknown) {
+    return reason instanceof OctosUiProtocolError && isRecord(reason.data)
+      ? reason.data.kind
+      : undefined;
   }
 
   async function openCandidateSession(
@@ -3719,7 +3717,8 @@ export function useOctosSession({
         launchTransitionRef.current.isCurrent(lease)
       ) {
         candidateFailureRef.current = reason;
-        if (isUnknownSessionError(reason)) {
+        const kind = sessionOpenErrorKind(reason);
+        if (kind === "unknown_session") {
           // T-0707 (r9 F-01): gone, not an error — fence it so nothing
           // retries the open loop, and let the caller recover the selection
           // from the server's listing. No fabricated "deleted" banner either.
@@ -3729,7 +3728,12 @@ export function useOctosSession({
           markTransitioning(false);
           return "gone";
         }
-        failLaunchTransition(lease, reason);
+        failLaunchTransition(
+          lease,
+          requireExactWorkspace && kind === "cwd_not_accessible"
+            ? "Octos can't open that folder."
+            : reason,
+        );
       }
       return "failed";
     } finally {

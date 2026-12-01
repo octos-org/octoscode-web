@@ -1322,7 +1322,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return key ? { key, reference: parseSavedSessionReference(key) } : null;
   });
   const [savedLinkOpening, setSavedLinkOpening] = useState(false);
-  const [savedLinkError, setSavedLinkError] = useState<string | null>(null);
+  const [savedLinkError, setSavedLinkError] = useState<
+    "draft" | "busy" | "gone" | "failed" | null
+  >(null);
   const autoLinkAttempted = useRef(false);
   const codingCapabilities = codingProductCapabilities(session.capabilities);
   const nativeFleetSupported =
@@ -5073,11 +5075,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       activeTurnId ||
       conversation.queue.pending.length
     ) {
-      setSavedLinkError(
-        draftCapacityBlocked
-          ? "Send or clear this input before opening another conversation. Copy it first if you want to keep it."
-          : "Finish the current response and remove queued messages before opening this conversation.",
-      );
+      setSavedLinkError(draftCapacityBlocked ? "draft" : "busy");
       return;
     }
     setSavedLinkOpening(true);
@@ -5093,10 +5091,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       if (outcome === "opened") {
         setSavedLink(null);
         if (compact) setSidebarCollapsed(true);
-      } else
-        setSavedLinkError(
-          "The saved conversation could not be opened. Check the server and try again.",
-        );
+      } else setSavedLinkError(outcome === "gone" ? "gone" : "failed");
     } finally {
       setSavedLinkOpening(false);
     }
@@ -5157,7 +5152,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           reference={savedLink.reference}
           serverOrigin={connection.endpoint}
           opening={savedLinkOpening}
-          error={savedLinkError ?? workspaceError}
+          error={
+            savedLinkError
+              ? {
+                  draft: t(
+                    "Send or clear this input before opening another conversation. Copy it first if you want to keep it.",
+                  ),
+                  busy: t(
+                    "Finish the current response and remove queued messages before opening this conversation.",
+                  ),
+                  gone: t(
+                    "This conversation is no longer available on this server.",
+                  ),
+                  failed:
+                    workspaceError ??
+                    t("This session could not be opened. Try again."),
+                }[savedLinkError]
+              : workspaceError
+          }
           onOpen={() => void openSavedLink()}
           onDismiss={dismissSavedLink}
         />
@@ -8979,6 +8991,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   createKey={remoteCreating}
                   now={remoteNow}
                   onOpen={(row) => void openRemoteRow(row)}
+                  onOpenLink={(reference) => {
+                    const key = workspaceSessionKey(
+                      reference.workspaceRoot,
+                      reference.profileId,
+                      reference.sessionId,
+                    );
+                    const url = new URL(
+                      withRemoteView(window.location.href, false),
+                    );
+                    url.searchParams.set("s", key);
+                    window.history.replaceState(window.history.state, "", url);
+                    setRemoteView(null);
+                    setSavedLinkError(null);
+                    setSavedLink({ key, reference });
+                  }}
                   language={preferences.language}
                   templateDraft={remoteTemplateDraft}
                   onNewSession={(path, template) =>

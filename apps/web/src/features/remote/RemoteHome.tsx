@@ -6,6 +6,10 @@ import { FolderIcon, PlusIcon } from "../../ui/Icon.tsx";
 import { CloseIcon, MenuIcon, RefreshIcon } from "../../ui/ShellIcons.tsx";
 import type { RemoteCatalogSnapshot } from "./remote-catalog.ts";
 import type { RemoteLink } from "./remote-link.ts";
+import {
+  parseSavedSessionReference,
+  type SavedSessionReference,
+} from "../session-links/saved-session-link.ts";
 import type { RemoteOverview, RemoteRow } from "./remote-model.ts";
 import { WorkspaceFolderBrowser } from "../workspace-create/WorkspaceFolderBrowser.tsx";
 import type { WorkspaceBrowseAdapter } from "../workspace-create/workspace-browse.ts";
@@ -36,6 +40,7 @@ export interface RemoteHomeProps {
   templateDraft: TemplateLaunchDraft | null;
   now: number;
   onOpen: (row: RemoteRow) => void;
+  onOpenLink: (reference: SavedSessionReference) => void;
   onAddFolder: (path: string) => void;
   onRemoveFolder: (path: string) => void;
   onNewSession: (path: string, template?: TaskTemplate) => void;
@@ -172,6 +177,12 @@ export function RemoteHome(props: RemoteHomeProps) {
           </>
         )}
 
+        {!overview.recent.length &&
+        !overview.running.length &&
+        !overview.waiting.length ? (
+          <ConversationLinkEntry folders={folders} onOpen={props.onOpenLink} />
+        ) : null}
+
         <FolderList
           folders={folders}
           states={props.folderStates}
@@ -231,6 +242,72 @@ export function RemoteHome(props: RemoteHomeProps) {
         </button>
       </div>
     </section>
+  );
+}
+
+function ConversationLinkEntry({
+  folders,
+  onOpen,
+}: {
+  folders: readonly RecentWorkspace[];
+  onOpen: (reference: SavedSessionReference) => void;
+}) {
+  const t = useUiText();
+  const [error, setError] = useState("");
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = String(
+      new FormData(event.currentTarget).get("link") ?? "",
+    ).trim();
+    const url = URL.canParse(value) ? new URL(value) : null;
+    const reference = parseSavedSessionReference(
+      url?.searchParams.get("s") ?? null,
+    );
+    if (!url || !reference) {
+      setError(t("Paste the full conversation link copied from your desktop."));
+    } else if (url.origin !== window.location.origin) {
+      setError(
+        t("This link is for a different Octos site. Open it on that site."),
+      );
+    } else {
+      onOpen(reference);
+    }
+  };
+
+  return (
+    <div className={styles.section}>
+      {folders.length ? (
+        <p className={styles.none}>
+          {t("Remote control lists sessions from these folders: {folders}", {
+            folders: folders.map((folder) => folder.path).join(", "),
+          })}
+        </p>
+      ) : null}
+      <details>
+        <summary>{t("Open a conversation link")}</summary>
+        <form className={styles.addFolder} onSubmit={submit}>
+          <input
+            name="link"
+            aria-label={t("Conversation link")}
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder={t("Paste the link from your desktop")}
+            onChange={() => setError("")}
+            required
+          />
+          <button type="submit" className={styles.addButton}>
+            {t("Open")}
+          </button>
+        </form>
+        {error ? (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        ) : null}
+      </details>
+    </div>
   );
 }
 
