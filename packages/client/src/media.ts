@@ -1,6 +1,9 @@
 import { supportsMethod } from "./interaction.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
+import { serverApiUrl } from "./server-url.ts";
+
+export { serverApiUrl };
 
 /** Exact Core FileRef shape; a local path in prompt text is not an upload. */
 export interface TurnMedia {
@@ -13,30 +16,6 @@ export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 /** Blob REST is retained by the AppUI contract; never send auth in a blob URL. */
 export function blobApiUrl(endpoint: string, route: "upload" | "files"): URL {
   return serverApiUrl(endpoint, route);
-}
-
-/** A REST route beside the WebSocket endpoint (`/api/<route>`), without query or credentials. */
-export function serverApiUrl(endpoint: string, route: string): URL {
-  const url = new URL(endpoint);
-  if (url.protocol === "ws:") url.protocol = "http:";
-  if (url.protocol === "wss:") url.protocol = "https:";
-  if (url.protocol !== "http:" && url.protocol !== "https:")
-    throw new Error("Server routes require HTTP or HTTPS");
-  if (url.username || url.password)
-    throw new Error(
-      "Use the authentication field, not credentials in the server URL",
-    );
-  if (url.pathname === "/" || !url.pathname) url.pathname = "/api/" + route;
-  else if (url.pathname.endsWith("/api/ui-protocol/ws"))
-    url.pathname =
-      url.pathname.slice(0, -"/api/ui-protocol/ws".length) + "/api/" + route;
-  else
-    throw new Error(
-      "Cannot resolve server routes from this custom WebSocket path",
-    );
-  url.search = "";
-  url.hash = "";
-  return url;
 }
 
 /** rc11 returns one up/base64url/profile-owned-path/display-name handle per uploaded file. */

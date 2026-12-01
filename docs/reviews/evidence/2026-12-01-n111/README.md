@@ -49,3 +49,18 @@ called it from the same tab, tokens sent as Bearer headers and not shown:
 
 The last row is Core's rule that only the admin token may change a role; the
 Users page says so and disables the role menus for any other administrator.
+
+## Signing in with an emailed code (connect screen)
+
+`li@example.com` was invited and had never signed in. The connect screen asks
+Core (`/api/auth/status`) whether email sign-in is on and, since it is, offers
+it under the access token. Core's `send-code` answers the same for any address;
+the code itself came from the fixed test code in Core's `dashboard_auth` (no
+mail was sent), and `verify` returned a session token the tab connected with.
+Afterwards Core lists li's invitation as registered.
+
+- `en-desktop-signin-offer.png`, `en-phone-signin-offer.png`,
+  `zh-phone-signin-offer.png`: the offer under the access token.
+- `en-desktop-signin-wrong-code.png`, `zh-desktop-signin-wrong-code.png`,
+  `zh-phone-signin-wrong-code.png`: the code step, after a wrong code.
+- `en-desktop-signin-done.png`, `zh-phone-signin-done.png`: connected as li.

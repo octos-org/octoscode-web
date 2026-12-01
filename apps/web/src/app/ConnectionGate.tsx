@@ -103,7 +103,8 @@ export interface ConnectionPanelOwnedProps {
   readonly discoveredOrigin: string | null;
   readonly onUseDiscovered: () => void;
   readonly onChange: (next: ConnectionDraft) => void;
-  readonly onConnect: () => void;
+  /** Connects `next` when given (a token just signed in for), else the form. */
+  readonly onConnect: (next?: ConnectionDraft) => void;
   readonly onDisconnect: () => void;
   readonly onForget: () => void;
   readonly onPreferences: () => void;
@@ -434,7 +435,7 @@ export function ConnectionGate() {
     discoveredOrigin,
     onUseDiscovered: useDiscoveredOrigin,
     onChange: changeConnection,
-    onConnect: () => requestConnect(connection),
+    onConnect: (next) => requestConnect(next ?? connection),
     onDisconnect: disconnect,
     onForget: forgetConnection,
     onPreferences: () => setPreferencesOpen(true),
