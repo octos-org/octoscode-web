@@ -7,6 +7,7 @@ import {
 
 /** The mock fixture server the e2e project starts (apps/web/scripts/mock-ui-server.mjs). */
 export const FIXTURE_ORIGIN = `http://127.0.0.1:${process.env.OCTOSCODE_E2E_FIXTURE_PORT ?? "50080"}`;
+export const FIXTURE_PROTOCOL_SOCKET = `${FIXTURE_ORIGIN.replace("http:", "ws:")}/api/ui-protocol/ws**`;
 /** The tab-scoped token the fixture accepts; not a real credential. */
 export const FIXTURE_TOKEN = "tab-scoped-e2e-token";
 export const COMPOSER_PLACEHOLDER =

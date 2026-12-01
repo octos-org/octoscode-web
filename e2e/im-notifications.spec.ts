@@ -1,21 +1,22 @@
 import { expect, test } from "@playwright/test";
 import { startSession } from "./fixture-session";
 import { openSettings } from "./sessions";
-import { sendResult } from "./wire";
+import { interceptRequests, sendResult } from "./wire";
 
 test("saves and revokes a workspace-scoped IM subscription", async ({
   page,
 }) => {
   let row = {};
   const writes: { subscription: unknown }[] = [];
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => {
-      const { method, params, id } = JSON.parse(String(message));
-      if (method === "catalog/bootstrap")
-        return sendResult(socket, id, { sessions: [row] });
+  await interceptRequests(
+    page,
+    ({ method, params, id }, socket) => {
+      if (method === "catalog/bootstrap") {
+        sendResult(socket, id, { sessions: [row] });
+        return true;
+      }
       if (method !== "notification/get" && method !== "notification/set")
-        return server.send(message);
+        return;
       if (method === "notification/set") writes.push(params);
       sendResult(socket, id, {
         revision: String(writes.length),
@@ -25,9 +26,9 @@ test("saves and revokes a workspace-scoped IM subscription", async ({
         ],
         deliveries: [],
       });
-    });
-    server.onMessage((message) => {
-      const frame = JSON.parse(String(message));
+      return true;
+    },
+    (frame) => {
       const caps =
         frame.result?.capabilities ?? frame.result?.opened?.capabilities;
       caps?.supported_methods.push(
@@ -43,9 +44,8 @@ test("saves and revokes a workspace-scoped IM subscription", async ({
           workspace: { canonical_path: opened.workspace_root },
           session_ref: "opaque-ref",
         };
-      socket.send(JSON.stringify(frame));
-    });
-  });
+    },
+  );
   await startSession(page, "/workspace/notify");
   await openSettings(page);
   const summary = page.getByText("Conversation IM notifications");

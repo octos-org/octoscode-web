@@ -92,8 +92,9 @@ export function interceptRequests(
     frame: { id?: RequestId; method?: string; params?: any; result?: any },
     request?: WireRequest,
   ) => void,
+  url: Parameters<Page["routeWebSocket"]>[0] = "**/api/ui-protocol/ws**",
 ): Promise<void> {
-  return page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
+  return page.routeWebSocket(url, (socket) => {
     const server = socket.connectToServer();
     const pending = new Map<RequestId, WireRequest>();
     socket.onMessage((message) => {

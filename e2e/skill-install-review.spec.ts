@@ -1,5 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { messageBox, startSession } from "./fixture-session";
+import {
+  FIXTURE_PROTOCOL_SOCKET,
+  messageBox,
+  startSession,
+} from "./fixture-session";
 import {
   advertiseOperations,
   interceptRequests,
@@ -160,6 +164,7 @@ async function fakeRegistry(page: Page, options: { reviewed?: boolean } = {}) {
         methods,
         options.reviewed ? [REVIEWED_FEATURE] : [],
       ),
+    FIXTURE_PROTOCOL_SOCKET,
   );
   return fake;
 }
