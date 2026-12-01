@@ -26,6 +26,7 @@ interface ChangesViewProps {
   onOpenChange: (change: SessionFileChange) => void;
   onRefresh: () => void;
   onScopeChange: (scope: "turn" | "workspace") => void;
+  onCompose: () => void;
 }
 
 /**
@@ -40,6 +41,7 @@ export function ChangesView({
   onOpenChange,
   onRefresh,
   onScopeChange,
+  onCompose,
 }: ChangesViewProps) {
   const t = useUiText();
   const titleId = useId();
@@ -277,6 +279,11 @@ export function ChangesView({
           ))
         )}
       </section>
+      <footer>
+        <button type="button" className="button button-sm" onClick={onCompose}>
+          {t("Back to conversation")}
+        </button>
+      </footer>
     </div>
   );
 }

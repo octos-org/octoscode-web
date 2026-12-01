@@ -358,6 +358,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
             onOpenChange={openChange}
             onRefresh={refresh}
             onScopeChange={props.onChangesScope}
+            onCompose={props.onCompose}
           />
         </Suspense>
       ) : (

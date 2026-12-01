@@ -4065,7 +4065,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       onCompose={() => {
         if (presentation === "drawer") closePanelDrawer();
         setConversationTab("chat");
-        requestAnimationFrame(() => composerRef.current?.focus());
+        requestAnimationFrame(() => {
+          const input = composerRef.current;
+          if (input && !input.disabled) input.focus();
+          else conversationScrollRef.current?.focus();
+        });
       }}
       width={panelLayout.width}
       availableWidth={() =>
