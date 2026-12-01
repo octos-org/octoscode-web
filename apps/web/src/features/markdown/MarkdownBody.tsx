@@ -13,6 +13,7 @@ import ReactMarkdown, {
   type Options,
   type UrlTransform,
 } from "react-markdown";
+import { cachedMarkdown } from "./markdown-cache.ts";
 import remarkGfm from "remark-gfm";
 import "./markdown.css";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -134,20 +135,25 @@ function PlainMarkdown({
   text,
   components = markdownComponents,
   rehypePlugins,
+  cacheAs,
 }: {
   text: string;
   components?: Components;
   rehypePlugins?: Options["rehypePlugins"];
+  /** A finished reply: names this renderer's settings for the parse cache. */
+  cacheAs?: string;
 }) {
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      {...(rehypePlugins ? { rehypePlugins } : {})}
-      components={components}
-      urlTransform={safeUrlTransform}
-    >
-      {text}
-    </ReactMarkdown>
+  const options = {
+    remarkPlugins: [remarkGfm],
+    ...(rehypePlugins ? { rehypePlugins } : {}),
+    components,
+    urlTransform: safeUrlTransform,
+    children: text,
+  };
+  return cacheAs === undefined ? (
+    <ReactMarkdown {...options} />
+  ) : (
+    cachedMarkdown(`plain:${cacheAs}`, options)
   );
 }
 
@@ -203,6 +209,8 @@ function MarkdownContent({
       </div>
     );
   }
+  // Heading ids depend on the reply's scope when its contents are shown.
+  const cacheAs = showToc && tocScopeId ? `toc:${tocScopeId}` : "";
   return (
     <div className="markdown-body">
       {showToc ? <ReplyToc headings={headings} /> : null}
@@ -211,13 +219,25 @@ function MarkdownContent({
         // rather than blank, so a reply is never briefly missing.
         <Suspense
           fallback={
-            <PlainMarkdown text={text} rehypePlugins={headingPlugins} />
+            <PlainMarkdown
+              text={text}
+              rehypePlugins={headingPlugins}
+              cacheAs={cacheAs}
+            />
           }
         >
-          <MathMarkdown text={text} extraRehypePlugins={headingPlugins} />
+          <MathMarkdown
+            text={text}
+            extraRehypePlugins={headingPlugins}
+            cacheAs={cacheAs}
+          />
         </Suspense>
       ) : (
-        <PlainMarkdown text={text} rehypePlugins={headingPlugins} />
+        <PlainMarkdown
+          text={text}
+          rehypePlugins={headingPlugins}
+          cacheAs={cacheAs}
+        />
       )}
     </div>
   );

@@ -98,19 +98,46 @@ const TARGET_KEYS = [
   "name",
 ] as const;
 
+/**
+ * N89: targets already read, per key list and arguments text. Every render of
+ * a tool row asks again; a row whose start was lost passes its whole output,
+ * which is not JSON and was scanned once per key each time.
+ */
+const readTargets = new WeakMap<readonly string[], Map<string, string>>();
+const keyPatterns = new Map<string, RegExp>();
+
 /** Best-effort untruncated single-line target for identity and aggregation. */
 export function toolTargetFull(
   argumentsJson: string,
   keys: readonly string[] = TARGET_KEYS,
+): string {
+  let read = readTargets.get(keys);
+  if (!read) readTargets.set(keys, (read = new Map()));
+  const known = read.get(argumentsJson);
+  if (known !== undefined) return known;
+  const target = readToolTarget(argumentsJson, keys);
+  if (read.size >= 2000) read.delete(read.keys().next().value!);
+  read.set(argumentsJson, target);
+  return target;
+}
+
+function readToolTarget(
+  argumentsJson: string,
+  keys: readonly string[],
 ): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(argumentsJson);
   } catch {
     for (const key of keys) {
-      const match = argumentsJson.match(
-        new RegExp(`(?:^|[,\\s])${key}\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`),
-      );
+      let pattern = keyPatterns.get(key);
+      if (!pattern) {
+        pattern = new RegExp(
+          `(?:^|[,\\s])${key}\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`,
+        );
+        keyPatterns.set(key, pattern);
+      }
+      const match = argumentsJson.match(pattern);
       if (!match) continue;
       try {
         const value = JSON.parse(`"${match[1]}"`) as unknown;
