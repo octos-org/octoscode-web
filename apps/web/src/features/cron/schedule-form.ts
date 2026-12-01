@@ -147,6 +147,28 @@ export function isFolderSchedule(
   );
 }
 
+export function calendarPreset(expr: string) {
+  const fields = /^0 (\d{1,2}) (\d{1,2}) (\*|\d{1,2}) \* (\*|[A-Z,-]+)$/.exec(
+    expr,
+  );
+  if (!fields) return null;
+  const [, minute, hour, day, weekdays] = fields;
+  const time = `${hour!.padStart(2, "0")}:${minute!.padStart(2, "0")}`;
+  if (day === "*" && weekdays === "*")
+    return { repeat: "daily", time } as const;
+  if (
+    day === "*" &&
+    (weekdays === "MON-FRI" || weekdays === "MON,TUE,WED,THU,FRI")
+  )
+    return { repeat: "weekdays", time } as const;
+  const weekday = WEEKDAYS.find((w) => w.value === weekdays);
+  if (day === "*" && weekday)
+    return { repeat: "weekly", time, day: weekday } as const;
+  if (day !== "*" && weekdays === "*")
+    return { repeat: "monthly", time, monthDay: String(Number(day)) } as const;
+  return null;
+}
+
 /** A schedule in the words a person would use; other expressions stay as written. */
 export function describeSchedule(
   schedule: unknown,
@@ -169,30 +191,29 @@ export function describeSchedule(
     return t("Once, on {time}", { time: formatDateTime(value.at_ms) });
   }
   if (typeof value.expr !== "string") return "";
-  const preset = /^0 (\d{1,2}) (\d{1,2}) (\*|\d{1,2}) \* (\*|[A-Z,-]+)$/.exec(
-    value.expr,
-  );
+  const preset = calendarPreset(value.expr);
   if (preset) {
-    const [, minute, hour, day, weekdays] = preset;
-    const time = `${hour!.padStart(2, "0")}:${minute!.padStart(2, "0")}`;
-    if (day === "*" && weekdays === "*")
-      return t("Every day at {time}", { time }) + zone;
-    if (
-      day === "*" &&
-      (weekdays === "MON-FRI" || weekdays === "MON,TUE,WED,THU,FRI")
-    )
-      return t("Weekdays at {time}", { time }) + zone;
-    const weekday = WEEKDAYS.find((entry) => entry.value === weekdays);
-    if (day === "*" && weekday)
-      return (
-        t("Every {weekday} at {time}", { weekday: t(weekday.label), time }) +
-        zone
-      );
-    if (day !== "*" && weekdays === "*")
-      return (
-        t("Day {day} of each month at {time}", { day: Number(day), time }) +
-        zone
-      );
+    const { time } = preset;
+    switch (preset.repeat) {
+      case "daily":
+        return t("Every day at {time}", { time }) + zone;
+      case "weekdays":
+        return t("Weekdays at {time}", { time }) + zone;
+      case "weekly":
+        return (
+          t("Every {weekday} at {time}", {
+            weekday: t(preset.day.label),
+            time,
+          }) + zone
+        );
+      case "monthly":
+        return (
+          t("Day {day} of each month at {time}", {
+            day: preset.monthDay,
+            time,
+          }) + zone
+        );
+    }
   }
   return `${t("Cron: {expression}", { expression: value.expr })}${zone}`;
 }

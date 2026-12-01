@@ -447,3 +447,25 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.history {
+  display: grid;
+  gap: var(--dsw-space-3);
+  overflow-wrap: anywhere;
+}
+.history h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+.history ol {
+  list-style: none;
+  display: grid;
+  padding: 0;
+  margin: 0;
+}
+.history li {
+  padding-block: var(--dsw-space-3);
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}

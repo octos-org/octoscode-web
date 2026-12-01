@@ -8,11 +8,14 @@ import {
 import {
   CORE_UI_METHODS,
   supportsMethod,
+  supportsFeature,
   type OctosUiClient,
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
 import {
   CRON_CREATE,
+  CRON_MANAGEMENT,
+  CRON_RUNS,
   CRON_DELETE,
   type CronCreateParams,
   type CronJob,
@@ -24,7 +27,6 @@ import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import type { RunOutcome } from "./run-outcome.ts";
 import {
   TASK_TEMPLATES,
-  WEEKDAYS,
   describeSchedule,
   isFolderSchedule,
   draftSchedule,
@@ -33,11 +35,8 @@ import {
   jobDetail,
   jobTitle,
   templateMessage,
-  type IntervalUnit,
-  type RepeatKind,
   type ScheduleDraft,
   type TaskTemplateId,
-  type Weekday,
 } from "./schedule-form.ts";
 import {
   displayNow,
@@ -51,6 +50,9 @@ import {
   coreUpgrade,
 } from "../connection/core-requirements.tsx";
 import { NotificationDestination } from "../im-notifications/NotificationDestination.tsx";
+import { ScheduledJobManagement } from "./ScheduledJobManagement.tsx";
+import { ValidityFields, validityPatch } from "./ValidityFields.tsx";
+import { ScheduleChoices } from "./ScheduleChoices.tsx";
 import styles from "./ScheduledTasksPage.module.css";
 
 interface ScheduledTasksPageProps {
@@ -69,16 +71,6 @@ interface ScheduledTasksPageProps {
 /** The list has no change event, so an open page reads it again on this beat. */
 const REFRESH_MS = 10_000;
 const CREATED_NOTICE_MS = 6_000;
-
-const REPEATS: readonly { value: RepeatKind; label: string }[] = [
-  { value: "daily", label: "Every day" },
-  { value: "weekdays", label: "Weekdays" },
-  { value: "weekly", label: "Every week" },
-  { value: "monthly", label: "Every month" },
-  { value: "interval", label: "At an interval" },
-  { value: "once", label: "Once" },
-  { value: "folder", label: "When new files arrive" },
-];
 
 export function ScheduledTasksPage({
   profileId,
@@ -113,6 +105,8 @@ export function ScheduledTasksPage({
   const [template, setTemplate] = useState<TaskTemplateId>("custom");
   const [message, setMessage] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [windowBounds, setWindowBounds] = useState({ start: "", end: "" });
+  const validWindow = supportsFeature(capabilities, CRON_MANAGEMENT);
   const [created, setCreated] = useState<string | null>(null);
   const [openFailedJob, setOpenFailedJob] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +136,7 @@ export function ScheduledTasksPage({
     setSelectedId(null);
     setFormOpen(null);
     setDraft(initialDraft());
+    setWindowBounds({ start: "", end: "" });
     setTemplate("custom");
     setMessage("");
     setCreated(null);
@@ -269,6 +264,17 @@ export function ScheduledTasksPage({
       setErrorDetail(null);
       return;
     }
+    if (validWindow) {
+      const bounds = validityPatch(windowBounds);
+      if (typeof bounds === "string") {
+        setError(t(bounds));
+        setErrorDetail(null);
+        return;
+      }
+      if (bounds.starts_at_ms != null)
+        params.starts_at_ms = bounds.starts_at_ms;
+      if (bounds.ends_at_ms != null) params.ends_at_ms = bounds.ends_at_ms;
+    }
     const generation = ++mutationGeneration.current;
     ++listGeneration.current;
     setLoading(false);
@@ -290,6 +296,7 @@ export function ScheduledTasksPage({
         };
       });
       setDraft(initialDraft());
+      setWindowBounds({ start: "", end: "" });
       setTemplate("custom");
       setMessage("");
       setFormOpen(false);
@@ -356,7 +363,9 @@ export function ScheduledTasksPage({
   const selected = state?.jobs.find((job) => job.id === selectedId);
   if (selected) {
     const outcome = outcomes.get(selected.id) ?? { kind: "never" };
-    const turn = "turnId" in outcome ? outcome.turnId : null;
+    const hasHistory = validWindow && supportsMethod(capabilities, CRON_RUNS);
+    const activeGeneration = mutationGeneration.current;
+    const turn = !hasHistory && "turnId" in outcome ? outcome.turnId : null;
     const reason = outcomeReason(outcome, reasons, t);
     return (
       <div className={styles.scroll} data-scheduled-tasks>
@@ -379,11 +388,15 @@ export function ScheduledTasksPage({
                 ? formatDateTime(selected.nextRun)
                 : nextRunText(selected, shownNow, t)}
             </dd>
-            <dt>{t("Last")}</dt>
-            <dd>
-              {outcomeText(outcome, null, t)}
-              {reason && <p className={styles.reason}>{reason}</p>}
-            </dd>
+            {!hasHistory && (
+              <>
+                <dt>{t("Last")}</dt>
+                <dd>
+                  {outcomeText(outcome, null, t)}
+                  {reason && <p className={styles.reason}>{reason}</p>}
+                </dd>
+              </>
+            )}
           </dl>
           {selected.originSessionId && (
             <div className={styles.actions}>
@@ -402,9 +415,31 @@ export function ScheduledTasksPage({
               )}
             </p>
           )}
-          <p className={styles.hint}>
-            {t("This server only reports the latest run for this task.")}
-          </p>
+          <ScheduledJobManagement
+            key={selected.id}
+            client={client}
+            capabilities={capabilities}
+            job={selected}
+            sessionId={sessionId}
+            allowFolder={state?.folderTriggerSupported === true}
+            blocked={writesBlocked}
+            onOpenTurn={(id) => void openRun(selected, id)}
+            onUpdated={(updated) => {
+              if (activeGeneration !== mutationGeneration.current) return;
+              ++listGeneration.current;
+              setState((current) =>
+                current
+                  ? {
+                      ...current,
+                      jobs: current.jobs.map((job) =>
+                        job.id === updated.id ? updated : job,
+                      ),
+                    }
+                  : current,
+              );
+              setRefreshToken((v) => v + 1);
+            }}
+          />
         </section>
       </div>
     );
@@ -451,31 +486,12 @@ export function ScheduledTasksPage({
             >
               <fieldset className={styles.group} disabled={writesBlocked}>
                 <legend>{t("When")}</legend>
-                <div className={styles.choices}>
-                  {REPEATS.filter(
-                    (repeat) =>
-                      repeat.value !== "folder" ||
-                      state?.folderTriggerSupported,
-                  ).map((repeat) => (
-                    <label key={repeat.value} className={styles.choice}>
-                      <input
-                        type="radio"
-                        name="scheduled-repeat"
-                        checked={draft.repeat === repeat.value}
-                        disabled={customCron}
-                        onChange={() => patchDraft({ repeat: repeat.value })}
-                      />
-                      <span>{t(repeat.label)}</span>
-                    </label>
-                  ))}
-                </div>
-                {!folderUnavailable && (
-                  <RepeatFields
-                    draft={draft}
-                    disabled={customCron}
-                    onChange={patchDraft}
-                  />
-                )}
+                <ScheduleChoices
+                  draft={draft}
+                  disabled={customCron}
+                  onChange={patchDraft}
+                  allowFolder={state?.folderTriggerSupported === true}
+                />
               </fieldset>
               <fieldset className={styles.group} disabled={writesBlocked}>
                 <legend>{t("What")}</legend>
@@ -546,6 +562,15 @@ export function ScheduledTasksPage({
                   )}
                 </p>
               </details>
+              {validWindow && (
+                <fieldset className={styles.group} disabled={writesBlocked}>
+                  <legend>{t("Validity window")}</legend>
+                  <ValidityFields
+                    value={windowBounds}
+                    onChange={setWindowBounds}
+                  />
+                </fieldset>
+              )}
               <div className={styles.submit}>
                 <button
                   type="submit"
@@ -666,129 +691,6 @@ export function ScheduledTasksPage({
           </>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-function RepeatFields({
-  draft,
-  disabled,
-  onChange,
-}: {
-  draft: ScheduleDraft;
-  disabled: boolean;
-  onChange: (patch: Partial<ScheduleDraft>) => void;
-}) {
-  const t = useUiText();
-  if (draft.repeat === "folder") {
-    return (
-      <>
-        <label className={styles.field}>
-          {t("Workspace subfolder")}
-          <input
-            value={draft.folder}
-            placeholder={t("e.g. inbox")}
-            onChange={(event) => onChange({ folder: event.target.value })}
-          />
-        </label>
-        <p className={styles.hint}>
-          {t(
-            "Only new files directly in this folder run the task, up to 10 at a time. Save results outside this folder.",
-          )}
-        </p>
-      </>
-    );
-  }
-  if (draft.repeat === "once") {
-    return (
-      <div className={styles.inline}>
-        <label className={styles.field}>
-          {t("Run at")}
-          <input
-            type="datetime-local"
-            value={draft.at}
-            disabled={disabled}
-            onChange={(event) => onChange({ at: event.target.value })}
-          />
-        </label>
-      </div>
-    );
-  }
-  if (draft.repeat === "interval") {
-    return (
-      <div className={styles.inline}>
-        <label className={styles.field}>
-          {t("Every")}
-          <input
-            type="text"
-            inputMode="numeric"
-            value={draft.every}
-            disabled={disabled}
-            onChange={(event) => onChange({ every: event.target.value })}
-          />
-        </label>
-        <label className={styles.field}>
-          {t("Unit")}
-          <select
-            value={draft.unit}
-            disabled={disabled}
-            onChange={(event) =>
-              onChange({ unit: event.target.value as IntervalUnit })
-            }
-          >
-            <option value="hours">{t("hours")}</option>
-            <option value="minutes">{t("minutes")}</option>
-          </select>
-        </label>
-      </div>
-    );
-  }
-  return (
-    <div className={styles.inline}>
-      {draft.repeat === "weekly" ? (
-        <label className={styles.field}>
-          {t("Day")}
-          <select
-            value={draft.weekday}
-            disabled={disabled}
-            onChange={(event) =>
-              onChange({ weekday: event.target.value as Weekday })
-            }
-          >
-            {WEEKDAYS.map((day) => (
-              <option key={day.value} value={day.value}>
-                {t(day.label)}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      {draft.repeat === "monthly" ? (
-        <label className={styles.field}>
-          {t("Day of month")}
-          <input
-            type="number"
-            min={1}
-            max={31}
-            required
-            disabled={disabled}
-            value={draft.monthDay}
-            onChange={(event) => onChange({ monthDay: event.target.value })}
-          />
-          {Number(draft.monthDay) > 28 && (
-            <small>{t("Months without this day are skipped.")}</small>
-          )}
-        </label>
-      ) : null}
-      <label className={styles.field}>
-        {t("Time")}
-        <input
-          type="time"
-          value={draft.time}
-          disabled={disabled}
-          onChange={(event) => onChange({ time: event.target.value })}
-        />
-      </label>
     </div>
   );
 }
