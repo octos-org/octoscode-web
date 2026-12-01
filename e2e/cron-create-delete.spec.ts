@@ -120,6 +120,21 @@ test("creates At, Every and Cron jobs, then deletes one after confirmation", asy
     { kind: "Cron", expr: "0 30 18 * * WED" },
     { kind: "Cron", expr: "0 0 9 1 * *" },
   ]);
+  await openCreate(tasks);
+  await tasks.getByRole("radio", { name: "Every month" }).check();
+  await tasks.getByLabel("Day of month").fill("31");
+  await tasks.getByLabel("What should Octos do?").fill("Month-end report");
+  await tasks.getByRole("button", { name: "Create scheduled task" }).click();
+  const monthly = tasks
+    .locator("[data-cron-job]")
+    .filter({ hasText: "Month-end report" });
+  await monthly.getByRole("button", { name: "Task details" }).click();
+  await expect(tasks.getByText("Day 31 of each month at 09:00")).toBeVisible();
+  expect(created().at(-1)?.schedule).toEqual({
+    kind: "Cron",
+    expr: "0 0 9 31 * *",
+  });
+  await tasks.getByRole("button", { name: "Back to tasks" }).click();
   expect(created().every((params) => params.mode === "agent")).toBe(true);
 
   expect(await axeViolations(page, "[data-scheduled-tasks]")).toEqual([]);

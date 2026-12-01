@@ -64,7 +64,9 @@ const CREATED_NOTICE_MS = 6_000;
 
 const REPEATS: readonly { value: RepeatKind; label: string }[] = [
   { value: "daily", label: "Every day" },
+  { value: "weekdays", label: "Weekdays" },
   { value: "weekly", label: "Every week" },
+  { value: "monthly", label: "Every month" },
   { value: "interval", label: "At an interval" },
   { value: "once", label: "Once" },
   { value: "folder", label: "When new files arrive" },
@@ -101,6 +103,7 @@ export function ScheduledTasksPage({
   const [draft, setDraft] = useState<ScheduleDraft>(() => initialDraft());
   const [template, setTemplate] = useState<TaskTemplateId>("custom");
   const [message, setMessage] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const [openFailedJob, setOpenFailedJob] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +130,7 @@ export function ScheduledTasksPage({
     setBusyJob(null);
     setCreating(false);
     setDeleteJobId(null);
+    setSelectedId(null);
     setFormOpen(null);
     setDraft(initialDraft());
     setTemplate("custom");
@@ -340,6 +344,67 @@ export function ScheduledTasksPage({
   const planned = draftSchedule(draft, now);
   const here = sessionTitle(sessionId);
 
+  const selected = state?.jobs.find((job) => job.id === selectedId);
+  if (selected) {
+    const outcome = outcomes.get(selected.id) ?? { kind: "never" };
+    const turn = "turnId" in outcome ? outcome.turnId : null;
+    const reason =
+      outcome.kind === "undelivered"
+        ? outcome.reason
+        : outcome.kind === "failed"
+          ? reasons.get(outcome.turnId)
+          : null;
+    return (
+      <div className={styles.scroll} data-scheduled-tasks>
+        <section className={styles.page} key={selected.id}>
+          <header className={styles.heading}>
+            <div>
+              <h2>{jobTitle(selected)}</h2>
+              <p>{describeSchedule(selected.schedule, t, selected.timezone)}</p>
+            </div>
+            <button type="button" onClick={() => setSelectedId(null)}>
+              {t("Back to tasks")}
+            </button>
+          </header>
+          <dl className={styles.taskFacts}>
+            <dt>{t("Task prompt preview")}</dt>
+            <dd>{selected.message}</dd>
+            <dt>{t("Next run")}</dt>
+            <dd>
+              {selected.enabled && selected.nextRun != null
+                ? formatDateTime(selected.nextRun)
+                : nextRunText(selected, shownNow, t)}
+            </dd>
+            <dt>{t("Last")}</dt>
+            <dd>
+              {outcomeText(outcome, null, t)}
+              {reason && <p className={styles.reason}>{reason}</p>}
+            </dd>
+          </dl>
+          {selected.originSessionId && (
+            <div className={styles.actions}>
+              <button
+                type="button"
+                onClick={() => void openRun(selected, turn)}
+              >
+                {turn ? t("View result") : t("Open conversation")}
+              </button>
+            </div>
+          )}
+          {openFailedJob === selected.id && (
+            <p role="alert">
+              {t(
+                "That conversation can't be opened here. It may have been deleted, or the message you're writing needs sending or clearing first.",
+              )}
+            </p>
+          )}
+          <p className={styles.hint}>
+            {t("This server only reports the latest run for this task.")}
+          </p>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className={styles.scroll} data-scheduled-tasks>
       <div className={styles.page}>
@@ -569,6 +634,7 @@ export function ScheduledTasksPage({
                   writesBlocked={writesBlocked}
                   canToggle={canToggle}
                   canDelete={canDelete}
+                  onDetails={() => setSelectedId(job.id)}
                   onToggle={() => void toggle(job)}
                   onAskDelete={() => setDeleteJobId(job.id)}
                   onCancelDelete={() => setDeleteJobId(null)}
@@ -682,6 +748,23 @@ function RepeatFields({
           </select>
         </label>
       ) : null}
+      {draft.repeat === "monthly" ? (
+        <label className={styles.field}>
+          {t("Day of month")}
+          <input
+            type="number"
+            min={1}
+            max={31}
+            required
+            disabled={disabled}
+            value={draft.monthDay}
+            onChange={(event) => onChange({ monthDay: event.target.value })}
+          />
+          {Number(draft.monthDay) > 28 && (
+            <small>{t("Months without this day are skipped.")}</small>
+          )}
+        </label>
+      ) : null}
       <label className={styles.field}>
         {t("Time")}
         <input
@@ -709,6 +792,7 @@ function JobRow({
   canToggle,
   canDelete,
   onToggle,
+  onDetails,
   onAskDelete,
   onCancelDelete,
   onDelete,
@@ -728,6 +812,7 @@ function JobRow({
   canToggle: boolean;
   canDelete: boolean;
   onToggle: () => void;
+  onDetails: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onDelete: () => void;
@@ -808,6 +893,9 @@ function JobRow({
         </p>
       ) : null}
       <div className={styles.actions}>
+        <button type="button" onClick={onDetails}>
+          {t("Task details")}
+        </button>
         {showRun ? (
           <button
             type="button"
