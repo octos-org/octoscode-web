@@ -1,5 +1,5 @@
 import {
-  deliverFile,
+  openAttachmentPreview,
   openSessionId,
   previewDelivery,
   sessionPanelToggle,
@@ -16,13 +16,7 @@ test("keeps a structured write artifact and its preview after reload", async ({
   const item = page.locator('[data-attachment="report.md"]');
   await expect(item).toBeVisible();
   await page.reload();
-  await expect(item).toBeVisible();
-  await item
-    .getByRole("button", { name: "Preview report.md", exact: true })
-    .click();
-  const preview = item
-    .locator(".artifact-preview, [data-artifact-kind]")
-    .last();
+  const { preview } = await openAttachmentPreview(page, "report.md");
   await expect(preview.getByText("Markdown artifact")).toBeVisible();
   await expect(preview.getByText("Formatted safely")).toBeVisible();
 
@@ -34,14 +28,9 @@ test("keeps a structured write artifact and its preview after reload", async ({
       fileReads.push(request.url());
   });
   const sessionId = await openSessionId(page);
-  const delivered = await deliverFile(page.request, sessionId, "huge.csv", {
-    oversized: "1",
+  const { item: huge } = await previewDelivery(page, sessionId, "huge.csv", {
+    oversized: true,
   });
-  expect(delivered.ok()).toBe(true);
-  const huge = page.locator('[data-attachment="huge.csv"]');
-  await huge
-    .getByRole("button", { name: "Preview huge.csv", exact: true })
-    .click();
   await expect(huge.locator('[data-artifact-kind="csv"]')).toContainText(
     "This file is larger than 32 MiB, too large to preview here.",
   );

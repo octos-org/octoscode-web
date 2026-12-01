@@ -47,12 +47,9 @@ test("a Chinese PDF draws and reads its text with the bundled CMaps, and English
     ],
     ["pickup_sign.pdf", [0.25, 0.5], /PICKUP DESK\s+Level 2\s+Open 14:30/],
   ] as const) {
-    const { preview } = await previewDelivery(
-      page,
-      sessionId,
-      name,
-      fixture(name),
-    );
+    const { preview } = await previewDelivery(page, sessionId, name, {
+      body: fixture(name),
+    });
     const canvas = preview.getByRole("img", { name: `Page 1 of ${name}` });
     await expect.poll(() => ink(canvas, ...band)).toBeGreaterThan(0.005);
     await preview.getByText("Page text", { exact: true }).click();
@@ -72,12 +69,9 @@ test("a Chinese PDF draws and reads its text with the bundled CMaps, and English
   ).toEqual([]);
 
   // A broken file still says so.
-  const { preview } = await previewDelivery(
-    page,
-    sessionId,
-    "broken.pdf",
-    Buffer.from("%PDF-1.4\nnot a PDF\n"),
-  );
+  const { preview } = await previewDelivery(page, sessionId, "broken.pdf", {
+    body: Buffer.from("%PDF-1.4\nnot a PDF\n"),
+  });
   await expect(preview.getByRole("alert")).toContainText(
     "The PDF couldn't be rendered.",
   );

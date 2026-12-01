@@ -1,0 +1,36 @@
+.editor {
+  display: grid;
+  min-width: 0;
+  gap: var(--dsw-space-3);
+}
+.editor p {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dsw-space-2);
+}
+.markdown {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 16rem;
+}
+.tableScroll {
+  overflow: auto;
+  max-height: 60vh;
+}
+.tableScroll table {
+  border-collapse: collapse;
+}
+.tableScroll td {
+  border: 1px solid var(--dsw-alias-border-l2);
+  padding: 2px;
+}
+.tableScroll textarea {
+  width: 10em;
+  max-width: 70vw;
+  font: inherit;
+}

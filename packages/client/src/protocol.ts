@@ -314,3 +314,10 @@ export type {
 } from "./onboarding.ts";
 export { buildUiProtocolUrl, UI_PROTOCOL_PATH } from "./url.ts";
 export type { TurnMedia } from "./media.ts";
+
+export type {
+  DeliveredTextChange,
+  DeliveredTextCommands,
+  DeliveredTextSnapshot,
+} from "./delivered-text.ts";
+export { MAX_EDIT_BYTES } from "./delivered-text.ts";

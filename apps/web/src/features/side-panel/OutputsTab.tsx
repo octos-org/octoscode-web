@@ -1,4 +1,5 @@
-import { useState } from "react";
+import type { DeliveredTextCommands } from "@octos-org/octoscode-client/protocol";
+import { lazy, Suspense, useState } from "react";
 import type { WorkspaceTreeEntry } from "@octos-org/octoscode-client/session-files";
 import { ArrowLeftIcon, FileIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -11,6 +12,12 @@ import type { SessionFileChange } from "./session-changes.ts";
 import type { resolvePanelFile } from "./panel-selection.ts";
 import styles from "./SessionPanelTabs.module.css";
 
+const DeliveredTextEditor = lazy(() =>
+  import("../artifact-preview/DeliveredTextEditor.tsx").then((module) => ({
+    default: module.DeliveredTextEditor,
+  })),
+);
+
 export interface OutputsTabProps {
   /** Files this Session's tools created or wrote. */
   changes: readonly SessionFileChange[];
@@ -20,6 +27,8 @@ export interface OutputsTabProps {
   workspaceRoot?: string | undefined;
   /** Null when this server cannot serve Session files. */
   access: AttachmentAccess | null;
+  editCommands?: DeliveredTextCommands | null;
+  mayEdit?: boolean;
   tasks: readonly SupervisedTask[];
   selectedPath: string | null;
   selected: ReturnType<typeof resolvePanelFile>;
@@ -102,6 +111,28 @@ export function OutputsTab(props: OutputsTabProps) {
           : reference && access && access.deliveredPreviewAvailable !== false
             ? { reference, workspaceFile: isWorkspaceUpload(reference) }
             : null;
+    const previewKey = JSON.stringify([
+      preview?.reference,
+      change?.previewId,
+      revision,
+    ]);
+    const ordinaryPreview =
+      preview && access ? (
+        <SentFilePreview
+          key={previewKey}
+          reference={preview.reference}
+          workspaceFile={preview.workspaceFile}
+          access={access}
+        />
+      ) : found ? (
+        <p className={styles.empty}>
+          {t(
+            deleted
+              ? "This file was deleted. You can still review its retained diff."
+              : "This server cannot preview this file. You can review its retained diff if available.",
+          )}
+        </p>
+      ) : null;
     return (
       <div className={styles.stack}>
         <div className={styles.selectionActions}>
@@ -132,22 +163,24 @@ export function OutputsTab(props: OutputsTabProps) {
             )}
           </p>
         ) : null}
-        {preview && access ? (
-          <SentFilePreview
-            key={`${preview.reference}:${change?.previewId ?? ""}:${revision}`}
-            reference={preview.reference}
-            workspaceFile={preview.workspaceFile}
-            access={access}
-          />
-        ) : found ? (
-          <p className={styles.empty}>
-            {t(
-              deleted
-                ? "This file was deleted. You can still review its retained diff."
-                : "This server cannot preview this file. You can review its retained diff if available.",
-            )}
-          </p>
-        ) : null}
+        {!deleted &&
+        reference &&
+        props.editCommands &&
+        /\.(md|markdown|csv)$/i.test(attachmentName(reference)) ? (
+          <Suspense fallback={ordinaryPreview}>
+            <DeliveredTextEditor
+              key={reference}
+              refreshVersion={revision}
+              commands={props.editCommands}
+              writable={Boolean(props.mayEdit)}
+              reference={reference}
+            >
+              {ordinaryPreview}
+            </DeliveredTextEditor>
+          </Suspense>
+        ) : (
+          ordinaryPreview
+        )}
       </div>
     );
   }

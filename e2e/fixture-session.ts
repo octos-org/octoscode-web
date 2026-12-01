@@ -180,13 +180,17 @@ export async function previewDelivery(
   page: Page,
   sessionId: string,
   name: string,
-  body?: Buffer,
+  { body, oversized }: { body?: Buffer; oversized?: boolean } = {},
 ) {
   const response = await deliverFile(page.request, sessionId, name, {
-    valid: "1",
-    ...(body === undefined ? {} : { body }),
+    ...(oversized ? { oversized: "1" } : { valid: "1" }),
+    body,
   });
   expect(response.ok()).toBe(true);
+  return openAttachmentPreview(page, name);
+}
+
+export async function openAttachmentPreview(page: Page, name: string) {
   const item = page.locator(`[data-attachment="${name}"]`);
   await expect(item).toBeVisible();
   await item

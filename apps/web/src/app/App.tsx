@@ -4034,6 +4034,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           : undefined
       }
       delivered={deliveredFiles}
+      editCommands={deliveredTextCommands}
+      mayEdit={mayEditDeliveredText}
       access={attachmentAccess}
       browser={
         browserAvailable && protocol.client && session.opened
@@ -5886,6 +5888,40 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     safety.permission.result?.session_id,
   ]);
   const currentPermission = safety.permission.result?.current;
+  const editSession = session.opened?.session_id;
+  const deliveredTextCommands = useMemo(() => {
+    if (
+      !session.connected ||
+      !protocol.client ||
+      !editSession ||
+      !session.capabilities
+    )
+      return null;
+    return protocol.client.deliveredTextCommands(
+      editSession,
+      session.capabilities,
+    );
+  }, [
+    protocol.client,
+    protocol.authorityKey,
+    session.connected,
+    editSession,
+    session.capabilities,
+  ]);
+  const mayEditDeliveredText = Boolean(
+    editSession &&
+    !remote &&
+    !readOnlyPeer &&
+    tabLock.state.kind !== "held-elsewhere" &&
+    !navigationBlocked &&
+    !permissionDefaultGate &&
+    !permissionTransition &&
+    !safety.permission.busy &&
+    !safety.permission.error &&
+    safety.permission.result?.session_id === editSession &&
+    (currentPermission?.mode === "workspace_write" ||
+      currentPermission?.mode === "danger_full_access"),
+  );
   // T-0359: a phone may follow up on a session it opened, but only honestly —
   // the server must be able to start turns and the session must be writable.
   // The phone may never widen access (the permission filter below), so a
