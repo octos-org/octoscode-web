@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FIXTURE_ORIGIN, startSession } from "./fixture-session";
+import { FIXTURE_ORIGIN, messageBox, startSession } from "./fixture-session";
 import { openSettings } from "./sessions";
 
 // T-0909: the former Core dashboard, inside Settings for administrators only.
@@ -13,12 +13,12 @@ test("hides Administration from an account Core does not call an administrator",
   page,
 }) => {
   await startSession(page, WORKSPACE);
+  await page.goto("/admin/audit");
+  await expect(page).toHaveURL((url) => url.pathname === "/");
   const settings = await openSettings(page);
   await expect(settings.getByRole("button", { name: "Models" })).toBeVisible();
   await expect(settings.getByRole("button", { name: "Users" })).toHaveCount(0);
-  await settings
-    .getByRole("searchbox", { name: "Search settings" })
-    .fill("audit");
+  await settings.getByRole("searchbox").fill("audit");
   await expect(settings.getByText("No matching settings")).toBeVisible();
 });
 
@@ -26,7 +26,8 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
   page,
 }) => {
   await startSession(page, WORKSPACE, "admin-e2e-token");
-  const settings = await openSettings(page, "Users");
+  await page.goto("/admin/users");
+  const settings = page.getByRole("dialog", { name: "Settings" });
   const accounts = settings.getByRole("list", { name: "Accounts" });
   const invitations = settings.getByRole("list", { name: "Invitations" });
   const email = settings.getByLabel("Email address");
@@ -75,9 +76,7 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
     settings.getByText(/This browser now connects with the new one/),
   ).toBeVisible();
   await page.reload();
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeEnabled();
+  await expect(messageBox(page)).toBeEnabled();
   await expect(
     (await openSettings(page)).getByRole("button", { name: "Users" }),
   ).toBeVisible();

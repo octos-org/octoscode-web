@@ -49,6 +49,7 @@ import {
 } from "../features/composer-bar/model-facts.ts";
 import { useModelFactSources } from "../features/composer-bar/use-model-fact-sources.ts";
 import { StorageSettings } from "../features/storage/StorageSettings.tsx";
+import { useAdminBookmark } from "../features/admin/use-admin-bookmark.ts";
 import { useAdminState } from "../features/admin/use-admin-state.ts";
 import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
 import { useSpendingLimits } from "../features/usage/spending-limits.ts";
@@ -944,6 +945,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId>("general");
+  useAdminBookmark(
+    admin.status,
+    settingsOpen,
+    settingsSection,
+    setSettingsOpen,
+    setSettingsSection,
+  );
   // T-0924: from a "profile has no model" launch failure straight into the
   // fix — the picker keeps its folder underneath.
   const openModelsSettings = () => {
