@@ -653,6 +653,17 @@ export class OctosUiClient {
     });
   }
 
+  /** Core's administration routes, beside the RPC wire (RFC octos#3456). */
+  async adminCommands() {
+    const { createAdminCommands } = await import("./admin.ts");
+    return createAdminCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
   interruptTurn(sessionId: string, turnId: string): Promise<unknown> {
     return this.request(CORE_UI_METHODS.TURN_INTERRUPT, {
       session_id: sessionId,

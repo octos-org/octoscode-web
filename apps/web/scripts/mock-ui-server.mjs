@@ -1780,6 +1780,16 @@ const http = createServer(async (request, response) => {
     await handleUsageRead(request, response, usagePath);
     return;
   }
+  if (usagePath === "/api/auth/status" || usagePath.startsWith("/api/admin/")) {
+    await handleAdmin(request, response, usagePath);
+    return;
+  }
+  if (request.method === "POST" && usagePath === "/__test__/admin/reset") {
+    mockAdmin = freshAdmin();
+    mockAuthTokens.add(MOCK_ADMIN_TOKEN);
+    response.writeHead(204).end();
+    return;
+  }
   if (
     request.method === "GET" &&
     new URL(request.url, "http://fixture").pathname === "/__test__/files-reads"
@@ -1860,6 +1870,13 @@ const http = createServer(async (request, response) => {
     const token = authTokenFromUpgradeRequest(request);
     if (mockAuthMode === "required" && !mockAuthTokens.has(token)) {
       response.writeHead(401).end();
+      return;
+    }
+    const administrator = adminMe(token);
+    if (administrator) {
+      response
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify(administrator));
       return;
     }
     response.writeHead(200, { "content-type": "application/json" }).end(
@@ -8542,6 +8559,268 @@ function authTokenFromRequestUrl(requestUrl) {
     }
   }
   return "";
+}
+
+// ---- T-0909 administration ------------------------------------------------
+// Core's /api/admin REST (RFC octos#3456) for the Administration settings. As
+// in Core's admin_auth_middleware, only an administrator gets past 401: here a
+// token in mockAdmin.tokens, the admin token or the one it was replaced by.
+const MOCK_ADMIN_TOKEN = "admin-e2e-token";
+const freshAdmin = () => ({
+  tokens: new Set([MOCK_ADMIN_TOKEN]),
+  rotated: false,
+  setupDone: null,
+  smtp: {
+    host: "smtp.example.com",
+    port: 465,
+    username: "octos",
+    from_address: "octos@example.com",
+    password_configured: true,
+    allow_self_registration: false,
+  },
+  mode: "local",
+  users: [
+    {
+      id: "admin",
+      email: "admin@localhost",
+      name: "Admin",
+      role: "admin",
+      created_at: "2026-11-01T08:00:00Z",
+      last_login_at: null,
+    },
+    {
+      id: "wang",
+      email: "wang@example.com",
+      name: "wang",
+      role: "user",
+      created_at: "2026-11-20T08:00:00Z",
+      last_login_at: "2026-11-29T09:30:00Z",
+    },
+  ],
+  invites: [
+    {
+      email: "wang@example.com",
+      note: null,
+      created_at: "2026-11-20T07:59:00Z",
+      registered: true,
+      registered_user_id: "wang",
+    },
+  ],
+  audit: [],
+});
+let mockAdmin = freshAdmin();
+
+const MOCK_METRICS = {
+  cpu: { usage_percent: 12.5, core_count: 8, brand: "Fixture CPU" },
+  memory: { total_bytes: 16 * 2 ** 30, used_bytes: 6 * 2 ** 30 },
+  swap: { total_bytes: 2 * 2 ** 30, used_bytes: 0 },
+  disks: [
+    {
+      name: "/dev/fixture0",
+      mount_point: "/",
+      total_bytes: 512 * 2 ** 30,
+      used_bytes: 200 * 2 ** 30,
+      file_system: "ext4",
+    },
+  ],
+  platform: {
+    hostname: "fixture-host",
+    os: "Linux",
+    os_version: "24.04",
+    uptime_secs: 93_784,
+  },
+};
+
+function adminMe(token) {
+  if (!mockAdmin.tokens.has(token)) return null;
+  return {
+    user: mockAdmin.users[0],
+    portal: { kind: "bootstrap_admin", can_access_admin_portal: true },
+  };
+}
+
+function recordAdmin(action, targetId, before, after) {
+  mockAdmin.audit.unshift({
+    schema_version: 1,
+    id: `audit-${mockAdmin.audit.length + 1}`,
+    timestamp: new Date().toISOString(),
+    actor: "admin-token",
+    action,
+    target_id: targetId,
+    ...(before ? { before_summary: before } : {}),
+    ...(after ? { after_summary: after } : {}),
+  });
+}
+
+async function handleAdmin(request, response, path) {
+  response.setHeader(
+    "Access-Control-Allow-Origin",
+    request.headers.origin ?? "*",
+  );
+  response.setHeader(
+    "Access-Control-Allow-Headers",
+    "Authorization, Content-Type",
+  );
+  response.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET, POST, PATCH, DELETE",
+  );
+  if (request.method === "OPTIONS") {
+    response.writeHead(204).end();
+    return;
+  }
+  const json = (status, value) =>
+    response
+      .writeHead(status, { "content-type": "application/json" })
+      .end(JSON.stringify(value));
+  const refuse = (status, code, message) => json(status, { code, message });
+  const state = mockAdmin;
+  if (path === "/api/auth/status") {
+    json(200, {
+      bootstrap_mode: false,
+      email_login_enabled: state.smtp.host !== "" && state.invites.length > 0,
+      admin_token_login_enabled: true,
+      allow_self_registration: state.smtp.allow_self_registration,
+      local_solo_enabled: false,
+    });
+    return;
+  }
+  if (!state.tokens.has(authTokenFromUpgradeRequest(request))) {
+    response.writeHead(401).end();
+    return;
+  }
+  let body = {};
+  if (request.method === "POST" || request.method === "PATCH") {
+    let text = "";
+    for await (const chunk of request) text += chunk;
+    try {
+      body = text ? JSON.parse(text) : {};
+    } catch {
+      refuse(400, "bad_json", "the request body is not JSON");
+      return;
+    }
+  }
+  const route = `${request.method} ${path.slice("/api/admin/".length)}`;
+  const user = /^(PATCH|DELETE) users\/(.+)$/.exec(route);
+  const invite = /^DELETE allowed-emails\/(.+)$/.exec(route);
+  if (route === "GET token/status") json(200, { rotated: state.rotated });
+  else if (route === "POST token/rotate") {
+    const next = String(body.new_token ?? "");
+    if (state.rotated)
+      refuse(409, "already_rotated", "the admin token was already rotated");
+    else if (next.length < 8 || next.trim() !== next)
+      refuse(400, "weak_token", "the token is too weak");
+    else {
+      // The old token stops working at once, as in Core.
+      mockAuthTokens.delete(MOCK_ADMIN_TOKEN);
+      mockAuthTokens.add(next);
+      Object.assign(state, { rotated: true, tokens: new Set([next]) });
+      response.writeHead(204).end();
+    }
+  } else if (route === "GET setup/state")
+    json(200, {
+      wizard_completed_at: state.setupDone,
+      wizard_skipped: false,
+      wizard_last_step_reached: null,
+    });
+  else if (route === "POST setup/complete") {
+    state.setupDone = new Date().toISOString();
+    response.writeHead(204).end();
+  } else if (route === "GET smtp") json(200, state.smtp);
+  else if (route === "POST smtp") {
+    const { password, ...rest } = body;
+    Object.assign(
+      state.smtp,
+      rest,
+      password ? { password_configured: true } : {},
+    );
+    response.writeHead(204).end();
+  } else if (route === "POST smtp/test")
+    json(200, { ok: true, message: `sent to ${body.to}` });
+  else if (route === "GET deployment-mode") json(200, { mode: state.mode });
+  else if (route === "GET deployment-mode/detect")
+    json(200, { detected: "local" });
+  else if (route === "POST deployment-mode") {
+    state.mode = body.mode;
+    response.writeHead(204).end();
+  } else if (route === "GET users") json(200, { users: state.users });
+  else if (user && user[1] === "PATCH") {
+    const found = state.users.find(
+      (entry) => entry.id === decodeURIComponent(user[2]),
+    );
+    // Not audited: Core records no role change either (T-0909 finding).
+    if (found) json(200, Object.assign(found, { role: body.role }));
+    else refuse(404, "not_found", "no such user");
+  } else if (user) {
+    const id = decodeURIComponent(user[2]);
+    const found = state.users.find((entry) => entry.id === id);
+    if (!found) refuse(404, "not_found", "no such user");
+    else {
+      state.users = state.users.filter((entry) => entry !== found);
+      recordAdmin("user.delete", id, found, null);
+      response.writeHead(204).end();
+    }
+  } else if (route === "GET allowed-emails")
+    json(200, { entries: state.invites });
+  else if (route === "POST allowed-emails") {
+    const email = String(body.email ?? "")
+      .trim()
+      .toLowerCase();
+    if (state.invites.some((entry) => entry.email === email))
+      refuse(409, "allowed_email_exists", "already on the allowlist");
+    else {
+      const entry = {
+        email,
+        note: body.note ?? null,
+        created_at: new Date().toISOString(),
+        registered: false,
+        registered_user_id: null,
+      };
+      state.invites.push(entry);
+      recordAdmin("allowlist.add", email, null, entry);
+      json(201, entry);
+    }
+  } else if (invite) {
+    const email = decodeURIComponent(invite[1]);
+    const found = state.invites.find((entry) => entry.email === email);
+    state.invites = state.invites.filter((entry) => entry !== found);
+    if (found) recordAdmin("allowlist.delete", email, found, null);
+    response.writeHead(found ? 204 : 404).end();
+  } else if (route.startsWith("GET audit")) {
+    const query = new URL(request.url, "http://fixture").searchParams;
+    const limit = Number(query.get("limit") ?? 50);
+    const offset = Number(query.get("offset") ?? 0);
+    const entries = state.audit.filter(
+      (entry) =>
+        (!query.get("actor") || entry.actor === query.get("actor")) &&
+        (!query.get("action") || entry.action === query.get("action")),
+    );
+    json(200, {
+      entries: entries.slice(offset, offset + limit),
+      total: entries.length,
+      limit,
+      offset,
+    });
+  } else if (route.startsWith("GET system/metrics")) {
+    const procs = new URL(request.url, "http://fixture").searchParams.has(
+      "procs",
+    );
+    json(200, {
+      ...MOCK_METRICS,
+      ...(procs
+        ? {
+            top_processes: [
+              {
+                pid: 4242,
+                name: "octos",
+                cpu_percent: 3.5,
+                memory_bytes: 2 ** 29,
+              },
+            ],
+          }
+        : {}),
+    });
+  } else response.writeHead(404).end();
 }
 
 // ---- T-0392 usage ledger -------------------------------------------------

@@ -46,6 +46,7 @@ import {
 } from "../features/composer-bar/model-facts.ts";
 import { useModelFactSources } from "../features/composer-bar/use-model-fact-sources.ts";
 import { StorageSettings } from "../features/storage/StorageSettings.tsx";
+import { useAdminState } from "../features/admin/use-admin-state.ts";
 import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
 import { useSpendingLimits } from "../features/usage/spending-limits.ts";
 import { sessionUsage } from "../features/composer-bar/session-usage.ts";
@@ -435,6 +436,23 @@ const ResumeDialog = lazyNamed(
   () => import("../features/resume/ResumeDialog.tsx"),
   (module) => module.ResumeDialog,
 );
+// Administration (RFC octos#3456), fetched only when an administrator opens it.
+const AdminSetup = lazyNamed(
+  () => import("../features/admin/AdminSetup.tsx"),
+  (module) => module.AdminSetup,
+);
+const AdminUsers = lazyNamed(
+  () => import("../features/admin/AdminUsers.tsx"),
+  (module) => module.AdminUsers,
+);
+const AdminAudit = lazyNamed(
+  () => import("../features/admin/AdminAudit.tsx"),
+  (module) => module.AdminAudit,
+);
+const AdminMetrics = lazyNamed(
+  () => import("../features/admin/AdminMetrics.tsx"),
+  (module) => module.AdminMetrics,
+);
 
 import {
   AttachmentAccessContext,
@@ -743,6 +761,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     () => (session.authenticated ? {} : null),
     [session.authenticated, connection.endpoint, connection.token],
   );
+  // Administration settings: only when Core says this connection is an admin.
+  const admin = useAdminState(
+    session.authenticated ? protocol.client : null,
+    session.authenticated ? protocol.authorityKey : null,
+  );
+  // Kept here: reconnecting remounts Server setup, which would lose its notice.
+  const [adminTokenReplaced, setAdminTokenReplaced] = useState(false);
+  /** The admin token this browser connected with was replaced: use the new one. */
+  const replaceConnectionToken = (token: string) => {
+    const next = { ...connection, token };
+    setAdminTokenReplaced(true);
+    setConnection(next);
+    session.connect(next);
+  };
   const persistDraft = (key: string, text: string) => {
     const scope = durableDraftScopeRef.current;
     if (scope) {
@@ -6405,6 +6437,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     models: showModelsSettings,
     skills: skillsSettingsAvailable,
     memory: memorySettingsAvailable,
+    setup: admin.status === "admin",
+    users: admin.status === "admin",
+    audit: admin.status === "admin",
+    metrics: admin.status === "admin",
   };
   // The palette searches the rows the sidebar lists for this mode, projected
   // only while it is open.
@@ -9389,6 +9425,38 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     ),
                   }
                 : {}),
+              ...(admin.status === "admin"
+                ? {
+                    setup: (
+                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
+                        <AdminSetup
+                          commands={admin.commands}
+                          access={admin.access}
+                          onTokenReplaced={replaceConnectionToken}
+                          tokenReplaced={adminTokenReplaced}
+                        />
+                      </Suspense>
+                    ),
+                    users: (
+                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
+                        <AdminUsers
+                          commands={admin.commands}
+                          access={admin.access}
+                        />
+                      </Suspense>
+                    ),
+                    audit: (
+                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
+                        <AdminAudit commands={admin.commands} />
+                      </Suspense>
+                    ),
+                    metrics: (
+                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
+                        <AdminMetrics commands={admin.commands} />
+                      </Suspense>
+                    ),
+                  }
+                : {}),
               general: (
                 <>
                   <section data-settings-group="">
@@ -10087,6 +10155,10 @@ const SETTINGS_LABELS = {
   memory: "Memory",
   connectors: "Connectors",
   storage: "Storage",
+  setup: "Server setup",
+  users: "Users",
+  audit: "Audit log",
+  metrics: "Server metrics",
   close: "Close settings",
 } as const;
 

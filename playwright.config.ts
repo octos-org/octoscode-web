@@ -28,6 +28,8 @@ const fixtureAuthTokens = [
   "two-modes-partial-e2e-token",
   // T-0731: both two-modes and folder browse, like a real solo Core.
   "two-modes-browse-e2e-token",
+  // T-0909: the one token the fixture treats as the server administrator.
+  "admin-e2e-token",
   fixtureProfileAuthToken,
 ];
 const e2eChannel = explicitBrowserChannel("OCTOSCODE_E2E_CHANNEL");

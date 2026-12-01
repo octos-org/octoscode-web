@@ -90,7 +90,17 @@ export interface ModelControlLabels {
 }
 
 export type SettingsSectionId =
-  "general" | "models" | "skills" | "memory" | "connectors" | "storage";
+  | "general"
+  | "models"
+  | "skills"
+  | "memory"
+  | "connectors"
+  | "storage"
+  // Administration (RFC octos#3456): present only for a server administrator.
+  | "setup"
+  | "users"
+  | "audit"
+  | "metrics";
 
 export interface SettingsLabels {
   title: string;
@@ -101,6 +111,10 @@ export interface SettingsLabels {
   memory: string;
   connectors: string;
   storage: string;
+  setup: string;
+  users: string;
+  audit: string;
+  metrics: string;
   close: string;
 }
 
@@ -111,4 +125,8 @@ export interface SettingsSlots {
   memory?: ReactNode;
   connectors?: ReactNode;
   storage?: ReactNode;
+  setup?: ReactNode;
+  users?: ReactNode;
+  audit?: ReactNode;
+  metrics?: ReactNode;
 }

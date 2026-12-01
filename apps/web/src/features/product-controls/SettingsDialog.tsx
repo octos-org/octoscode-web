@@ -14,12 +14,16 @@ import { SurfaceBoundary } from "../error/SurfaceBoundary.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import {
   ConnectorsIcon,
+  ExpertsIcon,
+  FileIcon,
   GearIcon,
   FolderIcon,
   MemoryIcon,
   ModelsIcon,
+  ShieldIcon,
   SkillsIcon,
   SearchIcon,
+  UsageIcon,
 } from "../../ui/Icon.tsx";
 import { CloseButton } from "../../ui/CloseButton.tsx";
 import { settingsNavigationIntent } from "./selection-policy.ts";
@@ -113,6 +117,10 @@ export function SettingsDialog({
   const groups: { title: string; sections: SettingsSectionId[] }[] = [
     { title: t("Workspace"), sections: ["general", "connectors", "storage"] },
     { title: t("Assistant"), sections: ["models", "skills", "memory"] },
+    {
+      title: t("Administration"),
+      sections: ["setup", "users", "audit", "metrics"],
+    },
   ];
   const sections = groups.flatMap((group) =>
     group.sections.filter((section) => slots[section] !== undefined),
@@ -130,6 +138,10 @@ export function SettingsDialog({
     memory: MemoryIcon,
     connectors: ConnectorsIcon,
     storage: FolderIcon,
+    setup: ShieldIcon,
+    users: ExpertsIcon,
+    audit: FileIcon,
+    metrics: UsageIcon,
   };
 
   useLayoutEffect(() => {
