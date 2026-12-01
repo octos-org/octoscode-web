@@ -96,6 +96,12 @@
   flex: none;
 }
 
+.actions {
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+}
+
 .download {
   min-height: 28px;
   padding: 0 10px;

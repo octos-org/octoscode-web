@@ -305,42 +305,44 @@ function AttachmentItem({
             {t("Over {size}", { size: formatAttachmentSize(largerThanBytes) })}
           </span>
         ) : null}
-        <button
-          type="button"
-          className={styles.download}
-          disabled={
-            !access ||
-            !saveAvailable ||
-            (workspaceFile
-              ? access.previewAvailable === false
-              : access.deliveredPreviewAvailable === false)
-          }
-          aria-expanded={previewOpen}
-          aria-controls={previewId}
-          aria-label={t(
-            previewOpen ? "Hide preview for {name}" : "Preview {name}",
-            {
-              name,
-            },
-          )}
-          data-attachment-preview
-          onClick={() => setPreviewOpen((value) => !value)}
-        >
-          {previewOpen ? t("Hide preview") : t("Preview")}
-        </button>
-        <button
-          type="button"
-          className={styles.download}
-          disabled={
-            !access ||
-            !saveAvailable ||
-            (!workspaceFile && access.deliveredPreviewAvailable === false)
-          }
-          aria-label={t("Download {name}", { name })}
-          onClick={() => void download()}
-        >
-          {busy ? t("Downloading…") : t("Download")}
-        </button>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.download}
+            disabled={
+              !access ||
+              !saveAvailable ||
+              (workspaceFile
+                ? access.previewAvailable === false
+                : access.deliveredPreviewAvailable === false)
+            }
+            aria-expanded={previewOpen}
+            aria-controls={previewId}
+            aria-label={t(
+              previewOpen ? "Hide preview for {name}" : "Preview {name}",
+              {
+                name,
+              },
+            )}
+            data-attachment-preview
+            onClick={() => setPreviewOpen((value) => !value)}
+          >
+            {previewOpen ? t("Hide preview") : t("Preview")}
+          </button>
+          <button
+            type="button"
+            className={styles.download}
+            disabled={
+              !access ||
+              !saveAvailable ||
+              (!workspaceFile && access.deliveredPreviewAvailable === false)
+            }
+            aria-label={t("Download {name}", { name })}
+            onClick={() => void download()}
+          >
+            {busy ? t("Downloading…") : t("Download")}
+          </button>
+        </div>
         {onCompareVersions ? (
           <button
             type="button"

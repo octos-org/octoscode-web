@@ -8,6 +8,7 @@ export interface CloseButtonProps {
    * whole of what a screen reader announces — and what tests find it by.
    */
   readonly label: string;
+  readonly disabled?: boolean;
   readonly onClick: () => void;
   readonly buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
@@ -21,10 +22,16 @@ export interface CloseButtonProps {
  * The glyph comes from ShellIcons, which is safe to load before the workspace
  * shell — Browser preferences opens from the connect screen.
  */
-export function CloseButton({ label, onClick, buttonRef }: CloseButtonProps) {
+export function CloseButton({
+  label,
+  disabled,
+  onClick,
+  buttonRef,
+}: CloseButtonProps) {
   return (
     <button
       ref={buttonRef}
+      disabled={disabled}
       type="button"
       className={styles.close}
       aria-label={label}

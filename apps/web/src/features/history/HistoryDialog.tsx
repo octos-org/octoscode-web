@@ -9,6 +9,7 @@ import {
   validForkChatId,
   type WorkspaceSnapshot,
 } from "@octos-org/octoscode-client/history";
+import { CloseButton } from "../../ui/CloseButton.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { ConversationCheckpoint, EditMessage } from "./checkpoints.ts";
 import type { HistoryBinding, HistoryMode } from "./history-binding.ts";
@@ -136,9 +137,11 @@ function BoundHistoryDialog({
     >
       <header className={styles.header}>
         <h2 id="history-dialog-title">{t(title)}</h2>
-        <button type="button" disabled={mutating} onClick={onClose}>
-          {t("Close history")}
-        </button>
+        <CloseButton
+          label={t("Close history")}
+          disabled={mutating}
+          onClick={onClose}
+        />
       </header>
       <p>
         {editMessage
