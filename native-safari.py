@@ -21,7 +21,7 @@ try:
  def el(css):return next(iter(call('POST',sid+'/element',{'using':'css selector','value':css}).values()))
  def fill(css,text):
   eid=el(css);call('POST',sid+'/element/'+eid+'/clear',{});call('POST',sid+'/element/'+eid+'/value',{'text':text})
- fill('input[type=url]','http://localhost:50080');fill('input[type=password]','two-modes-browse-e2e-token')
+ fill('#connection-origin','http://localhost:50080');fill('input[type=password]','two-modes-browse-e2e-token')
  js("document.querySelector('input[type=password]').form.requestSubmit()")
  for _ in range(120):
   if js("return Array.from(document.querySelectorAll('[role=dialog]')).some(d=>d.textContent.includes('Settings'))"):break
