@@ -202,8 +202,13 @@ test("shows how each run really went and opens the run it points at", async ({
         job("job-ok", "Weekly report", ago(20.1), session),
         job("job-bad", "Run tests", ago(10.1), session),
         job("job-gone", "Old task", ago(30), "coding:api:gone"),
+        {
+          ...job("job-retry", "Restarted task", ago(5), session),
+          last_status: "error",
+          last_error: "session_open_required",
+        },
       ];
-      frame.result.count = 3;
+      frame.result.count = frame.result.jobs.length;
     }
     if (request?.method === "session/hydrate" && frame.result) {
       frame.result.turns = turns.map((turn) => ({
@@ -257,6 +262,12 @@ test("shows how each run really went and opens the run it points at", async ({
   await expect(bad.getByText(/^Run failed · 10 min ago$/)).toBeVisible();
   await expect(
     bad.getByText("The model is down", { exact: true }),
+  ).toBeVisible();
+
+  await expect(
+    tasks
+      .locator('[data-cron-job="job-retry"]')
+      .getByRole("button", { name: "Open conversation" }),
   ).toBeVisible();
 
   const gone = tasks.locator('[data-cron-job="job-gone"]');
