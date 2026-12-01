@@ -170,6 +170,18 @@ export function useConversationSearch(
     requestAnimationFrame(() => {
       const range = activeRangeRef.current;
       if (range === null) return;
+      // N93: a match inside a folded tool step opens its closed <details>
+      // ancestors first, or the highlight would scroll to invisible content.
+      let host =
+        range.startContainer.parentElement ?? (range.startContainer as Element);
+      let details = host.closest<HTMLDetailsElement>("details:not([open])");
+      while (details) {
+        details.open = true;
+        details =
+          details.parentElement?.closest<HTMLDetailsElement>(
+            "details:not([open])",
+          ) ?? null;
+      }
       const element =
         range.startContainer.parentElement ?? (range.startContainer as Element);
       // 反-8: the CSS reduced-motion rule cannot reach a scripted smooth
