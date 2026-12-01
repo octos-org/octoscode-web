@@ -143,6 +143,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Start dispatch": "开始分发",
   Dispatches: "分发记录",
   "No dispatches recorded.": "暂无分发记录。",
+  "Usage unknown": "用量未知",
+  "Collaborator results": "协作者结果",
   "Dispatch details": "分发详情",
   "No snapshot yet. Checking this dispatch ID for a result…":
     "尚无快照，正在按分发 ID 查询结果…",

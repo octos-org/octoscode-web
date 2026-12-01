@@ -1,3 +1,4 @@
+import { gatherInstruction } from "../peers/gather-message.ts";
 import {
   lazy,
   memo,
@@ -101,6 +102,7 @@ interface TimelineProps {
   editUnavailable?: string | undefined;
   onContinueTask?: ((prompt: RecoveryPrompt) => void) | undefined;
   fileOutputRecovery?: ReactNode;
+  collaboratorResults?: ReactNode;
   /** Chat labels the usual turn steps as Activity. */
   chat?: boolean | undefined;
   approval?: ApprovalRequested | null | undefined;
@@ -142,6 +144,7 @@ export const Timeline = memo(function Timeline({
   editUnavailable,
   onContinueTask,
   fileOutputRecovery,
+  collaboratorResults,
   chat = false,
   approval,
   revealEntryId = null,
@@ -289,7 +292,13 @@ export const Timeline = memo(function Timeline({
     ),
   );
   if (renderableEntries.length === 0) {
-    if (connected && emptyState) return <>{emptyState}</>;
+    if (connected && emptyState)
+      return (
+        <>
+          {emptyState}
+          {collaboratorResults}
+        </>
+      );
     return (
       <div className="empty-state">
         <div className="empty-mark">
@@ -310,6 +319,7 @@ export const Timeline = memo(function Timeline({
                 "Connect to your server to open a repository and start working.",
               )}
         </p>
+        {collaboratorResults}
       </div>
     );
   }
@@ -440,6 +450,7 @@ export const Timeline = memo(function Timeline({
       visibleEntries.some((entry) => entry.kind === "user") ? (
         <p>{editUnavailable}</p>
       ) : null}
+      {collaboratorResults}
       {fileOutputRecovery}
       <TurnActivityIndicator activity={activity} />
     </div>
@@ -949,6 +960,7 @@ function DefaultEntry({
           : "This turn failed before it completed.",
       )
     : null;
+  const gather = entry.kind === "user" ? gatherInstruction(markdown) : null;
   const terminalDetail =
     terminalNotice &&
     markdown !== "This turn was stopped before it completed." &&
@@ -1014,6 +1026,14 @@ function DefaultEntry({
                 tocScopeId={entry.id}
               />
             </Suspense>
+          ) : gather !== null ? (
+            <>
+              {gather && <pre>{gather}</pre>}
+              <details>
+                <summary>{t("Dispatch details")}</summary>
+                <pre>{markdown}</pre>
+              </details>
+            </>
           ) : (
             <>
               <pre>

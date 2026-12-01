@@ -175,9 +175,8 @@ function ariaLabel(
   peer: FleetRosterPeer,
   text: (key: string) => string,
 ): string {
-  const title =
-    peer.title === "Peer started" ? text("Peer started") : peer.title;
-  return `${peer.label}, ${text(statusWord(peer)).toLowerCase()}, ${title}`;
+  const status = `${peer.label}, ${text(statusWord(peer)).toLowerCase()}`;
+  return peer.title === "Peer started" ? status : `${status}, ${peer.title}`;
 }
 
 function sessionNameFor(
@@ -740,9 +739,9 @@ function renderFleetRow({
             : formatElapsed(peer.elapsedMs)}
         </span>
         <span data-peer-tokens>
-          {peer.tokens !== null && peer.tokens > 0
+          {peer.tokens !== null
             ? ` · ${formatPeerTokens(peer.tokens)}`
-            : " · —"}
+            : " · " + t("Usage unknown")}
         </span>
         {sessionName !== "" ? <span> · {sessionName}</span> : null}
       </div>

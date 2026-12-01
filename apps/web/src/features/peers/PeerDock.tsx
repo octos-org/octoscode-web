@@ -21,6 +21,7 @@ import {
   EMPTY_PEER_SNAPSHOT,
   fleetLanded,
   summarizeRoster,
+  peerStatusLabel,
   type PeerApprovalDetail,
   type PeerQuestionDetail,
   type PeerActivity,
@@ -326,14 +327,24 @@ export function PeerDock({
                     <span className={styles.slug} title={label}>
                       {label}
                     </span>
-                    <span className="sr-only">
-                      {t(ACTIVITY_LABEL[peer.activity])}
-                    </span>
+                    {peer.activity !== "done" ? (
+                      <span className="sr-only">
+                        {t(ACTIVITY_LABEL[peer.activity])}
+                      </span>
+                    ) : null}
                     <span className={styles.meta}>
-                      <span className={styles.status}>{t(peer.status)}</span>
+                      <span className={styles.status}>
+                        {t(peerStatusLabel(peer))}
+                      </span>
                       {(() => {
                         const elapsed = peerElapsed(peer, now);
-                        return elapsed === null ? null : (
+                        return elapsed === null ? (
+                          peer.activity === "done" && (
+                            <span className={styles.status}>
+                              {t("Elapsed unknown")}
+                            </span>
+                          )
+                        ) : (
                           <span
                             className={styles.status}
                             data-peer-elapsed
@@ -348,7 +359,13 @@ export function PeerDock({
                           </span>
                         );
                       })()}
-                      {peer.outputTokens === undefined ? null : (
+                      {peer.outputTokens === undefined ? (
+                        peer.activity === "done" && (
+                          <span className={styles.status}>
+                            {t("Usage unknown")}
+                          </span>
+                        )
+                      ) : (
                         <span
                           className={styles.status}
                           data-peer-tokens
@@ -364,20 +381,6 @@ export function PeerDock({
                           </span>
                         </span>
                       )}
-                      {/* §4.3 outcome words: Finished / Stopped / Failed ride the
-                      row once its turn terminates; they are OUTCOMES, never
-                      acknowledgments. */}
-                      {peer.activity === "done" && peer.outcome ? (
-                        <span className={styles.status} data-peer-outcome>
-                          {` · ${t(
-                            peer.outcome === "finished"
-                              ? "Finished"
-                              : peer.outcome === "stopped"
-                                ? "Stopped"
-                                : "Failed",
-                          )}`}
-                        </span>
-                      ) : null}
                       {/* §4.3 acknowledgments: "Sent" / "Stop requested" — an
                       accepted frame, promising nothing further. Superseded by
                       a renewed intent ("Peer started a new turn"). */}

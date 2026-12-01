@@ -2,20 +2,7 @@
 // missing acceptance stamp or usage means "not restored", never 0s/↓0.
 import { describe, expect, it } from "vitest";
 import { fleetRosterFromUnion } from "./FleetPane.tsx";
-import type { FleetUnionFacts, FleetUnionRow } from "./fleet-facts.ts";
-
-const unionWith = (rows: FleetUnionRow[]): FleetUnionFacts =>
-  ({
-    rows,
-    byAdoptedSession: new Map(rows.map((row) => [row.adoptedSessionId, row])),
-    inventory: {
-      operations: [],
-      sessions: [],
-      bySession: new Map(),
-      sessionIdsWithOperations: new Set(),
-      restorations: [],
-    },
-  }) as unknown as FleetUnionFacts;
+import type { FleetUnionRow } from "./fleet-facts.ts";
 
 const restoredRow: FleetUnionRow = Object.freeze({
   adoptedSessionId: "dev:local:tui#peer-review",
@@ -34,7 +21,7 @@ const restoredRow: FleetUnionRow = Object.freeze({
 });
 const rosterOf = (row: FleetUnionRow) => {
   const [peer] = fleetRosterFromUnion(
-    unionWith([row]),
+    { rows: [row] },
     "/repo/wt",
     false,
     new Set(),
@@ -51,9 +38,12 @@ describe("fleetRosterFromUnion restored stats", () => {
   });
   it("a live row keeps its measured stats", () => {
     const accepted = Date.now() - 8_000;
-    const peer = rosterOf(
-      Object.freeze({ ...restoredRow, acceptedAtMs: accepted, tokens: 296 }),
-    );
+    const peer = rosterOf({
+      ...restoredRow,
+      activity: "live",
+      acceptedAtMs: accepted,
+      tokens: 296,
+    });
     expect(peer.elapsedMs).toBeGreaterThanOrEqual(8_000);
     expect(peer.tokens).toBe(296);
   });

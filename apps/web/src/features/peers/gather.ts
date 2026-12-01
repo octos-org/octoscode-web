@@ -6,6 +6,8 @@ import type { SessionRecord } from "../session/session-record-manager.ts";
 import type { ReasoningEffort } from "../reasoning/model.ts";
 
 export type GatherOutcome = "queued" | "empty" | "blocked" | "stale" | "failed";
+import { gatherHeading } from "./gather-message.ts";
+
 const MAX_BYTES = 64 * 1024;
 const encoder = new TextEncoder();
 const note = "\n[…result truncated to fit the gather prompt cap]";
@@ -13,7 +15,7 @@ const note = "\n[…result truncated to fit the gather prompt cap]";
 /** Pinned TUI store.rs compose_gather_prompt: equal UTF-8 result budgets. */
 export function composeGatherPrompt(result: PeerGatherResult): string {
   const build = (budget?: number) => {
-    let output = "Peer results gathered from the blackboard:\n";
+    let output = gatherHeading + "\n";
     for (const peer of result.peers) {
       // T-0366: a named expert's heading leads with the role name (which
       // already carries its stable handle), so the merge cites people, not

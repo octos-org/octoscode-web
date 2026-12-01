@@ -160,28 +160,44 @@ interface Binding<
  */
 export function peerSessionEventFor(
   notification: Notification,
-  opened: ReadonlyMap<string, { scope: { sessionId: string } }>,
+  opened: ReadonlyMap<
+    string,
+    {
+      scope: { sessionId: string };
+      payload: { hydrated: SessionHydrateResult } | null;
+    }
+  >,
 ): PeerSessionEvent | null {
   const frame = notification as RpcNotification;
   if (notification.method === CORE_UI_METHODS.PROJECTION_ENVELOPE) {
     const envelope = parseProjectionEnvelope(notification.params);
     if (
       !envelope ||
-      envelope.payload.type !== "turn_terminal" ||
+      (envelope.payload.type !== "turn_terminal" &&
+        envelope.payload.type !== "assistant_persisted") ||
       !isRecord(envelope.payload.data)
     )
       return null;
     const projectedSessionId =
       envelope.cursor?.stream.split("\0", 1)[0] ?? envelope.session_id;
-    // Real peer projections are emitted on the MASTER with a peer topic and
-    // the peer's exact cursor stream. Direct peer envelopes keep the legacy
-    // direct-notification path (and must not be claimed a second time here).
-    if (!envelope.topic || projectedSessionId === envelope.session_id)
-      return null;
+    // A topic-scoped projection names the peer in its cursor stream; a
+    // direct projection already names it in session_id.
     let key: string | null = null;
-    for (const [staging, peer] of opened)
-      if (peer.scope.sessionId === projectedSessionId) key = staging;
+    for (const [staging, peer] of opened) {
+      if (peer.scope.sessionId !== projectedSessionId) continue;
+      const stream = peer.payload?.hydrated.cursor.stream;
+      if (envelope.cursor && stream && envelope.cursor.stream !== stream)
+        continue;
+      key = staging;
+      break;
+    }
     if (!key) return null;
+    if (envelope.payload.type === "assistant_persisted") {
+      const answer = envelope.payload.data.text;
+      return typeof answer === "string" && answer.trim()
+        ? { sessionId: key, kind: "answer", turnId: envelope.turn_id, answer }
+        : null;
+    }
     const outcome = envelope.payload.data.outcome;
     const error = isRecord(envelope.payload.data.error)
       ? envelope.payload.data.error.message
@@ -189,6 +205,7 @@ export function peerSessionEventFor(
     return {
       sessionId: key,
       kind: "turn-terminal",
+      turnId: envelope.turn_id,
       outcome:
         outcome === "interrupted"
           ? "interrupted"

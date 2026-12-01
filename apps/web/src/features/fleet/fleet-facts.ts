@@ -155,6 +155,8 @@ export interface FleetRosterPeerInput {
   readonly status?: "opening" | "started" | "failed" | "unknown" | "closed";
   readonly activity?: "idle" | "live" | "blocked" | "done";
   readonly outcome?: "finished" | "stopped" | "failed" | null;
+  readonly openedAt?: number | null;
+  readonly finishedAt?: number | null;
   readonly outputTokens?: number;
   /** What a blocked row waits on: its pending approval or question. */
   readonly requestKind?: "approval" | "question" | null;
@@ -207,6 +209,7 @@ export interface FleetUnionRow {
   readonly model: string | null;
   readonly goalId: string | null;
   readonly acceptedAtMs: number | null;
+  readonly finishedAtMs?: number | null;
 }
 
 /** The union seam fleet-02 renders (pure value; frozen rows, stable order). */
@@ -276,6 +279,7 @@ export function unionFleetFacts(
       model: fact.model,
       goalId: fact.goalId,
       acceptedAtMs: fact.acceptedAtMs,
+      finishedAtMs: roster?.finishedAt ?? null,
     });
     rows.push(row);
     byAdoptedSession.set(row.adoptedSessionId, row);
@@ -296,7 +300,8 @@ export function unionFleetFacts(
       label: "",
       model: null,
       goalId: null,
-      acceptedAtMs: null,
+      acceptedAtMs: roster.openedAt ?? null,
+      finishedAtMs: roster.finishedAt ?? null,
     });
     rows.push(row);
     byAdoptedSession.set(row.adoptedSessionId, row);

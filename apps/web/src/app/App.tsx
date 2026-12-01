@@ -93,6 +93,7 @@ import {
   latestReadOnlyDenial,
   type ReadOnlyDenial,
 } from "../features/approval/read-only-denial.ts";
+import { PeerResults } from "../features/peers/PeerResults.tsx";
 import { peerReadonlySlug } from "../features/composer/peer-readonly.ts";
 import { planCardVisible } from "../features/supervision/plan.ts";
 import {
@@ -2512,6 +2513,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     key: string;
     message: string;
   } | null>(null);
+  const openPeerResult = (peer: PeerRosterEntry) => {
+    if (draftCapacityBlocked) return;
+    void workspaceProduct
+      .openSession({
+        sessionId: peer.identity,
+        cwd: peer.cwd,
+        profileId: peer.profileId,
+        resolveLaunch: false,
+      })
+      .then((outcome) => {
+        if (outcome !== "opened") return;
+        if (compact) setSidebarCollapsed(true);
+        revealRemoteSession();
+      });
+  };
   const readOnlyPeer =
     peerReadonlySlug(peers.readonlyRows, session.opened?.session_id ?? null) !==
     null;
@@ -6920,21 +6936,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               onApprovalRespond={peers.approvalRespond}
               onPeerDockRowAction={sendProductRowAction}
               peerDockOnceOnly={remote}
-              onPeerDockSelect={(peer) => {
-                if (draftCapacityBlocked) return;
-                void workspaceProduct
-                  .openSession({
-                    sessionId: peer.identity,
-                    cwd: peer.cwd,
-                    profileId: peer.profileId,
-                    resolveLaunch: false,
-                  })
-                  .then((outcome) => {
-                    if (outcome !== "opened") return;
-                    if (compact) setSidebarCollapsed(true);
-                    revealRemoteSession();
-                  });
-              }}
+              onPeerDockSelect={openPeerResult}
               peerDockCollapsed={peerDockCollapsed}
               onPeerDockToggle={() =>
                 setPeerDockCollapsed((collapsed) => !collapsed)
@@ -7593,6 +7595,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         ) : null}
                         <Timeline
                           key={activeSessionKey ?? undefined}
+                          collaboratorResults={
+                            !readOnlyPeer && peers.manager ? (
+                              <PeerResults
+                                manager={peers.manager}
+                                onOpen={openPeerResult}
+                              />
+                            ) : null
+                          }
                           chat={chatOnScreen}
                           approval={interactions.approval}
 

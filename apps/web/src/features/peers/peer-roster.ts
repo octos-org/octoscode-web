@@ -6,6 +6,7 @@
  * with no peers, so those live here as a leaf module and the manager itself
  * stays behind `lazy-peer-manager.ts`.
  */
+import { resultParts } from "./result-parts.ts";
 import type {
   PeerGatherEntry,
   PeerScope,
@@ -47,6 +48,7 @@ export type PeerActivity = "idle" | "live" | "blocked" | "done";
 export type PeerAttentionRequestKind = "approval" | "question";
 /** Events the host reports for a peer's own Session, scoped by Session id. */
 export type PeerSessionEventKind =
+  | "answer"
   | "turn-started"
   | "attention-requested"
   | "attention-resolved"
@@ -103,6 +105,7 @@ export interface PeerQuestionDetail {
 export interface PeerSessionEvent {
   readonly sessionId: string;
   readonly kind: PeerSessionEventKind;
+  readonly answer?: string;
   /**
    * The turn the event belongs to. On `turn-started` a turn id that DIFFERS
    * from the row's current turn is a REPLACEMENT turn: any pending
@@ -154,6 +157,7 @@ export interface PeerSessionEvent {
 export interface PeerRosterEntry {
   /** Stable staging key for React rows; identity may become server-adopted. */
   readonly rowKey?: string;
+  readonly answer?: string | null;
   readonly identity: string;
   readonly profileId: string;
   readonly topic: string;
@@ -171,10 +175,7 @@ export interface PeerRosterEntry {
   /** Wall-clock ms of the latest turn terminal, frozen for `done`; null until then. */
   readonly finishedAt: number | null;
   /**
-   * Output tokens across the peer Session's turns (audit row 4): the running
-   * total from the latest `usage` Session event; every row this manager produces carries a
-   * number (0 until the first one lands). Optional in the type only so
-   * full-row fixtures outside this grant keep type-checking.
+   * Measured output tokens across the peer session. Absent until a usage event.
    */
   readonly outputTokens?: number;
   /**
@@ -292,4 +293,33 @@ export function restoredPeerActivity(row: PeerGatherEntry): PeerActivity {
   if (row.execution === "running" || row.execution === "queued") return "live";
   if (row.result !== null || row.last_outcome !== undefined) return "done";
   return "idle";
+}
+
+export function restoredOutcome(row: PeerGatherEntry): PeerTurnOutcome | null {
+  const outcome = row.last_outcome ?? resultParts(row.result).outcome;
+  switch (outcome) {
+    case "completed":
+      return "finished";
+    case "interrupted":
+      return "stopped";
+    case "errored":
+    case "rate_limited":
+      return "failed";
+    default:
+      return null;
+  }
+}
+
+export function peerStatusLabel(peer: PeerRosterEntry): string {
+  if (peer.activity !== "done" || peer.status === "closed") return peer.status;
+  switch (peer.outcome) {
+    case "finished":
+      return "Finished";
+    case "stopped":
+      return "Stopped";
+    case "failed":
+      return "Failed";
+    default:
+      return "Outcome unknown";
+  }
 }
