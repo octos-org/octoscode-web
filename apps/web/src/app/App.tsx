@@ -436,6 +436,10 @@ function lazyNamed<TModule, TProps extends object>(
   return lazy(async () => ({ default: select(await load()) }));
 }
 
+const PreviousHomeSettings = lazyNamed(
+  () => import("../features/preferences/PreviousHomeSettings.tsx"),
+  (module) => module.PreviousHomeSettings,
+);
 const ComposerInput = lazyNamed(
   () => import("../features/composer/ComposerInput.tsx"),
   (module) => module.ComposerInput,
@@ -6764,6 +6768,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     ruleContext?.writable,
   ]);
   const settingsAvailable: SettingsAvailability = {
+    previousHome: Boolean(authenticatedMemoryProfileId && !remote),
     notifications: Boolean(attentionSettings),
     mute: Boolean(attentionSettings?.sessionMute),
     workspace: openedMode === "chat" || Boolean(activeWorkspacePath),
@@ -9938,6 +9943,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         },
                       }}
                     />
+                    {settingsAvailable.previousHome && (
+                      <Suspense fallback={null}>
+                        <PreviousHomeSettings
+                          key={JSON.stringify([
+                            protocol.authorityKey,
+                            settingsProfileId,
+                          ])}
+                          endpoint={connection.endpoint}
+                          token={connection.token}
+                        />
+                      </Suspense>
+                    )}
                     {attentionSettings && (
                       <NotificationSettings
                         attentionSettings={attentionSettings}

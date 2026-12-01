@@ -59,3 +59,35 @@ test("exports, previews merge/replace, applies live, and undoes (N94)", async ({
   await expect(root).toHaveAttribute("data-display-theme", "terminal");
   await ctx2.close();
 });
+
+test("reads the account’s old home and adopts only its language", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  const home = {
+    settings: { city: "Taipei", clock_format: "24h", lang: "zh" },
+    events: [{ title: "Sample calendar entry" }],
+  };
+  await page.route("**/api/my/profile", async (route) => {
+    requests.push(route.request().method());
+    await route.fulfill({ json: { id: "alice", config: { home } } });
+  });
+  await connectAndStartWorkspace(page, "/srv/work/home-settings");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByText("Previous home settings", { exact: true }).click();
+  await expect(page.getByText("Taipei", { exact: true })).toBeVisible();
+  await page.getByText("All original home settings").click();
+  await expect(
+    page.locator("pre").filter({ hasText: "Sample calendar entry" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Use this language in browser preferences" })
+    .click();
+  await expect(page.locator('[data-setting="language"]')).toHaveValue("zh");
+  await page
+    .getByRole("button", { name: "保存浏览器偏好设置", exact: true })
+    .click();
+  const saved = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(saved).not.toContain("Sample calendar entry");
+  expect(requests).toEqual(["GET"]);
+});
