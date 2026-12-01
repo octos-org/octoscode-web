@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { axeViolations } from "./axe";
 import { messageBox, runFolder, startSession } from "./fixture-session";
@@ -16,13 +16,14 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const statusStrip = "**/SessionStatusStrip-*.js";
-  // WebKit can reuse the first document's module without a routable request.
-  await page.route(statusStrip, async (route) => {
+  // Delay the module when it executes, including when WebKit serves it from cache.
+  let stripGate: Promise<void> | undefined;
+  await page.exposeFunction("waitForStatusStrip", () => stripGate);
+  await page.route("**/SessionStatusStrip-*.js", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,
-      headers: { ...response.headers(), "cache-control": "no-store" },
+      body: `await window.waitForStatusStrip();\n${await response.text()}`,
     });
   });
   await connect(page);
@@ -40,17 +41,18 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
   );
   await expect(stopButton(page)).toBeHidden();
   await input.fill("尚未发送\n保留我的草稿");
-  // Restoring the conversation must not wait for its optional status control.
-  const strip = Promise.withResolvers<Route>();
-  await page.route(statusStrip, strip.resolve, { times: 1 });
+  const status = page.getByRole("button", { name: /^Session settings:/ });
+  const strip = Promise.withResolvers<void>();
+  stripGate = strip.promise;
   await page.reload({ waitUntil: "domcontentloaded" });
-  const request = await strip.promise;
   try {
     await expect(history).toBeVisible();
     await expect(input).toHaveValue("尚未发送\n保留我的草稿");
+    await expect(status).toBeHidden();
   } finally {
-    await request.continue();
+    strip.resolve();
   }
+  await expect(status).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Copy code block" }),
   ).toBeVisible();
