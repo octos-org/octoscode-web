@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { authenticate } from "./fixture-session";
+import { authenticate, runFolder } from "./fixture-session";
 
 async function connect(page: Page) {
   await page.goto("/");
   await authenticate(page);
   await page
     .getByLabel("Server workspace path")
-    .fill("/workspace/cross-browser");
+    .fill(runFolder(`cross-browser-${test.info().project.name}`));
   await page.getByLabel("Server workspace path").press("Enter");
   await expect(
     page.getByRole("textbox", { name: "Message Octos" }),
@@ -49,6 +49,8 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
   await expect(
     page.getByRole("button", { name: "Copy code block" }),
   ).toBeVisible();
+  await page.locator(".md-code-block").first().scrollIntoViewIfNeeded();
+  await expect(page.locator(".md-code-block pre.shiki").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

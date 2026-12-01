@@ -73,22 +73,30 @@ test("Chat and Code keep their own lists and selections, across notifications, r
   ).toBeVisible();
   await expect(composer(page)).toBeHidden();
   await expect(sessionRow(navigation, codeId)).toHaveCount(0);
-  await expect(navigation.getByRole("treeitem")).toHaveText([
-    /Weekly notes draft/,
-    /Talk outline/,
-  ]);
+  // Other cases can create real chats in this profile. Both seeds must be
+  // present, and every session row must still belong to a Chat workspace.
+  await expect(chatRow(page, "Weekly notes draft")).toBeVisible();
+  const outline = chatRow(page, "Talk outline");
+  await expect(outline).toBeVisible();
+  await expect(
+    navigation.locator(
+      '[data-session-id]:not([data-session-id*="/srv/chats/"])',
+    ),
+  ).toHaveCount(0);
 
   await navigation.getByRole("button", { name: "Search sessions" }).click();
   const search = navigation.getByRole("textbox", { name: "Search sessions" });
   await search.fill("keynote");
-  await chatRow(page, "Talk outline").click();
+  await outline.click();
   await search.press("Escape");
+  await expect(search).toBeHidden();
+  await expectCurrentRow(outline);
+  await expect(page).toHaveURL(/chat-outline/);
   await expect(composer(page)).toBeEnabled();
   expect(frames.calls("session/open").at(-1)?.params?.cwd).toMatch(
     /^\/srv\/chats\/[^/]+\/chat-outline$/,
   );
 
-  const outline = chatRow(page, "Talk outline");
   await modeButton(page, "Code").click();
   await expectCurrentRow(sessionRow(navigation, codeId));
   // No chat leaks into Code: no folder of its own, no "continue" to it.
