@@ -238,16 +238,28 @@ function SkillsMenuItems({
   list,
   isSelected,
   onUse,
+  showWorkflows,
   onManage,
 }: {
   list: SkillsLoad;
   isSelected: (name: string) => boolean;
   onUse: (name: string) => void;
-  onManage: () => void;
+  showWorkflows: boolean;
+  onManage: (mode: "workflows" | "skills") => void;
 }) {
   const t = useUiText();
   return (
     <>
+      {showWorkflows && (
+        <button
+          type="button"
+          role="menuitem"
+          className={controlStyles.option}
+          onClick={() => onManage("workflows")}
+        >
+          {t("Skill workflows")}
+        </button>
+      )}
       <p className={controlStyles.status}>
         {t(
           "Select a skill to add its instruction to the draft. Select it again to remove it.",
@@ -299,7 +311,7 @@ function SkillsMenuItems({
         type="button"
         role="menuitem"
         className={`${controlStyles.option} ${styles.menuFooter}`}
-        onClick={onManage}
+        onClick={() => onManage("skills")}
       >
         {t("Manage skills…")}
       </button>
@@ -311,12 +323,14 @@ export function SkillsChip({
   load,
   isSelected,
   onUse,
+  showWorkflows,
   onManage,
 }: {
   load: () => Promise<InstalledSkill[]>;
   isSelected: (name: string) => boolean;
   onUse: (name: string) => void;
-  onManage: () => void;
+  showWorkflows: boolean;
+  onManage: (mode: "workflows" | "skills") => void;
 }) {
   const t = useUiText();
   const popover = usePopover();
@@ -358,9 +372,10 @@ export function SkillsChip({
               popover.close(false);
               onUse(name);
             }}
-            onManage={() => {
+            showWorkflows={showWorkflows}
+            onManage={(mode) => {
               popover.close(false);
-              onManage();
+              onManage(mode);
             }}
           />
         </div>
@@ -445,7 +460,8 @@ export function ComposerAddMenu({
     load: () => Promise<InstalledSkill[]>;
     isSelected: (name: string) => boolean;
     onUse: (name: string) => void;
-    onManage: () => void;
+    showWorkflows: boolean;
+    onManage: (mode: "workflows" | "skills") => void;
   } | null;
   /** Phone entry to skill actions (T-0422): same content as the desktop chip. */
   onConnectors: (() => void) | null;
@@ -549,9 +565,10 @@ export function ComposerAddMenu({
                   popover.close(false);
                   skills.onUse(name);
                 }}
-                onManage={() => {
+                showWorkflows={skills.showWorkflows}
+                onManage={(mode) => {
                   popover.close(false);
-                  skills.onManage();
+                  skills.onManage(mode);
                 }}
               />
             </div>

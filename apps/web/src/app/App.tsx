@@ -929,7 +929,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   } | null>(null);
   protocolAuthorityRef.current = protocol.authorityKey;
   const [profileExtensionsMode, setProfileExtensionsMode] = useState<
-    "skills" | "research" | null
+    "skills" | "research" | "workflows" | null
   >(null);
   const [inventoryMode, setInventoryMode] = useState<"tools" | "mcp" | null>(
     null,
@@ -6384,13 +6384,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     !readOnlyPeer &&
     connectorsSettingsAvailable &&
     supportsMcpConnectorManagement(session.capabilities);
-  const askForSkill = (name: string) => {
-    const line = skillInstruction(name);
-    const lines = draftRef.current.split("\n");
-    const index = lines.indexOf(line);
-    if (index < 0) lines.unshift(line);
-    else lines.splice(index, 1);
-    const next = lines.join("\n");
+  const updateSkillDraft = (next: string) => {
     draftRef.current = next;
     setDraft(next);
     requestAnimationFrame(() => {
@@ -6399,6 +6393,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       input.focus();
       input.setSelectionRange(next.length, next.length);
     });
+  };
+  const askForSkill = (name: string) => {
+    const line = skillInstruction(name);
+    const lines = draftRef.current.split("\n");
+    const index = lines.indexOf(line);
+    if (index < 0) lines.unshift(line);
+    else lines.splice(index, 1);
+    const next = lines.join("\n");
+    updateSkillDraft(next);
   };
   const chooseOtherFolder = () => {
     carryDraftRef.current = draftRef.current.trim()
@@ -8494,9 +8497,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 load={loadSkills}
                                 isSelected={skillSelected}
                                 onUse={askForSkill}
-                                onManage={() =>
-                                  setProfileExtensionsMode("skills")
-                                }
+                                showWorkflows={!readOnlyPeer}
+                                onManage={setProfileExtensionsMode}
                               />
                             ) : null}
                             {!compact &&
@@ -8543,8 +8545,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                       load: loadSkills,
                                       isSelected: skillSelected,
                                       onUse: askForSkill,
-                                      onManage: () =>
-                                        setProfileExtensionsMode("skills"),
+                                      showWorkflows: !readOnlyPeer,
+                                      onManage: setProfileExtensionsMode,
                                     }
                                   : null
                               }
@@ -10377,6 +10379,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <ProfileExtensionsDialog
             key={protocol.authorityKey + ":" + profileExtensionsMode}
             mode={profileExtensionsMode}
+            sessionId={protocol.sessionId}
+            onDraft={(instruction) => {
+              setProfileExtensionsMode(null);
+              const prior = draftRef.current;
+              updateSkillDraft(
+                prior ? prior + "\n" + instruction : instruction,
+              );
+            }}
             initialSource={
               productRoute === "discover" && discoveryTarget?.kind === "skill"
                 ? discoveryTarget

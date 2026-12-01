@@ -52,7 +52,6 @@ const BARE = {
 
 interface Fake {
   packages: Record<string, unknown>[];
-  searches: number;
   /** Every install request the page sends, answered or not. */
   installs: Record<string, unknown>[];
   /** Typed refusal the next reviewed install answers with, or "hang". */
@@ -66,7 +65,7 @@ const REVIEWED = {
   ...SAMPLE,
   name: "reviewed",
   repo: "example/reviewed",
-  skills: ["reviewed-one"],
+  skills: ["news"],
   source_commit: REVIEWED_COMMIT,
   reviewed_at: REVIEWED_AT,
   binaries: {
@@ -84,7 +83,6 @@ async function fakeRegistry(page: Page, options: { reviewed?: boolean } = {}) {
     : [SEARCH, INSTALL, LIST];
   const fake: Fake = {
     packages: options.reviewed ? [REVIEWED, BARE] : [SAMPLE, BARE],
-    searches: 0,
     installs: [],
     installFails: null,
     listed: [],
@@ -126,7 +124,6 @@ async function fakeRegistry(page: Page, options: { reviewed?: boolean } = {}) {
             skills: fake.listed,
           });
         } else if (method === SEARCH) {
-          fake.searches += 1;
           reply({
             profile_id,
             packages: fake.packages,
@@ -146,7 +143,7 @@ async function fakeRegistry(page: Page, options: { reviewed?: boolean } = {}) {
           } else {
             fake.listed = [
               {
-                name: "reviewed-one",
+                name: "news",
                 version: "1.0.0",
                 tool_count: 0,
                 source_repo: "example/reviewed",
@@ -171,7 +168,6 @@ async function fakeRegistry(page: Page, options: { reviewed?: boolean } = {}) {
         } else if (method === INSTALL) {
           // The legacy branch-following method must never be called.
           fake.installs.push({ legacy: true, ...params });
-          fake.installs.push(params);
           reply({
             profile_id,
             ok: true,
@@ -194,10 +190,9 @@ async function start(page: Page) {
   return page.getByRole("dialog", { name: "Profile skills" });
 }
 
-async function searchRegistry(dialog: Locator, fake: Fake) {
+async function searchRegistry(dialog: Locator) {
   await dialog.getByRole("button", { name: "Search registry" }).click();
   await expect(dialog.getByText("Makes samples")).toBeVisible();
-  fake.searches = 0;
 }
 
 const review = (dialog: Locator) =>
@@ -217,28 +212,25 @@ async function expectNoInstallControl(dialog: Locator) {
 test("reviews what the server reports, read only", async ({ page }) => {
   const fake = await fakeRegistry(page);
   const dialog = await start(page);
-  await searchRegistry(dialog, fake);
+  await searchRegistry(dialog);
 
   await dialog
     .getByRole("button", { name: "Review the source of sample" })
     .click();
   const panel = review(dialog);
-  await expect(fact(panel, "Source")).toHaveText("example/sample");
-  await expect(fact(panel, "Branch")).toHaveText("main (server default)");
-  await expect(fact(panel, "Package")).toHaveText("sample");
-  await expect(fact(panel, "Version")).toHaveText("1.0.0");
-  await expect(fact(panel, "Author")).toHaveText("Example Author");
-  await expect(fact(panel, "License")).toHaveText("MIT");
-  await expect(fact(panel, "Skills included")).toHaveText(
-    "sample-one, sample-two",
-  );
-  await expect(fact(panel, "Required tools")).toHaveText("git, node");
-  await expect(fact(panel, "Executable tools")).toHaveText(
-    "The registry says it provides them",
-  );
-  await expect(fact(panel, "Signature or checksum")).toHaveText(
-    "Not reported by the server",
-  );
+  for (const [label, value] of Object.entries({
+    Source: "example/sample",
+    Branch: "main (server default)",
+    Package: "sample",
+    Version: "1.0.0",
+    Author: "Example Author",
+    License: "MIT",
+    "Skills included": "sample-one, sample-two",
+    "Required tools": "git, node",
+    "Executable tools": "The registry says it provides them",
+    "Signature or checksum": "Not reported by the server",
+  }))
+    await expect(fact(panel, label)).toHaveText(value);
   await expect(panel.getByRole("link", { name: "#2321" })).toBeVisible();
   await expect(panel).toContainText("Nobody has inspected the source for you");
   await expect(panel).not.toContainText(/safe|verified|trusted/i);
@@ -294,11 +286,14 @@ test("installs exactly the reviewed object and re-reads the server", async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const fake = await fakeRegistry(page, { reviewed: true });
-  const dialog = await start(page);
-  await searchRegistry(dialog, fake);
-  await dialog
+  await startSession(page, "/workspace/skill-workflow-review");
+  await messageBox(page).fill("Today's headlines");
+  await page.getByRole("button", { name: "Skills", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Skill workflows" }).click();
+  await page
     .getByRole("button", { name: "Review the source of reviewed" })
     .click();
+  const dialog = page.getByRole("dialog", { name: "Profile skills" });
   const panel = review(dialog);
   await expect(fact(panel, "Reviewed commit")).toHaveText(REVIEWED_COMMIT);
   await expect(fact(panel, "Signature or checksum")).toHaveText(
@@ -317,16 +312,15 @@ test("installs exactly the reviewed object and re-reads the server", async ({
   await expect(
     confirm.getByRole("heading", { name: "Confirm reviewed install" }),
   ).toBeFocused();
-  const confirmBtn = confirm.getByRole("button", {
-    name: "Confirm install",
-  });
+  const confirmBtn = confirm.getByRole("button", { name: "Confirm install" });
   const inDialog = await confirmBtn.evaluate((el) => {
     const btn = el.getBoundingClientRect();
     const dlg = el.closest('[role="dialog"]')!.getBoundingClientRect();
     return btn.top >= dlg.top && btn.bottom <= dlg.bottom;
   });
   expect(inDialog).toBe(true);
-  await confirm.getByRole("button", { name: "Confirm install" }).click();
+  expect(fake.installs).toHaveLength(0);
+  await confirmBtn.click();
 
   // The request carries the reviewed identity, never the legacy method.
   await expect.poll(() => fake.installs.length).toBe(1);
@@ -351,7 +345,7 @@ test("installs exactly the reviewed object and re-reads the server", async ({
 
   // A refused install names its package, keeps the server's words folded
   // away, and replaces the earlier success instead of standing under it.
-  await searchRegistry(dialog, fake);
+  await searchRegistry(dialog);
   await dialog
     .getByRole("button", { name: "Review the source of reviewed" })
     .click();
@@ -369,6 +363,12 @@ test("installs exactly the reviewed object and re-reads the server", async ({
   await expect(panel).toHaveCount(0);
   expect(fake.installs).toHaveLength(2);
   expect(fake.installs[1]).not.toHaveProperty("legacy");
+  await dialog.getByRole("button", { name: "Close skills" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Skill workflows" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(messageBox(page)).toHaveValue("Today's headlines");
 });
 
 test("an unconfirmed install is re-read from the server, never claimed", async ({
@@ -378,7 +378,7 @@ test("an unconfirmed install is re-read from the server, never claimed", async (
   test.setTimeout(120_000);
   const fake = await fakeRegistry(page, { reviewed: true });
   const dialog = await start(page);
-  await searchRegistry(dialog, fake);
+  await searchRegistry(dialog);
   await dialog
     .getByRole("button", { name: "Review the source of reviewed" })
     .click();

@@ -7,6 +7,26 @@
 import { FLEET_ZH_COPY } from "../fleet/fleet-copy.ts";
 
 const catalog: Readonly<Record<string, string>> = {
+  "Skill workflows": "技能工作流",
+  Workflow: "工作流",
+  "News brief": "新闻简报",
+  "Weather card": "天气卡",
+  "Research report": "研究报告",
+  "Use news_fetch to write a news brief on [topic], with dates and links to the sources.":
+    "用 news_fetch 写一份关于【主题】的新闻简报，附上日期和来源链接。",
+  "Use get_weather to make a current weather card for [city].":
+    "用 get_weather 制作【城市】的实时天气卡。",
+  "Research [question] using search and check the linked sources with deep_crawl. Write a report with citations.":
+    "用 search 调研【问题】，用 deep_crawl 核对链接中的资料，写一份注明来源的报告。",
+  "Required skills": "所需技能",
+  "The skill check failed.": "技能检查失败。",
+  "{tool} is unavailable in this session.": "当前会话无法使用 {tool}。",
+  "This workflow needs the {name} skill.": "这个工作流需要安装 {name} 技能。",
+  "This server does not offer a skill registry.":
+    "当前服务器未提供技能注册表。",
+  "No reviewed package supplies this skill.":
+    "注册表中没有提供此技能的已审查软件包。",
+  "Add to draft": "加入草稿",
   Discover: "发现",
   "Browse reviewed connectors, skills and expert teams.":
     "浏览经过审查的连接器、技能和专家团。",
