@@ -7,6 +7,21 @@
 import { FLEET_ZH_COPY } from "../fleet/fleet-copy.ts";
 
 const catalog: Readonly<Record<string, string>> = {
+  "Previous home settings": "旧首页设置",
+  City: "城市",
+  "Clock format": "时钟格式",
+  "All original home settings": "查看完整的旧首页配置",
+  "Use this language in browser preferences": "在浏览器偏好中使用此语言",
+  "Save browser preferences to keep a language change on this browser. The original settings stay on the server.":
+    "点击“保存浏览器偏好设置”可在此浏览器记住语言。旧设置保留在服务器上。",
+  "Saved on the server for {profile}.": "服务器上保存的档案：{profile}。",
+  "No previous home settings for {profile}.": "档案 {profile} 没有旧首页设置。",
+  "This connection does not have access to the account’s previous home settings.":
+    "当前连接没有权限读取该账号的旧首页设置。",
+  "This server does not offer previous home settings.":
+    "此服务器不提供旧首页设置。",
+  "Could not load previous home settings. Close and reopen this section to retry.":
+    "无法读取旧首页设置。收起后重新展开即可重试。",
   "Skill workflows": "技能工作流",
   Workflow: "工作流",
   "News brief": "新闻简报",
