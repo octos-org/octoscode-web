@@ -163,12 +163,12 @@ export async function openSessionId(page: Page): Promise<string> {
 }
 
 /** Deliver the same file event the browser receives from send_file. */
-export function deliverFile(
+export async function deliverFile(
   request: APIRequestContext,
   sessionId: string,
   name: string,
   options: {
-    body?: string | Buffer;
+    body?: string | Buffer | undefined;
     caption?: string;
     valid?: "1";
     oversized?: "1";
@@ -177,10 +177,11 @@ export function deliverFile(
 ) {
   const { body, ...flags } = options;
   const query = new URLSearchParams({ session_id: sessionId, name, ...flags });
-  return request.post(
+  const response = await request.post(
     `${FIXTURE_ORIGIN}/__test__/deliver-file?${query}`,
     body === undefined ? {} : { data: body },
   );
+  await expect(response).toBeOK();
 }
 
 /**
@@ -193,11 +194,10 @@ export async function previewDelivery(
   name: string,
   { body, oversized }: { body?: Buffer; oversized?: boolean } = {},
 ) {
-  const response = await deliverFile(page.request, sessionId, name, {
+  await deliverFile(page.request, sessionId, name, {
     ...(oversized ? { oversized: "1" } : { valid: "1" }),
     body,
   });
-  expect(response.ok()).toBe(true);
   return openAttachmentPreview(page, name);
 }
 
