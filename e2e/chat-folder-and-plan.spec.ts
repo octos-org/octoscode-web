@@ -1,3 +1,4 @@
+import { submitWithEnter } from "./fixture-session";
 import { postFixture } from "./fixture-controls";
 /**
  * T-0695 (N4-F04/F05): a Chat's file area and plan card tell the truth.
@@ -74,8 +75,7 @@ test("the outputs drawer lists and previews a folder input the model never wrote
   // The model's own output rides the draft fixture's write.
   await allowFileOutputs(page).click();
   await expect(page.getByText("File outputs on").first()).toBeVisible();
-  await composer(page).fill("Chat draft fixture as a file");
-  await composer(page).press("Enter");
+  await submitWithEnter(composer(page), "Chat draft fixture as a file");
   await expect(page.getByRole("heading", { name: "Next week" })).toBeVisible();
 
   await page.getByRole("button", { name: "Outputs", exact: true }).click();
@@ -122,8 +122,7 @@ test("an ended plan with unticked items shows the count, not a misleading fracti
   page,
 }) => {
   await newChat(page);
-  await composer(page).fill("Chat plan fixture");
-  await composer(page).press("Enter");
+  await submitWithEnter(composer(page), "Chat plan fixture");
   await expect(
     page.getByText("All done — 清洗后客户台账.csv is saved."),
   ).toBeVisible();

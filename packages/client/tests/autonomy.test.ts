@@ -23,6 +23,8 @@ import {
 
 import { makeCaps } from "./fixtures/caps.ts";
 
+const scope = { session_id: "s1", profile_id: "dev" };
+
 const GOAL_RECORD = {
   goal_id: "goal_01",
   objective: "Ship the parity slice",
@@ -36,8 +38,7 @@ const GOAL_RECORD = {
 
 const LOOP_RECORD = {
   loop_id: "loop_01",
-  session_id: "s1",
-  profile_id: "dev",
+  ...scope,
   prompt: "Check the deploy",
   mode: "fixed_interval",
   interval_seconds: 60,
@@ -50,8 +51,7 @@ const LOOP_RECORD = {
 
 const MONITOR_RECORD = {
   monitor_id: "monitor_01",
-  session_id: "s1",
-  profile_id: "dev",
+  ...scope,
   name: "watch-build",
   argv: ["./scripts/watch.sh"],
   filter_regex: "ERROR.*",
@@ -116,24 +116,13 @@ describe("goal contracts", () => {
   // Wire chain: get/set/clear results round-trip, and malformed payloads
   // fail closed. Guards the goal link of the OUP autonomy surface.
   it("parses goal get/set/clear results and rejects malformed payloads", () => {
-    expect(
-      parseSessionGoalGetResult({
-        session_id: "s1",
-        profile_id: "dev",
-        goal: GOAL_RECORD,
-      })?.goal?.goal_id,
-    ).toBe("goal_01");
-    expect(
-      parseSessionGoalGetResult({
-        session_id: "s1",
-        profile_id: "dev",
-        goal: null,
-      })?.goal,
-    ).toBeNull();
+    const get = (goal: unknown) =>
+      parseSessionGoalGetResult({ ...scope, goal });
+    expect(get(GOAL_RECORD)?.goal?.goal_id).toBe("goal_01");
+    expect(get(null)?.goal).toBeNull();
 
     const set = parseSessionGoalSetResult({
-      session_id: "s1",
-      profile_id: "dev",
+      ...scope,
       goal: GOAL_RECORD,
       generation: 3,
       transition_actor: "user",
@@ -142,37 +131,18 @@ describe("goal contracts", () => {
     expect(set?.goal.objective).toBe("Ship the parity slice");
 
     // goal must be exactly null on clear; a nested record is a protocol error.
-    expect(
+    const clear = (goal: unknown) =>
       parseSessionGoalClearResult({
-        session_id: "s1",
-        profile_id: "dev",
+        ...scope,
         cleared: true,
-        goal: null,
+        goal,
         generation: 4,
         transition_actor: "user",
-      })?.cleared,
-    ).toBe(true);
-    expect(
-      parseSessionGoalClearResult({
-        session_id: "s1",
-        profile_id: "dev",
-        cleared: true,
-        goal: GOAL_RECORD,
-        generation: 4,
-        transition_actor: "user",
-      }),
-    ).toBeNull();
-
-    expect(
-      parseSessionGoalGetResult({ session_id: "s1", profile_id: "dev" }),
-    ).toBeNull();
-    expect(
-      parseSessionGoalGetResult({
-        session_id: "s1",
-        profile_id: "dev",
-        goal: { ...GOAL_RECORD, token_budget: "300000" },
-      }),
-    ).toBeNull();
+      });
+    expect(clear(null)?.cleared).toBe(true);
+    expect(clear(GOAL_RECORD)).toBeNull();
+    expect(parseSessionGoalGetResult(scope)).toBeNull();
+    expect(get({ ...GOAL_RECORD, token_budget: "300000" })).toBeNull();
     expect(parseAutonomyGoalRecord({ ...GOAL_RECORD, status: "" })).toBeNull();
   });
 
@@ -318,11 +288,10 @@ describe("agent inspection contracts", () => {
 
 describe("autonomy notifications", () => {
   it("dispatches each autonomy notification method", () => {
-    const cases: Array<[string, unknown, string]> = [
+    const cases: Array<[string, Record<string, unknown>, string]> = [
       [
         "session/goal/updated",
         {
-          session_id: "s1",
           goal: GOAL_RECORD,
           transition_actor: "user",
           generation: 2,
@@ -332,7 +301,6 @@ describe("autonomy notifications", () => {
       [
         "session/goal/cleared",
         {
-          session_id: "s1",
           cleared: true,
           goal: null,
           transition_actor: "user",
@@ -340,21 +308,17 @@ describe("autonomy notifications", () => {
         },
         "goal_cleared",
       ],
-      ["loop/updated", { session_id: "s1", loop: LOOP_RECORD }, "loop_updated"],
-      ["loop/fired", { session_id: "s1", loop_id: "loop_01" }, "loop_fired"],
-      [
-        "monitor/updated",
-        { session_id: "s1", monitor: MONITOR_RECORD },
-        "monitor_updated",
-      ],
+      ["loop/updated", { loop: LOOP_RECORD }, "loop_updated"],
+      ["loop/fired", { loop_id: "loop_01" }, "loop_fired"],
+      ["monitor/updated", { monitor: MONITOR_RECORD }, "monitor_updated"],
       [
         "monitor/fired",
-        { session_id: "s1", monitor_id: "monitor_01", line_count: 2 },
+        { monitor_id: "monitor_01", line_count: 2 },
         "monitor_fired",
       ],
       [
         "monitor/expired",
-        { session_id: "s1", monitor_id: "monitor_01", reason: "timeout" },
+        { monitor_id: "monitor_01", reason: "timeout" },
         "monitor_expired",
       ],
     ];
@@ -363,7 +327,7 @@ describe("autonomy notifications", () => {
         parseAutonomyNotification({
           jsonrpc: "2.0",
           method,
-          params,
+          params: { session_id: "s1", ...params },
         })?.kind,
       ).toBe(kind);
     }
@@ -408,8 +372,7 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
 
   it("accepts list/control/fire results carrying nulls", () => {
     const listed = parseMonitorListResult({
-      session_id: "s1",
-      profile_id: "dev",
+      ...scope,
       monitors: [MONITOR_WITH_NULLS],
     });
     expect(listed?.monitors).toHaveLength(1);
@@ -419,8 +382,7 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
     expect(listed?.monitors[0]?.persistent).toBe(MONITOR_RECORD.persistent);
 
     const controlled = parseMonitorControlResult({
-      session_id: "s1",
-      profile_id: "dev",
+      ...scope,
       monitor_id: "monitor_01",
       monitor: {
         ...MONITOR_WITH_NULLS,
@@ -434,8 +396,7 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
     expect(controlled?.monitor.pause_reason).toBe("user");
 
     const fired = parseLoopFireNowResult({
-      session_id: "s1",
-      profile_id: "dev",
+      ...scope,
       loop_id: "loop_01",
       loop: LOOP_WITH_NULLS,
       ok: true,
@@ -449,8 +410,7 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
     expect(agent?.parent_agent_id).toBeUndefined();
     expect(
       parseAgentListResult({
-        session_id: "s1",
-        profile_id: "dev",
+        ...scope,
         agents: [AGENT_WITH_NULLS],
       })?.agents,
     ).toHaveLength(1);
@@ -472,82 +432,64 @@ describe("scoped list ownership (session_controls_target mirror)", () => {
   // Same guard across the three families: a scoped list keeps base/topic
   // children and drops foreign ones, and the envelope session must echo
   // the request exactly (a wrong or null echo is a protocol violation).
-  it.each(["loop", "monitor", "agent"] as const)(
-    "scopes a %s list to its base/topic children and enforces the envelope echo",
-    async (family) => {
-      const foreign = { session_id: "s2" };
-      const rows = {
-        loop: [
-          { ...LOOP_RECORD, loop_id: "loop_01", session_id: "dev:local:tui" },
-          {
-            ...LOOP_RECORD,
-            loop_id: "loop_02",
-            session_id: "dev:local:tui#other",
-          },
-          { ...LOOP_RECORD, loop_id: "loop_03", ...foreign },
-        ],
-        monitor: [
-          { ...MONITOR_RECORD, monitor_id: "m1", session_id: "dev:local:tui" },
-          { ...MONITOR_RECORD, monitor_id: "m2", ...foreign },
-        ],
-        agent: [
-          { ...AGENT_RECORD, agent_id: "a1", session_id: "dev:local:tui" },
-          { ...AGENT_RECORD, agent_id: "a2", nickname: "impl-2", ...foreign },
-        ],
-      }[family];
-      const list = (rpc: {
-        request: () => Promise<Record<string, unknown>>;
-      }) =>
-        family === "loop"
-          ? createAutonomyCommands(rpc).loop.listLoops("dev:local:tui")
-          : family === "monitor"
-            ? createAutonomyCommands(rpc).monitor.listMonitors("dev:local:tui")
-            : createAutonomyCommands(rpc).agent.listAgents("dev:local:tui");
-      const key =
-        family === "loop"
-          ? "loops"
-          : family === "monitor"
-            ? "monitors"
-            : "agents";
-      const idKey =
-        family === "loop"
-          ? "loop_id"
-          : family === "monitor"
-            ? "monitor_id"
-            : "agent_id";
-
-      const kept = await list({
-        request: async () => ({
-          session_id: "dev:local:tui",
-          profile_id: "dev",
-          [key]: rows,
-        }),
-      });
-      // Base-session variants stay; foreign sessions drop.
-      const keptRows = (
-        kept as unknown as Record<string, Record<string, unknown>[]>
-      )[key]!;
-      expect(keptRows.map((entry) => entry[idKey])).toEqual(
-        rows.slice(0, -1).map((row) => row[idKey as never]),
-      );
-
-      // Wrong echo, then null echo — both refuse.
-      for (const session_id of ["s1", null]) {
-        await expect(
-          list({
-            request: async () => ({
-              session_id,
-              profile_id: "dev",
-              [key]: [],
-            }),
+  const owner = "dev:local:tui";
+  const foreign = { session_id: "s2" };
+  type Commands = ReturnType<typeof createAutonomyCommands>;
+  const cases = [
+    {
+      family: "loop",
+      key: "loops",
+      rows: [
+        { ...LOOP_RECORD, loop_id: "loop_01", session_id: owner },
+        { ...LOOP_RECORD, loop_id: "loop_02", session_id: owner + "#other" },
+        { ...LOOP_RECORD, loop_id: "loop_03", ...foreign },
+      ],
+      ids: ["loop_01", "loop_02"],
+      read: async (c: Commands) =>
+        (await c.loop.listLoops(owner)).loops.map((row) => row.loop_id),
+    },
+    {
+      family: "monitor",
+      key: "monitors",
+      rows: [
+        { ...MONITOR_RECORD, monitor_id: "m1", session_id: owner },
+        { ...MONITOR_RECORD, monitor_id: "m2", ...foreign },
+      ],
+      ids: ["m1"],
+      read: async (c: Commands) =>
+        (await c.monitor.listMonitors(owner)).monitors.map(
+          (row) => row.monitor_id,
+        ),
+    },
+    {
+      family: "agent",
+      key: "agents",
+      rows: [
+        { ...AGENT_RECORD, agent_id: "a1", session_id: owner },
+        { ...AGENT_RECORD, agent_id: "a2", nickname: "impl-2", ...foreign },
+      ],
+      ids: ["a1"],
+      read: async (c: Commands) =>
+        (await c.agent.listAgents(owner)).agents.map((row) => row.agent_id),
+    },
+  ];
+  it.each(cases)(
+    "scopes a $family list to its base/topic children and enforces the envelope echo",
+    async ({ key, rows, ids, read }) => {
+      const commands = (session_id: string | null, entries: typeof rows) =>
+        createAutonomyCommands({
+          request: async () => ({
+            session_id,
+            profile_id: "dev",
+            [key]: entries,
           }),
-        ).rejects.toThrow(/does not exactly match/);
+        });
+      expect(await read(commands(owner, rows))).toEqual(ids);
+      for (const echo of ["s1", null]) {
+        await expect(read(commands(echo, []))).rejects.toThrow(
+          /does not exactly match/,
+        );
       }
     },
   );
-
-  // Same envelope/nested-record agreement guard for loop and monitor: the
-  // nested record's id must match the envelope id, and its owner must match
-  // the envelope session — otherwise the server answered about a resource
-  // the client never requested.
 });

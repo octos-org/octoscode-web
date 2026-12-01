@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { connect, connectZh } from "./fixture-session";
+import { submitWithEnter, connect, connectZh } from "./fixture-session";
 
 // T-0924: a launch that fails with Core's "configured model" not_found (the
 // profile was saved without a model after a timed-out first test) offers a
@@ -10,8 +10,7 @@ test("no-model launch failure offers Open model settings (T-0924)", async ({
 }) => {
   await connect(page);
   const path = page.getByLabel("Server workspace path");
-  await path.fill("/tmp/t0924-nomodel");
-  await path.press("Enter");
+  await submitWithEnter(path, "/tmp/t0924-nomodel");
 
   // The raw protocol reason stays visible; the recovery action sits beside it.
   const alert = page.getByRole("alert");
@@ -41,8 +40,7 @@ test.describe("zh", () => {
   }) => {
     await connectZh(page);
     const path = page.getByLabel("服务器工作区路径");
-    await path.fill("/tmp/t0924-nomodel");
-    await path.press("Enter");
+    await submitWithEnter(path, "/tmp/t0924-nomodel");
     const alert = page.getByRole("alert");
     await expect(alert).toContainText(
       "requires the routed profile to have an LLM selection",

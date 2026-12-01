@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { startSession } from "./fixture-session";
+import { submitWithEnter, startSession } from "./fixture-session";
 import {
   composer as composerInput,
   openSettings,
@@ -48,11 +48,9 @@ test("a failed model-management chunk preserves the owner, queue, draft and Stop
   );
   await start(page);
   const composer = composerInput(page);
-  await composer.fill("Keep this response active");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Keep this response active");
   await expect(stopButton(page)).toBeVisible();
-  await composer.fill("Keep this queued message");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Keep this queued message");
   await composer.fill("Keep this unsent draft");
   const previouslyClosed = closed;
   await openSettings(page, "Models");

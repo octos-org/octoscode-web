@@ -2,13 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   OctosUiRequestTimeoutError,
   type OctosUiClient,
-  type TurnStateGetResult,
 } from "@octos-org/octoscode-client";
 import type { TimelineEntry } from "../timeline/model.ts";
 import {
   createQueueBackedTurnController,
   type TurnDispatchStateEvent,
-  type QueueBackedTurnController,
   type TurnControllerDependencies,
 } from "./use-turn-controller.ts";
 import { PromptTurnQueue } from "./turn-queue.ts";
@@ -25,7 +23,7 @@ import { deferred } from "../session/session-record-test-fixture.ts";
 describe("queue-backed turn controller async authority", () => {
   it("treats a start timeout as an unknown outcome instead of a rejection", async () => {
     const start = deferred<void>();
-    const client = fakeClient({ start: () => start.promise });
+    const client = fakeClient(() => start.promise);
     const harness = renderController(client);
 
     harness.controller.enqueuePrompt("slow server");
@@ -69,7 +67,7 @@ describe("queue-backed turn controller async authority", () => {
 
   it("does not send interrupt while turn/start is still dispatching", async () => {
     const start = deferred<void>();
-    const client = fakeClient({ start: () => start.promise });
+    const client = fakeClient(() => start.promise);
     const harness = renderController(client);
 
     harness.controller.enqueuePrompt("start slowly");
@@ -171,27 +169,10 @@ describe("another attached client owns the session's turn", () => {
 });
 
 function renderController(
-  initialClient: FakeTurnClient,
+  client: ReturnType<typeof fakeClient>,
   overrides: Partial<TurnControllerDependencies> = {},
-): {
-  controller: QueueBackedTurnController;
-  timeline: TimelineEntry[];
-  connectionErrors: string[];
-  dispatchEvents: TurnDispatchStateEvent[];
-  recoveredTerminals: string[];
-  setCanGetTurnState(value: boolean): void;
-  setSessionId(value: string): void;
-  setClient(client: FakeTurnClient): void;
-  setCanStart(value: boolean): void;
-  activeTurnId(): string;
-} {
-  let client: FakeTurnClient = initialClient;
-  let canStart = true;
-  let canGetTurnState = true;
-  let sessionId = "session-a";
-  const recoveredTerminals: string[] = [];
+) {
   const timeline: TimelineEntry[] = [];
-  const connectionErrors: string[] = [];
   const dispatchEvents: TurnDispatchStateEvent[] = [];
   const setTimeline: TurnControllerDependencies["setTimeline"] = (action) => {
     const next = typeof action === "function" ? action([...timeline]) : action;
@@ -203,70 +184,40 @@ function renderController(
     dependenciesRef: {
       current: {
         client: () => client as unknown as OctosUiClient,
-        sessionId: () => sessionId,
+        sessionId: () => "session-a",
         canEnqueue: () => true,
-        canStart: () => canStart,
+        canStart: () => true,
         canInterrupt: () => true,
-        canGetTurnState: () => canGetTurnState,
-        onRecoveredTerminal: (turnId) => recoveredTerminals.push(turnId),
+        canGetTurnState: () => true,
         setTimeline,
-        setConnectionError: (message) => connectionErrors.push(message),
+        setConnectionError: vi.fn(),
         onDispatchState: (event) => dispatchEvents.push(event),
         ...overrides,
       },
     },
   });
-  const renderedController = controller;
   return {
-    controller: renderedController,
+    controller,
     timeline,
-    connectionErrors,
     dispatchEvents,
-    recoveredTerminals,
-    setSessionId(value) {
-      sessionId = value;
-    },
-    setCanGetTurnState(value) {
-      canGetTurnState = value;
-    },
-    setClient(next) {
-      client = next;
-    },
-    setCanStart(value) {
-      canStart = value;
-    },
     activeTurnId() {
-      const turnId = renderedController.snapshot().active?.turnId;
+      const turnId = controller.snapshot().active?.turnId;
       if (!turnId) throw new Error("Expected an active turn");
       return turnId;
     },
   };
 }
 
-interface FakeTurnClient {
-  startTurn: ReturnType<typeof vi.fn>;
-  interruptTurn: ReturnType<typeof vi.fn>;
-  getTurnState: ReturnType<typeof vi.fn>;
-}
-
-function fakeClient(options?: {
-  start?: () => Promise<void>;
-  interrupt?: () => Promise<void>;
-  state?: (params: {
-    session_id: string;
-    turn_id: string;
-  }) => Promise<TurnStateGetResult>;
-}): FakeTurnClient {
+function fakeClient(start = async (): Promise<void> => undefined) {
   return {
-    startTurn: vi.fn(options?.start ?? (async () => undefined)),
-    interruptTurn: vi.fn(options?.interrupt ?? (async () => undefined)),
+    startTurn: vi.fn(start),
+    interruptTurn: vi.fn(async () => undefined),
     getTurnState: vi.fn(
-      options?.state ??
-        (async (params) => ({
-          ...params,
-          state: "unknown",
-          committed_seqs: [],
-        })),
+      async (params: { session_id: string; turn_id: string }) => ({
+        ...params,
+        state: "unknown",
+        committed_seqs: [],
+      }),
     ),
   };
 }

@@ -1,3 +1,4 @@
+import { submitWithEnter } from "./fixture-session";
 import { interceptRequests } from "./wire";
 import { expect, test } from "@playwright/test";
 import { messageBox, startSession } from "./fixture-session.ts";
@@ -22,8 +23,7 @@ test("review above an approval owns Tab and Escape at 320px", async ({
   );
   await startSession(page, "/workspace/modal-stack");
   const composer = messageBox(page);
-  await composer.fill("Request approval fixture");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Request approval fixture");
   const approval = page.getByRole("dialog", { name: "Run product checks?" });
   // A screen reader hears the risk, its reach and the exact command on entry.
   await expect(approval).toHaveAccessibleDescription(
@@ -92,8 +92,7 @@ test("a tapped approval decision on a phone leaves focus on the composer", async
   await page.setViewportSize({ width: 390, height: 844 });
   await startSession(page, "/workspace/approval-phone-focus");
   const composer = messageBox(page);
-  await composer.fill("Request approval fixture");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Request approval fixture");
   const approval = page.getByRole("dialog", { name: "Run product checks?" });
   await approval.getByRole("button", { name: /^Allow once/ }).click();
   await expect(approval).toBeHidden();

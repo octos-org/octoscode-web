@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  submitWithEnter,
   authenticate,
   COMPOSER_PLACEHOLDER,
   FIXTURE_ORIGIN,
@@ -22,8 +23,7 @@ test("validates the address without opening a socket and leaves focus on the cor
   await page.goto("/");
   page.on("websocket", () => sockets++);
   const address = page.getByLabel("Server origin");
-  await address.fill("not a server address");
-  await address.press("Enter");
+  await submitWithEnter(address, "not a server address");
   await expect(page.getByRole("alert")).toContainText(
     "Enter a complete address",
   );
@@ -31,8 +31,10 @@ test("validates the address without opening a socket and leaves focus on the cor
   await expect(address).toHaveAttribute("aria-invalid", "true");
   expect(sockets).toBe(0);
 
-  await address.fill(`${FIXTURE_ORIGIN}?token=must-not-be-remembered`);
-  await address.press("Enter");
+  await submitWithEnter(
+    address,
+    `${FIXTURE_ORIGIN}?token=must-not-be-remembered`,
+  );
   await expect(page.getByRole("alert")).toContainText(
     "Enter your access token in its own field",
   );
@@ -94,8 +96,7 @@ test("authenticates without opening a Session, starts a first workspace with the
   await expect(
     page.getByRole("button", { name: "Back to workspaces" }),
   ).toHaveCount(0);
-  await path.fill("/workspace/onboarding-keyboard");
-  await path.press("Enter");
+  await submitWithEnter(path, "/workspace/onboarding-keyboard");
   const composer = page.getByPlaceholder(COMPOSER_PLACEHOLDER);
   await expect(composer).toBeVisible();
   await composer.fill("keep my draft");

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { hidden, instrument } from "./attention-probe";
 import { axeViolations } from "./axe";
 import {
+  submitWithEnter,
   FIXTURE_TOKEN,
   openLink,
   openSessionId,
@@ -103,8 +104,10 @@ test("Chat and Code keep their own lists and selections, across notifications, r
 
   // The notification from a hidden tab leads back to the completed chat.
   await hidden(page, true);
-  await composer(page).fill("Continue this turn while I open another Session");
-  await composer(page).press("Enter");
+  await submitWithEnter(
+    composer(page),
+    "Continue this turn while I open another Session",
+  );
   await modeButton(page, "Code").click();
   await expectCurrentRow(sessionRow(navigation, codeId));
   await expect
@@ -321,8 +324,7 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   await expect(composer(page)).not.toHaveValue(/save it/);
 
   // A long answer streams in; its step folds into Activity even mid-turn.
-  await composer(page).fill("Chat draft fixture");
-  await composer(page).press("Enter");
+  await submitWithEnter(composer(page), "Chat draft fixture");
   const activity = page.locator("details[data-step-group]");
   await expect(stopButton(page)).toBeVisible();
   await expect(activity).not.toHaveAttribute("open", "");
@@ -343,8 +345,7 @@ test("a new chat is read-only with no network, drafts in the conversation and ke
   expect(await axeViolations(page, "main", WCAG_AA)).toEqual([]);
 
   // Read-only is the server's: a write fails there, and says so.
-  await composer(page).fill("Fail a write fixture");
-  await composer(page).press("Enter");
+  await submitWithEnter(composer(page), "Fail a write fixture");
   await expect(activity).toHaveCount(1);
   await expect(
     page.getByText(/write_file is not permitted by read-only/),
@@ -377,8 +378,7 @@ test("a chat sends nothing until the server confirms read-only, in either langua
   await expect(page.getByRole("alert")).toContainText(
     "The server hasn't confirmed that this chat is read-only with no network",
   );
-  await composer(page).fill("Chat draft fixture");
-  await composer(page).press("Enter");
+  await submitWithEnter(composer(page), "Chat draft fixture");
   expect(starts.calls("turn/start")).toEqual([]);
 
   // The same chat in Chinese after a reload, still blocked, then confirmed.
@@ -422,8 +422,7 @@ test("a denied Chat write offers file outputs and saves only on the user's next 
   });
   const editor = composer(page);
   const send = async (prompt: string) => {
-    await editor.fill(prompt);
-    await editor.press("Enter");
+    await submitWithEnter(editor, prompt);
   };
   const allowButton = { name: "Allow file outputs", exact: true };
   const allow = page.getByRole("log").getByRole("button", allowButton);
@@ -530,8 +529,7 @@ test("nothing starts while a chat's permission change is unconfirmed, from Enter
   const allow = allowFileOutputs(page);
   const revoke = revokeFileOutputs(page);
   const tryToSend = async (text: string) => {
-    await composer(page).fill(text);
-    await composer(page).press("Enter");
+    await submitWithEnter(composer(page), text);
     await expect(composer(page)).toHaveValue(text);
     await page.getByRole("button", { name: "Send prompt" }).click();
     await expect(composer(page)).toHaveValue(text);
@@ -593,8 +591,7 @@ test("another tab waits for a chat's permission change, and a late receipt opens
   await expect(
     permissionNotice(tab, "Another tab is changing this chat's permission."),
   ).toBeVisible();
-  await composer(tab).fill("Chat draft fixture as a file");
-  await composer(tab).press("Enter");
+  await submitWithEnter(composer(tab), "Chat draft fixture as a file");
   receipt.release();
   // Confirmed here, so it re-reads by itself and sends.
   await expect(tab.getByText("File outputs on").first()).toBeVisible();
@@ -609,8 +606,7 @@ test("another tab waits for a chat's permission change, and a late receipt opens
   await receipt.holdNext(() => revokeFileOutputs(page).click());
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect.poll(() => openSessionId(page)).not.toBe(chat);
-  await composer(page).fill("A new chat sends at once");
-  await composer(page).press("Enter");
+  await submitWithEnter(composer(page), "A new chat sends at once");
   await expect.poll(receipt.starts).toBe(1);
   receipt.release();
   await expect(allowFileOutputs(page)).toBeVisible();

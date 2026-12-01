@@ -1,4 +1,5 @@
 import {
+  submitWithEnter,
   connectZh,
   COMPOSER_PLACEHOLDER,
   submitConnection,
@@ -617,8 +618,7 @@ async function checkSessionRuntimeAndProfileDefault(page: Page) {
   const settings = await openSettingsPastPicker(page);
   await expect(settings).toBeVisible();
   const search = settings.getByRole("searchbox", { name: "Search settings" });
-  await search.fill("profile model");
-  await search.press("Enter");
+  await submitWithEnter(search, "profile model");
   await expect(
     settings.getByRole("heading", { name: "Profile model" }),
   ).toBeVisible();
@@ -910,8 +910,7 @@ test.describe("zh onboarding errors", () => {
     const path = page.getByLabel("服务器工作区路径");
     await expect(manual.or(path).first()).toBeVisible();
     if (await manual.isVisible()) await manual.click();
-    await path.fill("/srv/work/no-profile");
-    await path.press("Enter");
+    await submitWithEnter(path, "/srv/work/no-profile");
     const onboarding = page.getByRole("dialog", { name: "设置你的编程助手" });
     await onboarding.getByRole("button", { name: "继续", exact: true }).click();
     await onboarding.getByLabel("API 密钥").fill("sk-auth-401-secret");

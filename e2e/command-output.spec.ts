@@ -1,4 +1,5 @@
 import {
+  submitWithEnter,
   messageBox,
   startChineseWorkspace,
   connectAndStartWorkspace,
@@ -16,10 +17,10 @@ test("folds long command output, searches, copies and shows exit code (N92)", as
 }) => {
   await connectAndStartWorkspace(page, `/workspace/n92-${Date.now()}`);
   const composer = messageBox(page);
-  await composer.fill(
+  await submitWithEnter(
+    composer,
     `[command-output]\n${longOutput("")}\n\x1b[32m✓ done\x1b[0m`,
   );
-  await composer.press("Enter");
   // Expand the steps group and the command card to reach its output.
   await page.getByText("Ran 1 step").click();
   await page.getByText(/Run command/).click();
@@ -55,10 +56,10 @@ test("failed command output opens at the real stderr section (N92)", async ({
 }) => {
   await connectAndStartWorkspace(page, `/workspace/n92f-${Date.now()}`);
   const composer = messageBox(page);
-  await composer.fill(
+  await submitWithEnter(
+    composer,
     `[command-output exit=1]\n${longOutput("\n--- stderr ---\nTypeError: boom")}`,
   );
-  await composer.press("Enter");
   await page.getByText(/Run command/).click();
   const card = page.locator("[data-command-output]");
   await card.getByRole("button", { name: "Load saved output" }).click();
@@ -79,8 +80,7 @@ test.describe("zh", () => {
       page,
       `/workspace/n92-zh-${Date.now()}`,
     );
-    await composer.fill(`[command-output]\n${longOutput("")}`);
-    await composer.press("Enter");
+    await submitWithEnter(composer, `[command-output]\n${longOutput("")}`);
     await page.getByText("执行了 1 步").click();
     await page.getByText(/运行命令/).click();
     const card = page.locator("[data-command-output]");

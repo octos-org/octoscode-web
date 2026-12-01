@@ -5,8 +5,7 @@ import {
   type DispatchReceiptExpectation,
 } from "../src/external-driver.ts";
 
-const PROFILE = "dev";
-const TURN_ID = "0198e6c1-2f3b-7c9a-b1d4-5f2a8c7e9d01";
+import { dispatchAcceptance } from "./fixtures/external-driver-wire.ts";
 const TUI_MASTER = "dev:local:tui#glm-oup-master-20260908";
 const TUI_BASE = "dev:local:tui";
 
@@ -14,37 +13,22 @@ function receipt(overrides: Record<string, unknown> = {}) {
   return {
     operation_id: "op-41",
     state: "accepted",
-    model: "glm-5.3",
-    model_lane: "external-master",
-    workspace_root: "/ws/root",
-    scoped_goal: { goal_id: "op-41", task_id: "op-41", revision: 3 },
-    adopted_turn_id: TURN_ID,
-    adopted_session_id: `${TUI_BASE}#peer-glm-worker-1`,
-    slug: "glm-worker-1",
+    ...dispatchAcceptance({ goal_id: "op-41", task_id: "op-41", revision: 3 }),
     duplicate: false,
-    accepted_at_ms: 1_700_000_123_456,
-    payload_digest: "a".repeat(64),
     ...overrides,
   };
 }
 
-function expectation(
-  overrides: Record<string, unknown> = {},
-): DispatchReceiptExpectation {
-  return {
-    operationId: "op-41",
-    model: "glm-5.3",
-    modelLane: "external-master",
-    workspaceRoot: "/ws/root",
-    profileId: PROFILE,
-    scopedGoal: { goalId: "op-41", taskId: "op-41", revision: 3 },
-    masterSessionId: TUI_MASTER,
-    target: { kind: "new" },
-    ...overrides,
-  } as unknown as DispatchReceiptExpectation;
-}
-
-const TUI_EXPECT = expectation();
+const TUI_EXPECT: DispatchReceiptExpectation = {
+  operationId: "op-41",
+  model: "glm-5.3",
+  modelLane: "external-master",
+  workspaceRoot: "/ws/root",
+  profileId: "dev",
+  scopedGoal: { goalId: "op-41", taskId: "op-41", revision: 3 },
+  masterSessionId: TUI_MASTER,
+  target: { kind: "new" },
+};
 
 describe("parsePeerDispatchReceipt — master wire base alignment", () => {
   it("computes the worker session from captured master base + peer topic", () => {

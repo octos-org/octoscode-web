@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   EXTERNAL_DRIVER_METHODS,
   EXTERNAL_DRIVER_REFUSAL_KINDS,
@@ -8,18 +8,20 @@ import {
   ExternalDriverRefusalError,
   requestExternalDriverControl,
   requireExternalDriverControlCapability,
-  type ExternalDriverControlContext,
 } from "./external-driver.ts";
-import { OctosUiClient, OctosUiProtocolError } from "./client.ts";
+import { OctosUiProtocolError } from "./client.ts";
 import {
   capture,
+  controlContext,
+  DRIVER_SESSION as MASTER,
   driverCaps as caps,
 } from "../tests/fixtures/external-driver-wire.ts";
 import {
+  clientOver,
   createSocket,
   sentFrame,
   reply,
-  openSocket,
+  connectSocket,
 } from "../tests/fixtures/socket-client.ts";
 
 /**
@@ -37,37 +39,9 @@ import {
  */
 
 const GET = EXTERNAL_DRIVER_METHODS.SESSION_DRIVER_GET;
-const MASTER = "dev:local:tui#peer-abc";
 const PROFILE = "dev";
 const TOPIC = "peer-abc";
 const CANARY = "CANARY-2203-raw-server-detail";
-
-type DriverRequest = (method: string, params: unknown) => Promise<unknown>;
-
-/** Real factory-private control context (the exact shape the leaf modules
- * consume), built with an injected fake transport. */
-function controlContext(
-  overrides: {
-    methods?: readonly string[];
-    featureAdvertised?: boolean;
-    respond?: DriverRequest;
-  } = {},
-) {
-  const respond: DriverRequest =
-    overrides.respond ?? (() => Promise.resolve(undefined));
-  const request = vi.fn(respond);
-  const context: ExternalDriverControlContext = {
-    rpc: { request: (method, params) => request(method, params) },
-    sessionId: MASTER,
-    profileId: PROFILE,
-    topic: TOPIC,
-    supportedMethods: new Set<string>(
-      overrides.methods ?? Object.values(EXTERNAL_DRIVER_METHODS),
-    ),
-    featureAdvertised: overrides.featureAdvertised ?? true,
-  };
-  return { context, request };
-}
 
 describe("gap 1 — requestExternalDriverControl typed-refusal narrowing", () => {
   it("keeps a NON-allowlisted kind on a real protocol error as the scrubbed failure", async () => {
@@ -141,7 +115,6 @@ describe("gap 3 — capability gate is offline and exact", () => {
       methods: Object.values(EXTERNAL_DRIVER_METHODS).filter(
         (method) => method !== GET,
       ),
-      featureAdvertised: true,
     });
     expect(() => requireExternalDriverControlCapability(context, GET)).toThrow(
       ExternalDriverCapabilityError,
@@ -169,15 +142,10 @@ describe("gap 2 — close mid-flight through the real client transport", () => {
 
   async function connectedClient() {
     const socket = createSocket();
-    const client = new OctosUiClient({
-      endpoint: "http://127.0.0.1:50080",
-      webSocketFactory: () => socket as unknown as WebSocket,
-    });
+    const client = clientOver([socket]);
     const errors: Error[] = [];
     client.subscribeErrors((error) => errors.push(error));
-    const connecting = client.connect();
-    openSocket(socket);
-    await connecting;
+    await connectSocket(client, socket);
     return { socket, client, errors };
   }
 

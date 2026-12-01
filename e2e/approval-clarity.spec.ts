@@ -1,6 +1,10 @@
 import { interceptRequests } from "./wire";
 import { expect, test, type Page } from "@playwright/test";
-import { messageBox, connectAndStartWorkspace } from "./fixture-session";
+import {
+  submitWithEnter,
+  messageBox,
+  connectAndStartWorkspace,
+} from "./fixture-session";
 import { observeFrames } from "./turn-observers";
 import {
   holdPermissionReceipt,
@@ -37,8 +41,7 @@ async function prepareReadOnly(page: Page) {
 
 async function prepareDeniedWrite(page: Page) {
   const composer = await prepareReadOnly(page);
-  await composer.fill("Fail a write fixture");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Fail a write fixture");
   return page.getByRole("button", { name: retryName });
 }
 
@@ -48,8 +51,7 @@ test("switching stops the running workaround, then redoes the request with write
   const frames = observeFrames(page);
   const watched = ["permission/profile/set", "turn/interrupt", "turn/start"];
   const composer = await prepareReadOnly(page);
-  await composer.fill("Fail a write and ask to work around it");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Fail a write and ask to work around it");
   // The approval card covers the dock, so the way out has to live inside it.
   const approval = page.getByRole("dialog", { name: "Run product checks?" });
   const retry = approval.getByRole("button", { name: retryName });
@@ -83,8 +85,7 @@ test("a standard command approval reads its command once", async ({ page }) => {
   });
   await connectAndStartWorkspace(page, `/workspace/command-once-${Date.now()}`);
   const composer = messageBox(page);
-  await composer.fill("Request approval fixture");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Request approval fixture");
   await expect(
     page.getByRole("dialog", { name: "Run product checks?" }),
   ).toHaveAccessibleDescription(

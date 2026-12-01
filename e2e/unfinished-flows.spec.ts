@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { messageBox, connectAndStartWorkspace } from "./fixture-session";
+import {
+  submitWithEnter,
+  messageBox,
+  connectAndStartWorkspace,
+} from "./fixture-session";
 import { sessionRow } from "./sessions";
 import { interceptRequests, sendError } from "./wire";
 
@@ -102,8 +106,7 @@ test("a new session gets the saved permission default once, under its own id, an
     .filter({ hasText: "sending is blocked in this session" });
   const composer = messageBox(page);
   await expect(blocked).toBeVisible();
-  await composer.fill("Only once the default applies");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Only once the default applies");
   let section = await permissions();
   await expect(section.getByRole("alert")).toContainText(
     "Couldn't apply the new-session permission default",
@@ -150,8 +153,7 @@ test("a new session gets the saved permission default once, under its own id, an
   await expect(
     page.getByRole("alert").filter({ hasText: "was not sent" }),
   ).toBeVisible();
-  await composer.fill("Never under the wrong profile");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Never under the wrong profile");
   await expect(
     page.getByRole("button", { name: "Retry permission default" }),
   ).toHaveCount(0);
