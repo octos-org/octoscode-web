@@ -303,6 +303,7 @@ export function GeneralSettingsContent({
           </div>
           <div className={styles.actionGroup}>
             <button
+              data-setting-focus=""
               type="button"
               className={styles.secondaryButton}
               disabled={locked}

@@ -131,6 +131,7 @@ export function SettingsDialog({
   const effectiveSection = sections.includes(activeSection)
     ? activeSection
     : "general";
+  const showGeneralShortcuts = effectiveSection === "general";
   const activeButtonId = navId + "-" + effectiveSection;
   const searching = Boolean(query.trim());
   const matches = searching ? findSettings(query, sections, available, t) : [];
@@ -162,7 +163,8 @@ export function SettingsDialog({
       if (!target) return false;
       const node = target.matches(":disabled")
         ? (target.closest("label") ?? target)
-        : target;
+        : (target.querySelector<HTMLElement>("[data-setting-focus]:enabled") ??
+          target);
       if (
         !node.hasAttribute("tabindex") &&
         !node.matches("input,select,button,a[href]")
@@ -170,7 +172,14 @@ export function SettingsDialog({
         node.tabIndex = -1;
       node.focus({ preventScroll: true });
       if (node === container) container.scrollTop = 0;
-      else node.scrollIntoView({ block: "center", inline: "nearest" });
+      else {
+        // Scroll the options pane only. Moving the dialog would hide its close button.
+        const bounds = node.getBoundingClientRect();
+        container.scrollTop +=
+          bounds.top -
+          container.getBoundingClientRect().top -
+          (container.clientHeight - bounds.height) / 2;
+      }
       setDestination(null);
       return true;
     };
@@ -316,6 +325,30 @@ export function SettingsDialog({
           aria-labelledby={searching ? undefined : activeButtonId}
           data-settings-section={effectiveSection}
         >
+          {showGeneralShortcuts && (
+            <div
+              className={styles.shortcuts}
+              role="group"
+              aria-label={t("Jump to setting")}
+            >
+              {available.sessionLink && (
+                <button
+                  type="button"
+                  onClick={() => openMatch({ section: "general", id: "link" })}
+                >
+                  {t("Jump to conversation link")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  openMatch({ section: "general", id: "diagnostics" })
+                }
+              >
+                {t("Jump to diagnostics")}
+              </button>
+            </div>
+          )}
           <SurfaceBoundary
             key={effectiveSection}
             name={labels[effectiveSection]}

@@ -2493,6 +2493,9 @@ const catalog: Readonly<Record<string, string>> = {
   "Continue without it": "不等了，继续",
   "Conversation copied as Markdown.": "已把对话复制为 Markdown。",
   "Conversation details": "对话详情",
+  "Jump to setting": "跳转到设置项",
+  "Jump to conversation link": "跳到对话链接",
+  "Jump to diagnostics": "跳到诊断信息",
   "Conversation link": "对话链接",
   "Conversation link copied.": "已复制对话链接。",
   "Copies a redacted snapshot: connection status, recovery detail, and app identity. No credentials.":
