@@ -30,6 +30,8 @@ import {
   newChat,
   TOKEN,
   turnFlagOn,
+  allowFileOutputs,
+  revokeFileOutputs,
 } from "./two-modes";
 import { interceptRequests, sendError } from "./wire";
 
@@ -452,10 +454,7 @@ test("a denied Chat write offers file outputs and saves only on the user's next 
   expect(await axeViolations(page, "main", WCAG_AA)).toEqual([]);
   expect(sets()).toEqual([set("read_only"), set("workspace_write")]);
   readsBefore = reads();
-  await page
-    .getByRole("button", { name: "Turn off file outputs" })
-    .first()
-    .click();
+  await revokeFileOutputs(page).click();
   await expect(page.getByRole("button", allowButton).first()).toBeVisible();
   await expect(allow).toHaveCount(0);
   await expect.poll(reads).toBeGreaterThan(readsBefore);
@@ -497,9 +496,7 @@ test("a failed set is reported, never retried, and re-read restores the server t
     }
   });
   await newChat(page);
-  const allow = page
-    .getByRole("button", { name: "Allow file outputs" })
-    .first();
+  const allow = allowFileOutputs(page);
   await allow.click();
   await expect(page.getByRole("alert")).toContainText("set incomplete");
   // The failure was reported once; the page sent exactly one write, no retry.
@@ -530,12 +527,8 @@ test("nothing starts while a chat's permission change is unconfirmed, from Enter
   await turnFlagOn(page);
   const receipt = await holdPermissionReceipt(page);
   await newChat(page);
-  const allow = page
-    .getByRole("button", { name: "Allow file outputs" })
-    .first();
-  const revoke = page
-    .getByRole("button", { name: "Turn off file outputs" })
-    .first();
+  const allow = allowFileOutputs(page);
+  const revoke = revokeFileOutputs(page);
   const tryToSend = async (text: string) => {
     await composer(page).fill(text);
     await composer(page).press("Enter");
@@ -544,9 +537,7 @@ test("nothing starts while a chat's permission change is unconfirmed, from Enter
     await expect(composer(page)).toHaveValue(text);
   };
 
-  receipt.arm();
-  await allow.click();
-  await expect.poll(receipt.isHeld).toBe(true);
+  await receipt.holdNext(() => allow.click());
   await tryToSend("Chat draft fixture as a file");
   await expect(
     page.getByText(
@@ -562,9 +553,7 @@ test("nothing starts while a chat's permission change is unconfirmed, from Enter
 
   // A revoke the server does not confirm stays closed, is never sent again,
   // and only a re-read of the server's own value opens the chat.
-  receipt.arm();
-  await revoke.click();
-  await expect.poll(receipt.isHeld).toBe(true);
+  await receipt.holdNext(() => revoke.click());
   await tryToSend("Still allowed to write?");
   receipt.release((result) => {
     result.applied = false;
@@ -600,12 +589,7 @@ test("another tab waits for a chat's permission change, and a late receipt opens
   await tab.getByRole("button", { name: "Take over here" }).click();
 
   // This tab's Allow is outstanding: the other tab holds the same chat.
-  receipt.arm();
-  await page
-    .getByRole("button", { name: "Allow file outputs" })
-    .first()
-    .click();
-  await expect.poll(receipt.isHeld).toBe(true);
+  await receipt.holdNext(() => allowFileOutputs(page).click());
   await expect(
     permissionNotice(tab, "Another tab is changing this chat's permission."),
   ).toBeVisible();
@@ -622,30 +606,21 @@ test("another tab waits for a chat's permission change, and a late receipt opens
 
   // A revoke answered after this tab moved to a new chat leaves that chat
   // alone and the first one unconfirmed in both tabs.
-  receipt.arm();
-  await page
-    .getByRole("button", { name: "Turn off file outputs" })
-    .first()
-    .click();
-  await expect.poll(receipt.isHeld).toBe(true);
+  await receipt.holdNext(() => revokeFileOutputs(page).click());
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect.poll(() => openSessionId(page)).not.toBe(chat);
   await composer(page).fill("A new chat sends at once");
   await composer(page).press("Enter");
   await expect.poll(receipt.starts).toBe(1);
   receipt.release();
-  await expect(
-    page.getByRole("button", { name: "Allow file outputs" }).first(),
-  ).toBeVisible();
+  await expect(allowFileOutputs(page)).toBeVisible();
   await expect(permissionNotice(tab, unconfirmedPermission)).toBeVisible();
   await selectSession(productNavigation(page), row);
   await expect(permissionNotice(page, unconfirmedPermission)).toBeVisible();
   await page
     .getByRole("button", { name: "Re-read the server's permission" })
     .click();
-  await expect(
-    page.getByRole("button", { name: "Allow file outputs" }).first(),
-  ).toBeVisible();
+  await expect(allowFileOutputs(page)).toBeVisible();
   expect(receipt.updates).toHaveLength(2);
 });
 
@@ -684,18 +659,13 @@ test("two chats keep their own file-outputs state and files apart", async ({
   // Weekly notes draft: its server permission is write → on.
   await chatRow(page, "Weekly notes draft").click();
   await expect(page.getByText("File outputs on").first()).toBeVisible();
-  await page
-    .getByRole("button", { name: "Turn off file outputs" })
-    .first()
-    .click();
+  await revokeFileOutputs(page).click();
   const notesId = frames.calls("session/open").at(-1)?.params?.session_id;
   expect(frames.calls("permission/profile/set").at(-1)?.params).toEqual({
     session_id: notesId,
     update: { mode: "read_only", network: "deny" },
   });
-  await expect(
-    page.getByRole("button", { name: "Allow file outputs" }).first(),
-  ).toBeVisible();
+  await expect(allowFileOutputs(page)).toBeVisible();
 
   // Talk outline: untouched — its own server permission still says write.
   await chatRow(page, "Talk outline").click();
@@ -715,12 +685,7 @@ test("two chats keep their own file-outputs state and files apart", async ({
   await modeButton(phone, "Chat").tap();
   await chatRow(phone, "Weekly notes draft").tap();
   expect(
-    (
-      await phone
-        .getByRole("button", { name: "Allow file outputs" })
-        .first()
-        .boundingBox()
-    )?.height ?? 0,
+    (await allowFileOutputs(phone).boundingBox())?.height ?? 0,
   ).toBeGreaterThanOrEqual(44);
 });
 

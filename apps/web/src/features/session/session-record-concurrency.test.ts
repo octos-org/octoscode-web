@@ -3,7 +3,6 @@ import { CORE_UI_METHODS } from "@octos-org/octoscode-client";
 import {
   approvalRequested,
   boundedWait,
-  config,
   enqueue,
   envelope,
   flush,
@@ -12,6 +11,7 @@ import {
   open,
   rows,
   starts,
+  startsFor,
   terminal,
 } from "./session-record-test-fixture.ts";
 
@@ -52,9 +52,7 @@ describe("SessionRecordManager three-record concurrency", () => {
       // B: finish B1; the B2 start OBSERVER is registered BEFORE the event
       // that advances the queue (B1's terminal).
       h.client.emit(envelope("B", "B1", 1, "assistant_delta", { text: "b1" }));
-      const b2Entered = new Promise<void>((resolve) => {
-        h.client.startEntered.push(() => resolve());
-      });
+      const b2Entered = h.client.nextStart();
       h.client.emit(terminal("B", "B1", 2));
       await b2Entered;
       expect(starts(h.client)).toContainEqual(["B", "B2"]);
@@ -64,15 +62,11 @@ describe("SessionRecordManager three-record concurrency", () => {
       expect(h.client.interrupts.length).toBe(1);
       expect(JSON.stringify(h.client.interrupts[0])).toContain("B");
       expect(JSON.stringify(h.client.interrupts[0])).toContain("B2");
-      expect(starts(h.client).filter(([s]) => s === "A")).toEqual([
-        ["A", "A1"],
-      ]);
+      expect(startsFor(h.client, "A")).toEqual(["A1"]);
       h.client.emit(terminal("B", "B2", 3));
       // C likewise: observer before C1's terminal, then C2's own terminal.
       h.client.emit(envelope("C", "C1", 1, "assistant_delta", { text: "c1" }));
-      const c2Entered = new Promise<void>((resolve) => {
-        h.client.startEntered.push(() => resolve());
-      });
+      const c2Entered = h.client.nextStart();
       h.client.emit(terminal("C", "C1", 2));
       await c2Entered;
       expect(starts(h.client)).toContainEqual(["C", "C2"]);
@@ -86,9 +80,7 @@ describe("SessionRecordManager three-record concurrency", () => {
         ["C", "C2"],
       ]);
       // A's second turn NEVER started while blocked.
-      expect(starts(h.client).filter(([s]) => s === "A")).toEqual([
-        ["A", "A1"],
-      ]);
+      expect(startsFor(h.client, "A")).toEqual(["A1"]);
       // FOREIGN resolution: B-scoped decision for A's approval id must NOT
       // clear A's pending interaction.
       h.client.emit({
@@ -130,9 +122,7 @@ describe("SessionRecordManager three-record concurrency", () => {
           approval_scope: "turn",
         },
       ]);
-      const a2Entered = new Promise<void>((resolve) => {
-        h.client.startEntered.push(() => resolve());
-      });
+      const a2Entered = h.client.nextStart();
       h.client.emit(terminal("A", "A1", 11));
       await a2Entered;
       h.client.emit(terminal("A", "A2", 12));
@@ -146,27 +136,19 @@ describe("SessionRecordManager three-record concurrency", () => {
         ["A", "A2"],
       ]);
       // Exact OWNING timelines; no cross-session contamination.
-      expect(rows(a)).toEqual([
-        ["user:A1", "A1"],
-        ["assistant:A1:default", "a1"],
-        ["terminal:A1", ""],
-        ["user:A2", "A2"],
-        ["terminal:A2", ""],
-      ]);
-      expect(rows(b)).toEqual([
-        ["user:B1", "B1"],
-        ["assistant:B1:default", "b1"],
-        ["terminal:B1", ""],
-        ["user:B2", "B2"],
-        ["terminal:B2", ""],
-      ]);
-      expect(rows(c)).toEqual([
-        ["user:C1", "C1"],
-        ["assistant:C1:default", "c1"],
-        ["terminal:C1", ""],
-        ["user:C2", "C2"],
-        ["terminal:C2", ""],
-      ]);
+      for (const [record, first, second, reply] of [
+        [a, "A1", "A2", "a1"],
+        [b, "B1", "B2", "b1"],
+        [c, "C1", "C2", "c1"],
+      ] as const) {
+        expect(rows(record)).toEqual([
+          [`user:${first}`, first],
+          [`assistant:${first}:default`, reply],
+          [`terminal:${first}`, ""],
+          [`user:${second}`, second],
+          [`terminal:${second}`, ""],
+        ]);
+      }
       expect(h.client.status).toBe("connected");
     } finally {
       h.manager.suspendRecords();
@@ -198,11 +180,7 @@ describe("SessionRecordManager three-record concurrency", () => {
             },
           ],
         });
-      const reopened = await h.manager.openOnRecord(
-        config("A"),
-        h.pool.client,
-        new AbortController().signal,
-      );
+      const reopened = await open(h, "A");
       expect(reopened).toBe(a);
       await flush();
       expect(reopened.interactions.getSnapshot().approval?.body).toBe(
@@ -210,13 +188,9 @@ describe("SessionRecordManager three-record concurrency", () => {
       );
       // Queue ADMISSION may stay allowed while the interaction blocks; the
       // proof is NO start/drain until the owner terminal event.
-      expect(
-        reopened.controller.enqueueTurn({ turnId: "A2", text: "A2" }),
-      ).toBe(true);
+      enqueue(reopened, "A2");
       await flush();
-      expect(starts(h.client).filter(([s]) => s === "A")).toEqual([
-        ["A", "A1"],
-      ]);
+      expect(startsFor(h.client, "A")).toEqual(["A1"]);
       await reopened.interactions.respondApproval("approve", "turn");
       expect(h.client.responses).toEqual([
         {
@@ -226,9 +200,7 @@ describe("SessionRecordManager three-record concurrency", () => {
           approval_scope: "turn",
         },
       ]);
-      const a2Entered = new Promise<void>((resolve) => {
-        h.client.startEntered.push(() => resolve());
-      });
+      const a2Entered = h.client.nextStart();
       h.client.emit(terminal("A", "A1", 6));
       await boundedWait("reconnect A2 start", a2Entered);
       h.client.emit(terminal("A", "A2", 7));

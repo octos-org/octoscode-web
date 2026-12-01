@@ -43,3 +43,10 @@ export async function newChat(page: Page) {
     "Ask Octos anything…",
   );
 }
+
+/** The first file-output control is the one shown in the current Chat. */
+export const allowFileOutputs = (page: Page) =>
+  page.getByRole("button", { name: "Allow file outputs" }).first();
+
+export const revokeFileOutputs = (page: Page) =>
+  page.getByRole("button", { name: "Turn off file outputs" }).first();

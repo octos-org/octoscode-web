@@ -9,7 +9,13 @@ import { postFixture } from "./fixture-controls";
  */
 import { expect, test } from "@playwright/test";
 import { observeFrames } from "./turn-observers.ts";
-import { composer, modeButton, newChat, turnFlagOn } from "./two-modes.ts";
+import {
+  allowFileOutputs,
+  composer,
+  modeButton,
+  newChat,
+  turnFlagOn,
+} from "./two-modes.ts";
 import { openSettings } from "./sessions.ts";
 
 /** A genuine one-page PDF, so the in-page viewer renders rather than erroring. */
@@ -65,10 +71,7 @@ test("the outputs drawer lists and previews a folder input the model never wrote
   });
 
   // The model's own output rides the draft fixture's write.
-  await page
-    .getByRole("button", { name: "Allow file outputs" })
-    .first()
-    .click();
+  await allowFileOutputs(page).click();
   await expect(page.getByText("File outputs on").first()).toBeVisible();
   await composer(page).fill("Chat draft fixture as a file");
   await composer(page).press("Enter");

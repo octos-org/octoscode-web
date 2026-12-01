@@ -49,10 +49,10 @@ test("a read-only template waits for the permission receipt before sending", asy
   await connectAndStartWorkspace(page, "/workspace/templates-read-receipt");
   const home = page.getByRole("region", { name: "What can Octos help with?" });
   const composer = messageBox(page);
-  receipt.arm();
-  await useTemplate(page, "Review recent changes");
-  await composer.press("Enter");
-  await expect.poll(receipt.isHeld).toBe(true);
+  await receipt.holdNext(async () => {
+    await useTemplate(page, "Review recent changes");
+    await composer.press("Enter");
+  });
   // Sending again while the receipt is outstanding sends nothing either.
   await composer.press("Enter");
   expect(receipt.starts()).toBe(0);

@@ -114,9 +114,7 @@ for (const [answer, edit] of [
   }) => {
     const receipt = await holdPermissionReceipt(page);
     const retry = await prepareDeniedWrite(page);
-    receipt.arm();
-    await retry.click();
-    await expect.poll(receipt.isHeld).toBe(true);
+    await receipt.holdNext(() => retry.click());
     const before = receipt.starts();
     receipt.release(edit);
     await expect(

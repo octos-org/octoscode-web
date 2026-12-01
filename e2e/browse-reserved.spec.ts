@@ -1,4 +1,9 @@
-import { messageBox, connectZh, connect } from "./fixture-session";
+import {
+  BROWSE_TOKEN,
+  folderPicker,
+  openFolderPicker,
+} from "./workspace-picker";
+import { messageBox, connectZh } from "./fixture-session";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -8,48 +13,22 @@ import { expect, test } from "@playwright/test";
  * path stays editable and choosing another folder must still work; the
  * reserved boundary itself is unchanged.
  */
-const BROWSE_TOKEN = "workspace-browse-e2e-token";
-const RESERVED = "protected Chat workspace";
-
-async function connectBrowse(page: import("@playwright/test").Page) {
-  await connect(page, "/", BROWSE_TOKEN);
-  const form = page.getByRole("region", {
-    name: /Add workspace|Browse server folders/,
-  });
-  await expect(form).toBeVisible();
-}
-
-async function openTmpFolder(page: import("@playwright/test").Page) {
-  const browser = page.getByRole("region", { name: "Browse server folders" });
-  if (!(await browser.isVisible().catch(() => false))) {
-    await page.getByRole("button", { name: "Browse server folders" }).click();
-  }
-  // Up to the root, then into /tmp.
-  for (const _step of [0, 1]) {
-    await page.getByRole("button", { name: "Go to the parent folder" }).click();
-  }
-  await page.getByRole("button", { name: "Open folder tmp" }).click();
-}
-
 test("browse shows the reserved refusal, keeps the path, and recovers (N73)", async ({
   page,
 }) => {
-  await connectBrowse(page);
-  await openTmpFolder(page);
-  await page.getByRole("button", { name: "Open folder t0875-home" }).click();
-  await page
-    .getByRole("button", { name: "Use this folder", exact: true })
-    .click();
+  const picker = await openFolderPicker(page);
+  await picker.up(2);
+  await picker.folder("tmp").click();
+  await picker.folder("t0875-home").click();
+  await picker.use.click();
 
   // The typed refusal appears in the browse view instead of vanishing.
   const refusal = page.getByRole("alert");
-  await expect(refusal).toContainText(RESERVED);
+  await expect(refusal).toContainText("protected Chat workspace");
   // The browser stays usable — the refusal is not an empty session and the
   // client did not auto-swap folders. Siblings sit one level up.
-  await page.getByRole("button", { name: "Go to the parent folder" }).click();
-  await expect(
-    page.getByRole("button", { name: "Open folder t0875-safe" }),
-  ).toBeVisible();
+  await picker.parent.click();
+  await expect(picker.folder("t0875-safe")).toBeVisible();
 
   // The typed path is preserved for the manual form.
   await page.getByRole("button", { name: "Enter path manually" }).click();
@@ -57,25 +36,21 @@ test("browse shows the reserved refusal, keeps the path, and recovers (N73)", as
   await expect(form.getByLabel("Server workspace path")).toHaveValue(
     "/tmp/t0875-home",
   );
-  await page.getByRole("button", { name: "Browse server folders" }).click();
+  await picker.browse.click();
   // Browsing reopens at the refused path; its parent is /tmp itself.
-  await page.getByRole("button", { name: "Go to the parent folder" }).click();
+  await picker.parent.click();
 
   // A plain (non-reserved) refusal is shown the same way.
-  await page.getByRole("button", { name: "Open folder t0875-broken" }).click();
-  await page
-    .getByRole("button", { name: "Use this folder", exact: true })
-    .click();
+  await picker.folder("t0875-broken").click();
+  await picker.use.click();
   await expect(page.getByRole("alert")).toContainText(
     "workspace validation failed",
   );
 
   // Recovery: a normal folder opens the coding session.
-  await page.getByRole("button", { name: "Go to the parent folder" }).click();
-  await page.getByRole("button", { name: "Open folder t0875-safe" }).click();
-  await page
-    .getByRole("button", { name: "Use this folder", exact: true })
-    .click();
+  await picker.parent.click();
+  await picker.folder("t0875-safe").click();
+  await picker.use.click();
   await expect(messageBox(page)).toBeEnabled();
 });
 
@@ -85,16 +60,12 @@ test.describe("zh", () => {
     page,
   }) => {
     await connectZh(page, BROWSE_TOKEN);
-    const browser = page.getByRole("region", { name: "浏览服务器文件夹" });
-    await expect(browser).toBeVisible();
-    for (const _step of [0, 1]) {
-      await page.getByRole("button", { name: "转到上一级文件夹" }).click();
-    }
-    await page.getByRole("button", { name: "打开文件夹 tmp" }).click();
-    await page.getByRole("button", { name: "打开文件夹 t0875-home" }).click();
-    await page
-      .getByRole("button", { name: "使用此文件夹", exact: true })
-      .click();
+    const picker = folderPicker(page, "zh");
+    await expect(picker.surface).toBeVisible();
+    await picker.up(2);
+    await picker.folder("tmp").click();
+    await picker.folder("t0875-home").click();
+    await picker.use.click();
     const refusal = page.getByRole("alert");
     await expect(refusal).toContainText("受保护的 Chat 工作区");
     await expect(
