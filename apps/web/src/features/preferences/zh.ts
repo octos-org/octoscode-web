@@ -2703,6 +2703,12 @@ const catalog: Readonly<Record<string, string>> = {
   On: "已开启",
   "On request": "按需询问",
   "Open conversation": "打开对话",
+  "Send or clear this input before opening another conversation. Copy it first if you want to keep it.":
+    "打开其他对话前，请先发送或清空输入。如需保留，请先复制。",
+  "Finish the current response and remove queued messages before opening this conversation.":
+    "请等当前回复结束并清空排队的消息，再打开这个对话。",
+  "This conversation is no longer available on this server.":
+    "这段对话在当前服务器上已不可用。",
   "Open saved conversation": "打开保存的对话",
   "Open sessions": "打开会话列表",
   "Open this conversation on the connected server. Check that the server and workspace match the link you saved.":
@@ -3560,6 +3566,14 @@ const catalog: Readonly<Record<string, string>> = {
   "Waiting for you": "等你处理",
   "Nothing is waiting for your approval or answer.": "没有等你批准或回答的事。",
   "No session is running.": "没有正在运行的会话。",
+  "Remote control lists sessions from these folders: {folders}":
+    "遥控页查询以下文件夹中的会话：{folders}",
+  "Open a conversation link": "打开对话链接",
+  "Paste the link from your desktop": "粘贴从电脑复制的链接",
+  "Paste the full conversation link copied from your desktop.":
+    "请粘贴从电脑复制的完整对话链接。",
+  "This link is for a different Octos site. Open it on that site.":
+    "这个链接来自另一个 Octos 站点，请在对应站点打开。",
   "No recent sessions in these folders.": "这些文件夹里还没有会话。",
   "Open the full workspace": "打开完整版",
   "Untitled session": "未命名会话",

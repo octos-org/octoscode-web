@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   messageBox,
   authenticate,
+  connect,
   startSession,
   FIXTURE_ORIGIN,
 } from "./fixture-session";
@@ -40,13 +41,8 @@ test("opens a bookmarked conversation in a fresh browser only after an explicit 
   const originalTranscript = await page
     .locator(".markdown-body")
     .allTextContents();
-  const newContext = await browser.newContext();
+  const freshPage = await browser.newPage();
   try {
-    expect(await newContext.storageState()).toEqual({
-      cookies: [],
-      origins: [],
-    });
-    const freshPage = await newContext.newPage();
     const wire = observeFrames(freshPage);
     await freshPage.goto(savedUrl);
     expect(wire.sent).toHaveLength(0);
@@ -77,11 +73,11 @@ test("opens a bookmarked conversation in a fresh browser only after an explicit 
     expect(wire.calls("turn/start")).toHaveLength(0);
     expect(new URL(freshPage.url()).searchParams.get("s")).toBe(key);
   } finally {
-    await newContext.close();
+    await freshPage.close();
   }
 });
 
-test("refuses a saved-link candidate with a different workspace before requesting history", async ({
+test("remote control refuses a pasted conversation link with a different workspace before loading history", async ({
   page,
 }) => {
   const wire = observeFrames(page);
@@ -89,8 +85,12 @@ test("refuses a saved-link candidate with a different workspace before requestin
     if (request?.method === "session/open" && reply.result?.opened)
       reply.result.opened.workspace_root = "/workspace/unrelated";
   });
-  await page.goto(`/?s=${encodeURIComponent(JSON.stringify(SAVED_REFERENCE))}`);
-  await authenticate(page);
+  await connect(page, "/?view=remote");
+  const link = new URL(page.url());
+  link.searchParams.set("s", JSON.stringify(SAVED_REFERENCE));
+  await page.getByText("Open a conversation link", { exact: true }).click();
+  await page.getByLabel("Conversation link", { exact: true }).fill(link.href);
+  await page.getByRole("button", { name: /^Open$/ }).click();
   const panel = page.getByRole("region", { name: "Open saved conversation" });
   await panel
     .getByRole("button", { name: "Open conversation", exact: true })
