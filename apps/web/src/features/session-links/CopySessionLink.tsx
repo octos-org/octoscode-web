@@ -54,6 +54,7 @@ export function CopySessionLink({
   return (
     <div className={styles.control}>
       <button
+        data-setting-focus=""
         type="button"
         className={styles.button}
         disabled={disabled || state.phase === "copying"}

@@ -217,6 +217,28 @@
   font-size: 0.875rem;
   margin: 6px 8px;
 }
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-bottom: 8px;
+}
+.shortcuts button {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.shortcuts button:hover,
+.shortcuts button:focus-visible {
+  color: var(--dsw-alias-label-primary);
+}
 .options [data-settings-group] + [data-settings-group] {
   margin-block-start: 28px;
 }

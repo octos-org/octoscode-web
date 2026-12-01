@@ -15,14 +15,14 @@ test("a second tab sees the lock, takes over, and the first tab sees the loss", 
 }) => {
   await startSession(page, "/workspace/tab-lock");
 
-  // Tab A: copy the confirmed session link from Settings → General.
   const settings = await openSettings(page, "General");
+  const copy = settings.getByRole("button", { name: "Copy conversation link" });
   await settings
-    .getByRole("button", { name: "Copy conversation link" })
-    .click();
+    .getByRole("button", { name: "Jump to conversation link" })
+    .press("Enter");
+  await expect(copy).toBeFocused();
+  await copy.press("Enter");
 
-  // Clipboard access may be denied in the test browser; the component then
-  // exposes the URL through a read-only textarea.
   let link: string | null = null;
   const fallback = settings.getByLabel("Conversation link");
   try {
