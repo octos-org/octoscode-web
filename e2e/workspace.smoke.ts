@@ -16,6 +16,15 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  const statusStrip = "**/SessionStatusStrip-*.js";
+  // WebKit can reuse the first document's module without a routable request.
+  await page.route(statusStrip, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "cache-control": "no-store" },
+    });
+  });
   await connect(page);
   const input = messageBox(page);
   const history = page.getByRole("heading", {
@@ -33,7 +42,7 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
   await input.fill("尚未发送\n保留我的草稿");
   // Restoring the conversation must not wait for its optional status control.
   const strip = Promise.withResolvers<Route>();
-  await page.route("**/SessionStatusStrip-*.js", strip.resolve, { times: 1 });
+  await page.route(statusStrip, strip.resolve, { times: 1 });
   await page.reload({ waitUntil: "domcontentloaded" });
   const request = await strip.promise;
   try {
