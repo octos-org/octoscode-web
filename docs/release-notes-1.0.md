@@ -260,6 +260,20 @@ use v2.1.0.
 - On a phone, focus returns to the message area after an approval. Download
   buttons keep focus. Preview buttons name their file ([#542], [#534], [#493]).
 
+## Verified in the 1.0 candidate
+
+On web `a72a49b` and Octos `2a0be53`, a desktop Chat delivered a Markdown file
+that matched the downloaded copy byte for byte. Searching for the filename
+opened its preview in **Recent outputs**. Returning to the source Chat restored
+the unsent draft. A message held during a Core restart survived a page reload
+and went out once when the user chose **Send**.
+
+In Code, the assistant repaired a sample project and all three project tests
+passed. A separate 390 px touch browser reopened the same session, showed its
+diff and stopped an active desktop turn. A browser-fixture check also combined a
+saved template, output search, bulk archive and restore, and an offline draft in
+one session-switching workflow.
+
 ## Upgrade from v0.22
 
 Upgrade the app first, then Octos. The app needs no Octos upgrade to start: on
