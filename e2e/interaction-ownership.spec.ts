@@ -19,10 +19,6 @@ import { observeFrames, type WireFrame } from "./turn-observers";
 const APPROVAL_TITLE = "Run product checks?";
 const QUESTION_TITLE = "Choose verification depth";
 
-// v0.10.0's QueuedPrompts replaced our pre-rebase `.prompt-queue` div with
-// `<section aria-label="Queued prompts">` under CSS-module class names
-// (apps/web/src/features/composer/QueuedPrompts.tsx:14). Target the accessible
-// name — the stable contract — never a module-hashed class.
 const promptQueue = (page: Page) =>
   page.getByRole("region", { name: "Queued prompts" });
 
@@ -55,13 +51,12 @@ interface PendingQuestion {
   turnId: string;
 }
 
-/**
- * Take the next not-yet-seen `user_question/requested` frame off the wire.
- * Requires an exact `method` match, all three ids present/non-empty/typed,
- * and that the captured (session_id, turn_id) pair is backed by EXACTLY ONE
- * real observed `turn/start` from the probe — uniqueness of ids alone is not
- * accepted as evidence of ownership.
- */
+function requiredId(value: unknown): string {
+  if (typeof value !== "string" || !value)
+    throw new Error("Missing interaction identity");
+  return value;
+}
+
 async function nextPendingQuestion(
   frames: Frames,
   seen: Set<string>,
@@ -76,23 +71,9 @@ async function nextPendingQuestion(
       );
   await expect.poll(() => fresh().length).toBeGreaterThan(0);
   const frame = fresh()[0]!;
-  const sessionId: unknown = frame.params?.session_id;
-  const questionId: unknown = frame.params?.question_id;
-  const turnId: unknown = frame.params?.turn_id;
-  if (
-    typeof sessionId !== "string" ||
-    typeof questionId !== "string" ||
-    typeof turnId !== "string" ||
-    sessionId.length === 0 ||
-    questionId.length === 0 ||
-    turnId.length === 0
-  ) {
-    throw new Error(
-      "Expected non-empty typed session_id, question_id and turn_id",
-    );
-  }
-  // The question must be owned by a real turn the client actually started:
-  // exactly one observed turn/start carries this (session_id, turn_id).
+  const sessionId = requiredId(frame.params?.session_id);
+  const questionId = requiredId(frame.params?.question_id);
+  const turnId = requiredId(frame.params?.turn_id);
   const owningStarts = frames
     .calls("turn/start")
     .filter(
@@ -114,12 +95,9 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   await expect(composer(page)).toBeEnabled();
   await sendPrompt(page, "Topic scope approval fixture");
   await expect.poll(() => probe.calls("turn/start").length).toBe(1);
-  const { session_id: sessionId, turn_id: turnId } =
-    probe.calls("turn/start")[0]!.params!;
-  expect(typeof sessionId).toBe("string");
-  expect(typeof turnId).toBe("string");
-  if (typeof sessionId !== "string" || typeof turnId !== "string")
-    throw new Error("Expected exact native owner identity");
+  const owner = probe.calls("turn/start")[0]!.params;
+  const sessionId = requiredId(owner?.session_id);
+  const turnId = requiredId(owner?.turn_id);
   expect(sessionId).not.toContain("#");
   await sendPrompt(page, "Continue after the genuine owner interaction");
   await expect(promptQueue(page).locator("strong")).toHaveText("1 queued");
@@ -187,17 +165,8 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   });
 });
 
-/**
- * Concurrent, cross-Session question ownership: three Sessions each park a
- * structured question at the SAME time. Every question stays bound to its own
- * Session and is restored when the user returns to it; answering out of order
- * (B, then A, then C) resolves exactly one question per Session with the exact
- * native session_id, question_id, original turn_id and the picked option,
- * every ACK is correlated to its own respond request id and echoes that
- * question, and each Session receives exactly one *completed* terminal for
- * its own original turn. Switching alone never answers, cancels, or
- * interrupts anything. It makes no reconnect-survival claim.
- */
+// Capture each pending question before answering B, A and C, so a session
+// switch alone cannot satisfy the wire, ACK or terminal assertions.
 test("keeps three concurrent parked questions bound to their Sessions and resolves them out of order", async ({
   page,
 }) => {
@@ -267,12 +236,10 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
     expect(request.params!.answers).toEqual([{ selected_labels: ["Full"] }]);
     // The JSON-RPC response to THAT request id must echo the same question.
     await frames.settled(request);
-    const ack = frames.replyTo(request)!.result as {
-      accepted?: unknown;
-      question_id?: unknown;
-    };
-    expect(ack.accepted).toBe(true);
-    expect(ack.question_id).toBe(expected.questionId);
+    expect(frames.replyTo(request)!.result).toMatchObject({
+      accepted: true,
+      question_id: expected.questionId,
+    });
   };
 
   // Out of order: B, then A, then C.
@@ -299,34 +266,23 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
     .filter((frame) => frames.replyTo(frame)?.result);
   expect(new Set(acked.map((frame) => frame.id)).size).toBe(3);
 
-  // Exactly THREE terminals total for the captured A/B/C turns AND all of
-  // them completed. The all-terminal list holds ANY outcome, so an extra
-  // errored/interrupted terminal for one of these turns would break the
-  // total-count equality — a completed-only subset alone could hide it.
-  // Delivery order is not guaranteed across Sessions, so compare sorted sets.
-  const expectedTerminals = [a, b, c]
-    .map((q) => `${q.sessionId}|${q.turnId}`)
-    .sort();
-  const capturedTurns = new Set(expectedTerminals);
-  const terminals = () =>
+  // Include every terminal for these turns so a duplicate or non-completed
+  // terminal changes the result, regardless of cross-session delivery order.
+  const expectedTurns = [a, b, c].map((q) => `${q.sessionId}|${q.turnId}`);
+  const capturedTerminals = () =>
     frames
       .events("projection/envelope")
-      .filter((frame) => frame.params?.payload?.type === "turn_terminal");
-  const terminalKey = (frame: WireFrame): string =>
-    `${frame.params?.session_id}|${frame.params?.turn_id}`;
-  const allTerminalsForCapturedTurns = (): string[] =>
-    terminals()
-      .map(terminalKey)
-      .filter((key) => capturedTurns.has(key))
+      .flatMap(({ params }) => {
+        const key = `${params?.session_id}|${params?.turn_id}`;
+        if (
+          params?.payload?.type !== "turn_terminal" ||
+          !expectedTurns.includes(key)
+        )
+          return [];
+        return [`${key}|${params.payload.data?.outcome}`];
+      })
       .sort();
-  const completedTerminalsForCapturedTurns = (): string[] =>
-    terminals()
-      .filter((frame) => frame.params?.payload?.data?.outcome === "completed")
-      .map(terminalKey)
-      .filter((key) => capturedTurns.has(key))
-      .sort();
-  await expect.poll(allTerminalsForCapturedTurns).toEqual(expectedTerminals);
   await expect
-    .poll(completedTerminalsForCapturedTurns)
-    .toEqual(expectedTerminals);
+    .poll(capturedTerminals)
+    .toEqual(expectedTurns.map((key) => `${key}|completed`).sort());
 });

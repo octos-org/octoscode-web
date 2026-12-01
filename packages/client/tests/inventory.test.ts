@@ -30,12 +30,8 @@ function inventory(
   request: Parameters<typeof createInventoryCommands>[0]["request"],
   caps = managementCapabilities,
 ) {
-  return createInventoryCommands(
-    { request },
-    scope.session_id,
-    scope.profile_id,
-    caps,
-  );
+  const { session_id, profile_id } = scope;
+  return createInventoryCommands({ request }, session_id, profile_id, caps);
 }
 const connectorTarget = { session_id: scope.session_id, connector_id: "mcp-1" };
 const mcpStatus = { ...scope, servers: [], summary };
