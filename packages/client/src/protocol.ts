@@ -366,3 +366,9 @@ export type {
   DeliveredTextSnapshot,
 } from "./delivered-text.ts";
 export { MAX_EDIT_BYTES } from "./delivered-text.ts";
+
+export {
+  supportsConnectorForm,
+  parseConnectorField,
+  type ConnectorRequestScope,
+} from "./connector-elicitation.ts";

@@ -19,14 +19,13 @@ const scope = { session_id: "s1", profile_id: "p1" };
 
 const summary = { connected: 0, connecting: 0, failed: 0, disabled: 0 };
 const capabilities = makeCaps();
-const managementCapabilities: UiProtocolCapabilities = {
-  ...capabilities,
-  supported_features: [MCP_CONNECTOR_MANAGE_V1],
-  supported_methods: [
+const managementCapabilities = makeCaps({
+  features: [MCP_CONNECTOR_MANAGE_V1],
+  methods: [
     ...Object.values(MCP_CONNECTOR_METHODS),
     APPUI_INVENTORY_METHODS.MCP,
   ],
-};
+});
 function inventory(
   request: Parameters<typeof createInventoryCommands>[0]["request"],
   caps = managementCapabilities,
@@ -38,7 +37,7 @@ function inventory(
     caps,
   );
 }
-const connectorTarget = { session_id: "s1", connector_id: "mcp-1" };
+const connectorTarget = { session_id: scope.session_id, connector_id: "mcp-1" };
 const mcpStatus = { ...scope, servers: [], summary };
 describe("runtime inventory contracts", () => {
   it("projects MCP management fields without connector configuration", () => {
@@ -168,17 +167,15 @@ describe("runtime inventory contracts", () => {
     await commands.deleteConnector("mcp-1");
     await commands.setConnectorEnabled("mcp-1", false);
     await commands.reconnectConnector("mcp-1");
+    const connector = {
+      transport: "http",
+      name: "Docs",
+      url: "https://docs.example/mcp",
+    };
     expect(request.mock.calls).toEqual([
       [
         MCP_CONNECTOR_METHODS.CREATE,
-        {
-          session_id: "s1",
-          connector: {
-            transport: "http",
-            name: "Docs",
-            url: "https://docs.example/mcp",
-          },
-        },
+        { session_id: scope.session_id, connector },
       ],
       [
         MCP_CONNECTOR_METHODS.UPDATE,
@@ -194,6 +191,14 @@ describe("runtime inventory contracts", () => {
   });
   it("reads what the server saved from Core's real create result", async () => {
     // Captured from a startup-pinned profile on Core 4748d11b.
+    const connector = {
+      id: "mcp-c1023b4b",
+      name: "Fixture",
+      transport: "http",
+      enabled: true,
+      url: "https://fixture.invalid/mcp",
+      oauth: false,
+    };
     const request = vi.fn(async () => ({
       status: null,
       runtime: {
@@ -203,13 +208,8 @@ describe("runtime inventory contracts", () => {
         effective_from: "next_turn",
       },
       connector: {
-        id: "mcp-c1023b4b",
-        name: "Fixture",
-        transport: "http",
-        enabled: true,
-        url: "https://fixture.invalid/mcp",
+        ...connector,
         allowlist_entry_id: null,
-        oauth: false,
         scopes: [],
         concurrency_class: null,
       },
@@ -217,16 +217,9 @@ describe("runtime inventory contracts", () => {
     }));
     const commands = inventory(request);
     await expect(
-      commands.createHttpConnector("Fixture", "https://fixture.invalid/mcp"),
+      commands.createHttpConnector(connector.name, connector.url),
     ).resolves.toEqual({
-      connector: {
-        id: "mcp-c1023b4b",
-        name: "Fixture",
-        transport: "http",
-        enabled: true,
-        url: "https://fixture.invalid/mcp",
-        oauth: false,
-      },
+      connector,
       runtime: { restartRequired: true, effectiveFrom: "next_turn" },
       created: true,
       deleted: false,
