@@ -70,7 +70,11 @@ export function parseSessionListResult(
   value: unknown,
 ): SessionListResult | null {
   if (!isRecord(value) || !Array.isArray(value.sessions)) return null;
-  const sessions = value.sessions.map(parseSessionEntry);
+  const scoped =
+    value.work_mode !== "chat" &&
+    isNonEmptyString(value.workspace_root) &&
+    isNonEmptyString(value.profile_id);
+  const sessions = value.sessions.map((row) => parseSessionEntry(row, scoped));
   if (sessions.some((entry) => entry === null)) return null;
   // The scope attestation counts only when complete; half of one (or a
   // malformed one) attests nothing, so the listing reads as unscoped.
@@ -85,6 +89,9 @@ export function parseSessionListResult(
     ? {
         sessions: sessions as SessionListEntry[],
         workspace_root: value.workspace_root,
+        ...(value.fork_origins_complete === true
+          ? { fork_origins_complete: true as const }
+          : {}),
         profile_id: value.profile_id,
       }
     : { sessions: sessions as SessionListEntry[] };
@@ -132,7 +139,10 @@ export function parseSessionFilesListResult(
     : { files: files as SessionFileInfo[] };
 }
 
-function parseSessionEntry(value: unknown): SessionListEntry | null {
+function parseSessionEntry(
+  value: unknown,
+  scoped: boolean,
+): SessionListEntry | null {
   if (
     !isRecord(value) ||
     !isNonEmptyString(value.id) ||
@@ -142,8 +152,24 @@ function parseSessionEntry(value: unknown): SessionListEntry | null {
   ) {
     return null;
   }
+  const origin = scoped ? value.fork_origin : undefined;
+  const fork =
+    isRecord(origin) &&
+    isNonEmptyString(origin.parent_session_id) &&
+    origin.parent_session_id !== value.id &&
+    isNonNegativeInteger(origin.copied_messages) &&
+    (origin.after_turn === undefined || isNonNegativeInteger(origin.after_turn))
+      ? {
+          parent_session_id: origin.parent_session_id,
+          copied_messages: origin.copied_messages,
+          ...(origin.after_turn === undefined
+            ? {}
+            : { after_turn: origin.after_turn }),
+        }
+      : null;
   return {
     id: value.id,
+    ...(fork ? { fork_origin: fork } : {}),
     message_count: value.message_count,
     ...optionalString(value.title, "title"),
     ...optionalString(value.updated_at, "updated_at"),

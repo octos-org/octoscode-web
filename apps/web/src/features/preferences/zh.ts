@@ -138,8 +138,8 @@ const catalog: Readonly<Record<string, string>> = {
   Branches: "分支",
   "Session branches": "会话分支",
   "Close branches": "关闭分支列表",
-  "Branches recorded in this tab for this workspace and profile.":
-    "这里列出此标签页记录的、属于当前工作区及配置档案的分支。",
+  "Visible branches in this workspace and profile.":
+    "当前工作区和配置档案中可见的分支。",
   "Current session": "当前会话",
   "From {parent}": "源自 {parent}",
   "{count} messages copied · turn unknown":

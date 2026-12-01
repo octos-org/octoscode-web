@@ -431,6 +431,11 @@ export interface LaunchResolveResult {
 }
 
 export interface SessionListEntry {
+  fork_origin?: {
+    parent_session_id: string;
+    copied_messages: number;
+    after_turn?: number;
+  };
   id: string;
   message_count: number;
   title?: string;
@@ -453,6 +458,7 @@ export interface SessionListEntry {
 }
 
 export interface SessionListResult {
+  fork_origins_complete?: true;
   sessions: SessionListEntry[];
   /**
    * Present only when the server actually scoped the listing to one project

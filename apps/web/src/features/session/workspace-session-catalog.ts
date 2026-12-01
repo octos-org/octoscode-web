@@ -10,7 +10,7 @@ import {
 } from "@octos-org/octoscode-client/protocol";
 import { isFullSessionForProfile } from "../resume/resume-binding.ts";
 import { errorMessage } from "../../shared/errors.ts";
-import type { KnownSessionRef } from "./known-session-registry.ts";
+import type { ForkOrigin, KnownSessionRef } from "./known-session-registry.ts";
 
 /**
  * The server's per-workspace session catalog, read through
@@ -24,6 +24,7 @@ import type { KnownSessionRef } from "./known-session-registry.ts";
  * "a candidate id the server reported for this workspace and profile".
  */
 export interface WorkspaceCatalogSession {
+  readonly fork?: ForkOrigin;
   readonly sessionId: string;
   readonly profileId: string;
   readonly workspaceRoot: string;
@@ -43,6 +44,7 @@ export interface WorkspaceCatalogSession {
  * keeps the last attested rows.
  */
 export interface WorkspaceCatalogState {
+  readonly forkOriginsComplete?: boolean;
   readonly canonicalRoot?: string;
   readonly status: "unscoped" | "loaded" | "error";
   readonly sessions: readonly WorkspaceCatalogSession[];
@@ -75,6 +77,15 @@ export function catalogSessionsFromList(
     const updatedAt = entry.updated_at ? Date.parse(entry.updated_at) : NaN;
     rows.push({
       sessionId: entry.id,
+      ...(entry.fork_origin
+        ? {
+            fork: {
+              parentSessionId: entry.fork_origin.parent_session_id,
+              copiedMessages: entry.fork_origin.copied_messages,
+              turn: entry.fork_origin.after_turn ?? null,
+            },
+          }
+        : {}),
       profileId,
       workspaceRoot,
       title: entry.title?.trim() || null,
@@ -214,6 +225,7 @@ export function createWorkspaceSessionCatalog(deps: {
                 ? {
                     status: "loaded",
                     canonicalRoot: result.workspace_root,
+                    forkOriginsComplete: result.fork_origins_complete === true,
                     sessions: catalogSessionsFromList(
                       path,
                       deps.profileId,
@@ -229,8 +241,8 @@ export function createWorkspaceSessionCatalog(deps: {
               previous.status === "unscoped"
                 ? UNSCOPED
                 : {
+                    ...previous,
                     status: "error",
-                    sessions: previous.sessions,
                     error: errorMessage(reason),
                   };
           }
