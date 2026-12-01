@@ -3048,6 +3048,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Handing the sign-in back to Octoscode…": "正在把授权交回 Octoscode…",
   "This connector is no longer in the saved setup.":
     "这个连接器已经不在保存的配置里了。",
+  "Check that the connector service can start on the Octos server. If it still fails, ask your administrator to check its startup logs.":
+    "先检查连接器服务能否在 Octos 服务器上启动。如果仍然失败，请管理员查看该服务的启动日志。",
   "This server only reconnects connectors when it restarts.":
     "这台服务只有重启时才会重新连接连接器。",
   "Saved. This server only loads connector changes when it restarts, so this list still shows what is running now.":

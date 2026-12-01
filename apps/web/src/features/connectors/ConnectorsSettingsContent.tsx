@@ -77,6 +77,8 @@ type Editor = {
 
 const PERMISSION_ERROR =
   /forbidden|permission denied|not authorized|unauthorized|session ingress|host-managed|profile.*write/i;
+const STDIO_STARTUP_ERROR =
+  /^(?:failed to spawn MCP server|MCP initialize failed|MCP handshake timed out)\b/i;
 const NOT_FOUND_ERROR = /mcp_connector not found/i;
 
 /** Why the server says this access cannot manage connectors (T-0056). */
@@ -120,6 +122,28 @@ function addEditor(
 
 function connectorName(server: RuntimeMcpServer): string {
   return server.displayName?.trim() || server.id;
+}
+
+function ConnectorError({
+  message,
+  enabledStdio,
+}: {
+  message: string;
+  enabledStdio: boolean;
+}) {
+  const t = useUiText();
+  return (
+    <>
+      <p className={styles.error}>{message.slice(0, 512)}</p>
+      {enabledStdio && STDIO_STARTUP_ERROR.test(message) ? (
+        <p className={styles.meta}>
+          {t(
+            "Check that the connector service can start on the Octos server. If it still fails, ask your administrator to check its startup logs.",
+          )}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 function savedConnectorText(
@@ -836,7 +860,14 @@ export function ConnectorsSettingsContent({
                     {t("{count} tools", { count: server.toolCount })}
                   </p>
                   {server.error && !(showSignIn && signInNeeded) ? (
-                    <p className={styles.error}>{server.error.slice(0, 512)}</p>
+                    <ConnectorError
+                      message={server.error}
+                      enabledStdio={
+                        server.enabled &&
+                        server.transport === "stdio" &&
+                        server.status === "failed"
+                      }
+                    />
                   ) : null}
                   {chatConsent &&
                   state?.sessionId === sessionId &&
@@ -1034,7 +1065,10 @@ export function ConnectorsSettingsContent({
                   {row.url ? ` · ${row.url}` : ""}
                 </p>
                 {row.error ? (
-                  <p className={styles.error}>{row.error.slice(0, 512)}</p>
+                  <ConnectorError
+                    message={row.error}
+                    enabledStdio={row.enabled && row.transport === "stdio"}
+                  />
                 ) : null}
                 {signInAvailable &&
                 row.transport === "http" &&
