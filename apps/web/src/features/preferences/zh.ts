@@ -1408,6 +1408,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Session {id}": "会话 {id}",
   "Send prompt": "发送提示",
   "Steer prompt": "发送到当前轮次",
+  "Update this turn": "补充这一轮",
+  "Queue for next turn": "排到下一轮",
   "Send now (Ctrl+X)": "立即发送（Ctrl+X）",
   "Interrupt the current response and send pending input":
     "中断当前回复并发送等待中的输入",

@@ -2652,6 +2652,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     override?: string | RecoveryPrompt | { held: HeldMessage },
     queueOnly = false,
     spendingChecked = false,
+    expectedSteerTurn?: string,
   ): Promise<void> => {
     const held =
       typeof override === "object" && "held" in override ? override.held : null;
@@ -2679,6 +2680,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         noteAttachment(t("Tell Octos what to do with the attached files."));
       return;
     }
+    if (offlineHold && expectedSteerTurn) return;
     if (offlineHold && override === undefined) {
       holdComposerDraft(text, attachedFiles);
       return;
@@ -2792,7 +2794,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         conversation.attachments?.getSnapshot().entries === attachments;
       if (await spending.allowSend(stillCurrent)) {
         // Recheck the current permissions, attachments and session lock after the ledger read.
-        await latestSubmit.current?.(override, queueOnly, true);
+        await latestSubmit.current?.(
+          override,
+          queueOnly,
+          true,
+          expectedSteerTurn,
+        );
       }
       return;
     }
@@ -2804,7 +2811,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         ? dispatchHeld(held)
         : recovery
           ? conversation.redoRequest(intent.text, recovery.media)
-          : conversation.enqueuePrompt(intent.text, queueOnly))
+          : conversation.enqueuePrompt(
+              intent.text,
+              queueOnly,
+              expectedSteerTurn,
+            ))
     )
       return;
     if (intent.kind === "prompt") noteAttachment(null);
@@ -6406,6 +6417,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       : null;
     requestNewSession(undefined, true);
   };
+  const mobileFollowUp = Boolean(
+    compact &&
+    steerDraft &&
+    !offlineHold &&
+    session.opened &&
+    resolveComposerIntent(draft, session.opened.capabilities, activeTurnId)
+      .kind === "prompt",
+  );
+  const sendLabel = offlineHold
+    ? t("Keep to send after reconnecting")
+    : mobileFollowUp
+      ? conversation.canSteerInput
+        ? t("Update this turn")
+        : t("Queue for next turn")
+      : activeTurnId && !compact
+        ? conversation.canSteerInput
+          ? t("Steer prompt")
+          : t("Queue prompt")
+        : t("Send prompt");
   const attachmentsAvailable =
     session.connected && codingCapabilities.turnStartAvailable;
   const noteAttachment = (text: string | null, untilUploaded = false) =>
@@ -8224,9 +8254,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       : {})}
                   >
                     {conversation.steeringEnabled &&
-                    (steerDraft || conversation.steerUnknown) ? (
+                    ((!compact && steerDraft) || conversation.steerUnknown) ? (
                       <p className="field-note" role="status">
-                        {!steerDraft
+                        {!steerDraft || compact
                           ? null
                           : session.capabilities &&
                               supportsMethod(
@@ -8616,66 +8646,75 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               : t("Send now (Ctrl+X)")}
                           </button>
                         ) : null}
-                        {activeTurnId &&
-                        draft.trim() &&
-                        !(readOnlyPeer || phoneSendBlockedReason) ? (
-                          <button
-                            type="button"
-                            className="button button-sm"
-                            disabled={
-                              !(session.connected || offlineHold) ||
-                              profileMutationBusy ||
-                              workspaceProduct.transitioning ||
-                              Boolean(navigationPending) ||
-                              Boolean(conversation.turnRecovery)
-                            }
-                            title={t(
-                              "Queue for after the current response (Tab)",
-                            )}
-                            onClick={() => submit(undefined, true)}
-                          >
-                            {t("Queue")}
-                          </button>
-                        ) : null}
-                        {(!activeTurnId || draft.trim()) &&
-                        !(readOnlyPeer || phoneSendBlockedReason) ? (
-                          <button
-                            className="send-button"
-                            type="button"
-                            onClick={() => {
-                              submit();
-                              composerRef.current?.focus();
-                            }}
-                            disabled={
-                              profileMutationBusy ||
-                              !(session.connected || offlineHold) ||
-                              workspaceProduct.transitioning ||
-                              Boolean(navigationPending) ||
-                              Boolean(conversation.turnRecovery) ||
-                              !draft.trim()
-                            }
-                            aria-label={t(
-                              offlineHold
-                                ? "Keep to send after reconnecting"
-                                : activeTurnId && conversation.canSteerInput
-                                  ? "Steer prompt"
-                                  : activeTurnId
-                                    ? "Queue prompt"
-                                    : "Send prompt",
-                            )}
-                            title={t(
-                              offlineHold
-                                ? "Keep to send after reconnecting"
-                                : activeTurnId && conversation.canSteerInput
-                                  ? "Steer prompt"
-                                  : activeTurnId
-                                    ? "Queue prompt"
-                                    : "Send prompt",
-                            )}
-                          >
-                            ↑
-                          </button>
-                        ) : null}
+                        <div
+                          className="composer-submit-actions"
+                          data-followup={mobileFollowUp || undefined}
+                        >
+                          {steerDraft &&
+                          (!compact ||
+                            (mobileFollowUp && conversation.canSteerInput)) &&
+                          !(readOnlyPeer || phoneSendBlockedReason) ? (
+                            <button
+                              type="button"
+                              className="button button-sm"
+                              disabled={
+                                !(session.connected || offlineHold) ||
+                                profileMutationBusy ||
+                                workspaceProduct.transitioning ||
+                                Boolean(navigationPending) ||
+                                Boolean(conversation.turnRecovery)
+                              }
+                              title={t(
+                                "Queue for after the current response (Tab)",
+                              )}
+                              onClick={() => submit(undefined, true)}
+                            >
+                              {mobileFollowUp
+                                ? t("Queue for next turn")
+                                : t("Queue")}
+                            </button>
+                          ) : null}
+                          {(!activeTurnId || draft.trim()) &&
+                          !(readOnlyPeer || phoneSendBlockedReason) ? (
+                            <button
+                              className={
+                                mobileFollowUp
+                                  ? "button button-sm button-primary"
+                                  : "send-button"
+                              }
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  mobileFollowUp &&
+                                  activeTurnId &&
+                                  conversation.canSteerInput
+                                ) {
+                                  void submit(
+                                    undefined,
+                                    false,
+                                    false,
+                                    activeTurnId,
+                                  );
+                                } else {
+                                  void submit(undefined, mobileFollowUp);
+                                }
+                                composerRef.current?.focus();
+                              }}
+                              disabled={
+                                profileMutationBusy ||
+                                !(session.connected || offlineHold) ||
+                                workspaceProduct.transitioning ||
+                                Boolean(navigationPending) ||
+                                Boolean(conversation.turnRecovery) ||
+                                !draft.trim()
+                              }
+                              aria-label={sendLabel}
+                              title={sendLabel}
+                            >
+                              {mobileFollowUp ? sendLabel : "↑"}
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   </div>
