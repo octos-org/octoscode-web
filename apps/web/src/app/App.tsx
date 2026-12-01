@@ -9975,6 +9975,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         fallback={<DeferredSurface label="Loading skills…" />}
                       >
                         <SkillsSettingsContent
+                          key={JSON.stringify([
+                            protocol.authorityKey,
+                            skillsProfileId,
+                          ])}
                           client={protocol.client}
                           profileId={skillsProfileId}
                           sessionId={session.opened.session_id}

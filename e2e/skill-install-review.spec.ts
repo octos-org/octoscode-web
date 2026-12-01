@@ -17,6 +17,7 @@ const INSTALL_REVIEWED = "profile/skills/install_reviewed";
 const LIST = "profile/skills/list";
 const REVIEWED_FEATURE = "profile.skills.reviewed_install.v1";
 const REVIEWED_COMMIT = "a".repeat(40);
+const PACKAGED_DESCRIPTION = "Instructions shipped with reviewed-one";
 const REVIEWED_DIGEST = "b".repeat(64);
 const REVIEWED_AT = "2026-11-11T00:00:00Z";
 
@@ -148,6 +149,7 @@ async function fakeRegistry(page: Page, options: { reviewed?: boolean } = {}) {
               {
                 name: "reviewed-one",
                 version: "1.0.0",
+                description: PACKAGED_DESCRIPTION,
                 tool_count: 0,
                 source_repo: "example/reviewed",
                 source_commit: REVIEWED_COMMIT,
@@ -292,7 +294,6 @@ test("reviews an unlisted source without storing it", async ({ page }) => {
 test("installs exactly the reviewed object and re-reads the server", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
   const fake = await fakeRegistry(page, { reviewed: true });
   const dialog = await start(page);
   await searchRegistry(dialog, fake);
@@ -328,8 +329,7 @@ test("installs exactly the reviewed object and re-reads the server", async ({
   expect(inDialog).toBe(true);
   await confirm.getByRole("button", { name: "Confirm install" }).click();
 
-  // The request carries the reviewed identity, never the legacy method.
-  await expect.poll(() => fake.installs.length).toBe(1);
+  await expect(dialog.getByText(PACKAGED_DESCRIPTION)).toBeVisible();
   expect(fake.installs).toEqual([
     {
       profile_id: "_main",

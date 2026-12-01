@@ -200,11 +200,12 @@ export function SkillsDialog({
       }
     }
   }
-  const refresh = () =>
-    run(async (commands, current) => {
-      const result = await commands.list();
-      if (current()) setInstalled(result);
-    });
+  async function readInstalled(commands: Commands, current: () => boolean) {
+    setInstalled(null);
+    const result = await commands.list();
+    if (current()) setInstalled(result);
+  }
+  const refresh = () => run(readInstalled);
   useEffect(() => {
     authority.current += 1;
     requestPending.current = false;
@@ -264,8 +265,7 @@ export function SkillsDialog({
         }),
       );
       setPackages(null);
-      const result = await commands.list();
-      if (current()) setInstalled(result);
+      await readInstalled(commands, current);
     }, true);
   }
 
@@ -321,10 +321,12 @@ export function SkillsDialog({
       // A dropped socket makes this best-effort; the reconnect refresh covers it.
       setPackages(null);
       try {
-        const result = await commands.list();
-        if (current()) setInstalled(result);
+        await readInstalled(commands, current);
       } catch {
-        // The connection-level refresh will repopulate the list.
+        if (current())
+          setError(
+            (previous) => previous ?? t("Installed skills could not be read."),
+          );
       }
     }, true);
   }
@@ -395,6 +397,10 @@ export function SkillsDialog({
           {installed?.map((skill) => (
             <article key={skill.name}>
               <strong>{skill.name}</strong>
+              <p>
+                {skill.description ??
+                  t("Description not reported by the server.")}
+              </p>
               <p>
                 {skill.version ?? t("Version not reported")} · {skill.toolCount}{" "}
                 {t("tools")}
