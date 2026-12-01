@@ -1,17 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { authenticate, runFolder } from "./fixture-session";
+import { runFolder, startSession } from "./fixture-session";
 
-async function connect(page: Page) {
-  await page.goto("/");
-  await authenticate(page);
-  await page
-    .getByLabel("Server workspace path")
-    .fill(runFolder(`cross-browser-${test.info().project.name}`));
-  await page.getByLabel("Server workspace path").press("Enter");
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeVisible();
+function connect(page: Page) {
+  return startSession(
+    page,
+    runFolder(`cross-browser-${test.info().project.name}`),
+  );
 }
 
 test("a workspace sends a prompt, reopens durable history and restores an unsent draft", async ({
