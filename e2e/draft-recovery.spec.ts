@@ -1,6 +1,6 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
 import { messageBox, startSession } from "./fixture-session";
-import { sendResult } from "./wire";
+import { interceptRequests, sendResult } from "./wire";
 import { observeSent } from "./turn-observers";
 import { stopButton } from "./sessions";
 
@@ -224,33 +224,30 @@ test("opens the branch list for a fork made by another client", async ({
 }) => {
   const cwd = "/workspace/remote-fork";
   let parent = "";
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((raw) => {
-      const { id, method, params } = JSON.parse(String(raw));
-      if (method === "session/open" && params.cwd === cwd)
-        parent = params.session_id;
-      if (method === "session/list" && params.cwd === cwd && parent) {
-        const child = params.profile_id + ":api:remote-branch";
-        sendResult(socket, id, {
-          workspace_root: cwd,
-          profile_id: params.profile_id,
-          fork_origins_complete: true,
-          sessions: [
-            { id: parent, message_count: 7 },
-            {
-              id: child,
-              message_count: 2,
-              fork_origin: {
-                parent_session_id: parent,
-                copied_messages: 2,
-                after_turn: 5,
-              },
+  await interceptRequests(page, ({ id, method, params }, socket) => {
+    if (method === "session/open" && params.cwd === cwd)
+      parent = params.session_id;
+    if (method === "session/list" && params.cwd === cwd && parent) {
+      const child = params.profile_id + ":api:remote-branch";
+      sendResult(socket, id, {
+        workspace_root: cwd,
+        profile_id: params.profile_id,
+        fork_origins_complete: true,
+        sessions: [
+          { id: parent, message_count: 7 },
+          {
+            id: child,
+            message_count: 2,
+            fork_origin: {
+              parent_session_id: parent,
+              copied_messages: 2,
+              after_turn: 5,
             },
-          ],
-        });
-      } else server.send(raw);
-    });
+          },
+        ],
+      });
+      return true;
+    }
   });
   await startSession(page, cwd);
   await page.getByRole("button", { name: "Branches", exact: true }).click();

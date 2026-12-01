@@ -6,6 +6,11 @@ import {
   OctosUiRequestTimeoutError,
 } from "../src/client.ts";
 import { type PermissionProfileSetParams } from "../src/types.ts";
+import {
+  officialRoute,
+  publicModel,
+  wireModel,
+} from "./fixtures/model-profile.ts";
 import fixture from "./fixtures/ui-protocol-v1.json";
 import {
   clientOver,
@@ -460,78 +465,53 @@ describe("OctosUiClient", () => {
   it("emits and validates authoritative product requests", async () => {
     const { socket, client } = await connectClient();
 
+    const workspaceDiff = {
+      session_id: fixture.diff_preview_get.request.session_id,
+      profile_id: "coding",
+    };
     const pending = [
       client.listPermissionProfiles(fixture.permission_profile_list.request),
       client.setPermissionProfile(
         fixture.permission_profile_set.request as PermissionProfileSetParams,
       ),
       client.getDiffPreview(fixture.diff_preview_get.request),
-      client.getWorkspaceDiff({
-        session_id: fixture.diff_preview_get.request.session_id,
-        profile_id: "coding",
-      }),
+      client.getWorkspaceDiff(workspaceDiff),
       client.listSessions(fixture.session_list.request),
       client.listSessionFiles(fixture.session_files_list.request),
       client.deleteSession(fixture.session_delete.request),
       client.listConfigCapabilities(),
       client.resolveLaunch(fixture.launch_resolve.request),
     ];
-    const frames = sentFrames(socket);
-    expect(frames).toMatchObject([
-      {
-        method: "permission/profile/list",
-        params: fixture.permission_profile_list.request,
-      },
-      {
-        method: "permission/profile/set",
-        params: fixture.permission_profile_set.request,
-      },
-      {
-        method: "diff/preview/get",
-        params: fixture.diff_preview_get.request,
-      },
-      {
-        method: "diff/workspace/get",
-        params: {
-          session_id: fixture.diff_preview_get.request.session_id,
-          profile_id: "coding",
+    // Each recorded response is paired with the method and input that owns it.
+    const exchanges = [
+      ["permission/profile/list", fixture.permission_profile_list],
+      ["permission/profile/set", fixture.permission_profile_set],
+      ["diff/preview/get", fixture.diff_preview_get],
+      [
+        "diff/workspace/get",
+        { request: workspaceDiff, result: fixture.diff_preview_get.result },
+      ],
+      ["session/list", fixture.session_list],
+      ["session/files.list", fixture.session_files_list],
+      ["session/delete", fixture.session_delete],
+      [
+        "config/capabilities/list",
+        { request: {}, ...fixture.config_capabilities_list },
+      ],
+      [
+        "launch/resolve",
+        {
+          request: fixture.launch_resolve.request,
+          result: fixture.launch_resolve.results.resume,
         },
-      },
-      {
-        method: "session/list",
-        params: fixture.session_list.request,
-      },
-      {
-        method: "session/files.list",
-        params: fixture.session_files_list.request,
-      },
-      {
-        method: "session/delete",
-        params: fixture.session_delete.request,
-      },
-      {
-        method: "config/capabilities/list",
-        params: {},
-      },
-      {
-        method: "launch/resolve",
-        params: fixture.launch_resolve.request,
-      },
-    ]);
-
-    const results = [
-      fixture.permission_profile_list.result,
-      fixture.permission_profile_set.result,
-      fixture.diff_preview_get.result,
-      fixture.diff_preview_get.result,
-      fixture.session_list.result,
-      fixture.session_files_list.result,
-      fixture.session_delete.result,
-      fixture.config_capabilities_list.result,
-      fixture.launch_resolve.results.resume,
-    ];
-    for (const [index, frame] of frames.entries()) {
-      reply(socket, frame.id, results[index]);
+      ],
+    ] as const;
+    const frames = sentFrames(socket);
+    expect(frames).toHaveLength(exchanges.length);
+    for (const [index, [method, { request, result }]] of exchanges.entries()) {
+      const frame = frames[index]!;
+      expect(frame).toMatchObject({ method, params: request });
+      reply(socket, frame.id, result);
     }
     await expect(Promise.all(pending)).resolves.toHaveLength(9);
   });
@@ -572,85 +552,41 @@ describe("OctosUiClient", () => {
   it("emits the exact profile model-management wire contract", async () => {
     const { socket, client } = await connectClient();
 
-    const route = {
-      route_id: "official",
-      label: "Official",
-      base_url: "https://api.z.ai/api/paas/v4",
-      api_key_env: "ZAI_API_KEY",
-      api_type: "openai",
-    };
-    const selection = {
+    const scope = { profile_id: "coding" };
+    const selected = publicModel("zai", "glm-5.3-flash", true);
+    const family = { family_id: selected.family_id, route: officialRoute };
+    const selection = { ...family, model_id: selected.model_id };
+    const fetchModels = { ...scope, selection: family };
+    const removeModel = {
+      ...scope,
       family_id: "zai",
-      model_id: "glm-5.3-flash",
-      route,
+      model_id: "glm-5.2",
+      route_id: "official",
     };
+    const testModel = { ...scope, selection };
+    const saveModel = { ...testModel, set_primary: true };
+    const expectedRequests = structuredClone([
+      ["profile/llm/list", scope],
+      ["profile/llm/fetch_models", fetchModels],
+      ["profile/llm/delete", removeModel],
+      ["profile/llm/test", testModel],
+      ["profile/llm/upsert", saveModel],
+    ]);
     const pending = [
-      client.readProfileLlmConfig({ profile_id: "coding" }),
-      client.fetchLlmModels({
-        profile_id: "coding",
-        selection: { family_id: "zai", route },
-      }),
-      client.deleteProfileModel({
-        profile_id: "coding",
-        family_id: "zai",
-        model_id: "glm-5.2",
-        route_id: "official",
-      }),
-      client.testLlmProfile({ profile_id: "coding", selection }),
-      client.upsertLlmProfile({
-        profile_id: "coding",
-        selection,
-        set_primary: true,
-      }),
+      client.readProfileLlmConfig(scope),
+      client.fetchLlmModels(fetchModels),
+      client.deleteProfileModel(removeModel),
+      client.testLlmProfile(testModel),
+      client.upsertLlmProfile(saveModel),
     ];
     // Provisioning decoders are deferred; wire identity/order remains exact.
     await vi.waitFor(() => expect(socket.send).toHaveBeenCalledTimes(5));
     const frames = sentFrames(socket);
 
-    expect(frames).toEqual([
-      expect.objectContaining({
-        method: "profile/llm/list",
-        params: { profile_id: "coding" },
-      }),
-      expect.objectContaining({
-        method: "profile/llm/fetch_models",
-        params: {
-          profile_id: "coding",
-          selection: { family_id: "zai", route },
-        },
-      }),
-      expect.objectContaining({
-        method: "profile/llm/delete",
-        params: {
-          profile_id: "coding",
-          family_id: "zai",
-          model_id: "glm-5.2",
-          route_id: "official",
-        },
-      }),
-      expect.objectContaining({
-        method: "profile/llm/test",
-        params: { profile_id: "coding", selection },
-      }),
-      expect.objectContaining({
-        method: "profile/llm/upsert",
-        params: { profile_id: "coding", selection, set_primary: true },
-      }),
-    ]);
-
-    const configured = {
-      provider: "zai",
-      model: "glm-5.3-flash",
-      family_id: "zai",
-      model_id: "glm-5.3-flash",
-      route,
-      route_id: "official",
-      base_url: route.base_url,
-      api_key_env: route.api_key_env,
-      has_api_key: true,
-      selected: true,
-      available: true,
-    };
+    expect(frames.map(({ method, params }) => [method, params])).toEqual(
+      expectedRequests,
+    );
+    const configured = wireModel(selected);
     const results = [
       {
         profile_id: "coding",

@@ -22,7 +22,8 @@ export interface UiProtocolCapabilities {
 }
 
 export type ApprovalDecision = "approve" | "deny";
-export type ApprovalScope = "request" | "turn" | "session" | "tool";
+export type ApprovalScope =
+  "request" | "turn" | "session" | "tool" | "chat_connector_tool";
 
 export interface ApprovalRequested {
   sessionId: string;

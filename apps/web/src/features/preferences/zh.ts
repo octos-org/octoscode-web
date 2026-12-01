@@ -615,6 +615,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Download {name}": "下载 {name}",
   "Downloading…": "正在下载…",
   "This file could not be loaded.": "无法加载此文件。",
+  "Choose from current workspace": "从当前工作区选择",
+  "Search workspace files": "搜索工作区文件",
   "Workspace files": "工作区文件",
   "Searching workspace files…": "正在搜索工作区文件…",
   "Workspace file search is unavailable.": "当前会话无法搜索工作区文件。",
@@ -2954,6 +2956,22 @@ const catalog: Readonly<Record<string, string>> = {
   Tool: "工具",
   Tools: "工具",
   Connectors: "连接器",
+  "Choose which connectors this chat can use. Each tool asks for approval unless you remember it.":
+    "选择本对话可用的连接器。每次调用工具都会询问，除非你已对该工具选择始终允许。",
+  "Allow {name} in this chat": "允许本对话使用 {name}",
+  "Ask again for {tool}": "对 {tool} 恢复逐次询问",
+  "Manage this chat’s connector access in Settings.":
+    "可在设置里管理本对话的连接器授权。",
+  "Allowed in this chat": "本对话已允许",
+  "Off in this chat": "本对话未开启",
+  "Chat access could not be confirmed. Refresh to check its current state.":
+    "未能确认本对话的授权状态，请刷新查看。",
+  "Connector: {name}": "连接器：{name}",
+  "This connector request cannot be approved here.":
+    "无法在此批准这个连接器请求。",
+  "You can answer only this request from remote control.":
+    "远程控制仅能处理本次请求。",
+  "Always allow this tool in this chat": "在本对话中始终允许这个工具",
   "This chat can't use connectors. Switch to Code to use them.":
     "当前对话无法使用连接器。要使用连接器，请切换到编码模式。",
   "Read-only MCP server status for this Session.":
@@ -3032,6 +3050,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Handing the sign-in back to Octoscode…": "正在把授权交回 Octoscode…",
   "This connector is no longer in the saved setup.":
     "这个连接器已经不在保存的配置里了。",
+  "Check that the connector service can start on the Octos server. If it still fails, ask your administrator to check its startup logs.":
+    "先检查连接器服务能否在 Octos 服务器上启动。如果仍然失败，请管理员查看该服务的启动日志。",
   "This server only reconnects connectors when it restarts.":
     "这台服务只有重启时才会重新连接连接器。",
   "Saved. This server only loads connector changes when it restarts, so this list still shows what is running now.":
@@ -4328,6 +4348,20 @@ const catalog: Readonly<Record<string, string>> = {
   "Setup is not marked done yet. Connect a model in Models, then mark it done here.":
     "初始设置尚未标记为完成。请先在“模型”中连接模型，再回到这里标记完成。",
   "Setup was not marked done": "初始设置未能标记为完成",
+  "Created profile {id}.": "已创建配置档案 {id}。",
+  "Keep using your admin profile, or create a separate profile for a person or bot.":
+    "可以继续使用管理员档案，也可以为其他人或机器人创建独立档案。",
+  "Continue with admin profile": "继续使用管理员档案",
+  "Create a separate profile": "创建独立档案",
+  "Couldn’t load profiles": "无法读取配置档案",
+  "Existing profiles": "已有配置档案",
+  "No profiles found.": "未找到配置档案。",
+  "Use lowercase letters, digits or hyphens. Start and end with a letter or digit.":
+    "可使用小写字母、数字和连字符，开头和结尾须为字母或数字。",
+  "Profile creation failed": "未能创建配置档案",
+  "That profile ID already exists. Choose another ID.":
+    "该档案 ID 已存在，请换一个 ID。",
+  "Create profile": "创建配置档案",
   "Mark setup done": "标记初始设置完成",
   Never: "从未",
   Users: "用户",

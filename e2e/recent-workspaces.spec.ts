@@ -1,4 +1,4 @@
-import { postFixture } from "./fixture-controls";
+import { scopeSessionList } from "./fixture-controls";
 import { expect, test } from "@playwright/test";
 import { authenticate, startSession } from "./fixture-session.ts";
 import { composer, sendPrompt } from "./sessions.ts";
@@ -17,10 +17,7 @@ test("a new tab lists recent workspaces, marks a missing one, and opens the newe
 }) => {
   const notes = "/srv/fixture/Projects/notes";
   const gone = `/srv/fixture/gone-run${test.info().retry}`;
-  await postFixture(
-    request,
-    `session-list/scoped?workspace=${encodeURIComponent(notes)}`,
-  );
+  await scopeSessionList(request, notes);
   await startSession(page, gone, BROWSE_TOKEN);
   await sendPrompt(page, "Gone task");
   await page.getByRole("button", { name: "Add workspace" }).first().click();

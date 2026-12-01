@@ -1,9 +1,16 @@
+import {
+  CORE_UI_FEATURES,
+  CORE_UI_METHODS,
+} from "./generated/core-contract.ts";
 import { isRecord } from "./rpc.ts";
 import { supportsMethod } from "./interaction.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 import {
   APPUI_INVENTORY_METHODS,
   MCP_CONNECTOR_METHODS,
+  MCP_CHAT_ACCESS,
+  MCP_CHAT_FORGET,
+  MCP_CHAT_CONSENT_FEATURE,
   MCP_OAUTH_METHODS,
 } from "./inventory-methods.ts";
 
@@ -23,7 +30,15 @@ export interface RuntimeTools {
   tools: RuntimeTool[];
   deferredModelTools?: string[];
 }
+export { MCP_CHAT_CONSENT_FEATURE } from "./inventory-methods.ts";
+
+interface ChatConnectorAccess {
+  enabled: boolean;
+  alwaysAllowedTools: string[];
+}
+
 export interface RuntimeMcpServer {
+  chatAccess?: ChatConnectorAccess;
   id: string;
   displayName?: string;
   transport?: string;
@@ -191,6 +206,35 @@ export function parseRuntimeTools(
   };
 }
 
+function parseChatAccess(value: unknown): ChatConnectorAccess | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.enabled !== "boolean" ||
+    !strings(value.always_allowed_tools) ||
+    !value.always_allowed_tools.every(nonempty)
+  )
+    return undefined;
+  return {
+    enabled: value.enabled,
+    alwaysAllowedTools: value.always_allowed_tools,
+  };
+}
+
+export function supportsChatConnectorConsent(
+  caps: UiProtocolCapabilities | undefined,
+): boolean {
+  return Boolean(
+    caps?.supported_features?.includes(MCP_CHAT_CONSENT_FEATURE) &&
+    caps.supported_features.includes(CORE_UI_FEATURES.APPROVAL_TYPED_V1) &&
+    [
+      APPUI_INVENTORY_METHODS.MCP,
+      MCP_CHAT_ACCESS,
+      MCP_CHAT_FORGET,
+      CORE_UI_METHODS.APPROVAL_RESPOND,
+    ].every((method) => supportsMethod(caps, method)),
+  );
+}
+
 export function parseRuntimeMcp(
   value: unknown,
   sessionId: string,
@@ -232,7 +276,10 @@ export function parseRuntimeMcp(
     )
       return null;
     ids.add(row.id);
+    const chatAccess = parseChatAccess(row.chat_access);
+    if (row.chat_access !== undefined && !chatAccess) return null;
     servers.push({
+      ...(chatAccess ? { chatAccess } : {}),
       id: row.id,
       status: row.status,
       enabled: row.enabled === undefined ? true : row.enabled,
@@ -451,6 +498,29 @@ export function createInventoryCommands(
     if (!result) throw new Error("Invalid or wrong-scope MCP status");
     return result;
   }
+  async function changeChatAccess(
+    method: string,
+    connectorId: string,
+    change: Record<string, unknown>,
+  ) {
+    available(method);
+    if (!supportsChatConnectorConsent(capabilities) || !nonempty(connectorId))
+      throw new Error("Chat connector access is unavailable");
+    const response = await client.request(method, {
+      session_id: sessionId,
+      connector_id: connectorId,
+      ...change,
+    });
+    const access =
+      isRecord(response) &&
+      response.session_id === sessionId &&
+      response.connector_id === connectorId
+        ? parseChatAccess(response.chat_access)
+        : undefined;
+    if (!access)
+      throw new Error("Invalid or wrong-scope Chat connector response");
+    return access;
+  }
   async function manage(
     method: string,
     params: Record<string, unknown>,
@@ -474,6 +544,14 @@ export function createInventoryCommands(
       return result;
     },
     mcp,
+    setChatConnectorAccess(connectorId: string, enabled: boolean) {
+      return changeChatAccess(MCP_CHAT_ACCESS, connectorId, { enabled });
+    },
+    forgetChatConnectorTool(connectorId: string, toolName: string) {
+      return changeChatAccess(MCP_CHAT_FORGET, connectorId, {
+        tool_name: toolName,
+      });
+    },
     async createHttpConnector(
       name: string,
       url: string,

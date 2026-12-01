@@ -6,7 +6,7 @@ import type {
 } from "@octos-org/octoscode-client/admin";
 
 export type AdminState =
-  | { readonly status: "none" }
+  | { readonly status: "none" | "pending" }
   | {
       readonly status: "admin";
       readonly commands: AdminCommands;
@@ -48,5 +48,5 @@ export function useAdminState(
   }, [client, authorityKey]);
   return client && authorityKey && state.key === authorityKey
     ? state.value
-    : { status: "none" };
+    : { status: "pending" };
 }

@@ -5,6 +5,7 @@ import type {
   DeploymentMode,
   SmtpSettings,
 } from "@octos-org/octoscode-client/admin";
+import { SetupProfiles } from "./SetupProfiles.tsx";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -19,11 +20,13 @@ import styles from "./Admin.module.css";
 export function AdminSetup({
   commands,
   access,
+  onContinue,
   onTokenReplaced,
   tokenReplaced,
 }: {
   commands: AdminCommands;
   access: AdminAccess;
+  onContinue: () => void;
   /** This browser connected with the token that was just replaced. */
   onTokenReplaced: (token: string) => void;
   /** This tab already replaced its token (and reconnected, remounting this). */
@@ -135,6 +138,9 @@ export function AdminSetup({
             locale={locale}
             onDone={reloadSetup}
           />
+        ) : null}
+        {setup.status === "ready" && setup.value.completedAt ? (
+          <SetupProfiles commands={commands} onContinue={onContinue} />
         ) : null}
       </section>
     </div>

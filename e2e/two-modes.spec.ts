@@ -263,7 +263,7 @@ test("Chat opens only when the page asked for both features and the server gave 
   await frames.settled(open);
   expect(frames.replyTo(open)?.result).not.toHaveProperty("opened.work_mode");
 
-  // Flag on: the same request plus both features, and the answer enables Chat.
+  // The client also requests connector consent. The two mode features suffice to open Chat.
   await page.evaluate((key) => localStorage.setItem(key, "on"), FLAG);
   await page.reload();
   await expect(composer(page)).toBeEnabled();

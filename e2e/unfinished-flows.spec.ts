@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { messageBox, connectAndStartWorkspace } from "./fixture-session";
 import { sessionRow } from "./sessions";
-import { sendError } from "./wire";
+import { interceptRequests, sendError } from "./wire";
 
 test("a new session gets the saved permission default once, under its own id, and a refused one is reported on that session", async ({
   page,
@@ -21,17 +21,9 @@ test("a new session gets the saved permission default once, under its own id, an
         (method) => method !== "launch/resolve",
       );
   };
-  await page.routeWebSocket(/\/api\/ui-protocol\/ws/, (socket) => {
-    const server = socket.connectToServer();
-    server.onMessage((message) => {
-      if (!noLaunchResolve) return socket.send(message);
-      const frame = JSON.parse(String(message));
-      strip(frame.result?.capabilities);
-      strip(frame.result?.opened?.capabilities);
-      socket.send(JSON.stringify(frame));
-    });
-    socket.onMessage((message) => {
-      const frame = JSON.parse(String(message));
+  await interceptRequests(
+    page,
+    (frame, socket) => {
       if (frame.method === "session/open") opens.push(frame.params.session_id);
       if (frame.method === "turn/start") starts.push(frame.params.session_id);
       if (frame.method === "permission/profile/set") {
@@ -41,12 +33,17 @@ test("a new session gets the saved permission default once, under its own id, an
             code: -32603,
             message: "Permission profile is locked",
           });
-          return;
+          return true;
         }
       }
-      server.send(message);
-    });
-  });
+    },
+    (frame) => {
+      if (noLaunchResolve) {
+        strip(frame.result?.capabilities);
+        strip(frame.result?.opened?.capabilities);
+      }
+    },
+  );
   const { repeatEachIndex, retry } = test.info();
   const name = `unfinished-defaults-apply-${repeatEachIndex}-${retry}`;
   await connectAndStartWorkspace(page, `/workspace/${name}`);

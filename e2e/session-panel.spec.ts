@@ -4,7 +4,12 @@ import {
   sessionPanelToggle,
   startSession,
 } from "./fixture-session";
-import { sendError, sendResult } from "./wire";
+import {
+  advertiseOperations,
+  interceptRequests,
+  sendError,
+  sendResult,
+} from "./wire";
 
 const panel = (page: Page) =>
   page.getByRole("complementary", { name: "Session panel" });
@@ -103,20 +108,9 @@ test("editing workspace instructions keeps the draft when the saved file changes
     content: "Use Markdown.",
     writable: true,
   };
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    server.onMessage((message) => {
-      const frame = JSON.parse(String(message));
-      const caps = frame.result?.opened?.capabilities;
-      if (caps)
-        caps.supported_methods.push(
-          "session/instructions/read",
-          "session/instructions/update",
-        );
-      socket.send(JSON.stringify(frame));
-    });
-    socket.onMessage((message) => {
-      const { id, method, params } = JSON.parse(String(message));
+  await interceptRequests(
+    page,
+    ({ id, method, params }, socket) => {
       if (method === "session/instructions/read")
         sendResult(socket, id, { sources: [source] });
       else if (method === "session/instructions/update") {
@@ -126,9 +120,18 @@ test("editing workspace instructions keeps the draft when the saved file changes
           source = { ...source, revision: "saved", content: params.content };
           sendResult(socket, id, { source });
         }
-      } else server.send(message);
-    });
-  });
+      } else return;
+      return true;
+    },
+    (frame) => {
+      const caps = frame.result?.opened?.capabilities;
+      if (caps)
+        caps.supported_methods.push(
+          "session/instructions/read",
+          "session/instructions/update",
+        );
+    },
+  );
   await startSession(page, "/workspace/instructions");
   await sessionPanelToggle(page).click();
   await panel(page).getByRole("tab", { name: "Instructions" }).click();
@@ -173,44 +176,41 @@ test("read-only Browser tab sanitizes origin, zooms locally, isolates sessions, 
   const calls: string[] = [];
   let ws: { send: (data: string) => void } | null = null;
   let sid = "";
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    ws = socket;
-    const server = socket.connectToServer();
-    server.onMessage((msg) => {
-      const m = JSON.parse(String(msg));
-      const c = m.result?.opened?.capabilities;
-      if (c) {
-        sid = m.result.opened.session_id;
-        c.supported_features = [
-          ...(c.supported_features ?? []),
-          "session.browser.view.v1",
-        ];
-        c.supported_methods.push(
+  await interceptRequests(
+    page,
+    ({ id, method, params }, socket) => {
+      if (!method?.startsWith("session/browser/")) return;
+      ws = socket;
+      calls.push(method);
+      const status = { session_id: params.session_id, authorized: true };
+      if (method === "session/browser/status") {
+        sendResult(socket, id, { ...status, state: "idle" });
+      } else if (method === "session/browser/detach") {
+        sendResult(socket, id, { ok: true });
+      } else {
+        const frame = mk(params.session_id, 1, "https://example.com/p?s=1");
+        sendResult(socket, id, {
+          viewer_id: "v1",
+          status: { ...frame, ...status, state: "live" },
+          frame,
+        });
+      }
+      return true;
+    },
+    ({ result }) => {
+      if (!result?.opened?.capabilities) return;
+      sid = result.opened.session_id;
+      advertiseOperations(
+        { opened: result.opened },
+        [
           "session/browser/status",
           "session/browser/attach",
           "session/browser/detach",
-        );
-      }
-      socket.send(JSON.stringify(m));
-    });
-    socket.onMessage((msg) => {
-      const { id, method, params } = JSON.parse(String(msg));
-      if (!String(method).startsWith("session/browser/"))
-        return server.send(msg);
-      calls.push(method);
-      const idObj = { session_id: params.session_id, authorized: true };
-      if (method === "session/browser/status")
-        return sendResult(socket, id, { ...idObj, state: "idle" });
-      if (method === "session/browser/detach")
-        return sendResult(socket, id, { ok: true });
-      const f = mk(params.session_id, 1, "https://example.com/p?s=1");
-      sendResult(socket, id, {
-        viewer_id: "v1",
-        status: { ...f, ...idObj, state: "live" },
-        frame: f,
-      });
-    });
-  });
+        ],
+        ["session.browser.view.v1"],
+      );
+    },
+  );
 
   await startSession(page, `/workspace/browser-${Date.now()}`);
   await sessionPanelToggle(page).click();

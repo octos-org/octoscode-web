@@ -1,3 +1,4 @@
+import { MCP_CHAT_CONSENT_FEATURE } from "@octos-org/octoscode-client/inventory";
 import {
   browserStorage,
   rememberTabTurn,
@@ -1395,7 +1396,11 @@ export function useOctosSession({
       // two-modes flag also asks for the work mode and a folder per chat.
       // Without the flag the request list stays the client default.
       const features = twoModes
-        ? [...DEFAULT_UI_FEATURES, ...WORK_MODE_UI_FEATURES]
+        ? [
+            ...DEFAULT_UI_FEATURES,
+            ...WORK_MODE_UI_FEATURES,
+            MCP_CHAT_CONSENT_FEATURE,
+          ]
         : undefined;
       return (config) =>
         new OctosUiClient({

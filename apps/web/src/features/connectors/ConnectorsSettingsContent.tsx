@@ -12,6 +12,7 @@ import type {
 } from "@octos-org/octoscode-client/protocol";
 import {
   supportsMcpConnectorManagement,
+  supportsChatConnectorConsent,
   supportsMcpOAuth,
   type McpConnectorMutation,
   type McpStdioAllowlistEntry,
@@ -76,6 +77,8 @@ type Editor = {
 
 const PERMISSION_ERROR =
   /forbidden|permission denied|not authorized|unauthorized|session ingress|host-managed|profile.*write/i;
+const STDIO_STARTUP_ERROR =
+  /^(?:failed to spawn MCP server|MCP initialize failed|MCP handshake timed out)\b/i;
 const NOT_FOUND_ERROR = /mcp_connector not found/i;
 
 /** Why the server says this access cannot manage connectors (T-0056). */
@@ -121,6 +124,28 @@ function connectorName(server: RuntimeMcpServer): string {
   return server.displayName?.trim() || server.id;
 }
 
+function ConnectorError({
+  message,
+  enabledStdio,
+}: {
+  message: string;
+  enabledStdio: boolean;
+}) {
+  const t = useUiText();
+  return (
+    <>
+      <p className={styles.error}>{message.slice(0, 512)}</p>
+      {enabledStdio && STDIO_STARTUP_ERROR.test(message) ? (
+        <p className={styles.meta}>
+          {t(
+            "Check that the connector service can start on the Octos server. If it still fails, ask your administrator to check its startup logs.",
+          )}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function savedConnectorText(
   row: SavedConnector,
   t: ReturnType<typeof useUiText>,
@@ -161,6 +186,7 @@ export function ConnectorsSettingsContent({
   const [restartNotice, setRestartNotice] = useState<string | null>(null);
   const generation = useRef(0);
   const entryDescriptionId = useId();
+  const chatConsent = chatMode && supportsChatConnectorConsent(capabilities);
   const managementAvailable = supportsMcpConnectorManagement(capabilities);
   const managementUpgrade = coreUpgrade(
     managementAvailable,
@@ -377,6 +403,62 @@ export function ConnectorsSettingsContent({
     }
   }
 
+  async function changeChatAccess(
+    server: RuntimeMcpServer,
+    forgetTool?: string,
+  ) {
+    if (
+      busy ||
+      refreshing ||
+      !chatConsent ||
+      !server.chatAccess ||
+      state?.sessionId !== sessionId ||
+      state.profileId !== profileId
+    )
+      return;
+    const ticket = ++generation.current;
+    setBusy(`chat:${server.id}`);
+    setError(null);
+    setErrorDetail(null);
+    try {
+      const commands = await client.inventoryCommands(
+        sessionId,
+        profileId,
+        capabilities,
+      );
+      if (ticket !== generation.current) return;
+      const access =
+        forgetTool === undefined
+          ? await commands.setChatConnectorAccess(
+              server.id,
+              !server.chatAccess.enabled,
+            )
+          : await commands.forgetChatConnectorTool(server.id, forgetTool);
+      if (ticket === generation.current)
+        setState(
+          (current) =>
+            current && {
+              ...current,
+              servers: current.servers.map((row) =>
+                row.id === server.id ? { ...row, chatAccess: access } : row,
+              ),
+            },
+        );
+    } catch (reason) {
+      if (ticket === generation.current) {
+        setError(
+          t(
+            "Chat access could not be confirmed. Refresh to check its current state.",
+          ),
+        );
+        setErrorDetail(errorMessage(reason).slice(0, 512));
+        setState(null);
+      }
+    } finally {
+      if (ticket === generation.current) setBusy(null);
+    }
+  }
+
   function saveEditor() {
     if (!editor || busy || refreshing) return;
     const name = editor.name.trim();
@@ -475,7 +557,13 @@ export function ConnectorsSettingsContent({
           ) : null}
           {chatMode && (
             <p>
-              {t("This chat can't use connectors. Switch to Code to use them.")}
+              {chatConsent
+                ? t(
+                    "Choose which connectors this chat can use. Each tool asks for approval unless you remember it.",
+                  )
+                : t(
+                    "This chat can't use connectors. Switch to Code to use them.",
+                  )}
             </p>
           )}
         </div>
@@ -772,7 +860,44 @@ export function ConnectorsSettingsContent({
                     {t("{count} tools", { count: server.toolCount })}
                   </p>
                   {server.error && !(showSignIn && signInNeeded) ? (
-                    <p className={styles.error}>{server.error.slice(0, 512)}</p>
+                    <ConnectorError
+                      message={server.error}
+                      enabledStdio={
+                        server.enabled &&
+                        server.transport === "stdio" &&
+                        server.status === "failed"
+                      }
+                    />
+                  ) : null}
+                  {chatConsent &&
+                  state?.sessionId === sessionId &&
+                  state.profileId === profileId &&
+                  server.chatAccess ? (
+                    <div>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={server.chatAccess.enabled}
+                          disabled={
+                            Boolean(busy) ||
+                            refreshing ||
+                            (!server.enabled && !server.chatAccess.enabled)
+                          }
+                          onChange={() => void changeChatAccess(server)}
+                        />
+                        {t("Allow {name} in this chat", { name })}
+                      </label>
+                      {server.chatAccess.alwaysAllowedTools.map((tool) => (
+                        <button
+                          type="button"
+                          key={tool}
+                          disabled={Boolean(busy) || refreshing}
+                          onClick={() => void changeChatAccess(server, tool)}
+                        >
+                          {t("Ask again for {tool}", { tool })}
+                        </button>
+                      ))}
+                    </div>
                   ) : null}
                   {showSignIn ? (
                     <ConnectorSignIn
@@ -940,7 +1065,10 @@ export function ConnectorsSettingsContent({
                   {row.url ? ` · ${row.url}` : ""}
                 </p>
                 {row.error ? (
-                  <p className={styles.error}>{row.error.slice(0, 512)}</p>
+                  <ConnectorError
+                    message={row.error}
+                    enabledStdio={row.enabled && row.transport === "stdio"}
+                  />
                 ) : null}
                 {signInAvailable &&
                 row.transport === "http" &&

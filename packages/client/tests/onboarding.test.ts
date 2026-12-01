@@ -4,6 +4,8 @@ import {
   parseProfileLlmConfigResult,
 } from "@octos-org/octoscode-client/onboarding";
 
+import { publicModel, wireModel } from "./fixtures/model-profile.ts";
+
 describe("solo onboarding transport contract", () => {
   it("projects the server-owned provider catalog into bounded arrays", () => {
     const model = {
@@ -54,18 +56,15 @@ describe("solo onboarding transport contract", () => {
   });
 
   it("decodes the secret-free detailed profile configuration", () => {
-    const primary = configuredModel({
-      selected: true,
-      model_id: "glm-5.3-flash",
-      model: "glm-5.3-flash",
+    const selected = publicModel("zai", "glm-5.3-flash", true);
+    const alternate = publicModel("deepseek", "deepseek-v4-pro", false);
+    const withSecrets = (model: typeof selected) => ({
+      ...wireModel(model),
+      api_key: "nested-secret",
+      route: { ...model.route, api_key: "nested-secret" },
     });
-    const fallback = configuredModel({
-      selected: false,
-      family_id: "deepseek",
-      provider: "deepseek",
-      model_id: "deepseek-v4-pro",
-      model: "deepseek-v4-pro",
-    });
+    const primary = withSecrets(selected);
+    const fallback = withSecrets(alternate);
     const parsed = parseProfileLlmConfigResult({
       profile_id: "coding",
       primary,
@@ -76,63 +75,8 @@ describe("solo onboarding transport contract", () => {
 
     expect(parsed).toEqual({
       profile_id: "coding",
-      primary: {
-        family_id: "zai",
-        model_id: "glm-5.3-flash",
-        edit_blocked: true,
-        route: {
-          route_id: "official",
-          label: "Official",
-          base_url: "https://api.z.ai/api/paas/v4",
-          api_key_env: "ZAI_API_KEY",
-          api_type: "openai",
-        },
-        has_api_key: true,
-        selected: true,
-        available: true,
-      },
-      fallbacks: [
-        {
-          family_id: "deepseek",
-          model_id: "deepseek-v4-pro",
-          edit_blocked: true,
-          route: {
-            route_id: "official",
-            label: "Official",
-            base_url: "https://api.z.ai/api/paas/v4",
-            api_key_env: "ZAI_API_KEY",
-            api_type: "openai",
-          },
-          has_api_key: true,
-          selected: false,
-          available: true,
-        },
-      ],
+      primary: { ...selected, edit_blocked: true },
+      fallbacks: [{ ...alternate, edit_blocked: true }],
     });
   });
 });
-
-function configuredModel(overrides: Record<string, unknown>) {
-  return {
-    provider: "zai",
-    model: "glm-5.2",
-    family_id: "zai",
-    model_id: "glm-5.2",
-    route: {
-      route_id: "official",
-      label: "Official",
-      base_url: "https://api.z.ai/api/paas/v4",
-      api_key_env: "ZAI_API_KEY",
-      api_type: "openai",
-      api_key: "nested-secret",
-    },
-    route_id: "official",
-    base_url: "https://api.z.ai/api/paas/v4",
-    api_key_env: "ZAI_API_KEY",
-    has_api_key: true,
-    selected: false,
-    available: true,
-    api_key: "nested-secret",
-    ...overrides,
-  };
-}
