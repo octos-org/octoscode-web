@@ -137,10 +137,6 @@ export function ChangesView({
               <li key={change.path}>
                 <button
                   type="button"
-                  aria-label={t("{operation}: {path}", {
-                    operation: t(operationLabel(change.operation)),
-                    path: change.path,
-                  })}
                   aria-current={
                     selectedPath
                       ? change.path === selectedPath &&
@@ -158,19 +154,12 @@ export function ChangesView({
                   }
                   onClick={() => onOpenChange(change)}
                 >
-                  <span
-                    className={`file-status status-${operationStatus(change.operation)}`}
-                    aria-hidden="true"
-                  >
-                    {operationMark(change.operation)}
-                  </span>
-                  <span className={styles.changedPath}>
-                    <strong>{baseName(change.path)}</strong>
-                    {folderName(change.path) ? (
-                      <small>{folderName(change.path)}</small>
-                    ) : null}
-                  </span>
-                  <em>{t(operationLabel(change.operation))}</em>
+                  <strong className={styles.changedPath}>
+                    {t("{operation}: {path}", {
+                      operation: t(operationLabel(change.operation)),
+                      path: change.path,
+                    })}
+                  </strong>
                 </button>
               </li>
             ))}
@@ -234,30 +223,25 @@ export function ChangesView({
         ) : (
           preview.files.map((file, index) => (
             <details className="diff-file" key={`${file.path}:${index}`} open>
-              <summary
-                aria-label={t("{status}: {path}", {
-                  status: t(diffStatusLabel(file.status)),
-                  path: file.path,
-                })}
-              >
-                <span
-                  className={`file-status status-${statusClass(file.status)}`}
-                >
-                  {fileStatusMark(file.status)}
-                </span>
-                <strong title={file.path}>{file.path}</strong>
+              <summary>
+                <strong title={file.path}>
+                  {t("{status}: {path}", {
+                    status: t(diffStatusLabel(file.status)),
+                    path: file.path,
+                  })}
+                </strong>
                 {file.old_path ? (
                   <small>
                     {t("from") + " "}
                     {file.old_path}
                   </small>
                 ) : null}
-                <em>{t(diffStatusLabel(file.status))}</em>
               </summary>
               {file.hunks.length ? (
                 file.hunks.map((hunk, hunkIndex) => (
                   <section
                     className="diff-hunk"
+                    tabIndex={0}
                     key={`${hunk.header}:${hunkIndex}`}
                   >
                     <code className="diff-hunk-header">{hunk.header}</code>
@@ -328,23 +312,6 @@ function DiffLine({
   );
 }
 
-function statusClass(status: string) {
-  return status.replaceAll(/[^a-z0-9_-]/gi, "-").toLowerCase();
-}
-
-function fileStatusMark(status: string) {
-  switch (status) {
-    case "added":
-      return "A";
-    case "deleted":
-      return "D";
-    case "renamed":
-      return "R";
-    default:
-      return "M";
-  }
-}
-
 /** English source text for a diff file's status, for `useUiText`. */
 function diffStatusLabel(status: string) {
   switch (status) {
@@ -370,25 +337,4 @@ function operationLabel(operation: SessionFileChange["operation"]) {
     default:
       return "Edited";
   }
-}
-
-function operationStatus(operation: SessionFileChange["operation"]) {
-  return operation === "create"
-    ? "added"
-    : operation === "delete"
-      ? "deleted"
-      : "modified";
-}
-
-function operationMark(operation: SessionFileChange["operation"]) {
-  return fileStatusMark(operationStatus(operation));
-}
-
-function baseName(path: string) {
-  return path.split("/").filter(Boolean).at(-1) ?? path;
-}
-
-function folderName(path: string) {
-  const slash = path.replace(/\/+$/, "").lastIndexOf("/");
-  return slash > 0 ? path.slice(0, slash) : "";
 }

@@ -1108,20 +1108,16 @@ kbd {
 }
 
 .plan-list .plan-in_progress > span,
-.task-state.state-running,
-.task-status-pill.state-running {
+.task-state.state-running {
   background: var(--dsw-alias-state-warn-primary);
 }
 
-.task-state.state-completed,
-.task-status-pill.state-completed {
+.task-state.state-completed {
   background: var(--dsw-alias-state-success-primary);
 }
 
 .task-state.state-failed,
-.task-state.state-cancelled,
-.task-status-pill.state-failed,
-.task-status-pill.state-cancelled {
+.task-state.state-cancelled {
   background: var(--dsw-alias-state-error-primary);
 }
 
@@ -1406,6 +1402,22 @@ kbd {
   text-transform: uppercase;
 }
 
+.task-status-pill.state-running {
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-text);
+}
+
+.task-status-pill.state-completed {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-state-success-text);
+}
+
+.task-status-pill.state-failed,
+.task-status-pill.state-cancelled {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-state-error-text);
+}
+
 .task-detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
@@ -1665,14 +1677,6 @@ kbd {
   font: 400 var(--dsw-font-size-micro)/1.4 var(--dsw-font-family-code);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.diff-file > summary em {
-  margin-left: auto;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsw-font-size-micro);
-  font-style: normal;
-  text-transform: uppercase;
 }
 
 .file-status {

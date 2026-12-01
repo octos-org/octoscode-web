@@ -219,6 +219,6 @@ test("changed-file rows and diff headers announce names, not concatenated text (
   ).toBeVisible();
   // Each diff file's disclosure header announces its status and path.
   await expect(
-    changes.locator("summary[aria-label='Edited: src/settings.ts']"),
-  ).toBeVisible();
+    changes.locator("summary").filter({ hasText: "src/settings.ts" }),
+  ).toHaveAccessibleName("Edited: src/settings.ts");
 });

@@ -484,19 +484,35 @@ export function ProductSidebar({
   // A new query, filter, or view starts again from the first page.
   const listKey = `${normalizedQuery ? `search\n${normalizedQuery}` : viewMode}\n${activeFilter ?? ""}`;
   const listRows = listPage.key === listKey ? listPage.rows : LIST_PAGE;
-  const showMoreRows = () =>
-    setListPage({ key: listKey, rows: listRows + LIST_PAGE });
+  const showMoreRows = (visibleRows: number) =>
+    setListPage({ key: listKey, rows: visibleRows + LIST_PAGE });
   const flatRows = Math.max(
     listRows,
     flatSessions.findIndex(({ session }) => session.id === selectedSessionId) +
       1,
   );
-  const renderShowMoreRows = (hidden: number) =>
-    hidden > 0 ? (
-      <button type="button" className={styles.showMore} onClick={showMoreRows}>
-        {t("Show {count} more", { count: Math.min(hidden, LIST_PAGE) })}
+  function renderShowMoreRows(
+    count: number,
+    nextRowId: string,
+    reveal: () => void,
+  ) {
+    const id = `tree-more-${nextRowId}`;
+    return (
+      <button
+        id={id}
+        type="button"
+        role="treeitem"
+        className={`${styles.showMore} ${activeTreeItemId === id ? styles.treeActive : ""}`}
+        onClick={() => {
+          treeRef.current?.focus();
+          reveal();
+          setActiveTreeItemId(nextRowId);
+        }}
+      >
+        {t("Show {count} more", { count })}
       </button>
-    ) : null;
+    );
+  }
   const sessionsById = useMemo(
     () =>
       new Map(
@@ -1438,7 +1454,12 @@ export function ProductSidebar({
                             matchLabel({ session, workspace }),
                           ),
                         )}
-                      {renderShowMoreRows(searchResults.length - listRows)}
+                      {searchResults[listRows] &&
+                        renderShowMoreRows(
+                          Math.min(searchResults.length - listRows, LIST_PAGE),
+                          `tree-search-${searchResults[listRows].session.id}`,
+                          () => showMoreRows(listRows),
+                        )}
                     </div>
                   ) : null
                 ) : null}
@@ -1597,17 +1618,12 @@ export function ProductSidebar({
                                   {t("Only the open session is shown.")}
                                 </p>
                               ) : null}
-                              {hiddenCount > 0 ? (
-                                <button
-                                  type="button"
-                                  className={styles.showMore}
-                                  onClick={() => revealWorkspace(workspace.id)}
-                                >
-                                  {t("Show {count} more", {
-                                    count: hiddenCount,
-                                  })}
-                                </button>
-                              ) : null}
+                              {hiddenCount > 0 &&
+                                renderShowMoreRows(
+                                  hiddenCount,
+                                  `tree-session-${orderedSessions[visibleSessions.length]!.id}`,
+                                  () => revealWorkspace(workspace.id),
+                                )}
                             </div>
                           ) : null}
                         </div>
@@ -1625,7 +1641,12 @@ export function ProductSidebar({
                       .map(({ session }) =>
                         renderSessionRow(session, `tree-session-${session.id}`),
                       )}
-                    {renderShowMoreRows(flatSessions.length - flatRows)}
+                    {flatSessions[flatRows] &&
+                      renderShowMoreRows(
+                        Math.min(flatSessions.length - flatRows, LIST_PAGE),
+                        `tree-session-${flatSessions[flatRows].session.id}`,
+                        () => showMoreRows(flatRows),
+                      )}
                   </div>
                 ) : null}
               </div>

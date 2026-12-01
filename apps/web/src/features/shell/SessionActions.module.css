@@ -76,7 +76,8 @@
 
 .shortcut {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+  color: var(--dsw-alias-label-secondary);
   font-family: var(--dsw-font-numeric);
   font-size: var(--dsw-font-size-micro);
   line-height: 1rem;

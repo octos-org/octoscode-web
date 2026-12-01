@@ -216,11 +216,10 @@ export function SettingsDialog({
                 <button
                   type="button"
                   key={item.id}
-                  aria-label={item.label}
                   className={styles.result}
                   onClick={() => openMatch(item)}
                 >
-                  <span>{item.label}</span>
+                  <span>{item.label}</span>{" "}
                   <small>{labels[item.section]}</small>
                 </button>
               ))
