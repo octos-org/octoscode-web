@@ -51,13 +51,11 @@ const gate = { methodOffered: true, featureNegotiated: true };
 
 describe("reviewed install decision", () => {
   it("offers an install only for a negotiated capability and a fully pinned review", () => {
-    // No capability: an older Core has no review-bound install at all.
-    expect(
-      reviewInstallDecision(review(), { ...gate, featureNegotiated: false }),
-    ).toEqual({ ok: false, reason: "no-capability" });
-    expect(
-      reviewInstallDecision(review(), { ...gate, methodOffered: false }),
-    ).toEqual({ ok: false, reason: "no-capability" });
+    for (const key of ["featureNegotiated", "methodOffered"]) {
+      const available = { ...gate, [key]: false };
+      const result = reviewInstallDecision(review(), available);
+      expect(result).toEqual({ ok: false, reason: "no-capability" });
+    }
 
     // Listed, pinned, and covered: the plan carries the exact review identity.
     const decision = reviewInstallDecision(review(), gate);
@@ -80,8 +78,9 @@ describe("reviewed install decision", () => {
     );
     expect(sourceOnly.ok && sourceOnly.plan.artifact).toBeNull();
 
-    // Unlisted, unpinned, or host-uncovered reviews stay read-only.
+    const source = { ...review().source, expectedCommit: "c".repeat(40) };
     for (const [candidate, reason] of [
+      [review({ source }), "different-commit"],
       [review({ standing: "unlisted", package: null }), "not-listed"],
       [review({ package: pkg({ sourceCommit: null }) }), "no-commit"],
       [review({ package: pkg({ reviewedAt: null }) }), "no-review-time"],
