@@ -10,6 +10,7 @@ import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { adminNext, useAdminRead } from "./admin-access.ts";
+import { AccountRemoval, type RemovalTarget } from "./AccountRemoval.tsx";
 import styles from "./Admin.module.css";
 
 /** Accounts and invitations, from the former /admin/users page. */
@@ -31,6 +32,9 @@ export function AdminUsers({
     return { users, invites };
   });
   const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [removal, setRemoval] = useState<RemovalTarget[] | null>(null);
   const [error, setError] = useState<{ title: string; reason: unknown } | null>(
     null,
   );
@@ -75,13 +79,20 @@ export function AdminUsers({
   const users = people.value.users
     .filter(
       (user) =>
-        !words ||
+        (roleFilter === "all" || user.role === roleFilter) &&
         (user.email + " " + user.name).toLocaleLowerCase().includes(words),
     )
     .sort((a, b) => a.email.localeCompare(b.email));
   const invites = [...people.value.invites].sort((a, b) =>
     a.email.localeCompare(b.email),
   );
+  const selectable = users.filter((user) => user.id !== access.userId);
+  const chosen = selectable.filter((user) => selected.has(user.id));
+  const byEmail = new Map(invites.map((invite) => [invite.email, invite]));
+  const review = (accounts: AdminUser[]) =>
+    setRemoval(
+      accounts.map((user) => ({ user, invite: byEmail.get(user.email) })),
+    );
   return (
     <div className={styles.page}>
       <section data-settings-group="" data-setting="accounts">
@@ -96,14 +107,64 @@ export function AdminUsers({
             "Administrators can open these settings. Only the server's admin token can change a role.",
           )}
         </p>
-        <input
-          type="search"
-          className={styles.search}
-          aria-label={t("Search accounts")}
-          placeholder={t("Search by email or name")}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+        <div className={styles.filters}>
+          <label>
+            {t("Search accounts")}
+            <input
+              type="search"
+              placeholder={t("Search by email or name")}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setSelected(new Set());
+              }}
+            />
+          </label>
+          <label>
+            {t("Filter by role")}
+            <select
+              value={roleFilter}
+              onChange={(event) => {
+                setRoleFilter(event.target.value as UserRole | "all");
+                setSelected(new Set());
+              }}
+            >
+              <option value="all">{t("All roles")}</option>
+              <option value="user">{t("User")}</option>
+              <option value="admin">{t("Administrator")}</option>
+            </select>
+          </label>
+        </div>
+        {selectable.length > 0 && (
+          <div className={styles.actions}>
+            <label className={styles.inline}>
+              <input
+                type="checkbox"
+                checked={chosen.length === selectable.length}
+                ref={(node) => {
+                  if (node)
+                    node.indeterminate =
+                      chosen.length > 0 && chosen.length < selectable.length;
+                }}
+                onChange={(event) =>
+                  setSelected(
+                    new Set(
+                      event.target.checked ? selectable.map((u) => u.id) : [],
+                    ),
+                  )
+                }
+              />
+              {t("Select all matching accounts")}
+            </label>
+            <button
+              type="button"
+              disabled={!chosen.length}
+              onClick={() => review(chosen)}
+            >
+              {t("Delete selected ({count})…", { count: chosen.length })}
+            </button>
+          </div>
+        )}
         {error ? (
           <ErrorNotice
             title={error.title}
@@ -118,19 +179,22 @@ export function AdminUsers({
               user={user}
               self={user.id === access.userId}
               canChangeRole={access.adminToken}
-              invited={invites.some((invite) => invite.email === user.email)}
+              selected={selected.has(user.id)}
+              onSelect={(checked) =>
+                setSelected((previous) => {
+                  const next = new Set(previous);
+                  if (checked) next.add(user.id);
+                  else next.delete(user.id);
+                  return next;
+                })
+              }
               lastSignIn={date(user.lastLoginAt)}
               onRole={(role) =>
                 act(t("The role was not changed"), () =>
                   commands.setRole(user.id, role),
                 )
               }
-              onDelete={(alsoInvite) =>
-                act(t("The account was not deleted"), async () => {
-                  await commands.deleteUser(user.id);
-                  if (alsoInvite) await commands.removeInvite(user.email);
-                })
-              }
+              onDelete={() => review([user])}
             />
           ))}
         </ul>
@@ -170,6 +234,19 @@ export function AdminUsers({
           <p className={styles.muted}>{t("No one is invited yet.")}</p>
         ) : null}
       </section>
+      {removal && (
+        <AccountRemoval
+          targets={removal}
+          commands={commands}
+          onClose={(submitted) => {
+            setRemoval(null);
+            if (submitted) {
+              setSelected(new Set());
+              reload();
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -178,7 +255,8 @@ function UserRow({
   user,
   self,
   canChangeRole,
-  invited,
+  selected,
+  onSelect,
   lastSignIn,
   onRole,
   onDelete,
@@ -186,21 +264,29 @@ function UserRow({
   user: AdminUser;
   self: boolean;
   canChangeRole: boolean;
-  invited: boolean;
+  selected: boolean;
+  onSelect: (checked: boolean) => void;
   lastSignIn: string;
   onRole: (role: UserRole) => Promise<unknown>;
-  onDelete: (alsoInvite: boolean) => Promise<unknown>;
+  onDelete: () => void;
 }) {
   const t = useUiText();
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [alsoInvite, setAlsoInvite] = useState(true);
   const run = (work: Promise<unknown>) => {
     setBusy(true);
     void work.finally(() => setBusy(false));
   };
   return (
     <li className={styles.row} aria-busy={busy}>
+      {!self && (
+        <input
+          type="checkbox"
+          aria-label={t("Select {email}", { email: user.email })}
+          checked={selected}
+          disabled={busy}
+          onChange={(event) => onSelect(event.target.checked)}
+        />
+      )}
       <div className={styles.rowMain}>
         <strong>{user.name || user.email}</strong>
         <span className={styles.muted}>
@@ -228,53 +314,11 @@ function UserRow({
           </select>
         </label>
         {self ? null : (
-          <button
-            type="button"
-            disabled={busy}
-            aria-expanded={confirming}
-            onClick={() => setConfirming((value) => !value)}
-          >
+          <button type="button" disabled={busy} onClick={onDelete}>
             {t("Delete…")}
           </button>
         )}
       </div>
-      {confirming ? (
-        <div
-          className={styles.confirm}
-          role="group"
-          aria-label={t("Delete account")}
-        >
-          <p>
-            {t(
-              "Delete {email}? Their profile on this server and what it holds are deleted too. This can't be undone.",
-              { email: user.email },
-            )}
-          </p>
-          {invited ? (
-            <label className={styles.inline}>
-              <input
-                type="checkbox"
-                checked={alsoInvite}
-                onChange={(event) => setAlsoInvite(event.target.checked)}
-              />
-              {t("Also remove their invitation, so they can't sign in again")}
-            </label>
-          ) : null}
-          <div className={styles.actions}>
-            <button
-              type="button"
-              className={styles.danger}
-              disabled={busy}
-              onClick={() => run(onDelete(invited && alsoInvite))}
-            >
-              {t("Delete account")}
-            </button>
-            <button type="button" onClick={() => setConfirming(false)}>
-              {t("Cancel")}
-            </button>
-          </div>
-        </div>
-      ) : null}
     </li>
   );
 }
