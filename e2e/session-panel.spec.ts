@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { sessionPanelToggle, startSession } from "./fixture-session";
+import {
+  messageBox,
+  sessionPanelToggle,
+  startSession,
+} from "./fixture-session";
 import { sendError, sendResult } from "./wire";
 
 const panel = (page: Page) =>
@@ -14,7 +18,7 @@ test("Files browses the real workspace tree and previews any file in it", async 
   await sessionPanelToggle(page).click();
   await panel(page).getByRole("tab", { name: "Files" }).click();
   const files = panel(page).getByRole("tabpanel");
-  const draft = page.getByRole("textbox", { name: "Message Octos" });
+  const draft = messageBox(page);
   const fileButton = (name: string) =>
     files.getByRole("button", { name, exact: true });
   await expect(fileButton("README.md")).toBeVisible();

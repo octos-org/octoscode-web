@@ -1,10 +1,11 @@
+import { fixtureCommand } from "./fixture-controls";
 import {
   expect,
   test,
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
-import { FIXTURE_ORIGIN, connectAndStartWorkspace } from "./fixture-session.ts";
+import { connectAndStartWorkspace } from "./fixture-session.ts";
 import {
   composer,
   newSessionIn,
@@ -42,11 +43,7 @@ async function injectScopeProbe(
   event: string,
 ) {
   const query = new URLSearchParams({ session_id: sessionId, event });
-  expect(
-    (
-      await request.post(`${FIXTURE_ORIGIN}/__test__/scope/inject?${query}`)
-    ).status(),
-  ).toBe(204);
+  await fixtureCommand(request, `scope/inject?${query}`);
   await expect(
     page.getByText(`Scope ownership barrier: ${event}`, { exact: true }),
   ).toBeVisible();

@@ -1,19 +1,30 @@
 import { expect, type Page } from "@playwright/test";
 
-/** The params of every `method` request the page sent, in order. */
+/** Project outbound frames as they arrive; callers choose which fields to retain. */
+export function onSent(
+  page: Page,
+  observe: (frame: Pick<WireFrame, "method" | "params">) => void,
+) {
+  page.on("websocket", (socket) => {
+    socket.on("framesent", ({ payload }) => {
+      let frame: Pick<WireFrame, "method" | "params">;
+      try {
+        frame = JSON.parse(String(payload));
+      } catch {
+        return;
+      }
+      if (frame?.method) observe(frame);
+    });
+  });
+}
+
 export function observeSent(
   page: Page,
   method: string,
 ): () => Record<string, unknown>[] {
   const sent: Record<string, unknown>[] = [];
-  page.on("websocket", (socket) => {
-    socket.on("framesent", ({ payload }) => {
-      const frame = String(payload);
-      if (!frame.includes(`"method":"${method}"`)) return;
-      sent.push(
-        (JSON.parse(frame) as { params: Record<string, unknown> }).params,
-      );
-    });
+  onSent(page, (frame) => {
+    if (frame.method === method) sent.push(frame.params!);
   });
   return () => sent.slice();
 }

@@ -1,10 +1,11 @@
-import { expect, test } from "@playwright/test";
 import {
+  postFixture,
   holdTerminals,
   releaseTerminal,
   terminalHeld,
 } from "./fixture-controls";
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { expect, test } from "@playwright/test";
+import { connectAndStartWorkspace } from "./fixture-session";
 import { observeSent } from "./turn-observers";
 
 test("respects system reduced motion, persists override, and keeps progress readable", async ({
@@ -63,6 +64,6 @@ test("respects system reduced motion, persists override, and keeps progress read
       .not.toBe("none");
     await releaseTerminal(request, sessionId);
   } finally {
-    await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/reset`);
+    await postFixture(request, "terminal/reset");
   }
 });

@@ -8,14 +8,19 @@ import {
   ExternalDriverRefusalError,
   requestExternalDriverControl,
   requireExternalDriverControlCapability,
+  type ExternalDriverControlContext,
 } from "./external-driver.ts";
-import type { ExternalDriverControlContext } from "./external-driver.ts";
 import { OctosUiClient, OctosUiProtocolError } from "./client.ts";
 import {
   capture,
   driverCaps as caps,
 } from "../tests/fixtures/external-driver-wire.ts";
-import { createSocket } from "../tests/fixtures/socket-client.ts";
+import {
+  createSocket,
+  sentFrame,
+  reply,
+  openSocket,
+} from "../tests/fixtures/socket-client.ts";
 
 /**
  * 2203 unit coverage for the three 2047-disclosed client gaps, exercised
@@ -171,8 +176,7 @@ describe("gap 2 — close mid-flight through the real client transport", () => {
     const errors: Error[] = [];
     client.subscribeErrors((error) => errors.push(error));
     const connecting = client.connect();
-    socket.readyState = 1;
-    socket.onopen?.({} as Event);
+    openSocket(socket);
     await connecting;
     return { socket, client, errors };
   }
@@ -186,10 +190,7 @@ describe("gap 2 — close mid-flight through the real client transport", () => {
       TOPIC,
     );
     const pending = commands.driverGet();
-    const frame = JSON.parse(String(socket.send.mock.calls[0]?.[0])) as {
-      id: string;
-      method: string;
-    };
+    const frame = sentFrame(socket, 0);
     expect(frame.method).toBe(GET);
     expect(socket.send).toHaveBeenCalledTimes(1);
 
@@ -202,13 +203,7 @@ describe("gap 2 — close mid-flight through the real client transport", () => {
 
     // A response for the closed generation is quarantined, never surfaced
     // as a success and never reported as an unknown request.
-    socket.onmessage?.({
-      data: JSON.stringify({
-        jsonrpc: "2.0",
-        id: frame.id,
-        result: HEALTHY_DRIVER_RESULT,
-      }),
-    } as MessageEvent);
+    reply(socket, frame.id, HEALTHY_DRIVER_RESULT);
     expect(errors).toEqual([]);
   });
 });

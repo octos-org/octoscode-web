@@ -1,18 +1,17 @@
-import { expect, test } from "@playwright/test";
 import {
+  deliverFile,
   connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
   openSessionId,
 } from "./fixture-session";
+
+import { expect, test } from "@playwright/test";
 
 test("Recent outputs lists cross-session deliveries, filters, previews, and jumps back on desktop and 390px phone", async ({
   page,
   request,
 }) => {
   const deliver = async (sessionId: string, name: string) => {
-    const res = await request.post(
-      `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=${name}`,
-    );
+    const res = await deliverFile(request, sessionId, name);
     expect(res.ok()).toBe(true);
     await expect(page.locator(`[data-attachment="${name}"]`)).toBeVisible();
   };

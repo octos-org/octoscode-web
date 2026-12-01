@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { startSession } from "./fixture-session.ts";
+import { messageBox, startSession } from "./fixture-session.ts";
 import { observeSent } from "./turn-observers";
 
 const start = (page: Page) => startSession(page, "/workspace/final-input");
@@ -9,7 +9,7 @@ test("approval shortcuts ignore modified keys and IME composition", async ({
 }) => {
   const decisions = observeSent(page, "approval/respond");
   await start(page);
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   await input.fill("Request approval fixture");
   await input.press("Enter");
   const approval = page.getByRole("dialog", { name: "Run product checks?" });

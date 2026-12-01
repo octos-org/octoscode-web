@@ -1,43 +1,16 @@
-import { expect, test, type Page } from "@playwright/test";
+import { preparePeers, stagedSlugs } from "./peer-dialog";
 import {
+  postFixture,
   holdTerminals,
   releaseTerminal,
   terminalHeld,
 } from "./fixture-controls";
-import { FIXTURE_ORIGIN, connectAndStartWorkspace } from "./fixture-session.ts";
+import { expect, test, type Page } from "@playwright/test";
+import { connectAndStartWorkspace } from "./fixture-session.ts";
 import { productNavigation, sessionRow } from "./sessions";
 import { observeFrames } from "./turn-observers";
 
-/**
- * Focused peer session shows the read-only composer (audit row 7, brief 0915).
- *
- * Product: a focused PEER Session replaces the editable composer with a dim
- * status row. `ComposerInput.tsx:114` disables the textarea when
- * `peerReadonlySlug` is non-null; `:237-241` renders a `role="status"` row with
- * `PEER_READONLY_HINT` (`peer-readonly.ts:16-18`, the en.yml:171 copy).
- * Membership is by EXACT peer identity — never a `peer-` topic prefix, which
- * false-positives (`peer-readonly.ts:24-36`).
- *
- * Interrupt authority stays master-side: a11y review 0800 §1 — the disabled
- * peer composer's Esc→onInterrupt never fires. So this spec proves BOTH
- * directions of the brief's Esc clause: (a) Esc on the peer surface sends NO
- * `turn/interrupt` (no leak to the wrong Session), and (b) the interrupt path
- * still fires when a turn is live and the master authority surface holds focus.
- *
- * DELIBERATELY MOUSE-FREE (repo precedent keyboard-parity.spec.ts:23): setup
- * uses `fill` + `press("Enter")`; every navigation/activation is
- * `keyboard.press` / `.focus()`. Locators under an open modal are CSS — the
- * ModalSurface sets `aria-hidden="true"` on the `<main>` wrapping the sidebar
- * (App.tsx:1171, ModalSurface.tsx:50-60), hiding it from role queries.
- *
- * Mock fixture hooks cited (apps/web/scripts/mock-ui-server.mjs):
- *   • native-peer staging — `peer/prepare` -> one `peer/staged` per peer
- *     (`stagePeers` :512-553; dispatch :2657-2700).
- *   • `/__test__/terminal/hold-next` holds the next socket turn (:1341-1358,
- *     arm counter :509); `terminal/state` reports the held set (:1374).
- *   • `/__test__/terminal/release` / `/__test__/terminal/reset` / `/__test__/peers/reset`.
- */
-
+// All navigation in this case is by keyboard, including while the dock is aria-hidden.
 const composer = (page: Page) => page.locator(".composer textarea");
 const hint = (page: Page) =>
   page.locator('[role="status"][class*="peerReadonly"]');
@@ -45,8 +18,8 @@ const sessionRows = (page: Page) =>
   productNavigation(page).locator('[role="treeitem"][data-session-id]');
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/reset`);
-  await request.post(`${FIXTURE_ORIGIN}/__test__/peers/reset`);
+  await postFixture(request, "terminal/reset");
+  await postFixture(request, "peers/reset");
 });
 
 test("focused peer shows the read-only composer and Esc never leaks", async ({
@@ -66,37 +39,12 @@ test("focused peer shows the read-only composer and Esc never leaks", async ({
   await page
     .getByRole("button", { name: "Send prompt", exact: true })
     .press("Enter");
-  const dialog = page.getByRole("dialog", {
-    name: "Session peers",
-    exact: true,
-  });
-  await expect(dialog).toBeVisible();
-  await dialog
-    .getByLabel("Peer brief", { exact: true })
-    .fill("Read-only composer parity");
-  await dialog
-    .getByRole("spinbutton", { name: "Peers", exact: true })
-    .fill("1");
-  // Hold the peer's kickoff turn so it is still live at step 4a.
+  const peers = await preparePeers(page, "Read-only composer parity", 1);
   await holdTerminals(request);
-  await dialog
-    .getByRole("button", { name: "Start peers", exact: true })
-    .press("Enter");
-  // The mock DELIBERATELY replays every `peer/staged` notification a second
-  // time to prove the replay path never mints a second peer open or kickoff
-  // (mock-ui-server.mjs:3205-3207, comment on :3206). So count DISTINCT staged
-  // slugs — the real product contract — never the raw replayed frame count.
-  await expect
-    .poll(
-      () =>
-        new Set(w.events("peer/staged").map((f) => String(f.params?.slug)))
-          .size,
-    )
-    .toBe(1);
-  await dialog
-    .getByRole("button", { name: "Close peers", exact: true })
-    .press("Enter");
-  await expect(dialog).toHaveCount(0);
+  await peers.start.press("Enter");
+  await expect.poll(() => stagedSlugs(w).length).toBe(1);
+  await peers.close.press("Enter");
+  await expect(peers.dialog).toHaveCount(0);
 
   const staged = w.events("peer/staged")[0]!.params!;
   const slug = String(staged.slug);

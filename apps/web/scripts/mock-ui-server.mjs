@@ -342,21 +342,15 @@ let planFixtureTurn = null;
 function sendPlanStep(step) {
   const turn = planFixtureTurn;
   if (!turn || turn.socket.readyState !== WebSocket.OPEN) return false;
-  turn.socket.send(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      method: "plan/updated",
-      params: {
-        session_id: turn.sessionId,
-        turn_id: turn.turnId,
-        plan: {
-          title: step.title,
-          updated_at_ms: Date.now(),
-          items: step.items,
-        },
-      },
-    }),
-  );
+  notifyRpc(turn.socket, "plan/updated", {
+    session_id: turn.sessionId,
+    turn_id: turn.turnId,
+    plan: {
+      title: step.title,
+      updated_at_ms: Date.now(),
+      items: step.items,
+    },
+  });
   return true;
 }
 const WORKSPACE_BROWSE_METHODS = [
@@ -541,8 +535,6 @@ const nativeMethods = new Set([
   "agent/interrupt",
   "agent/close",
 ]);
-const nativeHoldMethods = new Set([...nativeMethods, "session/hydrate"]);
-const nativeHolds = new Map(); // sessionId -> Map(method -> null | captured reply)
 // Mounted-driver discovery coverage is opt-in: only Sessions opened in a
 // /srv/work/driver-discovery-* workspace negotiate session/driver/get. The
 // fixture holds ONLY synthetic disclosure facts — never a real driver, lease,
@@ -1079,7 +1071,6 @@ function nativeState(state) {
       generation: 0,
       loops: [],
       monitors: [],
-      steers: [],
       agents: ["native-agent-1", "native-agent-2"].map((agentId) => ({
         agent_id: agentId,
         session_id: state.sessionId,
@@ -1099,22 +1090,6 @@ function nativeState(state) {
     };
   }
   return state.native;
-}
-function nativeReply(socket, request, result) {
-  const methods = nativeHolds.get(request.params.session_id);
-  if (methods?.has(request.method)) {
-    if (methods.get(request.method)) {
-      replyError(socket, request.id, -32_050, "Native reply is already held");
-      return;
-    }
-    // Snapshot NOW: releasing a read must not silently read the newer state.
-    // Mutations are committed once before holding their acknowledgment.
-    methods.set(request.method, {
-      socket,
-      id: request.id,
-      result: structuredClone(result),
-    });
-  } else reply(socket, request.id, result);
 }
 function nativeNotify(state, method, params) {
   for (const socket of state.sockets) {
@@ -1771,23 +1746,29 @@ function artifactMime(name) {
 const http = createServer(async (request, response) => {
   // T-0392: Core #1376 usage ledger over its REST routes, aggregated the way
   // Core's UsageAnalytics::from_events does, with controls for the tests.
-  const usagePath = new URL(request.url, "http://fixture").pathname;
-  if (usagePath.startsWith("/__test__/usage/")) {
-    await handleUsageControl(request, response, usagePath);
+  const url = new URL(request.url, "http://fixture");
+  const { pathname } = url;
+  function end(status, body) {
+    response.writeHead(status).end(body);
+  }
+  function json(status, body) {
+    response
+      .writeHead(status, { "content-type": "application/json" })
+      .end(JSON.stringify(body));
+  }
+  if (pathname.startsWith("/__test__/usage/")) {
+    await handleUsageControl(request, response, pathname);
     return;
   }
-  if (usagePath === "/api/my/usage" || usagePath.startsWith("/api/my/usage/")) {
-    await handleUsageRead(request, response, usagePath);
+  if (pathname === "/api/my/usage" || pathname.startsWith("/api/my/usage/")) {
+    await handleUsageRead(request, response, pathname);
     return;
   }
-  if (
-    MOCK_SIGN_IN_ROUTES.has(usagePath) ||
-    usagePath.startsWith("/api/admin/")
-  ) {
-    await handleAdmin(request, response, usagePath);
+  if (MOCK_SIGN_IN_ROUTES.has(pathname) || pathname.startsWith("/api/admin/")) {
+    await handleAdmin(request, response, pathname);
     return;
   }
-  if (request.method === "POST" && usagePath === "/__test__/admin/reset") {
+  if (request.method === "POST" && pathname === "/__test__/admin/reset") {
     mockAdmin = freshAdmin();
     // Off unless asked, so the connect screen of other tests never changes.
     mockAdmin.emailLogin = new URL(
@@ -1798,20 +1779,15 @@ const http = createServer(async (request, response) => {
     response.writeHead(204).end();
     return;
   }
-  if (
-    request.method === "GET" &&
-    new URL(request.url, "http://fixture").pathname === "/__test__/files-reads"
-  ) {
+  if (request.method === "GET" && pathname === "/__test__/files-reads") {
     // Test observability for delivery-version capture races (N84).
-    const name =
-      new URL(request.url, "http://fixture").searchParams.get("name") ?? "";
+    const name = url.searchParams.get("name") ?? "";
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ reads: fileReadCounts.get(name) ?? 0 }));
     return;
   }
-  if (new URL(request.url, "http://fixture").pathname === "/api/files") {
-    const readName =
-      new URL(request.url, "http://fixture").searchParams.get("path") ?? "";
+  if (pathname === "/api/files") {
+    const readName = url.searchParams.get("path") ?? "";
     const readBase = readName.split("/").pop() ?? readName;
     fileReadCounts.set(readBase, (fileReadCounts.get(readBase) ?? 0) + 1);
     response.setHeader(
@@ -1824,15 +1800,13 @@ const http = createServer(async (request, response) => {
     );
     response.setHeader("Access-Control-Allow-Methods", "GET");
     if (request.method === "OPTIONS") {
-      response.writeHead(204).end();
-      return;
+      return end(204);
     }
     const token = authTokenFromUpgradeRequest(request);
     if (mockAuthMode === "required" && !mockAuthTokens.has(token)) {
-      response.writeHead(401).end();
-      return;
+      return end(401);
     }
-    const query = new URL(request.url, "http://fixture").searchParams;
+    const query = url.searchParams;
     const path = query.get("path");
     const session = query.get("session");
     const file =
@@ -1840,13 +1814,11 @@ const http = createServer(async (request, response) => {
         ? deliveredFiles.get(deliveredFileKey(session, path))
         : undefined;
     if (!request.headers["x-profile-id"] || !file) {
-      response.writeHead(403).end("access denied");
-      return;
+      return end(403, "access denied");
     }
     // T-0822: failread=1 deliveries fail the download read as well.
     if (file.failRead) {
-      response.writeHead(404).end("workspace file was not found");
-      return;
+      return end(404, "workspace file was not found");
     }
     response
       .writeHead(200, {
@@ -1868,41 +1840,30 @@ const http = createServer(async (request, response) => {
     if (usageLedger.dateHeader)
       response.setHeader("Date", usageLedger.dateHeader);
     if (request.method === "OPTIONS") {
-      response.writeHead(204).end();
-      return;
+      return end(204);
     }
     if (usageLedger.authStatus) {
-      response.writeHead(usageLedger.authStatus).end();
-      return;
+      return end(usageLedger.authStatus);
     }
     const token = authTokenFromUpgradeRequest(request);
     if (mockAuthMode === "required" && !mockAuthTokens.has(token)) {
-      response.writeHead(401).end();
-      return;
+      return end(401);
     }
     const administrator = adminMe(token);
-    if (administrator) {
-      response
-        .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify(administrator));
-      return;
-    }
-    response.writeHead(200, { "content-type": "application/json" }).end(
-      JSON.stringify({
-        user: {
-          id:
-            token === "forget-me-token"
-              ? "other-user"
-              : token === "memory-host-e2e-token"
-                ? "admin"
-                : token === "memory-e2e-token" ||
-                    token === "memory-main-e2e-token"
-                  ? "_main"
-                  : "fixture-user",
-        },
-      }),
-    );
-    return;
+    if (administrator) return json(200, administrator);
+    return json(200, {
+      user: {
+        id:
+          token === "forget-me-token"
+            ? "other-user"
+            : token === "memory-host-e2e-token"
+              ? "admin"
+              : token === "memory-e2e-token" ||
+                  token === "memory-main-e2e-token"
+                ? "_main"
+                : "fixture-user",
+      },
+    });
   }
   if (request.url === "/health") {
     response
@@ -1913,8 +1874,7 @@ const http = createServer(async (request, response) => {
   // WEB-PAIRING-CONTRACT-5100 §Server — /pair/info and /pair/claim, first so a
   // CORS preflight from the web client's own origin is answered before any
   // other route can 404 it.
-  const pairPath = new URL(request.url, "http://fixture").pathname;
-  if (pairPath === "/pair/info" || pairPath === "/pair/claim") {
+  if (pathname === "/pair/info" || pathname === "/pair/claim") {
     response.setHeader(
       "access-control-allow-origin",
       request.headers.origin ?? "*",
@@ -1924,33 +1884,26 @@ const http = createServer(async (request, response) => {
       response.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
       response.setHeader("access-control-allow-headers", "content-type");
       response.setHeader("access-control-max-age", "600");
-      response.writeHead(204).end();
-      return;
+      return end(204);
     }
     // A non-loopback peer, and a server with pairing switched off, both answer
     // 404: the endpoint never confirms it exists to the wider network.
     if (!isLoopbackPeer(request) || !pairState.supported) {
-      response.writeHead(404).end();
-      return;
+      return end(404);
     }
-    if (pairPath === "/pair/info") {
+    if (pathname === "/pair/info") {
       if (request.method !== "GET") {
-        response.writeHead(405).end();
-        return;
+        return end(405);
       }
-      response.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({
-          product: "octos",
-          version: "2.0.3-fixture",
-          pairing_required: !pairState.burned && !pairState.locked,
-          server_origin: `http://127.0.0.1:${port}`,
-        }),
-      );
-      return;
+      return json(200, {
+        product: "octos",
+        version: "2.0.3-fixture",
+        pairing_required: !pairState.burned && !pairState.locked,
+        server_origin: `http://127.0.0.1:${port}`,
+      });
     }
     if (request.method !== "POST") {
-      response.writeHead(405).end();
-      return;
+      return end(405);
     }
     void readJsonBody(request).then((body) => {
       const candidate =
@@ -1959,75 +1912,39 @@ const http = createServer(async (request, response) => {
           : "";
       const kind = pairErrorKind(candidate);
       if (kind) {
-        response
-          .writeHead(400, { "content-type": "application/json" })
-          .end(JSON.stringify({ error: { kind } }));
-        return;
+        return json(400, { error: { kind } });
       }
       // Single use: the first success burns the code.
       pairState.burned = true;
-      response.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({
-          token: PAIR_TOKEN,
-          server_origin: `http://127.0.0.1:${port}`,
-        }),
-      );
+      json(200, {
+        token: PAIR_TOKEN,
+        server_origin: `http://127.0.0.1:${port}`,
+      });
     });
     return;
   }
-  if (pairPath === "/__test__/pair/reset" && request.method === "POST") {
-    const mode =
-      new URL(request.url, "http://fixture").searchParams.get("mode") ??
-      "fresh";
+  if (pathname === "/__test__/pair/reset" && request.method === "POST") {
+    const mode = url.searchParams.get("mode") ?? "fresh";
     if (!PAIR_MODES.has(mode)) {
-      response.writeHead(400).end("Unknown pairing fixture mode");
-      return;
+      return end(400, "Unknown pairing fixture mode");
     }
     pairState = freshPairState(mode);
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (pairPath === "/__test__/pair/state" && request.method === "GET") {
-    response
-      .writeHead(200, { "content-type": "application/json" })
-      .end(
-        JSON.stringify({ code: PAIR_CODE, token: PAIR_TOKEN, ...pairState }),
-      );
-    return;
+  if (pathname === "/__test__/pair/state" && request.method === "GET") {
+    return json(200, { code: PAIR_CODE, token: PAIR_TOKEN, ...pairState });
   }
-  if (
-    new URL(request.url, "http://fixture").pathname.startsWith(
-      "/__test__/native/",
-    )
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (pathname.startsWith("/__test__/native/")) {
     const state = sessionStateBySessionId.get(
       url.searchParams.get("session_id"),
     );
     if (!isNativeState(state)) {
-      response
-        .writeHead(409)
-        .end("An opened native-workflow fixture Session is required");
-      return;
-    }
-    const method = url.searchParams.get("method");
-    const methods = nativeHolds.get(state.sessionId) ?? new Map();
-    if (request.method === "GET" && url.pathname === "/__test__/native/state") {
-      response.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({
-          held: [...methods].filter(([, value]) => value).map(([name]) => name),
-          armed: [...methods]
-            .filter(([, value]) => !value)
-            .map(([name]) => name),
-        }),
-      );
-      return;
+      return end(409, "An opened native-workflow fixture Session is required");
     }
     if (request.method !== "POST") {
-      response.writeHead(405).end();
-      return;
+      return end(405);
     }
-    if (url.pathname === "/__test__/native/seed-history") {
+    if (pathname === "/__test__/native/seed-history") {
       const entries = [
         {
           id: `bare-${randomUUID()}`,
@@ -2085,46 +2002,9 @@ const http = createServer(async (request, response) => {
         ...(sessionsByWorkspace.get(state.workspaceRoot) ?? []),
         ...sessions,
       ]);
-      response
-        .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify({ sessions }));
-      return;
+      return json(200, { sessions });
     }
-    if (
-      url.pathname === "/__test__/native/hold" &&
-      nativeHoldMethods.has(method) &&
-      !methods.has(method)
-    ) {
-      methods.set(method, null);
-      nativeHolds.set(state.sessionId, methods);
-    } else if (
-      url.pathname === "/__test__/native/release" &&
-      methods.get(method)
-    ) {
-      const held = methods.get(method);
-      methods.delete(method);
-      if (held.socket.readyState === WebSocket.OPEN)
-        reply(held.socket, held.id, held.result);
-    } else if (
-      url.pathname === "/__test__/native/goal-revision" &&
-      nativeState(state).goal
-    ) {
-      const native = nativeState(state);
-      native.goal = {
-        ...native.goal,
-        objective: "Newer server-owned objective",
-        updated_at_ms: Date.now(),
-      };
-      native.generation += 1;
-      nativeNotify(
-        state,
-        "session/goal/updated",
-        nativeGoalResult(state, "backend"),
-      );
-    } else if (
-      url.pathname === "/__test__/native/generation" &&
-      nativeState(state).goal
-    ) {
+    if (pathname === "/__test__/native/generation" && nativeState(state).goal) {
       // E goal-generation audit driver: emit a goal notification stamped with
       // an ARBITRARY generation (not the fixture's monotonic counter). Core
       // keeps ONE scalar goal_event_generation shared across sessions and
@@ -2164,153 +2044,103 @@ const http = createServer(async (request, response) => {
         generation,
         transition_actor: "backend",
       });
-    } else if (
-      url.pathname === "/__test__/native/steer-drop" &&
-      nativeState(state).steers.length
-    ) {
-      // Keep the fixture receipt so the test can repeat the SAME notification:
-      // the browser must return each admitted text to its FIFO at most once.
-      const steer = nativeState(state).steers.at(-1);
-      nativeNotify(state, "turn/steer_dropped", {
-        session_id: state.sessionId,
-        turn_id: steer.turnId,
-        reason: "fixture_turn_finishing",
-        inputs: [steer.text],
-      });
     } else {
-      response.writeHead(409).end("No matching native fixture operation");
-      return;
+      return end(409, "No matching native fixture operation");
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (
-    new URL(request.url, "http://fixture").pathname.startsWith(
-      "/__test__/driver/",
-    )
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (pathname.startsWith("/__test__/driver/")) {
     // GLOBAL teardown: clears EVERY driver-discovery hold, delay arm and
     // refusal. Keyed by nothing on purpose — this is the afterEach safety net
     // so no per-test state (notably the WORKSPACE-keyed delay arm) can bleed
     // into the next test even after an assertion failure.
     if (
       request.method === "POST" &&
-      url.pathname === "/__test__/driver/reset-all"
+      pathname === "/__test__/driver/reset-all"
     ) {
       driverHolds.clear();
       delayedDriverWorkspaces.clear();
       refusedDriverSessions.clear();
       malformedDriverSessions.clear();
-      response.writeHead(204).end();
-      return;
+      return end(204);
     }
     const state = sessionStateBySessionId.get(
       url.searchParams.get("session_id"),
     );
     if (!isDriverState(state)) {
-      response
-        .writeHead(409)
-        .end("An opened driver-discovery fixture Session is required");
-      return;
+      return end(409, "An opened driver-discovery fixture Session is required");
     }
     const method = url.searchParams.get("method");
     const methods = driverHolds.get(state.sessionId) ?? new Map();
-    if (request.method === "GET" && url.pathname === "/__test__/driver/state") {
-      response.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({
-          held: [...methods].filter(([, value]) => value).map(([name]) => name),
-          armed: [...methods]
-            .filter(([, value]) => !value)
-            .map(([name]) => name),
-        }),
-      );
-      return;
+    if (request.method === "GET" && pathname === "/__test__/driver/state") {
+      return json(200, {
+        held: [...methods].filter(([, value]) => value).map(([name]) => name),
+        armed: [...methods].filter(([, value]) => !value).map(([name]) => name),
+      });
     }
     if (request.method !== "POST") {
-      response.writeHead(405).end();
-      return;
+      return end(405);
     }
     if (
-      url.pathname === "/__test__/driver/hold" &&
+      pathname === "/__test__/driver/hold" &&
       method === DRIVER_GET_METHOD &&
       !methods.has(method)
     ) {
       methods.set(method, null);
       driverHolds.set(state.sessionId, methods);
-    } else if (url.pathname === "/__test__/driver/reset") {
+    } else if (pathname === "/__test__/driver/reset") {
       driverHolds.delete(state.sessionId);
       delayedDriverWorkspaces.delete(state.workspaceRoot);
-    } else if (url.pathname === "/__test__/driver/refuse") {
+    } else if (pathname === "/__test__/driver/refuse") {
       refusedDriverSessions.add(state.sessionId);
-    } else if (url.pathname === "/__test__/driver/malform") {
+    } else if (pathname === "/__test__/driver/malform") {
       malformedDriverSessions.add(state.sessionId);
-    } else if (url.pathname === "/__test__/driver/allow") {
+    } else if (pathname === "/__test__/driver/allow") {
       // Undo a session-keyed refusal/malform on the SAME record, so a
       // refused|malformed -> healthy transition can be driven across a
       // reconnect.
       refusedDriverSessions.delete(state.sessionId);
       malformedDriverSessions.delete(state.sessionId);
-    } else if (
-      url.pathname === "/__test__/driver/release" &&
-      methods.get(method)
-    ) {
+    } else if (pathname === "/__test__/driver/release" && methods.get(method)) {
       const held = methods.get(method);
       methods.delete(method);
       if (held.socket.readyState === WebSocket.OPEN)
         sendDriverReply(held.socket, held.id, held.response);
     } else {
-      response.writeHead(409).end("No matching driver fixture operation");
-      return;
+      return end(409, "No matching driver fixture operation");
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (
-    new URL(request.url, "http://fixture").pathname.startsWith(
-      "/__test__/peer-control/",
-    )
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (pathname.startsWith("/__test__/peer-control/")) {
     const state = sessionStateBySessionId.get(
       url.searchParams.get("session_id"),
     );
     if (!isPeerControlState(state)) {
-      response
-        .writeHead(409)
-        .end("An opened peer-control fixture Session is required");
-      return;
+      return end(409, "An opened peer-control fixture Session is required");
     }
     if (
       request.method === "GET" &&
-      url.pathname === "/__test__/peer-control/state"
+      pathname === "/__test__/peer-control/state"
     ) {
       // Exactly-one-frame probe: the total control frames this Session sent and
       // their kinds (accepted | duplicate | refused | fence_stale).
       const calls = peerControlCalls.get(state.sessionId) ?? [];
-      response
-        .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify({ calls: calls.length, kinds: [...calls] }));
-      return;
+      return json(200, { calls: calls.length, kinds: [...calls] });
     }
     if (
       request.method === "GET" &&
-      url.pathname === "/__test__/peer-control/dispatch-state"
+      pathname === "/__test__/peer-control/dispatch-state"
     ) {
       // Parallel probe for the STAGING leaf: total `peer/dispatch` frames this
       // Session sent and their kinds (accepted | duplicate | refused). Kept
       // separate from the control probe so neither metric masks the other.
       const calls = peerDispatchCalls.get(state.sessionId) ?? [];
-      response
-        .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify({ calls: calls.length, kinds: [...calls] }));
-      return;
+      return json(200, { calls: calls.length, kinds: [...calls] });
     }
     if (request.method !== "POST") {
-      response.writeHead(405).end();
-      return;
+      return end(405);
     }
-    if (url.pathname === "/__test__/peer-control/variant") {
+    if (pathname === "/__test__/peer-control/variant") {
       // Per-Session variant override (default derives from the workspace
       // suffix): accepted | refused | stale | duplicate, or
       // acquire-refused-once (refuses the next session/driver/acquire only).
@@ -2318,7 +2148,7 @@ const http = createServer(async (request, response) => {
         state.sessionId,
         url.searchParams.get("variant") ?? "",
       );
-    } else if (url.pathname === "/__test__/peer-control/peer-activity") {
+    } else if (pathname === "/__test__/peer-control/peer-activity") {
       // Drive a DISPATCHED peer's own Session lifecycle (turn | approval |
       // approval-escalation | question | resolve | complete). The root-composer trigger (PEER_ACTIVITY_TRIGGER)
       // cannot reach a peer-control workspace: Start's acquire makes the
@@ -2343,10 +2173,9 @@ const http = createServer(async (request, response) => {
         ].includes(kind) ||
         !emitPeerActivityFrame(owner, kind, slug)
       ) {
-        response.writeHead(409).end("No staged peer for this fixture Session");
-        return;
+        return end(409, "No staged peer for this fixture Session");
       }
-    } else if (url.pathname === "/__test__/peer-control/reset") {
+    } else if (pathname === "/__test__/peer-control/reset") {
       peerControlVariantOverrides.delete(state.sessionId);
       peerControlCalls.delete(state.sessionId);
       peerDispatchCalls.delete(state.sessionId);
@@ -2354,17 +2183,11 @@ const http = createServer(async (request, response) => {
       peerAcquires.delete(state.sessionId);
       peerDriverModes.delete(state.sessionId);
     } else {
-      response.writeHead(409).end("No matching peer-control fixture operation");
-      return;
+      return end(409, "No matching peer-control fixture operation");
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (
-    request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname === "/__test__/scope/inject"
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (request.method === "POST" && pathname === "/__test__/scope/inject") {
     const sessionId = url.searchParams.get("session_id");
     const event = url.searchParams.get("event");
     const state = sessionStateBySessionId.get(sessionId);
@@ -2386,10 +2209,10 @@ const http = createServer(async (request, response) => {
       ].includes(event) ||
       (event === "foreign-resolution" && parked.kind !== "approval")
     ) {
-      response
-        .writeHead(409)
-        .end("An active synthetic topicless ownership probe is required");
-      return;
+      return end(
+        409,
+        "An active synthetic topicless ownership probe is required",
+      );
     }
     const recipient = parked.ownerSocket;
     const topic = "foreign-routing-topic";
@@ -2453,50 +2276,40 @@ const http = createServer(async (request, response) => {
       code: "Topic ownership probe barrier",
       message: `Scope ownership barrier: ${event}`,
     });
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   // Scoped session listings. By default this fixture answers `session/list`
   // the way an older / `appui.sessions_in_cwd`-off Core does: rows with no
   // scope attestation, which the client must never place under a workspace.
   // Arming a workspace makes its listing attest `workspace_root` +
   // `profile_id`, the way a Core that read `<cwd>/.octos/<profile>` does.
-  if (
-    new URL(request.url, "http://fixture").pathname.startsWith(
-      "/__test__/session-list/",
-    )
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (pathname.startsWith("/__test__/session-list/")) {
     const workspace = url.searchParams.get("workspace");
     if (
       request.method === "POST" &&
-      url.pathname === "/__test__/session-list/scoped" &&
+      pathname === "/__test__/session-list/scoped" &&
       workspace
     ) {
       scopedListingWorkspaces.add(workspace);
-      response.writeHead(204).end();
+      end(204);
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/session-list/reset"
+      pathname === "/__test__/session-list/reset"
     ) {
       scopedListingWorkspaces.clear();
-      response.writeHead(204).end();
-    } else
-      response.writeHead(409).end("No matching fixture session-list control");
+      end(204);
+    } else end(409, "No matching fixture session-list control");
     return;
   }
   if (
     request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname ===
-      "/__test__/skill/job/progress"
+    pathname === "/__test__/skill/job/progress"
   ) {
-    const url = new URL(request.url, "http://fixture");
     const sessionId = url.searchParams.get("session_id") ?? "";
     const jobs = skillJobsBySessionId.get(sessionId) ?? [];
     const job = jobs.at(-1);
     if (!job) {
-      response.writeHead(409).end("No skill action job to advance");
-      return;
+      return end(409, "No skill action job to advance");
     }
     const wanted = url.searchParams.get("status");
     job.status =
@@ -2514,31 +2327,23 @@ const http = createServer(async (request, response) => {
       job.result = { summary: "protocol action fixture" };
     }
     for (const socket of sessionState(sessionId).sockets) {
-      socket.send(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          method: "skill/action/job/updated",
-          params: { profile_id: job.profile_id, session_id: sessionId, job },
-        }),
-      );
+      notifyRpc(socket, "skill/action/job/updated", {
+        profile_id: job.profile_id,
+        session_id: sessionId,
+        job,
+      });
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   // Deliver a file to a Session the way Core projects a `send_file` row: a
   // persisted assistant message whose media is a downloadable artifact path.
-  if (
-    request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname === "/__test__/deliver-file"
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (request.method === "POST" && pathname === "/__test__/deliver-file") {
     const sessionId = url.searchParams.get("session_id") ?? "";
     const name = url.searchParams.get("name") ?? "delivered.png";
     const state = sessionStateBySessionId.get(sessionId);
     const socket = state ? [...state.sockets][0] : undefined;
     if (!socket) {
-      response.writeHead(409).end("No open Session to deliver to");
-      return;
+      return end(409, "No open Session to deliver to");
     }
     // The original workspace path, as Core records it.
     const path = `${state.workspaceRoot ?? "/workspace"}/_build/${name}`;
@@ -2619,148 +2424,120 @@ const http = createServer(async (request, response) => {
         outcome: "completed",
       },
     );
-    response
-      .writeHead(200, { "content-type": "application/json" })
-      .end(JSON.stringify({ path }));
-    return;
+    return json(200, { path });
   }
   if (request.method === "POST" && request.url === "/__test__/disconnect") {
     for (const client of sockets.clients) {
       client.close(1012, "fixture restart");
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (
-    new URL(request.url, "http://fixture").pathname.startsWith(
-      "/__test__/history/",
-    )
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (pathname.startsWith("/__test__/history/")) {
     const sessionId = url.searchParams.get("session_id");
-    if (
-      request.method === "GET" &&
-      url.pathname === "/__test__/history/state"
-    ) {
-      response.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({
-          armed: [...historyRefreshArmed],
-          held: [...heldHistoryHydrates.keys()],
-        }),
-      );
+    if (request.method === "GET" && pathname === "/__test__/history/state") {
+      json(200, {
+        armed: [...historyRefreshArmed],
+        held: [...heldHistoryHydrates.keys()],
+      });
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/history/hold-refresh" &&
+      pathname === "/__test__/history/hold-refresh" &&
       sessionStateBySessionId.has(sessionId)
     ) {
       historyRefreshArmed.add(sessionId);
-      response.writeHead(204).end();
+      end(204);
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/history/release" &&
+      pathname === "/__test__/history/release" &&
       heldHistoryHydrates.has(sessionId)
     ) {
       heldHistoryHydrates.get(sessionId).release();
       heldHistoryHydrates.delete(sessionId);
-      response.writeHead(204).end();
+      end(204);
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/history/reset"
+      pathname === "/__test__/history/reset"
     ) {
       historyRefreshArmed.clear();
       for (const state of sessionStateBySessionId.values())
         state.holdHydrate = false;
       for (const held of heldHistoryHydrates.values()) held.release();
       heldHistoryHydrates.clear();
-      response.writeHead(204).end();
-    } else response.writeHead(409).end("No matching fixture history control");
+      end(204);
+    } else end(409, "No matching fixture history control");
     return;
   }
-  if (
-    new URL(request.url, "http://fixture").pathname.startsWith(
-      "/__test__/snapshots/",
-    )
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (pathname.startsWith("/__test__/snapshots/")) {
     const state = sessionStateBySessionId.get(
       url.searchParams.get("session_id"),
     );
-    if (!state) response.writeHead(409).end("Unknown fixture Session");
+    if (!state) end(409, "Unknown fixture Session");
     else if (
       request.method === "GET" &&
-      url.pathname === "/__test__/snapshots/state"
+      pathname === "/__test__/snapshots/state"
     )
-      response.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({
-          snapshots: state.turnSnapshots ?? [],
-          restores: state.restores ?? [],
-        }),
-      );
+      json(200, {
+        snapshots: state.turnSnapshots ?? [],
+        restores: state.restores ?? [],
+      });
     else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/snapshots/next-restore"
+      pathname === "/__test__/snapshots/next-restore"
     ) {
       state.nextRestore = url.searchParams.get("mode");
-      response.writeHead(204).end();
+      end(204);
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/snapshots/forget-turns"
+      pathname === "/__test__/snapshots/forget-turns"
     ) {
       // A pruned undo point, or a turn Core kept none for.
       state.turnSnapshots = (state.turnSnapshots ?? []).filter(
         (snapshot) => !snapshot.turn_id,
       );
       state.skipTurnSnapshot = url.searchParams.get("next") === "skip";
-      response.writeHead(204).end();
+      end(204);
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/snapshots/forget-restores"
+      pathname === "/__test__/snapshots/forget-restores"
     ) {
       state.turnSnapshots = (state.turnSnapshots ?? []).filter(
         (snapshot) => snapshot.label !== "pre-restore",
       );
-      response.writeHead(204).end();
-    } else response.writeHead(409).end("No matching fixture snapshot control");
+      end(204);
+    } else end(409, "No matching fixture snapshot control");
     return;
   }
-  if (
-    new URL(request.url, "http://fixture").pathname.startsWith(
-      "/__test__/gather/",
-    )
-  ) {
-    const url = new URL(request.url, "http://fixture");
+  if (pathname.startsWith("/__test__/gather/")) {
     const sessionId = url.searchParams.get("session_id");
-    if (request.method === "GET" && url.pathname === "/__test__/gather/state") {
-      response.writeHead(200, { "content-type": "application/json" }).end(
-        JSON.stringify({
-          armed: [...gatherRepliesArmed],
-          held: [...heldGatherReplies.keys()],
-        }),
-      );
+    if (request.method === "GET" && pathname === "/__test__/gather/state") {
+      json(200, {
+        armed: [...gatherRepliesArmed],
+        held: [...heldGatherReplies.keys()],
+      });
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/gather/hold-next" &&
+      pathname === "/__test__/gather/hold-next" &&
       sessionStateBySessionId.has(sessionId)
     ) {
       gatherRepliesArmed.add(sessionId);
-      response.writeHead(204).end();
+      end(204);
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/gather/release" &&
+      pathname === "/__test__/gather/release" &&
       heldGatherReplies.has(sessionId)
     ) {
       heldGatherReplies.get(sessionId).release();
       heldGatherReplies.delete(sessionId);
-      response.writeHead(204).end();
+      end(204);
     } else if (
       request.method === "POST" &&
-      url.pathname === "/__test__/gather/reset"
+      pathname === "/__test__/gather/reset"
     ) {
       gatherRepliesArmed.clear();
       for (const held of heldGatherReplies.values()) held.release();
       heldGatherReplies.clear();
-      response.writeHead(204).end();
-    } else response.writeHead(409).end("No matching fixture gather control");
+      end(204);
+    } else end(409, "No matching fixture gather control");
     return;
   }
   if (request.method === "POST" && request.url === "/__test__/replay-lossy") {
@@ -2783,63 +2560,52 @@ const http = createServer(async (request, response) => {
         },
       });
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
     request.url === "/__test__/turn-start/hold-next"
   ) {
     if (holdNextTurnStartAcknowledgement || heldTurnStart) {
-      response
-        .writeHead(409)
-        .end("A turn/start acknowledgement is already controlled");
-      return;
+      return end(409, "A turn/start acknowledgement is already controlled");
     }
     holdNextTurnStartAcknowledgement = true;
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
     request.url === "/__test__/turn-start/admit"
   ) {
-    response.writeHead(heldTurnStart?.admit() ? 204 : 409).end();
-    return;
+    return end(heldTurnStart?.admit() ? 204 : 409);
   }
   if (request.method === "POST" && request.url === "/__test__/cron/reset") {
     cronJobs.splice(0, cronJobs.length, defaultCronJob());
     nextCronJobId = 2;
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
     request.url === "/__test__/memory/entries/reset"
   ) {
     resetMemoryEntries();
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   // Another writer (a consolidation, another tab) changes or removes one entry.
   if (
     request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname ===
-      "/__test__/memory/entries/set"
+    pathname === "/__test__/memory/entries/set"
   ) {
-    const params = new URL(request.url, "http://fixture").searchParams;
+    const params = url.searchParams;
     if (params.has("text"))
       memoryEntries.set(params.get("id"), params.get("text"));
     else memoryEntries.delete(params.get("id"));
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname ===
-      "/__test__/memory/request/next-result"
+    pathname === "/__test__/memory/request/next-result"
   ) {
-    const params = new URL(request.url, "http://fixture").searchParams;
+    const params = url.searchParams;
     const status = params.get("status");
     memoryRequestNextResult = status
       ? {
@@ -2848,20 +2614,12 @@ const http = createServer(async (request, response) => {
           ...(params.has("reason") ? { reason: params.get("reason") } : {}),
         }
       : null;
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (
-    request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname ===
-      "/__test__/memory/fail-next"
-  ) {
-    const method = new URL(request.url, "http://fixture").searchParams.get(
-      "method",
-    );
+  if (request.method === "POST" && pathname === "/__test__/memory/fail-next") {
+    const method = url.searchParams.get("method");
     if (method) memoryFailNext.add(method);
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
@@ -2869,8 +2627,7 @@ const http = createServer(async (request, response) => {
   ) {
     holdNextTurnStartAcknowledgement = false;
     takeHeldTurnStart()?.reject();
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   // Profile model state is shared by every test on this fixture. A test that
   // changes the Profile default resets it first, so a retry (or a later test)
@@ -2883,25 +2640,21 @@ const http = createServer(async (request, response) => {
     );
     effectiveRuntimeModelByProfile.clear();
     effectiveRuntimeModelByProfile.set(defaultProfileId, defaultRuntimeModel);
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "GET" &&
     request.url === "/__test__/turn-start/state"
   ) {
-    response.writeHead(200, { "content-type": "application/json" }).end(
-      JSON.stringify({
-        armed: holdNextTurnStartAcknowledgement,
-        held: heldTurnStart
-          ? {
-              session_id: heldTurnStart.sessionId,
-              turn_id: heldTurnStart.turnId,
-            }
-          : null,
-      }),
-    );
-    return;
+    return json(200, {
+      armed: holdNextTurnStartAcknowledgement,
+      held: heldTurnStart
+        ? {
+            session_id: heldTurnStart.sessionId,
+            turn_id: heldTurnStart.turnId,
+          }
+        : null,
+    });
   }
   if (
     request.method === "POST" &&
@@ -2909,13 +2662,9 @@ const http = createServer(async (request, response) => {
   ) {
     const controlled = takeHeldTurnStart();
     if (!controlled || !controlled.accept()) {
-      response
-        .writeHead(409)
-        .end("There is no live held turn/start to release");
-      return;
+      return end(409, "There is no live held turn/start to release");
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
@@ -2923,19 +2672,16 @@ const http = createServer(async (request, response) => {
   ) {
     const controlled = takeHeldTurnStart();
     if (!controlled || !controlled.reject()) {
-      response.writeHead(409).end("There is no live held turn/start to reject");
-      return;
+      return end(409, "There is no live held turn/start to reject");
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
     request.url === "/__test__/terminal/hold-next"
   ) {
     holdNextTerminal += 1;
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   // plan.todos.v1: emit the NEXT wholesale plan replacement for the live plan
   // fixture turn. Driving it explicitly keeps "the plan changed" observable
@@ -2943,19 +2689,14 @@ const http = createServer(async (request, response) => {
   if (request.method === "POST" && request.url === "/__test__/plan/advance") {
     const step = PLAN_FIXTURE_STEPS[planFixtureTurn?.step ?? -1];
     if (!step || !sendPlanStep(step)) {
-      response
-        .writeHead(409)
-        .end("There is no live plan fixture turn to advance");
-      return;
+      return end(409, "There is no live plan fixture turn to advance");
     }
     planFixtureTurn.step += 1;
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname ===
-      "/__test__/terminal/peer-hold"
+    pathname === "/__test__/terminal/peer-hold"
   ) {
     const armedSessionId = new URL(
       request.url,
@@ -2963,8 +2704,7 @@ const http = createServer(async (request, response) => {
     ).searchParams.get("session_id");
     if (armedSessionId) peerHoldNextSessions.add(armedSessionId);
     else holdPeerNextTurn += 1;
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (
     request.method === "POST" &&
@@ -2973,20 +2713,13 @@ const http = createServer(async (request, response) => {
     connectorRowsByWorkspace.clear();
     connectorSavedByWorkspace.clear();
     oauthFlows.clear();
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   // The provider's sign-in page for a mock connector sign-in.
-  if (
-    request.method === "GET" &&
-    new URL(request.url, "http://fixture").pathname === "/__oauth__/authorize"
-  ) {
-    const flow = oauthFlows.get(
-      new URL(request.url, "http://fixture").searchParams.get("flow"),
-    );
+  if (request.method === "GET" && pathname === "/__oauth__/authorize") {
+    const flow = oauthFlows.get(url.searchParams.get("flow"));
     if (!flow) {
-      response.writeHead(404).end();
-      return;
+      return end(404);
     }
     const back = (params) =>
       `${flow.redirect}?${new URLSearchParams({ ...params, state: flow.state })}`;
@@ -3022,57 +2755,36 @@ const http = createServer(async (request, response) => {
       held.emit();
     }
     heldTerminals.clear();
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (request.method === "GET" && request.url === "/__test__/terminal/state") {
-    response.writeHead(200, { "content-type": "application/json" }).end(
-      JSON.stringify({
-        armed: holdNextTerminal,
-        held: [...heldTerminals.entries()].map(([sessionId, held]) => ({
-          session_id: sessionId,
-          turn_id: held.turnId,
-        })),
-      }),
-    );
-    return;
+    return json(200, {
+      armed: holdNextTerminal,
+      held: [...heldTerminals.entries()].map(([sessionId, held]) => ({
+        session_id: sessionId,
+        turn_id: held.turnId,
+      })),
+    });
   }
-  if (
-    request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname ===
-      "/__test__/terminal/release"
-  ) {
-    const sessionId = new URL(request.url, "http://fixture").searchParams.get(
-      "session_id",
-    );
+  if (request.method === "POST" && pathname === "/__test__/terminal/release") {
+    const sessionId = url.searchParams.get("session_id");
     const held = sessionId ? heldTerminals.get(sessionId) : undefined;
     if (!held) {
-      response.writeHead(409).end("There is no held terminal for this Session");
-      return;
+      return end(409, "There is no held terminal for this Session");
     }
     heldTerminals.delete(sessionId);
     held.emit();
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
   if (request.method === "POST" && request.url === "/__test__/peers/spawn") {
-    response
-      .writeHead(410)
-      .end("Stage peers through the browser's peer/prepare command");
-    return;
+    return end(410, "Stage peers through the browser's peer/prepare command");
   }
-  if (
-    request.method === "POST" &&
-    new URL(request.url, "http://fixture").pathname === "/__test__/peers/close"
-  ) {
-    const sessionId = new URL(request.url, "http://fixture").searchParams.get(
-      "session_id",
-    );
+  if (request.method === "POST" && pathname === "/__test__/peers/close") {
+    const sessionId = url.searchParams.get("session_id");
     const peer = stagedPeers.get(sessionId);
     const state = sessionStateBySessionId.get(sessionId);
     if (!peer || !state || state.activeTurn) {
-      response.writeHead(409).end("An opened, terminal peer is required");
-      return;
+      return end(409, "An opened, terminal peer is required");
     }
     peer.closed = true;
     for (const recipient of sessionStateBySessionId.get(peer.masterSessionId)
@@ -3084,16 +2796,11 @@ const http = createServer(async (request, response) => {
         slug: peer.slug,
       });
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (
-    new URL(request.url, "http://fixture").pathname ===
-    "/__test__/chat-folder/stage"
-  ) {
+  if (pathname === "/__test__/chat-folder/stage") {
     if (request.method !== "POST") {
-      response.writeHead(405).end();
-      return;
+      return end(405);
     }
     let body = "";
     request.on("data", (chunk) => (body += chunk));
@@ -3113,33 +2820,22 @@ const http = createServer(async (request, response) => {
           ? Buffer.from(content, "base64")
           : Buffer.from(String(content)),
       );
-      response.writeHead(204).end();
+      end(204);
     });
     return;
   }
-  if (
-    new URL(request.url, "http://fixture").pathname ===
-    "/__test__/delete/hold-next"
-  ) {
+  if (pathname === "/__test__/delete/hold-next") {
     heldDeleteReceipt = "armed";
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (
-    new URL(request.url, "http://fixture").pathname ===
-    "/__test__/delete/release"
-  ) {
+  if (pathname === "/__test__/delete/release") {
     if (heldDeleteReceipt && heldDeleteReceipt !== "armed") {
       reply(heldDeleteReceipt.socket, heldDeleteReceipt.id, {});
     }
     heldDeleteReceipt = null;
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  if (
-    new URL(request.url, "http://fixture").pathname ===
-    "/__test__/hydrate/override"
-  ) {
+  if (pathname === "/__test__/hydrate/override") {
     // T-0693: install a verbatim session/hydrate result (e.g. a captured
     // real-Core wire reply) so a reload replays the exact server truth.
     if (request.method === "POST") {
@@ -3148,17 +2844,15 @@ const http = createServer(async (request, response) => {
       request.on("end", () => {
         const parsed = JSON.parse(body);
         hydrateOverrides.set(parsed.session_id, parsed);
-        response.writeHead(204).end();
+        end(204);
       });
       return;
     }
     if (request.method === "DELETE") {
       hydrateOverrides.clear();
-      response.writeHead(204).end();
-      return;
+      return end(204);
     }
-    response.writeHead(405).end();
-    return;
+    return end(405);
   }
   if (request.method === "POST" && request.url === "/__test__/peers/reset") {
     stagedPeers.clear();
@@ -3183,10 +2877,9 @@ const http = createServer(async (request, response) => {
         heldTerminals.delete(sessionId);
       }
     }
-    response.writeHead(204).end();
-    return;
+    return end(204);
   }
-  response.writeHead(404).end("Octoscode AppUI fixture only");
+  end(404, "Octoscode AppUI fixture only");
 });
 sockets = new WebSocketServer({
   server: http,
@@ -3593,19 +3286,15 @@ function baseCapabilitiesFor(socket, state) {
 /** Native-shaped synthetic receipts; scheduling/model execution stays outside the browser. */
 function handleNativeRequest(socket, request, state) {
   const { method, params } = request;
+  const rejectRequest = (code, message, data) =>
+    replyError(socket, request.id, code, message, data);
   const sessionId = state.sessionId;
   const native = nativeState(state);
   const owner = { session_id: sessionId, profile_id: state.profileId };
   let result;
   if (method === "session/btw") {
     if (typeof params.question !== "string" || !params.question.trim()) {
-      replyError(
-        socket,
-        request.id,
-        -32602,
-        "A native aside question is required",
-      );
-      return;
+      return rejectRequest(-32602, "A native aside question is required");
     }
     result = {
       session_id: sessionId,
@@ -3668,18 +3357,11 @@ function handleNativeRequest(socket, request, state) {
       typeof params.input[0].text !== "string" ||
       !params.input[0].text.trim()
     ) {
-      replyError(
-        socket,
-        request.id,
+      return rejectRequest(
         -32_050,
         "Expected native active turn or eligible input does not match",
       );
-      return;
     }
-    native.steers.push({
-      turnId: state.activeTurn.turnId,
-      text: params.input[0].text,
-    });
     result = { turn_id: state.activeTurn.turnId, steered: true };
   } else if (method === "session/goal/get") {
     result = { ...owner, goal: native.goal };
@@ -3691,8 +3373,7 @@ function handleNativeRequest(socket, request, state) {
       !["active", "paused", "complete"].includes(params.status) ||
       params.transition_actor !== "user"
     ) {
-      replyError(socket, request.id, -32602, "Invalid native goal transition");
-      return;
+      return rejectRequest(-32602, "Invalid native goal transition");
     }
     native.goal = {
       ...native.goal,
@@ -3729,8 +3410,7 @@ function handleNativeRequest(socket, request, state) {
       (params.mode !== "fixed_interval" &&
         params.interval_seconds !== undefined)
     ) {
-      replyError(socket, request.id, -32602, "Invalid native loop cadence");
-      return;
+      return rejectRequest(-32602, "Invalid native loop cadence");
     }
     const loop = {
       ...owner,
@@ -3772,8 +3452,7 @@ function handleNativeRequest(socket, request, state) {
     // wire frame can ever observe it (the smoke asserts its wire absence).
     const loop = native.loops.find((entry) => entry.loop_id === params.loop_id);
     if (!loop || loop.status === "deleted") {
-      replyError(socket, request.id, -32_004, "No matching native loop");
-      return;
+      return rejectRequest(-32_004, "No matching native loop");
     }
     const now = Date.now();
     const intervalMs = (loop.interval_seconds ?? 300) * 1000;
@@ -3798,8 +3477,7 @@ function handleNativeRequest(socket, request, state) {
   } else if (method.startsWith("loop/")) {
     const loop = native.loops.find((entry) => entry.loop_id === params.loop_id);
     if (!loop || loop.status === "deleted") {
-      replyError(socket, request.id, -32_004, "No matching native loop");
-      return;
+      return rejectRequest(-32_004, "No matching native loop");
     }
     loop.status =
       method === "loop/pause"
@@ -3843,8 +3521,7 @@ function handleNativeRequest(socket, request, state) {
       (params.persistent !== undefined &&
         typeof params.persistent !== "boolean")
     ) {
-      replyError(socket, request.id, -32602, "Invalid native monitor params");
-      return;
+      return rejectRequest(-32602, "Invalid native monitor params");
     }
     const mode = params.mode === "stream" ? "stream" : "poll";
     const monitor = {
@@ -3889,8 +3566,7 @@ function handleNativeRequest(socket, request, state) {
       (entry) => entry.monitor_id === params.monitor_id,
     );
     if (!monitor || monitor.status === "deleted") {
-      replyError(socket, request.id, -32_004, "No matching native monitor");
-      return;
+      return rejectRequest(-32_004, "No matching native monitor");
     }
     // Core control_monitor: pause sets pause_reason "user"; resume clears it;
     // delete moves to deleted. The typed receipt carries the full record.
@@ -3922,8 +3598,7 @@ function handleNativeRequest(socket, request, state) {
       (entry) => entry.agent_id === params.agent_id,
     );
     if (!agent) {
-      replyError(socket, request.id, -32_004, "No matching native agent");
-      return;
+      return rejectRequest(-32_004, "No matching native agent");
     }
     const agentOwner = { session_id: sessionId, agent_id: agent.agent_id };
     if (method === "agent/status/read")
@@ -3945,8 +3620,7 @@ function handleNativeRequest(socket, request, state) {
         (entry) => entry.id === params.artifact_id,
       );
       if (!artifact || params.path !== undefined) {
-        replyError(socket, request.id, -32_004, "No matching native artifact");
-        return;
+        return rejectRequest(-32_004, "No matching native artifact");
       }
       result = {
         ...agentOwner,
@@ -3976,7 +3650,7 @@ function handleNativeRequest(socket, request, state) {
       };
     }
   }
-  nativeReply(socket, request, result);
+  reply(socket, request.id, result);
 }
 
 sockets.on("connection", (socket, request) => {
@@ -4019,11 +3693,6 @@ sockets.on("connection", (socket, request) => {
   let createdProfileId = null;
   socket.on("close", () => {
     for (const sessionId of openedSessionsBySocket.get(socket) ?? []) {
-      const methods = nativeHolds.get(sessionId);
-      for (const [method, held] of methods ?? []) {
-        if (!held || held.socket === socket) methods.delete(method);
-      }
-      if (methods?.size === 0) nativeHolds.delete(sessionId);
       const driverMethods = driverHolds.get(sessionId);
       for (const [method, held] of driverMethods ?? []) {
         if (!held || held.socket === socket) driverMethods.delete(method);
@@ -4110,13 +3779,7 @@ sockets.on("connection", (socket, request) => {
           state.interaction = null;
           for (const openSocket of state.sockets) {
             if (openSocket.readyState === WebSocket.OPEN) {
-              openSocket.send(
-                JSON.stringify({
-                  jsonrpc: "2.0",
-                  method: "projection/envelope",
-                  params: recorded,
-                }),
-              );
+              notifyRpc(openSocket, "projection/envelope", recorded);
             }
           }
         }
@@ -4142,6 +3805,9 @@ sockets.on("connection", (socket, request) => {
       return;
     }
     const sessionId = request.params?.session_id ?? "coding:local:main";
+    const respond = (result) => reply(socket, request.id, result);
+    const rejectRequest = (code, message, data) =>
+      replyError(socket, request.id, code, message, data);
     if (request.params?.session_id && request.method !== "session/open") {
       const scope = sessionScopeFor(
         sessionId,
@@ -4174,31 +3840,19 @@ sockets.on("connection", (socket, request) => {
           stagedPeers.get(sessionId)?.brief.startsWith(EXPERT_TEAM_HEADER)
         )
       ) {
-        replyError(
-          socket,
-          request.id,
-          -32_004,
-          `unknown session: ${sessionId}`,
-        );
-        return;
+        return rejectRequest(-32_004, `unknown session: ${sessionId}`);
       }
     }
     if (request.method === "config/capabilities/list") {
-      reply(socket, request.id, { capabilities: capabilitiesFor(socket) });
-      return;
+      return respond({ capabilities: capabilitiesFor(socket) });
     }
     if (WORKSPACE_BROWSE_METHODS.includes(request.method)) {
       // A connection that was never advertised the feature must not be able
       // to reach it by guessing the method name.
       if (!workspaceBrowseSockets.has(socket)) {
-        replyError(
-          socket,
-          request.id,
-          -32_601,
-          `unknown method: ${request.method}`,
-          { kind: "profile_local_unsupported" },
-        );
-        return;
+        return rejectRequest(-32_601, `unknown method: ${request.method}`, {
+          kind: "profile_local_unsupported",
+        });
       }
       if (request.method === "onboarding/workspace_list") {
         handleWorkspaceList(socket, request);
@@ -4208,13 +3862,7 @@ sockets.on("connection", (socket, request) => {
       return;
     }
     if (typeof sessionId !== "string" || !sessionId) {
-      replyError(
-        socket,
-        request.id,
-        -32602,
-        "session_id must be a non-empty string",
-      );
-      return;
+      return rejectRequest(-32602, "session_id must be a non-empty string");
     }
     if (request.method === DRIVER_GET_METHOD) {
       const state = sessionStateBySessionId.get(sessionId);
@@ -4222,17 +3870,10 @@ sockets.on("connection", (socket, request) => {
       // A peer-control Session reuses the SAME get method but discloses an
       // ACTIVE external binding (nonzero lease) so readiness settles `ready`.
       if (isPeerControlState(state) && opened) {
-        reply(socket, request.id, peerControlDriverResponse(state));
-        return;
+        return respond(peerControlDriverResponse(state));
       }
       if (!isDriverState(state) || !opened) {
-        replyError(
-          socket,
-          request.id,
-          -32_004,
-          "No opened driver-discovery Session",
-        );
-        return;
+        return rejectRequest(-32_004, "No opened driver-discovery Session");
       }
       driverReply(socket, request);
       return;
@@ -4247,13 +3888,7 @@ sockets.on("connection", (socket, request) => {
         !isPeerControlState(state) ||
         !openedSessionsBySocket.get(socket)?.has(sessionId)
       ) {
-        replyError(
-          socket,
-          request.id,
-          -32_004,
-          `unknown method: ${request.method}`,
-        );
-        return;
+        return rejectRequest(-32_004, `unknown method: ${request.method}`);
       }
       if (request.method === SESSION_DRIVER_ACQUIRE) {
         // One refused acquire (another app still holds the seat), then the
@@ -4263,13 +3898,10 @@ sockets.on("connection", (socket, request) => {
           "acquire-refused-once"
         ) {
           peerControlVariantOverrides.delete(state.sessionId);
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32_050,
             "Another driver still holds this session",
           );
-          return;
         }
         // Record the minted fence: every later control/dispatch must present
         // THIS epoch + token or refuse as `driver_fence_stale`.
@@ -4283,14 +3915,12 @@ sockets.on("connection", (socket, request) => {
         // even before any dispatch: the Core refuses `turn/start` with
         // ExternalMasterHeld while ANY external fence holds the Session.
         peerDriverModes.set(state.sessionId, "external");
-        reply(socket, request.id, peerControlAcquireResponse(state, request));
-        return;
+        return respond(peerControlAcquireResponse(state, request));
       }
       if (request.method === SESSION_DRIVER_RENEW) {
-        reply(socket, request.id, {
+        return respond({
           lease_expires_at_ms: DRIVER_LEASE_EXPIRES_AT_MS,
         });
-        return;
       }
       const next = request.params?.next;
       if (next === "internal") {
@@ -4311,8 +3941,7 @@ sockets.on("connection", (socket, request) => {
         const acquired = peerAcquires.get(state.sessionId);
         if (acquired) acquired.lease_expires_at_ms = 0;
       }
-      reply(socket, request.id, peerControlReleaseResponse(state, request));
-      return;
+      return respond(peerControlReleaseResponse(state, request));
     }
     if (request.method === PEER_CONTROL_METHOD) {
       const state = sessionStateBySessionId.get(sessionId);
@@ -4320,52 +3949,34 @@ sockets.on("connection", (socket, request) => {
         !isPeerControlState(state) ||
         !openedSessionsBySocket.get(socket)?.has(sessionId)
       ) {
-        replyError(
-          socket,
-          request.id,
-          -32_004,
-          `unknown method: ${PEER_CONTROL_METHOD}`,
-        );
-        return;
+        return rejectRequest(-32_004, `unknown method: ${PEER_CONTROL_METHOD}`);
       }
       const variant = effectivePeerControlVariant(state);
       // Typed driver_fence_stale: the stale variant surfaces the allowlisted
       // refusal kind through the error `data.kind`, never the raw message.
       if (variant === "stale") {
         recordPeerControlCall(sessionId, "fence_stale");
-        replyError(socket, request.id, -32_043, "fixture fence stale", {
+        return rejectRequest(-32_043, "fixture fence stale", {
           kind: "driver_fence_stale",
         });
-        return;
       }
       // REFUSED receipt: a deny_unknown_fields frame with only state:"refused".
       if (variant === "refused") {
         recordPeerControlCall(sessionId, "refused");
-        reply(socket, request.id, peerControlRefusedReceipt(state, request));
-        return;
+        return respond(peerControlRefusedReceipt(state, request));
       }
       // (e) Live fence: a presented epoch/control_token that does not match the
       // last acquire is stale (Core ui_protocol.rs:645), refused BEFORE any
       // receipt work and disclosed typed through `data.kind`.
       if (peerFenceStale(state, request.params)) {
         recordPeerControlCall(sessionId, "fence_stale");
-        replyError(
-          socket,
-          request.id,
-          -32_043,
-          "fence does not match the last acquire",
-          { kind: "driver_fence_stale" },
-        );
-        return;
+        return rejectRequest(-32_043, "fence does not match the last acquire", {
+          kind: "driver_fence_stale",
+        });
       }
       const duplicate = variant === "duplicate";
       recordPeerControlCall(sessionId, duplicate ? "duplicate" : "accepted");
-      reply(
-        socket,
-        request.id,
-        peerControlAcceptedReceipt(state, request, duplicate),
-      );
-      return;
+      return respond(peerControlAcceptedReceipt(state, request, duplicate));
     }
     if (request.method === PEER_DISPATCH_METHOD) {
       const state = sessionStateBySessionId.get(sessionId);
@@ -4373,13 +3984,10 @@ sockets.on("connection", (socket, request) => {
         !isPeerControlState(state) ||
         !openedSessionsBySocket.get(socket)?.has(sessionId)
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_004,
           `unknown method: ${PEER_DISPATCH_METHOD}`,
         );
-        return;
       }
       const variant = peerDispatchVariant(state);
       if (variant === "refused") {
@@ -4387,14 +3995,13 @@ sockets.on("connection", (socket, request) => {
         // The Core has no "refused dispatch receipt": the ONE refusal a
         // `refused` workspace can stand for is an unadvertised lane, so it
         // carries the SAME typed kind as the lane gate below — as an ERROR.
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           "driver operation refused: peer/dispatch",
-          { kind: "driver_model_unavailable" },
+          {
+            kind: "driver_model_unavailable",
+          },
         );
-        return;
       }
       if (variant === "stale") {
         recordPeerDispatchCall(sessionId, "fence_stale");
@@ -4402,49 +4009,41 @@ sockets.on("connection", (socket, request) => {
         // control lease refuses BOTH leaves through the SAME typed error the
         // Core's `driver_store_error_to_rpc` emits for StaleEpoch/LeaseExpired/
         // BadProof (ui_protocol_transport.rs:19222-19224) — never a receipt.
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           "driver operation refused: peer/dispatch",
-          { kind: "driver_fence_stale" },
+          {
+            kind: "driver_fence_stale",
+          },
         );
-        return;
       }
       if (variant === "duplicate") {
         recordPeerDispatchCall(sessionId, "duplicate");
-        reply(
-          socket,
-          request.id,
-          peerDispatchAcceptedReceipt(state, request, true),
-        );
-        return;
+        return respond(peerDispatchAcceptedReceipt(state, request, true));
       }
       // (e) Live fence, checked BEFORE any lane/staging work.
       if (peerFenceStale(state, request.params)) {
         recordPeerDispatchCall(sessionId, "fence_stale");
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           "driver operation refused: peer/dispatch",
-          { kind: "driver_fence_stale" },
+          {
+            kind: "driver_fence_stale",
+          },
         );
-        return;
       }
       // (a)+(c) Lane gate: ONLY an advertised sub_provider KEY is accepted;
       // anything else refuses typed BEFORE any staging or kickoff — never a
       // silent fallback to the primary model.
       if (!peerLaneKeys().includes(request.params?.model)) {
         recordPeerDispatchCall(sessionId, "model_unavailable");
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           "driver operation refused: peer/dispatch",
-          { kind: "driver_model_unavailable" },
+          {
+            kind: "driver_model_unavailable",
+          },
         );
-        return;
       }
       // (b) Idempotency: an equal retry returns the ORIGINAL immutable receipt
       // flagged `duplicate:true`; the same id with a DIFFERENT digest is a
@@ -4455,18 +4054,16 @@ sockets.on("connection", (socket, request) => {
       if (existing) {
         if (existing.digest === digest) {
           recordPeerDispatchCall(sessionId, "duplicate");
-          reply(socket, request.id, { ...existing.receipt, duplicate: true });
-          return;
+          return respond({ ...existing.receipt, duplicate: true });
         }
         recordPeerDispatchCall(sessionId, "conflict");
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           "driver operation refused: peer/dispatch",
-          { kind: "driver_operation_conflict" },
+          {
+            kind: "driver_operation_conflict",
+          },
         );
-        return;
       }
       // (d) Fresh accept: persist the immutable receipt FIRST, then stage the
       // adopted peer Session for the SAME owner socket, then reply.
@@ -4479,27 +4076,22 @@ sockets.on("connection", (socket, request) => {
         request.params?.dispatch?.brief ?? "",
       );
       recordPeerDispatchCall(sessionId, "accepted");
-      reply(socket, request.id, receipt);
-      return;
+      return respond(receipt);
     }
     if (request.method === PEER_SUB_PROVIDERS_METHOD) {
       // (c) The sanctioned lane source: >= 2 lanes (keys + models) on a
       // `peer-control-*` workspace; unadvertised (and unanswered) elsewhere.
       const workspaceRoot = openedWorkspaceBySocket.get(socket);
       if (!workspaceRoot?.startsWith(peerControlPrefix)) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_004,
           `unknown method: ${PEER_SUB_PROVIDERS_METHOD}`,
         );
-        return;
       }
-      reply(socket, request.id, {
+      return respond({
         profile_id: request.params?.profile_id ?? defaultProfileId,
         sub_providers: PEER_CONTROL_LANES,
       });
-      return;
     }
     // turn/state/get is also a base capability: non-native Sessions fall
     // through to the generic lookup below instead of being refused.
@@ -4512,13 +4104,7 @@ sockets.on("connection", (socket, request) => {
         !isNativeState(state) ||
         !openedSessionsBySocket.get(socket)?.has(sessionId)
       ) {
-        replyError(
-          socket,
-          request.id,
-          -32_004,
-          "No opened native-workflow Session",
-        );
-        return;
+        return rejectRequest(-32_004, "No opened native-workflow Session");
       }
       handleNativeRequest(socket, request, state);
       return;
@@ -4541,14 +4127,13 @@ sockets.on("connection", (socket, request) => {
             : cwd.endsWith("/new")
               ? { decision: "activate", resolved_profile: profile }
               : { decision: "resume", resolved_profile: profile };
-      reply(socket, request.id, result);
-      return;
+      return respond(result);
     }
     if (
       request.method === "onboarding/local_models" &&
       workspaceBrowseSockets.has(socket)
     ) {
-      reply(socket, request.id, {
+      return respond({
         services: [
           { service: "ollama", status: "unreachable", models: [] },
           {
@@ -4558,10 +4143,9 @@ sockets.on("connection", (socket, request) => {
           },
         ],
       });
-      return;
     }
     if (request.method === "profile/llm/catalog") {
-      reply(socket, request.id, {
+      return respond({
         families: {
           zai: {
             env: "ZAI_API_KEY",
@@ -4630,19 +4214,16 @@ sockets.on("connection", (socket, request) => {
           },
         },
       });
-      return;
     }
     if (request.method === "profile/llm/list") {
       const profileId = profileIdFor(socket, request.params);
       if (!request.params?.session_id) {
-        reply(socket, request.id, profileModelConfiguration(profileId));
-        return;
+        return respond(profileModelConfiguration(profileId));
       }
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         models: configuredModelsForProfile(profileId).map(sessionModel),
       });
-      return;
     }
     if (request.method === "profile/llm/select") {
       const modelId = request.params?.model_id;
@@ -4658,14 +4239,13 @@ sockets.on("connection", (socket, request) => {
           model.route.route_id === routeId,
       );
       if (!selected) {
-        replyError(socket, request.id, -32602, "Model is not configured");
-        return;
+        return rejectRequest(-32602, "Model is not configured");
       }
       const profileId = profileIdFor(socket, request.params);
       for (const model of configured) model.selected = model === selected;
       const runtimeModel =
         effectiveRuntimeModelByProfile.get(profileId) ?? defaultRuntimeModel;
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         selected: {
           ...sessionModel(selected),
@@ -4679,7 +4259,6 @@ sockets.on("connection", (socket, request) => {
           permission,
         ),
       });
-      return;
     }
     if (request.method === "profile/local/create") {
       // Core owns the final id and may normalize or suffix a colliding request.
@@ -4689,7 +4268,7 @@ sockets.on("connection", (socket, request) => {
         request.params.requested_id === "coding"
           ? "coding-2"
           : request.params.requested_id;
-      reply(socket, request.id, {
+      return respond({
         profile_id: createdProfileId,
         user_id: `user-${createdProfileId}`,
         name: request.params.name,
@@ -4698,7 +4277,6 @@ sockets.on("connection", (socket, request) => {
         created: true,
         runtime_mode: "solo",
       });
-      return;
     }
     if (request.method === "profile/llm/test") {
       const key = request.params.api_key;
@@ -4718,7 +4296,7 @@ sockets.on("connection", (socket, request) => {
               ? "failed to send request: tcp connect error: Connection refused (os error 111)"
               : null;
       const applied = !rejected && !invalidKeylessProbe && patterned === null;
-      reply(socket, request.id, {
+      return respond({
         profile_id: request.params.profile_id,
         applied,
         message: applied
@@ -4737,7 +4315,6 @@ sockets.on("connection", (socket, request) => {
             }
           : {}),
       });
-      return;
     }
     if (request.method === "profile/llm/fetch_models") {
       const familyId = request.params.selection?.family_id;
@@ -4754,13 +4331,12 @@ sockets.on("connection", (socket, request) => {
         !savedCredential &&
         familyId !== "ollama"
       ) {
-        reply(socket, request.id, {
+        return respond({
           profile_id: profileId,
           family_id: familyId,
           models: [],
           reason: "no_api_key",
         });
-        return;
       }
       const discovered =
         familyId === "zai"
@@ -4770,13 +4346,12 @@ sockets.on("connection", (socket, request) => {
             : familyId === "ollama"
               ? ["qwen3", "gpt-oss:20b"]
               : [];
-      reply(socket, request.id, {
+      return respond({
         profile_id: profileId,
         family_id: familyId,
         models: discovered,
         ...(discovered.length ? {} : { reason: "provider_unavailable" }),
       });
-      return;
     }
     if (request.method === "profile/llm/upsert") {
       const profileId = profileIdFor(socket, request.params);
@@ -4812,11 +4387,10 @@ sockets.on("connection", (socket, request) => {
       ) {
         for (const model of configured) model.selected = model === next;
       }
-      reply(socket, request.id, {
+      return respond({
         profile_id: profileId,
         applied: true,
       });
-      return;
     }
     if (request.method === "profile/llm/delete") {
       const profileId = profileIdFor(socket, request.params);
@@ -4828,16 +4402,14 @@ sockets.on("connection", (socket, request) => {
           model.route.route_id === request.params.route_id,
       );
       if (index < 0) {
-        replyError(socket, request.id, -32602, "Model is not configured");
-        return;
+        return rejectRequest(-32602, "Model is not configured");
       }
       const [deleted] = configured.splice(index, 1);
       if (deleted?.selected && configured[0]) configured[0].selected = true;
-      reply(socket, request.id, {
+      return respond({
         ...profileModelConfiguration(profileId),
         applied: true,
       });
-      return;
     }
     if (request.method === "session/open") {
       const requestedCwd = request.params?.cwd ?? "";
@@ -4846,34 +4418,25 @@ sockets.on("connection", (socket, request) => {
         requestedCwd === "/home/t0740-fresh" ||
         requestedCwd === "/tmp/t0875-home"
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_120,
           "folder is reserved for Chat workspaces",
-          { kind: "chat_workspace_reserved" },
+          {
+            kind: "chat_workspace_reserved",
+          },
         );
-        return;
       }
       if (requestedCwd === "/tmp/t0875-broken") {
-        replyError(socket, request.id, -32_120, "workspace validation failed", {
+        return rejectRequest(-32_120, "workspace validation failed", {
           kind: "invalid_workspace",
         });
-        return;
       }
       if (fixtureDeletedSessionIds.has(sessionId)) {
         // Core's exact answer for a deleted Session (r9 wire frame 1661).
-        replyError(
-          socket,
-          request.id,
-          -32_100,
-          `unknown session: ${sessionId}`,
-          {
-            kind: "unknown_session",
-            session_id: sessionId,
-          },
-        );
-        return;
+        return rejectRequest(-32_100, `unknown session: ${sessionId}`, {
+          kind: "unknown_session",
+          session_id: sessionId,
+        });
       }
       const scope = sessionScopeFor(
         sessionId,
@@ -4888,8 +4451,7 @@ sockets.on("connection", (socket, request) => {
       // becomes active only after a separate UUID turn/start is admitted.
       const staged = stagedPeers.get(sessionId);
       if (staged?.closed) {
-        replyError(socket, request.id, -32_040, "This peer Session is closed");
-        return;
+        return rejectRequest(-32_040, "This peer Session is closed");
       }
       if (staged) {
         if (connectionProfileId && staged.profileId !== connectionProfileId) {
@@ -4916,13 +4478,7 @@ sockets.on("connection", (socket, request) => {
         existingState?.workspaceRoot ??
         defaultWorkspace;
       if (chatWorkspace && workspaceRoot !== chatWorkspace) {
-        replyError(
-          socket,
-          request.id,
-          -32602,
-          "A chat stays in its own workspace",
-        );
-        return;
+        return rejectRequest(-32602, "A chat stays in its own workspace");
       }
       if (
         (existingState?.workspaceRoot &&
@@ -4931,13 +4487,10 @@ sockets.on("connection", (socket, request) => {
           (staged.profileId !== profileId ||
             staged.workspaceRoot !== workspaceRoot))
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           "Session workspace or profile binding does not match",
         );
-        return;
       }
       const state = sessionState(sessionId);
       if (staged) admittedPeers.add(sessionId);
@@ -4988,7 +4541,7 @@ sockets.on("connection", (socket, request) => {
           ...workspaceSessions,
         ]);
       }
-      reply(socket, request.id, {
+      respond({
         opened: {
           session_id: sessionId,
           active_profile_id: profileId,
@@ -5019,21 +4572,14 @@ sockets.on("connection", (socket, request) => {
     }
     if (request.method === "session/hydrate") {
       if (hydrateOverrides.has(sessionId)) {
-        reply(socket, request.id, hydrateOverrides.get(sessionId));
-        return;
+        return respond(hydrateOverrides.get(sessionId));
       }
       const openedSessionIds = openedSessionsBySocket.get(socket);
       if (
         !stagedPeers.get(sessionId)?.brief.startsWith(EXPERT_TEAM_HEADER) &&
         (!openedSessionIds || !openedSessionIds.has(sessionId))
       ) {
-        replyError(
-          socket,
-          request.id,
-          -32_004,
-          `unknown session: ${sessionId}`,
-        );
-        return;
+        return rejectRequest(-32_004, `unknown session: ${sessionId}`);
       }
       const heldForSession =
         heldTurnStart?.socket === socket &&
@@ -5042,13 +4588,7 @@ sockets.on("connection", (socket, request) => {
           : null;
       const state = sessionStateBySessionId.get(sessionId);
       if (!state) {
-        replyError(
-          socket,
-          request.id,
-          -32_004,
-          `unknown session: ${sessionId}`,
-        );
-        return;
+        return rejectRequest(-32_004, `unknown session: ${sessionId}`);
       }
       // Adopt a question the previous owner left parked when it disconnected
       // (see the close handler): the hydrating client becomes its owner, so a
@@ -5202,13 +4742,11 @@ sockets.on("connection", (socket, request) => {
           recovery_state: "ready",
         },
       };
-      if (nativeHolds.get(sessionId)?.has("session/hydrate")) {
-        nativeReply(socket, request, result);
-      } else if (state.holdHydrate) {
+      if (state.holdHydrate) {
         state.holdHydrate = false;
         heldHistoryHydrates.set(sessionId, {
           socket,
-          release: () => reply(socket, request.id, result),
+          release: () => respond(result),
         });
       } else if (delayedHydrateSockets.delete(socket)) {
         if (
@@ -5238,9 +4776,9 @@ sockets.on("connection", (socket, request) => {
             50,
           );
         }
-        setTimeout(() => reply(socket, request.id, result), 150);
+        setTimeout(() => respond(result), 150);
       } else {
-        reply(socket, request.id, result);
+        respond(result);
       }
       return;
     }
@@ -5249,18 +4787,11 @@ sockets.on("connection", (socket, request) => {
       // through handleNativeRequest; every Session must still be opened on
       // this socket before its turns can be queried.
       if (!openedSessionsBySocket.get(socket)?.has(sessionId)) {
-        replyError(
-          socket,
-          request.id,
-          -32_004,
-          `unknown session: ${sessionId}`,
-        );
-        return;
+        return rejectRequest(-32_004, `unknown session: ${sessionId}`);
       }
       const turnId = request.params?.turn_id;
       if (typeof turnId !== "string" || !turnId) {
-        replyError(socket, request.id, -32602, "turn_id is required");
-        return;
+        return rejectRequest(-32602, "turn_id is required");
       }
       const held =
         heldTurnStart?.sessionId === sessionId &&
@@ -5274,7 +4805,7 @@ sockets.on("connection", (socket, request) => {
       // A remembered "active" without a live active turn is stale (its
       // terminal was authored outside notify), so it stays unknown.
       const settled = remembered === "active" ? undefined : remembered;
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         turn_id: turnId,
         state: active
@@ -5283,7 +4814,6 @@ sockets.on("connection", (socket, request) => {
             settled ??
             (turnId === "fixture-turn" ? "completed" : "unknown")),
       });
-      return;
     }
     if (
       [
@@ -5298,16 +4828,13 @@ sockets.on("connection", (socket, request) => {
         request.method !== "snapshot/list" &&
         (state.activeTurn || state.interaction)
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_050,
           "Settle the owning Session before changing history",
         );
-        return;
       }
       if (request.method === "snapshot/list") {
-        reply(socket, request.id, {
+        respond({
           session_id: sessionId,
           ...snapshotListing(state),
         });
@@ -5318,13 +4845,10 @@ sockets.on("connection", (socket, request) => {
             (snapshot) => snapshot.id === request.params.snapshot_id,
           )
         ) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32602,
             `restore failed: snapshot ${request.params.snapshot_id} not found`,
           );
-          return;
         }
         state.restores ??= [];
         state.restores.push(request.params.snapshot_id);
@@ -5345,12 +4869,11 @@ sockets.on("connection", (socket, request) => {
         if (mode && mode !== "running") takePreRestore();
         if (mode === "garbled") {
           // Core took it, and answered something this client cannot read.
-          reply(socket, request.id, {
+          return respond({
             session_id: sessionId,
             restored: "another-snapshot",
             snapshots: [],
           });
-          return;
         }
         if (mode === "drop") {
           // The socket goes away after Core took the request: the outcome is unknown.
@@ -5358,9 +4881,7 @@ sockets.on("connection", (socket, request) => {
           return;
         }
         if (mode) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32602,
             mode === "conflict"
               ? "restore failed: restore refused: files were edited after the snapshot was taken"
@@ -5368,11 +4889,10 @@ sockets.on("connection", (socket, request) => {
                 ? "cannot restore while a turn is running in this session — interrupt it first"
                 : "restore failed: failed to check out snapshot content",
           );
-          return;
         }
         takePreRestore();
         holdHistoryRefreshAfterMutation(sessionId);
-        reply(socket, request.id, {
+        respond({
           session_id: sessionId,
           restored: request.params.snapshot_id,
           snapshots: snapshotListing(state).snapshots,
@@ -5386,23 +4906,11 @@ sockets.on("connection", (socket, request) => {
           /[#:/\p{Cc}]/u.test(name) ||
           name.toLowerCase() === "default"
         ) {
-          replyError(
-            socket,
-            request.id,
-            -32602,
-            "Invalid conversation fork name",
-          );
-          return;
+          return rejectRequest(-32602, "Invalid conversation fork name");
         }
         const childId = sessionId.split("#")[0] + "#" + name;
         if (sessionStateBySessionId.has(childId)) {
-          replyError(
-            socket,
-            request.id,
-            -32602,
-            "Conversation fork already exists",
-          );
-          return;
+          return rejectRequest(-32602, "Conversation fork already exists");
         }
         const child = sessionState(childId);
         child.workspaceRoot = state.workspaceRoot;
@@ -5412,7 +4920,7 @@ sockets.on("connection", (socket, request) => {
         child.startedTurnIds = new Set(state.startedTurnIds);
         forkedSessions.add(childId);
         holdHistoryRefreshAfterMutation(sessionId);
-        reply(socket, request.id, {
+        respond({
           new_session_id: childId,
           parent_session_id: sessionId,
           copied_messages: child.messages.length,
@@ -5431,8 +4939,7 @@ sockets.on("connection", (socket, request) => {
           count < 1 ||
           count > threads.length
         ) {
-          replyError(socket, request.id, -32602, "Invalid rewind turn count");
-          return;
+          return rejectRequest(-32602, "Invalid rewind turn count");
         }
         const dropped = new Set(threads.slice(-count));
         state.messages = state.messages.filter(
@@ -5445,7 +4952,7 @@ sockets.on("connection", (socket, request) => {
           (event) => !dropped.has(event.thread_id),
         );
         holdHistoryRefreshAfterMutation(sessionId);
-        reply(socket, request.id, {
+        respond({
           dropped_turns: count,
           thread: {
             session_id: sessionId,
@@ -5469,13 +4976,10 @@ sockets.on("connection", (socket, request) => {
         isPeerControlState(state) &&
         peerDriverMode(sessionId) === "external"
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_060,
           "turn admission refused for this session: ExternalMasterHeld",
         );
-        return;
       }
       if (
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -5485,13 +4989,10 @@ sockets.on("connection", (socket, request) => {
         heldTurnStart?.sessionId === sessionId ||
         state.startedTurnIds.has(request.params.turn_id)
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_050,
           "Turn UUID is invalid, duplicate, or the Session is already active",
         );
-        return;
       }
       let admitted = false;
       const admit = () => {
@@ -5538,17 +5039,12 @@ sockets.on("connection", (socket, request) => {
       };
       const accept = () => {
         if (!admit()) return false;
-        reply(socket, request.id, { accepted: true });
+        respond({ accepted: true });
         return true;
       };
       const reject = () => {
         if (socket.readyState !== WebSocket.OPEN) return false;
-        replyError(
-          socket,
-          request.id,
-          -32_050,
-          "Fixture rejected turn/start before acceptance",
-        );
+        rejectRequest(-32_050, "Fixture rejected turn/start before acceptance");
         return true;
       };
       if (holdNextTurnStartAcknowledgement) {
@@ -5578,20 +5074,16 @@ sockets.on("connection", (socket, request) => {
         count < 1 ||
         count > 8
       ) {
-        replyError(socket, request.id, -32602, "Invalid peer fleet request");
-        return;
+        return rejectRequest(-32602, "Invalid peer fleet request");
       }
       const names = Array.isArray(request.params.names)
         ? request.params.names
         : undefined;
       if (names && names.length !== count) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           `names must have exactly ${count} entries (one per peer)`,
         );
-        return;
       }
       // Like Core: a name whose handle is already taken refuses the whole
       // fleet and stages nothing. "[clash-once]" in a brief makes its first
@@ -5609,23 +5101,17 @@ sockets.on("connection", (socket, request) => {
           ) !== index,
       );
       if (request.params.brief.includes("[refuse-prepare]")) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           "no workspace root — pass cwd, or session_id of an open session",
         );
-        return;
       }
       if (forcedClash || clash) {
         if (forcedClash) expertClashUsed = true;
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           `a peer named '${clash ?? names[0]}' already exists`,
         );
-        return;
       }
       const staged = stagePeers(
         count,
@@ -5644,7 +5130,7 @@ sockets.on("connection", (socket, request) => {
           brief_path,
         }),
       );
-      reply(socket, request.id, { ...peers[0], peers });
+      respond({ ...peers[0], peers });
       // Core announces peer/staged for model hand-offs, not for a client's
       // own prepare; expert teams follow Core so the browser opens them itself.
       if (request.params.brief.startsWith(EXPERT_TEAM_HEADER)) return;
@@ -5671,8 +5157,7 @@ sockets.on("connection", (socket, request) => {
         (!Array.isArray(slugs) ||
           slugs.some((slug) => typeof slug !== "string"))
       ) {
-        replyError(socket, request.id, -32602, "Invalid peer gather filter");
-        return;
+        return rejectRequest(-32602, "Invalid peer gather filter");
       }
       const peers = [...stagedPeers]
         .filter(
@@ -5703,8 +5188,7 @@ sockets.on("connection", (socket, request) => {
           // web restores a reloaded peer under its master from it (T-0082).
           ...(peer.masterSessionId ? { originator: peer.masterSessionId } : {}),
         }));
-      const release = () =>
-        reply(socket, request.id, { profile_id: profileId, peers });
+      const release = () => respond({ profile_id: profileId, peers });
       if (gatherRepliesArmed.delete(sessionId))
         heldGatherReplies.set(sessionId, { socket, release });
       else release();
@@ -5724,17 +5208,14 @@ sockets.on("connection", (socket, request) => {
         parked.ownerSocket.readyState !== WebSocket.OPEN ||
         !state.sockets.has(socket)
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_602,
           "No matching approval is pending for this Session",
         );
-        return;
       }
       state.interaction = null;
       state.activeTurn = null;
-      reply(socket, request.id, {
+      respond({
         approval_id: approvalId,
         accepted: true,
         status: request.params.decision === "approve" ? "approved" : "denied",
@@ -5754,17 +5235,14 @@ sockets.on("connection", (socket, request) => {
         parked.ownerSocket.readyState !== WebSocket.OPEN ||
         !state.sockets.has(socket)
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_602,
           "No matching question is pending for this Session",
         );
-        return;
       }
       state.interaction = null;
       state.activeTurn = null;
-      reply(socket, request.id, {
+      respond({
         question_id: questionId,
         accepted: true,
         runtime_resumed: true,
@@ -5788,20 +5266,16 @@ sockets.on("connection", (socket, request) => {
           request.params?.turn_id !== active.turnId)
       ) {
         if (!active) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32_101,
             `unknown turn: ${request.params?.turn_id}`,
           );
-          return;
         }
         if (request.params?.turn_id !== active.turnId) {
-          reply(socket, request.id, {
+          return respond({
             interrupted: false,
             reason: "turn_id_mismatch",
           });
-          return;
         }
         cancelledTurns.add(active.turnId);
         if (!active.emitSeq) active.emitSeq = { value: 1 };
@@ -5839,16 +5313,9 @@ sockets.on("connection", (socket, request) => {
               message: "The turn was interrupted by the user.",
             });
             if (terminal)
-              openSocket.send(
-                JSON.stringify({
-                  jsonrpc: "2.0",
-                  method: "projection/envelope",
-                  params: terminal,
-                }),
-              );
+              notifyRpc(openSocket, "projection/envelope", terminal);
           }
-        reply(socket, request.id, { interrupted: true });
-        return;
+        return respond({ interrupted: true });
       }
       if (
         active &&
@@ -5897,13 +5364,7 @@ sockets.on("connection", (socket, request) => {
         state.interaction = null;
         for (const openSocket of state.sockets) {
           if (openSocket.readyState === WebSocket.OPEN) {
-            openSocket.send(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                method: "projection/envelope",
-                params: recorded,
-              }),
-            );
+            notifyRpc(openSocket, "projection/envelope", recorded);
           }
         }
       }
@@ -5913,7 +5374,7 @@ sockets.on("connection", (socket, request) => {
         // machine-readable fence notice; the turn is left untouched.
         const notice =
           "peer turn fenced: interrupt refused (owned by another Session)";
-        replyError(socket, request.id, -32_043, notice);
+        rejectRequest(-32_043, notice);
         for (const openSocket of state.sockets) {
           if (openSocket.readyState === WebSocket.OPEN) {
             notifyRpc(openSocket, "peer/fence", {
@@ -5925,11 +5386,10 @@ sockets.on("connection", (socket, request) => {
         }
         return;
       }
-      reply(socket, request.id, { accepted: true });
-      return;
+      return respond({ accepted: true });
     }
     if (request.method === "permission/profile/list") {
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         current: permission,
         profiles: [
@@ -5939,17 +5399,15 @@ sockets.on("connection", (socket, request) => {
           { mode: "danger_full_access", network: "allow" },
         ],
       });
-      return;
     }
     if (request.method === "permission/profile/set") {
       const updated = { ...permission, ...request.params?.update };
       sessionState(sessionId).permission = updated;
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         current: updated,
         applied: true,
       });
-      return;
     }
     if (request.method === "diff/workspace/get") {
       const result = diffPreview(
@@ -5957,19 +5415,13 @@ sockets.on("connection", (socket, request) => {
         "01920000-0000-7000-8000-0000000000f1",
       );
       result.preview.title = "Workspace uncommitted changes";
-      reply(socket, request.id, result);
-      return;
+      return respond(result);
     }
     if (request.method === "diff/preview/get") {
-      reply(
-        socket,
-        request.id,
-        diffPreview(sessionId, request.params.preview_id),
-      );
-      return;
+      return respond(diffPreview(sessionId, request.params.preview_id));
     }
     if (request.method === "session/execution_environment/read") {
-      reply(socket, request.id, {
+      return respond({
         backend: "docker",
         docker_image: "node:22-bookworm",
         tools: {
@@ -5981,7 +5433,6 @@ sockets.on("connection", (socket, request) => {
         probe_status: "complete",
         probed_at: "2026-11-01T00:00:00Z",
       });
-      return;
     }
     if (request.method === "session/status/read") {
       const profileId = profileIdFor(socket, request.params);
@@ -5990,7 +5441,7 @@ sockets.on("connection", (socket, request) => {
       const statusWorkspace =
         sessionStateBySessionId.get(sessionId)?.workspaceRoot ??
         defaultWorkspace;
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         runtime_mode: "solo",
         profile_id: profileId,
@@ -6028,7 +5479,6 @@ sockets.on("connection", (socket, request) => {
           replay_supported: true,
         },
       });
-      return;
     }
     // A new chat gets its own folder, bound to the id the client chose. It
     // starts with the fixture's ordinary permission (write, no network); the
@@ -6040,13 +5490,7 @@ sockets.on("connection", (socket, request) => {
       const sessionId = String(request.params?.session_id ?? "");
       const profileId = String(request.params?.profile_id ?? "");
       if (!profileId || !sessionId.startsWith(`${profileId}:api:web-`)) {
-        replyError(
-          socket,
-          request.id,
-          -32602,
-          "Choose a web id of this profile",
-        );
-        return;
+        return rejectRequest(-32602, "Choose a web id of this profile");
       }
       const workspaceRoot =
         chatWorkspaceBySession.get(sessionId) ??
@@ -6061,13 +5505,12 @@ sockets.on("connection", (socket, request) => {
           },
         ]);
       }
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         profile_id: profileId,
         workspace_root: workspaceRoot,
         work_mode: "chat",
       });
-      return;
     }
     if (
       request.method === "session/list" &&
@@ -6079,7 +5522,7 @@ sockets.on("connection", (socket, request) => {
         openedProfileBySocket.get(socket) ??
         defaultProfileId;
       seedChats(profileId);
-      reply(socket, request.id, {
+      return respond({
         sessions: [...chatWorkspaceBySession]
           .filter(([sessionId]) => sessionId.startsWith(`${profileId}:`))
           .flatMap(([sessionId, workspaceRoot]) =>
@@ -6094,7 +5537,6 @@ sockets.on("connection", (socket, request) => {
         work_mode: "chat",
         profile_id: profileId,
       });
-      return;
     }
     if (request.method === "session/list") {
       const workspaceRoot =
@@ -6113,9 +5555,7 @@ sockets.on("connection", (socket, request) => {
       );
       const listedProfile =
         request.params?.profile_id ?? openedProfileBySocket.get(socket);
-      reply(
-        socket,
-        request.id,
+      return respond(
         request.params?.cwd &&
           scopedListingWorkspaces.has(workspaceRoot) &&
           listedProfile
@@ -6126,7 +5566,6 @@ sockets.on("connection", (socket, request) => {
             }
           : { sessions },
       );
-      return;
     }
     if (request.method === "session/delete") {
       for (const [workspaceRoot, sessions] of sessionsByWorkspace) {
@@ -6152,14 +5591,12 @@ sockets.on("connection", (socket, request) => {
         heldDeleteReceipt = { socket, id: request.id };
         return;
       }
-      reply(socket, request.id, {});
-      return;
+      return respond({});
     }
     if (request.method === "session/title.set") {
       const title = request.params?.title?.trim();
       if (!title || [...title].length > 200) {
-        replyError(socket, request.id, -32602, "Invalid session title");
-        return;
+        return rejectRequest(-32602, "Invalid session title");
       }
       for (const [workspaceRoot, sessions] of sessionsByWorkspace) {
         sessionsByWorkspace.set(
@@ -6171,15 +5608,14 @@ sockets.on("connection", (socket, request) => {
           ),
         );
       }
-      reply(socket, request.id, {
+      return respond({
         session_id: request.params.session_id,
         title,
       });
-      return;
     }
     if (request.method === "profile/skills/list") {
       const duplicates = skillDuplicatesSockets.has(socket);
-      reply(socket, request.id, {
+      return respond({
         profile_id: request.params.profile_id,
         count: duplicates ? 2 : 1,
         skills: [
@@ -6201,7 +5637,6 @@ sockets.on("connection", (socket, request) => {
             : []),
         ],
       });
-      return;
     }
     if (request.method === "skill/action/list") {
       const duplicates = skillDuplicatesSockets.has(socket);
@@ -6230,17 +5665,16 @@ sockets.on("connection", (socket, request) => {
             },
           ]
         : [skillActionFixture];
-      reply(socket, request.id, {
+      return respond({
         profile_id: request.params.profile_id,
         session_id: sessionId,
         count: actions.length,
         actions,
       });
-      return;
     }
     if (request.method === "skill/action/invoke") {
       if (skillDuplicatesSockets.has(socket)) {
-        reply(socket, request.id, {
+        return respond({
           action_id: "document.probe",
           ok: true,
           results: [
@@ -6250,7 +5684,6 @@ sockets.on("connection", (socket, request) => {
             },
           ],
         });
-        return;
       }
       const job = {
         ...newSkillJob(sessionId),
@@ -6261,7 +5694,7 @@ sockets.on("connection", (socket, request) => {
         ...(skillJobsBySessionId.get(sessionId) ?? []),
         job,
       ]);
-      reply(socket, request.id, {
+      return respond({
         action_id: "document.probe",
         ok: true,
         execution: "background",
@@ -6269,35 +5702,31 @@ sockets.on("connection", (socket, request) => {
         queued: 1,
         jobs: [job],
       });
-      return;
     }
     if (request.method === "skill/action/job/list") {
       const jobs = skillJobsBySessionId.get(sessionId) ?? [];
-      reply(socket, request.id, {
+      return respond({
         profile_id: request.params.profile_id,
         session_id: sessionId,
         count: jobs.length,
         jobs,
       });
-      return;
     }
     if (request.method === "skill/action/job/read") {
       const job = (skillJobsBySessionId.get(sessionId) ?? []).find(
         (entry) => entry.job_id === request.params.job_id,
       );
       if (!job) {
-        replyError(socket, request.id, -32_004, "No matching skill action job");
-        return;
+        return rejectRequest(-32_004, "No matching skill action job");
       }
-      reply(socket, request.id, { job });
-      return;
+      return respond({ job });
     }
     if (request.method === "memory/overview") {
       // Where entries are listed, the long-term document is made of them.
       const longTerm = memoryMainSockets.has(socket)
         ? [...memoryEntries.values()].join("\n\n")
         : "# Long-term memory\n\nProtocol memory fixture.";
-      reply(socket, request.id, {
+      return respond({
         overview: {
           long_term: longTerm,
           // An older Core, without entries, sends no update time.
@@ -6324,25 +5753,21 @@ sockets.on("connection", (socket, request) => {
           refresh_enabled: true,
         },
       });
-      return;
     }
     if (request.method === "memory/entity") {
       if (request.params.name !== "t0008") {
-        replyError(socket, request.id, -32_170, "Memory entity not found");
-        return;
+        return rejectRequest(-32_170, "Memory entity not found");
       }
-      reply(socket, request.id, {
+      return respond({
         name: "t0008",
         content: "# T0008\n\nProtocol entity detail.",
         content_truncated: false,
         content_total_bytes: 32,
       });
-      return;
     }
     if (request.method === "memory/search") {
       if (memoryFailNext.delete("memory/search")) {
-        replyError(socket, request.id, -32_000, "memory backend unavailable");
-        return;
+        return rejectRequest(-32_000, "memory backend unavailable");
       }
       const query = String(request.params.query ?? "").toLowerCase();
       const sources = Array.isArray(request.params.sources)
@@ -6363,23 +5788,19 @@ sockets.on("connection", (socket, request) => {
           (!sources.length || sources.includes(record.source)) &&
           (!kinds.length || kinds.includes(record.kind)),
       );
-      reply(socket, request.id, { hits });
-      return;
+      return respond({ hits });
     }
     if (request.method === "memory/load") {
       const record = memoryRecords.get(request.params.id);
       if (!record) {
-        replyError(socket, request.id, -32_170, "Memory record not found");
-        return;
+        return rejectRequest(-32_170, "Memory record not found");
       }
       record.visits = (record.visits ?? 0) + 1;
-      reply(socket, request.id, { record, page_truncated: false });
-      return;
+      return respond({ record, page_truncated: false });
     }
     if (request.method === "memory/ingest") {
       if (memoryFailNext.delete("memory/ingest")) {
-        replyError(socket, request.id, -32_000, "memory backend unavailable");
-        return;
+        return rejectRequest(-32_000, "memory backend unavailable");
       }
       let inserted = 0;
       let updated = 0;
@@ -6409,24 +5830,18 @@ sockets.on("connection", (socket, request) => {
             : {}),
         });
       }
-      reply(socket, request.id, {
+      return respond({
         inserted,
         updated,
         unchanged,
         vectors_stored: 0,
         embedded: 0,
       });
-      return;
     }
     if (request.method === "memory/request") {
       const next = memoryRequestNextResult;
       memoryRequestNextResult = null;
-      reply(
-        socket,
-        request.id,
-        next ?? { status: "accepted", refresh_enabled: true },
-      );
-      return;
+      return respond(next ?? { status: "accepted", refresh_enabled: true });
     }
     if (request.method === "memory/entries") {
       const entries = [...memoryEntries].map(([id, text]) => ({
@@ -6434,83 +5849,61 @@ sockets.on("connection", (socket, request) => {
         text,
         version: memoryEntryVersion(text),
       }));
-      reply(socket, request.id, {
+      return respond({
         entries,
         total: entries.length,
         truncated: false,
       });
-      return;
     }
     if (
       request.method === "memory/edit" ||
       request.method === "memory/delete"
     ) {
       if (memoryFailNext.delete(request.method)) {
-        replyError(socket, request.id, -32_000, "memory backend unavailable");
-        return;
+        return rejectRequest(-32_000, "memory backend unavailable");
       }
       const { entry_id: id, version, content } = request.params;
       const stored = memoryEntries.get(id);
       if (stored === undefined) {
-        replyError(
-          socket,
-          request.id,
-          -32_170,
-          `memory_entry not found: ${id}`,
-          {
-            kind: "not_found",
-            resource_type: "memory_entry",
-            identifier: id,
-          },
-        );
-        return;
+        return rejectRequest(-32_170, `memory_entry not found: ${id}`, {
+          kind: "not_found",
+          resource_type: "memory_entry",
+          identifier: id,
+        });
       }
       if (version !== memoryEntryVersion(stored)) {
-        replyError(
-          socket,
-          request.id,
-          -32_171,
-          `memory_entry version conflict: ${id}`,
-          {
-            kind: "version_conflict",
-            resource_type: "memory_entry",
-            identifier: id,
-            current_version: memoryEntryVersion(stored),
-          },
-        );
-        return;
+        return rejectRequest(-32_171, `memory_entry version conflict: ${id}`, {
+          kind: "version_conflict",
+          resource_type: "memory_entry",
+          identifier: id,
+          current_version: memoryEntryVersion(stored),
+        });
       }
       if (request.method === "memory/delete") {
         memoryEntries.delete(id);
-        reply(socket, request.id, { entry_id: id, version });
-        return;
+        return respond({ entry_id: id, version });
       }
       if (content.split("\n").some((line) => !line.trim())) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32_602,
           "invalid entry content: content must be a single block: empty lines would split the entry",
         );
-        return;
       }
       const body = content.trimEnd();
       const text = `${body}${body.includes("(updated:") ? "" : " (updated: 2026-11-10)"} ${id}`;
       memoryEntries.set(id, text);
-      reply(socket, request.id, {
+      return respond({
         entry_id: id,
         version: memoryEntryVersion(text),
       });
-      return;
     }
     if (request.method === "memory/promote") {
       const recordIds = [...memoryRecords.keys()].slice(0, 1);
-      reply(socket, request.id, {
+      return respond({
         record_ids: recordIds,
         count: recordIds.length,
         refresh_enabled: true,
       });
-      return;
     }
     if (request.method === "session/files/read") {
       const path = request.params.path;
@@ -6526,7 +5919,7 @@ sockets.on("connection", (socket, request) => {
       const stagedChat = chatFolderFilesBySession.get(sessionId)?.get(path);
       if (stagedChat !== undefined) {
         const bytes = stagedChat;
-        reply(socket, request.id, {
+        return respond({
           session_id: sessionId,
           path,
           size_bytes: bytes.length,
@@ -6536,7 +5929,6 @@ sockets.on("connection", (socket, request) => {
           encoding: "base64",
           content_base64: bytes.toString("base64"),
         });
-        return;
       }
       const treeContent = (openedWorkspaceBySocket.get(socket) ?? "").includes(
         "file-tree",
@@ -6545,7 +5937,7 @@ sockets.on("connection", (socket, request) => {
         : undefined;
       if (treeContent !== undefined) {
         const bytes = Buffer.from(treeContent);
-        reply(socket, request.id, {
+        return respond({
           session_id: sessionId,
           path,
           size_bytes: bytes.length,
@@ -6555,7 +5947,6 @@ sockets.on("connection", (socket, request) => {
           encoding: "base64",
           content_base64: bytes.toString("base64"),
         });
-        return;
       }
       const entry = [...deliveredFiles.entries()].find(([key]) => {
         if (!key.startsWith(`${sessionId}\n`)) return false;
@@ -6573,34 +5964,29 @@ sockets.on("connection", (socket, request) => {
         return key.endsWith(`/${path}`);
       });
       if (!entry) {
-        replyError(socket, request.id, -32004, "workspace file was not found", {
+        return rejectRequest(-32004, "workspace file was not found", {
           kind: "workspace_file_not_found",
         });
-        return;
       }
       const file = entry[1];
       // T-0822: failread=1 deliveries fail every read, so a spec can drive a
       // genuine download failure and check focus stays on the button.
       if (file.failRead) {
-        replyError(socket, request.id, -32004, "workspace file was not found", {
+        return rejectRequest(-32004, "workspace file was not found", {
           kind: "workspace_file_not_found",
         });
-        return;
       }
       if (file.overReaderLimit) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32602,
           "workspace file exceeds the 33554432-byte limit",
           { kind: "workspace_file_too_large" },
         );
-        return;
       }
       const offset = request.params.offset ?? 0;
       const length = Math.min(request.params.length ?? 512 * 1024, 512 * 1024);
       const bytes = file.bytes.subarray(offset, offset + length);
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         path,
         size_bytes: file.bytes.length,
@@ -6610,7 +5996,6 @@ sockets.on("connection", (socket, request) => {
         encoding: "base64",
         content_base64: bytes.toString("base64"),
       });
-      return;
     }
     if (request.method.startsWith("mcp/oauth/")) {
       const workspaceRoot = openedWorkspaceBySocket.get(socket) ?? "";
@@ -6647,23 +6032,14 @@ sockets.on("connection", (socket, request) => {
           (item) => item.id === request.params.connector_id,
         );
         if (!row) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32170,
             `mcp_connector not found: ${request.params.connector_id}`,
             { kind: "not_found" },
           );
-          return;
         }
         if (!row.url?.startsWith("https://")) {
-          replyError(
-            socket,
-            request.id,
-            -32602,
-            "OAuth MCP endpoints must use https",
-          );
-          return;
+          return rejectRequest(-32602, "OAuth MCP endpoints must use https");
         }
         let redirect = "http://127.0.0.1/oauth/mcp/callback";
         let completion = "manual_callback_url";
@@ -6674,25 +6050,19 @@ sockets.on("connection", (socket, request) => {
             asked.search ||
             asked.hash
           ) {
-            replyError(
-              socket,
-              request.id,
+            return rejectRequest(
               -32602,
               "redirect_uri must be the allowed web origin plus /oauth/mcp/callback",
             );
-            return;
           }
           if (
             asked.origin !== socketOrigins.get(socket) ||
             workspaceRoot.includes("oauth-manual")
           ) {
-            replyError(
-              socket,
-              request.id,
+            return rejectRequest(
               -32120,
               "redirect_uri origin is not allowed for this connection",
             );
-            return;
           }
           redirect = request.params.redirect_uri;
           completion = "web_origin";
@@ -6705,7 +6075,7 @@ sockets.on("connection", (socket, request) => {
           sessionId,
         };
         oauthFlows.set(flow.id, flow);
-        reply(socket, request.id, {
+        return respond({
           flow_id: flow.id,
           authorization_url: `http://127.0.0.1:${port}/__oauth__/authorize?${new URLSearchParams({ flow: flow.id, state: flow.state, client_id: "mock-client" })}`,
           redirect_uri: redirect,
@@ -6713,25 +6083,20 @@ sockets.on("connection", (socket, request) => {
           expires_at: new Date(Date.now() + 600_000).toISOString(),
           token_storage: "keyring",
         });
-        return;
       }
       if (request.method === "mcp/oauth/cancel") {
         oauthFlows.delete(request.params.flow_id);
-        reply(socket, request.id, { cancelled: true });
-        return;
+        return respond({ cancelled: true });
       }
       if (request.method === "mcp/oauth/complete") {
         const flow = oauthFlows.get(request.params.flow_id);
         oauthFlows.delete(request.params.flow_id);
         if (!flow || flow.sessionId !== sessionId) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32170,
             `oauth_flow not found: ${request.params.flow_id}`,
             { kind: "not_found" },
           );
-          return;
         }
         const callback = new URL(request.params.callback_url);
         const expected = new URL(flow.redirect);
@@ -6739,32 +6104,23 @@ sockets.on("connection", (socket, request) => {
           callback.origin !== expected.origin ||
           callback.pathname !== expected.pathname
         ) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32602,
             "callback_url does not match the flow redirect_uri",
           );
-          return;
         }
         const code = callback.searchParams.get("code");
         if (!code || callback.searchParams.get("state") !== flow.state) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32602,
             `OAuth callback exchange failed: OAuth authorization failed: ${code ? "state mismatch" : "Authorization callback missing code"}`,
           );
-          return;
         }
         if (code.startsWith("bad-")) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32602,
             "OAuth callback exchange failed: OAuth token exchange failed: Server returned error response: invalid_grant",
           );
-          return;
         }
         const row = rows.find((item) => item.id === flow.connectorId);
         if (!restartMode) {
@@ -6773,28 +6129,24 @@ sockets.on("connection", (socket, request) => {
           row.tools = ["lookup"];
           delete row.error;
         }
-        reply(socket, request.id, {
+        return respond({
           status: restartMode ? null : status(row),
           runtime,
           connector: summary(row),
           completed: true,
           token_storage: "keyring",
         });
-        return;
       }
       if (request.method === "mcp/oauth/revoke") {
         const row = rows.find(
           (item) => item.id === request.params.connector_id,
         );
         if (!row) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32170,
             `mcp_connector not found: ${request.params.connector_id}`,
             { kind: "not_found" },
           );
-          return;
         }
         if (!restartMode) {
           row.status = "failed";
@@ -6802,14 +6154,13 @@ sockets.on("connection", (socket, request) => {
           row.tools = [];
           row.error = `no stored OAuth tokens for MCP server '${row.url}'; run \`octos mcp login ${row.url}\` first`;
         }
-        reply(socket, request.id, {
+        return respond({
           status: restartMode ? null : status(row),
           runtime,
           connector: summary(row),
           revoked: true,
           token_storage: "keyring",
         });
-        return;
       }
     }
     if (request.method.startsWith("mcp/connector/")) {
@@ -6818,14 +6169,11 @@ sockets.on("connection", (socket, request) => {
         workspaceRoot.includes("connector-management-denied") ||
         workspaceRoot.includes("connector-management-readonly")
       ) {
-        replyError(
-          socket,
-          request.id,
+        return rejectRequest(
           -32003,
           "forbidden: session access cannot manage profile connectors",
           { kind: "forbidden" },
         );
-        return;
       }
       const rows = connectorRows(workspaceRoot);
       const connectorId = request.params.connector_id;
@@ -6848,10 +6196,9 @@ sockets.on("connection", (socket, request) => {
         if (request.method === "mcp/connector/create") {
           const input = request.params.connector;
           if (input.url?.includes("refused")) {
-            replyError(socket, request.id, -32602, "url was refused", {
+            return rejectRequest(-32602, "url was refused", {
               kind: "invalid_params",
             });
-            return;
           }
           const created = {
             id: `mcp-${saved.length + rows.length + 1}`,
@@ -6861,28 +6208,25 @@ sockets.on("connection", (socket, request) => {
             url: input.url,
           };
           saved.push(created);
-          reply(socket, request.id, {
+          return respond({
             ...result,
             connector: savedConnectorSummary(created),
             created: true,
           });
-          return;
         }
         if (request.method === "mcp/connector/delete") {
           const index = saved.findIndex((item) => item.id === connectorId);
           if (index >= 0) saved.splice(index, 1);
-          reply(socket, request.id, { ...result, deleted: true });
-          return;
+          return respond({ ...result, deleted: true });
         }
         if (!known) {
-          replyError(
-            socket,
-            request.id,
+          return rejectRequest(
             -32004,
             `mcp_connector not found: ${connectorId}`,
-            { kind: "not_found" },
+            {
+              kind: "not_found",
+            },
           );
-          return;
         }
         // A listed row keeps what it shows; only what is saved changes.
         const target = saved.includes(known) ? known : { ...known };
@@ -6893,11 +6237,10 @@ sockets.on("connection", (socket, request) => {
             target.display_name = request.params.patch.name;
           if (request.params.patch.url) target.url = request.params.patch.url;
         }
-        reply(socket, request.id, {
+        return respond({
           ...result,
           connector: savedConnectorSummary(target),
         });
-        return;
       }
       let row = rows.find((item) => item.id === connectorId);
       if (request.method === "mcp/connector/create") {
@@ -6910,16 +6253,9 @@ sockets.on("connection", (socket, request) => {
               (entry) => entry.entry_id === input.allowlist_entry_id,
             )
           ) {
-            replyError(
-              socket,
-              request.id,
-              -32602,
-              "stdio entry is not allowlisted",
-              {
-                kind: "stdio_not_allowlisted",
-              },
-            );
-            return;
+            return rejectRequest(-32602, "stdio entry is not allowlisted", {
+              kind: "stdio_not_allowlisted",
+            });
           }
           row = {
             id: `stdio-${rows.length + 1}`,
@@ -6948,10 +6284,9 @@ sockets.on("connection", (socket, request) => {
         const index = rows.findIndex((item) => item.id === connectorId);
         if (index >= 0) rows.splice(index, 1);
       } else if (!row) {
-        replyError(socket, request.id, -32004, "connector was not found", {
+        return rejectRequest(-32004, "connector was not found", {
           kind: "resource_not_found",
         });
-        return;
       } else if (request.method === "mcp/connector/update") {
         if (request.params.patch.name)
           row.display_name = request.params.patch.name;
@@ -6971,7 +6306,7 @@ sockets.on("connection", (socket, request) => {
           defaultProfileId,
         workspaceRoot,
       );
-      reply(socket, request.id, {
+      return respond({
         connector: row ? savedConnectorSummary(row) : { id: connectorId },
         status: status.servers.find((server) => server.id === row?.id) ?? null,
         runtime: {
@@ -6981,19 +6316,15 @@ sockets.on("connection", (socket, request) => {
         },
         ...(request.method === "mcp/connector/create" ? { created: true } : {}),
       });
-      return;
     }
     if (request.method === "mcp/status/list") {
       const workspaceRoot = openedWorkspaceBySocket.get(socket) ?? "";
       if (workspaceRoot.includes("connector-management")) {
-        reply(
-          socket,
-          request.id,
+        return respond(
           connectorPayload(sessionId, request.params.profile_id, workspaceRoot),
         );
-        return;
       }
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         profile_id: request.params.profile_id,
         servers: [
@@ -7016,7 +6347,6 @@ sockets.on("connection", (socket, request) => {
         ],
         summary: { connected: 1, connecting: 0, failed: 1, disabled: 0 },
       });
-      return;
     }
     if (request.method === "cron/create") {
       const params = request.params;
@@ -7034,8 +6364,7 @@ sockets.on("connection", (socket, request) => {
         !["agent", "notify"].includes(params.mode) ||
         !validSchedule
       ) {
-        replyError(socket, request.id, -32_602, "Invalid cron create params");
-        return;
+        return rejectRequest(-32_602, "Invalid cron create params");
       }
       const cronFields =
         schedule.kind === "Cron" ? schedule.expr.trim().split(/\s+/) : [];
@@ -7066,26 +6395,23 @@ sockets.on("connection", (socket, request) => {
         origin: { session_id: sessionId, profile_id: "default" },
       };
       cronJobs.unshift(job);
-      reply(socket, request.id, { job });
-      return;
+      return respond({ job });
     }
     if (request.method === "cron/delete") {
       if (request.params.session_id !== sessionId) {
-        replyError(socket, request.id, -32_602, "Invalid cron session");
-        return;
+        return rejectRequest(-32_602, "Invalid cron session");
       }
       const index = cronJobs.findIndex(
         (entry) => entry.id === request.params.job_id,
       );
       if (index >= 0) cronJobs.splice(index, 1);
-      reply(socket, request.id, { deleted: true });
-      return;
+      return respond({ deleted: true });
     }
     if (request.method === "cron/list") {
       // Like Core's job_json: next_in is next_run rounded down against the
       // server's own now at list time, so the two always agree.
       const listedAt = Date.now();
-      reply(socket, request.id, {
+      return respond({
         jobs: cronJobs.map((job) =>
           typeof job.next_run === "number"
             ? { ...job, next_in: coreNextIn(job.next_run - listedAt) }
@@ -7095,17 +6421,14 @@ sockets.on("connection", (socket, request) => {
         gateway_running: false,
         truncated: false,
       });
-      return;
     }
     if (request.method === "cron/toggle") {
       const job = cronJobs.find((entry) => entry.id === request.params.job_id);
       if (!job) {
-        replyError(socket, request.id, -32_170, "Cron job not found");
-        return;
+        return rejectRequest(-32_170, "Cron job not found");
       }
       job.enabled = request.params.enabled === true;
-      reply(socket, request.id, { job });
-      return;
+      return respond({ job });
     }
     if (request.method === "session/files.list") {
       // T-0417 tree listing (UPCR-2026-RDA916EB5 shape): only workspaces
@@ -7118,14 +6441,13 @@ sockets.on("connection", (socket, request) => {
         chatFolderFiles
       ) {
         // A Chat's folder lists what the user staged; one flat page.
-        reply(socket, request.id, {
+        return respond({
           files: [...chatFolderFiles.keys()].map((filePath) => ({
             filename: filePath.split("/").at(-1),
             path: filePath,
             kind: "file",
           })),
         });
-        return;
       }
       if (
         (request.params.prefix !== undefined ||
@@ -7153,8 +6475,7 @@ sockets.on("connection", (socket, request) => {
         };
         const prefix = request.params.prefix ?? "";
         if (!(prefix in TREE)) {
-          replyError(socket, request.id, -32602, `prefix not found: ${prefix}`);
-          return;
+          return rejectRequest(-32602, `prefix not found: ${prefix}`);
         }
         let entries = TREE[prefix];
         let nextCursor;
@@ -7168,7 +6489,7 @@ sockets.on("connection", (socket, request) => {
           );
           entries = at >= 0 ? entries.slice(at + 1) : [];
         }
-        reply(socket, request.id, {
+        return respond({
           files: entries.map((entry) => ({
             ...entry,
             size_bytes: 100,
@@ -7176,7 +6497,6 @@ sockets.on("connection", (socket, request) => {
           })),
           ...(nextCursor ? { next_cursor: nextCursor } : {}),
         });
-        return;
       }
       const delivered = [...deliveredFiles.entries()]
         .filter(
@@ -7192,7 +6512,7 @@ sockets.on("connection", (socket, request) => {
             modified_at: "2026-10-28T00:00:00Z",
           };
         });
-      reply(socket, request.id, {
+      return respond({
         files: [
           {
             filename: "check.txt",
@@ -7209,22 +6529,19 @@ sockets.on("connection", (socket, request) => {
           ...delivered,
         ],
       });
-      return;
     }
     if (request.method === "task/list") {
-      reply(socket, request.id, {
+      return respond({
         session_id: request.params.session_id,
         tasks: [mockTask(taskState)],
       });
-      return;
     }
     if (request.method === "task/cancel") {
       sessionState(sessionId).taskState = "cancelled";
-      reply(socket, request.id, {
+      return respond({
         task_id: request.params.task_id,
         status: "cancelled",
       });
-      return;
     }
     if (request.method === "task/output/read") {
       const fullText = [
@@ -7235,7 +6552,7 @@ sockets.on("connection", (socket, request) => {
       const offset = request.params.cursor?.offset ?? 0;
       const text = Buffer.from(fullText).subarray(offset).toString("utf8");
       const bytesRead = Buffer.byteLength(text);
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         task_id: request.params.task_id,
         source: "runtime_projection",
@@ -7254,10 +6571,9 @@ sockets.on("connection", (socket, request) => {
         output_files: ["reports/check.txt"],
         limitations: [],
       });
-      return;
     }
     if (request.method === "task/artifact/list") {
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         task_id: request.params.task_id,
         artifacts: [
@@ -7270,7 +6586,6 @@ sockets.on("connection", (socket, request) => {
           },
         ],
       });
-      return;
     }
     if (request.method === "task/artifact/read") {
       const pages = ["pnpm check\n68 tests passed\n", "build completed"];
@@ -7279,7 +6594,7 @@ sockets.on("connection", (socket, request) => {
         .slice(0, page)
         .reduce((offset, content) => offset + Buffer.byteLength(content), 0);
       const nextCursor = cursor + Buffer.byteLength(pages[page]);
-      reply(socket, request.id, {
+      return respond({
         session_id: sessionId,
         task_id: request.params.task_id,
         artifact: {
@@ -7294,9 +6609,8 @@ sockets.on("connection", (socket, request) => {
         next_cursor: { offset: nextCursor },
         has_more: page < pages.length - 1,
       });
-      return;
     }
-    reply(socket, request.id, { accepted: true });
+    respond({ accepted: true });
   });
 });
 
@@ -7313,6 +6627,8 @@ sockets.on("connection", (socket, request) => {
  * cache; a failed turn, or "[nousage-seat-N]", is a run with no tokens.
  */
 function streamExpertMember(socket, sessionId, turnId, member, nextCursor) {
+  const emitProjection = (seq, type, data) =>
+    notify(socket, sessionId, turnId, turnId, seq, nextCursor(), type, data);
   const seat = Number(/-(\d+)$/u.exec(member.name ?? "")?.[1] ?? 0);
   const state = sessionState(sessionId);
   // "[nooutcome-seat-N]"/"[fail-nooutcome-seat-N]" settle without the
@@ -7355,19 +6671,10 @@ function streamExpertMember(socket, sessionId, turnId, member, nextCursor) {
     turn_id: turnId,
     timestamp: new Date().toISOString(),
   });
-  notify(
-    socket,
-    sessionId,
-    turnId,
-    turnId,
-    2,
-    nextCursor(),
-    "assistant_delta",
-    {
-      text: "Reading the material…",
-      assistant_segment_id: "segment-1",
-    },
-  );
+  emitProjection(2, "assistant_delta", {
+    text: "Reading the material…",
+    assistant_segment_id: "segment-1",
+  });
   if (member.brief.includes(`[slow-seat-${seat}]`)) return;
   setTimeout(
     () => {
@@ -7392,19 +6699,10 @@ function streamExpertMember(socket, sessionId, turnId, member, nextCursor) {
         const message =
           'custom/stub temporarily unavailable (HTTP 500 - {"error":{"message":"stub model is down"}})';
         if (live())
-          notify(
-            socket,
-            sessionId,
-            turnId,
-            turnId,
-            3,
-            nextCursor(),
-            "turn_terminal",
-            {
-              outcome: "errored",
-              error: { code: "provider_error", message },
-            },
-          );
+          emitProjection(3, "turn_terminal", {
+            outcome: "errored",
+            error: { code: "provider_error", message },
+          });
         // Core's hydrate calls a failed turn `errored`.
         state.completedTurns.push({
           turn_id: turnId,
@@ -7427,37 +6725,19 @@ function streamExpertMember(socket, sessionId, turnId, member, nextCursor) {
           ? `## Conclusion\n\n**The most important problem is example problem ${seat}.**\n\n- Based on section ${seat} of the material\n- Risk is contained`
           : `${member.name}: the most important problem is example problem ${seat}; see section ${seat} of the material.`;
         if (live())
-          notify(
-            socket,
-            sessionId,
-            turnId,
-            turnId,
-            3,
-            nextCursor(),
-            "assistant_persisted",
-            {
-              text: answer,
-              assistant_segment_id: "segment-1",
-              meta: {
-                message_id: `message-${turnId}`,
-                persisted_at: new Date().toISOString(),
-              },
+          emitProjection(3, "assistant_persisted", {
+            text: answer,
+            assistant_segment_id: "segment-1",
+            meta: {
+              message_id: `message-${turnId}`,
+              persisted_at: new Date().toISOString(),
             },
-          );
+          });
         if (live())
-          notify(
-            socket,
-            sessionId,
-            turnId,
-            turnId,
-            4,
-            nextCursor(),
-            "turn_terminal",
-            {
-              outcome: "completed",
-              token_usage: { input_tokens: 40, output_tokens: 20 },
-            },
-          );
+          emitProjection(4, "turn_terminal", {
+            outcome: "completed",
+            token_usage: { input_tokens: 40, output_tokens: 20 },
+          });
         state.completedTurns.push({
           turn_id: turnId,
           thread_id: turnId,
@@ -7479,6 +6759,8 @@ function streamTurn(socket, sessionId, params, nextCursor) {
   const turnId = params.turn_id;
   rememberTurnState(sessionId, turnId, "active");
   const threadId = turnId;
+  const emitProjection = (seq, type, data) =>
+    notify(socket, sessionId, threadId, turnId, seq, nextCursor(), type, data);
   const text = params.input?.[0]?.text ?? "Fixture prompt";
   const completionDelayMs = text.startsWith(
     "Continue this turn while I open another Session",
@@ -7494,7 +6776,7 @@ function streamTurn(socket, sessionId, params, nextCursor) {
   const peerTrigger = PEER_ACTIVITY_TRIGGER.exec(text);
   if (peerTrigger)
     emitPeerActivityFrame(socket, peerTrigger[1], peerTrigger[2]);
-  notify(socket, sessionId, threadId, turnId, 1, nextCursor(), "user_message", {
+  emitProjection(1, "user_message", {
     text,
     files: [],
   });
@@ -7515,28 +6797,19 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       content: output,
       persisted_at: new Date().toISOString(),
     });
-    notify(socket, sessionId, threadId, turnId, 2, nextCursor(), "tool_start", {
+    emitProjection(2, "tool_start", {
       tool_call_id: callId,
       name: "exec_command",
       arguments_preview: JSON.stringify({ cmd: "fixture" }),
     });
-    notify(socket, sessionId, threadId, turnId, 3, nextCursor(), "tool_end", {
+    emitProjection(3, "tool_end", {
       tool_call_id: callId,
       status: exit === "0" ? "complete" : "error",
       output_preview: exit === "0" ? output : output.slice(0, 200) + "...",
     });
-    notify(
-      socket,
-      sessionId,
-      threadId,
-      turnId,
-      4,
-      nextCursor(),
-      "turn_terminal",
-      {
-        outcome: "completed",
-      },
-    );
+    emitProjection(4, "turn_terminal", {
+      outcome: "completed",
+    });
     return null;
   }
   if (
@@ -7562,35 +6835,17 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     // T-0433: a turn that writes a file and edits others from the shell, as
     // the real walk does, so its summary counts changes worth undoing.
     const tool = (seq, id, name, args, output) => {
-      notify(
-        socket,
-        sessionId,
-        threadId,
-        turnId,
-        seq,
-        nextCursor(),
-        "tool_start",
-        {
-          tool_call_id: id,
-          name,
-          ...(name === "write_file" ? { write_path: args.path } : {}),
-          arguments_preview: JSON.stringify(args),
-        },
-      );
-      notify(
-        socket,
-        sessionId,
-        threadId,
-        turnId,
-        seq + 1,
-        nextCursor(),
-        "tool_end",
-        {
-          tool_call_id: id,
-          status: "complete",
-          output_preview: output,
-        },
-      );
+      emitProjection(seq, "tool_start", {
+        tool_call_id: id,
+        name,
+        ...(name === "write_file" ? { write_path: args.path } : {}),
+        arguments_preview: JSON.stringify(args),
+      });
+      emitProjection(seq + 1, "tool_end", {
+        tool_call_id: id,
+        status: "complete",
+        output_preview: output,
+      });
     };
     tool(
       2,
@@ -7599,25 +6854,19 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       { path: "notes.txt" },
       "notes.txt written",
     );
-    socket.send(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "progress/updated",
-        params: {
-          session_id: sessionId,
-          turn_id: turnId,
-          timestamp: new Date().toISOString(),
-          metadata: {
-            kind: "file_mutation",
-            file_mutation: {
-              path: "notes.txt",
-              operation: "write",
-              preview_id: "00000000-0000-4000-8000-000000000433",
-            },
-          },
+    notifyRpc(socket, "progress/updated", {
+      session_id: sessionId,
+      turn_id: turnId,
+      timestamp: new Date().toISOString(),
+      metadata: {
+        kind: "file_mutation",
+        file_mutation: {
+          path: "notes.txt",
+          operation: "write",
+          preview_id: "00000000-0000-4000-8000-000000000433",
         },
-      }),
-    );
+      },
+    });
     tool(
       4,
       `shell-${turnId}`,
@@ -7625,36 +6874,18 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       { command: "rm old.txt && sed -i s/alpha/beta/ config.txt" },
       "",
     );
-    notify(
-      socket,
-      sessionId,
-      threadId,
-      turnId,
-      6,
-      nextCursor(),
-      "assistant_persisted",
-      {
-        text: "Completed with `pnpm check` and **all tests passing**.",
-        assistant_segment_id: "segment-1",
-        meta: {
-          message_id: `message-${turnId}`,
-          persisted_at: new Date().toISOString(),
-        },
+    emitProjection(6, "assistant_persisted", {
+      text: "Completed with `pnpm check` and **all tests passing**.",
+      assistant_segment_id: "segment-1",
+      meta: {
+        message_id: `message-${turnId}`,
+        persisted_at: new Date().toISOString(),
       },
-    );
-    notify(
-      socket,
-      sessionId,
-      threadId,
-      turnId,
-      7,
-      nextCursor(),
-      "turn_terminal",
-      {
-        outcome: "completed",
-        token_usage: { input_tokens: 12, output_tokens: 9 },
-      },
-    );
+    });
+    emitProjection(7, "turn_terminal", {
+      outcome: "completed",
+      token_usage: { input_tokens: 12, output_tokens: 9 },
+    });
     const state = sessionState(sessionId);
     state.completedTurns.push(
       settledTurnRecord(state, turnId, turnId, "completed"),
@@ -7668,66 +6899,33 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     // then complete; the durable turn carries matching started_at/completed_at
     // + completed_at_durable so a reload shows the identical duration.
     const admittedAt = new Date();
-    socket.send(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "turn/started",
-        params: {
-          session_id: sessionId,
-          turn_id: turnId,
-          timestamp: admittedAt.toISOString(),
-        },
-      }),
-    );
+    notifyRpc(socket, "turn/started", {
+      session_id: sessionId,
+      turn_id: turnId,
+      timestamp: admittedAt.toISOString(),
+    });
     setTimeout(() => {
       if (socket.readyState !== WebSocket.OPEN || cancelledTurns.has(turnId))
         return;
-      notify(
-        socket,
-        sessionId,
-        threadId,
-        turnId,
-        2,
-        nextCursor(),
-        "assistant_delta",
-        {
-          text: "Slow answer",
-          assistant_segment_id: "segment-1",
-        },
-      );
+      emitProjection(2, "assistant_delta", {
+        text: "Slow answer",
+        assistant_segment_id: "segment-1",
+      });
       setTimeout(() => {
         if (socket.readyState !== WebSocket.OPEN || cancelledTurns.has(turnId))
           return;
-        notify(
-          socket,
-          sessionId,
-          threadId,
-          turnId,
-          3,
-          nextCursor(),
-          "assistant_persisted",
-          {
-            text: "Slow answer",
-            assistant_segment_id: "segment-1",
-            meta: {
-              message_id: `message-${turnId}`,
-              persisted_at: new Date().toISOString(),
-            },
+        emitProjection(3, "assistant_persisted", {
+          text: "Slow answer",
+          assistant_segment_id: "segment-1",
+          meta: {
+            message_id: `message-${turnId}`,
+            persisted_at: new Date().toISOString(),
           },
-        );
-        notify(
-          socket,
-          sessionId,
-          threadId,
-          turnId,
-          4,
-          nextCursor(),
-          "turn_terminal",
-          {
-            outcome: "completed",
-            token_usage: { input_tokens: 12, output_tokens: 9 },
-          },
-        );
+        });
+        emitProjection(4, "turn_terminal", {
+          outcome: "completed",
+          token_usage: { input_tokens: 12, output_tokens: 9 },
+        });
         const settleState = sessionStateBySessionId.get(sessionId);
         if (settleState?.activeTurn?.turnId === turnId)
           settleState.activeTurn = null;
@@ -7752,61 +6950,37 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       type: "text/markdown",
       bytes: Buffer.from("# Weekly\n"),
     });
-    notify(socket, sessionId, threadId, turnId, 2, nextCursor(), "tool_start", {
+    emitProjection(2, "tool_start", {
       tool_call_id: "write-weekly",
       name: "write_file",
       write_path: "weekly.md",
     });
-    notify(socket, sessionId, threadId, turnId, 3, nextCursor(), "tool_end", {
+    emitProjection(3, "tool_end", {
       tool_call_id: "write-weekly",
       status: "complete",
       output_preview: "weekly.md written",
     });
     // Core reports the write as a file mutation, by the path the tool used.
-    socket.send(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "progress/updated",
-        params: {
-          session_id: sessionId,
-          turn_id: turnId,
-          timestamp: new Date().toISOString(),
-          metadata: {
-            kind: "file_mutation",
-            file_mutation: { path: "weekly.md", operation: "create" },
-          },
-        },
-      }),
-    );
-    const segment = `${turnId}:assistant:delivery`;
-    notify(
-      socket,
-      sessionId,
-      threadId,
-      turnId,
-      4,
-      nextCursor(),
-      "assistant_persisted",
-      {
-        text: "Weekly report",
-        assistant_segment_id: segment,
-        meta: {
-          message_id: `delivery-${turnId}`,
-          persisted_at: new Date().toISOString(),
-          media: [sent],
-        },
+    notifyRpc(socket, "progress/updated", {
+      session_id: sessionId,
+      turn_id: turnId,
+      timestamp: new Date().toISOString(),
+      metadata: {
+        kind: "file_mutation",
+        file_mutation: { path: "weekly.md", operation: "create" },
       },
-    );
-    notify(
-      socket,
-      sessionId,
-      threadId,
-      turnId,
-      5,
-      nextCursor(),
-      "turn_terminal",
-      { outcome: "completed" },
-    );
+    });
+    const segment = `${turnId}:assistant:delivery`;
+    emitProjection(4, "assistant_persisted", {
+      text: "Weekly report",
+      assistant_segment_id: segment,
+      meta: {
+        message_id: `delivery-${turnId}`,
+        persisted_at: new Date().toISOString(),
+        media: [sent],
+      },
+    });
+    emitProjection(5, "turn_terminal", { outcome: "completed" });
     state.completedTurns.push(
       settledTurnRecord(state, turnId, turnId, "completed"),
     );
@@ -7820,27 +6994,18 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       type: "text/markdown",
       bytes: Buffer.from(content),
     });
-    notify(socket, sessionId, threadId, turnId, 2, nextCursor(), "tool_start", {
+    emitProjection(2, "tool_start", {
       tool_call_id: "write-artifact",
       name: "write_file",
       write_path: "report.md",
       arguments_preview: JSON.stringify({ content: "x".repeat(2_000) }),
     });
-    notify(socket, sessionId, threadId, turnId, 3, nextCursor(), "tool_end", {
+    emitProjection(3, "tool_end", {
       tool_call_id: "write-artifact",
       status: "complete",
       output_preview: "report.md written",
     });
-    notify(
-      socket,
-      sessionId,
-      threadId,
-      turnId,
-      4,
-      nextCursor(),
-      "turn_terminal",
-      { outcome: "completed" },
-    );
+    emitProjection(4, "turn_terminal", { outcome: "completed" });
     const state = sessionState(sessionId);
     state.completedTurns.push(
       settledTurnRecord(state, turnId, turnId, "completed"),
@@ -7863,14 +7028,14 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     const permissionDenied =
       sessionState(sessionId).permission.mode === "read_only";
     const denied = permissionDenied || unconditionalWriteFailure || diskFull;
-    notify(socket, sessionId, threadId, turnId, 2, nextCursor(), "tool_start", {
+    emitProjection(2, "tool_start", {
       tool_call_id: unconditionalWriteFailure
         ? "write-fail"
         : "write-permission",
       name: "write_file",
       arguments_preview: JSON.stringify({ path: "report.md" }),
     });
-    notify(socket, sessionId, threadId, turnId, 3, nextCursor(), "tool_end", {
+    emitProjection(3, "tool_end", {
       tool_call_id: unconditionalWriteFailure
         ? "write-fail"
         : "write-permission",
@@ -7886,12 +7051,10 @@ function streamTurn(socket, sessionId, params, nextCursor) {
         : { output_preview: "report.md written" }),
     });
     if (workaroundWrite && denied) {
-      socket.send(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          method: "approval/requested",
-          params: approvalRequest(sessionId, turnId),
-        }),
+      notifyRpc(
+        socket,
+        "approval/requested",
+        approvalRequest(sessionId, turnId),
       );
       return {
         kind: "approval",
@@ -7902,19 +7065,10 @@ function streamTurn(socket, sessionId, params, nextCursor) {
         nextCursor,
       };
     }
-    notify(
-      socket,
-      sessionId,
-      threadId,
-      turnId,
-      4,
-      nextCursor(),
-      "turn_terminal",
-      {
-        outcome: "completed",
-        token_usage: { input_tokens: 12, output_tokens: 9 },
-      },
-    );
+    emitProjection(4, "turn_terminal", {
+      outcome: "completed",
+      token_usage: { input_tokens: 12, output_tokens: 9 },
+    });
     const state = sessionState(sessionId);
     state.completedTurns.push(
       settledTurnRecord(state, turnId, turnId, "completed"),
@@ -7930,13 +7084,7 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     planFixtureTurn.step = 1;
   }
   if (text === "Request approval fixture") {
-    socket.send(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "approval/requested",
-        params: approvalRequest(sessionId, turnId),
-      }),
-    );
+    notifyRpc(socket, "approval/requested", approvalRequest(sessionId, turnId));
     return {
       kind: "approval",
       id: `approval-${turnId}`,
@@ -7947,12 +7095,10 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     };
   }
   if (text === "Request sandbox escalation fixture") {
-    socket.send(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "approval/requested",
-        params: sandboxEscalationRequest(sessionId, turnId),
-      }),
+    notifyRpc(
+      socket,
+      "approval/requested",
+      sandboxEscalationRequest(sessionId, turnId),
     );
     return {
       kind: "approval",
@@ -7983,12 +7129,10 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     };
   }
   if (text === "Request question fixture") {
-    socket.send(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "user_question/requested",
-        params: questionRequest(sessionId, turnId),
-      }),
+    notifyRpc(
+      socket,
+      "user_question/requested",
+      questionRequest(sessionId, turnId),
     );
     return {
       kind: "question",
@@ -7999,70 +7143,34 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       nextCursor,
     };
   }
-  if (
-    text === "Fixture native persisted-before-delta first" ||
-    text === "Fixture native persisted-before-delta second"
-  ) {
-    streamCapturedPersistedOrder(
-      socket,
-      sessionId,
-      turnId,
-      text.endsWith("first"),
-    );
-    return null;
-  }
   const reasoningOffset = isNativeState(sessionStateBySessionId.get(sessionId))
     ? 1
     : 0;
   if (reasoningOffset) {
-    notify(
-      socket,
-      sessionId,
-      threadId,
-      turnId,
-      2,
-      nextCursor(),
-      "reasoning_delta",
-      {
-        text: `Native workflow reasoning for ${turnId}`,
-      },
-    );
+    emitProjection(2, "reasoning_delta", {
+      text: `Native workflow reasoning for ${turnId}`,
+    });
   }
-  notify(
-    socket,
-    sessionId,
-    threadId,
-    turnId,
-    2 + reasoningOffset,
-    nextCursor(),
-    "assistant_delta",
-    {
-      text: "Working on **Markdown**…",
-      assistant_segment_id: "segment-1",
-    },
-  );
-  socket.send(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      method: "progress/updated",
-      params: {
-        session_id: sessionId,
-        turn_id: turnId,
-        timestamp: new Date().toISOString(),
-        metadata: {
-          kind: "token_cost_update",
-          token_cost: {
-            input_tokens: 128000,
-            output_tokens: 340,
-            session_cost: 0.12,
-            currency: "USD",
-            model: "deepseek-v4",
-            context_window: 1000000,
-          },
-        },
+  emitProjection(2 + reasoningOffset, "assistant_delta", {
+    text: "Working on **Markdown**…",
+    assistant_segment_id: "segment-1",
+  });
+  notifyRpc(socket, "progress/updated", {
+    session_id: sessionId,
+    turn_id: turnId,
+    timestamp: new Date().toISOString(),
+    metadata: {
+      kind: "token_cost_update",
+      token_cost: {
+        input_tokens: 128000,
+        output_tokens: 340,
+        session_cost: 0.12,
+        currency: "USD",
+        model: "deepseek-v4",
+        context_window: 1000000,
       },
-    }),
-  );
+    },
+  });
   // T-0364: what a Core that negotiated context.state.v1 pushes before each
   // model call: the prompt estimate and its compaction threshold.
   const estimateWorkspace = sessionState(sessionId).workspaceRoot ?? "";
@@ -8093,58 +7201,34 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     const emitTail = () => {
       if (socket.readyState !== WebSocket.OPEN || cancelledTurns.has(turnId))
         return;
-      socket.send(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          method: "progress/updated",
-          params: {
-            session_id: sessionId,
-            turn_id: turnId,
-            timestamp: new Date().toISOString(),
-            metadata: {
-              kind: "file_mutation",
-              file_mutation: {
-                path: "apps/web/src/app/App.tsx",
-                operation: "write",
-                preview_id: "00000000-0000-4000-8000-000000000042",
-              },
-            },
-          },
-        }),
-      );
-      notify(
-        socket,
-        sessionId,
-        threadId,
-        turnId,
-        3 + reasoningOffset,
-        nextCursor(),
-        "assistant_persisted",
-        {
-          text:
-            text === MARKDOWN_TRANSCRIPT_PROMPT
-              ? MARKDOWN_TRANSCRIPT_ANSWER
-              : "Completed with `pnpm check` and **all tests passing**.",
-          assistant_segment_id: "segment-1",
-          meta: {
-            message_id: `message-${turnId}`,
-            persisted_at: new Date().toISOString(),
+      notifyRpc(socket, "progress/updated", {
+        session_id: sessionId,
+        turn_id: turnId,
+        timestamp: new Date().toISOString(),
+        metadata: {
+          kind: "file_mutation",
+          file_mutation: {
+            path: "apps/web/src/app/App.tsx",
+            operation: "write",
+            preview_id: "00000000-0000-4000-8000-000000000042",
           },
         },
-      );
-      notify(
-        socket,
-        sessionId,
-        threadId,
-        turnId,
-        4 + reasoningOffset,
-        nextCursor(),
-        "turn_terminal",
-        {
-          outcome: "completed",
-          token_usage: { input_tokens: 12, output_tokens: 9 },
+      });
+      emitProjection(3 + reasoningOffset, "assistant_persisted", {
+        text:
+          text === MARKDOWN_TRANSCRIPT_PROMPT
+            ? MARKDOWN_TRANSCRIPT_ANSWER
+            : "Completed with `pnpm check` and **all tests passing**.",
+        assistant_segment_id: "segment-1",
+        meta: {
+          message_id: `message-${turnId}`,
+          persisted_at: new Date().toISOString(),
         },
-      );
+      });
+      emitProjection(4 + reasoningOffset, "turn_terminal", {
+        outcome: "completed",
+        token_usage: { input_tokens: 12, output_tokens: 9 },
+      });
       const settleState = sessionStateBySessionId.get(sessionId);
       if (
         settleState &&
@@ -8231,25 +7315,19 @@ function streamChatDraft(socket, sessionId, turnId, nextCursor) {
       status: "complete",
       output_preview: "report.md saved",
     });
-    socket.send(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "progress/updated",
-        params: {
-          session_id: sessionId,
-          turn_id: turnId,
-          timestamp: new Date().toISOString(),
-          metadata: {
-            kind: "file_mutation",
-            file_mutation: {
-              path: "report.md",
-              operation: "create",
-              preview_id: "00000000-0000-4000-8000-000000000620",
-            },
-          },
+    notifyRpc(socket, "progress/updated", {
+      session_id: sessionId,
+      turn_id: turnId,
+      timestamp: new Date().toISOString(),
+      metadata: {
+        kind: "file_mutation",
+        file_mutation: {
+          path: "report.md",
+          operation: "create",
+          preview_id: "00000000-0000-4000-8000-000000000620",
         },
-      }),
-    );
+      },
+    });
   }
   send("reasoning_delta", { text: "Reading the pasted notes first." });
   send("tool_start", {
@@ -8295,84 +7373,6 @@ function streamChatDraft(socket, sessionId, turnId, nextCursor) {
       300 * (index + 1),
     ),
   );
-}
-
-/** Isolated reproduction of browser-stream-order.json from a real Core turn. */
-function streamCapturedPersistedOrder(socket, sessionId, turnId, first) {
-  const segment = `${turnId}:assistant:iteration:2`;
-  let sequence = 1;
-  const emit = (type, text) => {
-    const state = sessionState(sessionId);
-    // Rebase the filtered real capture onto contiguous fixture counters. A
-    // fabricated gap would trigger hydrate and mask the live-ordering bug.
-    notify(
-      socket,
-      sessionId,
-      turnId,
-      turnId,
-      ++sequence,
-      state.log.seq + 1,
-      type,
-      type === "turn_terminal"
-        ? { outcome: "completed" }
-        : {
-            text,
-            assistant_segment_id: segment,
-            ...(type === "assistant_persisted"
-              ? {
-                  meta: {
-                    message_id: `message-${turnId}`,
-                    persisted_at: new Date().toISOString(),
-                  },
-                }
-              : {}),
-          },
-    );
-  };
-  if (first) {
-    for (const text of ["ST", "REAM", "_", "ORDER"]) {
-      emit("assistant_delta", text);
-    }
-  }
-  const finish = () => {
-    if (socket.readyState !== WebSocket.OPEN || cancelledTurns.has(turnId))
-      return;
-    if (first) {
-      emit("assistant_persisted", "STREAM_ORDER_FIRST_COMPLETE");
-      for (const text of ["_F", "IR", "ST", "_COMP", "L", "ETE"]) {
-        emit("assistant_delta", text);
-      }
-      emit("turn_terminal");
-    } else {
-      for (const text of [
-        "ST",
-        "REAM",
-        "_",
-        "ORDER",
-        "_SEC",
-        "OND",
-        "_COMP",
-        "L",
-        "ETE",
-      ]) {
-        emit("assistant_delta", text);
-      }
-      emit("assistant_persisted", "STREAM_ORDER_SECOND_COMPLETE");
-      emit("turn_terminal");
-    }
-    const state = sessionState(sessionId);
-    state.completedTurns.push(
-      settledTurnRecord(state, turnId, turnId, "completed"),
-    );
-    state.activeTurn = null;
-  };
-  setTimeout(() => {
-    if (socket.readyState !== WebSocket.OPEN || cancelledTurns.has(turnId))
-      return;
-    if (sessionState(sessionId).activeTurn?.holdTerminal) {
-      heldTerminals.set(sessionId, { turnId, emit: finish });
-    } else finish();
-  }, 350);
 }
 
 function approvalRequest(sessionId, turnId) {
@@ -8457,13 +7457,7 @@ function finishInteraction(socket, interaction) {
     : new Set([socket, interaction.ownerSocket]);
   for (const recipient of recipients) {
     if (recipient && recipient.readyState === WebSocket.OPEN) {
-      recipient.send(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          method: "projection/envelope",
-          params: recorded,
-        }),
-      );
+      notifyRpc(recipient, "projection/envelope", recorded);
     }
   }
   if (state) {
@@ -9424,13 +8418,7 @@ function notify(socket, sessionId, threadId, turnId, seq, cursor, type, data) {
     sessionStateBySessionId.get(sessionId)?.sockets ?? new Set([socket]);
   for (const recipient of recipients)
     if (recipient.readyState === WebSocket.OPEN)
-      recipient.send(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          method: "projection/envelope",
-          params: onWire,
-        }),
-      );
+      notifyRpc(recipient, "projection/envelope", onWire);
 }
 
 function notifyRpc(socket, method, params) {

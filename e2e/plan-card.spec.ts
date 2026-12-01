@@ -1,6 +1,10 @@
+import {
+  fixtureCommand,
+  holdTerminals,
+  releaseTerminal,
+} from "./fixture-controls";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { holdTerminals, releaseTerminal } from "./fixture-controls";
-import { FIXTURE_ORIGIN, openSessionId, startSession } from "./fixture-session";
+import { messageBox, openSessionId, startSession } from "./fixture-session";
 import { sendPrompt } from "./sessions";
 
 /**
@@ -28,9 +32,7 @@ test("shows the plan, replaces it wholesale, and clears it when the turn ends", 
   request,
 }) => {
   await startSession(page, "/workspace/plan-card", PLAN_TOKEN);
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeVisible();
+  await expect(messageBox(page)).toBeVisible();
   // Park this turn's terminal so the plan stays up while the spec reads it.
   await holdTerminals(request);
   await sendPrompt(page, PROMPT);
@@ -45,16 +47,14 @@ test("shows the plan, replaces it wholesale, and clears it when the turn ends", 
   await expect(card(page)).toContainText("0 of 3 done");
 
   // The card sits above the composer, not inside the transcript.
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   const planBox = (await card(page).boundingBox())!;
   const composerBox = (await composer.boundingBox())!;
   expect(planBox.y + planBox.height).toBeLessThanOrEqual(composerBox.y + 1);
 
   // The next `plan/updated` REPLACES the list — an item drops out and a new
   // one appears. A client that merged would show four rows here.
-  expect(
-    (await request.post(`${FIXTURE_ORIGIN}/__test__/plan/advance`)).status(),
-  ).toBe(204);
+  await fixtureCommand(request, "plan/advance");
   await expect(card(page)).toContainText("Update the changelog");
   await expect(rows(page)).toHaveCount(3);
   await expect(card(page)).not.toContainText("Run product checks");

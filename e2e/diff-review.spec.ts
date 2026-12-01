@@ -1,5 +1,10 @@
+import { interceptRequests } from "./wire";
 import { expect, test, type Page } from "@playwright/test";
-import { sessionPanelToggle, startSession } from "./fixture-session";
+import {
+  messageBox,
+  sessionPanelToggle,
+  startSession,
+} from "./fixture-session";
 
 type PreviewLine = {
   kind: string;
@@ -9,31 +14,20 @@ type PreviewLine = {
 };
 
 async function openReview(page: Page, lines: PreviewLine[]) {
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    const requests = new Map<string | number, string>();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message));
-      requests.set(request.id, request.method);
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      const response = JSON.parse(String(message));
-      if (requests.get(response.id) === "diff/preview/get") {
-        response.result.preview.title = "Review precise code changes";
-        response.result.preview.files = [
-          {
-            path: "src/settings.ts",
-            status: "modified",
-            hunks: [{ header: "@@ -1,3 +1,3 @@", lines }],
-          },
-        ];
-      }
-      socket.send(JSON.stringify(response));
-    });
+  await interceptRequests(page, undefined, (response, request) => {
+    if (request?.method === "diff/preview/get") {
+      response.result.preview.title = "Review precise code changes";
+      response.result.preview.files = [
+        {
+          path: "src/settings.ts",
+          status: "modified",
+          hunks: [{ header: "@@ -1,3 +1,3 @@", lines }],
+        },
+      ];
+    }
   });
   await startSession(page, "/workspace/diff-review");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill("Review syntax fixture");
   await composer.press("Enter");
   // The turn's file mutation counts on the toggle before anything opens.
@@ -83,6 +77,15 @@ test("diff syntax and word marks keep inert, selectable text beside the chat and
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const dialog = await openReview(page, replacement);
+  await expect(
+    dialog.getByRole("button", {
+      name: "Written: apps/web/src/app/App.tsx",
+    }),
+  ).toBeVisible();
+  // Each diff file's disclosure header announces its status and path.
+  await expect(
+    dialog.locator("summary").filter({ hasText: "src/settings.ts" }),
+  ).toHaveAccessibleName("Edited: src/settings.ts");
   const codes = dialog.locator(".diff-line > code");
   await expect(dialog.locator(".shiki-color-keyword").first()).toBeVisible();
   expect(await codes.allTextContents()).toEqual(
@@ -104,9 +107,7 @@ test("diff syntax and word marks keep inert, selectable text beside the chat and
     ).join(""),
   ).toBe("新值🌏true");
   // The conversation stays readable beside the open diff.
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeInViewport();
+  await expect(messageBox(page)).toBeInViewport();
   const selected = await codes.nth(2).evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -204,21 +205,4 @@ test("Changes works before a turn and ignores a late workspace reply after chang
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Close session panel" }).click();
   await expect(dialog).toHaveCount(0);
-});
-
-test("changed-file rows and diff headers announce names, not concatenated text (T-0868)", async ({
-  page,
-}) => {
-  const changes = await openReview(page, replacement);
-  // The session's changed-file row reads as a sentence, not
-  // "MApp.tsxapps/web/src/appWritten" (T-0868 walkthrough finding).
-  await expect(
-    changes.getByRole("button", {
-      name: "Written: apps/web/src/app/App.tsx",
-    }),
-  ).toBeVisible();
-  // Each diff file's disclosure header announces its status and path.
-  await expect(
-    changes.locator("summary").filter({ hasText: "src/settings.ts" }),
-  ).toHaveAccessibleName("Edited: src/settings.ts");
 });

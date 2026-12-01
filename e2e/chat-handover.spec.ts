@@ -1,9 +1,6 @@
+import { postFixture, fixtureCommand } from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
-import {
-  connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
-  openSessionId,
-} from "./fixture-session";
+import { connectAndStartWorkspace, openSessionId } from "./fixture-session";
 import { composer, sendPrompt, stopButton } from "./sessions";
 import { observeFrames } from "./turn-observers";
 
@@ -33,9 +30,9 @@ async function openAdvanced(page: Page) {
 
 test.describe("§5.2 composer handover (external-held session)", () => {
   test.afterEach(async ({ request }) => {
-    await request.post(`${FIXTURE_ORIGIN}/__test__/driver/reset-all`);
-    await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/reset`);
-    await request.post(`${FIXTURE_ORIGIN}/__test__/turn-start/reset`);
+    await postFixture(request, "driver/reset-all");
+    await postFixture(request, "terminal/reset");
+    await postFixture(request, "turn-start/reset");
   });
 
   test("a refused Resume chat can be retried, and Resume chat and an owned seat release control before sending once", async ({
@@ -47,13 +44,10 @@ test.describe("§5.2 composer handover (external-held session)", () => {
     await sendPrompt(page, "hand back and send once");
     await expect(composer(page)).toHaveValue("hand back and send once");
     const master = await openSessionId(page);
-    expect(
-      (
-        await request.post(
-          `${FIXTURE_ORIGIN}/__test__/peer-control/variant?session_id=${encodeURIComponent(master)}&variant=acquire-refused-once`,
-        )
-      ).status(),
-    ).toBe(204);
+    await fixtureCommand(
+      request,
+      `peer-control/variant?session_id=${encodeURIComponent(master)}&variant=acquire-refused-once`,
+    );
     const pane = await openAdvanced(page);
     const resume = pane
       .locator('[data-session-config-action="resume-chat"]')

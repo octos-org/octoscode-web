@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { startSession } from "./fixture-session.ts";
+import { messageBox, startSession } from "./fixture-session.ts";
 
 test("two pasted screenshots with the same name and size keep their own previews and uploads", async ({
   page,
@@ -15,7 +15,7 @@ test("two pasted screenshots with the same name and size keep their own previews
   });
   await startSession(page, "/workspace/pasted-screenshots");
 
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   const files = page.getByRole("list", { name: "Attached files" });
   for (const color of [20, 80]) {
     await composer.evaluate((element, red) => {

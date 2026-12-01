@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { connectAndStartWorkspace, startSession } from "./fixture-session";
+import { messageBox, startSession } from "./fixture-session";
 import { observeSent } from "./turn-observers";
 
 const note = (page: import("@playwright/test").Page) =>
@@ -10,7 +10,7 @@ test("a snapshots-off writable Code session shows one dismissible no-undo note b
 }) => {
   const starts = observeSent(page, "turn/start");
   await startSession(page, "/srv/work/snapshot-notice-off");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await expect(note(page)).toBeVisible();
 
   // Non-modal: it never blocks or replays the first turn.
@@ -42,7 +42,7 @@ test("no note when snapshots are on, and none for a read-only session", async ({
 }) => {
   // Snapshots on for this workspace: no note at all.
   await startSession(page, "/srv/work/turn-undo-on");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await expect(composer).toBeEnabled();
   await expect(note(page)).toHaveCount(0);
 

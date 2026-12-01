@@ -1,10 +1,11 @@
-import { expect, test } from "@playwright/test";
 import {
+  deliverFile,
   connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
   openSessionId,
   runFolder,
 } from "./fixture-session";
+
+import { expect, test } from "@playwright/test";
 import { composer } from "./sessions";
 
 test("Ctrl+K finds sessions, outputs and settings in one list and lands on each, on desktop and a 390px phone", async ({
@@ -15,9 +16,7 @@ test("Ctrl+K finds sessions, outputs and settings in one list and lands on each,
   const betaPath = runFolder("palette-beta");
   await connectAndStartWorkspace(page, alphaPath);
   const alpha = await openSessionId(page);
-  const delivered = await request.post(
-    `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(alpha)}&name=palette-notes.md`,
-  );
+  const delivered = await deliverFile(request, alpha, "palette-notes.md");
   expect(delivered.ok()).toBe(true);
   await expect(
     page.locator('[data-attachment="palette-notes.md"]'),

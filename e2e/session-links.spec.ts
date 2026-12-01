@@ -1,5 +1,11 @@
+import { interceptRequests, type WireRequest } from "./wire";
 import { expect, test, type Page } from "@playwright/test";
-import { authenticate, startSession, FIXTURE_ORIGIN } from "./fixture-session";
+import {
+  messageBox,
+  authenticate,
+  startSession,
+  FIXTURE_ORIGIN,
+} from "./fixture-session";
 import { composer } from "./sessions";
 import { observeFrames } from "./turn-observers";
 
@@ -9,35 +15,19 @@ const SAVED_REFERENCE = [
   "_main:api:web-saved-link",
 ] as const;
 
-interface ObservedRequest {
-  id: string;
-  method: string;
-  params?: Record<string, unknown>;
-}
-
-/** Records what the page sends; every opened Session reports another workspace. */
+/** Records page requests while making every opened Session report a foreign workspace. */
 async function openInWrongWorkspace(page: Page) {
-  const requests: ObservedRequest[] = [];
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    const methods = new Map<string, string>();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message)) as ObservedRequest;
+  const requests: WireRequest[] = [];
+  await interceptRequests(
+    page,
+    (request) => {
       requests.push(request);
-      methods.set(request.id, request.method);
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      const response = JSON.parse(String(message));
-      if (
-        methods.get(response.id) === "session/open" &&
-        response.result?.opened
-      ) {
-        response.result.opened.workspace_root = "/workspace/unrelated";
-        socket.send(JSON.stringify(response));
-      } else socket.send(message);
-    });
-  });
+    },
+    (reply, request) => {
+      if (request?.method === "session/open" && reply.result?.opened)
+        reply.result.opened.workspace_root = "/workspace/unrelated";
+    },
+  );
   return requests;
 }
 
@@ -128,9 +118,7 @@ test("refuses a saved-link candidate with a different workspace before requestin
     .getByRole("button", { name: "Open conversation", exact: true })
     .click();
   await expect(panel.getByRole("alert")).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toHaveCount(0);
+  await expect(messageBox(page)).toHaveCount(0);
   expect(
     requests.filter((request) => request.method === "session/open"),
   ).toHaveLength(1);

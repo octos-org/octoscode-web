@@ -1,5 +1,6 @@
+import { postFixture } from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_ORIGIN, startSession } from "./fixture-session";
+import { startSession } from "./fixture-session";
 import { openSettings } from "./sessions";
 import { axeViolations } from "./axe";
 
@@ -93,5 +94,5 @@ test("adds a stdio connector from the server's allowlist, never a command", asyn
 });
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/connectors/reset`);
+  await postFixture(request, "connectors/reset");
 });

@@ -5,12 +5,17 @@ import {
   OctosUiConnectionClosedError,
   OctosUiRequestTimeoutError,
 } from "../src/client.ts";
-import type { PermissionProfileSetParams } from "../src/types.ts";
+import { type PermissionProfileSetParams } from "../src/types.ts";
 import fixture from "./fixtures/ui-protocol-v1.json";
 import {
   clientOver,
   connectClient,
   createSocket,
+  sentFrame,
+  reply,
+  receive,
+  sentFrames,
+  openSocket,
 } from "./fixtures/socket-client.ts";
 
 describe("OctosUiClient", () => {
@@ -24,18 +29,12 @@ describe("OctosUiClient", () => {
       { session_id: "s1", turn_id: "t1", state: "future" },
     ]) {
       const pending = client.getTurnState({ session_id: "s1", turn_id: "t1" });
-      const frame = JSON.parse(String(socket.send.mock.calls.at(-1)?.[0])) as {
-        id: string;
-        method: string;
-        params: unknown;
-      };
+      const frame = sentFrame(socket, -1);
       expect(frame).toMatchObject({
         method: "turn/state/get",
         params: { session_id: "s1", turn_id: "t1" },
       });
-      socket.onmessage?.({
-        data: JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }),
-      } as MessageEvent);
+      reply(socket, frame.id, result);
       if (result.state === "unknown")
         await expect(pending).resolves.toEqual({
           ...result,
@@ -102,8 +101,7 @@ describe("OctosUiClient", () => {
       expect(client.status).toBe("error");
       expect(oldSocket.close).toHaveBeenCalledOnce();
       const retry = client.connect();
-      socket.readyState = 1;
-      socket.onopen?.({} as Event);
+      openSocket(socket);
       await retry;
       oldSocket.onopen?.({} as Event);
       oldSocket.onerror?.({} as Event);
@@ -133,13 +131,11 @@ describe("OctosUiClient", () => {
       client.subscribeErrors(errors);
       client.subscribeNotifications(notifications);
       const first = client.connect();
-      oldSocket.readyState = 1;
-      oldSocket.onopen?.({} as Event);
+      openSocket(oldSocket);
       await first;
       client.disconnect();
       const second = client.connect();
-      socket.readyState = 1;
-      socket.onopen?.({} as Event);
+      openSocket(socket);
       await second;
       const pending = client.startTurn({
         session_id: "s",
@@ -152,22 +148,14 @@ describe("OctosUiClient", () => {
       );
       const settled = vi.fn();
       void outcome.then(settled);
-      const frame = JSON.parse(String(socket.send.mock.calls[0]?.[0]));
+      const frame = sentFrame(socket, 0);
       if (event === "message") {
-        oldSocket.onmessage?.({
-          data: JSON.stringify({
-            jsonrpc: "2.0",
-            method: "old/notification",
-            params: {},
-          }),
-        } as MessageEvent);
-        oldSocket.onmessage?.({
-          data: JSON.stringify({
-            jsonrpc: "2.0",
-            id: frame.id,
-            result: { stale: true },
-          }),
-        } as MessageEvent);
+        receive(oldSocket, {
+          jsonrpc: "2.0",
+          method: "old/notification",
+          params: {},
+        });
+        reply(oldSocket, frame.id, { stale: true });
       } else if (event === "close") oldSocket.onclose?.({} as CloseEvent);
       else if (event === "error") oldSocket.onerror?.({} as Event);
       else oldSocket.onopen?.({} as Event);
@@ -178,13 +166,7 @@ describe("OctosUiClient", () => {
       expect(errors).not.toHaveBeenCalled();
       expect(notifications).not.toHaveBeenCalled();
       expect(settled).not.toHaveBeenCalled();
-      socket.onmessage?.({
-        data: JSON.stringify({
-          jsonrpc: "2.0",
-          id: frame.id,
-          result: { current: true },
-        }),
-      } as MessageEvent);
+      reply(socket, frame.id, { current: true });
       await expect(outcome).resolves.toEqual({ value: { current: true } });
       client.disconnect();
     }
@@ -206,8 +188,7 @@ describe("OctosUiClient", () => {
 
     await rejected;
     expect(client.status).toBe("connecting");
-    socket.readyState = 1;
-    socket.onopen?.({} as Event);
+    openSocket(socket);
     await second;
     expect(client.status).toBe("connected");
     client.disconnect();
@@ -221,8 +202,7 @@ describe("OctosUiClient", () => {
     const rejected = expect(first).rejects.toThrow("connection closed");
     client.disconnect();
     const second = client.connect();
-    socket.readyState = 1;
-    socket.onopen?.({} as Event);
+    openSocket(socket);
     await second;
 
     oldSocket.onclose?.({} as CloseEvent);
@@ -256,15 +236,11 @@ describe("OctosUiClient", () => {
       client.listConfigCapabilities(),
       client.resolveLaunch(fixture.launch_resolve.request),
     ];
-    const frames = socket.send.mock.calls.map(([frame]) =>
-      JSON.parse(String(frame)),
-    ) as Array<{ id: string }>;
+    const frames = sentFrames(socket);
     // Lazy result decoding must not defer request dispatch to a later turn.
     expect(frames).toHaveLength(pending.length);
     for (const frame of frames) {
-      socket.onmessage?.({
-        data: JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: {} }),
-      } as MessageEvent);
+      reply(socket, frame.id, {});
     }
 
     const results = await Promise.allSettled(pending);
@@ -282,29 +258,15 @@ describe("OctosUiClient", () => {
 
     const tasks = client.listTasks({ session_id: "s1" });
     const catalog = client.getLlmCatalog();
-    const frames = socket.send.mock.calls.map(([frame]) =>
-      JSON.parse(String(frame)),
-    ) as Array<{ id: string; method: string }>;
+    const frames = sentFrames(socket);
     expect(frames.map(({ method }) => method)).toEqual([
       "task/list",
       "profile/llm/catalog",
     ]);
-    socket.onmessage?.({
-      data: JSON.stringify({
-        jsonrpc: "2.0",
-        id: frames[0]?.id,
-        result: fixture.task_list.result,
-      }),
-    } as MessageEvent);
-    socket.onmessage?.({
-      data: JSON.stringify({
-        jsonrpc: "2.0",
-        id: frames[1]?.id,
-        result: {
-          families: { local: { env: "", models: [{ id: "local-model" }] } },
-        },
-      }),
-    } as MessageEvent);
+    reply(socket, frames[0]?.id, fixture.task_list.result);
+    reply(socket, frames[1]?.id, {
+      families: { local: { env: "", models: [{ id: "local-model" }] } },
+    });
 
     await expect(tasks).resolves.toEqual(fixture.task_list.result);
     await expect(catalog).resolves.toEqual({
@@ -326,16 +288,12 @@ describe("OctosUiClient", () => {
       turn_id: "t1",
       input: [],
     });
-    const failureFrame = JSON.parse(String(socket.send.mock.calls[0]?.[0])) as {
-      id: string;
-    };
-    socket.onmessage?.({
-      data: JSON.stringify({
-        jsonrpc: "2.0",
-        id: failureFrame.id,
-        error: { code: -32000, message: "rejected", data: { safe: true } },
-      }),
-    } as MessageEvent);
+    const failureFrame = sentFrame(socket, 0);
+    receive(socket, {
+      jsonrpc: "2.0",
+      id: failureFrame.id,
+      error: { code: -32000, message: "rejected", data: { safe: true } },
+    });
     await expect(failed).rejects.toMatchObject({
       name: "OctosUiProtocolError",
       code: -32000,
@@ -357,8 +315,7 @@ describe("OctosUiClient", () => {
     });
     client.subscribeErrors((error) => errors.push(error));
     const connecting = client.connect();
-    socket.readyState = 1;
-    socket.onopen?.({} as Event);
+    openSocket(socket);
     await connecting;
 
     await expect(client.connect()).rejects.toThrow("already connected");
@@ -378,8 +335,7 @@ describe("OctosUiClient", () => {
       });
       client.subscribeErrors((error) => errors.push(error));
       const connecting = client.connect();
-      socket.readyState = 1;
-      socket.onopen?.({} as Event);
+      openSocket(socket);
       await connecting;
 
       const pending = client.startTurn({
@@ -387,9 +343,7 @@ describe("OctosUiClient", () => {
         turn_id: "t1",
         input: [],
       });
-      const frame = JSON.parse(String(socket.send.mock.calls[0]?.[0])) as {
-        id: string;
-      };
+      const frame = sentFrame(socket, 0);
       const rejection = expect(pending).rejects.toThrow(
         OctosUiRequestTimeoutError,
       );
@@ -400,13 +354,7 @@ describe("OctosUiClient", () => {
         method: "turn/start",
       });
 
-      socket.onmessage?.({
-        data: JSON.stringify({
-          jsonrpc: "2.0",
-          id: frame.id,
-          result: { ok: true },
-        }),
-      } as MessageEvent);
+      reply(socket, frame.id, { ok: true });
       expect(errors).toEqual([]);
     } finally {
       vi.useRealTimers();
@@ -466,10 +414,7 @@ describe("OctosUiClient", () => {
     client.subscribeNotifications(notifications);
     const opened = client.openSession({ session_id: "s1" });
     expect(socket.send).toHaveBeenCalledTimes(1);
-    const frame = JSON.parse(String(socket.send.mock.calls[0]?.[0])) as {
-      id: string;
-      method: string;
-    };
+    const frame = sentFrame(socket, 0);
     expect(frame.method).toBe("session/open");
     const result = {
       opened: {
@@ -477,17 +422,13 @@ describe("OctosUiClient", () => {
         capabilities: fixture.config_capabilities_list.result.capabilities,
       },
     };
-    socket.onmessage?.({
-      data: JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }),
-    } as MessageEvent);
+    reply(socket, frame.id, result);
     const notification = {
       jsonrpc: "2.0",
       method: "progress/updated",
       params: { session_id: "s1", metadata: { kind: "status" } },
     };
-    socket.onmessage?.({
-      data: JSON.stringify(notification),
-    } as MessageEvent);
+    receive(socket, notification);
     expect(notifications).toHaveBeenCalledWith(notification);
     await expect(opened).resolves.toEqual(result);
     client.disconnect();
@@ -498,8 +439,7 @@ describe("OctosUiClient", () => {
     const newSocket = createSocket();
     const client = clientOver([oldSocket, newSocket]);
     const connecting = client.connect();
-    oldSocket.readyState = 1;
-    oldSocket.onopen?.({} as Event);
+    openSocket(oldSocket);
     await connecting;
 
     const mutation = client.setPermissionProfile(
@@ -510,8 +450,7 @@ describe("OctosUiClient", () => {
     const rejected = expect(mutation).rejects.toThrow();
     client.disconnect();
     const reconnecting = client.connect();
-    newSocket.readyState = 1;
-    newSocket.onopen?.({} as Event);
+    openSocket(newSocket);
     await reconnecting;
     await rejected;
     expect(newSocket.send).not.toHaveBeenCalled();
@@ -537,9 +476,7 @@ describe("OctosUiClient", () => {
       client.listConfigCapabilities(),
       client.resolveLaunch(fixture.launch_resolve.request),
     ];
-    const frames = socket.send.mock.calls.map(([frame]) =>
-      JSON.parse(String(frame)),
-    ) as Array<{ id: string; method: string; params: unknown }>;
+    const frames = sentFrames(socket);
     expect(frames).toMatchObject([
       {
         method: "permission/profile/list",
@@ -594,13 +531,7 @@ describe("OctosUiClient", () => {
       fixture.launch_resolve.results.resume,
     ];
     for (const [index, frame] of frames.entries()) {
-      socket.onmessage?.({
-        data: JSON.stringify({
-          jsonrpc: "2.0",
-          id: frame.id,
-          result: results[index],
-        }),
-      } as MessageEvent);
+      reply(socket, frame.id, results[index]);
     }
     await expect(Promise.all(pending)).resolves.toHaveLength(9);
   });
@@ -616,9 +547,7 @@ describe("OctosUiClient", () => {
       session_id: "coding:api:web-2",
       title: "x",
     });
-    const frames = socket.send.mock.calls.map(([frame]) =>
-      JSON.parse(String(frame)),
-    ) as Array<{ id: string; method: string; params: unknown }>;
+    const frames = sentFrames(socket);
     expect(frames).toMatchObject([
       {
         method: "session/title.set",
@@ -630,13 +559,7 @@ describe("OctosUiClient", () => {
       { session_id: "coding:api:web-1", title: "第44周周报" },
       { session_id: "coding:api:web-2" },
     ].entries()) {
-      socket.onmessage?.({
-        data: JSON.stringify({
-          jsonrpc: "2.0",
-          id: frames[index]!.id,
-          result,
-        }),
-      } as MessageEvent);
+      reply(socket, frames[index]!.id, result);
     }
     await expect(renamed).resolves.toEqual({
       session_id: "coding:api:web-1",
@@ -682,9 +605,7 @@ describe("OctosUiClient", () => {
     ];
     // Provisioning decoders are deferred; wire identity/order remains exact.
     await vi.waitFor(() => expect(socket.send).toHaveBeenCalledTimes(5));
-    const frames = socket.send.mock.calls.map(([frame]) =>
-      JSON.parse(String(frame)),
-    ) as Array<{ id: string; method: string; params: Record<string, unknown> }>;
+    const frames = sentFrames(socket);
 
     expect(frames).toEqual([
       expect.objectContaining({
@@ -755,13 +676,7 @@ describe("OctosUiClient", () => {
       { profile_id: "coding", applied: true },
     ];
     for (const [index, frame] of frames.entries()) {
-      socket.onmessage?.({
-        data: JSON.stringify({
-          jsonrpc: "2.0",
-          id: frame.id,
-          result: results[index],
-        }),
-      } as MessageEvent);
+      reply(socket, frame.id, results[index]);
     }
     await expect(Promise.all(pending)).resolves.toHaveLength(5);
   });

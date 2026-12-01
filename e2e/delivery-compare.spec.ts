@@ -1,10 +1,10 @@
-import { expect, test } from "@playwright/test";
-
 import {
+  deliverFile,
   connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
   openSessionId,
 } from "./fixture-session";
+import { fixtureState } from "./fixture-controls";
+import { expect, test } from "@playwright/test";
 
 // N84: two deliveries of the same path offer a version compare. Text shows
 // real line changes; CSV locates cells; other kinds list size and download.
@@ -16,18 +16,14 @@ test("compares two delivered versions of the same file (N84)", async ({
   const sessionId = await openSessionId(page);
   const reads = async (name: string) =>
     (
-      await (
-        await request.get(
-          `${FIXTURE_ORIGIN}/__test__/files-reads?name=${encodeURIComponent(name)}`,
-        )
-      ).json()
+      await fixtureState(
+        request,
+        `files-reads?name=${encodeURIComponent(name)}`,
+      )
     ).reads as number;
   const deliver = async (name: string, body: string) => {
     const before = await reads(name);
-    await request.post(
-      `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=${encodeURIComponent(name)}`,
-      { data: body },
-    );
+    await deliverFile(request, sessionId, name, { body });
     // Wait until the app has captured this version's bytes (N84 shelf).
     await expect.poll(() => reads(name)).toBeGreaterThan(before);
   };
@@ -65,12 +61,8 @@ test("compares two delivered versions of the same file (N84)", async ({
   await expect(csvDialog.getByText("5", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await request.post(
-    `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=chart.png`,
-  );
-  await request.post(
-    `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=chart.png`,
-  );
+  await deliverFile(request, sessionId, "chart.png");
+  await deliverFile(request, sessionId, "chart.png");
   await page
     .locator('[data-attachment="chart.png"]')
     .last()

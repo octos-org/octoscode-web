@@ -1,3 +1,4 @@
+import { postFixture } from "./fixture-controls";
 /**
  * T-0707 (r9 F-01): deleting the selected Session and reloading BEFORE the
  * delete receipt must not resurrect the id or park on unknown_session.
@@ -10,11 +11,7 @@
  * failed open or show the id again.
  */
 import { expect, test } from "@playwright/test";
-import {
-  connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
-  runFolder,
-} from "./fixture-session.ts";
+import { connectAndStartWorkspace, runFolder } from "./fixture-session.ts";
 import {
   composer,
   newSessionIn,
@@ -29,8 +26,9 @@ test("a reload before the delete receipt recovers without the deleted Session", 
   test.setTimeout(90_000);
   const folder = runFolder("delete-reload-race");
   // Attested scoped listing, like the real Core's session/list {cwd}.
-  await request.post(
-    `${FIXTURE_ORIGIN}/__test__/session-list/scoped?workspace=${encodeURIComponent(folder)}`,
+  await postFixture(
+    request,
+    `session-list/scoped?workspace=${encodeURIComponent(folder)}`,
   );
   await connectAndStartWorkspace(page, folder);
   const navigation = productNavigation(page);
@@ -58,7 +56,7 @@ test("a reload before the delete receipt recovers without the deleted Session", 
 
   // Delete the selected (second) Session while the receipt is held, then
   // reload before it arrives — the r9 F-01 race.
-  await request.post(`${FIXTURE_ORIGIN}/__test__/delete/hold-next`);
+  await postFixture(request, "delete/hold-next");
   const doomed = navigation
     .getByRole("treeitem", { name: /New coding session/ })
     .first();
@@ -77,5 +75,5 @@ test("a reload before the delete receipt recovers without the deleted Session", 
   await expect(
     navigation.getByRole("treeitem", { name: /New (coding )?session/ }),
   ).toHaveCount(0);
-  await request.post(`${FIXTURE_ORIGIN}/__test__/delete/release`);
+  await postFixture(request, "delete/release");
 });

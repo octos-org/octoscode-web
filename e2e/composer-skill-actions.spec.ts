@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_ORIGIN, openSessionId, startSession } from "./fixture-session";
+import {
+  messageBox,
+  FIXTURE_ORIGIN,
+  openSessionId,
+  startSession,
+} from "./fixture-session";
 import { observeFrames } from "./turn-observers";
 
 const progress = (page: Page, sessionId: string, status = "succeeded") =>
@@ -56,9 +61,7 @@ test("runs a skill action from the composer, retries a failed job into a new job
 
   // A refresh shows the SAME server jobs; nothing is invoked again.
   await page.reload();
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeEnabled({ timeout: 30_000 });
+  await expect(messageBox(page)).toBeEnabled({ timeout: 30_000 });
   await page
     .locator("[data-skill-actions]")
     .getByRole("button", { name: "Actions", exact: true })

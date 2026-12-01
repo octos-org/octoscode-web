@@ -1,18 +1,16 @@
+import { interceptRequests, sendEnvelope, sendResult } from "./wire";
 import { expect, test, type Page } from "@playwright/test";
-import { startSession } from "./fixture-session";
+import { messageBox, startSession } from "./fixture-session";
 import {
   openSettings,
   productNavigation,
   selectedSessionId,
   selectSession,
 } from "./sessions";
-import { sendEnvelope, sendResult } from "./wire";
 
 async function start(page: Page) {
   await startSession(page, "/workspace/final-reading");
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeVisible();
+  await expect(messageBox(page)).toBeVisible();
 }
 
 /**
@@ -25,40 +23,29 @@ async function start(page: Page) {
  * of assuming the fixture ships one.
  */
 async function hydrateWith(page: Page, assistantMarkdown: string) {
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    const requests = new Map<string | number, string>();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message));
-      requests.set(request.id, request.method);
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      const response = JSON.parse(String(message));
-      if (requests.get(response.id) === "session/hydrate") {
-        response.result.messages = [
-          {
-            seq: 1,
-            role: "user",
-            content: "Show the Markdown transcript surface",
-            turn_id: "fixture-turn",
-            persisted_at: "2026-08-26T00:00:00Z",
-            media: [],
-          },
-          {
-            seq: 2,
-            role: "assistant",
-            content: assistantMarkdown,
-            turn_id: "fixture-turn",
-            thread_id: "fixture-thread",
-            message_id: "fixture-message",
-            persisted_at: "2026-08-26T00:00:01Z",
-            media: [],
-          },
-        ];
-      }
-      socket.send(JSON.stringify(response));
-    });
+  await interceptRequests(page, undefined, (response, request) => {
+    if (request?.method === "session/hydrate") {
+      response.result.messages = [
+        {
+          seq: 1,
+          role: "user",
+          content: "Show the Markdown transcript surface",
+          turn_id: "fixture-turn",
+          persisted_at: "2026-08-26T00:00:00Z",
+          media: [],
+        },
+        {
+          seq: 2,
+          role: "assistant",
+          content: assistantMarkdown,
+          turn_id: "fixture-turn",
+          thread_id: "fixture-thread",
+          message_id: "fixture-message",
+          persisted_at: "2026-08-26T00:00:01Z",
+          media: [],
+        },
+      ];
+    }
   });
 }
 
@@ -129,12 +116,9 @@ test("360-message history stays readable while new output streams and unsafe Mar
   });
   let emit: ((type: string, data: Record<string, unknown>) => void) | undefined;
   const wideText = "LongUnbrokenCode".repeat(80);
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    const requests = new Map<string | number, string>();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message));
-      requests.set(request.id, request.method);
+  await interceptRequests(
+    page,
+    (request, socket) => {
       if (request.method === "turn/start") {
         sendResult(socket, request.id, { accepted: true });
         let seq = 0;
@@ -146,11 +130,11 @@ test("360-message history stays readable while new output streams and unsafe Mar
             type,
             data,
           );
-      } else server.send(message);
-    });
-    server.onMessage((message) => {
-      const response = JSON.parse(String(message));
-      if (requests.get(response.id) === "session/hydrate") {
+        return true;
+      }
+    },
+    (response, request) => {
+      if (request?.method === "session/hydrate") {
         response.result.messages = Array.from({ length: 360 }, (_, index) => ({
           seq: index + 1,
           role: index % 2 ? "assistant" : "user",
@@ -180,10 +164,9 @@ test("360-message history stays readable while new output streams and unsafe Mar
           turn_id: `history-${index}`,
           state: "completed",
         }));
-        socket.send(JSON.stringify(response));
-      } else socket.send(message);
-    });
-  });
+      }
+    },
+  );
   await start(page);
   await expect(page.locator(".timeline-entry")).toHaveCount(40);
   const navigation = productNavigation(page);
@@ -288,7 +271,7 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await expect(
     page.getByRole("link", { name: "safe link", exact: true }),
   ).toHaveAccessibleDescription("(example.com)");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill("Continue from history");
   await composer.press("Enter");
   await expect.poll(() => Boolean(emit)).toBe(true);

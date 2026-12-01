@@ -1,17 +1,36 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 import { FIXTURE_ORIGIN } from "./fixture-session";
 
+/** Send a command to this shard's private fixture. */
+export function postFixture(
+  request: APIRequestContext,
+  path: string,
+  options?: Parameters<APIRequestContext["post"]>[1],
+) {
+  return request.post(`${FIXTURE_ORIGIN}/__test__/${path}`, options);
+}
+
+export async function fixtureCommand(
+  request: APIRequestContext,
+  path: string,
+  options?: Parameters<APIRequestContext["post"]>[1],
+) {
+  const response = await postFixture(request, path, options);
+  expect(response.status(), path).toBe(204);
+}
+
+export async function fixtureState(request: APIRequestContext, path: string) {
+  const response = await request.get(`${FIXTURE_ORIGIN}/__test__/${path}`);
+  return response.json();
+}
+
 /** The fixture holds the terminal of each of the next `count` turns to start. */
 export async function holdTerminals(
   request: APIRequestContext,
   count = 1,
 ): Promise<void> {
   for (let index = 0; index < count; index += 1)
-    expect(
-      (
-        await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/hold-next`)
-      ).status(),
-    ).toBe(204);
+    await fixtureCommand(request, "terminal/hold-next");
 }
 
 /** Waits until the fixture is holding a terminal for `sessionId`. */
@@ -22,9 +41,9 @@ export async function terminalHeld(
   await expect
     .poll(
       async () => {
-        const state = (await (
-          await request.get(`${FIXTURE_ORIGIN}/__test__/terminal/state`)
-        ).json()) as { held: { session_id: string }[] };
+        const state = (await fixtureState(request, "terminal/state")) as {
+          held: { session_id: string }[];
+        };
         return state.held.map((held) => held.session_id);
       },
       { timeout: 20_000 },
@@ -38,18 +57,13 @@ export async function releaseTerminal(
   sessionId: string,
 ): Promise<void> {
   await terminalHeld(request, sessionId);
-  expect(
-    (
-      await request.post(
-        `${FIXTURE_ORIGIN}/__test__/terminal/release?session_id=${encodeURIComponent(sessionId)}`,
-      )
-    ).status(),
-  ).toBe(204);
+  await fixtureCommand(
+    request,
+    `terminal/release?session_id=${encodeURIComponent(sessionId)}`,
+  );
 }
 
 /** Drops every socket the fixture holds, as a network blip would. */
 export async function disconnect(request: APIRequestContext): Promise<void> {
-  expect(
-    (await request.post(`${FIXTURE_ORIGIN}/__test__/disconnect`)).status(),
-  ).toBe(204);
+  await fixtureCommand(request, "disconnect");
 }

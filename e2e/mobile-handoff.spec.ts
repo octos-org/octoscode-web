@@ -1,12 +1,13 @@
+import { postFixture } from "./fixture-controls";
 import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
-import { connect, FIXTURE_ORIGIN } from "./fixture-session";
+import { messageBox, connect, FIXTURE_ORIGIN } from "./fixture-session";
 import { observeSent } from "./turn-observers";
 
 const TOKEN = "workspace-browse-e2e-token";
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/session-list/reset`);
+  await postFixture(request, "session-list/reset");
 });
 
 test("desktop handoff lets a fresh phone approve work without entering folders", async ({
@@ -14,8 +15,9 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   request,
 }) => {
   const folder = "/srv/fixture/Projects/octoscode-web";
-  await request.post(
-    `${FIXTURE_ORIGIN}/__test__/session-list/scoped?workspace=${encodeURIComponent(folder)}`,
+  await postFixture(
+    request,
+    `session-list/scoped?workspace=${encodeURIComponent(folder)}`,
   );
   const desktop = await browser.newPage();
   await connect(desktop, "/", TOKEN);
@@ -23,7 +25,7 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   await desktop
     .getByRole("button", { name: "Use folder octoscode-web" })
     .click();
-  const composer = desktop.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(desktop);
   await expect(composer).toBeEnabled();
   await composer.fill("Request approval fixture");
   await composer.press("Enter");

@@ -1,56 +1,11 @@
+import { postFixture } from "./fixture-controls";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import {
-  FIXTURE_ORIGIN,
-  connectAndStartWorkspace,
-  runFolder,
-} from "./fixture-session.ts";
+import { connectAndStartWorkspace, runFolder } from "./fixture-session.ts";
 import { productNavigation } from "./sessions";
 
-/**
- * e2e — the FLEET VIEW (product navigation "Fleet"; WEB-UX-DESIGN-4000 §4.3,
- * migrated from the removed control-bar console by grant UX4-4020):
- * navigate -> Start form (model + brief -> ONE dispatch) -> adopted row ->
- * Steer/Approve/Deny/Stop from the row -> typed refusals -> seat latch in the
- * pane's Advanced. SAME semantics as the retired console spec: one frame per
- * activation, bounded refusal copy, no protocol vocabulary.
- *
- * SURFACES (all real hooks; no test bridges):
- *   • Fleet entry: sidebar footer button `data-fleet-nav="entry"`
- *     (ProductSidebar.tsx:780; App mounts FleetView when fleetRouteActive).
- *   • Start form: `data-fleet-form="start"`, `data-fleet-field="model"|"brief"`,
- *     `data-fleet-action="start"` (FleetView.tsx:166-214). Start is the ONLY
- *     implicit acquisition (§4.3): it acquires, then dispatches once.
- *   • Rows: `data-fleet-row="<slug>"` + `data-fleet-status` + actions
- *     `data-fleet-action="approve|deny|steer|stop"` (:394-440); Steer text is
- *     the row's OWN `data-fleet-field="steer-<slug>"` input.
- *   • The old per-chat console survives ONLY behind Fleet's Advanced
- *     disclosure (`aria-expanded`, :296-331) — asserted as the protocol
- *     console, never a default view.
- *
- * The fixture is the opt-in `peer-control-*` family in
- * `apps/web/scripts/mock-ui-server.mjs` (plan 0810 §1-§3): the workspace
- * suffix encodes the variant (default | refused | stale | duplicate |
- * no-method | no-feature | no-fleet); any other suffix is the default, and
- * `/__test__/peer-control/variant` overrides it per Session.
- *
- * Each chain runs in a folder of its own run (`fleetFolder`), so a retry or
- * `--repeat-each` never meets an earlier run's Sessions or rows (T-0435).
- *
- * CONSOLE-STATE CONTRACT (read, not assumed): a `peer/dispatch` refusal is a
- * typed JSON-RPC ERROR `data.kind` rendered through the Advanced panel's
- * bounded `data-controller-state="refused"` row (`data-refusal-kind`); a
- * dispatch NEVER renders a receipt row on the seat's control axis. Fleet rows
- * render status WORDS (Requested/Starting/Working/…), never slugs-as-identity:
- * the row label is "Peer N · <model>" (fleet-model.ts:351).
- */
+import { onSent } from "./turn-observers";
 
-/** Workspace NAME prefix; full path is `/srv/work/peer-control-<variant>`. */
-const WORKSPACE_PREFIX = "peer-control-";
-/** The two lane keys the mock advertises (mock-ui-server.mjs:167-198). */
-const LANE_KEYS: readonly string[] = ["lane-primary", "lane-review"];
-/** The lane the operator picks on the happy path. */
-const CHOSEN_LANE = LANE_KEYS[0] as string;
-/** Wire methods owned by the console (external-driver.ts). */
+const CHOSEN_LANE = "lane-primary";
 const CONTROL_METHOD = "peer/control";
 const DISPATCH_METHOD = "peer/dispatch";
 const ACQUIRE_METHOD = "session/driver/acquire";
@@ -66,10 +21,6 @@ const DISPATCH_MODEL_UNAVAILABLE =
 const RAW_STALE_COPY = "fixture fence stale";
 const RAW_DISPATCH_COPY = "driver operation refused: peer/dispatch";
 
-// ---------------------------------------------------------------------------
-// Locators — attribute CSS only where class names are CSS-module hashed.
-// ---------------------------------------------------------------------------
-/** The sidebar's Fleet footer entry (ProductSidebar.tsx:780). */
 const fleetEntry = (page: Page): Locator =>
   productNavigation(page).locator('[data-fleet-nav="entry"]');
 /** The Fleet surface (FleetView.tsx:161). */
@@ -97,63 +48,26 @@ const fleetAction = (page: Page, slug: string, action: string): Locator =>
 const fleetSteerInput = (page: Page, slug: string): Locator =>
   fleetRow(page, slug).locator(`[data-fleet-field="steer-${slug}"]`);
 
-// ---------------------------------------------------------------------------
-// Wire observation — allowlisted projection only (no payloads, no tokens).
-// ---------------------------------------------------------------------------
-interface SentFrame {
-  readonly method: string | null;
-  /** The frame's own `session_id`, when it carries one. */
-  readonly sessionId: string | null;
-  /** `peer/dispatch` lane key, or the `peer/control` command kind. */
-  readonly detail: string | null;
-  readonly operationId: string | null;
-  /** `peer/control` steer's first text input, trimmed by the product. */
-  readonly steerText: string | null;
-  /** `peer/control`'s `expected_turn_id` (the ADOPTED peer turn). */
-  readonly expectedTurnId: string | null;
-  /** `session/driver/release`'s `next` mode (the §5.2 hand-back fact). */
-  readonly releaseNext: string | null;
-}
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-function asString(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-/** Project ONE outbound frame: method + the relevant lane key / command kind. */
-function projectSent(raw: unknown): SentFrame | null {
-  const frame = asRecord(raw);
-  if (frame === null) return null;
-  const params = asRecord(frame.params);
-  const command = asRecord(params?.command);
-  // A `steer` command's ordered text inputs (`{kind:"text", text}` rows).
-  const steerInput = command?.input;
-  const steerFirst =
-    Array.isArray(steerInput) && steerInput.length > 0
-      ? asRecord(steerInput[0])
-      : null;
-  return {
-    method: asString(frame.method),
-    sessionId: asString(params?.session_id),
-    detail: asString(params?.model) ?? asString(command?.kind),
-    operationId: asString(params?.operation_id),
-    steerText: asString(steerFirst?.text),
-    expectedTurnId: asString(params?.expected_turn_id),
-    releaseNext: asString(params?.next),
-  };
-}
 function wire(page: Page) {
-  const sent: SentFrame[] = [];
-  page.on("websocket", (socket) => {
-    socket.on("framesent", ({ payload }) => {
-      try {
-        const frame = projectSent(JSON.parse(String(payload)) as unknown);
-        if (frame) sent.push(frame);
-      } catch {
-        // Non-JSON frames are not this surface's; ignore.
-      }
+  const sent: {
+    method: string;
+    sessionId?: string;
+    detail?: string;
+    operationId: string | undefined;
+    steerText?: string;
+    expectedTurnId?: string;
+  }[] = [];
+  onSent(page, ({ method, params }) => {
+    sent.push({
+      method: method!,
+      sessionId: params?.session_id,
+      detail: params?.model ?? params?.command?.kind,
+      operationId:
+        typeof params?.operation_id === "string"
+          ? params.operation_id
+          : undefined,
+      steerText: params?.command?.input?.[0]?.text,
+      expectedTurnId: params?.expected_turn_id,
     });
   });
   return {
@@ -194,13 +108,13 @@ async function adoptedRowSlug(page: Page): Promise<string> {
 }
 
 /** A default-variant `peer-control-*` folder owned by this test run. */
-const fleetFolder = (name: string): string =>
-  runFolder(`${WORKSPACE_PREFIX}${name}`);
+const fleetFolder = (name: string): string => runFolder(`peer-control-${name}`);
 
 /** The master Session this page opened first, from its own `session/open`. */
 function masterSession(w: ReturnType<typeof wire>): string {
   const master = w.sent.find(
-    (frame) => frame.method === "session/open" && frame.sessionId !== null,
+    (frame) =>
+      frame.method === "session/open" && typeof frame.sessionId === "string",
   )?.sessionId;
   expect(master).toBeTruthy();
   return master as string;
@@ -212,7 +126,7 @@ test.describe("Fleet view (migrated console semantics)", () => {
     page,
     request,
   }) => {
-    await request.post(`${FIXTURE_ORIGIN}/__test__/peers/reset`);
+    await postFixture(request, "peers/reset");
     const w = wire(page);
     await connectAndStartWorkspace(page, fleetFolder("fleet-start"));
     await openFleet(page);
@@ -273,8 +187,9 @@ test.describe("Fleet view (migrated console semantics)", () => {
     await expect(fleetAction(page, slug, "approve")).toHaveCount(0);
     const master = masterSession(w);
     const drive = async (kind: string) => {
-      const response = await request.post(
-        `${FIXTURE_ORIGIN}/__test__/peer-control/peer-activity?session_id=${encodeURIComponent(
+      const response = await postFixture(
+        request,
+        `peer-control/peer-activity?session_id=${encodeURIComponent(
           master,
         )}&kind=${kind}&slug=${encodeURIComponent(slug)}`,
       );
@@ -317,8 +232,9 @@ test.describe("Fleet view (migrated console semantics)", () => {
     await connectAndStartWorkspace(page, fleetFolder("fleet-refusals"));
     const master = masterSession(w);
     const variant = async (name: string) => {
-      const response = await request.post(
-        `${FIXTURE_ORIGIN}/__test__/peer-control/variant?session_id=${encodeURIComponent(
+      const response = await postFixture(
+        request,
+        `peer-control/variant?session_id=${encodeURIComponent(
           master,
         )}&variant=${name}`,
       );

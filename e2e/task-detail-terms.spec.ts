@@ -1,9 +1,5 @@
+import { connectZh, sessionPanelToggle, startSession } from "./fixture-session";
 import { expect, test, type Page } from "@playwright/test";
-import {
-  FIXTURE_ORIGIN,
-  sessionPanelToggle,
-  startSession,
-} from "./fixture-session";
 
 /**
  * N14/T-0768: the task detail names its state and source in user language —
@@ -47,12 +43,7 @@ test.describe("zh", () => {
   test.use({ locale: "zh-CN" });
 
   test("任务详情用中文状态与来源，保留字节与日志", async ({ page }) => {
-    await page.goto("/");
-    await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
-    await page
-      .getByLabel("访问令牌", { exact: true })
-      .fill("workspace-browse-e2e-token");
-    await page.getByRole("button", { name: "连接", exact: true }).click();
+    await connectZh(page, "workspace-browse-e2e-token");
     await page
       .getByRole("button", { name: "使用此文件夹", exact: true })
       .click();

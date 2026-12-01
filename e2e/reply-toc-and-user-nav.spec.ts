@@ -1,9 +1,11 @@
-import { expect, test } from "@playwright/test";
 import {
+  deliverFile,
   connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
   openSessionId,
 } from "./fixture-session";
+import { interceptRequests } from "./wire";
+
+import { expect, test } from "@playwright/test";
 
 test("collapsible reply TOC jumps with focus and prev/next my-message crosses incremental window on desktop and 390px", async ({
   page,
@@ -14,9 +16,9 @@ test("collapsible reply TOC jumps with focus and prev/next my-message crosses in
   const longReply =
     "## Overview\n\nIntro.\n\n```sh\n# Code comment not in TOC\n```\n\n### Details\n\nOne.\n\n### Details\n\nTwo.";
 
-  const res = await request.post(
-    `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=note.md&caption=${encodeURIComponent(longReply)}`,
-  );
+  const res = await deliverFile(request, sessionId, "note.md", {
+    caption: longReply,
+  });
   expect(res.ok()).toBe(true);
 
   const toc = page.locator("[data-reply-toc]");
@@ -32,30 +34,22 @@ test("collapsible reply TOC jumps with focus and prev/next my-message crosses in
   await toc.locator("summary").click();
   await expect(secondDetails).toBeVisible();
 
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((msg) => server.send(msg));
-    server.onMessage((msg) => {
-      const frame = JSON.parse(String(msg));
-      if (frame.result?.cursor && frame.result?.session_id === sessionId) {
-        const ts = "2026-11-30T10:00:00Z";
-        delete frame.result.replayed_projection_envelopes;
-        delete frame.result.projection_thread_sequences;
-        frame.result.messages = Array.from({ length: 48 }, (_, seq) => ({
-          seq: seq + 1,
-          role: seq % 2 === 0 ? "user" : "assistant",
-          content:
-            seq % 2 === 0
-              ? `My question #${seq / 2 + 1}`
-              : `Answer #${(seq + 1) / 2}`,
-          turn_id: `t-${Math.floor(seq / 2) + 1}`,
-          persisted_at: ts,
-        }));
-        socket.send(JSON.stringify(frame));
-        return;
-      }
-      socket.send(msg);
-    });
+  await interceptRequests(page, undefined, (frame) => {
+    if (frame.result?.cursor && frame.result?.session_id === sessionId) {
+      const ts = "2026-11-30T10:00:00Z";
+      delete frame.result.replayed_projection_envelopes;
+      delete frame.result.projection_thread_sequences;
+      frame.result.messages = Array.from({ length: 48 }, (_, seq) => ({
+        seq: seq + 1,
+        role: seq % 2 === 0 ? "user" : "assistant",
+        content:
+          seq % 2 === 0
+            ? `My question #${seq / 2 + 1}`
+            : `Answer #${(seq + 1) / 2}`,
+        turn_id: `t-${Math.floor(seq / 2) + 1}`,
+        persisted_at: ts,
+      }));
+    }
   });
 
   await page.reload();

@@ -1,11 +1,11 @@
-import { expect, test } from "@playwright/test";
 import {
-  FIXTURE_ORIGIN,
+  deliverFile,
   openSessionId,
   previewDelivery,
   sessionPanelToggle,
   startSession,
 } from "./fixture-session";
+import { expect, test } from "@playwright/test";
 import { sendPrompt } from "./sessions";
 
 test("keeps a structured write artifact and its preview after reload", async ({
@@ -34,9 +34,9 @@ test("keeps a structured write artifact and its preview after reload", async ({
       fileReads.push(request.url());
   });
   const sessionId = await openSessionId(page);
-  const delivered = await page.request.post(
-    `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=huge.csv&oversized=1`,
-  );
+  const delivered = await deliverFile(page.request, sessionId, "huge.csv", {
+    oversized: "1",
+  });
   expect(delivered.ok()).toBe(true);
   const huge = page.locator('[data-attachment="huge.csv"]');
   await huge

@@ -1,6 +1,13 @@
+import { preparePeers } from "./peer-dialog";
+import {
+  postFixture,
+  fixtureCommand,
+  fixtureState,
+  holdTerminals,
+  releaseTerminal,
+} from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
-import { holdTerminals, releaseTerminal } from "./fixture-controls";
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { connectAndStartWorkspace } from "./fixture-session";
 import {
   composer,
   newSessionIn,
@@ -15,36 +22,15 @@ import { observeFrames } from "./turn-observers";
 const COMPLETION_TEXT = "Completed with pnpm check and all tests passing.";
 
 test.afterEach(async ({ request }) => {
-  await request.post(FIXTURE_ORIGIN + "/__test__/history/reset");
-  await request.post(FIXTURE_ORIGIN + "/__test__/gather/reset");
-  await request.post(FIXTURE_ORIGIN + "/__test__/terminal/reset");
+  await postFixture(request, "history/reset");
+  await postFixture(request, "gather/reset");
+  await postFixture(request, "terminal/reset");
 });
 
 async function sendSlashCommand(page: Page, command: string): Promise<void> {
   await composer(page).fill(command);
   await page.getByRole("button", { name: "Send prompt" }).click();
 }
-
-/**
- * Product invariant: an unknown or unimplemented
- * command fails closed — it is never sent to the model as ordinary text and
- * never reaches turn/start.
- */
-test("fails closed for an unknown command and sends no model input", async ({
-  page,
-}) => {
-  const cwd = "/srv/work/unknown-command";
-  const wire = observeFrames(page);
-  await connectAndStartWorkspace(page, cwd);
-
-  await sendSlashCommand(page, "/definitely-not-a-real-command");
-  await expect(
-    page.getByText("/definitely-not-a-real-command is unavailable"),
-  ).toBeVisible();
-  await expect(page.getByText("Nothing was sent to the model.")).toBeVisible();
-  await expect(composer(page)).toHaveValue("");
-  expect(wire.calls("turn/start")).toHaveLength(0);
-});
 
 test("Escape after Ctrl+K closes the search palette: an unknown command fails closed instead of opening /review", async ({
   page,
@@ -54,6 +40,14 @@ test("Escape after Ctrl+K closes the search palette: an unknown command fails cl
   await connectAndStartWorkspace(page, cwd);
   const input = composer(page);
   const palette = page.getByRole("dialog", { name: "Search and commands" });
+
+  await sendSlashCommand(page, "/definitely-not-a-real-command");
+  await expect(
+    page.getByText("/definitely-not-a-real-command is unavailable"),
+  ).toBeVisible();
+  await expect(page.getByText("Nothing was sent to the model.")).toBeVisible();
+  await expect(composer(page)).toHaveValue("");
+  expect(wire.calls("turn/start")).toHaveLength(0);
 
   // Open the search palette with Ctrl+K and dismiss it with Escape.
   await input.focus();
@@ -95,12 +89,8 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
   const a = sessionRow(sidebar, await selectedSessionId(sidebar));
   const brief = "Gather this exact peer receipt";
   await sendSlashCommand(page, "/peer");
-  const peers = page.getByRole("dialog", {
-    name: "Session peers",
-    exact: true,
-  });
-  await peers.getByLabel("Peer brief", { exact: true }).fill(brief);
-  await peers.getByRole("button", { name: "Start peers", exact: true }).click();
+  const { close, start, dialog: peers } = await preparePeers(page, brief);
+  await start.click();
   await expect.poll(() => wire.calls("turn/start").length).toBe(1);
   const staged = wire.events("peer/staged")[0]!.params!;
   const slug = String(staged.slug);
@@ -115,22 +105,17 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
       terminals().some((frame) => frame.params!.session_id === peerId),
     )
     .toBe(true);
-  await peers.getByRole("button", { name: "Close peers", exact: true }).click();
+  await close.click();
   await expect(a).toHaveAttribute("aria-current", "page");
   await holdTerminals(request);
   const activePrompt = "Keep A active while its gather result is in flight";
   await composer(page).fill(activePrompt);
   await page.getByRole("button", { name: "Send prompt", exact: true }).click();
   await expect(stopButton(page)).toBeVisible();
-  expect(
-    (
-      await request.post(
-        FIXTURE_ORIGIN +
-          "/__test__/gather/hold-next?session_id=" +
-          encodeURIComponent(sessionId),
-      )
-    ).status(),
-  ).toBe(204);
+  await fixtureCommand(
+    request,
+    "gather/hold-next?session_id=" + encodeURIComponent(sessionId),
+  );
   for (let attempt = 0; attempt < 2; attempt += 1) {
     await composer(page).fill("/gather " + slug);
     await page
@@ -138,14 +123,7 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
       .click();
   }
   await expect
-    .poll(
-      async () =>
-        (
-          await (
-            await request.get(FIXTURE_ORIGIN + "/__test__/gather/state")
-          ).json()
-        ).held,
-    )
+    .poll(async () => (await fixtureState(request, "gather/state")).held)
     .toEqual([sessionId]);
   expect(wire.calls("peer/gather")).toHaveLength(1);
   expect(wire.calls("peer/gather")[0]!.params).toEqual({
@@ -163,15 +141,10 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
   );
   await expect(a).not.toHaveAttribute("aria-current", "page");
   const b = sessionRow(sidebar, bKey);
-  expect(
-    (
-      await request.post(
-        FIXTURE_ORIGIN +
-          "/__test__/gather/release?session_id=" +
-          encodeURIComponent(sessionId),
-      )
-    ).status(),
-  ).toBe(204);
+  await fixtureCommand(
+    request,
+    "gather/release?session_id=" + encodeURIComponent(sessionId),
+  );
   await a.click();
   await expect(page.getByText("1 queued", { exact: true })).toBeVisible();
   expect(wire.calls("turn/start")).toHaveLength(2);

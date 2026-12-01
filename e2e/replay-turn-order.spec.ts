@@ -1,3 +1,4 @@
+import { postFixture } from "./fixture-controls";
 /**
  * T-0693 (N4-F01): a reload replays the server truth strictly in ledger order.
  * The override serves the N4 frame shape — per-turn seq restarting at 1 under
@@ -5,11 +6,7 @@
  * has no durable twin row; it must never land after turn 2's prompt.
  */
 import { expect, test } from "@playwright/test";
-import {
-  connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
-  runFolder,
-} from "./fixture-session.ts";
+import { connectAndStartWorkspace, runFolder } from "./fixture-session.ts";
 import { productNavigation, selectedSessionId } from "./sessions.ts";
 
 test("a reload never interleaves a later turn's prompt into the earlier turn", async ({
@@ -51,7 +48,7 @@ test("a reload never interleaves a later turn's prompt into the earlier turn", a
     thread_id: turn,
     persisted_at: "2026-11-26T00:00:00Z",
   });
-  await request.post(`${FIXTURE_ORIGIN}/__test__/hydrate/override`, {
+  await postFixture(request, "hydrate/override", {
     data: {
       session_id: sessionId,
       cursor: { stream: sessionId, seq: 8 },

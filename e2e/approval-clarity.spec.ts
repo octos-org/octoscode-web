@@ -1,5 +1,6 @@
+import { interceptRequests } from "./wire";
 import { expect, test, type Page } from "@playwright/test";
-import { connectAndStartWorkspace } from "./fixture-session";
+import { messageBox, connectAndStartWorkspace } from "./fixture-session";
 import { observeFrames } from "./turn-observers";
 import {
   holdPermissionReceipt,
@@ -29,7 +30,7 @@ async function prepareReadOnly(page: Page) {
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(settings).toHaveCount(0);
   await page.reload();
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await expect(composer).toBeEnabled();
   return composer;
 }
@@ -76,18 +77,12 @@ test("switching stops the running workaround, then redoes the request with write
 // Core words a shell approval's body "Run command: <command>" and also sends
 // the command, which the card shows on its own: it is read once (T-0857).
 test("a standard command approval reads its command once", async ({ page }) => {
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => server.send(message));
-    server.onMessage((message) => {
-      const frame = JSON.parse(String(message));
-      if (frame.method === "approval/requested")
-        frame.params.body = "Run command: pnpm check";
-      socket.send(JSON.stringify(frame));
-    });
+  await interceptRequests(page, undefined, (frame) => {
+    if (frame.method === "approval/requested")
+      frame.params.body = "Run command: pnpm check";
   });
   await connectAndStartWorkspace(page, `/workspace/command-once-${Date.now()}`);
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill("Request approval fixture");
   await composer.press("Enter");
   await expect(

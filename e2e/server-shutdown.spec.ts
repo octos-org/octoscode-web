@@ -1,34 +1,28 @@
 import { expect, test } from "@playwright/test";
 import { startSession } from "./fixture-session";
 import { openSettings } from "./sessions";
-import { sendResult } from "./wire";
+import { interceptRequests, sendResult } from "./wire";
 
 test("server shutdown is capability gated, explicit, and truthful on an unconfirmed result", async ({
   page,
 }) => {
   let advertised = false;
   let shutdowns = 0;
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message));
-      if (request.method !== "server/shutdown") {
-        server.send(message);
-        return;
-      }
+  await interceptRequests(
+    page,
+    (request, socket) => {
+      if (request.method !== "server/shutdown") return;
       shutdowns++;
-      // Exercise the browser contract without shutting down the shared fixture.
       sendResult(socket, request.id, shutdowns === 1 ? {} : { stopping: true });
-    });
-    server.onMessage((message) => {
-      const frame = JSON.parse(String(message));
+      return true;
+    },
+    (frame) => {
       const capabilities =
         frame.result?.capabilities ?? frame.result?.opened?.capabilities;
       if (advertised && capabilities)
         capabilities.supported_methods.push("server/shutdown");
-      socket.send(JSON.stringify(frame));
-    });
-  });
+    },
+  );
   await startSession(page, "/workspace/server-shutdown");
   await expect(page.getByLabel("Message Octos")).toBeVisible();
   await openSettings(page);

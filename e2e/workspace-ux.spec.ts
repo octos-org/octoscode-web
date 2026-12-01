@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { connect, startSession } from "./fixture-session";
+import { messageBox, connect, startSession } from "./fixture-session";
 import { interceptRequests, sendEnvelope, sendResult } from "./wire";
 import { stopButton } from "./sessions";
 import { axeViolations } from "./axe";
 
 async function start(page: Page) {
   await startSession(page, "/workspace/ux-review");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await expect(composer).toBeVisible();
   // Upstream's fixture handed every freshly opened Session a canned demo
   // transcript, so waiting for `.markdown-body` doubled as "the workspace
@@ -50,7 +50,7 @@ test("IME confirmation and multiline editing never send; queued messages can be 
 }) => {
   const turns = await holdTurns(page);
   await start(page);
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   await expect(input).toBeFocused();
   await input.fill("检查中文输入");
   await input.dispatchEvent("keydown", {
@@ -91,7 +91,7 @@ test("protects a running turn from closing the tab and removes the warning on co
 }) => {
   const turns = await holdTurns(page);
   await start(page);
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   await input.fill("keep this running");
   await input.press("Enter");
   await expect.poll(() => turns.sent.length).toBe(1);
@@ -117,7 +117,7 @@ test("keeps the mobile composer on screen and makes navigation an accessible dra
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page);
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   await input.fill("preserve my mobile draft");
   const box = await input.boundingBox();
   expect(box!.y + box!.height).toBeLessThan(844);
@@ -205,7 +205,7 @@ test("a failed turn retries its input once, then continues after tool activity",
       .getByRole("list", { name: "Attached files" })
       .locator('li[data-status="ready"]'),
   ).toHaveCount(1);
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill("Draft the minutes");
   await composer.press("Enter");
   await expect.poll(() => turns.sent.length).toBe(1);

@@ -1,15 +1,17 @@
 import {
+  connectZh,
+  COMPOSER_PLACEHOLDER,
+  FIXTURE_ORIGIN,
+  FIXTURE_TOKEN,
+} from "./fixture-session";
+import { postFixture } from "./fixture-controls";
+import {
   expect,
   test,
   type APIRequestContext,
   type Locator,
   type Page,
 } from "@playwright/test";
-import {
-  COMPOSER_PLACEHOLDER,
-  FIXTURE_ORIGIN,
-  FIXTURE_TOKEN,
-} from "./fixture-session";
 import {
   newSessionIn,
   openSettings,
@@ -111,13 +113,9 @@ interface TurnStartControlState {
 }
 
 async function holdNextTurnStart(request: APIRequestContext): Promise<void> {
-  const reset = await request.post(
-    `${FIXTURE_ORIGIN}/__test__/turn-start/reset`,
-  );
+  const reset = await postFixture(request, "turn-start/reset");
   expect(reset.status()).toBe(204);
-  const armed = await request.post(
-    `${FIXTURE_ORIGIN}/__test__/turn-start/hold-next`,
-  );
+  const armed = await postFixture(request, "turn-start/hold-next");
   expect(armed.status()).toBe(204);
 }
 
@@ -143,14 +141,12 @@ async function settleHeldTurnStart(
   request: APIRequestContext,
   outcome: "release" | "reject",
 ): Promise<void> {
-  const response = await request.post(
-    `${FIXTURE_ORIGIN}/__test__/turn-start/${outcome}`,
-  );
+  const response = await postFixture(request, `turn-start/${outcome}`);
   expect(response.status()).toBe(204);
 }
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/turn-start/reset`);
+  await postFixture(request, "turn-start/reset");
 });
 
 test("keeps a server-accepted turn and sibling records on the same pooled socket", async ({
@@ -293,7 +289,7 @@ for (const scenario of [
     ).toHaveCount(0);
 
     const hydratesBeforeRecovery = hydrates().length;
-    await request.post(`${FIXTURE_ORIGIN}/__test__/replay-lossy`);
+    await postFixture(request, "replay-lossy");
 
     await expect(sessions).toHaveCount(2);
     await expect
@@ -358,8 +354,9 @@ test("lists a workspace's server-attested history in a fresh tab and opens a row
   // A unique root per attempt: the fixture is shared across specs (and CI
   // retries), and this test counts the workspace's rows.
   const cwd = `/srv/work/scoped-history-${Date.now()}`;
-  await request.post(
-    `${FIXTURE_ORIGIN}/__test__/session-list/scoped?workspace=${encodeURIComponent(cwd)}`,
+  await postFixture(
+    request,
+    `session-list/scoped?workspace=${encodeURIComponent(cwd)}`,
   );
   const fresh = await browser.newContext();
   try {
@@ -427,7 +424,7 @@ test("lists a workspace's server-attested history in a fresh tab and opens a row
     await expect(sessions).toHaveCount(2);
   } finally {
     await fresh.close();
-    await request.post(`${FIXTURE_ORIGIN}/__test__/session-list/reset`);
+    await postFixture(request, "session-list/reset");
   }
 });
 
@@ -573,8 +570,7 @@ test("separates the Session runtime from the Profile default model", async ({
   // This test saves a new Profile default on the shared fixture. Start every
   // attempt (retries included) from the fixture's configured models, and put
   // them back afterwards for later tests.
-  const resetModels = () =>
-    request.post(`${FIXTURE_ORIGIN}/__test__/models/reset`);
+  const resetModels = () => postFixture(request, "models/reset");
   expect((await resetModels()).status()).toBe(204);
   try {
     await checkSessionRuntimeAndProfileDefault(page);
@@ -722,14 +718,14 @@ test("recovers the durable session after disconnect and lossy replay", async ({
   await shownOnce();
 
   const opensBeforeDisconnect = opens().length;
-  await request.post(`${FIXTURE_ORIGIN}/__test__/disconnect`);
+  await postFixture(request, "disconnect");
   await expect
     .poll(() => opens().length, { timeout: 10_000 })
     .toBeGreaterThan(opensBeforeDisconnect);
   await shownOnce();
 
   const hydratesBeforeLossy = hydrates().length;
-  await request.post(`${FIXTURE_ORIGIN}/__test__/replay-lossy`);
+  await postFixture(request, "replay-lossy");
   await expect
     .poll(() => hydrates().length, { timeout: 10_000 })
     .toBeGreaterThan(hydratesBeforeLossy);
@@ -912,12 +908,7 @@ test.describe("zh onboarding errors", () => {
   test("classified rejection reads as a Chinese next step, raw error folded", async ({
     page,
   }) => {
-    await page.goto("/");
-    await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
-    await page
-      .getByLabel("访问令牌", { exact: true })
-      .fill("tab-scoped-e2e-token");
-    await page.getByRole("button", { name: "连接", exact: true }).click();
+    await connectZh(page);
     const manual = page.getByRole("button", { name: "手动输入路径" });
     const path = page.getByLabel("服务器工作区路径");
     await expect(manual.or(path).first()).toBeVisible();
