@@ -66,6 +66,13 @@ const settings: readonly Setting[] = [
     keywords: "keyboard editor shortcuts 键盘 编辑 快捷键",
   },
   {
+    id: "preferences-transfer",
+    section: "general",
+    label: "Export & import preferences",
+    keywords:
+      "export import backup restore preferences theme density shortcuts templates pins tags 导出 导入 备份 恢复 偏好 主题 密度 快捷键 模板 钉住 标签",
+  },
+  {
     id: "whats-new",
     section: "general",
     label: "What's new",

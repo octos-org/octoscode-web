@@ -9201,7 +9201,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   <section data-settings-group="">
                     <h2>{t("Personal preferences")}</h2>
                     <AppearanceSettings value={theme} onChange={setTheme} />
-                    <BrowserPreferencesSettings />
+                    <BrowserPreferencesSettings
+                      transfer={{
+                        appearance: theme,
+                        onAppearanceChange: setTheme,
+                        account: sessionOrgPrincipal,
+                        onScopedUpdated: () => {
+                          const scope = myTemplateScopeRef.current;
+                          setMyTemplates(scope ? loadMyTemplates(scope) : []);
+                          sessionOrg.reload();
+                        },
+                      }}
+                    />
                     {attentionSettings && (
                       <NotificationSettings
                         attentionSettings={attentionSettings}

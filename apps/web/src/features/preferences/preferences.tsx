@@ -71,6 +71,9 @@ export function usePreferences() {
       setDensity: providedStore?.setDensity ?? ignoreChange,
       setMotion: providedStore?.setMotion ?? ignoreChange,
       save: providedStore?.save ?? cannotSave,
+      getSavedDisplay:
+        providedStore?.getSavedDisplay ?? fallbackStore.getSavedDisplay,
+      applyImported: providedStore?.applyImported ?? cannotSave,
       toggleFavoriteTemplate:
         providedStore?.toggleFavoriteTemplate ?? ignoreChange,
       recordTemplateUse: providedStore?.recordTemplateUse ?? ignoreChange,

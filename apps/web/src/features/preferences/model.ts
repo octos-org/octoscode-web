@@ -311,6 +311,42 @@ export class DisplayPreferencesStore {
     }
   };
 
+  /** Saved (persisted) display choices for N94 export and import diffing. */
+  getSavedDisplay = (): DisplayPreferences => ({ ...this.#saved });
+
+  /**
+   * N94: Apply validated imported (or rolled-back) preferences atomically so
+   * theme, language, density, motion, Vim mode, and starter shortcuts take
+   * immediate live effect without reloading.
+   */
+  applyImported = (
+    display: DisplayPreferences,
+    templates: TemplateShortcuts,
+  ): boolean => {
+    const cleanDisplay: DisplayPreferences = {
+      theme: display.theme,
+      language: display.language,
+      vimMode: display.vimMode,
+      textSize: display.textSize,
+      density: display.density,
+      motion: display.motion,
+    };
+    const cleanTemplates: TemplateShortcuts = Object.freeze({
+      favorites: Object.freeze([...templates.favorites]),
+      recent: Object.freeze(
+        [...templates.recent].slice(0, RECENT_TEMPLATE_LIMIT),
+      ),
+    });
+    try {
+      this.#write(cleanDisplay, cleanTemplates);
+      this.#saved = cleanDisplay;
+      this.#publish(this.#saved, null, cleanTemplates, null);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   /**
    * Shortcuts save at once, beside the last saved display choices; unsaved
    * dialog changes stay unsaved. Unknown IDs and repeats change nothing.

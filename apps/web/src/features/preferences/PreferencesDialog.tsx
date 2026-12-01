@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import type { ThemePreference } from "../../app/use-theme.ts";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import {
   DISPLAY_THEMES,
@@ -9,6 +10,7 @@ import {
   isMotionPreference,
 } from "./model.ts";
 import { usePreferences } from "./preferences.tsx";
+import { PreferencesTransferSection } from "./PreferencesTransfer.tsx";
 import { useUiText } from "./ui-text.tsx";
 import styles from "./PreferencesDialog.module.css";
 import { CloseButton } from "../../ui/CloseButton.tsx";
@@ -150,7 +152,15 @@ export function BrowserPreferencesContent() {
 }
 
 /** Imported lazily by the application; no rendering/highlighter code in the hot store. */
-export function PreferencesDialog({ onClose }: { onClose: () => void }) {
+export function PreferencesDialog({
+  onClose,
+  appearance,
+  onAppearanceChange,
+}: {
+  onClose: () => void;
+  appearance?: ThemePreference;
+  onAppearanceChange?: (next: ThemePreference) => void;
+}) {
   const t = useUiText();
   const id = useId();
   return (
@@ -166,6 +176,11 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
         <CloseButton label={t("Close preferences")} onClick={onClose} />
       </header>
       <BrowserPreferencesContent />
+      <PreferencesTransferSection
+        {...(appearance !== undefined ? { appearance } : {})}
+        {...(onAppearanceChange ? { onAppearanceChange } : {})}
+        headingLevel={3}
+      />
     </ModalSurface>
   );
 }

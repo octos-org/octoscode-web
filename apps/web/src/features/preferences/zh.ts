@@ -3862,6 +3862,83 @@ const catalog: Readonly<Record<string, string>> = {
   "Filter sessions by tag": "按标签筛选会话",
   "No pinned sessions.": "没有已钉住的会话。",
   "No sessions with tag “{tag}”.": "没有带“{tag}”标签的会话。",
+  // N94: Preferences export and import with preview and rollback.
+  "Export & import preferences": "导出与导入偏好",
+  "Export your theme, text size, density, shortcuts, templates, and pinned sessions or tags to a file, or import one in another browser. Tokens and conversation content are never included.":
+    "将主题、字号、密度、快捷键、我的模板以及钉住会话和标签导出为一个文件，或在其他浏览器导入。绝不包含令牌或对话内容。",
+  "Export preferences": "导出偏好",
+  "Import preferences…": "导入偏好…",
+  "Choose preferences file": "选择偏好文件",
+  "Exported preferences to {file}.": "已将偏好导出到 {file}。",
+  "Preferences imported.": "已导入偏好。",
+  "Undo import": "撤销导入",
+  "Previous preferences restored.": "已恢复导入前的偏好。",
+  "Previous preferences could not be restored.": "未能恢复导入前的偏好。",
+  "Preview preferences import": "预览偏好导入",
+  "Close import preview": "关闭导入预览",
+  "{file} · schema v{version} · exported {date} · {origin} ({workspaces} workspaces)":
+    "{file} · schema v{version} · 导出于 {date} · {origin}（{workspaces} 个工作区）",
+  "{file} · schema v{version} · exported {date} · browser scope":
+    "{file} · schema v{version} · 导出于 {date} · 浏览器级偏好",
+  "Exported from {origin}. Templates, pins, and tags will import into your current account on {currentOrigin}.":
+    "导出自 {origin}。模板、钉住和标签将导入到当前在 {currentOrigin} 登录的账号。",
+  "Import strategy": "导入方式",
+  Merge: "合并",
+  "Keep existing local templates, pins, and tags; add new items and update display settings.":
+    "保留本地已有的模板、钉住和标签，补充新增项并更新显示设置。",
+  Replace: "替换",
+  "Replace local preferences, templates, pins, and tags with this file.":
+    "用此文件替换本地的偏好设置、模板、钉住和标签。",
+  "Import summary": "导入变更汇总",
+  "Add: {count}": "新增：{count}",
+  "Overwrite: {count}": "覆盖：{count}",
+  "Conflict: {count}": "冲突：{count}",
+  "Unchanged: {count}": "不变：{count}",
+  "Sign in required: {count}": "需登录：{count}",
+  "Planned changes": "预计变更明细",
+  Overwrite: "覆盖",
+  Conflict: "冲突",
+  Unchanged: "不变",
+  "Sign in required": "需登录",
+  "Confirm import": "确认导入",
+  "The preferences file is {size} KiB; at most {max} KiB can be imported.":
+    "该偏好文件大小为 {size} KiB，最多支持导入 {max} KiB。",
+  "The selected preferences file is empty.": "所选偏好文件为空。",
+  "This isn't a valid Octos preferences export file.":
+    "这不是有效的 Octos 偏好导出文件。",
+  "This preferences file version isn't supported.":
+    "不支持此版本的偏好导出文件。",
+  "This file contains forbidden credentials or session content ({field}) and was rejected.":
+    "此文件包含禁止导入的凭据或会话内容字段（{field}），已拒绝导入。",
+  "This file contains an unsupported field ({field}) and was rejected.":
+    "此文件包含不受支持的字段（{field}），已拒绝导入。",
+  "This file has an invalid value for {field}.":
+    "此文件中的 {field} 字段值无效。",
+  "Starter template shortcuts": "入门模板快捷方式",
+  "{favorites} starred · {recent} recent":
+    "{favorites} 个收藏 · {recent} 个最近使用",
+  "My templates ({count})": "我的模板（{count} 个）",
+  "Sign in to import workspace templates.": "登录后才可导入工作区模板。",
+  "Pinned sessions & tags ({count} workspaces)":
+    "钉住会话与标签（{count} 个工作区）",
+  "Sign in to import session pins and tags.": "登录后才可导入会话钉住与标签。",
+  "Template “{name}” ({workspace})": "模板“{name}”（{workspace}）",
+  "Kept local version in Merge (switch to Replace to overwrite).":
+    "合并模式下保留本地版本（切换为“替换”可覆盖）。",
+  "Replaces existing local template.": "将替换本地已有模板。",
+  "Not in import file; will be removed in Replace.":
+    "导入文件中未包含此项；替换模式将移除它。",
+  "Pins & tags ({workspace})": "钉住与标签（{workspace}）",
+  "Not in import file; local pins and tags will be cleared.":
+    "导入文件中未包含此工作区；本地钉住与标签将被清空。",
+  "Replaces local pins and tags for this workspace.":
+    "将替换此工作区本地的钉住与标签。",
+  "Merges pins and tags into this workspace.": "将合并钉住与标签到此工作区。",
+  "{pins} pinned · {tagged} tagged": "{pins} 个钉住 · {tagged} 个已打标签",
+  "Browser storage is unavailable.": "浏览器存储不可用。",
+  "Browser storage could not be read.": "无法读取浏览器存储。",
+  "Browser preferences could not be saved. Previous settings were restored.":
+    "未能保存浏览器偏好，已恢复导入前的设置。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

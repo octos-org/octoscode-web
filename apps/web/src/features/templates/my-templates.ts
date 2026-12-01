@@ -10,6 +10,19 @@ import type { TaskTemplate } from "./task-templates.ts";
 const PREFIX = "octoscode-web.my-templates.v1:";
 export const MY_TEMPLATE_LIMIT = 24;
 export const MY_TEMPLATE_TEXT_LIMIT = 4_000;
+export const MY_TEMPLATE_NAME_LIMIT = 120;
+export const MY_TEMPLATE_ID_LIMIT = 120;
+
+const MY_TEMPLATE_KEYS = new Set([
+  "id",
+  "name",
+  "prompt",
+  "materials",
+  "access",
+  "network",
+  "mode",
+  "createdAt",
+]);
 
 function serverOrigin(endpoint: string): string {
   const url = new URL(endpoint);
@@ -125,6 +138,83 @@ export function deleteMyTemplate(scope: string, id: string): boolean {
     scope,
     loadMyTemplates(scope).filter((row) => row.id !== id),
   );
+}
+
+export function isStrictMyTemplate(value: unknown): value is MyTemplate {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  const keys = Object.keys(row);
+  if (
+    keys.length !== MY_TEMPLATE_KEYS.size ||
+    keys.some((key) => !MY_TEMPLATE_KEYS.has(key))
+  )
+    return false;
+  return (
+    typeof row.id === "string" &&
+    row.id.trim().length > 0 &&
+    row.id.length <= MY_TEMPLATE_ID_LIMIT &&
+    typeof row.name === "string" &&
+    row.name.trim().length > 0 &&
+    row.name.length <= MY_TEMPLATE_NAME_LIMIT &&
+    typeof row.prompt === "string" &&
+    row.prompt.trim().length > 0 &&
+    row.prompt.length <= MY_TEMPLATE_TEXT_LIMIT &&
+    typeof row.materials === "string" &&
+    row.materials.length <= MY_TEMPLATE_TEXT_LIMIT &&
+    (row.access === "read" ||
+      row.access === "write" ||
+      row.access === "draft") &&
+    (row.network === "none" ||
+      row.network === "ask" ||
+      row.network === "sources") &&
+    (row.mode === "code" || row.mode === "chat") &&
+    typeof row.createdAt === "number" &&
+    Number.isFinite(row.createdAt) &&
+    row.createdAt >= 0
+  );
+}
+
+/**
+ * N94: Export every workspace template shelf owned by this user prefix,
+ * keyed by normalized workspace path. Never includes credentials or transcripts.
+ */
+export function exportMyTemplatesForUser(
+  userPrefix: string,
+  storage?: Pick<Storage, "getItem" | "key" | "length"> | null,
+): Record<string, MyTemplate[]> {
+  const result: Record<string, MyTemplate[]> = {};
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window === "undefined"
+          ? null
+          : window.localStorage;
+    if (!store) return result;
+    for (let index = 0; index < store.length; index += 1) {
+      const key = store.key(index);
+      if (!key?.startsWith(userPrefix)) continue;
+      const workspacePart = key.slice(userPrefix.length);
+      let workspace: unknown;
+      try {
+        workspace = JSON.parse(workspacePart);
+      } catch {
+        continue;
+      }
+      if (typeof workspace !== "string" || !workspace) continue;
+      const raw = store.getItem(key);
+      if (!raw) continue;
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) continue;
+      const valid = parsed
+        .filter(isStrictMyTemplate)
+        .slice(0, MY_TEMPLATE_LIMIT);
+      if (valid.length > 0) result[workspace] = valid;
+    }
+  } catch {
+    return {};
+  }
+  return result;
 }
 
 /** Forget: drop every workspace shelf this user has on this server. */
