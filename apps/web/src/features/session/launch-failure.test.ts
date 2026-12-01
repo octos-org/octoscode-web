@@ -27,6 +27,19 @@ describe("chat workspace reserved launch failure", () => {
 });
 
 describe("launchFailureNeedsModel", () => {
+  it("reads real Core's profile_unconfigured kind with missing llm", () => {
+    const reason = new Error(
+      "session/open requires the routed profile to have an LLM selection",
+    );
+    (reason as { data?: unknown }).data = {
+      kind: "profile_unconfigured",
+      cwd: "/x",
+      active_profile_id: "coding",
+      missing: "llm",
+    };
+    expect(launchFailureNeedsModel(reason)).toBe(true);
+  });
+
   it("reads Core's not_found resource type from the error data", () => {
     const reason = new Error("configured model not found: id");
     (reason as { data?: unknown }).data = {

@@ -15,7 +15,9 @@ test("no-model launch failure offers Open model settings (T-0924)", async ({
 
   // The raw protocol reason stays visible; the recovery action sits beside it.
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("configured model not found");
+  await expect(alert).toContainText(
+    "requires the routed profile to have an LLM selection",
+  );
   await expect(
     alert.getByRole("button", { name: "Open model settings" }),
   ).toBeVisible();
@@ -42,7 +44,9 @@ test.describe("zh", () => {
     await path.fill("/tmp/t0924-nomodel");
     await path.press("Enter");
     const alert = page.getByRole("alert");
-    await expect(alert).toContainText("configured model not found");
+    await expect(alert).toContainText(
+      "requires the routed profile to have an LLM selection",
+    );
     await expect(
       alert.getByRole("button", { name: "打开模型设置" }),
     ).toBeVisible();
