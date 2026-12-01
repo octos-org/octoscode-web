@@ -40,6 +40,10 @@ function unavailableNote(reason: InstallUnavailable, t: UiText): string {
       return t(
         "This source does not match a single reviewed registry entry. Ask the registry maintainer for an entry that identifies the reviewed commit.",
       );
+    case "different-commit":
+      return t(
+        "The server registry and the discovery entry identify different commits.",
+      );
     case "no-commit":
       return t(
         "This registry entry is missing a valid reviewed commit. Choose an entry that identifies the exact commit reviewed.",

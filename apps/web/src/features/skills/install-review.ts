@@ -12,6 +12,7 @@ export interface InstallSource {
   branch: string;
   /** The registry package the review started from, if any. */
   packageName?: string;
+  expectedCommit?: string;
 }
 
 /** What the server's registry can say about a source. */
@@ -43,6 +44,7 @@ export interface ReviewedInstallPlan {
 export type InstallUnavailable =
   | "no-capability"
   | "not-listed"
+  | "different-commit"
   | "no-commit"
   | "no-review-time"
   | "no-platform"
@@ -72,6 +74,11 @@ export function reviewInstallDecision(
     return { ok: false, reason: "not-listed" };
   if (!item.sourceCommit || !COMMIT.test(item.sourceCommit))
     return { ok: false, reason: "no-commit" };
+  if (
+    review.source.expectedCommit &&
+    item.sourceCommit !== review.source.expectedCommit
+  )
+    return { ok: false, reason: "different-commit" };
   if (!item.reviewedAt) return { ok: false, reason: "no-review-time" };
   const platform = review.serverPlatform;
   if (!platform) return { ok: false, reason: "no-platform" };

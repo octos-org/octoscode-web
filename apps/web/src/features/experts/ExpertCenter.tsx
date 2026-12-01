@@ -80,6 +80,7 @@ export interface ExpertTeamManager {
 }
 
 export interface ExpertCenterProps {
+  initialTemplate?: string | undefined;
   manager: ExpertTeamManager | null;
   /** Live rows for the members this tab opened. */
   roster: readonly PeerRosterEntry[];
@@ -177,6 +178,7 @@ type LaunchError =
 type SummaryState = GatherOutcome | "busy";
 
 export function ExpertCenter({
+  initialTemplate,
   manager,
   roster,
   workspace,
@@ -238,7 +240,9 @@ export function ExpertCenter({
   // ones without re-running the arrival effect.
   const latest = useRef({ roster, turns, memberClient, profileId });
   latest.current = { roster, turns, memberClient, profileId };
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(
+    initialTemplate ?? null,
+  );
   const [goal, setGoal] = useState("");
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<LaunchError | null>(null);

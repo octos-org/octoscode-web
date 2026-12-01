@@ -5,6 +5,30 @@ contents of `apps/web/dist`, the Apache-2.0 license, adapted-source notices,
 generated production dependency licenses, and this deployment contract. It does
 not contain or start an Octos runtime.
 
+## Discovery registry
+
+Opening Discover reads the Octos Hub's `discovery.json`. On a Hub revision that
+returns HTTP 404 for that file, Web reads the existing `registry.json` skill
+array. Other errors leave the source-based actions available. The browser sends
+no credentials. To use a private registry, set the `content` of the
+`octos-discovery-registry` meta tag in the served `index.html` to its JSON URL.
+This also works with a prebuilt release. Serve the file at the same origin or
+allow its URL in the page's `connect-src` policy and enable CORS. Set Core's
+`OCTOS_SKILLS_REGISTRY_URL` to the corresponding skill registry for reviewed
+installation.
+
+A discovery file is a JSON array. Each row needs `kind` (`skill`, `connector` or
+`team`), `name`, `description`, `repo`, a full `source_commit` and an ISO
+`reviewed_at` date. Include `permissions` and `review_summary` as plain text.
+Existing skill rows may omit `kind`. Their recorded review date and commit are
+shown even if a permission summary was never published. Connector and team rows
+require both summaries. HTTP connectors specify `transport: "http"` and `url`;
+stdio connectors specify `transport: "stdio"` and the server allowlist
+`entry_id`. Expert teams reference a built-in Web `template` ID. The server
+rechecks skill identities and connector permissions during setup. The public
+mixed directory can be published alongside the existing skill registry so older
+Core clients can keep reading that registry.
+
 ## Build and release identity
 
 Every build emits `/octoscode-web-build.json` with:

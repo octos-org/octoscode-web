@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
-import { FolderIcon } from "../../ui/Icon.tsx";
+import { FolderIcon, LinkIcon } from "../../ui/Icon.tsx";
 import {
   ModelMenu,
   useOutsideDismiss,
@@ -236,10 +236,12 @@ function useSkillsList(open: boolean, load: () => Promise<InstalledSkill[]>) {
 /** The skills menu body, shared by the Skills chip and the phone's + menu. */
 function SkillsMenuItems({
   list,
+  isSelected,
   onUse,
   onManage,
 }: {
   list: SkillsLoad;
+  isSelected: (name: string) => boolean;
   onUse: (name: string) => void;
   onManage: () => void;
 }) {
@@ -247,7 +249,9 @@ function SkillsMenuItems({
   return (
     <>
       <p className={controlStyles.status}>
-        {t("Adds a line asking Octos to use the skill. You can edit it.")}
+        {t(
+          "Select a skill to add its instruction to the draft. Select it again to remove it.",
+        )}
       </p>
       {list.status === "loading" ? (
         <p className={controlStyles.status}>{t("Loading skills…")}</p>
@@ -267,12 +271,16 @@ function SkillsMenuItems({
             <button
               key={skill.name}
               type="button"
-              role="menuitem"
+              role="menuitemcheckbox"
+              aria-checked={isSelected(skill.name)}
               className={controlStyles.option}
               onClick={() => onUse(skill.name)}
             >
               <span className={controlStyles.optionCopy}>
-                <span className={controlStyles.optionName}>{skill.name}</span>
+                <span className={controlStyles.optionName}>
+                  {isSelected(skill.name) && "✓ "}
+                  {skill.name}
+                </span>
                 <span className={controlStyles.optionDescription}>
                   {[
                     skill.version ? `v${skill.version}` : null,
@@ -301,10 +309,12 @@ function SkillsMenuItems({
 
 export function SkillsChip({
   load,
+  isSelected,
   onUse,
   onManage,
 }: {
   load: () => Promise<InstalledSkill[]>;
+  isSelected: (name: string) => boolean;
   onUse: (name: string) => void;
   onManage: () => void;
 }) {
@@ -343,6 +353,7 @@ export function SkillsChip({
         >
           <SkillsMenuItems
             list={list}
+            isSelected={isSelected}
             onUse={(name) => {
               popover.close(false);
               onUse(name);
@@ -359,6 +370,18 @@ export function SkillsChip({
 }
 
 const attachmentLimits = "Files up to 50 MiB · Images up to 20 MiB";
+
+export function ConnectorsChip({ onOpen }: { onOpen: () => void }) {
+  const t = useUiText();
+  return (
+    <button type="button" className={controlStyles.trigger} onClick={onOpen}>
+      <span className={controlStyles.triggerIcon}>
+        <LinkIcon />
+      </span>
+      <span className={controlStyles.triggerLabel}>{t("Connectors")}</span>
+    </button>
+  );
+}
 
 export function AttachChip({ onOpen }: { onOpen: () => void }) {
   const t = useUiText();
@@ -413,16 +436,19 @@ function AddMenuSkillActions({
  * a line. One level deep: files first, then the skills list in place.
  */
 export function ComposerAddMenu({
+  onConnectors,
   skills,
   skillActions,
   onAttachFiles,
 }: {
   skills: {
     load: () => Promise<InstalledSkill[]>;
+    isSelected: (name: string) => boolean;
     onUse: (name: string) => void;
     onManage: () => void;
   } | null;
   /** Phone entry to skill actions (T-0422): same content as the desktop chip. */
+  onConnectors: (() => void) | null;
   skillActions: SkillActionsStateProps | null;
   onAttachFiles: ((kind?: "files" | "photos") => void) | null;
 }) {
@@ -518,6 +544,7 @@ export function ComposerAddMenu({
               </p>
               <SkillsMenuItems
                 list={list}
+                isSelected={skills.isSelected}
                 onUse={(name) => {
                   popover.close(false);
                   skills.onUse(name);
@@ -529,6 +556,19 @@ export function ComposerAddMenu({
               />
             </div>
           ) : null}
+          {onConnectors && (
+            <button
+              type="button"
+              role="menuitem"
+              className={controlStyles.option}
+              onClick={() => {
+                popover.close(false);
+                onConnectors();
+              }}
+            >
+              {t("Connectors")}
+            </button>
+          )}
           {skillActions ? (
             <AddMenuSkillActions
               props={skillActions}

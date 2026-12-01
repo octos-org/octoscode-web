@@ -22,7 +22,13 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { CronIcon, ExpertsIcon, FileIcon, UsageIcon } from "../../ui/Icon.tsx";
+import {
+  CronIcon,
+  ExpertsIcon,
+  FileIcon,
+  SparkIcon,
+  UsageIcon,
+} from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { HelpIcon } from "../../ui/ShellIcons.tsx";
 import type { ArchiveSelection } from "../imported-history/file-selection.ts";
@@ -108,6 +114,8 @@ export interface ProductSidebarProps {
   /** The server can list scheduled tasks. */
   scheduledAvailable?: boolean;
   scheduledActive?: boolean;
+  onDiscover?: () => void;
+  discoverActive?: boolean;
   onScheduled?: (() => void) | undefined;
   /** The usage ledger page needs a connected, signed-in server. */
   usageAvailable?: boolean;
@@ -253,6 +261,8 @@ export function ProductSidebar({
   settingsActive = false,
   scheduledAvailable = false,
   scheduledActive = false,
+  onDiscover,
+  discoverActive,
   onScheduled,
   usageAvailable = false,
   usageActive = false,
@@ -1863,6 +1873,19 @@ export function ProductSidebar({
             {!collapsed ? <span>{t("Search everything")}</span> : null}
           </button>
         ) : null}
+        {onDiscover && (
+          <button
+            type="button"
+            className={`${styles.settings} ${discoverActive ? styles.settingsActive : ""}`}
+            aria-current={discoverActive ? "page" : undefined}
+            aria-label={t("Discover")}
+            title={collapsed ? t("Discover") : undefined}
+            onClick={onDiscover}
+          >
+            <SparkIcon />
+            {!collapsed && <span>{t("Discover")}</span>}
+          </button>
+        )}
         {scheduledAvailable && onScheduled ? (
           <button
             type="button"

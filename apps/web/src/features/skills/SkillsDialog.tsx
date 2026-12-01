@@ -29,6 +29,7 @@ import {
   InstallReviewPanel,
 } from "./InstallReviewPanel.tsx";
 
+import type { DiscoveryTarget } from "../discovery/registry.ts";
 type Commands = Awaited<ReturnType<OctosUiClient["skillCommands"]>>;
 
 /**
@@ -38,6 +39,7 @@ type Commands = Awaited<ReturnType<OctosUiClient["skillCommands"]>>;
  * source is reviewed read-only.
  */
 export function SkillsDialog({
+  initialSource,
   client,
   profileId,
   capabilities,
@@ -45,6 +47,7 @@ export function SkillsDialog({
   onMutationStart,
   onClose,
 }: {
+  initialSource?: Extract<DiscoveryTarget, { kind: "skill" }> | undefined;
   client: OctosUiClient;
   profileId: string;
   capabilities: UiProtocolCapabilities;
@@ -56,7 +59,7 @@ export function SkillsDialog({
   const [installed, setInstalled] = useState<InstalledSkill[] | null>(null);
   const [packages, setPackages] = useState<SkillPackage[] | null>(null);
   const [query, setQuery] = useState("");
-  const [repo, setRepo] = useState("");
+  const [repo, setRepo] = useState(initialSource?.repo ?? "");
   const [branch, setBranch] = useState("");
   const [removal, setRemoval] = useState<string | null>(null);
   const [review, setReview] = useState<InstallReview | null>(null);
@@ -205,7 +208,15 @@ export function SkillsDialog({
   useEffect(() => {
     authority.current += 1;
     requestPending.current = false;
-    void refresh();
+    const ticket = authority.current;
+    void refresh().then(() => {
+      if (initialSource && ticket === authority.current)
+        openReview({
+          repo: initialSource.repo,
+          branch: "",
+          packageName: initialSource.name,
+        });
+    });
     return () => {
       authority.current += 1;
     };
@@ -220,7 +231,13 @@ export function SkillsDialog({
     void run(async (commands, current) => {
       try {
         const result = await readInstallReview(
-          source,
+          initialSource?.repo === source.repo
+            ? {
+                ...source,
+                packageName: initialSource.name,
+                expectedCommit: initialSource.commit,
+              }
+            : source,
           available(APPUI_SKILL_METHODS.SEARCH)
             ? () => commands.search("")
             : null,

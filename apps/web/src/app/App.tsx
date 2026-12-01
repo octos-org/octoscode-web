@@ -30,6 +30,7 @@ import {
   AttachChip,
   ComposerAddMenu,
   ComposerSettingsRow,
+  ConnectorsChip,
   FolderChip,
   ModelChip,
   SkillsChip,
@@ -79,6 +80,8 @@ import {
   saveHeldMessages,
   type HeldMessage,
 } from "../features/composer/held-messages.ts";
+import { supportsMcpConnectorManagement } from "@octos-org/octoscode-client/inventory";
+import type { DiscoveryTarget } from "../features/discovery/registry.ts";
 import { AttachmentTray } from "../features/media/AttachmentTray.tsx";
 import { attachmentRejectionNotice } from "../features/media/rejection-notice.ts";
 import { ReadOnlyDeniedNotice } from "../features/approval/ReadOnlyDeniedNotice.tsx";
@@ -578,6 +581,10 @@ const ScheduledTasksPage = lazyNamed(
   () => import("../features/cron/ScheduledTasksPage.tsx"),
   (module) => module.ScheduledTasksPage,
 );
+const DiscoveryPage = lazyNamed(
+  () => import("../features/discovery/DiscoveryPage.tsx"),
+  (module) => module.DiscoveryPage,
+);
 const ExpertCenter = lazyNamed(
   () => import("../features/experts/ExpertCenter.tsx"),
   (module) => module.ExpertCenter,
@@ -871,10 +878,32 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId>("general");
   const [productRoute, setProductRoute] = useState<
-    "fleet" | "scheduled" | "experts" | "usage" | "recent-outputs" | null
+    | "discover"
+    | "fleet"
+    | "scheduled"
+    | "experts"
+    | "usage"
+    | "recent-outputs"
+    | null
   >(null);
+  const [discoveryChoice, setDiscoveryChoice] = useState<{
+    authority: string;
+    target: DiscoveryTarget | { kind: "connector-source" };
+  } | null>(null);
+  const discoveryTarget =
+    discoveryChoice?.authority === protocol.authorityKey
+      ? discoveryChoice.target
+      : null;
+  if (
+    discoveryChoice &&
+    !settingsOpen &&
+    !profileExtensionsMode &&
+    !(productRoute === "experts" && discoveryTarget?.kind === "team")
+  )
+    setDiscoveryChoice(null);
   const fleetRouteActive = productRoute === "fleet";
   const scheduledRouteActive = productRoute === "scheduled";
+  const discoverRouteActive = productRoute === "discover";
   const expertsRouteActive = productRoute === "experts";
   const usageRouteActive = productRoute === "usage";
   const recentOutputsRouteActive = productRoute === "recent-outputs";
@@ -5948,10 +5977,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       inventoryMode ||
       savedLink
     ) {
-      setProductRoute(null);
+      setProductRoute((route) =>
+        route === "discover" &&
+        ((settingsOpen && settingsSection === "connectors") ||
+          profileExtensionsMode === "skills")
+          ? route
+          : null,
+      );
     }
   }, [
     settingsOpen,
+    settingsSection,
     workspacePicker.open,
     inspectionView,
     resumeView,
@@ -6080,12 +6116,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return commands.list();
   };
   /** A visible, editable line: Core has no per-session skill selection. */
+  const skillInstruction = (name: string) =>
+    t("Use the {name} skill.", { name });
+  const skillSelected = (name: string) =>
+    draft.split("\n").includes(skillInstruction(name));
+  const openComposerConnectors = () => {
+    setSettingsSection("connectors");
+    setSettingsOpen(true);
+  };
+  const composerConnectorsAvailable =
+    !readOnlyPeer &&
+    connectorsSettingsAvailable &&
+    supportsMcpConnectorManagement(session.capabilities);
   const askForSkill = (name: string) => {
-    const prefix = t("Use the {name} skill: ", { name });
-    const current = draftRef.current;
-    const next = current.startsWith(prefix)
-      ? current
-      : prefix + current.trimStart();
+    const line = skillInstruction(name);
+    const lines = draftRef.current.split("\n");
+    const index = lines.indexOf(line);
+    if (index < 0) lines.unshift(line);
+    else lines.splice(index, 1);
+    const next = lines.join("\n");
     draftRef.current = next;
     setDraft(next);
     requestAnimationFrame(() => {
@@ -6505,6 +6554,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               loading={workspaceProduct.state.loading}
               error={sidebarError}
               settingsActive={settingsOpen}
+              discoverActive={discoverRouteActive}
+              onDiscover={() => {
+                setDiscoveryChoice(null);
+                setProductRoute("discover");
+                setSettingsOpen(false);
+                if (compact) setSidebarCollapsed(true);
+              }}
               scheduledAvailable={scheduledTasksAvailable}
               scheduledActive={scheduledRouteActive}
               onScheduled={() => {
@@ -6538,6 +6594,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               expertsActive={expertsRouteActive}
               onExperts={() => {
                 if (compact) setSidebarCollapsed(true);
+                setDiscoveryChoice(null);
                 setProductRoute("experts");
                 setSettingsOpen(false);
               }}
@@ -8106,6 +8163,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             {!compact && skillsCapabilities ? (
                               <SkillsChip
                                 load={loadSkills}
+                                isSelected={skillSelected}
                                 onUse={askForSkill}
                                 onManage={() =>
                                   setProfileExtensionsMode("skills")
@@ -8123,6 +8181,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 capabilities={skillsCapabilities.capabilities}
                               />
                             ) : null}
+                            {!compact && composerConnectorsAvailable && (
+                              <ConnectorsChip onOpen={openComposerConnectors} />
+                            )}
                             {!compact && attachmentsAvailable ? (
                               <AttachChip
                                 onOpen={() => openAttachmentPicker()}
@@ -8137,13 +8198,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             into it. */}
                         {compact &&
                         session.opened &&
-                        (skillsCapabilities || attachmentsAvailable) ? (
+                        (skillsCapabilities ||
+                          attachmentsAvailable ||
+                          composerConnectorsAvailable) ? (
                           <div className="composer-add">
                             <ComposerAddMenu
+                              onConnectors={
+                                composerConnectorsAvailable
+                                  ? openComposerConnectors
+                                  : null
+                              }
                               skills={
                                 skillsCapabilities
                                   ? {
                                       load: loadSkills,
+                                      isSelected: skillSelected,
                                       onUse: askForSkill,
                                       onManage: () =>
                                         setProfileExtensionsMode("skills"),
@@ -8416,6 +8485,62 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               </Suspense>
             </div>
           ) : null}
+          {discoverRouteActive && (
+            <div className="conversation experts-pane">
+              <header className="conversation-header">
+                <button
+                  type="button"
+                  className="scheduled-back"
+                  onClick={onBackFromProductRoute}
+                >
+                  {t("Back")}
+                </button>
+              </header>
+              <Suspense
+                fallback={<DeferredSurface label="Loading registry…" />}
+              >
+                <DiscoveryPage
+                  canReviewSkills={
+                    skillsSettingsAvailable &&
+                    supportsMethod(
+                      session.capabilities,
+                      APPUI_SKILL_METHODS.INSTALL,
+                    )
+                  }
+                  canAddConnectors={
+                    connectorsSettingsAvailable &&
+                    supportsMcpConnectorManagement(session.capabilities)
+                  }
+                  canUseTeams={expertTeamsSupported}
+                  onSelect={(target) => {
+                    setDiscoveryChoice({
+                      authority: protocol.authorityKey,
+                      target,
+                    });
+                    if (target.kind === "team") setProductRoute("experts");
+                    else if (target.kind === "skill")
+                      setProfileExtensionsMode("skills");
+                    else {
+                      setSettingsSection("connectors");
+                      setSettingsOpen(true);
+                    }
+                  }}
+                  onSkillSource={() => {
+                    setDiscoveryChoice(null);
+                    setProfileExtensionsMode("skills");
+                  }}
+                  onConnectorSource={() => {
+                    setDiscoveryChoice({
+                      authority: protocol.authorityKey,
+                      target: { kind: "connector-source" },
+                    });
+                    setSettingsSection("connectors");
+                    setSettingsOpen(true);
+                  }}
+                />
+              </Suspense>
+            </div>
+          )}
           {expertsRouteActive ? (
             <div className="conversation experts-pane">
               <header className="conversation-header">
@@ -8432,6 +8557,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   fallback={<DeferredSurface label="Loading expert teams…" />}
                 >
                   <ExpertCenter
+                    initialTemplate={
+                      discoveryTarget?.kind === "team"
+                        ? discoveryTarget.template
+                        : undefined
+                    }
                     manager={peers.manager}
                     roster={peers.roster}
                     workspace={activeWorkspacePath}
@@ -9434,6 +9564,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                       >
                         <ConnectorsSettingsContent
+                          initialConnector={
+                            discoverRouteActive &&
+                            discoveryTarget?.kind === "connector-source"
+                              ? null
+                              : productRoute === "discover" &&
+                                  (discoveryTarget?.kind === "connector" ||
+                                    discoveryTarget?.kind === "stdio")
+                                ? discoveryTarget
+                                : undefined
+                          }
                           chatMode={mode === "chat"}
                           client={protocol.client}
                           profileId={settingsProfileId}
@@ -9768,6 +9908,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <ProfileExtensionsDialog
             key={protocol.authorityKey + ":" + profileExtensionsMode}
             mode={profileExtensionsMode}
+            initialSource={
+              productRoute === "discover" && discoveryTarget?.kind === "skill"
+                ? discoveryTarget
+                : undefined
+            }
             onMutationStart={() =>
               mutationLeases.current!.acquire(profileMutationScope)
             }

@@ -46,7 +46,13 @@ import {
   type SavedConnector,
 } from "./saved-connectors.ts";
 
+import { validConnectorUrl } from "./connector-url.ts";
+import type { DiscoveryTarget } from "../discovery/registry.ts";
 interface ConnectorsSettingsContentProps {
+  initialConnector?:
+    | Extract<DiscoveryTarget, { kind: "connector" | "stdio" }>
+    | null
+    | undefined;
   chatMode: boolean;
   client: OctosUiClient;
   profileId: string;
@@ -130,20 +136,8 @@ function savedConnectorText(
   }
 }
 
-function validHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      !url.username &&
-      !url.password
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function ConnectorsSettingsContent({
+  initialConnector,
   chatMode,
   client,
   profileId,
@@ -182,6 +176,39 @@ export function ConnectorsSettingsContent({
   const managementDisabled =
     !managementAvailable || manageDenied || serverDenied || factsInvalid;
   const allowlist = factsInvalid ? undefined : state?.stdioAllowlist;
+  const [picked, setPicked] = useState(false);
+  useEffect(() => {
+    if (
+      initialConnector === undefined ||
+      picked ||
+      !state ||
+      managementDisabled
+    )
+      return;
+    setPicked(true);
+    if (!initialConnector) {
+      setEditor(addEditor("http", []));
+      return;
+    }
+    if (
+      initialConnector.kind === "stdio" &&
+      !state.stdioAllowlist?.some(
+        (entry) => entry.entryId === initialConnector.entryId,
+      )
+    ) {
+      setError(t("This connector is not on the server’s stdio allowlist."));
+      return;
+    }
+    const transport = initialConnector.kind === "stdio" ? "stdio" : "http";
+    setEditor({
+      ...addEditor(transport, state.stdioAllowlist ?? []),
+      name: initialConnector.name,
+      nameTouched: true,
+      url: initialConnector.kind === "connector" ? initialConnector.url : "",
+      entryId:
+        initialConnector.kind === "stdio" ? initialConnector.entryId : "",
+    });
+  }, [initialConnector, managementDisabled, picked, state, t]);
   const signInAvailable = managementAvailable && supportsMcpOAuth(capabilities);
   // Sign-ins outlive this page: one can finish while settings are closed.
   useSyncExternalStore(
@@ -370,12 +397,12 @@ export function ConnectorsSettingsContent({
       );
       return;
     }
-    if (editor.mode === "add" && !validHttpUrl(url)) {
+    if (editor.mode === "add" && !validConnectorUrl(url)) {
       setError(t("Enter a valid HTTP(S) URL without embedded credentials."));
       setErrorDetail(null);
       return;
     }
-    if (url && !validHttpUrl(url)) {
+    if (url && !validConnectorUrl(url)) {
       setError(t("Enter a valid HTTP(S) URL without embedded credentials."));
       setErrorDetail(null);
       return;
