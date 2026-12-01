@@ -31,3 +31,41 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
+// An OS badge belongs to the installed app, even when several windows are open.
+let badgeRevision = 0;
+self.addEventListener("message", (event) => {
+  if (event.data !== "desktop-badge-update" || !navigator.setAppBadge) return;
+  const revision = ++badgeRevision;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      const snapshots = await Promise.all(
+        windows
+          .filter((client) => client.url.startsWith(self.registration.scope))
+          .map(
+            (client) =>
+              new Promise((resolve) => {
+                const channel = new MessageChannel();
+                const done = (keys) => {
+                  clearTimeout(timer);
+                  channel.port1.close();
+                  resolve(keys);
+                };
+                const timer = setTimeout(() => done([]), 1500);
+                channel.port1.onmessage = ({ data }) =>
+                  done(Array.isArray(data) ? data : []);
+                client.postMessage("desktop-badge-read", [channel.port2]);
+              }),
+          ),
+      );
+      if (revision !== badgeRevision) return;
+      const count = new Set(snapshots.flat()).size;
+      if (count) await navigator.setAppBadge(count);
+      else await navigator.clearAppBadge();
+    })().catch(() => {}),
+  );
+});

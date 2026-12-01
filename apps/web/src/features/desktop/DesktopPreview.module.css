@@ -1,0 +1,41 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 80;
+  background: var(--dsw-alias-bg-mask-1);
+}
+.preview {
+  display: grid;
+  gap: var(--dsw-space-3);
+  width: min(90vw, 56rem);
+  max-height: 85vh;
+  overflow: auto;
+  padding: var(--dsw-space-4);
+  border-radius: 12px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+}
+.preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.preview h2 {
+  font-size: 1rem;
+}
+
+.pending {
+  position: absolute;
+  inset-block-end: var(--dsw-space-3);
+  inset-inline-end: var(--dsw-space-3);
+  z-index: 10;
+  max-width: min(28rem, 90%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-2);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l2);
+  padding: var(--dsw-space-3);
+}

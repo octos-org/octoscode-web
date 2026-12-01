@@ -7,6 +7,14 @@
 import { FLEET_ZH_COPY } from "../fleet/fleet-copy.ts";
 
 const catalog: Readonly<Record<string, string>> = {
+  "Open Octoscode in its own desktop window.":
+    "在独立的桌面窗口中打开 Octoscode。",
+  "Install app": "安装应用",
+  "File preview": "文件预览",
+  "File to preview": "选择预览文件",
+  "Close preview": "关闭预览",
+  "A new chat is needed to preview these files. Check your connection and model setup.":
+    "预览这些文件需要新建对话。请检查连接和模型设置。",
   Discover: "发现",
   "Browse reviewed connectors, skills and expert teams.":
     "浏览经过审查的连接器、技能和专家团。",

@@ -1,0 +1,49 @@
+.frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.content {
+  min-height: 0;
+  flex: 1;
+}
+.titlebar {
+  display: none;
+}
+@media (display-mode: window-controls-overlay) {
+  .titlebar {
+    display: flex;
+    align-items: center;
+    flex: none;
+    margin-left: env(titlebar-area-x);
+    margin-top: env(titlebar-area-y);
+    height: env(titlebar-area-height);
+    width: env(titlebar-area-width);
+    padding-inline: var(--dsw-space-3);
+    font-size: 0.8125rem;
+    color: var(--dsw-alias-label-secondary);
+    background: var(--dsw-alias-bg-layer-1);
+    app-region: drag;
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+}
+.install {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-3);
+  padding: var(--dsw-space-2);
+  font-size: 0.8125rem;
+  background: var(--dsw-alias-bg-layer-1);
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+.install button {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 5px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
