@@ -33,7 +33,6 @@ test("returns the label to the requesting connector", async ({ page }) => {
         message: "Choose a label",
         field: {
           name: "label",
-          title: "Sample label",
           type: "string",
           required: true,
         },
@@ -44,7 +43,7 @@ test("returns the label to the requesting connector", async ({ page }) => {
   const draft = messageBox(page);
   await draft.fill("Request question fixture");
   await draft.press("Enter");
-  const field = page.getByRole("textbox", { name: "Sample label" });
+  const field = page.getByRole("textbox", { name: "label", exact: true });
   await expect(field).toBeFocused();
   await field.fill("blue");
   await field.press("Enter");
