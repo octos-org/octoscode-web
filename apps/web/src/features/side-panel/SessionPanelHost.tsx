@@ -34,6 +34,8 @@ import { resolvePanelFile } from "./panel-selection.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./SessionPanelTabs.module.css";
 
+import type { InstructionsTabProps } from "./InstructionsTab.tsx";
+const InstructionsTab = lazy(() => import("./InstructionsTab.tsx"));
 const ChangesView = lazy(() =>
   import("../review/ChangesView.tsx").then(({ ChangesView }) => ({
     default: ChangesView,
@@ -52,7 +54,7 @@ export interface SessionPanelHostProps {
   /** Incremented when the user opens the panel: focus moves to its tab. */
   focusRequest?: number | undefined;
   className?: string | undefined;
-  /** Only these tabs (a chat shows only Outputs). */
+  /** Only these tabs. */
   only?: readonly SessionPanelTab[] | undefined;
   /** Chat's file-outputs permission entry (T-E), shown above Outputs. */
   headerNote?: React.ReactNode | undefined;
@@ -87,6 +89,7 @@ export interface SessionPanelHostProps {
 
   delivered: readonly string[];
   access: AttachmentAccess | null;
+  instructions: InstructionsTabProps | null;
   automation: {
     client: AutonomyClient;
     sessionId: string;
@@ -228,6 +231,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       availableWidth={props.availableWidth}
       counts={{ changes: props.changes.length, outputs }}
       automationAvailable={props.automation !== null}
+      instructionsAvailable={props.instructions !== null}
       only={props.only}
       onTabChange={props.onTabChange}
       onWidthChange={props.onWidthChange}
@@ -235,7 +239,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       returnFocusRef={props.returnFocusRef}
       className={props.className}
     >
-      {props.selectedPath ? (
+      {props.selectedPath && props.tab !== "instructions" ? (
         <div
           className={styles.selection}
           role="group"
@@ -282,7 +286,11 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           ) : null}
         </div>
       ) : null}
-      {props.tab === "automation" && props.automation ? (
+      {props.tab === "instructions" && props.instructions ? (
+        <Suspense fallback={null}>
+          <InstructionsTab {...props.instructions} />
+        </Suspense>
+      ) : props.tab === "automation" && props.automation ? (
         <AutomationTab
           client={props.automation.client}
           sessionId={props.automation.sessionId}

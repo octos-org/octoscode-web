@@ -3,6 +3,13 @@ import {
   parseHistoryPage,
   type HistorySearchParams,
 } from "./session-search.ts";
+import {
+  INSTRUCTIONS_READ,
+  INSTRUCTIONS_UPDATE,
+  type InstructionScope,
+  parseInstructionSource,
+  parseInstructionSources,
+} from "./session-instructions.ts";
 import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import { APPUI_MEMORY_SESSION_SCOPE_FEATURE } from "./memory-methods.ts";
 import {
@@ -861,6 +868,39 @@ export class OctosUiClient {
         return { version: version || null };
       },
     ).then((result) => result.version);
+  }
+
+  readSessionInstructions(sessionId: string) {
+    return this.validatedRequest(
+      INSTRUCTIONS_READ,
+      { session_id: sessionId },
+      parseInstructionSources,
+    );
+  }
+
+  updateSessionInstructions(
+    sessionId: string,
+    scope: InstructionScope,
+    expectedRevision: string,
+    content: string,
+  ) {
+    return this.validatedRequest(
+      INSTRUCTIONS_UPDATE,
+      {
+        session_id: sessionId,
+        scope,
+        expected_revision: expectedRevision,
+        content,
+      },
+      (value) => {
+        const source = isRecord(value)
+          ? parseInstructionSource(value.source)
+          : null;
+        return source?.scope === scope && source.content === content
+          ? source
+          : null;
+      },
+    );
   }
 
   async listLocalModels() {

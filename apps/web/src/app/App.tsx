@@ -107,6 +107,8 @@ import {
   APPUI_SERVER_METHODS,
   APPUI_SKILL_METHODS,
   CHAT_CREATE_METHOD,
+  INSTRUCTIONS_READ,
+  INSTRUCTIONS_UPDATE,
   CORE_UI_FEATURES,
   CORE_UI_METHODS,
   supportsFeature,
@@ -652,8 +654,8 @@ const PlanCard = lazyNamed(
 
 const COMMAND_PALETTE_ID = "composer-command-palette";
 
-/** A chat's panel (two-modes T-D): what the chat produced, nothing else. */
-const CHAT_PANEL_TABS: readonly SessionPanelTab[] = ["outputs"];
+/** Chat outputs and, when advertised, this chat's instruction sources. */
+const CHAT_PANEL_TABS: readonly SessionPanelTab[] = ["outputs", "instructions"];
 
 /**
  * N90: a control loads its code and binds to the open session. Only a changed
@@ -3574,6 +3576,23 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   useEffect(() => {
     writePanelLayout(browserLocalStorage(), panelLayout);
   }, [panelLayout]);
+  const instructionsAvailable =
+    session.connected &&
+    Boolean(
+      session.opened &&
+      supportsMethod(session.opened.capabilities, INSTRUCTIONS_READ),
+    );
+  const [chatPanelTab, setChatPanelTab] = useState<"outputs" | "instructions">(
+    "outputs",
+  );
+  const selectedPanelTab = chatOnScreen ? chatPanelTab : panelLayout.tab;
+  const activePanelTab =
+    selectedPanelTab === "instructions" && !instructionsAvailable
+      ? chatOnScreen
+        ? "outputs"
+        : "overview"
+      : selectedPanelTab;
+  const chatOutputsOnly = chatOnScreen && !instructionsAvailable;
   const panelOpen = compact
     ? panelDrawerOpen
     : chatOnScreen
@@ -3586,6 +3605,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   }, [autonomyAvailable, panelLayout.tab]);
   const showPanel = (tab: SessionPanelTab, overlay = compact) => {
     if (chatOnScreen) {
+      setChatPanelTab(
+        tab === "instructions" && instructionsAvailable
+          ? "instructions"
+          : "outputs",
+      );
       if (overlay) setPanelDrawerOpen(true);
       else setChatPanelOpen(true);
       return;
@@ -3807,7 +3831,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       key={`${protocol.authorityKey}:${session.opened?.session_id ?? ""}`}
       presentation={presentation}
       className={productStyles.panelSlot}
-      tab={chatOnScreen ? "outputs" : panelLayout.tab}
+      tab={activePanelTab}
       only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
@@ -3822,7 +3846,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         workspaceMainRef.current?.clientWidth ?? window.innerWidth
       }
       onTabChange={(tab) => {
-        if (!chatOnScreen) setPanelLayout((current) => ({ ...current, tab }));
+        if (chatOnScreen)
+          setChatPanelTab(tab === "instructions" ? tab : "outputs");
+        else setPanelLayout((current) => ({ ...current, tab }));
       }}
       onWidthChange={(width) =>
         setPanelLayout((current) => ({ ...current, width }))
@@ -3854,6 +3880,27 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
       delivered={deliveredFiles}
       access={attachmentAccess}
+      instructions={
+        instructionsAvailable && protocol.client && session.opened
+          ? {
+              client: protocol.client,
+              sessionId: session.opened.session_id,
+              chat: chatOnScreen,
+              canWrite:
+                supportsMethod(
+                  session.opened.capabilities,
+                  INSTRUCTIONS_UPDATE,
+                ) &&
+                !readOnlyPeer &&
+                !safety.permission.loading &&
+                !safety.permission.busy &&
+                !safety.permission.transition &&
+                (safety.permission.result?.current.mode === "workspace_write" ||
+                  safety.permission.result?.current.mode ===
+                    "danger_full_access"),
+            }
+          : null
+      }
       automation={
         protocol.client &&
         session.opened &&
@@ -6903,29 +6950,33 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     }
                     type="button"
                     aria-label={
-                      chatOnScreen
+                      chatOutputsOnly
                         ? t("Outputs")
-                        : safety.changes.length
+                        : !chatOnScreen && safety.changes.length
                           ? t("Session panel, {count} changed", {
-                              count: safety.changes.length,
+                              count: !chatOnScreen && safety.changes.length,
                             })
                           : t("Session panel")
                     }
                     aria-expanded={panelOpen}
-                    title={chatOnScreen ? t("Outputs") : t("Session panel")}
+                    title={chatOutputsOnly ? t("Outputs") : t("Session panel")}
                     onClick={(event) => {
                       // Safari does not focus buttons on pointer activation.
                       // Give the drawer a stable focus target to restore.
                       event.currentTarget.focus();
                       if (!panelOpen) {
-                        showPanel(panelLayout.tab);
+                        showPanel(activePanelTab);
                         setPanelFocusRequest((count) => count + 1);
                       } else if (compact) closePanelDrawer();
                       else closePanelColumn();
                     }}
                   >
                     <PanelRightIcon size={compact ? 20 : 16} />
-                    {compact ? null : chatOnScreen ? t("Outputs") : t("Panel")}
+                    {compact
+                      ? null
+                      : chatOutputsOnly
+                        ? t("Outputs")
+                        : t("Panel")}
                     {!chatOnScreen && safety.changes.length ? (
                       <span
                         className={productStyles.panelBadge}

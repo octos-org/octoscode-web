@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { sessionPanelToggle, startSession } from "./fixture-session";
+import { sendError, sendResult } from "./wire";
 
 const panel = (page: Page) =>
   page.getByRole("complementary", { name: "Session panel" });
@@ -81,4 +82,63 @@ test("desktop Session panel closes on Escape and close button and returns focus 
   await page.keyboard.press("Enter");
   await expect(panel(page)).toBeHidden();
   await expect(toggle).toBeFocused();
+});
+
+test("editing workspace instructions keeps the draft when the saved file changes", async ({
+  page,
+}) => {
+  let source = {
+    scope: "workspace",
+    revision: "first",
+    content: "Use Markdown.",
+    writable: true,
+  };
+  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const frame = JSON.parse(String(message));
+      const caps = frame.result?.opened?.capabilities;
+      if (caps)
+        caps.supported_methods.push(
+          "session/instructions/read",
+          "session/instructions/update",
+        );
+      socket.send(JSON.stringify(frame));
+    });
+    socket.onMessage((message) => {
+      const { id, method, params } = JSON.parse(String(message));
+      if (method === "session/instructions/read")
+        sendResult(socket, id, { sources: [source] });
+      else if (method === "session/instructions/update") {
+        if (params.expected_revision !== source.revision)
+          sendError(socket, id, { code: -32001, message: "Revision changed" });
+        else {
+          source = { ...source, revision: "saved", content: params.content };
+          sendResult(socket, id, { source });
+        }
+      } else server.send(message);
+    });
+  });
+  await startSession(page, "/workspace/instructions");
+  await sessionPanelToggle(page).click();
+  await panel(page).getByRole("tab", { name: "Instructions" }).click();
+  await panel(page).getByRole("button", { name: "Edit instructions" }).click();
+  const draft = panel(page).getByRole("textbox", { name: "Your draft" });
+  await draft.fill("Use CSV.");
+  source = { ...source, revision: "second", content: "Use plain text." };
+  const save = panel(page).getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await panel(page).getByRole("button", { name: "Read saved version" }).click();
+  await expect(draft).toHaveValue("Use CSV.");
+  await expect(
+    panel(page).getByText("Use plain text.", { exact: true }),
+  ).toBeVisible();
+  await panel(page)
+    .getByRole("button", { name: "Keep editing from this revision" })
+    .click();
+  await save.click();
+  await expect(
+    panel(page).getByText("Use CSV.", { exact: true }),
+  ).toBeVisible();
+  expect(source.content).toBe("Use CSV.");
 });

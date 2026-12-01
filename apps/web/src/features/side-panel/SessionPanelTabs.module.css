@@ -411,3 +411,25 @@
 .treeRow[aria-current="true"] {
   background: var(--dsw-alias-interactive-bg-hover);
 }
+
+.instructionText,
+.instructionInput {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.instructionText {
+  margin: 0;
+}
+.instructionInput {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 8rem;
+  padding: var(--dsw-space-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  resize: vertical;
+}
