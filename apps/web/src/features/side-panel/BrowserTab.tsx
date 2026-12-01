@@ -1,0 +1,813 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+  compareBrowserFrameOrder,
+  decodeBrowserFrameBytes,
+  DEFAULT_MAX_BROWSER_FRAME_BYTES,
+  OctosUiProtocolError,
+  parseSessionBrowserFrame,
+  parseSessionBrowserStateEvent,
+  SESSION_BROWSER_FRAME_NOTIFICATION,
+  SESSION_BROWSER_STATE_NOTIFICATION,
+  type OctosUiClient,
+  type SessionBrowserFrame,
+  type SessionBrowserReason,
+  type SessionBrowserStatus,
+} from "@octos-org/octoscode-client/protocol";
+import {
+  clampLightboxView,
+  DEFAULT_LIGHTBOX_VIEW,
+  KEYBOARD_PAN_STEP,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  panLightboxView,
+  pinchLightboxView,
+  stepLightboxZoom,
+  type LightboxBounds,
+  type LightboxView,
+  type Point,
+} from "../artifact-preview/image-lightbox-view.ts";
+import { useUiText } from "../preferences/ui-text.tsx";
+import {
+  browserReasonMessageKey,
+  computeBrowserFreshness,
+} from "./browser-viewer.ts";
+import styles from "./BrowserTab.module.css";
+
+export interface BrowserTabProps {
+  client: Pick<
+    OctosUiClient,
+    "attachSessionBrowser" | "detachSessionBrowser" | "subscribeNotifications"
+  >;
+  sessionId: string;
+  connected: boolean;
+  authorityKey: string;
+  initialStatus: SessionBrowserStatus | null;
+  onStatusChange?: ((status: SessionBrowserStatus) => void) | undefined;
+}
+
+interface DisplayedFrame {
+  url: string;
+  browserGeneration: number;
+  pageGeneration: number;
+  sequence: number;
+  viewport: { width: number; height: number };
+  capturedAt: string;
+  origin: string | null;
+}
+
+function unauthorizedReasonFromError(
+  error: unknown,
+): SessionBrowserReason | null {
+  if (!(error instanceof OctosUiProtocolError)) return null;
+  const data =
+    typeof error.data === "object" && error.data !== null
+      ? (error.data as Record<string, unknown>)
+      : null;
+  const kind = typeof data?.reason === "string" ? data.reason : data?.kind;
+  if (
+    kind === "revoked" ||
+    kind === "forbidden" ||
+    kind === "transcript_share" ||
+    kind === "private_handoff"
+  ) {
+    return kind;
+  }
+  if (
+    error.code === -32003 ||
+    /unauthorized|forbidden|revoked/i.test(error.message)
+  ) {
+    return "forbidden";
+  }
+  return null;
+}
+
+export default function BrowserTab({
+  client,
+  sessionId,
+  connected,
+  authorityKey,
+  initialStatus,
+  onStatusChange,
+}: BrowserTabProps) {
+  const t = useUiText();
+  const statusDescId = useId();
+  const stageRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+
+  const [status, setStatus] = useState<SessionBrowserStatus | null>(
+    initialStatus,
+  );
+  const [attaching, setAttaching] = useState(false);
+  const [attachError, setAttachError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [frame, setFrame] = useState<DisplayedFrame | null>(null);
+  const [droppedCount, setDroppedCount] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [view, setView] = useState<LightboxView>(DEFAULT_LIGHTBOX_VIEW);
+  const [dragging, setDragging] = useState(false);
+
+  const viewerIdRef = useRef<string | null>(null);
+  const activeUrlRef = useRef<string | null>(null);
+  const displayedMetaRef = useRef<Pick<
+    SessionBrowserFrame,
+    "browserGeneration" | "pageGeneration" | "sequence"
+  > | null>(null);
+  const decodingRef = useRef(false);
+  const pendingFrameRef = useRef<SessionBrowserFrame | null>(null);
+  const maxFrameBytesRef = useRef(DEFAULT_MAX_BROWSER_FRAME_BYTES);
+  const mountedSessionRef = useRef(`${authorityKey}:${sessionId}`);
+  const onStatusChangeRef = useRef(onStatusChange);
+  onStatusChangeRef.current = onStatusChange;
+
+  const pointersRef = useRef<Map<number, Point>>(new Map());
+  const dragOriginRef = useRef<Point | null>(null);
+
+  const revokeUrl = (url: string | null) => {
+    if (url) URL.revokeObjectURL(url);
+  };
+
+  const clearPicture = useCallback(() => {
+    pendingFrameRef.current = null;
+    decodingRef.current = false;
+    displayedMetaRef.current = null;
+    revokeUrl(activeUrlRef.current);
+    activeUrlRef.current = null;
+    setFrame(null);
+    setView(DEFAULT_LIGHTBOX_VIEW);
+  }, []);
+
+  const readBounds = useCallback((): LightboxBounds => {
+    const stage = stageRef.current;
+    const img = imageRef.current;
+    const stageWidth = stage?.clientWidth || 1;
+    const stageHeight = stage?.clientHeight || 1;
+    const imageWidth = img?.offsetWidth || stageWidth;
+    const imageHeight = img?.offsetHeight || stageHeight;
+    return { stageWidth, stageHeight, imageWidth, imageHeight };
+  }, []);
+
+  useLayoutEffect(() => {
+    const node = imageRef.current;
+    if (!node) return;
+    node.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`;
+  }, [frame?.url, view.scale, view.x, view.y]);
+
+  const decodeAndDisplay = useCallback(
+    (incoming: SessionBrowserFrame, bindingKey: string) => {
+      if (mountedSessionRef.current !== bindingKey) return;
+      if (viewerIdRef.current !== incoming.viewerId) return;
+
+      const order = compareBrowserFrameOrder(
+        incoming,
+        displayedMetaRef.current,
+      );
+      if (order === "older") return;
+
+      if (order === "new_generation" && displayedMetaRef.current !== null) {
+        // Navigating to a new browser or page generation clears the old image
+        // immediately so stale content never appears under a new origin.
+        revokeUrl(activeUrlRef.current);
+        activeUrlRef.current = null;
+        setFrame(null);
+        setView(DEFAULT_LIGHTBOX_VIEW);
+      }
+
+      if (incoming.droppedFrames > 0) {
+        setDroppedCount((count) => Math.max(count, incoming.droppedFrames));
+      }
+
+      if (decodingRef.current) {
+        if (pendingFrameRef.current) {
+          setDroppedCount((count) => count + 1);
+        }
+        pendingFrameRef.current = incoming;
+        return;
+      }
+
+      const bytes = decodeBrowserFrameBytes(incoming, maxFrameBytesRef.current);
+      if (!bytes) {
+        setStatus((current) => ({
+          sessionId,
+          authorized: true,
+          state: "unavailable",
+          browserGeneration: incoming.browserGeneration,
+          pageGeneration: incoming.pageGeneration,
+          sequence: incoming.sequence,
+          viewport: null,
+          capturedAt: incoming.capturedAt,
+          origin: incoming.origin,
+          reason: "capture_failed",
+          limits: current?.limits ?? null,
+        }));
+        clearPicture();
+        return;
+      }
+
+      decodingRef.current = true;
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      const blob = new Blob([copy], { type: incoming.mimeType });
+      const nextUrl = URL.createObjectURL(blob);
+
+      const finish = (committed: boolean) => {
+        decodingRef.current = false;
+        if (!committed || mountedSessionRef.current !== bindingKey) {
+          revokeUrl(nextUrl);
+          return;
+        }
+        if (viewerIdRef.current !== incoming.viewerId) {
+          revokeUrl(nextUrl);
+          return;
+        }
+        const stillCurrent = compareBrowserFrameOrder(
+          incoming,
+          displayedMetaRef.current,
+        );
+        if (stillCurrent === "older") {
+          revokeUrl(nextUrl);
+        } else {
+          const prevUrl = activeUrlRef.current;
+          activeUrlRef.current = nextUrl;
+          displayedMetaRef.current = {
+            browserGeneration: incoming.browserGeneration,
+            pageGeneration: incoming.pageGeneration,
+            sequence: incoming.sequence,
+          };
+          setFrame({
+            url: nextUrl,
+            browserGeneration: incoming.browserGeneration,
+            pageGeneration: incoming.pageGeneration,
+            sequence: incoming.sequence,
+            viewport: incoming.viewport,
+            capturedAt: incoming.capturedAt,
+            origin: incoming.origin,
+          });
+          setNowMs(Date.now());
+          revokeUrl(prevUrl);
+        }
+        const queued = pendingFrameRef.current;
+        pendingFrameRef.current = null;
+        if (queued) {
+          decodeAndDisplay(queued, bindingKey);
+        }
+      };
+
+      const probe = new Image();
+      probe.onload = () => finish(true);
+      probe.onerror = () => {
+        finish(false);
+        if (mountedSessionRef.current === bindingKey) {
+          clearPicture();
+          setStatus((current) => ({
+            sessionId,
+            authorized: true,
+            state: "unavailable",
+            browserGeneration: incoming.browserGeneration,
+            pageGeneration: incoming.pageGeneration,
+            sequence: incoming.sequence,
+            viewport: null,
+            capturedAt: incoming.capturedAt,
+            origin: incoming.origin,
+            reason: "capture_failed",
+            limits: current?.limits ?? null,
+          }));
+        }
+      };
+      probe.src = nextUrl;
+    },
+    [clearPicture, sessionId],
+  );
+
+  // Immediately clear live canvas & buffered frames on disconnect, session
+  // switch, or authority change; re-authorize cleanly when connected.
+  useEffect(() => {
+    const bindingKey = `${authorityKey}:${sessionId}:${attempt}`;
+    mountedSessionRef.current = bindingKey;
+    viewerIdRef.current = null;
+    setDroppedCount(0);
+    setAttachError(false);
+
+    if (!connected) {
+      clearPicture();
+      setAttaching(false);
+      return;
+    }
+
+    let active = true;
+    clearPicture();
+    setAttaching(true);
+
+    const unsubscribe = client.subscribeNotifications((event) => {
+      if (!active || mountedSessionRef.current !== bindingKey) return;
+      if (event.method === SESSION_BROWSER_FRAME_NOTIFICATION) {
+        const expectedViewer = viewerIdRef.current;
+        if (!expectedViewer) return;
+        const parsed = parseSessionBrowserFrame(
+          event.params,
+          sessionId,
+          expectedViewer,
+        );
+        if (!parsed) return;
+        setStatus((current) => ({
+          sessionId,
+          authorized: true,
+          state: "live",
+          browserGeneration: parsed.browserGeneration,
+          pageGeneration: parsed.pageGeneration,
+          sequence: parsed.sequence,
+          viewport: parsed.viewport,
+          capturedAt: parsed.capturedAt,
+          origin: parsed.origin ?? current?.origin ?? null,
+          reason: null,
+          limits: current?.limits ?? null,
+        }));
+        decodeAndDisplay(parsed, bindingKey);
+      } else if (event.method === SESSION_BROWSER_STATE_NOTIFICATION) {
+        const parsed = parseSessionBrowserStateEvent(event.params, sessionId);
+        if (!parsed) return;
+        if (
+          parsed.viewerId !== null &&
+          viewerIdRef.current !== null &&
+          parsed.viewerId !== viewerIdRef.current
+        ) {
+          return;
+        }
+        if (parsed.status.limits?.maxFrameBytes) {
+          maxFrameBytesRef.current = parsed.status.limits.maxFrameBytes;
+        }
+        setStatus(parsed.status);
+        onStatusChangeRef.current?.(parsed.status);
+        if (parsed.status.state !== "live") {
+          clearPicture();
+          if (parsed.status.state === "unauthorized") {
+            viewerIdRef.current = null;
+          }
+        } else if (
+          displayedMetaRef.current &&
+          parsed.status.browserGeneration !== null &&
+          parsed.status.pageGeneration !== null &&
+          (parsed.status.browserGeneration !==
+            displayedMetaRef.current.browserGeneration ||
+            parsed.status.pageGeneration !==
+              displayedMetaRef.current.pageGeneration)
+        ) {
+          clearPicture();
+        }
+      }
+    });
+
+    client.attachSessionBrowser(sessionId).then(
+      (result) => {
+        if (!active || mountedSessionRef.current !== bindingKey) {
+          void client
+            .detachSessionBrowser(sessionId, result.viewerId)
+            .catch(() => {});
+          return;
+        }
+        viewerIdRef.current = result.viewerId;
+        if (result.status.limits?.maxFrameBytes) {
+          maxFrameBytesRef.current = result.status.limits.maxFrameBytes;
+        } else {
+          maxFrameBytesRef.current = DEFAULT_MAX_BROWSER_FRAME_BYTES;
+        }
+        setStatus(result.status);
+        onStatusChangeRef.current?.(result.status);
+        setAttaching(false);
+        if (result.status.state !== "live") {
+          clearPicture();
+        } else if (result.frame) {
+          decodeAndDisplay(result.frame, bindingKey);
+        }
+      },
+      (error: unknown) => {
+        if (!active || mountedSessionRef.current !== bindingKey) return;
+        setAttaching(false);
+        clearPicture();
+        const unauthReason = unauthorizedReasonFromError(error);
+        if (unauthReason) {
+          const next: SessionBrowserStatus = {
+            sessionId,
+            authorized: false,
+            state: "unauthorized",
+            browserGeneration: null,
+            pageGeneration: null,
+            sequence: null,
+            viewport: null,
+            capturedAt: null,
+            origin: null,
+            reason: unauthReason,
+            limits: null,
+          };
+          setStatus(next);
+          onStatusChangeRef.current?.(next);
+        } else {
+          setAttachError(true);
+        }
+      },
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+      const currentViewer = viewerIdRef.current;
+      viewerIdRef.current = null;
+      clearPicture();
+      if (currentViewer) {
+        void client
+          .detachSessionBrowser(sessionId, currentViewer)
+          .catch(() => {});
+      }
+    };
+  }, [
+    attempt,
+    authorityKey,
+    clearPicture,
+    client,
+    connected,
+    decodeAndDisplay,
+    sessionId,
+  ]);
+
+  // Tick freshness once per second while displaying a live frame so delayed
+  // streams visibly degrade to "Stale" instead of pretending to be real-time.
+  useEffect(() => {
+    if (!connected || !frame) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [connected, frame]);
+
+  const effectiveState = !connected
+    ? "disconnected"
+    : attachError
+      ? "error"
+      : (status?.state ?? (attaching ? "connecting" : "idle"));
+
+  const freshness =
+    effectiveState === "live" && frame
+      ? computeBrowserFreshness(frame.capturedAt, nowMs)
+      : null;
+
+  const isStale = Boolean(freshness?.stale);
+  const displayOrigin = frame?.origin ?? status?.origin ?? null;
+  const viewport = frame?.viewport ?? status?.viewport ?? null;
+  const zoomPercent = Math.round(view.scale * 100);
+
+  const statusTone =
+    effectiveState === "live"
+      ? isStale
+        ? "stale"
+        : "live"
+      : effectiveState === "unauthorized" ||
+          effectiveState === "error" ||
+          effectiveState === "disconnected" ||
+          (effectiveState === "unavailable" &&
+            (status?.reason === "crashed" ||
+              status?.reason === "capture_failed" ||
+              status?.reason === "memory_limit" ||
+              status?.reason === "storage_limit"))
+        ? "error"
+        : "neutral";
+
+  const statusHeadline =
+    effectiveState === "disconnected"
+      ? t("Disconnected")
+      : effectiveState === "connecting"
+        ? t("Connecting…")
+        : effectiveState === "live"
+          ? isStale
+            ? t("Delayed frame")
+            : t("Live")
+          : effectiveState === "idle"
+            ? t("Idle")
+            : effectiveState === "unauthorized"
+              ? status?.reason === "private_handoff"
+                ? t("Private sign-in")
+                : t("Access revoked")
+              : t("Unavailable");
+
+  const freshnessLabel = freshness
+    ? freshness.stale
+      ? t("Delayed — last frame {seconds}s ago", {
+          seconds: freshness.ageSeconds,
+        })
+      : freshness.ageSeconds <= 1
+        ? t("Updated just now")
+        : t("Updated {seconds}s ago", { seconds: freshness.ageSeconds })
+    : null;
+
+  const handleZoom = (direction: "in" | "out") => {
+    setView((current) => stepLightboxZoom(current, direction, readBounds()));
+  };
+
+  const handleResetView = () => {
+    setView(DEFAULT_LIGHTBOX_VIEW);
+  };
+
+  const handleStageKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!frame) return;
+    if (event.key === "+" || event.key === "=") {
+      event.preventDefault();
+      handleZoom("in");
+    } else if (event.key === "-" || event.key === "_") {
+      event.preventDefault();
+      handleZoom("out");
+    } else if (event.key === "0") {
+      event.preventDefault();
+      handleResetView();
+    } else if (view.scale > MIN_ZOOM + 0.001) {
+      const dx =
+        event.key === "ArrowLeft"
+          ? KEYBOARD_PAN_STEP
+          : event.key === "ArrowRight"
+            ? -KEYBOARD_PAN_STEP
+            : 0;
+      const dy =
+        event.key === "ArrowUp"
+          ? KEYBOARD_PAN_STEP
+          : event.key === "ArrowDown"
+            ? -KEYBOARD_PAN_STEP
+            : 0;
+      if (dx || dy) {
+        event.preventDefault();
+        setView((current) => panLightboxView(current, dx, dy, readBounds()));
+      }
+    }
+  };
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!frame) return;
+    pointersRef.current.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    if (pointersRef.current.size === 1 && view.scale > MIN_ZOOM + 0.001) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      dragOriginRef.current = { x: event.clientX, y: event.clientY };
+      setDragging(true);
+    } else if (pointersRef.current.size === 2) {
+      dragOriginRef.current = null;
+      setDragging(false);
+    }
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const prev = pointersRef.current.get(event.pointerId);
+    if (!prev) return;
+    const nextPoint = { x: event.clientX, y: event.clientY };
+    if (pointersRef.current.size === 2) {
+      const entries = [...pointersRef.current.entries()];
+      const other = entries.find(([id]) => id !== event.pointerId);
+      if (other) {
+        const rect = stageRef.current?.getBoundingClientRect();
+        const cx = rect ? rect.left + rect.width / 2 : 0;
+        const cy = rect ? rect.top + rect.height / 2 : 0;
+        const rel = (p: Point): Point => ({ x: p.x - cx, y: p.y - cy });
+        setView((current) =>
+          pinchLightboxView(
+            current,
+            rel(prev),
+            rel(other[1]),
+            rel(nextPoint),
+            rel(other[1]),
+            readBounds(),
+          ),
+        );
+      }
+    } else if (dragOriginRef.current && view.scale > MIN_ZOOM + 0.001) {
+      const dx = event.clientX - dragOriginRef.current.x;
+      const dy = event.clientY - dragOriginRef.current.y;
+      dragOriginRef.current = nextPoint;
+      setView((current) => panLightboxView(current, dx, dy, readBounds()));
+    }
+    pointersRef.current.set(event.pointerId, nextPoint);
+  };
+
+  const handlePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    pointersRef.current.delete(event.pointerId);
+    if (pointersRef.current.size === 0) {
+      dragOriginRef.current = null;
+      setDragging(false);
+      setView((current) => clampLightboxView(current, readBounds()));
+    }
+  };
+
+  const frameAlt = displayOrigin
+    ? t("Read-only live browser view of {origin}", { origin: displayOrigin })
+    : t("Read-only live browser view");
+
+  return (
+    <div className={styles.root}>
+      <div className={styles.summary}>
+        <div className={styles.statusRow}>
+          <div className={styles.badgeGroup} role="status" aria-live="polite">
+            <span
+              className={styles.dot}
+              data-tone={statusTone}
+              aria-hidden="true"
+            />
+            <span className={styles.statusLabel}>{statusHeadline}</span>
+          </div>
+          <span className={styles.readOnlyTag}>{t("Read-only")}</span>
+        </div>
+        {effectiveState === "live" && displayOrigin ? (
+          <p className={styles.origin} data-testid="browser-origin">
+            {displayOrigin}
+          </p>
+        ) : null}
+      </div>
+
+      {effectiveState === "disconnected" ? (
+        <div className={styles.notice} data-tone="error" role="status">
+          <p className={styles.noticeTitle}>
+            {t("Disconnected — live view cleared.")}
+          </p>
+          <p>
+            {t(
+              "Reconnecting will request fresh authorization and a new frame.",
+            )}
+          </p>
+        </div>
+      ) : effectiveState === "connecting" ? (
+        <div className={styles.notice} role="status">
+          <p>{t("Connecting to session browser…")}</p>
+        </div>
+      ) : effectiveState === "error" ? (
+        <div className={styles.notice} data-tone="error" role="alert">
+          <p className={styles.noticeTitle}>
+            {t("Could not attach to the session browser.")}
+          </p>
+          <button
+            type="button"
+            className={styles.toolButton}
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            {t("Retry")}
+          </button>
+        </div>
+      ) : effectiveState === "unauthorized" ? (
+        <div className={styles.notice} data-tone="error" role="alert">
+          <p className={styles.noticeTitle}>
+            {t(browserReasonMessageKey("unauthorized", status?.reason ?? null))}
+          </p>
+        </div>
+      ) : effectiveState === "unavailable" ? (
+        <div
+          className={styles.notice}
+          data-tone={statusTone === "error" ? "error" : "neutral"}
+          role={statusTone === "error" ? "alert" : "status"}
+        >
+          <p className={styles.noticeTitle}>
+            {t(browserReasonMessageKey("unavailable", status?.reason ?? null))}
+          </p>
+          <button
+            type="button"
+            className={styles.toolButton}
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            {t("Retry")}
+          </button>
+        </div>
+      ) : effectiveState === "idle" ? (
+        <div className={styles.notice} role="status">
+          <p className={styles.noticeTitle}>
+            {t("No browser running in this session")}
+          </p>
+          <p>
+            {t(
+              "When a task opens a page in this session, its read-only view appears here. Opening this tab never starts a browser.",
+            )}
+          </p>
+        </div>
+      ) : frame ? (
+        <figure className={styles.figure}>
+          <div
+            ref={stageRef}
+            className={styles.stage}
+            tabIndex={0}
+            role="region"
+            aria-label={t("Browser viewport (local zoom and pan only)")}
+            data-zoomed={view.scale > MIN_ZOOM + 0.001 ? "true" : "false"}
+            data-dragging={dragging ? "true" : "false"}
+            onKeyDown={handleStageKeyDown}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+          >
+            <img
+              ref={imageRef}
+              className={styles.frame}
+              src={frame.url}
+              alt={frameAlt}
+              aria-describedby={statusDescId}
+              draggable={false}
+            />
+          </div>
+
+          <div
+            className={styles.controls}
+            role="toolbar"
+            aria-label={t("Local view controls")}
+          >
+            <div className={styles.zoomGroup}>
+              <button
+                type="button"
+                className={styles.toolButton}
+                aria-label={t("Zoom out")}
+                disabled={view.scale <= MIN_ZOOM + 0.001}
+                onClick={() => handleZoom("out")}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3 8h10"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+              <span className={styles.zoomValue} data-testid="browser-zoom">
+                {zoomPercent}%
+              </span>
+              <button
+                type="button"
+                className={styles.toolButton}
+                aria-label={t("Zoom in")}
+                disabled={view.scale >= MAX_ZOOM - 0.001}
+                onClick={() => handleZoom("in")}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M8 3v10M3 8h10"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className={styles.toolButton}
+                disabled={
+                  view.scale <= MIN_ZOOM + 0.001 && view.x === 0 && view.y === 0
+                }
+                onClick={handleResetView}
+              >
+                {t("Reset view")}
+              </button>
+            </div>
+          </div>
+
+          <figcaption id={statusDescId} className={styles.meta}>
+            {freshnessLabel ? (
+              <span
+                className={isStale ? styles.staleWarning : undefined}
+                data-testid="browser-freshness"
+              >
+                {freshnessLabel}
+              </span>
+            ) : null}
+            {viewport ? (
+              <span>
+                {viewport.width} × {viewport.height}
+              </span>
+            ) : null}
+            {droppedCount > 0 ? (
+              <span>
+                {t("{count} skipped frames", { count: droppedCount })}
+              </span>
+            ) : null}
+          </figcaption>
+          <p className={styles.subnote}>
+            {t("Read-only view. Zoom and pan affect only this screen.")}
+          </p>
+        </figure>
+      ) : (
+        <div className={styles.notice} role="status">
+          <p>{t("Waiting for a fresh frame…")}</p>
+        </div>
+      )}
+    </div>
+  );
+}

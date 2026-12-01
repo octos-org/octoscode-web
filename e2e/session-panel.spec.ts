@@ -63,6 +63,9 @@ test("desktop Session panel closes on Escape and close button and returns focus 
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByRole("tab", { name: "Browser" })).toHaveCount(
+    0,
+  );
   // Opening moves keyboard focus into the panel (T-0868): without it the
   // panel is last in the page's tab order, sixteen Tab presses away.
   await expect(
@@ -76,6 +79,9 @@ test("desktop Session panel closes on Escape and close button and returns focus 
 
   await page.keyboard.press("Enter");
   await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByRole("tab", { name: "Browser" })).toHaveCount(
+    0,
+  );
   await panel(page)
     .getByRole("button", { name: "Close session panel" })
     .focus();
@@ -141,4 +147,92 @@ test("editing workspace instructions keeps the draft when the saved file changes
     panel(page).getByText("Use CSV.", { exact: true }),
   ).toBeVisible();
   expect(source.content).toBe("Use CSV.");
+});
+
+test("read-only Browser tab sanitizes origin, zooms locally, isolates sessions, and clears on revocation", async ({
+  page,
+}) => {
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC";
+  const mk = (session_id: string, page_generation: number, origin: string) => ({
+    session_id,
+    viewer_id: "v1",
+    browser_generation: 1,
+    page_generation,
+    sequence: 1,
+    viewport: { width: 1280, height: 720 },
+    captured_at: new Date().toISOString(),
+    origin,
+    mime_type: "image/png",
+    data_base64: png,
+  });
+  const calls: string[] = [];
+  let ws: { send: (data: string) => void } | null = null;
+  let sid = "";
+  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
+    ws = socket;
+    const server = socket.connectToServer();
+    server.onMessage((msg) => {
+      const m = JSON.parse(String(msg));
+      const c = m.result?.opened?.capabilities;
+      if (c) {
+        sid = m.result.opened.session_id;
+        c.supported_features = [
+          ...(c.supported_features ?? []),
+          "session.browser.view.v1",
+        ];
+        c.supported_methods.push(
+          "session/browser/status",
+          "session/browser/attach",
+          "session/browser/detach",
+        );
+      }
+      socket.send(JSON.stringify(m));
+    });
+    socket.onMessage((msg) => {
+      const { id, method, params } = JSON.parse(String(msg));
+      if (!String(method).startsWith("session/browser/"))
+        return server.send(msg);
+      calls.push(method);
+      const idObj = { session_id: params.session_id, authorized: true };
+      if (method === "session/browser/status")
+        return sendResult(socket, id, { ...idObj, state: "idle" });
+      if (method === "session/browser/detach")
+        return sendResult(socket, id, { ok: true });
+      const f = mk(params.session_id, 1, "https://example.com/p?s=1");
+      sendResult(socket, id, {
+        viewer_id: "v1",
+        status: { ...f, ...idObj, state: "live" },
+        frame: f,
+      });
+    });
+  });
+
+  await startSession(page, `/workspace/browser-${Date.now()}`);
+  await sessionPanelToggle(page).click();
+  await panel(page).getByRole("tab", { name: "Browser" }).click();
+  const origin = panel(page).getByTestId("browser-origin");
+  await expect(origin).toHaveText("https://example.com");
+  const img = panel(page).getByRole("img");
+  await expect(img).toBeVisible();
+  const before = calls.length;
+  await panel(page).getByRole("button", { name: "Zoom in" }).click();
+  await expect(panel(page).getByTestId("browser-zoom")).toHaveText("125%");
+  await panel(page).getByRole("button", { name: "Reset view" }).click();
+  expect(calls.length).toBe(before);
+
+  const push = (method: string, params: unknown) =>
+    ws!.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
+  push("session/browser/frame", mk("other", 2, "https://leak.invalid"));
+  await expect(origin).toHaveText("https://example.com");
+  const revoked = {
+    session_id: sid,
+    viewer_id: "v1",
+    authorized: false,
+    state: "unauthorized",
+    reason: "revoked",
+  };
+  push("session/browser/state", revoked);
+  await expect(img).toHaveCount(0);
+  await expect(panel(page).getByRole("alert")).toContainText("revoked");
 });

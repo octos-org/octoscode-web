@@ -118,12 +118,14 @@ import {
   CORE_UI_METHODS,
   supportsFeature,
   supportsMethod,
+  supportsSessionBrowserView,
   LOCAL_MODELS_METHOD,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   SESSION_EXECUTION_ENVIRONMENT_READ,
   type PermissionProfileSelection,
   type PlanUpdated,
   type ProfileLlmModel,
+  type SessionBrowserStatus,
   type WorkMode,
 } from "@octos-org/octoscode-client/protocol";
 import {
@@ -680,8 +682,12 @@ const PlanCard = lazyNamed(
 
 const COMMAND_PALETTE_ID = "composer-command-palette";
 
-/** Chat outputs and, when advertised, this chat's instruction sources. */
-const CHAT_PANEL_TABS: readonly SessionPanelTab[] = ["outputs", "instructions"];
+/** Chat outputs and, when advertised, live browser view and instruction sources. */
+const CHAT_PANEL_TABS: readonly SessionPanelTab[] = [
+  "outputs",
+  "browser",
+  "instructions",
+];
 
 /**
  * N90: a control loads its code and binds to the open session. Only a changed
@@ -3644,17 +3650,72 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       session.opened &&
       supportsMethod(session.opened.capabilities, INSTRUCTIONS_READ),
     );
-  const [chatPanelTab, setChatPanelTab] = useState<"outputs" | "instructions">(
-    "outputs",
+  const browserAdvertised = Boolean(
+    session.opened && supportsSessionBrowserView(session.opened.capabilities),
   );
+  const [browserProbe, setBrowserProbe] = useState<{
+    sessionId: string;
+    status: SessionBrowserStatus;
+    everAuthorized: boolean;
+  } | null>(null);
+  useEffect(() => {
+    const opened = session.opened;
+    const client = protocol.client;
+    if (!session.connected || !opened || !client || !browserAdvertised) return;
+    let live = true;
+    const targetSessionId = opened.session_id;
+    client.readSessionBrowserStatus(targetSessionId).then(
+      (status) => {
+        if (!live) return;
+        setBrowserProbe((current) => ({
+          sessionId: targetSessionId,
+          status,
+          everAuthorized:
+            status.authorized ||
+            (current?.sessionId === targetSessionId && current.everAuthorized),
+        }));
+      },
+      () => {
+        if (!live) return;
+        setBrowserProbe((current) =>
+          current?.sessionId === targetSessionId ? current : null,
+        );
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [
+    browserAdvertised,
+    protocol.authorityKey,
+    protocol.client,
+    session.connected,
+    session.opened,
+  ]);
+  const currentBrowserProbe =
+    session.opened && browserProbe?.sessionId === session.opened.session_id
+      ? browserProbe
+      : null;
+  const [chatPanelTab, setChatPanelTab] = useState<
+    "outputs" | "browser" | "instructions"
+  >("outputs");
   const selectedPanelTab = chatOnScreen ? chatPanelTab : panelLayout.tab;
+  const browserAvailable =
+    browserAdvertised &&
+    Boolean(
+      currentBrowserProbe &&
+      (currentBrowserProbe.status.authorized ||
+        (currentBrowserProbe.everAuthorized && selectedPanelTab === "browser")),
+    );
   const activePanelTab =
-    selectedPanelTab === "instructions" && !instructionsAvailable
+    (selectedPanelTab === "instructions" && !instructionsAvailable) ||
+    (selectedPanelTab === "browser" && !browserAvailable)
       ? chatOnScreen
         ? "outputs"
         : "overview"
       : selectedPanelTab;
-  const chatOutputsOnly = chatOnScreen && !instructionsAvailable;
+  const chatOutputsOnly =
+    chatOnScreen && !instructionsAvailable && !browserAvailable;
   const panelOpen = compact
     ? panelDrawerOpen
     : chatOnScreen
@@ -3670,7 +3731,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       setChatPanelTab(
         tab === "instructions" && instructionsAvailable
           ? "instructions"
-          : "outputs",
+          : tab === "browser" && browserAvailable
+            ? "browser"
+            : "outputs",
       );
       if (overlay) setPanelDrawerOpen(true);
       else setChatPanelOpen(true);
@@ -3909,7 +3972,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
       onTabChange={(tab) => {
         if (chatOnScreen)
-          setChatPanelTab(tab === "instructions" ? tab : "outputs");
+          setChatPanelTab(
+            tab === "instructions" || tab === "browser" ? tab : "outputs",
+          );
         else setPanelLayout((current) => ({ ...current, tab }));
       }}
       onWidthChange={(width) =>
@@ -3942,6 +4007,26 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
       delivered={deliveredFiles}
       access={attachmentAccess}
+      browser={
+        browserAvailable && protocol.client && session.opened
+          ? {
+              client: protocol.client,
+              sessionId: session.opened.session_id,
+              connected: session.connected,
+              authorityKey: protocol.authorityKey,
+              initialStatus: currentBrowserProbe?.status ?? null,
+              onStatusChange: (nextStatus) =>
+                setBrowserProbe((current) => ({
+                  sessionId: nextStatus.sessionId,
+                  status: nextStatus,
+                  everAuthorized:
+                    nextStatus.authorized ||
+                    (current?.sessionId === nextStatus.sessionId &&
+                      current.everAuthorized),
+                })),
+            }
+          : null
+      }
       instructions={
         instructionsAvailable && protocol.client && session.opened
           ? {

@@ -8,6 +8,7 @@ export const SESSION_PANEL_TABS = [
   "files",
   "changes",
   "outputs",
+  "browser",
   "automation",
   "instructions",
 ] as const;

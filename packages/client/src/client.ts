@@ -10,6 +10,14 @@ import {
   parseInstructionSource,
   parseInstructionSources,
 } from "./session-instructions.ts";
+import {
+  SESSION_BROWSER_ATTACH,
+  SESSION_BROWSER_DETACH,
+  SESSION_BROWSER_STATUS,
+  SESSION_BROWSER_VIEW_FEATURE,
+  parseSessionBrowserAttachResult,
+  parseSessionBrowserStatus,
+} from "./session-browser.ts";
 import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import { APPUI_MEMORY_SESSION_SCOPE_FEATURE } from "./memory-methods.ts";
 import {
@@ -169,6 +177,7 @@ export const DEFAULT_UI_FEATURES = [
   EXTERNAL_DRIVER_V1_UI_FEATURE,
   MCP_CONNECTOR_MANAGE_V1,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
+  SESSION_BROWSER_VIEW_FEATURE,
 ] as const;
 
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -886,6 +895,30 @@ export class OctosUiClient {
       INSTRUCTIONS_READ,
       { session_id: sessionId },
       parseInstructionSources,
+    );
+  }
+
+  readSessionBrowserStatus(sessionId: string) {
+    return this.validatedRequest(
+      SESSION_BROWSER_STATUS,
+      { session_id: sessionId },
+      (value) => parseSessionBrowserStatus(value, sessionId),
+    );
+  }
+
+  attachSessionBrowser(sessionId: string) {
+    return this.validatedRequest(
+      SESSION_BROWSER_ATTACH,
+      { session_id: sessionId },
+      (value) => parseSessionBrowserAttachResult(value, sessionId),
+    );
+  }
+
+  detachSessionBrowser(sessionId: string, viewerId: string) {
+    return this.validatedRequest(
+      SESSION_BROWSER_DETACH,
+      { session_id: sessionId, viewer_id: viewerId },
+      (value) => (isRecord(value) && value.ok === true ? { ok: true } : null),
     );
   }
 
