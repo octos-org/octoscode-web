@@ -917,6 +917,11 @@ export function ConnectorsSettingsContent({
                   {server.tools.length ? (
                     <details>
                       <summary>{t("Tools")}</summary>
+                      <p className={styles.meta}>
+                        {t(
+                          "When a tool returns an interactive card, expand the tool step to read its text result. Card controls are unavailable in this web app.",
+                        )}
+                      </p>
                       <ul>
                         {server.tools.map((tool) => (
                           <li key={tool}>{tool}</li>
