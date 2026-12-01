@@ -7170,6 +7170,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   )}
                   {session.connected && session.opened && (
                     <SessionBranches
+                      catalog={visibleCatalog.get(
+                        session.opened.workspace_root ?? "",
+                      )}
                       active={session.opened}
                       sessions={navigableSessions}
                       disabled={Boolean(

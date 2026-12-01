@@ -7,17 +7,20 @@ import {
   knownSessionKey,
   type KnownSessionRef,
 } from "../session/known-session-registry.ts";
+import type { WorkspaceCatalogState } from "../session/workspace-session-catalog.ts";
 import styles from "./HistoryDialog.module.css";
 
 export function SessionBranches({
   active,
   sessions,
+  catalog,
   disabled,
   onSelect,
   sessionTitle,
 }: {
   active: SessionOpened;
   sessions: readonly KnownSessionRef[];
+  catalog?: WorkspaceCatalogState | undefined;
   disabled: boolean;
   sessionTitle: (row: KnownSessionRef) => string;
   onSelect: (key: string) => Promise<boolean>;
@@ -26,8 +29,8 @@ export function SessionBranches({
   const titleId = useId();
   const [open, setOpen] = useState(false);
   const family = useMemo(
-    () => sessionFamily(active, sessions),
-    [active, sessions],
+    () => sessionFamily(active, sessions, catalog),
+    [active, sessions, catalog],
   );
   if (family.length < 2) return null;
   const byId = new Map(family.map((row) => [row.sessionId, row]));
@@ -62,9 +65,7 @@ export function SessionBranches({
               onClick={() => setOpen(false)}
             />
           </header>
-          <p>
-            {t("Branches recorded in this tab for this workspace and profile.")}
-          </p>
+          <p>{t("Visible branches in this workspace and profile.")}</p>
           <ul className={styles.branches}>
             {family.map((row) => {
               const current = row.sessionId === active.session_id;
@@ -112,6 +113,7 @@ export function SessionBranches({
 function sessionFamily(
   active: SessionOpened,
   sessions: readonly KnownSessionRef[],
+  catalog?: WorkspaceCatalogState,
 ): KnownSessionRef[] {
   const scoped = sessions.filter(
     (row) =>
@@ -119,8 +121,37 @@ function sessionFamily(
       row.profileId === active.active_profile_id,
   );
   const byId = new Map(scoped.map((row) => [row.sessionId, row]));
+  // An authoritative listing can remove the last edge after a parent deletion
+  // or ID reuse. Older servers still support this tab's confirmed fork receipts.
+  if (catalog?.forkOriginsComplete) byId.clear();
+  if (
+    catalog?.status === "loaded" &&
+    catalog.canonicalRoot === active.workspace_root
+  ) {
+    const rows = catalog.sessions.filter(
+      (row) =>
+        row.workspaceRoot === active.workspace_root &&
+        row.profileId === active.active_profile_id,
+    );
+    const visible = new Set(rows.map((row) => row.sessionId));
+    for (const row of rows) {
+      const origin =
+        row.fork && visible.has(row.fork.parentSessionId)
+          ? row.fork
+          : undefined;
+      if (catalog.forkOriginsComplete || origin) {
+        byId.set(row.sessionId, {
+          sessionId: row.sessionId,
+          profileId: row.profileId,
+          workspaceRoot: row.workspaceRoot,
+          lastOpenedAt: 0,
+          ...(origin ? { fork: origin } : {}),
+        });
+      }
+    }
+  }
   const children = new Map<string, KnownSessionRef[]>();
-  for (const row of scoped) {
+  for (const row of byId.values()) {
     const parent = row.fork?.parentSessionId;
     if (!parent || !byId.has(parent)) continue;
     const siblings = children.get(parent);
