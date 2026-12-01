@@ -1,0 +1,52 @@
+name: Install Playwright browsers
+description: Install the requested Linux browsers and their system dependencies
+inputs:
+  browsers:
+    description: Space-separated Playwright browser names
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Resolve Playwright version
+      id: playwright
+      shell: bash
+      run: |
+        version=$(pnpm exec playwright --version)
+        echo "version=${version#Version }" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key:
+          playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.browsers
+          }}-${{ steps.playwright.outputs.version }}
+
+    - name: Install browser system dependencies
+      shell: bash
+      env:
+        PLAYWRIGHT_BROWSERS: ${{ inputs.browsers }}
+      run: |
+        # install-deps invokes apt through sudo on the ephemeral runner.
+        sudo tee /etc/apt/apt.conf.d/99-playwright-network >/dev/null <<'APT'
+        Acquire::Retries "5";
+        Acquire::http::Timeout "15";
+        Acquire::https::Timeout "15";
+        APT
+        read -r -a browsers <<< "$PLAYWRIGHT_BROWSERS"
+        if ! timeout 4m pnpm exec playwright install-deps "${browsers[@]}"; then
+          echo "::warning::Browser system dependency install failed. Retrying in 10 seconds."
+          sleep 10
+          timeout 4m pnpm exec playwright install-deps "${browsers[@]}"
+        fi
+
+    - name: Install browser binaries
+      shell: bash
+      env:
+        PLAYWRIGHT_BROWSERS: ${{ inputs.browsers }}
+      run: |
+        read -r -a browsers <<< "$PLAYWRIGHT_BROWSERS"
+        if ! timeout 3m pnpm exec playwright install "${browsers[@]}"; then
+          echo "::warning::Browser binary install failed. Retrying in 10 seconds."
+          sleep 10
+          timeout 3m pnpm exec playwright install "${browsers[@]}"
+        fi
