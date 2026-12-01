@@ -34,6 +34,14 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
 
+  function clearBranchError() {
+    if (
+      notice === "turn_commit_branch_exists" ||
+      notice === "turn_commit_invalid_branch"
+    )
+      setNotice("");
+  }
+
   async function perform(confirm: boolean) {
     if (busy.current || (confirm && !review)) return;
     busy.current = true;
@@ -77,10 +85,11 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
       )
         setReview(null);
       setNotice(
-        known ??
-          (confirm
+        known
+          ? kind
+          : confirm
             ? "Commit status is unknown. Retry to retrieve the result."
-            : "Could not load the commit review. Try again."),
+            : "Could not load the commit review. Try again.",
       );
     } finally {
       busy.current = false;
@@ -104,7 +113,7 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
     new TextEncoder().encode(message).length <= 4096;
   return (
     <section className={styles.commit} aria-label={t("Local Git commit")}>
-      {notice && <p role="alert">{t(notice)}</p>}
+      {notice && <p role="alert">{t(errors[notice] ?? notice)}</p>}
       {!review ? (
         <button
           type="button"
@@ -134,7 +143,10 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
             <textarea
               value={message}
               disabled={locked}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                if (notice === "turn_commit_invalid_message") setNotice("");
+              }}
             />
           </label>
           <label>
@@ -142,7 +154,10 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
             <select
               value={newBranch ? "new" : "current"}
               disabled={locked}
-              onChange={(e) => setNewBranch(e.target.value === "new")}
+              onChange={(e) => {
+                setNewBranch(e.target.value === "new");
+                clearBranchError();
+              }}
             >
               <option value="current">
                 {t("Current branch ({branch})", { branch: review.branch })}
@@ -157,7 +172,10 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
                 <input
                   value={branch}
                   disabled={locked}
-                  onChange={(e) => setBranch(e.target.value)}
+                  onChange={(e) => {
+                    setBranch(e.target.value);
+                    clearBranchError();
+                  }}
                 />
               </label>
               <small>

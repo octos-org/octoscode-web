@@ -439,6 +439,7 @@ export class ActiveSessionRuntime<
   #identityValidated = false;
   #serverCapabilities: UiProtocolCapabilities | undefined;
   #sessionCapabilities: UiProtocolCapabilities | undefined;
+  #capabilityRead = 0;
   #opened: SessionOpened | null = null;
   #phase: ActiveSessionRuntimePhase = "idle";
   #status: ConnectionStatus = "idle";
@@ -473,6 +474,44 @@ export class ActiveSessionRuntime<
 
   currentAuthority(): ActiveSessionAuthority<Client> | null {
     return this.#authority;
+  }
+
+  async refreshSessionCapabilities(
+    client: Client,
+    sessionId: string,
+  ): Promise<void> {
+    const authority = this.#authority;
+    if (
+      !authority?.opened ||
+      authority.client !== client ||
+      authority.sessionId !== sessionId
+    )
+      return;
+    const read = ++this.#capabilityRead;
+    try {
+      const opened = await this.#readOpenedSession(
+        authority,
+        authority.config,
+        this.#projection.snapshot().cursor,
+      );
+      if (this.#authority !== authority || read !== this.#capabilityRead)
+        return;
+      this.#opened = opened;
+      this.#sessionCapabilities = opened.capabilities;
+      this.#authority = authorityWith(authority, {
+        opened,
+        capabilities: opened.capabilities,
+      });
+      this.#publish();
+    } catch (reason) {
+      if (this.#authority !== authority || read !== this.#capabilityRead)
+        return;
+      this.#logDiagnostic(
+        "failed",
+        reason instanceof Error ? reason.message : String(reason),
+      );
+      this.#publish();
+    }
   }
 
   /** Detached by a lost transport and not yet resumed, restored or retired. */
@@ -1041,6 +1080,41 @@ export class ActiveSessionRuntime<
     }, delayMs);
   }
 
+  async #readOpenedSession(
+    authority: ActiveSessionAuthority<Client>,
+    config: Readonly<SessionConnectionInput>,
+    resumeCursor?: UiCursor | null,
+  ): Promise<SessionOpened> {
+    const result = await authority.client.openSession({
+      session_id: config.sessionId,
+      ...(config.profileId ? { profile_id: config.profileId } : {}),
+      ...(config.cwd ? { cwd: config.cwd } : {}),
+      ...(resumeCursor ? { after: resumeCursor } : {}),
+    });
+    assertConnected(authority.client);
+    if (result.opened.session_id !== config.sessionId) {
+      throw new Error(
+        `session/open returned ${result.opened.session_id}, expected ${config.sessionId}`,
+      );
+    }
+    if (
+      config.profileId &&
+      result.opened.active_profile_id !== config.profileId
+    ) {
+      throw new Error(
+        `session/open returned Profile ${result.opened.active_profile_id ?? "<missing>"}, expected ${config.profileId}`,
+      );
+    }
+    if (config.cwd && result.opened.workspace_root !== config.cwd) {
+      throw new Error(
+        `session/open returned workspace ${result.opened.workspace_root ?? "<missing>"}, expected ${config.cwd}`,
+      );
+    }
+    this.#options.validateServerCapabilities(result.opened.capabilities);
+    this.#options.validateSessionCapabilities(result.opened.capabilities);
+    return result.opened;
+  }
+
   async #reconnect(target: RuntimeTarget): Promise<void> {
     if (!this.#retryEnabled || this.#target !== target) return;
     const resumeCursor =
@@ -1084,49 +1158,22 @@ export class ActiveSessionRuntime<
         return;
       }
 
-      const result = await authority.client.openSession({
-        session_id: target.config.sessionId,
-        ...(target.config.profileId
-          ? { profile_id: target.config.profileId }
-          : {}),
-        ...(target.config.cwd ? { cwd: target.config.cwd } : {}),
-        ...(resumeCursor ? { after: resumeCursor } : {}),
-      });
+      const opened = await this.#readOpenedSession(
+        authority,
+        target.config,
+        resumeCursor,
+      );
       if (!this.isCurrent(authority)) return;
-      assertConnected(authority.client);
-      if (result.opened.session_id !== target.config.sessionId) {
-        throw new Error(
-          `session/open returned ${result.opened.session_id}, expected ${target.config.sessionId}`,
-        );
-      }
-      if (
-        target.config.profileId &&
-        result.opened.active_profile_id !== target.config.profileId
-      ) {
-        throw new Error(
-          `session/open returned Profile ${result.opened.active_profile_id ?? "<missing>"}, expected ${target.config.profileId}`,
-        );
-      }
-      if (
-        target.config.cwd &&
-        result.opened.workspace_root !== target.config.cwd
-      ) {
-        throw new Error(
-          `session/open returned workspace ${result.opened.workspace_root ?? "<missing>"}, expected ${target.config.cwd}`,
-        );
-      }
-      this.#options.validateServerCapabilities(result.opened.capabilities);
-      this.#options.validateSessionCapabilities(result.opened.capabilities);
-      const config = committedSessionConfig(target.config, result.opened);
+      const config = committedSessionConfig(target.config, opened);
       this.#target = { kind: "session", config };
-      this.#opened = result.opened;
+      this.#opened = opened;
       this.#identityValidated = true;
-      this.#serverCapabilities = result.opened.capabilities;
-      this.#sessionCapabilities = result.opened.capabilities;
+      this.#serverCapabilities = opened.capabilities;
+      this.#sessionCapabilities = opened.capabilities;
       this.#authority = authorityWith(authority, {
         config,
-        opened: result.opened,
-        capabilities: result.opened.capabilities,
+        opened,
+        capabilities: opened.capabilities,
       });
       await this.#hydrate(this.#authority, "reconnect");
     } catch (reason) {
