@@ -3,7 +3,7 @@
  *
  * The empty-catalog route to Settings › Providers must fire ONLY on a SETTLED,
  * completed `profile/llm/list` read whose result is genuinely unusable:
- * the method was advertised, a fetch finished, it is not in flight, and the
+ * the method was advertised, a fetch succeeded, it is not in flight, and the
  * list has no usable (available + selected) primary — including empty.
  *
  * It must NEVER fire when the read has not completed. Pre-session the hook's
@@ -30,14 +30,14 @@ export interface NoModelSetupInput {
   readonly loading: boolean;
   /** The last settled list. */
   readonly models: readonly NoModelSetupModel[];
-  /** True only after a profile/llm/list completed (settled evidence). */
-  readonly fetched?: boolean | undefined;
+  /** The current session’s latest list request returned its models. */
+  readonly fetched: boolean;
 }
 
 /** Route ONLY on settled, fetched, unusable evidence — never on absence. */
 export function shouldRouteNoModelSetup(input: NoModelSetupInput): boolean {
   if (!input.available) return false;
   if (input.loading) return false;
-  if (input.fetched !== true) return false;
+  if (!input.fetched) return false;
   return !input.models.some((model) => model.available && model.selected);
 }

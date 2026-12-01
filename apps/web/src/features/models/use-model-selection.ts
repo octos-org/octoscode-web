@@ -19,6 +19,7 @@ export interface ModelSelectionRuntimeState {
   available: boolean;
   editable: boolean;
   loading: boolean;
+  fetched: boolean;
   busy: boolean;
   models: ProfileLlmModel[];
   restartHint: boolean;
@@ -31,6 +32,7 @@ const EMPTY_MODEL_SELECTION: ModelSelectionRuntimeState = {
   available: false,
   editable: false,
   loading: false,
+  fetched: false,
   busy: false,
   models: [],
   restartHint: false,
@@ -93,6 +95,7 @@ export function useModelSelection(dependencies: ModelSelectionDependencies) {
     lastSeenSelectionRef.current = null;
     setState((current) => ({
       ...current,
+      fetched: false,
       loading: false,
       busy: false,
       available: supportsMethod(
@@ -124,7 +127,12 @@ export function useModelSelection(dependencies: ModelSelectionDependencies) {
       return;
     }
     const request = refreshRequestsRef.current.begin(client, sessionId);
-    setState((snapshot) => ({ ...snapshot, loading: true, error: null }));
+    setState((snapshot) => ({
+      ...snapshot,
+      loading: true,
+      fetched: false,
+      error: null,
+    }));
     try {
       const result = await client.listProfileModels({
         session_id: sessionId,
@@ -139,6 +147,7 @@ export function useModelSelection(dependencies: ModelSelectionDependencies) {
       setState((snapshot) => ({
         ...snapshot,
         loading: false,
+        fetched: true,
         models: result.models,
       }));
       observeListResult(result.models);
