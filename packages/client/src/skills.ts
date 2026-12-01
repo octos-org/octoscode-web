@@ -5,6 +5,7 @@ import { APPUI_SKILL_METHODS } from "./skill-methods.ts";
 
 export interface InstalledSkill {
   name: string;
+  description: string | null;
   version: string | null;
   toolCount: number;
   sourceRepo: string | null;
@@ -87,6 +88,22 @@ const bytes = (v: unknown): v is number | null =>
 const exactCommit = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
 
+const descriptionEncoder = new TextEncoder();
+const maxDescriptionBytes = 1024;
+
+function installedDescription(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const description = value.trim();
+  if (
+    !description ||
+    description.length > maxDescriptionBytes ||
+    /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(description) ||
+    descriptionEncoder.encode(description).length > maxDescriptionBytes
+  )
+    return null;
+  return description;
+}
+
 /** Narrow projection of the audited rc11 SkillEntry wire, including explicit nulls. */
 export function parseInstalledSkills(
   value: unknown,
@@ -118,6 +135,7 @@ export function parseInstalledSkills(
     names.add(row.name);
     result.push({
       name: row.name,
+      description: installedDescription(row.description),
       version: row.version,
       toolCount: row.tool_count,
       sourceRepo: row.source_repo,

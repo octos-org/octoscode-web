@@ -292,7 +292,10 @@ export function SkillsSettingsContent({
                 <strong>{skill.name}</strong>
                 <span>{skill.version ?? t("Version not reported")}</span>
               </div>
-              <p>{t("Description not reported by the server.")}</p>
+              <p>
+                {skill.description ??
+                  t("Description not reported by the server.")}
+              </p>
               <p>
                 {skill.sourceRepo ?? t("Source not reported")} ·{" "}
                 {skill.toolCount} {t("tools")}
