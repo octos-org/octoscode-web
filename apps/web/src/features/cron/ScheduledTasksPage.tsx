@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   CORE_UI_METHODS,
   supportsMethod,
@@ -44,9 +50,11 @@ import {
   CoreUpgradeNotice,
   coreUpgrade,
 } from "../connection/core-requirements.tsx";
+import { NotificationDestination } from "../im-notifications/NotificationDestination.tsx";
 import styles from "./ScheduledTasksPage.module.css";
 
 interface ScheduledTasksPageProps {
+  profileId?: string;
   client: OctosUiClient;
   capabilities: UiProtocolCapabilities;
   sessionId: string;
@@ -73,6 +81,7 @@ const REPEATS: readonly { value: RepeatKind; label: string }[] = [
 ];
 
 export function ScheduledTasksPage({
+  profileId,
   client,
   capabilities,
   sessionId,
@@ -619,6 +628,17 @@ export function ScheduledTasksPage({
                 <JobRow
                   key={job.id}
                   job={job}
+                  notifications={
+                    profileId &&
+                    supportsMethod(capabilities, "notification/get") && (
+                      <NotificationDestination
+                        client={client}
+                        capabilities={capabilities}
+                        profileId={profileId}
+                        source={{ kind: "cron", id: job.id }}
+                      />
+                    )
+                  }
                   outcome={outcomes.get(job.id) ?? { kind: "never" }}
                   reasons={reasons}
                   now={shownNow}
@@ -779,6 +799,7 @@ function RepeatFields({
 }
 
 function JobRow({
+  notifications,
   job,
   outcome,
   reasons,
@@ -798,6 +819,7 @@ function JobRow({
   onDelete,
   onOpenRun,
 }: {
+  notifications: ReactNode;
   job: CronJob;
   outcome: RunOutcome;
   reasons: ReadonlyMap<string, string | null>;
@@ -935,6 +957,7 @@ function JobRow({
           </>
         ) : null}
       </div>
+      {notifications}
     </article>
   );
 }

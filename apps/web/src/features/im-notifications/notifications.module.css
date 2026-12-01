@@ -1,0 +1,77 @@
+.panel {
+  margin-block: 0.75rem;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+.panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.body,
+.body label,
+.receipts,
+.receipts li {
+  display: grid;
+  gap: 0.45rem;
+}
+.body {
+  padding-block: 0.75rem;
+}
+.body p,
+.body h3,
+.receipts {
+  margin: 0;
+}
+.body select {
+  width: fit-content;
+  max-width: 100%;
+  font: inherit;
+}
+.body h3 {
+  font-size: 1rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.receipts {
+  list-style: none;
+  padding: 0;
+}
+.receipts li {
+  padding-block: 0.5rem;
+  border-block-end: 1px solid var(--dsw-alias-border-l2);
+}
+.receipts time {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.body select,
+.actions button {
+  box-sizing: border-box;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 0.5rem;
+  background: var(--dsw-specific-selector);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+.actions button:not(:disabled),
+.body select:not(:disabled) {
+  cursor: pointer;
+}
+.actions button:disabled,
+.body select:disabled {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 0.65;
+}
+@media (pointer: coarse) {
+  .panel summary,
+  .actions button,
+  .body select {
+    min-height: 2.75rem;
+  }
+}

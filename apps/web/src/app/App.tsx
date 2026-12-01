@@ -669,6 +669,14 @@ const ArchivedSessionsDialog = lazyNamed(
   () => import("../features/shell/ArchivedSessionsDialog.tsx"),
   (module) => module.ArchivedSessionsDialog,
 );
+const NotificationDestination = lazyNamed(
+  () => import("../features/im-notifications/NotificationDestination.tsx"),
+  (module) => module.NotificationDestination,
+);
+const NotificationLink = lazyNamed(
+  () => import("../features/im-notifications/NotificationLink.tsx"),
+  (module) => module.NotificationLink,
+);
 const SavedSessionLinkPanel = lazyNamed(
   () => import("../features/session-links/SavedSessionLinkPanel.tsx"),
   (module) => module.SavedSessionLinkPanel,
@@ -1254,6 +1262,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     },
   };
 
+  const [notificationId, setNotificationId] = useState(() =>
+    new URLSearchParams(window.location.search).get("notification"),
+  );
   const [savedLink, setSavedLink] = useState(() => {
     const key = new URLSearchParams(window.location.search).get("s");
     return key ? { key, reference: parseSavedSessionReference(key) } : null;
@@ -6546,6 +6557,27 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     );
   }
 
+  if (notificationId !== null) {
+    return (
+      <SurfaceBoundary
+        fallback={<DeferredSurface label="Loading notification…" />}
+      >
+        <NotificationLink
+          key={protocol.authorityKey}
+          client={session.authenticated ? protocol.client : null}
+          capabilities={session.capabilities}
+          eventId={notificationId}
+          onDismiss={() => {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("notification");
+            window.history.replaceState(window.history.state, "", url);
+            setNotificationId(null);
+          }}
+        />
+      </SurfaceBoundary>
+    );
+  }
+
   return (
     <div className="app-shell">
       {session.authenticated ? (
@@ -8799,6 +8831,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   }
                 >
                   <ScheduledTasksPage
+                    key={JSON.stringify([
+                      protocol.authorityKey,
+                      settingsProfileId,
+                      session.opened?.workspace_root,
+                      session.opened?.session_id,
+                    ])}
+                    profileId={settingsProfileId}
                     client={protocol.client}
                     capabilities={session.capabilities!}
                     sessionId={session.opened!.session_id}
@@ -9479,6 +9518,30 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         attentionSettings={attentionSettings}
                       />
                     )}
+                    {session.connected &&
+                      protocol.client &&
+                      session.capabilities &&
+                      session.opened &&
+                      settingsProfileId && (
+                        <Suspense fallback={null}>
+                          <NotificationDestination
+                            key={JSON.stringify([
+                              protocol.authorityKey,
+                              settingsProfileId,
+                              session.opened.workspace_root,
+                              session.opened.session_id,
+                            ])}
+                            client={protocol.client}
+                            capabilities={session.capabilities}
+                            profileId={settingsProfileId}
+                            workspaceRoot={session.opened.workspace_root}
+                            source={{
+                              kind: "session",
+                              id: session.opened.session_id,
+                            }}
+                          />
+                        </Suspense>
+                      )}
                     <WhatsNewSettings onOpen={openWhatsNew} />
                   </section>
                   <section data-settings-group="">
