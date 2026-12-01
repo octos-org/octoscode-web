@@ -7,6 +7,44 @@ import { observeSent } from "./turn-observers";
 const settings = (page: Page) =>
   page.getByRole("group", { name: "Message settings" });
 
+test("a phone draft can retry dictation after a speech network error", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+      value: async () => [{ kind: "audioinput" }],
+    });
+    let offline = true;
+    class Recognition {
+      onerror!: (event: { error: string }) => void;
+      onstart!: () => void;
+      start() {
+        if (offline) {
+          offline = false;
+          this.onerror({ error: "network" });
+        } else {
+          this.onstart();
+        }
+      }
+      abort() {}
+    }
+    Object.assign(window, { SpeechRecognition: Recognition });
+  });
+  await startSession(page, "/workspace/phone-dictation");
+  await messageBox(page).fill("Meeting notes");
+  const mic = page.getByRole("button", { name: "Hold to talk" });
+  await mic.press("Space");
+  await mic.focus();
+  await page.keyboard.down("Space");
+  await expect(
+    page.getByRole("button", { name: "Release to finish" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.up("Space");
+  await expect(messageBox(page)).toHaveValue("Meeting notes");
+});
+
 test("another folder starts a new session that keeps the unsent text", async ({
   page,
 }) => {

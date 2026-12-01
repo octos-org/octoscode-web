@@ -2688,6 +2688,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Your browser may send audio to its speech service.":
     "浏览器可能会将音频发送至其语音识别服务。",
   "No speech was recognized. Try again.": "没有识别到语音，请再试一次。",
+  "Your browser couldn't reach its speech service. You can type or hold to talk again later.":
+    "浏览器连不上语音识别服务。你可以继续打字，或稍后再按住说话。",
   "Microphone access was denied. Check your browser permissions.":
     "麦克风访问被拒绝，请检查浏览器权限。",
   "Speech recognition is unavailable. You can still type your message.":
