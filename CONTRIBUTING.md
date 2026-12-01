@@ -37,13 +37,11 @@ checksummed pinned runtime gate described in
 - Preserve server-owned session, permission, diff, task, and replay truth.
 - Add unit coverage for decoders/reducers and a browser flow for material user
   behavior. Keep accessibility assertions on blocking surfaces.
-- Test lines may not grow on net: the `check` job compares a pull request's test
-  lines with its base and fails on any increase
-  (`node scripts/test-growth.mjs --base origin/main` shows the same numbers
-  locally). Pay for a new test by deleting as much elsewhere in the same pull
-  request; when that cannot be done, lead-web may approve growth of up to 150
-  lines with the `test-growth-approved` label, and above 150 only a label added
-  by a person counts (see
+- Test lines may not grow on net (shu, 12-01): the `check` job compares a pull
+  request or merge group's test lines with its base and fails on any net
+  increase (`node scripts/test-growth.mjs --base origin/main` shows the same
+  numbers locally). Pay for every new test by deleting at least as many old test
+  lines in the same pull request — there is no label bypass (see
   [Test growth ratchet](docs/testing.md#test-growth-ratchet)).
 - [`apps/web/TESTS-KEPT.md`](apps/web/TESTS-KEPT.md) lists the apps/web unit
   tests that stay, each with its category and what it guards; apps/web unit

@@ -14,21 +14,15 @@
 // *_test.rs, test_*.rs or tests.rs, and otherwise only their #[cfg(test)]
 // modules. A file's lines are its newline count plus one.
 //
-// A pull request (or its merge group) that adds lines fails unless its last
-// LABEL event is a real `labeled` by a valid approver, not a bot (shu, 11-10,
-// 11-25, 11-27): a human author's own label never counts; the shared agent
-// account (anantheparty) approves someone else's PR with no line cap and its
-// own PRs up to 150 lines (lead-web review, written down in docs/testing.md);
-// any other person (non-author, non-bot) approves any PR. Missing author fails
-// closed. Exact rules are in test-growth-approval.mjs. A push to main only
-// reports.
+// A pull request or merge group that adds test lines on net (> 0) fails
+// unconditionally (shu, 12-01): new tests must be offset by deleting at least
+// as many old test lines in the same pull request, with no label bypass or
+// author/account exception. Net growth <= 0 passes. A push to main only
+// reports. Exact rules are in test-growth-approval.mjs.
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { promisify } from "node:util";
-import { LABEL, approval, growthError } from "./test-growth-approval.mjs";
-
-const execFileAsync = promisify(execFile);
+import { evaluateGrowth, growthError } from "./test-growth-approval.mjs";
 
 const SCRIPT_TEST =
   /(\.(test|spec)\.(ts|tsx|js|jsx|mjs)$)|(^test_.*\.py$)|(_test\.py$)/;
@@ -78,31 +72,17 @@ if (changed.length > 0) {
     console.log(`  ${signed(delta).padStart(7)}  ${path}`);
 }
 
-if (growth <= 0) process.exit(0);
-if (!event.enforce) {
-  console.log(`Not enforced on ${event.name}: reported only.`);
+const verdict = evaluateGrowth(growth, event.name);
+if (verdict.ok) {
+  if (verdict.note) console.log(verdict.note);
   process.exit(0);
 }
-const verdict = event.pullRequest
-  ? approval(
-      growth,
-      await labelEvents(event.pullRequest),
-      event.pullRequest.author,
-    )
-  : { approved: false, note: "No pull request to read a label from." };
-if (verdict.approved) {
-  console.log(
-    `Growth of ${signed(growth)} approved: ${LABEL} added by ${verdict.by}.`,
-  );
-  process.exit(0);
-}
-console.log(verdict.note);
 const grown = changed.filter(({ delta }) => delta > 0).map(({ path }) => path);
 console.log(`::error title=Test lines grew::${growthError(growth, grown)}`);
 process.exit(1);
 
 /**
- * The CI event: which base to compare with, and whether growth fails.
+ * The CI event and which base revision to compare with.
  * A pull_request checkout is the merge commit, whose first parent is the base
  * branch it was merged onto; a merge group carries its own base.
  */
@@ -111,72 +91,15 @@ async function ciEvent() {
   const payload = process.env.GITHUB_EVENT_PATH
     ? JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, "utf8"))
     : {};
-  if (name === "pull_request")
-    return {
-      name,
-      enforce: true,
-      base: "HEAD^1",
-      pullRequest: {
-        number: payload.pull_request.number,
-        author: payload.pull_request?.user?.login ?? null,
-      },
-    };
+  if (name === "pull_request") return { name, base: "HEAD^1" };
   if (name === "merge_group") {
-    const number = /\/pr-(\d+)-/.exec(payload.merge_group.head_ref)?.[1];
-    return {
-      name,
-      enforce: true,
-      base: payload.merge_group.base_sha,
-      // The merge group names no author. Read it from the pull request, or
-      // the approval check fails closed and every grown PR leaves the queue.
-      pullRequest: number
-        ? { number: Number(number), author: await pullRequestAuthor(number) }
-        : null,
-    };
+    return { name, base: payload.merge_group?.base_sha };
   }
   const before = payload.before;
   return {
     name,
-    enforce: false,
     base: before && !/^0+$/.test(before) ? before : undefined,
-    pullRequest: null,
   };
-}
-
-/** Who opened the pull request; null when it cannot be read. */
-async function pullRequestAuthor(number) {
-  const repository = process.env.GITHUB_REPOSITORY;
-  try {
-    return (
-      (await gh(`repos/${repository}/pulls/${number}`, ".user.login")) || null
-    );
-  } catch {
-    return null;
-  }
-}
-
-/** The pull request's LABEL additions and removals, oldest first. */
-async function labelEvents(pullRequest) {
-  const repository = process.env.GITHUB_REPOSITORY;
-  return (
-    await gh(
-      `repos/${repository}/issues/${pullRequest.number}/events`,
-      `.[] | select((.event == "labeled" or .event == "unlabeled") and .label.name == "${LABEL}") | {event, login: .actor.login, type: .actor.type}`,
-      true,
-    )
-  )
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-async function gh(endpoint, jq, paginate = false) {
-  const { stdout } = await execFileAsync(
-    "gh",
-    ["api", ...(paginate ? ["--paginate"] : []), endpoint, "--jq", jq],
-    { maxBuffer: 16 * 1024 * 1024 },
-  );
-  return stdout.trim();
 }
 
 /** A commit id for `rev`, fetching it when the shallow checkout lacks it. */

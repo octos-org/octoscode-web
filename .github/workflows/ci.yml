@@ -76,8 +76,6 @@ jobs:
       - name: Test growth ratchet
         if: ${{ !cancelled() }}
         run: node scripts/test-growth.mjs
-        env:
-          GH_TOKEN: ${{ github.token }}
 
   e2e:
     runs-on: ubuntu-latest
