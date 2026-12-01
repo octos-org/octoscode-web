@@ -7,6 +7,36 @@
 import { FLEET_ZH_COPY } from "../fleet/fleet-copy.ts";
 
 const catalog: Readonly<Record<string, string>> = {
+  Discover: "发现",
+  "Browse reviewed connectors, skills and expert teams.":
+    "浏览经过审查的连接器、技能和专家团。",
+  "Search the registry": "搜索目录",
+  Category: "类别",
+  "All categories": "全部类别",
+  "The discovery registry could not be loaded.": "无法加载发现目录。",
+  "Loading registry…": "正在加载目录…",
+  "0 reviewed entries in this registry.": "此目录有 0 个已审查条目。",
+  "{shown} of {total} reviewed entries":
+    "显示 {shown} 个，共 {total} 个已审查条目",
+  "The registry does not specify permissions.": "注册表未说明所需权限。",
+  "No written review summary was published.": "注册表未发布审查摘要。",
+  "Review record": "审查记录",
+  "Connector URL": "连接器地址",
+  "Choose team": "选择专家团",
+  "This action is unavailable in the current session.":
+    "当前会话不支持此操作。",
+  "Add by source": "按来源添加",
+  "Review a skill source": "审查技能来源",
+  "This session cannot add skills or connectors by source.":
+    "当前会话无法按来源添加技能或连接器。",
+  "The server registry and the discovery entry identify different commits.":
+    "服务器注册表与发现条目记录的提交不同。",
+  "This connector is not on the server’s stdio allowlist.":
+    "此连接器不在服务器的 stdio 许可名单中。",
+  "Select a skill to add its instruction to the draft. Select it again to remove it.":
+    "选择技能可将使用说明加入草稿，再选一次即可移除。",
+  "Use the {name} skill.": "使用「{name}」技能。",
+  "Add connector": "添加连接器",
   "No skills installed. Installed skills add reusable instructions or tools to this profile.":
     "还没有安装技能。技能可以为这个配置档案添加可复用的指令或工具。",
   "No connectors are loaded. Connectors make tools from other services available to Octos.":
