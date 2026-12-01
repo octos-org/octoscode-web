@@ -1,0 +1,25 @@
+{
+  "coreRevision": "f49830d945f921716249c49b8cedfa43ee1f7236",
+  "presets": [
+    {
+      "id": "learning",
+      "template": "quarto-lesson",
+      "pages": ["home", "lesson-1", "lesson-2"]
+    },
+    {
+      "id": "astro",
+      "template": "astro-site",
+      "pages": ["overview", "guide", "reference"]
+    },
+    {
+      "id": "nextjs",
+      "template": "nextjs-app",
+      "pages": ["home", "contact", "privacy"]
+    },
+    {
+      "id": "react",
+      "template": "react-vite",
+      "pages": ["home", "workspace", "roadmap"]
+    }
+  ]
+}

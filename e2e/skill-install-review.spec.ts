@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { messageBox, FIXTURE_ORIGIN, startSession } from "./fixture-session";
-import { sendError, sendResult } from "./wire";
+import { messageBox, startSession } from "./fixture-session";
+import {
+  advertiseOperations,
+  interceptRequests,
+  sendError,
+  sendResult,
+} from "./wire";
+import gateway from "./fixtures/site-presets-gateway.json" with { type: "json" };
 import { axeViolations } from "./axe";
 
 /**
@@ -37,6 +43,7 @@ const SAMPLE = {
 };
 // What the one real registry row looks like: every optional fact missing.
 const BARE = {
+  ...SAMPLE,
   name: "bare",
   description: "Says little",
   repo: "example/bare",
@@ -47,12 +54,9 @@ const BARE = {
   requires: [] as string[],
   provides_tools: false,
   tags: [] as string[],
-  installed: false,
-  installed_skills: [] as string[],
 };
 
 interface Fake {
-  packages: Record<string, unknown>[];
   /** Every install request the page sends, answered or not. */
   installs: Record<string, unknown>[];
   /** Typed refusal the next reviewed install answers with, or "hang". */
@@ -83,103 +87,79 @@ async function fakeRegistry(page: Page, options: { reviewed?: boolean } = {}) {
     ? [SEARCH, INSTALL, INSTALL_REVIEWED, LIST]
     : [SEARCH, INSTALL, LIST];
   const fake: Fake = {
-    packages: options.reviewed ? [REVIEWED, BARE] : [SAMPLE, BARE],
     installs: [],
     installFails: null,
     listed: [],
   };
-  const advertise = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(advertise);
-    if (value === null || typeof value !== "object") return value;
-    return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [
-        key,
-        key === "supported_methods" && Array.isArray(entry)
-          ? [...new Set([...entry, ...methods])]
-          : key === "supported_features" && Array.isArray(entry)
-            ? [
-                ...new Set([
-                  ...entry,
-                  ...(options.reviewed ? [REVIEWED_FEATURE] : []),
-                ]),
-              ]
-            : advertise(entry),
-      ]),
-    );
-  };
-  await page.routeWebSocket(
-    (url) => url.origin === FIXTURE_ORIGIN.replace("http:", "ws:"),
-    (route) => {
-      const server = route.connectToServer();
-      server.onMessage((message) =>
-        route.send(JSON.stringify(advertise(JSON.parse(String(message))))),
-      );
-      route.onMessage((message) => {
-        const { id, method, params } = JSON.parse(String(message));
-        const reply = (result: unknown) => sendResult(route, id, result);
-        const profile_id = params?.profile_id;
-        if (method === LIST) {
-          reply({
-            profile_id,
-            count: fake.listed.length,
-            skills: fake.listed,
+  await interceptRequests(
+    page,
+    ({ id, method, params }, route) => {
+      const reply = (result: unknown) => sendResult(route, id, result);
+      const profile_id = params?.profile_id;
+      if (method === LIST) {
+        reply({
+          profile_id,
+          count: fake.listed.length,
+          skills: fake.listed,
+        });
+      } else if (method === SEARCH) {
+        reply({
+          profile_id,
+          packages: [options.reviewed ? REVIEWED : SAMPLE, BARE],
+          ...(options.reviewed ? { server_platform: "linux-x86_64" } : {}),
+        });
+      } else if (method === INSTALL_REVIEWED) {
+        fake.installs.push(params);
+        if (fake.installFails === "hang") {
+          // Never reply: the client's request timeout makes the outcome
+          // genuinely unknown while the socket stays healthy.
+        } else if (fake.installFails) {
+          sendError(route, id, {
+            code: -32602,
+            message: `registry entry changed`,
+            data: { kind: fake.installFails },
           });
-        } else if (method === SEARCH) {
-          reply({
-            profile_id,
-            packages: fake.packages,
-            ...(options.reviewed ? { server_platform: "linux-x86_64" } : {}),
-          });
-        } else if (method === INSTALL_REVIEWED) {
-          fake.installs.push(params);
-          if (fake.installFails === "hang") {
-            // Never reply: the client's request timeout makes the outcome
-            // genuinely unknown while the socket stays healthy.
-          } else if (fake.installFails) {
-            sendError(route, id, {
-              code: -32602,
-              message: `registry entry changed`,
-              data: { kind: fake.installFails },
-            });
-          } else {
-            fake.listed = [
-              {
-                name: "news",
-                version: "1.0.0",
-                description: PACKAGED_DESCRIPTION,
-                tool_count: 0,
-                source_repo: "example/reviewed",
-                source_commit: REVIEWED_COMMIT,
-                reviewed_at: REVIEWED_AT,
-                artifact_sha256: REVIEWED_DIGEST,
-              },
-            ];
-            reply({
-              profile_id,
-              ok: true,
-              installed: ["reviewed"],
-              package: "reviewed",
-              repo: "example/reviewed",
+        } else {
+          fake.listed = [
+            {
+              name: "news",
+              version: "1.0.0",
+              description: PACKAGED_DESCRIPTION,
+              tool_count: 0,
+              source_repo: "example/reviewed",
               source_commit: REVIEWED_COMMIT,
               reviewed_at: REVIEWED_AT,
-              platform: "linux-x86_64",
               artifact_sha256: REVIEWED_DIGEST,
-              artifact_bytes: 42,
-            });
-          }
-        } else if (method === INSTALL) {
-          // The legacy branch-following method must never be called.
-          fake.installs.push({ legacy: true, ...params });
+            },
+          ];
           reply({
             profile_id,
             ok: true,
-            installed: ["sample"],
-            skipped: [],
-            deps_installed: [],
+            installed: ["reviewed"],
+            package: "reviewed",
+            repo: "example/reviewed",
+            source_commit: REVIEWED_COMMIT,
+            reviewed_at: REVIEWED_AT,
+            platform: "linux-x86_64",
+            artifact_sha256: REVIEWED_DIGEST,
+            artifact_bytes: 42,
           });
-        } else server.send(message);
-      });
+        }
+      } else if (method === INSTALL) {
+        fake.installs.push({ legacy: true, ...params });
+        sendError(route, id, {
+          code: -32601,
+          message: "Unexpected legacy install",
+        });
+      } else return false;
+      return true;
     },
+    (frame) =>
+      advertiseOperations(
+        frame.result,
+        methods,
+        options.reviewed ? [REVIEWED_FEATURE] : [],
+      ),
   );
   return fake;
 }
@@ -190,6 +170,12 @@ async function start(page: Page) {
   await composer.fill("/skills");
   await composer.press("Enter");
   return page.getByRole("dialog", { name: "Profile skills" });
+}
+
+async function openWorkflows(page: Page) {
+  await page.getByRole("button", { name: "Skills", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Skill workflows" }).click();
+  return page.getByRole("dialog", { name: "Skill workflows" });
 }
 
 async function searchRegistry(dialog: Locator) {
@@ -283,14 +269,27 @@ test("reviews an unlisted source without storing it", async ({ page }) => {
   expect(stored).not.toContain("example.com/a.git");
 });
 
+async function reviewRegistryPackage(dialog: Locator) {
+  await searchRegistry(dialog);
+  await dialog
+    .getByRole("button", { name: "Review the source of reviewed" })
+    .click();
+}
+
+async function requestReviewedInstall(dialog: Locator) {
+  await review(dialog)
+    .getByRole("button", { name: "Install this reviewed object" })
+    .click();
+  return dialog.getByRole("region", { name: "Confirm skill change" });
+}
+
 test("installs exactly the reviewed object and re-reads the server", async ({
   page,
 }) => {
   const fake = await fakeRegistry(page, { reviewed: true });
   await startSession(page, "/workspace/skill-workflow-review");
   await messageBox(page).fill("Today's headlines");
-  await page.getByRole("button", { name: "Skills", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Skill workflows" }).click();
+  await openWorkflows(page);
   await page
     .getByRole("button", { name: "Review the source of reviewed" })
     .click();
@@ -302,12 +301,7 @@ test("installs exactly the reviewed object and re-reads the server", async ({
   );
   await expect(panel).toContainText("install exactly this reviewed commit");
 
-  await panel
-    .getByRole("button", { name: "Install this reviewed object" })
-    .click();
-  const confirm = dialog.getByRole("region", {
-    name: "Confirm skill change",
-  });
+  const confirm = await requestReviewedInstall(dialog);
   await expect(confirm).toContainText(REVIEWED_COMMIT);
   await expect(confirm).toContainText(REVIEWED_DIGEST);
   await expect(
@@ -345,13 +339,8 @@ test("installs exactly the reviewed object and re-reads the server", async ({
 
   // A refused install names its package, keeps the server's words folded
   // away, and replaces the earlier success instead of standing under it.
-  await searchRegistry(dialog);
-  await dialog
-    .getByRole("button", { name: "Review the source of reviewed" })
-    .click();
-  await panel
-    .getByRole("button", { name: "Install this reviewed object" })
-    .click();
+  await reviewRegistryPackage(dialog);
+  await requestReviewedInstall(dialog);
   fake.installFails = "reviewed_install_registry_mismatch";
   await confirm.getByRole("button", { name: "Confirm install" }).click();
   const alert = dialog.getByRole("alert");
@@ -378,19 +367,11 @@ test("an unconfirmed install is re-read from the server, never claimed", async (
   test.setTimeout(120_000);
   const fake = await fakeRegistry(page, { reviewed: true });
   const dialog = await start(page);
-  await searchRegistry(dialog);
-  await dialog
-    .getByRole("button", { name: "Review the source of reviewed" })
-    .click();
-  await review(dialog)
-    .getByRole("button", { name: "Install this reviewed object" })
-    .click();
+  await reviewRegistryPackage(dialog);
+  const confirm = await requestReviewedInstall(dialog);
   // The socket drops before any receipt: the outcome is genuinely unknown.
   fake.installFails = "hang";
-  await dialog
-    .getByRole("region", { name: "Confirm skill change" })
-    .getByRole("button", { name: "Confirm install" })
-    .click();
+  await confirm.getByRole("button", { name: "Confirm install" }).click();
 
   // The alert lands only after the client's 30s request timeout.
   await expect(dialog.getByRole("alert")).toContainText(
@@ -399,4 +380,35 @@ test("an unconfirmed install is re-read from the server, never claimed", async (
   );
   await expect(dialog.getByRole("alert")).not.toContainText(/installed/i);
   await expect.poll(() => fake.installs.length).toBe(1);
+});
+
+test("site presets follow the installed skill version and the gateway page order", async ({
+  page,
+}) => {
+  const fake = await fakeRegistry(page);
+  const site = {
+    name: "mofa-site",
+    version: "0.1.0",
+    source_repo: "mofa-org/mofa-skills",
+    tool_count: 1,
+  };
+  fake.listed = [site];
+  await startSession(page, "/workspace/site-presets");
+  const dialog = await openWorkflows(page);
+  await dialog.getByRole("combobox").selectOption("Build a website");
+  const chooser = dialog.getByRole("combobox", { name: "Website preset" });
+  for (const { id, template, pages } of gateway.presets) {
+    await chooser.selectOption(id);
+    await expect(dialog.getByText(`Template: ${template}`)).toBeVisible();
+    await expect(dialog.getByRole("listitem").locator("code")).toHaveText(
+      pages,
+    );
+  }
+  site.version = "0.1.1";
+  await dialog.getByRole("button", { name: "Refresh skills" }).click();
+  await expect(dialog.getByRole("status")).toContainText("unavailable");
+  await expect(chooser).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Add to draft" }),
+  ).toHaveCount(0);
 });
