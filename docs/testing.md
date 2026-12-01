@@ -197,6 +197,15 @@ exact queued turn to complete. This proves shared-session ownership and FIFO
 behavior against real Core with a stub provider; it is separate from the real
 model gate below and does not imply external-driver support.
 
+## Restoring tool results after reload
+
+Run `node scripts/run-live-e2e.mjs hydrated-tool-outcomes.spec.ts` with the live
+connection and workspace variables below, a Core with UPCR-2026-086, and a model
+that can call `exec_command`. Use a disposable Python workspace with a passing
+`python3 -m unittest -v` suite. The browser runs two identical failing commands
+and the suite in one turn, then compares the three tool cards with their
+restored identities, names, outcomes and full output.
+
 ## Opt-in live model gate
 
 The live gate consumes a real provider and mutates the explicitly supplied

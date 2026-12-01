@@ -44,6 +44,8 @@ export interface TimelineEntry {
   streamId?: string;
   turnSettled?: true;
   toolSettled?: true;
+  /** Keep the full persisted result when late tool previews arrive. */
+  durableToolOutput?: true;
   /** Core's file mutation tool reported its read-only filesystem denial. */
   readOnlyWriteDenied?: boolean;
   latestTurnOutcome?: string;
