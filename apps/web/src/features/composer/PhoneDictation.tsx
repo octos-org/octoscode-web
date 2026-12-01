@@ -100,6 +100,10 @@ export function PhoneDictation({
         cancel();
         if (error === "no-speech")
           setMessage("No speech was recognized. Try again.");
+        else if (error === "network")
+          setMessage(
+            "Your browser couldn't reach its speech service. You can type or hold to talk again later.",
+          );
         else {
           setService(null);
           setMessage(
