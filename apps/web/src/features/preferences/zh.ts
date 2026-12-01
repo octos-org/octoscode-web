@@ -3101,7 +3101,16 @@ const catalog: Readonly<Record<string, string>> = {
   // Quieter turn close and folded steps (T-0076).
   "Ran 1 step": "执行了 1 步",
   "Ran {count} steps": "执行了 {count} 步",
-  "Retried automatically {count} times": "已自动重试 {count} 次",
+  "Load saved output": "读取已保存的输出",
+  "No saved output was found for this call.": "找不到此次调用保存的输出。",
+  "Could not load the saved output. Try again.":
+    "无法读取已保存的输出，请重试。",
+  "1 file recorded; other changes not counted":
+    "已记录 1 个文件，其他更改未计入",
+  "1 failed step repeated successfully": "1 个失败步骤再次执行成功",
+  "{count} failed steps repeated successfully":
+    "{count} 个失败步骤再次执行成功",
+  "1 step failed": "1 步失败",
   "{count} steps failed": "{count} 步失败",
   "Turn ended": "本轮已结束",
   "{count} plan items": "{count} 项",

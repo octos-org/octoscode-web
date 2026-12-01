@@ -7480,15 +7480,25 @@ function streamTurn(socket, sessionId, params, nextCursor) {
   if (commandOutput) {
     const exit = commandOutput[1] ?? "0";
     const output = `${commandOutput[2]}\n\nExit code: ${exit}`;
+    const callId = `cmd-${turnId}`;
+    const { messages } = sessionState(sessionId);
+    messages.push({
+      seq: messages.length,
+      thread_id: threadId,
+      tool_call_id: callId,
+      role: "tool",
+      content: output,
+      persisted_at: new Date().toISOString(),
+    });
     notify(socket, sessionId, threadId, turnId, 2, nextCursor(), "tool_start", {
-      tool_call_id: `cmd-${turnId}`,
-      name: "bash",
-      arguments_preview: JSON.stringify({ command: "fixture" }),
+      tool_call_id: callId,
+      name: "exec_command",
+      arguments_preview: JSON.stringify({ cmd: "fixture" }),
     });
     notify(socket, sessionId, threadId, turnId, 3, nextCursor(), "tool_end", {
-      tool_call_id: `cmd-${turnId}`,
+      tool_call_id: callId,
       status: exit === "0" ? "complete" : "error",
-      output_preview: output,
+      output_preview: exit === "0" ? output : output.slice(0, 200) + "...",
     });
     notify(
       socket,

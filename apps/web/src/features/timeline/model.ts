@@ -1,3 +1,4 @@
+import { toolPreviewPrefix } from "./tool-preview.ts";
 import {
   CORE_UI_METHODS,
   isRecord,
@@ -41,11 +42,7 @@ export interface HydratedTimelineIdentityOptions {
   assistantIdentities?: readonly HydratedAssistantIdentity[];
 }
 
-export function timelineFromHydrate(
-  result: SessionHydrateResult,
-  identities: HydratedTimelineIdentityOptions = {},
-): TimelineEntry[] {
-  let entries: TimelineEntry[] = [];
+function hydratedMessageTurn(result: SessionHydrateResult) {
   // rc.9 transcript rows carry a thread_id but usually no turn_id. Only a
   // unique server-provided mapping can supply the missing turn identity.
   const turnByThread = new Map<string, string | null>();
@@ -62,6 +59,38 @@ export function timelineFromHydrate(
       existing === undefined || existing === turn.turn_id ? turn.turn_id : null,
     );
   }
+  return (message: {
+    turn_id?: string | undefined;
+    thread_id?: string | undefined;
+  }): string | undefined =>
+    message.turn_id ??
+    (message.thread_id
+      ? (turnByThread.get(message.thread_id) ?? undefined)
+      : undefined);
+}
+
+export function savedToolOutput(
+  result: SessionHydrateResult,
+  turnId: string,
+  entryId: string,
+): string | undefined {
+  const messageTurnId = hydratedMessageTurn(result);
+  const matches = result.messages?.filter(
+    (message) =>
+      message.role === "tool" &&
+      messageTurnId(message) === turnId &&
+      message.tool_call_id &&
+      toolEntryId(turnId, message.tool_call_id) === entryId,
+  );
+  return matches?.length === 1 ? matches[0]?.content : undefined;
+}
+
+export function timelineFromHydrate(
+  result: SessionHydrateResult,
+  identities: HydratedTimelineIdentityOptions = {},
+): TimelineEntry[] {
+  let entries: TimelineEntry[] = [];
+  const messageTurnId = hydratedMessageTurn(result);
   const positions = new Map<string, number>();
   const hydrateEntry = (entry: TimelineEntry) => {
     const index = positions.get(entry.id);
@@ -70,14 +99,6 @@ export function timelineFromHydrate(
       entries.push(entry);
     } else entries[index] = entry;
   };
-  const messageTurnId = (message: {
-    turn_id?: string | undefined;
-    thread_id?: string | undefined;
-  }): string | undefined =>
-    message.turn_id ??
-    (message.thread_id
-      ? (turnByThread.get(message.thread_id) ?? undefined)
-      : undefined);
   const userInputsByTurn = new Map<string, number>();
   const previousTools = new Map(
     (identities.previous ?? [])
@@ -1258,27 +1279,6 @@ function coalesceHydratedTools(
     index = end;
   }
   return next;
-}
-
-function toolPreviewPrefix(preview: string): string | null {
-  const limit = preview.endsWith("...")
-    ? 200
-    : preview.endsWith("…")
-      ? 2048
-      : 0;
-  if (!limit) return null;
-  const prefix = preview.slice(0, limit === 200 ? -3 : -1);
-  // rc.9 agent completion previews use 200 UTF-8 bytes + "..."; the protocol
-  // boundary separately caps other producers at 2048 bytes + "…".
-  // Recognize those boundaries, not arbitrary prose ending in an ellipsis.
-  const encoder = new TextEncoder();
-  const bytes = encoder.encode(prefix).length;
-  const normalized = prefix.trim();
-  return bytes >= limit - 3 &&
-    bytes <= limit &&
-    encoder.encode(normalized).length >= 80
-    ? normalized
-    : null;
 }
 
 function canonicalUserId(thread: string, seq: number): string {

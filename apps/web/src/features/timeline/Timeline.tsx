@@ -25,7 +25,8 @@ import {
   thinkingSummaryParts,
   type FoldState,
 } from "./folds.ts";
-import { toolTitle } from "./tool-presentation.ts";
+import { toolPreviewPrefix } from "./tool-preview.ts";
+import { isCommandTool, toolTitle } from "./tool-presentation.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { TurnSummary } from "./TurnSummary.tsx";
 import { recoveredFailuresByTurn } from "./turn-summary.ts";
@@ -407,6 +408,7 @@ export const Timeline = memo(function Timeline({
             key={item.entry.id}
             entry={item.entry}
             pinned
+            readToolOutput={receiptSource?.toolOutput}
             expanded={true}
             onToggleFold={toggleFold}
             workspaceFileReadAvailable={workspaceFileReadAvailable}
@@ -533,11 +535,6 @@ function toggleOnActivation(expanded: boolean | undefined, toggle: () => void) {
   };
 }
 
-/** Command tool names whose output is shell text (tool-presentation.ts). */
-function isCommandTool(name: string): boolean {
-  return ["bash", "shell", "run_command"].includes(name.trim().toLowerCase());
-}
-
 /** Disclosure state belongs to the reader, so completion never closes it. */
 function ReasoningBlock(props: FoldableBlockProps) {
   const { entry } = props;
@@ -591,9 +588,11 @@ function ToolBlock(
     /** Inside a step group, which renders the files itself. */
     grouped?: boolean;
     pinned?: boolean;
+    readToolOutput?: NonNullable<TurnReceiptSource>["toolOutput"];
   },
 ) {
-  const { entry, grouped, pinned } = props;
+  const { entry, grouped, pinned, readToolOutput } = props;
+  const { turnId } = entry;
   const Block = pinned ? "section" : "details";
   const Header = pinned ? "div" : "summary";
   const t = useUiText();
@@ -660,6 +659,14 @@ function ToolBlock(
             isCommandTool(entry.title) ? (
               <CommandOutput
                 body={entry.body}
+                readSaved={
+                  entry.status === "error" &&
+                  readToolOutput &&
+                  turnId &&
+                  toolPreviewPrefix(entry.body)
+                    ? () => readToolOutput(turnId, entry.id)
+                    : undefined
+                }
                 failed={entry.status === "error"}
               />
             ) : (
@@ -809,23 +816,38 @@ function StepGroup({
           {failedTurn ? (
             summary.failed + summary.retried ? (
               <span className={styles.stepGroupNote} data-tone="error">
-                {t("{count} steps failed", {
-                  count: summary.failed + summary.retried,
-                })}
+                {t(
+                  summary.failed + summary.retried === 1
+                    ? "1 step failed"
+                    : "{count} steps failed",
+                  {
+                    count: summary.failed + summary.retried,
+                  },
+                )}
               </span>
             ) : null
           ) : (
             <>
               {summary.retried ? (
                 <span className={styles.stepGroupNote}>
-                  {t("Retried automatically {count} times", {
-                    count: summary.retried,
-                  })}
+                  {t(
+                    summary.retried === 1
+                      ? "1 failed step repeated successfully"
+                      : "{count} failed steps repeated successfully",
+                    {
+                      count: summary.retried,
+                    },
+                  )}
                 </span>
               ) : null}
               {summary.failed ? (
                 <span className={styles.stepGroupNote} data-tone="error">
-                  {t("{count} steps failed", { count: summary.failed })}
+                  {t(
+                    summary.failed === 1
+                      ? "1 step failed"
+                      : "{count} steps failed",
+                    { count: summary.failed },
+                  )}
                 </span>
               ) : null}
             </>

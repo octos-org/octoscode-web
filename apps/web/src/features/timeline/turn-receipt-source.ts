@@ -14,6 +14,18 @@ export function turnReceiptSource(
 ) {
   if (!client || !sessionId) return undefined;
   return {
+    toolOutput: supportsMethod(capabilities, CORE_UI_METHODS.SESSION_HYDRATE)
+      ? async (turnId: string, entryId: string) => {
+          const result = await client.hydrateSession({
+            session_id: sessionId,
+            include: ["messages", "turns"],
+          });
+          if (result.session_id !== sessionId)
+            throw new Error("Mismatched session");
+          const { savedToolOutput } = await import("./model.ts");
+          return savedToolOutput(result, turnId, entryId);
+        }
+      : undefined,
     preview: supportsMethod(capabilities, CORE_UI_METHODS.DIFF_PREVIEW_GET)
       ? async (previewId: string) => {
           const { preview } = await client.getDiffPreview({

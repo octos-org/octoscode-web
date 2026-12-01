@@ -12,12 +12,30 @@ import styles from "./CommandOutput.module.css";
 export function CommandOutput({
   body,
   failed,
+  readSaved,
 }: {
   body: string;
   failed: boolean;
+  readSaved?: (() => Promise<string | undefined>) | undefined;
 }) {
   const t = useUiText();
-  const parts = useMemo(() => parseCommandOutput(body), [body]);
+  const [saved, setSaved] = useState<string>();
+  const [loadState, setLoadState] = useState<
+    "idle" | "loading" | "missing" | "error"
+  >("idle");
+  const output = saved ?? body;
+  const parts = useMemo(() => parseCommandOutput(output), [output]);
+  async function loadSaved() {
+    if (!readSaved) return;
+    setLoadState("loading");
+    try {
+      const text = await readSaved();
+      if (text !== undefined) setSaved(text);
+      setLoadState(text === undefined ? "missing" : "idle");
+    } catch {
+      setLoadState("error");
+    }
+  }
   const fold = useMemo(() => foldOutput(parts, failed), [parts, failed]);
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
@@ -103,8 +121,26 @@ export function CommandOutput({
     );
   };
 
+  const loadMessage =
+    loadState === "missing"
+      ? t("No saved output was found for this call.")
+      : loadState === "error"
+        ? t("Could not load the saved output. Try again.")
+        : undefined;
   return (
     <div className={styles.root} data-command-output>
+      {readSaved && saved === undefined && (
+        <>
+          <button
+            type="button"
+            disabled={loadState === "loading"}
+            onClick={() => void loadSaved()}
+          >
+            {t("Load saved output")}
+          </button>
+          {loadMessage && <span role="status">{loadMessage}</span>}
+        </>
+      )}
       <div className={styles.toolbar}>
         {parts.exitCode !== null ? (
           <span
