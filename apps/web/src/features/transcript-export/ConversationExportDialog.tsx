@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
@@ -18,10 +18,12 @@ export default function ConversationExportDialog({
   source: { client, sessionId },
   title,
   onClose,
+  printHost,
 }: {
   source: ConversationCopySource;
   title: string;
   onClose: () => void;
+  printHost: RefObject<HTMLDivElement | null>;
 }) {
   const t = useUiText();
   const lang = useUiLanguage();
@@ -59,13 +61,12 @@ export default function ConversationExportDialog({
     );
   };
   const print = () => {
-    if (!preview.current) return;
-    const paper = window.open("about:blank", "_blank");
-    if (!paper) {
-      setError("Allow a new window to print this conversation.");
-      return;
-    }
-    paper.opener = null;
+    if (!preview.current || !printHost.current) return;
+    // Android requests the print document again while its system panel is open.
+    // Keep it with this session when the export dialog closes.
+    const frame = document.createElement("iframe");
+    printHost.current.replaceChildren(frame);
+    const paper = frame.contentWindow!;
     const doc = paper.document;
     doc.documentElement.lang = lang;
     doc.title = title;
@@ -76,13 +77,26 @@ export default function ConversationExportDialog({
       window.location.href,
     ).href;
     const printDocument = () => {
-      if (paper.closed) return;
-      paper.focus();
+      if (!frame.isConnected) return;
+      // Android suggests the outer page's title as the PDF filename.
+      const previousTitle = document.title;
+      document.title = title;
+      const restored = new AbortController();
+      const restoreTitle = () => {
+        if (document.title === title) document.title = previousTitle;
+        restored.abort();
+      };
+      const options = { signal: restored.signal };
+      window.addEventListener("focus", restoreTitle, options);
+      window.addEventListener("pointerdown", restoreTitle, options);
+      window.addEventListener("keydown", restoreTitle, options);
+      paper.addEventListener("pagehide", restoreTitle, options);
       paper.print();
     };
     stylesheet.onload = stylesheet.onerror = printDocument;
     doc.body.append(doc.importNode(preview.current, true));
     doc.head.append(stylesheet);
+    onClose();
   };
   const hasContent =
     transcript &&

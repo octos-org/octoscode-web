@@ -53,6 +53,7 @@ export function ConversationActionsMenu({
   const [handoffOpen, setHandoffOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const printHost = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   // Requests made before this mount (a remount per Session) stay handled.
@@ -230,10 +231,12 @@ export function ConversationActionsMenu({
           ) : null}
         </div>
       ) : null}
+      <div ref={printHost} hidden />
       {exportOpen && copySource ? (
         <Suspense fallback={null}>
           <ConversationExportDialog
             source={copySource}
+            printHost={printHost}
             title={exportTitle}
             onClose={() => setExportOpen(false)}
           />

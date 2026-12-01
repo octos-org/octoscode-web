@@ -2857,8 +2857,6 @@ const catalog: Readonly<Record<string, string>> = {
     "Core 返回的会话记录不完整，请重新打开会话后重试。",
   "This Core can export its loaded history. Earlier archived messages may be missing.":
     "当前 Core 只能导出已加载的记录，较早的归档消息可能缺失。",
-  "Allow a new window to print this conversation.":
-    "请允许打开新窗口，以打印此会话。",
   "Copy as Markdown": "复制为 Markdown",
   system: "跟随系统",
   dark: "深色",
