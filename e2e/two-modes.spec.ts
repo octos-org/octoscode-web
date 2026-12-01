@@ -72,21 +72,15 @@ test("Chat and Code keep their own lists and selections, across notifications, r
     page.getByRole("heading", { name: "Chat", level: 1 }),
   ).toBeVisible();
   await expect(composer(page)).toBeHidden();
-  await expect(sessionRow(navigation, codeId)).toHaveCount(0);
-  // Other cases can create real chats in this profile. Both seeds must be
-  // present, and every session row must still belong to a Chat workspace.
-  await expect(chatRow(page, "Weekly notes draft")).toBeVisible();
-  const outline = chatRow(page, "Talk outline");
-  await expect(outline).toBeVisible();
-  await expect(
-    navigation.locator(
-      '[data-session-id]:not([data-session-id*="/srv/chats/"])',
-    ),
-  ).toHaveCount(0);
+  const rows = navigation.getByRole("treeitem");
+  await expect(rows).toContainText([/Weekly notes draft/, /Talk outline/]);
+  for (const row of await rows.all())
+    await expect(row).toHaveAttribute("data-session-id", /\/srv\/chats\//);
 
   await navigation.getByRole("button", { name: "Search sessions" }).click();
   const search = navigation.getByRole("textbox", { name: "Search sessions" });
   await search.fill("keynote");
+  const outline = chatRow(page, "Talk outline");
   await outline.click();
   await search.press("Escape");
   await expect(search).toBeHidden();
@@ -131,10 +125,8 @@ test("Chat and Code keep their own lists and selections, across notifications, r
   for (const features of frames.features)
     expect(features).toEqual(expect.arrayContaining(CHAT_FEATURES));
 
-  // Switching only navigates: no permission or profile change went out.
-  expect(frames.sent.filter((frame) => frame.method?.endsWith("/set"))).toEqual(
-    [],
-  );
+  const settingsWrites = frames.sent.filter((f) => f.method?.endsWith("/set"));
+  expect(settingsWrites).toEqual([]);
 
   // A phone opening the same link lands in Chat too, and switches from its
   // drawer, which stays open so the other list is one tap away.
