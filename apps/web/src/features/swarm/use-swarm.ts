@@ -101,6 +101,7 @@ export function useSwarm(api: SwarmApi, id: string) {
       busy = true;
       clearTimeout(polling);
       let data = { ...empty };
+      let retryList = false;
       try {
         data.list = await api.list(signal);
         if (signal.aborted) return;
@@ -125,10 +126,20 @@ export function useSwarm(api: SwarmApi, id: string) {
         }
       } catch (error) {
         data = { ...empty, listError: failure(error) };
-        watching = false;
-        stream?.abort();
-        clearTimeout(reconnect);
-        if (!signal.aborted) setLive(false);
+        // Keep following an active selection across transient transport loss.
+        // An authoritative refusal drops both the view and the subscription.
+        retryList =
+          Boolean(id || watching) &&
+          (error instanceof TypeError ||
+            (watching &&
+              error instanceof SwarmHttpError &&
+              error.status >= 500));
+        if (!retryList) {
+          watching = false;
+          stream?.abort();
+          clearTimeout(reconnect);
+          if (!signal.aborted) setLive(false);
+        }
       } finally {
         busy = false;
         if (!signal.aborted) {
@@ -138,7 +149,8 @@ export function useSwarm(api: SwarmApi, id: string) {
             schedule();
           }
           // Core indexes the dispatch after its final event. A reload can land in that gap.
-          else if (data.missing) polling = setTimeout(() => void read(), 5000);
+          else if (data.missing || retryList)
+            polling = setTimeout(() => void read(), 5000);
         }
       }
     }

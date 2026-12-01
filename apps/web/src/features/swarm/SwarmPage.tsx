@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { DispatchWindowBlocked } from "./dispatch-window.ts";
 import { randomUUID } from "../../shared/uuid.ts";
 import { isRecord } from "../../shared/guards.ts";
 import {
@@ -12,13 +13,7 @@ import { useSwarm, failure } from "./use-swarm.ts";
 import { swarmLocation, writeSwarmLocation } from "./route.ts";
 import styles from "./SwarmPage.module.css";
 
-function Evidence({
-  detail,
-  costs,
-}: {
-  detail: DispatchDetail;
-  costs: DispatchCosts | null;
-}) {
+function Evidence({ detail }: { detail: DispatchDetail }) {
   const t = useUiText();
   return (
     <>
@@ -54,32 +49,35 @@ function Evidence({
           </ul>
         </>
       )}
-      {costs && (
+    </>
+  );
+}
+
+function CostAttribution({ costs }: { costs: DispatchCosts }) {
+  const t = useUiText();
+  return (
+    <>
+      <h3>{t("Cost attribution")}</h3>
+      {costs.rows.length ? (
         <>
-          <h3>{t("Cost attribution")}</h3>
-          {costs.rows.length ? (
-            <>
-              <p>
-                {t("Total (USD)")} {costs.total}
-              </p>
-              <ul>
-                {costs.rows.map((a) => (
-                  <li key={a.id}>
-                    {a.contract} · {a.model} ·{" "}
-                    {t("USD {cost}", { cost: a.cost })}
-                    <br />
-                    {t("{input} input · {output} output tokens", {
-                      input: a.input,
-                      output: a.output,
-                    })}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p>{t("No cost entries recorded.")}</p>
-          )}
+          <p>
+            {t("Total (USD)")} {costs.total}
+          </p>
+          <ul>
+            {costs.rows.map((a) => (
+              <li key={a.id}>
+                {a.contract} · {a.model} · {t("USD {cost}", { cost: a.cost })}
+                <br />
+                {t("{input} input · {output} output tokens", {
+                  input: a.input,
+                  output: a.output,
+                })}
+              </li>
+            ))}
+          </ul>
         </>
+      ) : (
+        <p>{t("No cost entries recorded.")}</p>
       )}
     </>
   );
@@ -127,7 +125,7 @@ export function SwarmPage({
   readOnly: boolean;
 }) {
   const t = useUiText();
-  const api = useMemo(() => swarmApi(endpoint, token), [endpoint, token]);
+  const api = useMemo(() => swarmApi(endpoint, token, t), [endpoint, token, t]);
   const [id, setId] = useState(
     () => swarmLocation(new URL(window.location.href)) ?? "",
   );
@@ -164,7 +162,12 @@ export function SwarmPage({
     try {
       await operation(attempt.signal);
     } catch (err) {
-      if (!attempt.signal.aborted) setError(failure(err));
+      if (!attempt.signal.aborted)
+        setError(
+          err instanceof DispatchWindowBlocked
+            ? "Allow a dispatch window for this large contract, then start it again."
+            : failure(err),
+        );
     } finally {
       if (!attempt.signal.aborted) {
         action.current = null;
@@ -212,8 +215,9 @@ export function SwarmPage({
       } catch (err) {
         if (
           !signal.aborted &&
-          err instanceof SwarmHttpError &&
-          [400, 401, 403, 404, 413, 422, 503].includes(err.status)
+          (err instanceof DispatchWindowBlocked ||
+            (err instanceof SwarmHttpError &&
+              [400, 401, 403, 404, 413, 422, 503].includes(err.status)))
         ) {
           select(id);
           setCompose(true);
@@ -274,6 +278,11 @@ export function SwarmPage({
                 "Choose parallel, sequential, pipeline or fanout topology and enter the tool and task for each contract.",
               )}
             </p>
+            {new Blob([draft]).size >= 65536 && (
+              <p>
+                {t("Contracts over 64 KiB open in a separate dispatch window.")}
+              </p>
+            )}
             <button type="submit" disabled={busy}>
               {t("Start dispatch")}
             </button>
@@ -313,7 +322,10 @@ export function SwarmPage({
               </p>
             )}
             {data.detailError && <p role="alert">{t(data.detailError)}</p>}
-            {detail && <Evidence detail={detail} costs={data.costs} />}
+            {detail && <Evidence detail={detail} />}
+            {data.costs && (detail || data.costs.rows.length > 0) && (
+              <CostAttribution costs={data.costs} />
+            )}
             {data.costsError && (
               <p role="alert">
                 {t("Cost attribution")} · {t(data.costsError)}

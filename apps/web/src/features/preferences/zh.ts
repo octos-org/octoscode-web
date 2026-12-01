@@ -110,6 +110,16 @@ const catalog: Readonly<Record<string, string>> = {
   "Retryable failure": "失败，可重试",
   "Terminal failure": "最终失败",
   "1 attempt": "尝试 1 次",
+  "Allow a dispatch window for this large contract, then start it again.":
+    "请允许打开分发窗口，然后重新启动这份大契约。",
+  "Keep this window open until Core finishes the dispatch. You can refresh the workspace.":
+    "请保持此窗口打开，直到 Core 完成分发。工作区页面可以刷新。",
+  "Core finished the dispatch. You can close this window.":
+    "Core 已完成分发，可以关闭此窗口。",
+  "The dispatch response could not be confirmed. Return to the workspace to check the result.":
+    "未能确认分发响应，请返回工作区查看结果。",
+  "Contracts over 64 KiB open in a separate dispatch window.":
+    "超过 64 KiB 的契约将在单独的分发窗口中打开。",
   "Swarm orchestration": "Swarm 编排",
   "Loading dispatches…": "正在加载分发记录…",
   "Connect to a server to view dispatches.": "连接服务器后可查看分发记录。",

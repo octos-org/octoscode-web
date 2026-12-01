@@ -224,8 +224,11 @@ the Core admin REST API. Configure a Swarm backend on that Core to author
 dispatches. The browser reads the dispatch index, subtask results, review
 decision and cost ledger from that connection. Harness events trigger fresh
 reads. A dispatch link contains its ID; opening it or refreshing the page only
-reads the server. The current Core keeps the dispatch index in process memory,
-so a missing snapshot can also mean the server restarted.
+reads the server. For contracts over the browser’s 64 KiB keepalive limit, the
+submit button opens a separate window to keep the request alive during a
+workspace reload. Keep that window open until Core responds. The current Core
+keeps the dispatch index in process memory, so a missing snapshot can also mean
+the server restarted.
 
 The web app accepts the legacy `/swarm/` path through its SPA fallback and
 normalizes it to `?swarm=`. To migrate a separately hosted Core dashboard,

@@ -1,4 +1,6 @@
 import { serverApiUrl } from "@octos-org/octoscode-client/media";
+import type { UiText } from "../preferences/ui-text.tsx";
+import { submitInWindow } from "./dispatch-window.ts";
 import { isRecord } from "../../shared/guards.ts";
 
 export class SwarmHttpError extends Error {
@@ -45,7 +47,7 @@ function segment(id: string) {
   return encodeURIComponent(id);
 }
 
-export function swarmApi(endpoint: string, token: string) {
+export function swarmApi(endpoint: string, token: string, t: UiText) {
   async function request(
     path: string,
     signal: AbortSignal,
@@ -59,7 +61,9 @@ export function swarmApi(endpoint: string, token: string) {
         "swarm_dispatch,swarm_review_decision,sub_agent_dispatch,cost_attribution",
       );
     const payload = body === undefined ? undefined : JSON.stringify(body);
-    const response = await fetch(url, {
+    const keepalive =
+      payload !== undefined && new Blob([payload]).size <= 65536;
+    const init: RequestInit = {
       method: payload === undefined ? "GET" : "POST",
       credentials: "omit",
       redirect: "error",
@@ -72,10 +76,12 @@ export function swarmApi(endpoint: string, token: string) {
         ...(token ? { Authorization: "Bearer " + token } : {}),
         ...(payload ? { "Content-Type": "application/json" } : {}),
       },
-      ...(payload
-        ? { body: payload, keepalive: new Blob([payload]).size <= 60000 }
-        : {}),
-    });
+      ...(payload ? { body: payload, keepalive } : {}),
+    };
+    const response =
+      path === "swarm/dispatch" && !keepalive
+        ? await submitInWindow(url, init, t)
+        : await fetch(url, init);
     if (!response.ok) throw new SwarmHttpError(response.status);
     return response;
   }
