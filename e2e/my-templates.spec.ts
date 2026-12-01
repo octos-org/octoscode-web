@@ -6,7 +6,7 @@ import {
 import { expect, test } from "@playwright/test";
 
 // N78: save a turn as an editable My template, reuse, rename, delete.
-const PROMPT = "Say exactly OK";
+const PROMPT = "Say [greeting] to [name]";
 
 test("saves a turn as a template, reuses, renames and deletes it (N78)", async ({
   page,
@@ -17,7 +17,6 @@ test("saves a turn as a template, reuses, renames and deletes it (N78)", async (
   await composer.press("Enter");
   await page.getByRole("button", { name: "Save as my template" }).click();
   const dialog = page.getByRole("dialog", { name: "Save as my template" });
-  await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "Prompt" })).toHaveValue(
     PROMPT,
   );
@@ -36,30 +35,29 @@ test("saves a turn as a template, reuses, renames and deletes it (N78)", async (
     .getByRole("button", { name: /^my-templates$/ })
     .first()
     .click();
-  await messageBox(page).waitFor();
   const mine = page.locator('[data-my-templates="true"]');
   const row = (text: string) =>
     page.locator("[data-my-template]").filter({ hasText: text });
-  await expect(
-    row("Weekly notes").getByText("Bring the week's data."),
-  ).toBeVisible();
-  await row("Weekly notes")
-    .getByRole("button", { name: "Use template" })
-    .click();
-  await expect(composer).toHaveValue(PROMPT);
+  const weekly = row("Weekly notes");
+  await expect(weekly.getByText("Bring the week's data.")).toBeVisible();
+  // A keystroke can arrive before the next paint.
+  await page.clock.pauseAt(Date.now() + 5_000);
+  await weekly.getByRole("button", { name: "Use template" }).press("Enter");
+  await page.keyboard.insertText("hello");
+  await page.clock.resume();
+  await expect(composer).toHaveValue("Say hello to [name]");
   await expect(page.getByRole("article")).toHaveCount(0);
 
-  await row("Weekly notes").getByRole("button", { name: "Rename" }).click();
+  await weekly.getByRole("button", { name: "Rename" }).click();
   const rename = page.getByRole("textbox", { name: "New name" });
   await rename.fill("Weekly recap");
   await rename.press("Enter");
   await page.reload();
   await expect(mine.getByText("Weekly recap")).toBeVisible();
 
-  await row("Weekly recap").getByRole("button", { name: "Delete" }).click();
-  await row("Weekly recap")
-    .getByRole("button", { name: "Confirm delete" })
-    .click();
+  const recap = row("Weekly recap");
+  await recap.getByRole("button", { name: "Delete" }).click();
+  await recap.getByRole("button", { name: "Confirm delete" }).click();
   await expect(mine).toBeHidden();
 });
 
