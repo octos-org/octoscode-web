@@ -213,22 +213,22 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
   const questionDialog = page.getByRole("dialog", { name: QUESTION_TITLE });
   const seen = new Set<string>();
 
+  async function askQuestion() {
+    await sendPrompt(page, "Request question fixture");
+    await expect(questionDialog).toBeVisible();
+    return nextPendingQuestion(frames, seen);
+  }
+
   const aTitle = await selectedSessionId(sidebar);
-  await sendPrompt(page, "Request question fixture");
-  await expect(questionDialog).toBeVisible();
-  const a = await nextPendingQuestion(frames, seen);
+  const a = await askQuestion();
 
   const bTitle = await newSessionIn(sidebar, workspaceName);
   await expect(sessions).toHaveCount(2);
-  await sendPrompt(page, "Request question fixture");
-  await expect(questionDialog).toBeVisible();
-  const b = await nextPendingQuestion(frames, seen);
+  const b = await askQuestion();
 
   const cTitle = await newSessionIn(sidebar, workspaceName);
   await expect(sessions).toHaveCount(3);
-  await sendPrompt(page, "Request question fixture");
-  await expect(questionDialog).toBeVisible();
-  const c = await nextPendingQuestion(frames, seen);
+  const c = await askQuestion();
 
   // Three distinct Sessions, three distinct native question/turn ids, all
   // parked before any answer.

@@ -1,4 +1,5 @@
 import {
+  submitWithEnter,
   messageBox,
   startChineseWorkspace,
   connectAndStartWorkspace,
@@ -13,8 +14,7 @@ test("saves a turn as a template, reuses, renames and deletes it (N78)", async (
 }) => {
   await connectAndStartWorkspace(page, "/srv/work/my-templates");
   const composer = messageBox(page);
-  await composer.fill(PROMPT);
-  await composer.press("Enter");
+  await submitWithEnter(composer, PROMPT);
   await page.getByRole("button", { name: "Save as my template" }).click();
   const dialog = page.getByRole("dialog", { name: "Save as my template" });
   await expect(dialog.getByRole("textbox", { name: "Prompt" })).toHaveValue(
@@ -50,8 +50,7 @@ test("saves a turn as a template, reuses, renames and deletes it (N78)", async (
 
   await weekly.getByRole("button", { name: "Rename" }).click();
   const rename = page.getByRole("textbox", { name: "New name" });
-  await rename.fill("Weekly recap");
-  await rename.press("Enter");
+  await submitWithEnter(rename, "Weekly recap");
   await page.reload();
   await expect(mine.getByText("Weekly recap")).toBeVisible();
 
@@ -68,8 +67,7 @@ test.describe("zh", () => {
       page,
       `/workspace/t0882-zh-${Date.now()}`,
     );
-    await composer.fill("Say exactly OK");
-    await composer.press("Enter");
+    await submitWithEnter(composer, "Say exactly OK");
     await page.getByRole("button", { name: "存为我的模板" }).click();
     const dialog = page.getByRole("dialog", { name: "存为我的模板" });
     await expect(dialog.getByText(/名称|提示词/).first()).toBeVisible();
@@ -88,8 +86,7 @@ test("my templates stay inside their workspace and restore on switch (N78)", asy
   // Workspace A: save a template from a real turn.
   await connectAndStartWorkspace(page, "/srv/work/my-templates-a");
   const composer = messageBox(page);
-  await composer.fill(PROMPT);
-  await composer.press("Enter");
+  await submitWithEnter(composer, PROMPT);
   await page.getByRole("button", { name: "Save as my template" }).click();
   const dialog = page.getByRole("dialog", { name: "Save as my template" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Weekly notes");

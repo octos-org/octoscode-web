@@ -7,7 +7,7 @@ import {
   releaseTerminal,
 } from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
-import { connectAndStartWorkspace } from "./fixture-session";
+import { submitWithEnter, connectAndStartWorkspace } from "./fixture-session";
 import {
   composer,
   newSessionIn,
@@ -59,8 +59,7 @@ test("Escape after Ctrl+K closes the search palette: an unknown command fails cl
   // T-0749 F-01: the typed unknown command must fail closed — not select a
   // palette's first entry (/review), not clear the input via a review
   // confirmation card.
-  await input.fill("/n13_unknown_749");
-  await input.press("Enter");
+  await submitWithEnter(input, "/n13_unknown_749");
   await expect(page.getByText("/n13_unknown_749 is unavailable")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(wire.calls("turn/start")).toHaveLength(0);
@@ -201,8 +200,7 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
 /** T-0755: /context names Core's lifecycle values instead of echoing them. */
 async function openContext(page: Page, name: string) {
   const box = page.locator(".composer textarea");
-  await box.fill("/context");
-  await box.press("Enter");
+  await submitWithEnter(box, "/context");
   const dialog = page.getByRole("dialog", { name, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;

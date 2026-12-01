@@ -6,7 +6,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { connectAndStartWorkspace } from "./fixture-session";
+import { submitWithEnter, connectAndStartWorkspace } from "./fixture-session";
 import { composer } from "./sessions";
 import { observeFrames } from "./turn-observers";
 import { axeViolations } from "./axe";
@@ -21,8 +21,7 @@ const summary = (page: Page) =>
   page.getByRole("region", { name: "Turn summary" }).last();
 
 async function runTurn(page: Page, text: string) {
-  await composer(page).fill(text);
-  await composer(page).press("Enter");
+  await submitWithEnter(composer(page), text);
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(1);
 }
 
@@ -168,8 +167,7 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
 
   // A later turn closes the way back: the undone turn offers no redo, and
   // the new turn has its own undo.
-  await composer(page).fill("A second change after the undo");
-  await composer(page).press("Enter");
+  await submitWithEnter(composer(page), "A second change after the undo");
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(2);
   const summaries = page.getByRole("region", { name: "Turn summary" });
   await expect(summaries).toHaveCount(2);

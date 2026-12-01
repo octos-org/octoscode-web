@@ -20,6 +20,7 @@ import {
   reply,
   receive,
   sentFrames,
+  connectSocket,
   openSocket,
 } from "./fixtures/socket-client.ts";
 
@@ -61,10 +62,7 @@ describe("OctosUiClient", () => {
 
   it("rejects connect when the socket closes before opening, carrying the close frame", async () => {
     const socket = createSocket();
-    const client = new OctosUiClient({
-      endpoint: "http://127.0.0.1:50080",
-      webSocketFactory: () => socket as unknown as WebSocket,
-    });
+    const client = clientOver([socket]);
 
     const connecting = client.connect();
     socket.onclose?.({ code: 1013, reason: "try later" } as CloseEvent);
@@ -105,9 +103,7 @@ describe("OctosUiClient", () => {
       await first;
       expect(client.status).toBe("error");
       expect(oldSocket.close).toHaveBeenCalledOnce();
-      const retry = client.connect();
-      openSocket(socket);
-      await retry;
+      await connectSocket(client, socket);
       oldSocket.onopen?.({} as Event);
       oldSocket.onerror?.({} as Event);
       oldSocket.onclose?.({} as CloseEvent);
@@ -135,13 +131,9 @@ describe("OctosUiClient", () => {
       const notifications = vi.fn();
       client.subscribeErrors(errors);
       client.subscribeNotifications(notifications);
-      const first = client.connect();
-      openSocket(oldSocket);
-      await first;
+      await connectSocket(client, oldSocket);
       client.disconnect();
-      const second = client.connect();
-      openSocket(socket);
-      await second;
+      await connectSocket(client, socket);
       const pending = client.startTurn({
         session_id: "s",
         turn_id: "t",
@@ -206,9 +198,7 @@ describe("OctosUiClient", () => {
     const first = client.connect();
     const rejected = expect(first).rejects.toThrow("connection closed");
     client.disconnect();
-    const second = client.connect();
-    openSocket(socket);
-    await second;
+    await connectSocket(client, socket);
 
     oldSocket.onclose?.({} as CloseEvent);
 
@@ -314,14 +304,9 @@ describe("OctosUiClient", () => {
   it("rejects non-text frames and a second live connection", async () => {
     const socket = createSocket();
     const errors: Error[] = [];
-    const client = new OctosUiClient({
-      endpoint: "http://127.0.0.1:50080",
-      webSocketFactory: () => socket as unknown as WebSocket,
-    });
+    const client = clientOver([socket]);
     client.subscribeErrors((error) => errors.push(error));
-    const connecting = client.connect();
-    openSocket(socket);
-    await connecting;
+    await connectSocket(client, socket);
 
     await expect(client.connect()).rejects.toThrow("already connected");
     socket.onmessage?.({ data: new ArrayBuffer(1) } as MessageEvent);
@@ -339,9 +324,7 @@ describe("OctosUiClient", () => {
         webSocketFactory: () => socket as unknown as WebSocket,
       });
       client.subscribeErrors((error) => errors.push(error));
-      const connecting = client.connect();
-      openSocket(socket);
-      await connecting;
+      await connectSocket(client, socket);
 
       const pending = client.startTurn({
         session_id: "s1",
@@ -443,9 +426,7 @@ describe("OctosUiClient", () => {
     const oldSocket = createSocket();
     const newSocket = createSocket();
     const client = clientOver([oldSocket, newSocket]);
-    const connecting = client.connect();
-    openSocket(oldSocket);
-    await connecting;
+    await connectSocket(client, oldSocket);
 
     const mutation = client.setPermissionProfile(
       fixture.permission_profile_set.request as PermissionProfileSetParams,
@@ -454,9 +435,7 @@ describe("OctosUiClient", () => {
     expect(oldSocket.send).toHaveBeenCalledTimes(1);
     const rejected = expect(mutation).rejects.toThrow();
     client.disconnect();
-    const reconnecting = client.connect();
-    openSocket(newSocket);
-    await reconnecting;
+    await connectSocket(client, newSocket);
     await rejected;
     expect(newSocket.send).not.toHaveBeenCalled();
     client.disconnect();

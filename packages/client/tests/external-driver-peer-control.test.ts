@@ -3,7 +3,6 @@ import {
   ExternalDriverProtocolError,
   ExternalDriverRefusalError,
 } from "../src/external-driver.ts";
-import type { ExternalDriverControlContext } from "../src/external-driver.ts";
 import { createExternalDriverPeerCommands } from "../src/external-driver-peer-control.ts";
 import {
   DISPATCH_ARGS,
@@ -11,6 +10,8 @@ import {
   FENCE,
   TURN,
   capture,
+  controlContext,
+  DRIVER_SESSION as WORKER,
 } from "./fixtures/external-driver-wire.ts";
 
 /**
@@ -24,13 +25,6 @@ import {
  *  5. `validateFence` always threw a PEER_DISPATCH diagnostic.
  * 63 original control tests stay UNCHANGED; this file is additive.
  */
-
-/** Captured master session; its wire base is `dev:local:tui`. */
-const MASTER = "dev:local:tui#peer-abc";
-const PROFILE = "dev";
-/** Native worker session for slug `abc` = captured base + `#peer-abc`. */
-const WORKER = "dev:local:tui#peer-abc";
-/** Valid-shape session from a DIFFERENT master base, same slug. */
 
 interface LooseCommands {
   peerDispatch(args: unknown): Promise<unknown>;
@@ -59,26 +53,13 @@ const CONTROL_PARAMS = {
 
 function leafContext(
   reply: () => unknown = () => structuredClone(DISPATCH_REPLY),
-): {
-  calls: Array<{ method: string; params: Record<string, unknown> }>;
-  commands: LooseCommands;
-} {
-  const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
-  const context = {
-    rpc: {
-      request: async (method: string, params: Record<string, unknown>) => {
-        calls.push({ method, params });
-        return reply();
-      },
-    },
-    sessionId: MASTER,
-    profileId: PROFILE,
-    topic: "peer-abc",
-    supportedMethods: new Set<string>(["peer/dispatch", "peer/control"]),
-    featureAdvertised: true,
-  } as unknown as ExternalDriverControlContext;
+) {
+  const { context, request } = controlContext({
+    methods: ["peer/dispatch", "peer/control"],
+    respond: async () => reply(),
+  });
   return {
-    calls,
+    calls: request.mock.calls,
     commands: createExternalDriverPeerCommands(
       context,
     ) as unknown as LooseCommands,

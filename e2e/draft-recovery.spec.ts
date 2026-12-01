@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { messageBox, startSession } from "./fixture-session";
+import { submitWithEnter, messageBox, startSession } from "./fixture-session";
 import { interceptRequests, sendResult } from "./wire";
 import { observeSent } from "./turn-observers";
 import { stopButton } from "./sessions";
@@ -45,8 +45,7 @@ test("a message sent while Octos is unreachable waits, survives reload, and goes
   offline = true;
   for (const socket of sockets) await socket.close();
   await expect(page.getByText("Reconnecting to Octos")).toBeVisible();
-  await input.fill("Written and sent while offline");
-  await input.press("Enter");
+  await submitWithEnter(input, "Written and sent while offline");
   const held = page.getByRole("region", { name: "1 waiting to send" });
   await expect(held).toContainText("Written and sent while offline");
   await expect(input).toHaveValue("");
@@ -122,8 +121,7 @@ test("a Ctrl+K palette command keeps an unsent plain-text draft; a typed command
     .click();
   await expect(input).toHaveValue(text);
 
-  await input.fill("/rewind");
-  await input.press("Enter");
+  await submitWithEnter(input, "/rewind");
   await expect(rewindDialog).toBeVisible();
   await expect(page.locator(".composer textarea")).toHaveValue("");
   await page.keyboard.press("Escape");
@@ -138,8 +136,7 @@ test("editing a sent message keeps the old turn on its own branch", async ({
   const rewinds = observeSent(page, "session/rollback");
   await startSession(page, "/workspace/edit-resend");
   const input = messageBox(page);
-  await input.fill("Original instruction");
-  await input.press("Enter");
+  await submitWithEnter(input, "Original instruction");
   await expect.poll(() => starts().length).toBe(1);
   await expect(stopButton(page)).toBeHidden();
   const row = page
@@ -152,8 +149,7 @@ test("editing a sent message keeps the old turn on its own branch", async ({
   await expect(row).toHaveCount(0);
   expect(rewinds()).toHaveLength(1);
   expect(starts()).toHaveLength(1);
-  await input.fill("Revised instruction");
-  await input.press("Enter");
+  await submitWithEnter(input, "Revised instruction");
   await expect.poll(() => starts().length).toBe(2);
   await expect(stopButton(page)).toBeHidden();
   await page.getByRole("button", { name: "Branches", exact: true }).click();

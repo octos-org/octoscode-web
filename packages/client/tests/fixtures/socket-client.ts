@@ -37,9 +37,7 @@ export async function connectClient(
     webSocketFactory: () => socket as unknown as WebSocket,
     ...overrides,
   });
-  const connecting = client.connect();
-  openSocket(socket);
-  await connecting;
+  await connectSocket(client, socket);
   return { socket, client };
 }
 
@@ -48,6 +46,12 @@ interface SentFrame {
   id: string;
   method: string;
   params: Record<string, unknown>;
+}
+
+export async function connectSocket(client: OctosUiClient, socket: TestSocket) {
+  const connecting = client.connect();
+  openSocket(socket);
+  await connecting;
 }
 
 export function openSocket(socket: TestSocket) {

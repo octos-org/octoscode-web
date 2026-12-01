@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { disconnect } from "./fixture-controls";
-import { messageBox, startSession } from "./fixture-session";
+import { submitWithEnter, messageBox, startSession } from "./fixture-session";
 import { productNavigation, sessionRow, stopButton } from "./sessions";
 import { interceptRequests, sendEnvelope, sendResult } from "./wire";
 
@@ -51,13 +51,12 @@ test("continues past an unknown turn without replaying it or losing the queue an
   await startSession(page, "/workspace/runtime-recovery");
   const composer = messageBox(page);
   await expect(composer).toBeVisible();
-  await composer.fill(
+  await submitWithEnter(
+    composer,
     "A turn whose acknowledgement survives but ledger does not",
   );
-  await composer.press("Enter");
   await expect(stopButton(page)).toBeVisible();
-  await composer.fill("Send this queued message once");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Send this queued message once");
   await expect(composer).toHaveValue("");
   await disconnect(request);
   const check = page.getByRole("button", { name: "Check status", exact: true });

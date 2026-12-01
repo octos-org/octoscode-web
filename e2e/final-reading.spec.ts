@@ -1,6 +1,6 @@
 import { interceptRequests, sendEnvelope, sendResult } from "./wire";
 import { expect, test, type Page } from "@playwright/test";
-import { messageBox, startSession } from "./fixture-session";
+import { submitWithEnter, messageBox, startSession } from "./fixture-session";
 import {
   openSettings,
   productNavigation,
@@ -272,8 +272,7 @@ test("360-message history stays readable while new output streams and unsafe Mar
     page.getByRole("link", { name: "safe link", exact: true }),
   ).toHaveAccessibleDescription("(example.com)");
   const composer = messageBox(page);
-  await composer.fill("Continue from history");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Continue from history");
   await expect.poll(() => Boolean(emit)).toBe(true);
   await region.hover();
   await page.mouse.wheel(0, -1800);
@@ -363,8 +362,10 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await selectSession(navigation, sessionB);
   await page.getByRole("button", { name: "Back to latest" }).click();
   const previousEmit = emit;
-  await composer.fill("Keep following while this Session is in the background");
-  await composer.press("Enter");
+  await submitWithEnter(
+    composer,
+    "Keep following while this Session is in the background",
+  );
   await expect.poll(() => emit !== previousEmit).toBe(true);
   await selectSession(navigation, sessionA);
   for (let index = 0; index < 25; index++)

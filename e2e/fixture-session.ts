@@ -2,6 +2,7 @@ import {
   expect,
   test,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
 
@@ -16,6 +17,11 @@ export const COMPOSER_PLACEHOLDER =
 /** The message box has the same accessible name in Chat and Code. */
 export const messageBox = (page: Page) =>
   page.getByRole("textbox", { name: "Message Octos" });
+
+export async function submitWithEnter(field: Locator, text: string) {
+  await field.fill(text);
+  await field.press("Enter");
+}
 
 /**
  * Connect to the fixture and start a Session in `cwd` through the product's
@@ -55,8 +61,7 @@ export async function authenticate(
 ) {
   await page.getByLabel("Server origin").fill(origin);
   const tokenField = page.getByLabel("Access token", { exact: true });
-  await tokenField.fill(token);
-  await tokenField.press("Enter");
+  await submitWithEnter(tokenField, token);
 }
 
 /** Submit the visible connection form with the Connect button. */

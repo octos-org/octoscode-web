@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { messageBox, connect, startSession } from "./fixture-session";
+import {
+  submitWithEnter,
+  messageBox,
+  connect,
+  startSession,
+} from "./fixture-session";
 import { interceptRequests, sendEnvelope, sendResult } from "./wire";
 import { stopButton } from "./sessions";
 import { axeViolations } from "./axe";
@@ -70,10 +75,8 @@ test("IME confirmation and multiline editing never send; queued messages can be 
   await expect(page.getByRole("button", { name: "Queue prompt" })).toHaveCount(
     0,
   );
-  await input.fill("queued message one");
-  await input.press("Enter");
-  await input.fill("queued message two");
-  await input.press("Enter");
+  await submitWithEnter(input, "queued message one");
+  await submitWithEnter(input, "queued message two");
   const queue = page.getByRole("region", { name: "Queued prompts" });
   await expect(queue).toContainText("2 queued");
   await queue.getByRole("button", { name: "Remove queued prompt 1" }).click();
@@ -92,8 +95,7 @@ test("protects a running turn from closing the tab and removes the warning on co
   const turns = await holdTurns(page);
   await start(page);
   const input = messageBox(page);
-  await input.fill("keep this running");
-  await input.press("Enter");
+  await submitWithEnter(input, "keep this running");
   await expect.poll(() => turns.sent.length).toBe(1);
   const dialogPromise = page.waitForEvent("dialog");
   await page.close({ runBeforeUnload: true });
@@ -206,8 +208,7 @@ test("a failed turn retries its input once, then continues after tool activity",
       .locator('li[data-status="ready"]'),
   ).toHaveCount(1);
   const composer = messageBox(page);
-  await composer.fill("Draft the minutes");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Draft the minutes");
   await expect.poll(() => turns.sent.length).toBe(1);
   const first = turns.sent[0]!;
   expect(first.media).toHaveLength(1);

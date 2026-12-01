@@ -10,12 +10,13 @@
  * obviously-not-real placeholder, never persisted.
  */
 
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import {
   EXTERNAL_DRIVER_METHODS,
   EXTERNAL_DRIVER_V1_FEATURE,
   ExternalDriverProtocolError,
   createExternalDriverCommands,
+  type ExternalDriverControlContext,
 } from "../../src/external-driver.ts";
 import type { UiProtocolCapabilities } from "../../src/types.ts";
 import { makeCaps } from "./caps.ts";
@@ -141,4 +142,49 @@ export async function expectDecodeRejected(
   const message = (error as Error).message;
   expect(message).not.toContain(PROOF);
   expect(message).not.toContain("sha256:");
+}
+
+type DriverRequest = (method: string, params: unknown) => Promise<unknown>;
+
+/** Real factory-private control context (the exact shape the leaf modules
+ * consume), built with an injected fake transport. */
+export function controlContext(
+  overrides: {
+    methods?: readonly string[];
+    respond?: DriverRequest;
+  } = {},
+) {
+  const respond: DriverRequest =
+    overrides.respond ?? (() => Promise.resolve(undefined));
+  const request = vi.fn(respond);
+  const context: ExternalDriverControlContext = {
+    rpc: { request },
+    sessionId: DRIVER_SESSION,
+    profileId: "dev",
+    topic: "peer-abc",
+    supportedMethods: new Set<string>(
+      overrides.methods ?? Object.values(EXTERNAL_DRIVER_METHODS),
+    ),
+    featureAdvertised: true,
+  };
+  return { context, request };
+}
+
+/** The same acceptance fields appear on a dispatch receipt and its operation row. */
+export function dispatchAcceptance(scoped_goal: {
+  goal_id: string;
+  task_id: string;
+  revision: number;
+}) {
+  return {
+    model: "glm-5.3",
+    model_lane: "external-master",
+    workspace_root: "/ws/root",
+    scoped_goal,
+    adopted_turn_id: "0198e6c1-2f3b-7c9a-b1d4-5f2a8c7e9d01",
+    adopted_session_id: "dev:local:tui#peer-glm-worker-1",
+    slug: "glm-worker-1",
+    accepted_at_ms: 1_700_000_123_456,
+    payload_digest: "a".repeat(64),
+  };
 }
