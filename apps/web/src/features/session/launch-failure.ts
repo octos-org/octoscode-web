@@ -54,14 +54,20 @@ export function launchFailureMessage(reason: unknown): string {
  * for it. Match Core's stable phrase, never a permission guess.
  */
 export function launchFailureNeedsModel(reason: unknown): boolean {
-  // Core's not_found("configured model", …) carries the resource type in
-  // data (ui_protocol.rs); the message keeps the phrase for older servers.
+  // Real Core (ui_protocol_transport.rs): invalid_params with
+  // data { kind: "profile_unconfigured", missing: "llm" }. Older servers
+  // answer not_found with data.resource_type "configured model" or keep the
+  // phrase only in the message.
   const data = (reason as { data?: unknown } | null)?.data;
-  if (
-    data &&
-    typeof data === "object" &&
-    (data as Record<string, unknown>).resource_type === "configured model"
-  )
-    return true;
-  return errorMessage(reason).includes("not configured on profile");
+  if (data && typeof data === "object") {
+    const shape = data as Record<string, unknown>;
+    if (shape.kind === "profile_unconfigured" && shape.missing === "llm")
+      return true;
+    if (shape.resource_type === "configured model") return true;
+  }
+  const message = errorMessage(reason);
+  return (
+    message.includes("not configured on profile") ||
+    message.includes("to have an LLM selection")
+  );
 }

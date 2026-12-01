@@ -4426,20 +4426,19 @@ sockets.on("connection", (socket, request) => {
           },
         );
       }
-      // T-0924: Core's not_found for a profile without a configured model
-      // (ui_protocol.rs not_found shape: resource_type + identifier).
+      // T-0924: real Core's answer for a profile without a configured model
+      // (ui_protocol_transport.rs: invalid_params + profile_unconfigured).
       if (requestedCwd === "/tmp/t0924-nomodel") {
-        const identifier =
-          "fixture-model (not configured on profile 'coding' — save it first via profile/llm/upsert / the onboarding provider step)";
         replyError(
           socket,
           request.id,
-          -32_002,
-          `configured model not found: ${identifier}`,
+          -32_602,
+          "session/open requires the routed profile to have an LLM selection",
           {
-            kind: "not_found",
-            resource_type: "configured model",
-            identifier,
+            kind: "profile_unconfigured",
+            cwd: requestedCwd,
+            active_profile_id: "coding",
+            missing: "llm",
           },
         );
         return;
