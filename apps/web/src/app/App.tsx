@@ -4660,21 +4660,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     } else if (!templatePermissionRequestRef.current) {
       setTemplatePermission(null);
     }
-    // Land on the first blank so typing replaces it.
-    requestAnimationFrame(() => {
-      const input = composerRef.current;
-      if (!input) return;
-      input.focus();
-      const blank = firstTemplateBlank(text);
-      // Templates keep their first blank near the top; start there so the
-      // selection is not half-scrolled out of the fixed-height box.
-      input.scrollTop = 0;
-      input.setSelectionRange(
-        blank?.start ?? text.length,
-        blank?.end ?? text.length,
-      );
-    });
   };
+  useLayoutEffect(() => {
+    if (
+      templateNotice?.kind !== "applied" ||
+      templateNotice.sessionKey !== activeSessionKey
+    )
+      return;
+    const input = composerRef.current;
+    if (!input || input.value !== templateNotice.text) return;
+    // The draft is in the textarea now. Select before the next keystroke or paste.
+    const blank = firstTemplateBlank(input.value);
+    input.focus();
+    input.setSelectionRange(
+      blank?.start ?? input.value.length,
+      blank?.end ?? input.value.length,
+    );
+    input.scrollTop = 0;
+  }, [activeSessionKey, templateNotice]);
   const chooseTemplate = (template: TaskTemplate, by: TemplateUseSource) => {
     // Only a person's choice counts as use; restoring a pending pick does not.
     preferences.recordTemplateUse(template.id);
