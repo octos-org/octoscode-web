@@ -38,8 +38,12 @@ export async function connectAndStartWorkspace(
 }
 
 /** Submit the current connection form with Enter, retaining the page URL. */
-export async function authenticate(page: Page, token = FIXTURE_TOKEN) {
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
+export async function authenticate(
+  page: Page,
+  token = FIXTURE_TOKEN,
+  origin = FIXTURE_ORIGIN,
+) {
+  await page.getByLabel("Server origin").fill(origin);
   const tokenField = page.getByLabel("Access token", { exact: true });
   await tokenField.fill(token);
   await tokenField.press("Enter");
@@ -81,9 +85,10 @@ export async function startSession(
   page: Page,
   cwd: string,
   token = FIXTURE_TOKEN,
+  origin = FIXTURE_ORIGIN,
 ): Promise<void> {
   await page.goto("/");
-  await authenticate(page, token);
+  await authenticate(page, token, origin);
   const manual = page.getByRole("button", { name: "Enter path manually" });
   const path = page.getByLabel("Server workspace path");
   // N83: a browser that already used folders lists them first.

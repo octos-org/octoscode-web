@@ -191,6 +191,10 @@ export function restoreCanonicalHydrate(
         return entry;
       matched.set(source.id, index);
       aliases.set(source.id, entry.id);
+      // The durable tool already folded retained starts and completions onto
+      // its full output. Canonical order must not replace it with a preview.
+      if (source.durableToolOutput && entry.kind === "tool")
+        return { ...entry, ...source };
       // The replay row's title wins, so whether it is server data follows it.
       const { serverTitle: _sourceTitle, ...durableSource } = source;
       return {

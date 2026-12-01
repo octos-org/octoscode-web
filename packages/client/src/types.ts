@@ -578,6 +578,9 @@ export interface HydratedMessage {
   reasoning_content?: string;
   message_id?: string;
   source?: string;
+  tool_call_id?: string;
+  tool_name?: string;
+  is_error?: boolean;
   media: string[];
 }
 

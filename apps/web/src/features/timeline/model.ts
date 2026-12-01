@@ -52,6 +52,8 @@ export function timelineFromHydrate(
   for (const turn of [
     ...(result.turns ?? []),
     ...(result.replayed_projection_envelopes ?? []),
+    ...(result.replayed_tool_envelopes ?? []),
+    ...(result.replayed_envelopes ?? []),
   ]) {
     if (!turn.thread_id || !turn.turn_id) continue;
     const existing = turnByThread.get(turn.thread_id);
@@ -77,8 +79,23 @@ export function timelineFromHydrate(
       ? (turnByThread.get(message.thread_id) ?? undefined)
       : undefined);
   const userInputsByTurn = new Map<string, number>();
+  const previousTools = new Map(
+    (identities.previous ?? [])
+      .filter((entry) => entry.kind === "tool")
+      .map((entry) => [entry.id, entry]),
+  );
+  const toolResultsByCall = new Map<string, number>();
+  const legacyToolRows = new Set<string>();
   for (const message of result.messages ?? []) {
     const turnId = messageTurnId(message);
+    if (
+      message.role.toLowerCase() === "tool" &&
+      turnId &&
+      message.tool_call_id
+    ) {
+      const id = toolEntryId(turnId, message.tool_call_id);
+      toolResultsByCall.set(id, (toolResultsByCall.get(id) ?? 0) + 1);
+    }
     if (message.role.toLowerCase() === "user" && turnId !== undefined)
       userInputsByTurn.set(turnId, (userInputsByTurn.get(turnId) ?? 0) + 1);
   }
@@ -119,6 +136,31 @@ export function timelineFromHydrate(
       });
     }
     const role = message.role.toLowerCase();
+    if (role === "tool") {
+      const callId =
+        turnId && message.tool_call_id
+          ? toolEntryId(turnId, message.tool_call_id)
+          : undefined;
+      const id =
+        callId && toolResultsByCall.get(callId) === 1
+          ? callId
+          : `hydrated:${stableId}`;
+      const previous = id === callId ? previousTools.get(id) : undefined;
+      if (!message.tool_call_id) legacyToolRows.add(id);
+      hydrateEntry({
+        id,
+        kind: "tool",
+        title: message.tool_name ?? previous?.title ?? "Tool output",
+        toolArguments: previous?.toolArguments,
+        body: appendMedia(message.content, message.media),
+        ...hydratedToolOutcome(message.is_error, previous),
+        ...(turnId ? { turnId } : {}),
+        ...(message.message_id ? { messageId: message.message_id } : {}),
+        durableToolOutput: true,
+        toolSettled: true,
+      });
+      continue;
+    }
     // A turn can contain several persisted user inputs (turn/steer). Turn
     // identity associates their activity; it is not a unique message key.
     // Only a turn's SOLE persisted prompt is unambiguous: it takes the
@@ -136,9 +178,7 @@ export function timelineFromHydrate(
           ? "user"
           : role === "assistant"
             ? "assistant"
-            : role === "tool"
-              ? "tool"
-              : "system",
+            : "system",
       title:
         role === "user"
           ? "You"
@@ -146,14 +186,11 @@ export function timelineFromHydrate(
             ? message.source === "background"
               ? "Background agent"
               : "Octos"
-            : role === "tool"
-              ? "Tool output"
-              : message.role,
-      ...(role === "user" || role === "assistant" || role === "tool"
+            : message.role,
+      ...(role === "user" || role === "assistant"
         ? {}
         : { serverTitle: true as const }),
-      // Chat rows carry their files as attachments; tool and system rows
-      // keep the paths in their text (their disclosure is a separate surface).
+      // Chat rows carry attachments; system rows keep paths in their text.
       ...(role === "user" || role === "assistant"
         ? { body: message.content, ...withMedia(message.media) }
         : { body: appendMedia(message.content, message.media) }),
@@ -247,15 +284,10 @@ export function timelineFromHydrate(
       params: envelope,
     });
   }
-  entries = coalesceHydratedTools(entries, replayed);
-  const previousArtifactPaths = new Map(
-    (identities.previous ?? [])
-      .filter((entry) => entry.artifactPath)
-      .map((entry) => [entry.id, entry.artifactPath!] as const),
-  );
-  if (previousArtifactPaths.size) {
+  entries = coalesceHydratedTools(entries, replayed, legacyToolRows);
+  if (previousTools.size) {
     entries = entries.map((entry) => {
-      const artifactPath = previousArtifactPaths.get(entry.id);
+      const artifactPath = previousTools.get(entry.id)?.artifactPath;
       return artifactPath && !entry.artifactPath
         ? { ...entry, artifactPath }
         : entry;
@@ -996,13 +1028,35 @@ function mediaOf(value: unknown): string[] {
     : [];
 }
 
+function hydratedToolOutcome(
+  isError: boolean | undefined,
+  previous: TimelineEntry | undefined,
+): Pick<TimelineEntry, "status" | "statusLabel"> {
+  if (isError !== undefined) return { status: isError ? "error" : "complete" };
+  if (previous?.toolSettled) {
+    const { status, statusLabel } = previous;
+    return statusLabel ? { status, statusLabel } : { status };
+  }
+  return { status: "info", statusLabel: "Unknown" };
+}
+
 function startTool(
   entries: readonly TimelineEntry[],
   entry: TimelineEntry,
 ): TimelineEntry[] {
   entry = { ...entry, toolArguments: entry.toolArguments ?? entry.body };
   const previous = entries.find((current) => current.id === entry.id);
-  if (previous?.toolSettled) return entries.slice();
+  if (previous?.toolSettled) {
+    // A durable result can precede its start on reconnect.
+    if (previous.durableToolOutput)
+      return upsert(entries, {
+        ...previous,
+        title: entry.title,
+        toolArguments: entry.toolArguments || previous.toolArguments,
+        ...(entry.artifactPath ? { artifactPath: entry.artifactPath } : {}),
+      });
+    return entries.slice();
+  }
   const next =
     previous?.artifactPath && !entry.artifactPath
       ? { ...entry, artifactPath: previous.artifactPath }
@@ -1071,6 +1125,9 @@ function completeTool(
       turnId,
     }),
     ...result,
+    ...(existing?.durableToolOutput && existing.body
+      ? { body: existing.body }
+      : {}),
     readOnlyWriteDenied:
       existing !== undefined &&
       ["write_file", "edit_file", "diff_edit", "apply_patch"].includes(
@@ -1091,6 +1148,7 @@ function normalizedToolOutput(value: string): string {
 function coalesceHydratedTools(
   entries: TimelineEntry[],
   replayed: NonNullable<SessionHydrateResult["replayed_envelopes"]>,
+  legacyToolRows: ReadonlySet<string>,
 ): TimelineEntry[] {
   const cards = new Map<
     string,
@@ -1116,6 +1174,7 @@ function coalesceHydratedTools(
       );
     }
     if (
+      !legacyToolRows.size ||
       type !== "tool_end" ||
       !isRecord(data) ||
       typeof data.output_preview !== "string"
@@ -1126,12 +1185,15 @@ function coalesceHydratedTools(
     const truncatedPrefix = toolPreviewPrefix(data.output_preview);
     const toolId = toolEntryId(envelope.turn_id, data.tool_call_id);
     const card = entries.find((entry) => entry.id === toolId);
-    if (!card) continue;
+    if (!card || card.durableToolOutput) continue;
     const candidates = entries.filter(
       (entry) =>
-        entry.kind === "tool" &&
-        entry.id.startsWith("hydrated:") &&
+        legacyToolRows.has(entry.id) &&
         entry.turnId === envelope.turn_id &&
+        (entry.status === "info" || entry.status === card.status) &&
+        (entry.title === "Tool output" ||
+          card.title === "Tool output" ||
+          entry.title === card.title) &&
         (normalizedToolOutput(entry.body) === preview ||
           (preview.length >= 80 &&
             normalizedToolOutput(entry.body).startsWith(preview)) ||
@@ -1140,7 +1202,7 @@ function coalesceHydratedTools(
     );
     cards.set(toolId, { card, candidates });
   }
-  // Hydrated rows have no tool_call_id. Require a one-to-one match in both
+  // Legacy rows have no tool_call_id. Require a one-to-one match in both
   // directions before replacing a raw row; a greedy merge can erase ambiguity
   // when two calls have the same output. Keep each matched row's full text.
   const owners = new Map<string, number>();
@@ -1155,7 +1217,12 @@ function coalesceHydratedTools(
     const match = candidates[0];
     if (candidates.length !== 1 || !match || owners.get(match.id) !== 1)
       continue;
-    replacements.set(match.id, { ...match, ...card, body: match.body });
+    replacements.set(match.id, {
+      ...match,
+      ...card,
+      title: card.title === "Tool output" ? match.title : card.title,
+      body: match.body,
+    });
     merged.add(card.id);
   }
   const next = entries
@@ -1166,13 +1233,13 @@ function coalesceHydratedTools(
   // Missing/conflicting starts, raw rows and other content remain boundaries.
   for (let index = 0; index < next.length;) {
     const first = next[index]!;
-    const start = merged.has(first.id) ? starts.get(first.id) : null;
+    const start = first.durableToolOutput ? starts.get(first.id) : null;
     let end = index + 1;
     if (start) {
       while (
         end < next.length &&
         next[end]!.turnId === first.turnId &&
-        merged.has(next[end]!.id) &&
+        next[end]!.durableToolOutput &&
         starts.get(next[end]!.id)?.thread === start.thread
       ) {
         end += 1;

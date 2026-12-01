@@ -173,11 +173,14 @@ function parseHydratedMessage(value: unknown): HydratedMessage | null {
     "reasoning_content",
     "message_id",
     "source",
+    "tool_call_id",
+    "tool_name",
   ] as const;
   if (
     optionalStrings.some(
       (key) => value[key] !== undefined && typeof value[key] !== "string",
     ) ||
+    (value.is_error !== undefined && typeof value.is_error !== "boolean") ||
     (value.media !== undefined &&
       (!Array.isArray(value.media) ||
         value.media.some((entry) => typeof entry !== "string")))
@@ -189,6 +192,9 @@ function parseHydratedMessage(value: unknown): HydratedMessage | null {
     role: value.role,
     content: value.content,
     persisted_at: value.persisted_at,
+    ...(typeof value.is_error === "boolean"
+      ? { is_error: value.is_error }
+      : {}),
     media: (value.media as string[] | undefined) ?? [],
     ...copyOptionalStrings(value, optionalStrings),
   };
