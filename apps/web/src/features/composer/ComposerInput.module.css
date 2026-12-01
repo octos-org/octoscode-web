@@ -106,3 +106,25 @@
     min-height: 44px;
   }
 }
+
+.chooseWorkspace,
+.workspaceSearch {
+  margin: var(--dsw-space-1) 20px 0;
+}
+
+.workspaceSearch {
+  display: flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+}
+.workspaceSearch input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--dsw-control-h-sm);
+  padding: 0 var(--dsw-space-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-button-elevated-fill);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}

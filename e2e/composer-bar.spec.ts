@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { messageBox, startSession } from "./fixture-session.ts";
+import { interceptRequests, sendResult } from "./wire.ts";
 import { observeSent } from "./turn-observers";
 
 const settings = (page: Page) =>
@@ -108,4 +109,55 @@ test("sending waits for uploads, then carries the files and shows them on the me
     .getByRole("button", { name: /^Download / })
     .boundingBox();
   expect(download!.y).toBe(preview!.y);
+});
+
+test("a refused presentation can reference only a file chosen in the workspace", async ({
+  page,
+}) => {
+  const name = "旧稿.pptx";
+  const path = "docs/" + name;
+  const draft = "Revise slide two.";
+  let available = false;
+  let uploads = 0;
+  let turns = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/upload") uploads++;
+  });
+  await interceptRequests(page, (request, socket) => {
+    if (request.method === "turn/start") turns++;
+    if (
+      request.method === "session/files.list" &&
+      request.params.prefix === "docs"
+    ) {
+      sendResult(socket, request.id, {
+        files: available ? [{ filename: name, path, kind: "file" }] : [],
+      });
+      return true;
+    }
+  });
+  await startSession(page, "/workspace/file-tree-office");
+  const composer = messageBox(page);
+  await composer.fill(draft);
+  await page.getByLabel("Choose files to attach").setInputFiles({
+    name,
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("local copy"),
+  });
+  const choose = page.getByRole("button", {
+    name: "Choose from current workspace",
+  });
+  await expect(choose).toBeVisible();
+  await choose.click();
+  await expect(
+    page.getByText("No matching files.", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue(draft);
+  available = true;
+  await choose.click();
+  await expect(composer).toHaveValue(draft);
+  await page.getByRole("option", { name: path }).click();
+  await expect(composer).toHaveValue(draft + ' @"docs/旧稿.pptx" ');
+  expect({ uploads, turns }).toEqual({ uploads: 0, turns: 0 });
 });

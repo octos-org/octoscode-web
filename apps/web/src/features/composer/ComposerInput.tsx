@@ -8,13 +8,18 @@ import {
 } from "./peer-readonly.ts";
 import { clearVimPending, reduceVimEdit, resetVimMode } from "./vim-edit.ts";
 import { PhoneDictation } from "./PhoneDictation.tsx";
-import { useFileMentions, type MentionTree } from "./use-file-mentions.tsx";
+import {
+  useFileMentions,
+  WorkspaceReferencePicker,
+  type MentionTree,
+} from "./use-file-mentions.tsx";
 import styles from "./ComposerInput.module.css";
 
 interface ComposerInputProps {
   recordKey: string;
   phoneDictation?: boolean;
   fileTree?: MentionTree | null;
+  attachmentNotice?: { text: string; officeName?: string | undefined } | null;
   /**
    * The captured parent keeps a handle on the textarea so it can return the
    * keyboard to the composer (session attach, a takeover dialog closing). The
@@ -91,27 +96,26 @@ export function ComposerInput(props: ComposerInputProps) {
     end: number;
     direction: "forward" | "backward" | "none";
   } | null>(null);
-  const mentions = useFileMentions(
+  const mentionTree =
     props.disabled ||
-      readOnlyPeerSlug !== null ||
-      props.sendBlockedReason ||
-      commandMode ||
-      (vimMode && mode.current.mode !== "insert")
+    readOnlyPeerSlug !== null ||
+    props.sendBlockedReason ||
+    commandMode ||
+    (vimMode && mode.current.mode !== "insert")
       ? null
-      : (props.fileTree ?? null),
-    props.value,
-    (text, caret) => {
-      selection.current = {
-        recordKey: props.recordKey,
-        text,
-        start: caret,
-        end: caret,
-        direction: "none",
-      };
-      textarea.current?.focus();
-      props.onChange(text);
-    },
-  );
+      : (props.fileTree ?? null);
+  const replace = (text: string, caret: number) => {
+    selection.current = {
+      recordKey: props.recordKey,
+      text,
+      start: caret,
+      end: caret,
+      direction: "none",
+    };
+    textarea.current?.focus();
+    props.onChange(text);
+  };
+  const mentions = useFileMentions(mentionTree, props.value, replace);
   // Reconcile before rendering/handling keys, not in a delayed effect after a
   // newly selected record could inherit the previous record's operator.
   if (mode.current.enabled !== vimMode) {
@@ -170,9 +174,15 @@ export function ComposerInput(props: ComposerInputProps) {
     focusedAtFlip.current = false;
     if (peerReadOnlyNow && !was && focused) statusRow.current?.focus();
   }, [peerReadOnlyNow]);
+  const notice = props.attachmentNotice && (
+    <p className="field-note" role="status">
+      {props.attachmentNotice.text}
+    </p>
+  );
   if (readOnlyPeerSlug !== null) {
     return (
       <>
+        {notice}
         <div
           ref={statusRow}
           role="status"
@@ -196,6 +206,7 @@ export function ComposerInput(props: ComposerInputProps) {
   if (props.sendBlockedReason) {
     return (
       <>
+        {notice}
         <div role="status" tabIndex={-1} className={styles.peerReadonly}>
           <span>{props.sendBlockedReason}</span>
         </div>
@@ -204,6 +215,25 @@ export function ComposerInput(props: ComposerInputProps) {
   }
   return (
     <>
+      {notice}
+      {mentionTree &&
+        props.attachmentNotice?.officeName &&
+        !props.value.trimStart().startsWith("!") && (
+          <WorkspaceReferencePicker
+            key={props.attachmentNotice.officeName}
+            tree={mentionTree}
+            fileName={props.attachmentNotice.officeName}
+            onCancel={() => textarea.current?.focus()}
+            onPick={(reference) => {
+              const text =
+                props.value +
+                (props.value && !/\s$/.test(props.value) ? " " : "") +
+                reference +
+                " ";
+              replace(text, text.length);
+            }}
+          />
+        )}
       {mentions.menu}
       <textarea
         ref={(node) => {
