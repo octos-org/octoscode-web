@@ -6686,39 +6686,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const showProductShell = Boolean(
     session.authenticated || workspaceProduct.launch.decision,
   );
-  // §5.1 (hotfixes run 21 + walkthrough 4200b): "No chat model is set up"
-  // routing fires ONLY with an OPEN session and SETTLED, fetched, unusable
-  // evidence. The models hook is SESSION-SCOPED — pre-workspace it has
-  // nothing to report (`available: true + models: []` is "no session", not
-  // "no models"; the LIVE Core proved a capabilities-only connect can look
-  // fetched). The workspace chooser stays the default post-connect surface.
-  const modelsFetchStartedRef = useRef(false);
-  const modelsFetchStarted = (() => {
-    if (models.state.loading) modelsFetchStartedRef.current = true;
-    return modelsFetchStartedRef.current;
-  })();
+  const needsModelSetup = Boolean(
+    session.opened &&
+    session.authenticated &&
+    shouldRouteNoModelSetup(models.state),
+  );
   useEffect(() => {
-    if (!session.opened) return;
-    if (!session.authenticated) return;
-    if (
-      shouldRouteNoModelSetup({
-        available: models.state.available,
-        loading: models.state.loading,
-        models: models.state.models,
-        fetched: modelsFetchStarted && !models.state.loading,
-      })
-    ) {
+    if (needsModelSetup) {
       setSettingsSection("models");
       setSettingsOpen(true);
     }
-  }, [
-    models.state.available,
-    models.state.loading,
-    models.state.models,
-    modelsFetchStarted,
-    session.authenticated,
-    session.opened,
-  ]);
+  }, [needsModelSetup]);
 
   const [tokenRejected, setTokenRejected] = useState(false);
   useEffect(() => {

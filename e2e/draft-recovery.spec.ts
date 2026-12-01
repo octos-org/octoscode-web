@@ -30,20 +30,20 @@ test("reload restores exact unsent text without dispatching it, and sent drafts 
 test("a message sent while Octos is unreachable waits, survives reload, and goes out once on Send", async ({
   page,
 }) => {
-  // N79: the socket stays down until the test lets it back.
-  let offline = false;
-  const sockets: WebSocketRoute[] = [];
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    if (offline) return void socket.close();
-    sockets.push(socket);
-    const server = socket.connectToServer();
-    socket.onMessage((message) => server.send(message));
+  const pendingList = Promise.withResolvers<WebSocketRoute>();
+  await interceptRequests(page, ({ method, params }, socket) => {
+    if (method !== "profile/llm/list" || !params.session_id) return;
+    pendingList.resolve(socket);
+    return true;
   });
   const starts = observeSent(page, "turn/start");
   await startSession(page, "/workspace/offline-hold");
   const input = messageBox(page);
-  offline = true;
-  for (const socket of sockets) await socket.close();
+  const socket = await pendingList.promise;
+  await page.routeWebSocket("**/api/ui-protocol/ws**", (retry) =>
+    retry.close(),
+  );
+  await socket.close();
   await expect(page.getByText("Reconnecting to Octos")).toBeVisible();
   await submitWithEnter(input, "Written and sent while offline");
   const held = page.getByRole("region", { name: "1 waiting to send" });
@@ -52,7 +52,7 @@ test("a message sent while Octos is unreachable waits, survives reload, and goes
   await expect(
     held.getByRole("button", { name: "Send waiting message 1" }),
   ).toBeDisabled();
-  offline = false;
+  await interceptRequests(page);
   await page.reload();
   await expect(held).toContainText("Connected. Nothing is sent until");
   expect(starts()).toHaveLength(0);
