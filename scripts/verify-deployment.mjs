@@ -70,8 +70,18 @@ for (const required of [
     `upload proxy is missing ${required}`,
   );
 }
+const viewerListener = "listen 127.0.0.1:8081;";
+const [application, viewer] = effectiveNginx.split(viewerListener);
+assert(viewer, "public shares require a dedicated viewer listener");
+assert(
+  viewer.includes("client_max_body_size 1k;") &&
+    viewer.includes('proxy_set_header Cookie "";') &&
+    viewer.includes('proxy_set_header Authorization "";') &&
+    viewer.includes("location / { return 404; }"),
+  "the viewer must bound anonymous reads, strip credentials and deny other routes",
+);
 const bodyLimits = [
-  ...effectiveNginx.matchAll(/client_max_body_size\s+([^;]+);/g),
+  ...application.matchAll(/client_max_body_size\s+([^;]+);/g),
 ].map((match) => match[1].trim());
 assert(
   JSON.stringify(bodyLimits) === JSON.stringify(["1m", "51m"]),

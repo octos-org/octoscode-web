@@ -96,6 +96,16 @@ the browser connects through the same `/api/` proxy; direct cross-origin WSS
 requires an explicit deployment-specific `connect-src` origin. Enable its HSTS
 line only after the public host is HTTPS-only.
 
+For read-only snapshot sharing, bind a second HTTPS hostname to the viewer
+listener at `127.0.0.1:8081`. Set Core's public share URL to that hostname. Use
+host-only application cookies and exclude the viewer origin from AppUI's allowed
+origins. Route only the viewer hostname to this listener. It serves the
+standalone files under `dist/share/` and sends anonymous snapshot reads to
+Core's dedicated reader at `127.0.0.1:50081`. Configure the listener and
+upstream ports for your installation. Keep the application hostname on
+port 8080. The viewer serves no application entry point, service worker or
+management endpoints.
+
 The reference enables compression, hides the nginx version, bounds request
 bodies, and uses a CSP with no inline script/style allowance. Settled code
 highlighting is converted from Shiki's closed inline-style vocabulary to static

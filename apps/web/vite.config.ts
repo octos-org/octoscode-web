@@ -168,7 +168,6 @@ export default defineConfig({
   },
   build: {
     rolldownOptions: {
-      input: { index: "index.html", share: "share/index.html" },
       output: {
         codeSplitting: {
           // Receipts load only after their explicit typed RPC. Narrow tests

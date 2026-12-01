@@ -58,9 +58,13 @@ export function snapshotShareCommands(
   rpc: { request(method: string, params: unknown): Promise<unknown> },
   sessionId: string,
   capabilities: UiProtocolCapabilities,
+  endpoint: string,
 ) {
   if (!sessionId || !supportsSnapshotShares(capabilities))
     throw new Error("Snapshot sharing is unavailable");
+  const management = new URL(endpoint);
+  if (management.protocol === "ws:") management.protocol = "http:";
+  if (management.protocol === "wss:") management.protocol = "https:";
   return {
     async create(operationId: string, source: ShareSource, expiresAt?: string) {
       const result = await rpc.request(CREATE, {
@@ -80,6 +84,8 @@ export function snapshotShareCommands(
       const url = new URL(result.url);
       if (
         !["http:", "https:"].includes(url.protocol) ||
+        url.origin === management.origin ||
+        url.origin === globalThis.location?.origin ||
         url.username ||
         url.password ||
         url.search ||
