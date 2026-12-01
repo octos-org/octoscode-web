@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -99,7 +100,7 @@ export function ModalSurface({
     };
   }, [hidesBackground]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const previous =
@@ -117,15 +118,11 @@ export function ModalSurface({
     if (backdropElement) {
       backdropElement.style.zIndex = String(1000 + modalStack.length * 10);
     }
-    const frame = requestAnimationFrame(() => {
-      // A child that already took focus (a requested setting) keeps it.
-      if (
-        modalStack.at(-1) === dialog &&
-        !dialog.contains(document.activeElement)
-      ) {
-        (initialFocusRef?.current ?? dialog).focus();
-      }
-    });
+    // Route the first keystroke to the visible dialog. A child that already
+    // took focus (a requested setting) keeps it.
+    if (!dialog.contains(document.activeElement)) {
+      (initialFocusRef?.current ?? dialog).focus();
+    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (modalStack.at(-1) !== dialog) return;
@@ -200,7 +197,6 @@ export function ModalSurface({
     document.addEventListener("keydown", handleKeyDown, true);
     document.addEventListener("keydown", handleEscape);
     return () => {
-      cancelAnimationFrame(frame);
       document.removeEventListener("keydown", handleKeyDown, true);
       document.removeEventListener("keydown", handleEscape);
       if (backdropElement) backdropElement.style.zIndex = previousZIndex;

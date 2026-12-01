@@ -33,12 +33,20 @@ export function requestCodeHighlight(job: Job): () => void {
       if (done && queue.delete(done)) done.receive(event.data);
       startNext();
     };
-    worker.onerror = () => {
+    const release = () => {
+      window.removeEventListener("pagehide", onPageHide);
       worker?.terminate();
       worker = undefined;
       active = undefined;
       queue.clear();
     };
+    const onPageHide = (event: PageTransitionEvent) => {
+      // On reload, terminate before WebKit cancels the module fetch. A tab
+      // entering the back-forward cache keeps its worker and pending blocks.
+      if (!event.persisted) release();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    worker.onerror = release;
   }
   queue.add(job);
   startNext();

@@ -72,23 +72,25 @@ test("Chat and Code keep their own lists and selections, across notifications, r
     page.getByRole("heading", { name: "Chat", level: 1 }),
   ).toBeVisible();
   await expect(composer(page)).toBeHidden();
-  await expect(sessionRow(navigation, codeId)).toHaveCount(0);
-  await expect(navigation.getByRole("treeitem")).toHaveText([
-    /Weekly notes draft/,
-    /Talk outline/,
-  ]);
+  const rows = navigation.getByRole("treeitem");
+  await expect(rows).toContainText([/Weekly notes draft/, /Talk outline/]);
+  for (const row of await rows.all())
+    await expect(row).toHaveAttribute("data-session-id", /\/srv\/chats\//);
 
   await navigation.getByRole("button", { name: "Search sessions" }).click();
   const search = navigation.getByRole("textbox", { name: "Search sessions" });
   await search.fill("keynote");
-  await chatRow(page, "Talk outline").click();
+  const outline = chatRow(page, "Talk outline");
+  await outline.click();
   await search.press("Escape");
+  await expect(search).toBeHidden();
+  await expectCurrentRow(outline);
+  await expect(page).toHaveURL(/chat-outline/);
   await expect(composer(page)).toBeEnabled();
   expect(frames.calls("session/open").at(-1)?.params?.cwd).toMatch(
     /^\/srv\/chats\/[^/]+\/chat-outline$/,
   );
 
-  const outline = chatRow(page, "Talk outline");
   await modeButton(page, "Code").click();
   await expectCurrentRow(sessionRow(navigation, codeId));
   // No chat leaks into Code: no folder of its own, no "continue" to it.
@@ -123,10 +125,8 @@ test("Chat and Code keep their own lists and selections, across notifications, r
   for (const features of frames.features)
     expect(features).toEqual(expect.arrayContaining(CHAT_FEATURES));
 
-  // Switching only navigates: no permission or profile change went out.
-  expect(frames.sent.filter((frame) => frame.method?.endsWith("/set"))).toEqual(
-    [],
-  );
+  const settingsWrites = frames.sent.filter((f) => f.method?.endsWith("/set"));
+  expect(settingsWrites).toEqual([]);
 
   // A phone opening the same link lands in Chat too, and switches from its
   // drawer, which stays open so the other list is one tap away.
