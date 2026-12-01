@@ -83,6 +83,23 @@ export function SessionActionsMenu({
     };
     place();
     menu.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+
+    const tree = anchor.closest("[role='tree']");
+    if (!tree) return;
+    let top = tree.scrollTop;
+    const left = tree.scrollLeft;
+    const onScroll = () => {
+      // Revealing the trigger may have queued a scroll before placement.
+      // A growing tree also clamps the old offset when a turn ends.
+      top = Math.min(top, tree.scrollHeight - tree.clientHeight);
+      if (tree.scrollTop !== top || tree.scrollLeft !== left) {
+        onCloseRef.current(false);
+      } else {
+        place();
+      }
+    };
+    tree.addEventListener("scroll", onScroll);
+    return () => tree.removeEventListener("scroll", onScroll);
   }, [anchor, container]);
 
   useEffect(() => {
@@ -92,17 +109,12 @@ export function SessionActionsMenu({
       if (anchor.contains(event.target)) return;
       onCloseRef.current(false);
     };
-    // A scrolled tree or resized window would leave the menu beside the
-    // wrong row; closing is simpler and matches native menus.
-    const onMove = () => onCloseRef.current(false);
-    const scroller = anchor.closest("[role='tree']");
+    const onResize = () => onCloseRef.current(false);
     document.addEventListener("pointerdown", onPointerDown);
-    scroller?.addEventListener("scroll", onMove);
-    window.addEventListener("resize", onMove);
+    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      scroller?.removeEventListener("scroll", onMove);
-      window.removeEventListener("resize", onMove);
+      window.removeEventListener("resize", onResize);
     };
   }, [anchor]);
 
