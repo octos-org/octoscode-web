@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 export type PermissionSetResult = SetReply["result"];
 
@@ -44,10 +44,11 @@ export async function holdPermissionReceipt(page: Page) {
     });
   });
   return {
-    arm: () => {
+    async holdNext(action: () => Promise<void>) {
       armed = true;
+      await action();
+      await expect.poll(() => held !== null).toBe(true);
     },
-    isHeld: () => held !== null,
     starts: () => starts,
     /** The `update` of every set the page sent while armed. */
     updates,

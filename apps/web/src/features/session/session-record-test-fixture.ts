@@ -1,9 +1,9 @@
+import { SessionTransport } from "./session-transport-fixture.ts";
 import { expect } from "vitest";
 import {
   CORE_UI_FEATURES,
   CORE_UI_METHODS,
   type ConfigCapabilitiesListResult,
-  type ConnectionStatus,
   type RpcNotification,
   type SessionHydrateParams,
   type SessionHydrateResult,
@@ -61,10 +61,9 @@ export function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-export class PooledClient {
+export class PooledClient extends SessionTransport {
   /** Proves records share ONE transport, never per-record sockets. */
   static constructed = 0;
-  status: ConnectionStatus = "connected";
   readonly starts: TurnStartParams[] = [];
   readonly opens: SessionOpenParams[] = [];
   readonly hydrates: SessionHydrateParams[] = [];
@@ -75,9 +74,7 @@ export class PooledClient {
     text: string;
   }> = [];
   readonly responses: unknown[] = [];
-  readonly notifications = new Set<(n: RpcNotification) => void>();
-  readonly statuses = new Set<(status: ConnectionStatus) => void>();
-  readonly startEntered: Array<(params: TurnStartParams) => void> = [];
+  private readonly startEntered: Array<() => void> = [];
   startGate: ((params: TurnStartParams) => Promise<unknown>) | null = null;
   checkStart: (params: TurnStartParams) => void = () => undefined;
   openedFor: (sessionId: string) => SessionOpened = (sessionId) => ({
@@ -91,36 +88,12 @@ export class PooledClient {
   ) => SessionHydrateResult | Promise<SessionHydrateResult> = hydrate;
 
   constructor() {
+    super();
     PooledClient.constructed += 1;
   }
 
   async connect() {
     this.setStatus("connected");
-  }
-
-  disconnect() {
-    this.setStatus("disconnected");
-  }
-
-  setStatus(status: ConnectionStatus) {
-    this.status = status;
-    // A listener may subscribe or unsubscribe while another listener runs.
-    for (const listener of Array.from(this.statuses)) listener(status);
-  }
-
-  subscribeStatus(listener: (status: ConnectionStatus) => void) {
-    this.statuses.add(listener);
-    listener(this.status);
-    return () => this.statuses.delete(listener);
-  }
-
-  subscribeErrors() {
-    return () => undefined;
-  }
-
-  subscribeNotifications(listener: (n: RpcNotification) => void) {
-    this.notifications.add(listener);
-    return () => this.notifications.delete(listener);
   }
 
   async listConfigCapabilities(): Promise<ConfigCapabilitiesListResult> {
@@ -139,10 +112,15 @@ export class PooledClient {
     return this.hydratedFor(params.session_id);
   }
 
+  /** Subscribe before the terminal that advances the FIFO. */
+  nextStart(): Promise<void> {
+    return new Promise((resolve) => this.startEntered.push(resolve));
+  }
+
   async startTurn(params: TurnStartParams): Promise<unknown> {
     this.checkStart(params);
     this.starts.push(structuredClone(params));
-    for (const entered of this.startEntered.splice(0)) entered(params);
+    for (const entered of this.startEntered.splice(0)) entered();
     return this.startGate ? this.startGate(params) : {};
   }
 
@@ -182,11 +160,6 @@ export class PooledClient {
       accepted: true,
       runtime_resumed: true,
     };
-  }
-
-  emit(notification: RpcNotification) {
-    for (const listener of Array.from(this.notifications))
-      listener(notification);
   }
 }
 

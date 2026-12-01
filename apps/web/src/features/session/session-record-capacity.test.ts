@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionRecord } from "./session-record-manager.ts";
 import {
   enqueue,
-  envelope,
+  terminal,
   flush,
   harness,
   open,
@@ -42,17 +42,8 @@ async function complete(
   seq: number,
   next: string | null,
 ) {
-  const entered = next
-    ? new Promise<void>((resolve) => {
-        // Observer registered BEFORE the terminal that advances the queue.
-        client.startEntered.push(() => resolve());
-      })
-    : null;
-  client.emit(
-    envelope(sessionId, turnId, seq + 1, "turn_terminal", {
-      outcome: "completed",
-    }),
-  );
+  const entered = next ? client.nextStart() : null;
+  client.emit(terminal(sessionId, turnId, seq + 1));
   // The terminal must settle exactly this turn and start its own next FIFO head.
   if (entered) await entered;
   await flush();

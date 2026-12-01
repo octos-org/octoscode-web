@@ -1,17 +1,15 @@
+import { SessionTransport } from "./session-transport-fixture.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   CORE_UI_METHODS,
   type ConfigCapabilitiesListResult,
-  type ConnectionStatus,
   type RpcNotification,
   type SessionHydrateParams,
   type SessionHydrateResult,
   type SessionOpenParams,
   type SessionOpenResult,
   type SessionOpened,
-  type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client";
-import type { CandidateSessionSnapshot } from "./candidate-session.ts";
 import type { SessionConnectionInput } from "./connection-lifecycle.ts";
 import { deferred } from "./session-record-test-fixture.ts";
 import { appuiCaps } from "../../test-fixtures/caps.ts";
@@ -20,7 +18,7 @@ import {
   type ActiveSessionRuntimeEvent,
 } from "./active-session-runtime.ts";
 
-const serverCapabilities = capabilities();
+const serverCapabilities = appuiCaps({});
 const opened: SessionOpened = {
   session_id: "session-one",
   active_profile_id: "coding",
@@ -45,9 +43,10 @@ const sessionConfig: SessionConnectionInput = {
   cwd: "/srv/project",
 };
 
-class FakeActiveClient {
-  status: ConnectionStatus = "idle";
-  disconnectCount = 0;
+class FakeActiveClient extends SessionTransport {
+  constructor() {
+    super("idle");
+  }
   readonly calls: string[] = [];
   readonly hydrateParams: SessionHydrateParams[] = [];
 
@@ -58,38 +57,15 @@ class FakeActiveClient {
     params: SessionHydrateParams,
   ) => Promise<SessionHydrateResult> = async () => hydrated;
 
-  readonly #statusListeners = new Set<(status: ConnectionStatus) => void>();
-  readonly #notificationListeners = new Set<
-    (notification: RpcNotification) => void
-  >();
-
   async connect(): Promise<void> {
     this.calls.push("connect");
     this.setStatus("connecting");
     this.setStatus("connected");
   }
 
-  disconnect(): void {
+  override disconnect(): void {
     this.calls.push("disconnect");
-    this.disconnectCount += 1;
-    this.setStatus("disconnected");
-  }
-
-  subscribeStatus(listener: (status: ConnectionStatus) => void): () => void {
-    this.#statusListeners.add(listener);
-    listener(this.status);
-    return () => this.#statusListeners.delete(listener);
-  }
-
-  subscribeErrors(): () => void {
-    return () => undefined;
-  }
-
-  subscribeNotifications(
-    listener: (notification: RpcNotification) => void,
-  ): () => void {
-    this.#notificationListeners.add(listener);
-    return () => this.#notificationListeners.delete(listener);
+    super.disconnect();
   }
 
   listConfigCapabilities(): Promise<ConfigCapabilitiesListResult> {
@@ -106,15 +82,6 @@ class FakeActiveClient {
     this.calls.push("hydrate");
     this.hydrateParams.push(params);
     return this.hydrateImplementation(params);
-  }
-
-  setStatus(status: ConnectionStatus): void {
-    this.status = status;
-    for (const listener of this.#statusListeners) listener(status);
-  }
-
-  emit(notification: RpcNotification): void {
-    for (const listener of this.#notificationListeners) listener(notification);
   }
 }
 
@@ -156,19 +123,8 @@ describe("ActiveSessionRuntime", () => {
   });
 
   it("rehydrates after lossy replay before delivering further notifications", async () => {
-    const server = new FakeActiveClient();
-    const candidate = new FakeActiveClient();
-    const recoveryHydrate = deferred<SessionHydrateResult>();
-    candidate.hydrateImplementation = () => recoveryHydrate.promise;
-    const { runtime, events } = testRuntime(() => server);
-    await adoptConnected(runtime, candidate);
-    events.length = 0;
-
-    candidate.emit({
-      jsonrpc: "2.0",
-      method: CORE_UI_METHODS.REPLAY_LOSSY,
-      params: { session_id: "session-one", dropped_count: 2 },
-    });
+    const { runtime, events, candidate, recoveryHydrate } =
+      await beginLossyReplay(2);
     candidate.emit(scopedNotification("buffered"));
     expect(events.map((event) => event.type)).toEqual([
       "raw-notification",
@@ -197,19 +153,8 @@ describe("ActiveSessionRuntime", () => {
   it("fails closed on the 4097th recovery event", async () => {
     vi.useFakeTimers();
     try {
-      const server = new FakeActiveClient();
-      const candidate = new FakeActiveClient();
-      const recoveryHydrate = deferred<SessionHydrateResult>();
-      candidate.hydrateImplementation = () => recoveryHydrate.promise;
-      const { runtime, events } = testRuntime(() => server);
-      await adoptConnected(runtime, candidate);
-      events.length = 0;
-
-      candidate.emit({
-        jsonrpc: "2.0",
-        method: CORE_UI_METHODS.REPLAY_LOSSY,
-        params: { session_id: "session-one", dropped_count: 1 },
-      });
+      const { runtime, events, candidate, recoveryHydrate } =
+        await beginLossyReplay(1);
       for (let index = 0; index < 4_097; index += 1) {
         candidate.emit(scopedNotification(String(index)));
       }
@@ -245,9 +190,24 @@ describe("ActiveSessionRuntime", () => {
   });
 });
 
+async function beginLossyReplay(dropped: number) {
+  const server = new FakeActiveClient();
+  const candidate = new FakeActiveClient();
+  const recoveryHydrate = deferred<SessionHydrateResult>();
+  candidate.hydrateImplementation = () => recoveryHydrate.promise;
+  const { runtime, events } = testRuntime(() => server);
+  await adoptConnected(runtime, candidate);
+  events.length = 0;
+  candidate.emit({
+    jsonrpc: "2.0",
+    method: CORE_UI_METHODS.REPLAY_LOSSY,
+    params: { session_id: "session-one", dropped_count: dropped },
+  });
+  return { runtime, events, candidate, recoveryHydrate };
+}
+
 function testRuntime(
   createClient: (config: SessionConnectionInput) => FakeActiveClient,
-  prepareHydrate?: (hydrated: SessionHydrateResult) => Promise<void>,
 ): {
   runtime: ActiveSessionRuntime<FakeActiveClient>;
   events: ActiveSessionRuntimeEvent<FakeActiveClient>[];
@@ -261,7 +221,6 @@ function testRuntime(
       if (!value) throw new Error("missing Session capabilities");
     },
     random: () => 0.5,
-    ...(prepareHydrate ? { prepareHydrate } : {}),
   });
   const events: ActiveSessionRuntimeEvent<FakeActiveClient>[] = [];
   runtime.subscribeEvents((event) => events.push(event));
@@ -279,30 +238,16 @@ async function adoptConnected(
   runtime.adoptCandidate({
     expected,
     config: sessionConfig,
-    candidate: candidateSnapshot(candidate),
+    candidate: { client: candidate, opened, hydrated, notifications: [] },
   });
 }
 
-function candidateSnapshot(
-  client: FakeActiveClient,
-  notifications: readonly RpcNotification[] = [],
-): CandidateSessionSnapshot<FakeActiveClient> {
-  return { client, opened, hydrated, notifications };
-}
-
-function scopedNotification(
-  id: string,
-  sessionId = "session-one",
-): RpcNotification {
+function scopedNotification(id: string): RpcNotification {
   return {
     jsonrpc: "2.0",
     method: `test/${id}`,
-    params: { session_id: sessionId },
+    params: { session_id: "session-one" },
   };
-}
-
-function capabilities(): UiProtocolCapabilities {
-  return appuiCaps({});
 }
 
 async function flushMicrotasks(): Promise<void> {
