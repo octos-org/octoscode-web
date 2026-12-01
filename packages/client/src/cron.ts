@@ -6,6 +6,24 @@ import {
 } from "./generated/core-contract.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
+import {
+  CRON_MANAGEMENT,
+  CRON_RUN_NOW,
+  CRON_UPDATE,
+  CRON_RUNS,
+  isInstant,
+  parseRuns,
+  type CronPatch,
+} from "./cron-runs.ts";
+export {
+  CRON_MANAGEMENT,
+  CRON_RUN_NOW,
+  CRON_UPDATE,
+  CRON_RUNS,
+  type CronRun,
+  type CronPatch,
+} from "./cron-runs.ts";
+
 export const CRON_CREATE = "cron/create";
 export const CRON_DELETE = "cron/delete";
 
@@ -24,6 +42,8 @@ export interface CronCreateParams {
   chat_id?: string;
   mode?: "agent" | "notify";
   timezone?: string;
+  starts_at_ms?: number;
+  ends_at_ms?: number;
 }
 
 export interface CronJob {
@@ -37,6 +57,9 @@ export interface CronJob {
   lastStatus?: string | null | undefined;
   lastError?: string | null | undefined;
   nextRun?: number | null | undefined;
+  revision?: string;
+  startsAt?: number;
+  endsAt?: number;
   nextIn?: string | null | undefined;
   timezone?: string | null | undefined;
   /** The Session a run delivers to; absent on jobs not created from one. */
@@ -77,6 +100,11 @@ export function parseCronJob(value: unknown): CronJob | null {
     return null;
   }
   return {
+    ...(typeof value.revision === "string" && value.revision
+      ? { revision: value.revision }
+      : {}),
+    ...(isInstant(value.starts_at_ms) ? { startsAt: value.starts_at_ms } : {}),
+    ...(isInstant(value.ends_at_ms) ? { endsAt: value.ends_at_ms } : {}),
     id: value.id,
     name: value.name,
     enabled: value.enabled,
@@ -134,6 +162,11 @@ export function createCronCommands(
       throw new Error(`${method} is not advertised by this server`);
     }
   }
+  function management(method: string) {
+    available(method);
+    if (!supportsFeature(capabilities, CRON_MANAGEMENT))
+      throw new Error("Scheduled job management is unavailable");
+  }
   return {
     async list(sessionId?: string): Promise<CronListResult> {
       available(CORE_UI_METHODS.CRON_LIST);
@@ -164,8 +197,59 @@ export function createCronCommands(
       }
       return job;
     },
+    async runNow(session_id: string, job_id: string, request_id: string) {
+      management(CRON_RUN_NOW);
+      const reply = await client.request(CRON_RUN_NOW, {
+        session_id,
+        job_id,
+        request_id,
+      });
+      if (
+        !isRecord(reply) ||
+        reply.job_id !== job_id ||
+        !text(reply.run_id) ||
+        !reply.run_id
+      )
+        throw new Error("Invalid manual run receipt");
+      return reply.run_id;
+    },
+    async update(
+      session_id: string,
+      job_id: string,
+      expected_revision: string,
+      patch: CronPatch,
+    ) {
+      management(CRON_UPDATE);
+      const reply = await client.request(CRON_UPDATE, {
+        session_id,
+        job_id,
+        expected_revision,
+        patch,
+      });
+      const job = isRecord(reply) && parseCronJob(reply.job);
+      if (!job || job.id !== job_id || !job.revision)
+        throw new Error("Invalid scheduled job update");
+      return job;
+    },
+    async runs(session_id: string, job_id: string, cursor?: string) {
+      management(CRON_RUNS);
+      return parseRuns(
+        await client.request(CRON_RUNS, {
+          session_id,
+          job_id,
+          ...(cursor ? { cursor } : {}),
+        }),
+        job_id,
+      );
+    },
     async create(params: CronCreateParams): Promise<CronJob> {
       available(CRON_CREATE);
+      if (
+        (params.starts_at_ms !== undefined ||
+          params.ends_at_ms !== undefined) &&
+        !supportsFeature(capabilities, CRON_MANAGEMENT)
+      )
+        throw new Error("A validity window is not supported by this server");
       if (!text(params.session_id) || !params.message.trim()) {
         throw new Error("A session and non-empty cron message are required");
       }

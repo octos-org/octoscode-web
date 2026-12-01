@@ -3,6 +3,7 @@ import { postFixture } from "./fixture-controls";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { startSession } from "./fixture-session";
 import { axeViolations } from "./axe";
+import { sendResult, sendError } from "./wire";
 import { observeFrames } from "./turn-observers";
 
 test.beforeEach(async ({ request }) => {
@@ -270,4 +271,50 @@ test("shows how each run really went and opens the run it points at", async ({
   await expect(
     page.getByRole("button", { name: "Back to latest" }),
   ).toBeVisible();
+});
+
+test("retries an uncertain manual admission with the same occurrence request", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const request = JSON.parse(String(message));
+      if (request.method !== "cron/run_now") {
+        server.send(message);
+        return;
+      }
+      requests.push(request.params.request_id);
+      if (requests.length === 1)
+        sendError(socket, request.id, {
+          code: -32000,
+          message: "Run receipt unavailable",
+        });
+      else
+        sendResult(socket, request.id, {
+          job_id: request.params.job_id,
+          run_id: "manual-1",
+        });
+    });
+    server.onMessage((message) => {
+      const frame = JSON.parse(String(message));
+      const caps = frame.result?.opened?.capabilities;
+      if (caps) {
+        caps.supported_features.push("cron.management.v1");
+        caps.supported_methods.push("cron/run_now");
+      }
+      socket.send(JSON.stringify(frame));
+    });
+  });
+  await startSession(page, `/workspace/manual-admission-${Date.now()}`);
+  const tasks = await openCron(page);
+  const existing = tasks.locator('[data-cron-job="cron-1"]');
+  await existing.getByRole("checkbox").click();
+  await expect(existing.getByRole("checkbox")).toBeChecked();
+  await existing.getByRole("button", { name: "Task details" }).click();
+  await tasks.getByRole("button", { name: "Run now" }).click();
+  await tasks.getByRole("button", { name: "Retry run request" }).click();
+  await expect(tasks.getByRole("status")).toHaveText("Run accepted.");
+  expect(requests).toEqual([expect.any(String), requests[0]]);
 });
