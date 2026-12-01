@@ -40,9 +40,11 @@ test("a second tab sees the lock, takes over, and the first tab sees the loss", 
   const tabB = await page.context().newPage();
   const tabBStarts = observeSent(tabB, "turn/start");
   await openLink(tabB, link!);
-  await expect(
-    tabB.getByRole("status").filter({ hasText: BANNER_TEXT }),
-  ).toBeVisible();
+  const firstBanner = page.getByRole("status").filter({ hasText: BANNER_TEXT });
+  const secondBanner = tabB
+    .getByRole("status")
+    .filter({ hasText: BANNER_TEXT });
+  await expect(secondBanner).toBeVisible();
   // While locked, sending from tab B starts nothing and keeps the text.
   const lockedComposer = messageBox(tabB);
   await lockedComposer.fill("Locked tab must not send");
@@ -53,23 +55,15 @@ test("a second tab sees the lock, takes over, and the first tab sees the loss", 
 
   // The banner's Take-over steals the lock; tab A must be told it lost.
   await tabB.getByRole("button", { name: "Take over here" }).click();
-  await expect(
-    tabB.getByRole("status").filter({ hasText: BANNER_TEXT }),
-  ).toHaveCount(0, { timeout: 10_000 });
+  await expect(secondBanner).toHaveCount(0, { timeout: 10_000 });
   // The steal notification resolves the stolen holder's request promise; it
   // lands within a second in practice, but budget for scheduling delay.
-  await expect(
-    page.getByRole("status").filter({ hasText: BANNER_TEXT }),
-  ).toBeVisible({ timeout: 10_000 });
+  await expect(firstBanner).toBeVisible({ timeout: 10_000 });
 
   // And the original tab can take the session back.
   await page.getByRole("button", { name: "Take over here" }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: BANNER_TEXT }),
-  ).toHaveCount(0, { timeout: 10_000 });
-  await expect(
-    tabB.getByRole("status").filter({ hasText: BANNER_TEXT }),
-  ).toBeVisible();
+  await expect(firstBanner).toHaveCount(0, { timeout: 10_000 });
+  await expect(secondBanner).toBeVisible();
 
   await tabB.close();
 });
