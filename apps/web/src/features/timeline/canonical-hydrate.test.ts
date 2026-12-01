@@ -90,6 +90,46 @@ describe("canonical hydrate recovery", () => {
     expect(timelineFromHydrate(data)).toEqual(restored);
   });
 
+  it("keeps a restored prompt ahead of its streaming reply after an earlier turn", () => {
+    const previous = { thread_id: "previous", turn_id: "previous" };
+    const data = snapshot(
+      [
+        event(1, "user_message", { text: "First question" }, previous),
+        event(2, "assistant_delta", { text: "First answer" }, previous),
+        event(
+          1,
+          "user_message",
+          { text: "Next question" },
+          { cursor: { stream: "s", seq: 3 } },
+        ),
+        event(
+          2,
+          "assistant_delta",
+          { text: "Partial reply" },
+          { cursor: { stream: "s", seq: 4 } },
+        ),
+      ],
+      {
+        messages: [
+          message(0, "user", "First question", previous),
+          message(1, "assistant", "First answer", previous),
+          message(2, "user", "Next question"),
+        ],
+        turns: [
+          { ...previous, state: "completed" },
+          { turn_id: "turn", thread_id: "thread", state: "active" },
+        ],
+        projection_thread_sequences: { previous: 2, thread: 2 },
+      },
+    );
+    expect(timelineFromHydrate(data).map((row) => row.body)).toEqual([
+      "First question",
+      "First answer",
+      "Next question",
+      "Partial reply",
+    ]);
+  });
+
   it("reconstructs event order without duplicating durable messages, reasoning, tools, or same-turn steers", () => {
     const fullOutput = "x".repeat(220);
     const events = [

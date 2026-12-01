@@ -1282,7 +1282,7 @@ function coalesceHydratedTools(
   return next;
 }
 
-function canonicalUserId(thread: string, seq: number): string {
+export function canonicalUserId(thread: string, seq: number): string {
   return `user-event:${JSON.stringify([thread, seq])}`;
 }
 

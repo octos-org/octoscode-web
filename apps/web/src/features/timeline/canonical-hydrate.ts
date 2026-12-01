@@ -5,6 +5,7 @@ import {
   type SessionHydrateResult,
 } from "@octos-org/octoscode-client";
 import {
+  canonicalUserId,
   foldNotification,
   timelineFromHydrate,
   withHydratedTurnOutcome,
@@ -127,7 +128,7 @@ export function restoreCanonicalHydrate(
       events
         .filter((event) => event.client_message_id)
         .map((event) => [
-          `user-event:${JSON.stringify([event.thread_id, event.seq])}`,
+          canonicalUserId(event.thread_id, event.seq),
           event.client_message_id!,
         ]),
     );
@@ -319,35 +320,52 @@ export function restoreCanonicalHydrate(
 
 /**
  * T-0693 (N4-F01): the merge can place the two projections' rows differently
- * across a turn boundary — a matched user prompt keeps its durable slot while
- * replay-only extras ride the nearest anchor boundary, so a finished turn's
- * leftover rows can end up below the next turn's prompt even though both
- * projections arrive in turn order (verified on the captured N4/T-0693
- * hydrates). The turn ledger is the one cross-turn authority: a row never
- * renders after a LATER turn's rows. Within a turn the merge order stands
- * (stable sort), so same-turn user rows kept at durable slots and interleaved
- * foreground/background threads are untouched; a row without a tracked turn
- * inherits the previous row's rank and never jumps a boundary on its own.
+ * across a turn boundary. Use the turn ledger for cross-turn order. Inside a
+ * turn, put its identified opening prompt before its first reply. Later user
+ * inputs (steers) keep their positions relative to the ongoing work.
  */
 function stabilizeTurnLedgerOrder(
   entries: TimelineEntry[],
   turns: SessionHydrateResult["turns"],
 ): TimelineEntry[] {
   if (!turns?.length) return entries;
-  const rank = new Map(turns.map((turn, index) => [turn.turn_id, index]));
+  const ranks = new Map(turns.map((turn, index) => [turn.turn_id, index]));
+  const firstReply = new Map<number, number>();
   let carry = 0;
   let disordered = false;
   const keyed = entries.map((entry, index) => {
-    const own = entry.turnId === undefined ? undefined : rank.get(entry.turnId);
-    if (own !== undefined) {
-      if (own < carry) disordered = true;
-      carry = own;
+    const rank =
+      entry.turnId === undefined ? undefined : ranks.get(entry.turnId);
+    let position = index;
+    if (rank !== undefined) {
+      if (rank < carry) disordered = true;
+      carry = rank;
+      const thread = turns[rank]!.thread_id;
+      const reply = firstReply.get(rank);
+      if (
+        reply === undefined &&
+        ["assistant", "tool", "reasoning"].includes(entry.kind)
+      ) {
+        firstReply.set(rank, index);
+      } else if (
+        reply !== undefined &&
+        entry.kind === "user" &&
+        thread &&
+        entry.streamId === canonicalUserId(thread, 1)
+      ) {
+        // The first user event of the turn's primary thread is its prompt.
+        // Insert it just before the reply without reordering other rows.
+        position = reply - 0.5;
+        disordered = true;
+      }
     }
-    return { entry, index, rank: carry };
+    return { entry, position, rank: carry };
   });
   if (!disordered) return entries;
   return keyed
-    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .sort(
+      (left, right) => left.rank - right.rank || left.position - right.position,
+    )
     .map(({ entry }) => entry);
 }
 
