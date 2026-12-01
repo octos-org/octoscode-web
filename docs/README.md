@@ -35,6 +35,8 @@ your question.
 
 ## Project records
 
+- [Proposed team workspaces](team-workspaces.md) — invitations, workspace
+  access, review seats, audit and member spending for a self-hosted team.
 - [Frontend baseline](frontend-baseline.md) — interaction, motion, and usability
   acceptance rules, with TasteSkill and 21st.dev references.
 - [September 2026 product audit](reviews/2026-09-14-product-audit.md) —
