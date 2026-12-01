@@ -464,7 +464,11 @@ export function ConnectionGate() {
     <>
       {preferencesOpen ? (
         <Suspense fallback={null}>
-          <PreferencesDialog onClose={() => setPreferencesOpen(false)} />
+          <PreferencesDialog
+            onClose={() => setPreferencesOpen(false)}
+            appearance={theme}
+            onAppearanceChange={setTheme}
+          />
         </Suspense>
       ) : null}
       {shellArmed ? (

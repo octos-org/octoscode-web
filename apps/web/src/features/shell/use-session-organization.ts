@@ -189,6 +189,10 @@ export function useSessionOrganization(
     [identity],
   );
 
+  const reload = useCallback(() => {
+    setRevision((value) => value + 1);
+  }, []);
+
   return {
     enabled: identity !== null,
     pinnedSessionKeys,
@@ -198,5 +202,6 @@ export function useSessionOrganization(
     renameTag,
     removeTag,
     pruneDeleted,
+    reload,
   };
 }
