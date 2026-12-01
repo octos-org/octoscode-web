@@ -1,64 +1,42 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AGENT_LIMIT, approval, growthError } from "./test-growth-approval.mjs";
+import { evaluateGrowth, growthError } from "./test-growth-approval.mjs";
 
-const labeled = (login, type = "User") => ({ event: "labeled", login, type });
-const agent = [labeled("anantheparty")];
-const person = [labeled("shu")];
-
-test("approval enforces author, shared agent account, and non-author rules", () => {
-  assert.equal(AGENT_LIMIT, 150);
-  const cases = [
-    // 1. Human author labeling their own PR never counts (even <= 150 or different case).
-    [10, [labeled("ymote")], "ymote", false, /pull request author/],
-    [200, [labeled("YMOTE")], "ymote", false, /pull request author/],
-    // 2. Shared agent account labeling someone else's PR counts with no 150-line cap.
-    [10, agent, "ymote", true, null],
-    [300, agent, "ymote", true, null],
-    // 3. Shared agent account on its own PR counts up to 150 and rejects above 150.
-    [150, agent, "anantheparty", true, null],
-    [151, agent, "anantheparty", false, /shared account.*at most 150/],
-    // 4. Another person (non-author, non-bot) approves any PR regardless of growth.
-    [151, person, "ymote", true, null],
-    [151, person, "anantheparty", true, null],
-    // Missing or unreadable author fails closed.
-    [10, person, undefined, false, /author is unknown/],
-    [10, agent, "", false, /author is unknown/],
-  ];
-  for (const [growth, events, author, expected, notePattern] of cases) {
-    const verdict = approval(growth, events, author);
-    assert.equal(verdict.approved, expected);
-    if (expected) assert.equal(verdict.by, events.at(-1).login);
-    else assert.match(verdict.note, notePattern);
+test("pull requests and merge groups fail on positive net growth and pass on <= 0", () => {
+  for (const event of ["pull_request", "merge_group"]) {
+    assert.deepEqual(evaluateGrowth(1, event), {
+      ok: false,
+      enforced: true,
+      note: null,
+    });
+    assert.deepEqual(evaluateGrowth(0, event), {
+      ok: true,
+      enforced: true,
+      note: null,
+    });
+    assert.deepEqual(evaluateGrowth(-10, event), {
+      ok: true,
+      enforced: true,
+      note: null,
+    });
   }
 });
 
-test("only the last label event counts, and never a bot's", () => {
-  assert.equal(approval(1, [], "ymote").approved, false);
-  assert.equal(
-    approval(1, [...person, { ...person[0], event: "unlabeled" }], "ymote")
-      .approved,
-    false,
-  );
-  assert.equal(
-    approval(1, [labeled("github-actions[bot]", "Bot")], "ymote").approved,
-    false,
-  );
-  assert.equal(
-    approval(151, [...person, ...agent], "anantheparty").approved,
-    false,
-  );
+test("push and local events report growth without failing", () => {
+  for (const event of ["push", "local"]) {
+    const res = evaluateGrowth(25, event);
+    assert.equal(res.ok, true);
+    assert.equal(res.enforced, false);
+    assert.match(res.note, /reported only/);
+  }
 });
 
-test("growthError explains author restriction, shared-account limit, and cutting", () => {
-  const over = growthError(151, ["e2e/a.spec.ts"]);
-  assert.match(over, /adds 151 test lines on net, in e2e\/a\.spec\.ts/);
+test("growthError reports exact net growth and same-PR offset requirement without label bypass", () => {
+  const msg = growthError(12, ["e2e/a.spec.ts"]);
+  assert.match(msg, /adds 12 test lines on net, in e2e\/a\.spec\.ts/);
   assert.match(
-    over,
-    /150-line limit.*author's own test-growth-approved label does not count/,
+    msg,
+    /Delete at least 12 old test lines in the same pull request/,
   );
-  assert.match(over, /Cut the growth to 150 or less/);
-  const within = growthError(150, ["e2e/a.spec.ts"]);
-  assert.match(within, /reviewer other than the author/);
-  assert.doesNotMatch(within, /Cut the growth/);
+  assert.doesNotMatch(msg, /test-growth-approved|150/);
 });

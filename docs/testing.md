@@ -57,33 +57,23 @@ NVDA or physical-mobile coverage.
 
 ## Test growth ratchet
 
-The `check` job runs `scripts/test-growth.mjs`, which fails a pull request or
-merge group that adds test lines on net; a push to main only reports.
-`node scripts/test-growth.mjs --base origin/main` shows the same numbers
-locally.
+The `check` job runs `scripts/test-growth.mjs`, which enforces a zero net test
+growth rule on every pull request and merge group (shu, 12-01); a push to `main`
+only reports. `node scripts/test-growth.mjs --base origin/main` shows the same
+numbers locally.
 
-1. Offset new test lines inside the same pull request first: delete duplicated
-   setup or assertions, or tests the keep list no longer holds. Do not weaken
-   assertions or drop key guards to pass the ratchet.
-2. When growth cannot be offset, the pull request description lists what each
-   added test guards and why it cannot be offset.
-3. A human author's own `test-growth-approved` label does not count (shu,
-   11-27). A reviewer other than the author (another person, or `anantheparty`
-   on someone else's pull request) may approve any growth; removing the label
-   withdraws the approval, a bot's label never counts, and a missing PR author
-   fails closed.
-4. On agent pull requests (authored by `anantheparty`), up to 150 test lines on
-   net lead-web reviews the justification and adds `test-growth-approved` as
-   `anantheparty`, then re-runs the job. Above 150 lines, `anantheparty`'s label
-   does not count on its own pull requests (shu, 11-25): only another person's
-   label counts, so such a pull request goes back to its author to cut the
-   growth to 150 or less.
-5. Only lead-web adds this label on agent pull requests. No agent adds it to its
-   own pull request. Every agent works as `anantheparty`, so the script cannot
-   tell lead-web from any other agent; this rule is procedure, not code.
+1. Net test growth on every pull request and merge group must be `0` or less.
+   Any net increase (`> 0`) fails CI regardless of author or account.
+2. There is no `test-growth-approved` label bypass and no 150-line allowance
+   (shu, 12-01). Every new test line must be offset by deleting at least as many
+   old test lines in the same pull request.
+3. Offset new tests by deleting duplicated setup or assertions, folding
+   overlapping checks into existing tests, or removing tests the keep list no
+   longer holds. Do not weaken assertions or drop key guards to pass the
+   ratchet.
 
-`scripts/test-growth.test.mjs`, run by `pnpm test`, pins who may approve at the
-150-line boundary.
+`scripts/test-growth.test.mjs`, run by `pnpm test`, pins the zero-net-growth
+rule for pull requests, merge groups, and report-only events.
 
 ## Multi-Session browser gate
 
