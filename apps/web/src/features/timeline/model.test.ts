@@ -18,6 +18,23 @@ describe("timeline projection", () => {
     },
   });
 
+  it("treats a direct user interruption as a stopped turn", () => {
+    const timeline = foldNotification([], {
+      jsonrpc: "2.0",
+      method: "turn/error",
+      params: {
+        session_id: "coding:local:main",
+        turn_id: "turn-1",
+        code: "interrupted",
+        message: "Interrupted by user",
+      },
+    });
+    expect(timeline.at(-1)).toMatchObject({
+      latestTurnOutcome: "interrupted",
+      status: "info",
+    });
+  });
+
   it("keeps the real Core persisted answer final when later-sequenced deltas arrive", () => {
     let entries: TimelineEntry[] = [];
     let seq = 1;

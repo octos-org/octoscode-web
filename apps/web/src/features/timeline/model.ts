@@ -620,7 +620,7 @@ export function foldNotification(
       return settleTimelineTurn(
         entries,
         turnId,
-        "errored",
+        params.code === "interrupted" ? "interrupted" : "errored",
         stringOf(params.message, "Unknown server error"),
         undefined,
         stringOf(params.code),
