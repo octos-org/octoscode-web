@@ -798,7 +798,7 @@ export function DraftEstimateChip({
                   )
                 : null,
               t(
-                "No price before sending: nothing here knows one. Usage and the server’s cost estimate appear after the reply.",
+                "Usage and the server’s estimated cost for this turn appear after the reply.",
               ),
             ]
               .filter(Boolean)

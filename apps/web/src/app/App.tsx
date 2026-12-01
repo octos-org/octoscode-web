@@ -41,6 +41,7 @@ import { SkillActionsChip } from "../features/composer-bar/SkillActionsChip.tsx"
 import {
   type ModelFacts,
   modelFactLabels,
+  modelPriceLabels,
   modelFacts,
 } from "../features/composer-bar/model-facts.ts";
 import { useModelFactSources } from "../features/composer-bar/use-model-fact-sources.ts";
@@ -5857,12 +5858,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     model && modelFactSources
       ? modelFacts(model, modelFactSources.catalog, modelFactSources.config)
       : {};
+  const modelLocale = preferences.language === "zh" ? "zh-CN" : "en-US";
   const labelsFor = (facts: ModelFacts) =>
-    modelFactLabels(
-      facts,
-      t,
-      preferences.language === "zh" ? "zh-CN" : "en-US",
-    );
+    modelFactLabels(facts, t, modelLocale);
+  const defaultModelFacts = factsFor(
+    models.state.models.find((model) => model.selected),
+  );
   const modelGroupsWithFacts = projectedModelGroups.map((group) => ({
     ...group,
     models: group.models.map((option) => {
@@ -5870,7 +5871,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         (entry) =>
           entry.provider === group.id && modelOptionId(entry) === option.id,
       );
-      return { ...option, facts: labelsFor(factsFor(model)) };
+      const facts = factsFor(model);
+      return {
+        ...option,
+        facts: [
+          ...labelsFor(facts),
+          ...modelPriceLabels(facts, defaultModelFacts, t, modelLocale),
+        ],
+      };
     }),
   }));
   // The chip names what the runtime serves, which a pending default may not be.
