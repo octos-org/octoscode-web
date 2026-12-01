@@ -323,14 +323,6 @@ for (const asset of initialAssets) {
   if (asset.endsWith(".js")) initialJavaScriptBytes += size;
   if (asset.endsWith(".css")) initialCssBytes += size;
 }
-assert(
-  initialJavaScriptBytes <= 353 * 1024,
-  `initial JavaScript budget exceeded: ${initialJavaScriptBytes} bytes`,
-);
-assert(
-  initialCssBytes <= 80 * 1024,
-  `initial CSS budget exceeded: ${initialCssBytes} bytes`,
-);
 
 const assetFiles = await readdir(resolve(dist, "assets"));
 assert(
@@ -338,8 +330,7 @@ assert(
   "production distribution must not publish source maps",
 );
 
-// Report the whole install, including lazy workers, OCR data and fonts.
-const releaseBudget = 15 * 1024 * 1024;
+// Count the whole install, including lazy workers, OCR data and fonts.
 let releaseBytes = 0;
 for (const entry of await readdir(dist, {
   recursive: true,
@@ -348,12 +339,11 @@ for (const entry of await readdir(dist, {
   if (entry.isFile())
     releaseBytes += (await stat(resolve(entry.parentPath, entry.name))).size;
 }
-if (releaseBytes > releaseBudget) {
-  const prefix = process.env.GITHUB_ACTIONS ? "::warning::" : "Warning: ";
-  console.warn(
-    `${prefix}Web distribution is ${releaseBytes} bytes (15 MiB budget).`,
-  );
-}
+
+// Fixed caps give each measured production size 5% headroom (docs/testing.md).
+assertSizeBudget("Initial JavaScript", initialJavaScriptBytes, 299_358);
+assertSizeBudget("Initial CSS", initialCssBytes, 27_348);
+assertSizeBudget("Web distribution", releaseBytes, 16_512_524);
 
 process.stdout.write(
   `Verified deployment contract (${releaseBytes} B total, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
@@ -361,6 +351,13 @@ process.stdout.write(
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+function assertSizeBudget(label, bytes, limit) {
+  assert(
+    bytes <= limit,
+    `${label} is ${bytes} bytes and exceeds its ${limit}-byte budget.`,
+  );
 }
 
 async function assertPng(name, width, height, colorType) {

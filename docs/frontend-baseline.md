@@ -96,7 +96,7 @@ integration for the actual pinned protocol. Use real model turns to check event
 timing and state convergence; fixture success alone cannot establish that.
 
 Inspect screenshots before updating baselines and state why each changes. Keep
-the initial JavaScript budget at 353 KiB (the existing #89 budget) and initial
-CSS at 80 KiB. Do not raise budgets merely to accommodate a feature. A passing
-pixel comparison, LoAF threshold, or axe scan is evidence for that check, not a
-claim that the entire product is deliverable.
+initial JavaScript, initial CSS and the full production distribution within the
+[deployment size budgets](testing.md). A passing pixel comparison, LoAF
+threshold, or axe scan is evidence for that check, not a claim that the entire
+product is deliverable.

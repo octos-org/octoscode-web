@@ -1,4 +1,4 @@
-import { findTaskTemplate } from "../templates/task-templates.ts";
+import { isPublicTemplateId } from "../templates/public-template-ids.ts";
 import { REDUCED_MOTION_QUERY } from "./motion.ts";
 
 export const DISPLAY_PREFERENCES_KEY = "octoscode.web.display.v1";
@@ -132,7 +132,7 @@ function knownTemplateIds(value: unknown, limit: number): readonly string[] {
   const ids: string[] = [];
   for (const id of value) {
     if (ids.length >= limit) break;
-    if (typeof id === "string" && findTaskTemplate(id) && !ids.includes(id))
+    if (typeof id === "string" && isPublicTemplateId(id) && !ids.includes(id))
       ids.push(id);
   }
   return Object.freeze(ids);
@@ -377,7 +377,7 @@ export class DisplayPreferencesStore {
   }
 
   toggleFavoriteTemplate = (id: string): void => {
-    if (typeof id !== "string" || !findTaskTemplate(id)) return;
+    if (typeof id !== "string" || !isPublicTemplateId(id)) return;
     const { favorites, recent } = this.#snapshot.templates;
     this.#setTemplates({
       favorites: favorites.includes(id)
@@ -389,7 +389,7 @@ export class DisplayPreferencesStore {
 
   /** Call only when the person chooses a template, never on render or restore. */
   recordTemplateUse = (id: string): void => {
-    if (typeof id !== "string" || !findTaskTemplate(id)) return;
+    if (typeof id !== "string" || !isPublicTemplateId(id)) return;
     const { favorites, recent } = this.#snapshot.templates;
     this.#setTemplates({
       favorites,
