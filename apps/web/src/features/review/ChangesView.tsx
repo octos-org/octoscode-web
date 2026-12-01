@@ -26,7 +26,7 @@ interface ChangesViewProps {
   onOpenChange: (change: SessionFileChange) => void;
   onRefresh: () => void;
   onScopeChange: (scope: "turn" | "workspace") => void;
-  onCompose: () => void;
+  onCompose: (() => void) | null;
 }
 
 /**
@@ -279,11 +279,17 @@ export function ChangesView({
           ))
         )}
       </section>
-      <footer>
-        <button type="button" className="button button-sm" onClick={onCompose}>
-          {t("Back to conversation")}
-        </button>
-      </footer>
+      {onCompose ? (
+        <footer>
+          <button
+            type="button"
+            className="button button-sm"
+            onClick={onCompose}
+          >
+            {t("Back to conversation")}
+          </button>
+        </footer>
+      ) : null}
     </div>
   );
 }
