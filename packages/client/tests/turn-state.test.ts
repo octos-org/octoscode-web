@@ -11,24 +11,20 @@ const base = {
 
 describe("Core rc.9 turn/state/get narrow contract", () => {
   it("accepts lifecycle metadata and ignores unrelated context extensions", () => {
-    expect(
-      parseTurnStateGetResult({
-        ...base,
-        state: "completed",
-        started_at: "2026-09-14T00:00:00Z",
-        completed_at: "2026-09-14T00:00:01Z",
-        thread_id: "thread-1",
-        committed_seqs: [0, 1],
-        context: { future: true },
-      }),
-    ).toEqual({
+    const lifecycle = {
       ...base,
       state: "completed",
       started_at: "2026-09-14T00:00:00Z",
       completed_at: "2026-09-14T00:00:01Z",
       thread_id: "thread-1",
       committed_seqs: [0, 1],
-    });
+    };
+    expect(
+      parseTurnStateGetResult({
+        ...structuredClone(lifecycle),
+        context: { future: true },
+      }),
+    ).toEqual(lifecycle);
   });
 
   it("requires both negotiated feature and an advertised method without a denial", () => {

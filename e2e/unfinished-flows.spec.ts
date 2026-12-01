@@ -1,3 +1,4 @@
+import { sessionSettings } from "./session-settings";
 import { expect, test } from "@playwright/test";
 import {
   submitWithEnter,
@@ -77,9 +78,10 @@ test("a new session gets the saved permission default once, under its own id, an
   };
   const permissions = async () => {
     await page.getByRole("button", { name: /Session settings/ }).click();
-    return page
-      .getByRole("dialog", { name: "Session settings", exact: true })
-      .getByRole("region", { name: "Permissions", exact: true });
+    return sessionSettings(page).getByRole("region", {
+      name: "Permissions",
+      exact: true,
+    });
   };
   const closePane = () =>
     page.getByRole("button", { name: "Close", exact: true }).click();

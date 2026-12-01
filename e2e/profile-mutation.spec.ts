@@ -1,3 +1,4 @@
+import { secretLeakState } from "./browser-storage";
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import {
   FIXTURE_PROTOCOL_SOCKET,
@@ -156,16 +157,11 @@ test("a failed credential write clears its input, consumes confirmation and requ
   ).toHaveCount(0);
   await expect(credential).toBeEnabled();
   await expect(credential).toHaveValue("");
-  expect(
-    await page.evaluate(
-      (secret) => ({
-        dom: document.documentElement.outerHTML.includes(secret),
-        local: JSON.stringify(localStorage).includes(secret),
-        session: JSON.stringify(sessionStorage).includes(secret),
-      }),
-      firstSecret.trim(),
-    ),
-  ).toEqual({ dom: false, local: false, session: false });
+  expect(await secretLeakState(page, firstSecret.trim())).toEqual({
+    dom: false,
+    local: false,
+    session: false,
+  });
   expect(rpc.writes).toHaveLength(1);
   await credential.fill("replacement-synthetic-key");
   await dialog.getByRole("button", { name: "Review lane save" }).click();

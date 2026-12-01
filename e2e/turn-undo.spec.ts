@@ -1,4 +1,4 @@
-import { fixtureState, postFixture } from "./fixture-controls";
+import { fixtureState, fixtureCommand } from "./fixture-controls";
 import {
   expect,
   test,
@@ -17,8 +17,6 @@ const COMPLETION_TEXT = "Completed with pnpm check and all tests passing.";
 
 const timeline = (page: Page) =>
   page.getByRole("log", { name: "Conversation timeline" });
-const summary = (page: Page) =>
-  page.getByRole("region", { name: "Turn summary" }).last();
 
 async function runTurn(page: Page, text: string) {
   await submitWithEnter(composer(page), text);
@@ -55,6 +53,11 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   page,
   request,
 }) => {
+  const turnSummary = page.getByRole("region", { name: "Turn summary" }).last();
+  const redoButton = turnSummary.getByRole("button", {
+    name: "Redo this turn",
+  });
+  const details = turnSummary.locator("summary").first();
   const protocol = observeFrames(page);
   await connectAndStartWorkspace(page, "/srv/work/turn-undo-walk");
   const prompt = "Change the app and then let me undo it";
@@ -68,13 +71,11 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   )!;
   expect(preTurn).toBeTruthy();
 
-  await summary(page).locator("summary").first().click();
+  await details.click();
   await composer(page).fill("an unsent draft");
   // A double click on the entry opens one confirmation and sends nothing.
-  await summary(page)
-    .getByRole("button", { name: "Undo this turn" })
-    .dblclick();
-  const group = summary(page).getByRole("group", { name: "Confirm undo" });
+  await turnSummary.getByRole("button", { name: "Undo this turn" }).dblclick();
+  const group = turnSummary.getByRole("group", { name: "Confirm undo" });
   await expect(group).toHaveCount(1);
   await expect(group).toContainText(
     "Changes made by commands are undone too, including ones not counted above.",
@@ -88,7 +89,7 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   const hydratesBefore = protocol.calls("session/hydrate").length;
   await group.getByRole("button", { name: "Undo file changes" }).dblclick();
   await expect(
-    summary(page).getByText(
+    turnSummary.getByText(
       "Undone. The files are back to how they were before this turn.",
     ),
   ).toBeVisible();
@@ -104,25 +105,23 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   );
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(1);
   await expect(composer(page)).toHaveValue("an unsent draft");
-  await expect(
-    summary(page).getByRole("button", { name: "Redo this turn" }),
-  ).toBeVisible();
+  await expect(redoButton).toBeVisible();
 
   const preRestore = (await snapshots(request, sessionId)).snapshots[0]!;
   expect(preRestore.label).toBe("pre-restore");
 
   await page.reload();
-  await summary(page).locator("summary").first().click();
+  await details.click();
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(1);
   await expect(
-    summary(page).getByText(
+    turnSummary.getByText(
       "This turn's file changes were undone. The conversation is kept.",
     ),
   ).toBeVisible();
-  const redo = await confirm(summary(page), "redo");
+  const redo = await confirm(turnSummary, "redo");
   await redo.getByRole("button", { name: "Bring changes back" }).click();
   await expect(
-    summary(page).getByText("Done. This turn's file changes are back."),
+    turnSummary.getByText("Done. This turn's file changes are back."),
   ).toBeVisible();
   expect(
     protocol.calls("snapshot/restore").map((frame) => frame.params),
@@ -132,30 +131,25 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   ]);
 
   await page.reload();
-  await summary(page).locator("summary").first().click();
+  await details.click();
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(1);
   await expect(
-    summary(page).getByRole("button", { name: "Undo this turn" }),
+    turnSummary.getByRole("button", { name: "Undo this turn" }),
   ).toBeVisible();
-  await expect(
-    summary(page).getByRole("button", { name: "Redo this turn" }),
-  ).toHaveCount(0);
+  await expect(redoButton).toHaveCount(0);
   expect(protocol.calls("snapshot/restore")).toHaveLength(2);
 
   // A redo Core refuses is reported in Core's own words and never retried.
-  const undo = await confirm(summary(page), "undo");
+  const undo = await confirm(turnSummary, "undo");
   await undo.getByRole("button", { name: "Undo file changes" }).click();
-  await expect(
-    summary(page).getByRole("button", { name: "Redo this turn" }),
-  ).toBeVisible();
-  const conflict = await postFixture(
+  await expect(redoButton).toBeVisible();
+  await fixtureCommand(
     request,
     `snapshots/next-restore?session_id=${encodeURIComponent(sessionId)}&mode=conflict`,
   );
-  expect(conflict.status()).toBe(204);
-  const refused = await confirm(summary(page), "redo");
+  const refused = await confirm(turnSummary, "redo");
   await refused.getByRole("button", { name: "Bring changes back" }).click();
-  const alert = summary(page).getByRole("alert");
+  const alert = turnSummary.getByRole("alert");
   await expect(alert).toContainText(
     "The server did not bring this turn back. Check the files in Changes.",
   );

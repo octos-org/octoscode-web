@@ -74,17 +74,12 @@ describe("session hydrate contract", () => {
   });
 
   it("parses the explicit replay-loss signal", () => {
-    expect(
-      parseReplayLossyEvent({
-        session_id: "coding:local:main",
-        dropped_count: 4,
-        last_durable_cursor: { stream: "session", seq: 22 },
-      }),
-    ).toEqual({
+    const signal = {
       session_id: "coding:local:main",
       dropped_count: 4,
       last_durable_cursor: { stream: "session", seq: 22 },
-    });
+    };
+    expect(parseReplayLossyEvent(structuredClone(signal))).toEqual(signal);
   });
 
   it("rejects malformed, foreign, duplicate, or future replay before accepting its cursor", () => {
@@ -98,29 +93,14 @@ describe("session hydrate contract", () => {
       { replayed_projection_envelopes: undefined },
       { projection_thread_sequences: undefined },
       { replayed_projection_envelopes: [canonicalEvent(), canonicalEvent()] },
-      {
-        replayed_projection_envelopes: [
-          { ...canonicalEvent(), session_id: "foreign" },
-        ],
-      },
-      {
-        replayed_projection_envelopes: [
-          { ...canonicalEvent(), cursor: { stream: "s", seq: 11 } },
-        ],
-      },
-      {
-        replayed_projection_envelopes: [
-          { ...canonicalEvent(), cursor: { stream: "foreign", seq: 1 } },
-        ],
-      },
-      {
-        replayed_projection_envelopes: [
-          {
-            ...canonicalEvent(),
-            payload: { type: "turn_terminal", data: { outcome: "invented" } },
-          },
-        ],
-      },
+      ...[
+        { session_id: "foreign" },
+        { cursor: { stream: "s", seq: 11 } },
+        { cursor: { stream: "foreign", seq: 1 } },
+        { payload: { type: "turn_terminal", data: { outcome: "invented" } } },
+      ].map((change) => ({
+        replayed_projection_envelopes: [{ ...canonicalEvent(), ...change }],
+      })),
     ]) {
       expect(
         parseSessionHydrateResult({ ...canonicalHydrate(), ...change }),

@@ -90,38 +90,17 @@ describe("native inspection contracts", () => {
       scope_match: "*",
       decision: "deny",
     };
-    expect(
-      parseInspectionApprovalScopes(
-        { scopes: [row, { ...row, session_id: `${session}#foreign` }] },
-        session,
-      ),
-    ).toBeNull();
-    expect(
-      parseInspectionApprovalScopes(
-        {
-          scopes: [
-            { scope: "tool", scope_match: "shell", decision: "approve" },
-          ],
-        },
-        session,
-      ),
-    ).toBeNull();
-    expect(
-      parseInspectionApprovalScopes(
-        { scopes: [{ ...row, turn_id: "invalid" }] },
-        session,
-      ),
-    ).toBeNull();
-    expect(
-      parseInspectionApprovalScopes(
-        {
-          scopes: [
-            { ...row, decision: "future_registry_value", turn_id: null },
-          ],
-        },
-        session,
-      )?.scopes[0]?.decision,
-    ).toBe("future_registry_value");
+    const parse = (scopes: unknown[]) =>
+      parseInspectionApprovalScopes({ scopes }, session);
+    for (const invalid of [
+      [row, { ...row, session_id: `${session}#foreign` }],
+      [{ scope: "tool", scope_match: "shell", decision: "approve" }],
+      [{ ...row, turn_id: "invalid" }],
+    ]) {
+      expect(parse(invalid), JSON.stringify(invalid)).toBeNull();
+    }
+    const future = { ...row, decision: "future_registry_value", turn_id: null };
+    expect(parse([future])?.scopes[0]?.decision).toBe("future_registry_value");
   });
   it("projects only audited context counts/labels and rejects contradictory nested ownership", () => {
     const value = {

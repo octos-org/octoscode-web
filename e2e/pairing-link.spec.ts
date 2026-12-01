@@ -1,4 +1,4 @@
-import { postFixture } from "./fixture-controls";
+import { fixtureCommand } from "./fixture-controls";
 import {
   expect,
   test,
@@ -22,8 +22,7 @@ async function stagePairing(
   request: APIRequestContext,
   mode: "fresh" | "burned" | "expired" | "locked" | "unsupported",
 ): Promise<void> {
-  const response = await postFixture(request, `pair/reset?mode=${mode}`);
-  expect(response.status()).toBe(204);
+  await fixtureCommand(request, `pair/reset?mode=${mode}`);
 }
 
 const tokenBox = (page: Page) =>

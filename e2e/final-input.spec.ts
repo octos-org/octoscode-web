@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { messageBox, startSession } from "./fixture-session.ts";
+import { composingKey, messageBox, startSession } from "./fixture-session.ts";
 import { observeSent } from "./turn-observers";
 
 const start = (page: Page) => startSession(page, "/workspace/final-input");
@@ -19,11 +19,7 @@ test("approval shortcuts ignore modified keys and IME composition", async ({
   expect(decisions()).toHaveLength(0);
   await page.keyboard.press("Alt+n");
   await page.keyboard.press("Meta+s");
-  await approval.dispatchEvent("keydown", {
-    key: "y",
-    code: "KeyY",
-    isComposing: true,
-  });
+  await composingKey(approval, "y", "KeyY");
   await approval.dispatchEvent("keydown", {
     key: "y",
     code: "KeyY",

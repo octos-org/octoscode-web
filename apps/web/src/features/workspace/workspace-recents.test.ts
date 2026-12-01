@@ -1,3 +1,4 @@
+import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import { describe, expect, it } from "vitest";
 import {
   forgetWorkspace,
@@ -7,17 +8,9 @@ import {
   touchWorkspace,
 } from "./workspace-recents.ts";
 
-function memory() {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => void items.set(key, value),
-  };
-}
-
 describe("recent workspaces (N83)", () => {
   it("records a use in place, so the sidebar's fixed order holds", () => {
-    const storage = memory();
+    const storage = new MemoryStorage();
     rememberWorkspace(storage, "s", "/a", 1);
     rememberWorkspace(storage, "s", "/b", 2);
     const touched = touchWorkspace(storage, "s", "/a", "coding", 9);

@@ -1,3 +1,4 @@
+import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   CORE_UI_FEATURES,
@@ -113,11 +114,13 @@ describe("native review confirmed-record binding", () => {
     await flush();
     expect(h.start).not.toHaveBeenCalled();
     for (const listener of h.notifications)
-      listener({
-        jsonrpc: "2.0",
-        method: CORE_UI_METHODS.TURN_COMPLETED,
-        params: { session_id: a.scope.sessionId, turn_id: turnId },
-      });
+      listener(
+        turnNotification(
+          CORE_UI_METHODS.TURN_COMPLETED,
+          a.scope.sessionId,
+          turnId,
+        ),
+      );
     await flush();
     expect(h.start).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({

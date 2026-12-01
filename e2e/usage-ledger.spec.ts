@@ -1,3 +1,4 @@
+import { storedBrowserData } from "./browser-storage";
 import {
   postFixture,
   fixtureState,
@@ -180,9 +181,7 @@ test("shows the server's totals by model, date and session, and switches without
   );
 
   // Nothing from the ledger is kept in the browser.
-  const stored = await page.evaluate(() =>
-    JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
-  );
+  const stored = await storedBrowserData(page);
   expect(stored).not.toContain(PRICED);
   expect(stored).not.toContain("estimated_cost");
 

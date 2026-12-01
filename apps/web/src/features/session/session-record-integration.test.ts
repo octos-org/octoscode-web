@@ -1,3 +1,4 @@
+import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { describe, expect, it } from "vitest";
 import {
   CORE_UI_METHODS,
@@ -36,17 +37,13 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
     const delta = envelope("A", "A1", 2, "assistant_delta", { text: "hello" });
     h.client.emit(delta);
     h.client.emit(delta);
-    h.client.emit({
-      jsonrpc: "2.0",
-      method: CORE_UI_METHODS.MESSAGE_DELTA,
-      params: { session_id: "A", turn_id: "A1", text: "hello" },
-    });
+    h.client.emit(
+      turnNotification(CORE_UI_METHODS.MESSAGE_DELTA, "A", "A1", {
+        text: "hello",
+      }),
+    );
     h.client.emit(terminal("A", "A1", 3));
-    h.client.emit({
-      jsonrpc: "2.0",
-      method: CORE_UI_METHODS.TURN_COMPLETED,
-      params: { session_id: "A", turn_id: "A1" },
-    });
+    h.client.emit(turnNotification(CORE_UI_METHODS.TURN_COMPLETED, "A", "A1"));
     await flush();
     expect(starts(h.client)).toEqual([["A", "A1"]]);
     expect(rows(a)).toEqual([

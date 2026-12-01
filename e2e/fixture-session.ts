@@ -18,6 +18,11 @@ export const COMPOSER_PLACEHOLDER =
 export const messageBox = (page: Page) =>
   page.getByRole("textbox", { name: "Message Octos" });
 
+/** Dispatch the keydown an IME owns while the candidate window is open. */
+export function composingKey(field: Locator, key: string, code = key) {
+  return field.dispatchEvent("keydown", { key, code, isComposing: true });
+}
+
 export async function submitWithEnter(field: Locator, text: string) {
   await field.fill(text);
   await field.press("Enter");
@@ -139,8 +144,7 @@ export async function startSession(
     await recent.getByRole("button", { name: "Add workspace" }).click();
   await expect(manual.or(path).first()).toBeVisible();
   if (await manual.isVisible()) await manual.click();
-  await page.getByLabel("Server workspace path").fill(cwd);
-  await page.getByLabel("Server workspace path").press("Enter");
+  await submitWithEnter(path, cwd);
   await expect(messageBox(page)).toBeEnabled();
 }
 

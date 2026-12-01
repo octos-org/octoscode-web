@@ -1,3 +1,4 @@
+import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   OctosUiRequestTimeoutError,
@@ -127,13 +128,8 @@ describe("queue-backed turn controller async authority", () => {
 describe("another attached client owns the session's turn", () => {
   const OTHER_TURN = "3f1a9c52-4d1b-4c2e-8f6a-0b7d21e9c4aa";
 
-  function turnStarted(turnId: string, sessionId = "session-a") {
-    return {
-      jsonrpc: "2.0" as const,
-      method: "turn/started",
-      params: { session_id: sessionId, turn_id: turnId },
-    };
-  }
+  const turnStarted = (turnId: string, sessionId = "session-a") =>
+    turnNotification("turn/started", sessionId, turnId);
 
   it("adopts a live turn this app holds nothing for, using this tab's receipts to identify local sends", () => {
     // Adoption is display only: it never dispatches, never crosses sessions,

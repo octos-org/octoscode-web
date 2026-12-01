@@ -1,7 +1,13 @@
+import { deferred } from "../apps/web/src/test-fixtures/deferred";
 import { expect, test, type Page } from "@playwright/test";
 
 import { axeViolations } from "./axe";
-import { messageBox, runFolder, startSession } from "./fixture-session";
+import {
+  messageBox,
+  runFolder,
+  startSession,
+  submitWithEnter,
+} from "./fixture-session";
 import { productNavigation, stopButton } from "./sessions";
 
 function connect(page: Page) {
@@ -31,18 +37,19 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
   const history = page.getByRole("heading", {
     name: "Durable coding transcript",
   });
-  await input.fill("Show the Markdown transcript surface");
-  await input.press("Enter");
+  await submitWithEnter(input, "Show the Markdown transcript surface");
   await expect(history).toBeVisible();
-  await input.fill("Reply with a brief explanation of the workspace");
-  await input.press("Enter");
+  await submitWithEnter(
+    input,
+    "Reply with a brief explanation of the workspace",
+  );
   await expect(page.locator(".timeline .entry-assistant").last()).toContainText(
     "Completed with pnpm check",
   );
   await expect(stopButton(page)).toBeHidden();
   await input.fill("尚未发送\n保留我的草稿");
   const status = page.getByRole("button", { name: /^Session settings:/ });
-  const strip = Promise.withResolvers<void>();
+  const strip = deferred<void>();
   stripGate = strip.promise;
   await page.reload({ waitUntil: "domcontentloaded" });
   try {

@@ -20,17 +20,17 @@ const peerDock = (page: Page): Locator =>
 const dockRow = (page: Page, slug: string): Locator =>
   peerDock(page).locator(`button[data-peer-slug="${slug}"]`);
 /** The row's activity lives on the aria-hidden glyph span (PeerDock.tsx:252). */
-const dockActivity = (page: Page, slug: string): Locator =>
-  dockRow(page, slug).locator("[data-activity]");
-/** Every outbound RPC method name, in order. */
-const sentMethods = (frames: ReturnType<typeof observeFrames>) =>
-  frames.sent.map((frame) => frame.method);
+const expectActivity = (page: Page, slug: string, state: string) =>
+  expect(dockRow(page, slug).locator("[data-activity]")).toHaveAttribute(
+    "data-activity",
+    state,
+  );
 
 /** Stage `PEER_COUNT` peers through the REAL `/peer` dialog and await the rows. */
 async function stagePeers(
   page: Page,
   frames: ReturnType<typeof observeFrames>,
-): Promise<string[]> {
+): Promise<[string, string]> {
   await sendPrompt(page, "/peer");
   const peers = await preparePeers(page, PEER_BRIEF, PEER_COUNT);
   await peers.start.click();
@@ -39,24 +39,15 @@ async function stagePeers(
   await expect.poll(() => stagedSlugs(frames).length).toBe(PEER_COUNT);
   const slugs = stagedSlugs(frames);
   for (const slug of slugs) await expect(dockRow(page, slug)).toBeVisible();
-  return slugs;
-}
-
-/** The first staged slug. `PEER_COUNT >= 1` guarantees one exists; throwing
- * keeps a mis-staged fixture from flowing `undefined` into a locator. */
-function firstSlug(slugs: string[]): string {
-  const slug = slugs[0];
-  if (slug === undefined) throw new Error("the fixture staged no peer");
-  return slug;
+  const [primary, sibling] = slugs;
+  if (!primary || !sibling) throw new Error("Expected two staged peers");
+  return [primary, sibling];
 }
 
 /** Drive one peer row to `live` through the fixture's `turn/started` producer. */
 async function startPeerTurn(page: Page, slug: string): Promise<void> {
   await sendPrompt(page, `Peer turn fixture ${slug}`);
-  await expect(dockActivity(page, slug)).toHaveAttribute(
-    "data-activity",
-    "live",
-  );
+  await expectActivity(page, slug, "live");
 }
 
 test.describe("the peer dock follows each peer's own Session", () => {
@@ -75,18 +66,12 @@ test.describe("the peer dock follows each peer's own Session", () => {
       await expect(peerDock(page)).toHaveCount(0);
 
       const slugs = await stagePeers(page, frames);
-      const [primary, sibling] = [
-        firstSlug(slugs),
-        slugs[1] ?? firstSlug(slugs),
-      ];
+      const [primary, sibling] = slugs;
       // The browser really drove `peer/prepare` (no fabricated counter), and
       // each real slug is both the visible name and accessible-name prefix.
-      expect(sentMethods(frames)).toContain("peer/prepare");
+      expect(frames.calls("peer/prepare").length).toBeGreaterThan(0);
       for (const slug of slugs) {
-        await expect(dockActivity(page, slug)).toHaveAttribute(
-          "data-activity",
-          "idle",
-        );
+        await expectActivity(page, slug, "idle");
         await expect(dockRow(page, slug)).toHaveAccessibleName(
           new RegExp(`^${slug} idle`),
         );
@@ -101,10 +86,7 @@ test.describe("the peer dock follows each peer's own Session", () => {
 
       // `approval/requested` on the peer's OWN Session -> blocked + `⚠ needs you`.
       await sendPrompt(page, `Peer approval fixture ${primary}`);
-      await expect(dockActivity(page, primary)).toHaveAttribute(
-        "data-activity",
-        "blocked",
-      );
+      await expectActivity(page, primary, "blocked");
       await expect(row).toHaveAccessibleName(/needs you/);
 
       // UX4-4020: App DOES thread `onApprovalRespond` now (App.tsx:1491 ->
@@ -118,22 +100,16 @@ test.describe("the peer dock follows each peer's own Session", () => {
       await row.focus();
       await expect(row).toBeFocused();
       await row.press("Alt+KeyY");
-      await expect(dockActivity(page, primary)).toHaveAttribute(
-        "data-activity",
-        "blocked",
-      );
+      await expectActivity(page, primary, "blocked");
       await expect(peerDock(page).locator("[data-row-action]")).toHaveCount(0);
       // Answering a row is a no-op, so focus stays on the still-mounted row.
       await expect(row).toBeFocused();
-      expect(sentMethods(frames)).not.toContain("peer/control");
+      expect(frames.calls("peer/control")).toHaveLength(0);
 
       // The block clears on the peer's OWN resolution frame (`approval/decided`),
       // which the coordinator folds as `attention-resolved` -> back to live.
       await sendPrompt(page, `Peer resolve fixture ${primary}`);
-      await expect(dockActivity(page, primary)).toHaveAttribute(
-        "data-activity",
-        "live",
-      );
+      await expectActivity(page, primary, "live");
 
       // A second live peer: the one that must survive the prune.
       await startPeerTurn(page, sibling);
@@ -141,17 +117,11 @@ test.describe("the peer dock follows each peer's own Session", () => {
       // `turn/completed` on the peer's OWN Session -> that row lands `done`,
       // and the sibling stays live.
       await sendPrompt(page, `Peer complete fixture ${primary}`);
-      await expect(dockActivity(page, primary)).toHaveAttribute(
-        "data-activity",
-        "done",
-      );
+      await expectActivity(page, primary, "done");
       await expect(dockRow(page, primary)).toHaveAccessibleName(
         new RegExp(`^${primary} Finished`),
       );
-      await expect(dockActivity(page, sibling)).toHaveAttribute(
-        "data-activity",
-        "live",
-      );
+      await expectActivity(page, sibling, "live");
 
       // `/peer clear` (brief 2600; TUI `clear_finished_peers` store.rs:1012-1043)
       // is a CLIENT-side prune of the ACTIVE session's FINISHED rows only.
@@ -160,10 +130,7 @@ test.describe("the peer dock follows each peer's own Session", () => {
         .poll(() => dockRow(page, primary).count(), { timeout: 15_000 })
         .toBe(0);
       await expect(dockRow(page, sibling)).toHaveCount(1);
-      await expect(dockActivity(page, sibling)).toHaveAttribute(
-        "data-activity",
-        "live",
-      );
+      await expectActivity(page, sibling, "live");
       // The count lands in the composer's polite live region, in the exact
       // `peerClearAnnouncement(1)` wording (singular "peer").
       await expect(
@@ -196,14 +163,10 @@ test.describe("the peer dock follows each peer's own Session", () => {
       const navigation = productNavigation(page);
       const parentId = await selectedSessionId(navigation);
 
-      const slugs = await stagePeers(page, frames);
-      const primary = firstSlug(slugs);
+      const [primary] = await stagePeers(page, frames);
       await startPeerTurn(page, primary);
       await sendPrompt(page, `Peer complete fixture ${primary}`);
-      await expect(dockActivity(page, primary)).toHaveAttribute(
-        "data-activity",
-        "done",
-      );
+      await expectActivity(page, primary, "done");
 
       // Second session in the same workspace; reload with IT selected.
       const secondId = await newSessionIn(navigation, workspaceName);
@@ -218,11 +181,10 @@ test.describe("the peer dock follows each peer's own Session", () => {
       await expect
         .poll(
           () =>
-            frames.sent.filter(
-              (frame) =>
-                frame.method === "peer/gather" &&
-                JSON.stringify(frame.params).includes(primary),
-            ).length,
+            frames
+              .calls("peer/gather")
+              .filter((frame) => JSON.stringify(frame.params).includes(primary))
+              .length,
           { timeout: 15_000 },
         )
         .toBeGreaterThan(0);
@@ -243,10 +205,7 @@ test.describe("the peer dock follows each peer's own Session", () => {
       // Back on the parent, the finished peer is a dock row again.
       await selectSession(navigation, parentId);
       await expect(dockRow(page, primary)).toBeVisible();
-      await expect(dockActivity(page, primary)).toHaveAttribute(
-        "data-activity",
-        "done",
-      );
+      await expectActivity(page, primary, "done");
     } finally {
       await postFixture(request, "peers/reset");
       await postFixture(request, "terminal/reset");

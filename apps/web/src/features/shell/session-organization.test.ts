@@ -1,18 +1,10 @@
+import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import { describe, expect, it } from "vitest";
 import * as org from "./session-organization.ts";
 
 describe("session organization preferences (N91)", () => {
   it("isolates by server+user+workspace, validates N94 schema, and clears on Forget", () => {
-    const map = new Map<string, string>();
-    const storage = {
-      get length() {
-        return map.size;
-      },
-      key: (i: number) => [...map.keys()][i] ?? null,
-      getItem: (k: string) => map.get(k) ?? null,
-      setItem: (k: string, v: string) => void map.set(k, v),
-      removeItem: (k: string) => void map.delete(k),
-    };
+    const storage = new MemoryStorage();
     const host = "http://127.0.0.1:50080";
     const a1 = org.sessionOrganizationScope(host, "alice", "/w/a");
     const a2 = org.sessionOrganizationScope(host, "alice", "/w/b");
