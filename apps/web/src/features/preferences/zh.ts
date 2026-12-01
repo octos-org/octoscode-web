@@ -3448,6 +3448,8 @@ const catalog: Readonly<Record<string, string>> = {
     "{count} 个失败步骤再次执行成功",
   "1 step failed": "1 步失败",
   "{count} steps failed": "{count} 步失败",
+  "Checkmarks show which steps the model marked complete in this plan update.":
+    "勾选状态来自模型更新这份计划时的记录。",
   "Turn ended": "本轮已结束",
   "{count} plan items": "{count} 项",
   "Turn rejected": "本轮未被接受",

@@ -1126,6 +1126,7 @@ function PlanBlock({
   const t = useUiText();
   const expanded = open ?? !ended;
   const done = plan.items.filter((item) => item.done).length;
+  const endedWithOpenSteps = ended && done < plan.items.length;
   return (
     <details
       className={styles.planBlock}
@@ -1144,7 +1145,7 @@ function PlanBlock({
             // as partial delivery ("1 of 3 done" after a completed handoff).
             // The live fraction stays while the turn runs; the detail list
             // below keeps every item's real state.
-            ended && done < plan.items.length
+            endedWithOpenSteps
               ? t("{count} plan items", { count: plan.items.length })
               : t("{done} of {total} done", { done, total: plan.items.length })
           }
@@ -1168,6 +1169,13 @@ function PlanBlock({
           </li>
         ))}
       </ol>
+      {endedWithOpenSteps && (
+        <p className={styles.planNote} role="note">
+          {t(
+            "Checkmarks show which steps the model marked complete in this plan update.",
+          )}
+        </p>
+      )}
     </details>
   );
 }
