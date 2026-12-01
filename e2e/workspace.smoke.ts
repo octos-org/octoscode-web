@@ -1,8 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 import { axeViolations } from "./axe";
 import { messageBox, runFolder, startSession } from "./fixture-session";
-import { productNavigation } from "./sessions";
+import { productNavigation, stopButton } from "./sessions";
 
 function connect(page: Page) {
   return startSession(
@@ -18,31 +18,30 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
   page.on("pageerror", (error) => errors.push(error.message));
   await connect(page);
   const input = messageBox(page);
-  // A browser-minted Session starts genuinely empty: the fixture serves its
-  // canned Markdown only to the demo Session. Earn the transcript by running
-  // the turn that produces it, so the reload below proves durable history
-  // rather than a constant every socket receives.
+  const history = page.getByRole("heading", {
+    name: "Durable coding transcript",
+  });
   await input.fill("Show the Markdown transcript surface");
   await input.press("Enter");
-  await expect(
-    page.getByRole("heading", { name: "Durable coding transcript" }),
-  ).toBeVisible();
+  await expect(history).toBeVisible();
   await input.fill("Reply with a brief explanation of the workspace");
   await input.press("Enter");
   await expect(page.locator(".timeline .entry-assistant").last()).toContainText(
     "Completed with pnpm check",
   );
-  await expect(
-    page.getByRole("button", { name: "Stop", exact: true }),
-  ).toBeHidden();
+  await expect(stopButton(page)).toBeHidden();
   await input.fill("尚未发送\n保留我的草稿");
-  await page.reload();
-  await expect(input).toHaveValue("尚未发送\n保留我的草稿");
-  // The transcript above was produced by this Session, so finding it after a
-  // reload proves the durable round-trip rather than a fixture constant.
-  await expect(
-    page.getByRole("heading", { name: "Durable coding transcript" }),
-  ).toBeVisible();
+  // Restoring the conversation must not wait for its optional status control.
+  const strip = Promise.withResolvers<Route>();
+  await page.route("**/SessionStatusStrip-*.js", strip.resolve, { times: 1 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const request = await strip.promise;
+  try {
+    await expect(history).toBeVisible();
+    await expect(input).toHaveValue("尚未发送\n保留我的草稿");
+  } finally {
+    await request.continue();
+  }
   await expect(
     page.getByRole("button", { name: "Copy code block" }),
   ).toBeVisible();
