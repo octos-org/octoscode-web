@@ -13,6 +13,34 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     Overview: "概览",
     Files: "文件",
     Outputs: "产物",
+    Instructions: "说明",
+    "Workspace instructions ({file})": "工作区说明（{file}）",
+    "Instructions for this chat ({file})": "当前对话的说明（{file}）",
+    "The file changed before saving. Read the saved version to compare.":
+      "文件在保存前已更改。请读取已保存版本进行对照。",
+    "Instructions for all chats in this profile": "此身份的所有对话共用的说明",
+    "Loading instructions…": "正在加载说明…",
+    "Could not read the instructions for this session.":
+      "无法读取此会话的说明。",
+    "No instruction sources are available to this session.":
+      "此会话没有可访问的说明来源。",
+    "No instructions yet. This file can specify formatting, how to address you, or which language to use.":
+      "还没有说明。这里可以约定格式、希望怎么称呼你，或使用哪种语言。",
+    "Your draft": "你的草稿",
+    "Read saved version": "读取已保存版本",
+    "Keep editing from this revision": "以这个版本为基础继续编辑",
+    "Edit instructions": "编辑说明",
+    "Add instructions": "添加说明",
+    "Saved. These instructions apply from the next turn.":
+      "已保存，将从下一轮起使用这些说明。",
+    "Save was not confirmed. Read the saved version before trying again.":
+      "保存未获确认。请先读取已保存版本再重试。",
+    "The server has this version.": "服务器上已保存这个版本。",
+    "The saved version has not changed.": "已保存版本没有变化。",
+    "The saved version changed. Compare it with your draft.":
+      "已保存版本有变化，请与草稿对照。",
+    "Could not read the saved version. Your draft is still here.":
+      "无法读取已保存版本。草稿仍在这里。",
     // Overview
     "This server doesn't share plans with the Web app.":
       "这个服务器不向网页端提供计划。",

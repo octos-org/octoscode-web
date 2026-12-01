@@ -3,6 +3,11 @@ export {
   type HistoryHit,
   type SearchScope,
 } from "./session-search.ts";
+export {
+  INSTRUCTIONS_READ,
+  INSTRUCTIONS_UPDATE,
+  type InstructionSource,
+} from "./session-instructions.ts";
 export { DIFF_WORKSPACE_GET } from "./diff-methods.ts";
 // Transport-free public protocol surface for render-time consumers.
 export type { OctosUiClient } from "./client.ts";

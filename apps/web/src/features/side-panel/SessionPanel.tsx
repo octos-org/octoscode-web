@@ -26,6 +26,7 @@ const TAB_LABELS: Record<SessionPanelTab, string> = {
   changes: "Changes",
   outputs: "Outputs",
   automation: "Automation",
+  instructions: "Instructions",
 };
 
 const RESIZE_STEP = 16;
@@ -40,7 +41,8 @@ export interface SessionPanelProps {
   /** A count shown after a tab's name, when it has one. */
   counts: Partial<Record<SessionPanelTab, number>>;
   automationAvailable: boolean;
-  /** Only these tabs, in their usual order (a chat shows only Outputs). */
+  instructionsAvailable: boolean;
+  /** Only these tabs, in their usual order. */
   only?: readonly SessionPanelTab[] | undefined;
   onTabChange: (tab: SessionPanelTab) => void;
   onWidthChange: (width: number) => void;
@@ -68,6 +70,7 @@ export function SessionPanel(props: SessionPanelProps) {
   const tabs = SESSION_PANEL_TABS.filter(
     (tab) =>
       (tab !== "automation" || props.automationAvailable) &&
+      (tab !== "instructions" || props.instructionsAvailable) &&
       (!props.only || props.only.includes(tab)),
   );
 
