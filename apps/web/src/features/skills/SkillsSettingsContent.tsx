@@ -281,7 +281,7 @@ export function SkillsSettingsContent({
         {installed?.length === 0 ? (
           <p>
             {t(
-              "No skills installed. Installed skills add reusable instructions or tools to this profile.",
+              "No skills are installed in this profile. The server may provide tools separately.",
             )}
           </p>
         ) : null}

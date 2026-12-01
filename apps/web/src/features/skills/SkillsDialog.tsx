@@ -389,7 +389,7 @@ export function SkillsDialog({
         {installed?.length === 0 ? (
           <p>
             {t(
-              "No skills installed. Installed skills add reusable instructions or tools to this profile.",
+              "No skills are installed in this profile. The server may provide tools separately.",
             )}
           </p>
         ) : null}
@@ -458,7 +458,11 @@ export function SkillsDialog({
             </button>
           </form>
           {packages?.length === 0 ? (
-            <p>{t("No matching skill packages.")}</p>
+            <p>
+              {t(
+                "No packages in the skill registry matched your search. Tools bundled with the server may be absent from this registry.",
+              )}
+            </p>
           ) : null}
           <div className={styles.rows}>
             {packages?.map((item) => (

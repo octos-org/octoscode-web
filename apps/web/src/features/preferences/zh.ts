@@ -217,8 +217,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Swarm request failed.": "Swarm 请求失败。",
   Accepted: "已接受",
   Rejected: "已拒绝",
-  "No skills installed. Installed skills add reusable instructions or tools to this profile.":
-    "还没有安装技能。技能可以为这个配置档案添加可复用的指令或工具。",
+  "No skills are installed in this profile. The server may provide tools separately.":
+    "这个配置档案尚未安装技能。服务器还可能单独提供工具。",
   "No connectors are loaded. Connectors make tools from other services available to Octos.":
     "当前没有加载连接器。通过连接器，Octos 可以使用其他服务提供的工具。",
   "No long-term memories yet. Notes Octos keeps across conversations appear here.":
@@ -881,7 +881,8 @@ const catalog: Readonly<Record<string, string>> = {
   "No matching activity": "没有匹配的活动",
   "No matching historical candidates.": "没有匹配的历史候选项。",
   "No matching servers.": "没有匹配的服务器。",
-  "No matching skill packages.": "没有匹配的技能包。",
+  "No packages in the skill registry matched your search. Tools bundled with the server may be absent from this registry.":
+    "技能注册表中没有匹配的包。服务器随附的工具可能不在这个注册表中。",
   "No matching tools.": "没有匹配的工具。",
   "No model providers configured": "尚未配置模型提供商",
   "No model-authored plan is active.": "没有活动的模型计划。",
