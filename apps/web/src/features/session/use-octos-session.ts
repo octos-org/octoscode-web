@@ -3010,10 +3010,14 @@ export function useOctosSession({
     connectionConfig: () => currentAuthority()?.config ?? null,
   });
   const workspace = workspaceController.state;
+  // T-0924: a "profile_unconfigured" launch failure names its profile in
+  // the error data; pre-session it is the only handle the Models recovery
+  // surface can edit.
+  const [modelRecoveryProfileId, setModelRecoveryProfileId] = useState("");
   const activeProfileId = () =>
     currentAuthority()?.profileId ??
     connectionSnapshot.session?.opened.active_profile_id ??
-    "";
+    modelRecoveryProfileId;
   const modelController = useModelSelection({
     client: currentClient,
     sessionId: activeReadSessionId,
@@ -3409,16 +3413,27 @@ export function useOctosSession({
     // Some preparation failures already set a precise, actionable product
     // error (notably the retained-owner capacity boundary). Do not replace it
     // with a generic transition failure while still cleaning up the lease.
-    if (reason !== undefined)
+    if (reason !== undefined) {
+      const needsModel = launchFailureNeedsModel(reason);
+      if (needsModel) {
+        const data = (reason as { data?: unknown } | null)?.data;
+        const failed =
+          data && typeof data === "object"
+            ? ((data as Record<string, unknown>).active_profile_id as
+                string | undefined)
+            : undefined;
+        setModelRecoveryProfileId(failed?.trim() ?? "");
+      }
       workspaceController.setError(
         launchFailureMessage(reason),
         isChatWorkspaceReservedError(reason)
           ? "chat_workspace_reserved"
           : // T-0924: the picker offers "Open model settings" for this one.
-            launchFailureNeedsModel(reason)
+            needsModel
             ? "model_config_missing"
             : undefined,
       );
+    }
     if (!restoreLaunchChoice(lease)) {
       launchTransitionRef.current.discard(lease);
       setLaunch(EMPTY_LAUNCH_RUNTIME);
