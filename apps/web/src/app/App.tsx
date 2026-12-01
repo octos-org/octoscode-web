@@ -1,3 +1,6 @@
+import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
+import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
+import { useAppBadge } from "../features/desktop/app-badge.ts";
 import { SESSION_HISTORY_SEARCH } from "@octos-org/octoscode-client/protocol";
 import "./styles.css";
 import { SessionBranches } from "../features/history/SessionBranches.tsx";
@@ -1873,6 +1876,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     deletedSessionIds,
     peers.directory,
   ]);
+  useAppBadge(
+    activityRows
+      .filter((row) => row.state === "waiting")
+      .map((row) => JSON.stringify([connection.endpoint, row.key])),
+  );
   const remoteBackgroundKey = workspaceProduct.backgroundTurns
     .map((turn) => `${turn.sessionId}:${turn.state}`)
     .join("|");
@@ -2416,6 +2424,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       if (inDialog) return;
       if (!event.metaKey && !event.ctrlKey && isTextInput) return;
       if (event.repeat && (event.metaKey || event.ctrlKey)) return;
+      if (
+        isAppWindow() &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.isComposing &&
+        event.key === ","
+      ) {
+        event.preventDefault();
+        setSettingsSection("general");
+        setSettingsOpen(true);
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
         openSearchPalette(() => setPaletteOpen(true));
@@ -5849,6 +5870,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           templateId: template.id,
           launchId,
         });
+      return sessionId;
     } catch {
       fail(t("Could not start a new chat. Try again."));
     } finally {
@@ -6447,6 +6469,45 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ?.uploadSelected(id)
       .catch((reason: unknown) => noteAttachment(errorMessage(reason)));
   };
+  const [newChatDrop, setNewChatDrop] = useState<{
+    sessionId: string;
+    files: readonly File[];
+  } | null>(null);
+  const droppedFiles = useRef<readonly File[] | null>(null);
+  const desktopDrop = useRef<((files: readonly File[]) => void) | null>(null);
+  const openForDrop = async (files: readonly File[]) => {
+    if (droppedFiles.current) {
+      droppedFiles.current = droppedFiles.current.concat(files);
+      return;
+    }
+    droppedFiles.current = files;
+    try {
+      const sessionId = await createChat();
+      if (sessionId) setNewChatDrop({ sessionId, files: droppedFiles.current });
+    } finally {
+      droppedFiles.current = null;
+    }
+  };
+  desktopDrop.current =
+    !navigationBlocked && !productRoute && remoteView !== "home"
+      ? attachmentsAvailable && session.opened && !modeHomeActive
+        ? attachFiles
+        : newChatAvailable && !chatCreating
+          ? openForDrop
+          : null
+      : null;
+  const attachToCurrent = useRef(attachFiles);
+  attachToCurrent.current = attachFiles;
+  useEffect(() => {
+    if (
+      !newChatDrop ||
+      !attachmentsAvailable ||
+      session.opened?.session_id !== newChatDrop.sessionId
+    )
+      return;
+    setNewChatDrop(null);
+    void attachToCurrent.current(newChatDrop.files);
+  }, [newChatDrop, attachmentsAvailable, session.opened?.session_id]);
   // A missed drop would otherwise navigate away and lose the Session view.
   useEffect(() => {
     const refuseDrop = (event: DragEvent) => {
@@ -6458,7 +6519,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       )
         return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = "none";
+      const attach =
+        isAppWindow() && !document.querySelector('[aria-modal="true"]')
+          ? desktopDrop.current
+          : null;
+      event.dataTransfer.dropEffect = attach ? "copy" : "none";
+      if (attach && event.type === "drop")
+        void attach([...event.dataTransfer.files]);
     };
     document.addEventListener("dragover", refuseDrop);
     document.addEventListener("drop", refuseDrop);
@@ -6765,6 +6832,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
 
   return (
     <div className="app-shell">
+      <DesktopLaunch
+        ready={session.authenticated && !navigationBlocked}
+        canStart={newChatAvailable && !chatCreating}
+        sessionId={session.opened?.session_id}
+        createChat={createChat}
+        openSearch={() => openSearchPalette(() => setPaletteOpen(true))}
+        openSettings={() => {
+          setSettingsSection("general");
+          setSettingsOpen(true);
+        }}
+      />
       {session.authenticated ? (
         <SurfaceBoundary name="Notifications" fallback={null}>
           <AttentionBridge

@@ -20,5 +20,31 @@
   ],
   "theme_color": "#243f30",
   "background_color": "#243f30",
-  "display": "standalone"
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "file_handlers": [
+    {
+      "action": "./?desktop=files",
+      "accept": {
+        "text/markdown": [".md"],
+        "text/csv": [".csv"],
+        "text/plain": [".txt"]
+      }
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Search Octoscode",
+      "short_name": "Search",
+      "url": "./?desktop=search"
+    },
+    {
+      "name": "Octoscode settings",
+      "short_name": "Settings",
+      "url": "./?desktop=settings"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "navigate-new"
+  }
 }
