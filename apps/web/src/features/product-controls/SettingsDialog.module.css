@@ -246,6 +246,16 @@
     overflow-x: auto;
     gap: 14px;
     overflow-y: hidden;
+    /* The local covers scroll away from each edge to reveal its shadow. */
+    --edge-cover: linear-gradient(var(--dsw-specific-sidebar-fill) 0 0);
+    --edge-shadow: var(--dsw-alias-border-l2);
+    background:
+      var(--edge-cover) left / 18px 100% no-repeat local,
+      var(--edge-cover) right / 18px 100% no-repeat local,
+      linear-gradient(to right, var(--edge-shadow), transparent) left / 14px
+        100% no-repeat scroll,
+      linear-gradient(to left, var(--edge-shadow), transparent) right / 14px
+        100% no-repeat scroll;
   }
 
   .navCell {

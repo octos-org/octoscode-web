@@ -38,7 +38,7 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
-.dialog button,
+.dialog button:where(:not(header button)),
 .dialog input,
 .dialog textarea {
   padding: 8px;
@@ -80,7 +80,11 @@
   cursor: pointer;
 }
 @media (pointer: coarse) {
-  .dialog button {
+  .header button {
+    width: 44px;
+    height: 44px;
+  }
+  .dialog button:where(:not(header button)) {
     min-height: 44px;
     padding: 10px 12px;
   }
