@@ -431,7 +431,7 @@ export function ImageLightbox({
 
       {downloadError ? (
         <div className={styles.errorBanner} role="alert" title={downloadError}>
-          {t("This file could not be loaded.")}
+          {t("The download did not finish. Try again.")}
         </div>
       ) : null}
 

@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { errorMessage } from "../../shared/errors.ts";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { formatAttachmentSize } from "../timeline/attachments.ts";
 import {
@@ -132,7 +133,9 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const [loadedText, setLoadedText] = useState<string>();
   const [badEncoding, setBadEncoding] = useState(false);
   const [loading, setLoading] = useState(shouldFetch || waitingForSize);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  // N90: a failed download is not a failed preview; it retries the download.
+  const [downloadError, setDownloadError] = useState<unknown>(null);
   const [retry, setRetry] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [copyState, setCopyState] = useState<"copied" | "failed" | null>(null);
@@ -239,7 +242,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
       })
       .catch((reason: unknown) => {
         if (abort.signal.aborted) return;
-        setError(errorMessage(reason));
+        setError(reason ?? "preview failed");
         setLoading(false);
       });
     return () => abort.abort();
@@ -258,7 +261,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const download = async () => {
     if (downloading) return;
     setDownloading(true);
-    setError(null);
+    setDownloadError(null);
     try {
       const value = props.downloadBlob
         ? await props.downloadBlob()
@@ -269,7 +272,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
       if (!value) return;
       saveArtifact(value, props.name);
     } catch (reason) {
-      setError(errorMessage(reason));
+      setDownloadError(reason ?? "download failed");
     } finally {
       setDownloading(false);
     }
@@ -285,7 +288,8 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     }
   };
 
-  const oversized = error?.includes("workspace_file_too_large") ?? false;
+  const oversized =
+    error !== null && errorMessage(error).includes("workspace_file_too_large");
   const canFullScreen =
     (kind === "image" || kind === "svg") &&
     Boolean(blob) &&
@@ -436,29 +440,43 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           </div>
         </header>
       )}
-      {copyState ? (
+      {copyState === "copied" ? (
         <span className={styles.srOnly} role="status" aria-live="polite">
-          {copyState === "copied"
-            ? t("File path copied to clipboard.")
-            : t("Could not copy the path. Select it and copy it manually.")}
+          {t("File path copied to clipboard.")}
         </span>
+      ) : copyState === "failed" ? (
+        <ErrorNotice
+          compact
+          className={styles.error}
+          title={t("Could not copy the path.")}
+          next={t(
+            "This browser did not allow it. Select the path and copy it manually.",
+          )}
+        />
       ) : null}
-      {error ? (
-        <div className={styles.error} role="alert" title={error}>
-          <span>
-            {t(
-              "This preview could not be loaded. Try again or download the file.",
-            )}
-          </span>
-          {props.loadBlob && shouldFetch ? (
-            <button
-              type="button"
-              onClick={() => setRetry((value) => value + 1)}
-            >
-              {t("Try again")}
-            </button>
-          ) : null}
-        </div>
+      {error !== null ? (
+        <ErrorNotice
+          compact
+          className={styles.error}
+          title={t("This preview could not be loaded.")}
+          next={t("Try again, or download the file to open it elsewhere.")}
+          error={error}
+          onRetry={
+            props.loadBlob && shouldFetch
+              ? () => setRetry((value) => value + 1)
+              : undefined
+          }
+        />
+      ) : null}
+      {downloadError !== null ? (
+        <ErrorNotice
+          compact
+          className={styles.error}
+          title={t("The download did not finish.")}
+          next={t("Nothing was saved. Try again.")}
+          error={downloadError}
+          onRetry={() => void download()}
+        />
       ) : null}
       <div className={styles.body}>{content}</div>
       {props.embedded && (props.path || canFullScreen) ? (
@@ -490,7 +508,9 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
             loadError={lightboxError}
             canDownload={canDownload}
             downloading={downloading}
-            downloadError={error}
+            downloadError={
+              downloadError === null ? null : errorMessage(downloadError)
+            }
             onDownload={() => void download()}
             onClose={() => setLightboxOpen(false)}
           />

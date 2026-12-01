@@ -632,6 +632,37 @@ label > span {
   font-variant-numeric: tabular-nums;
 }
 
+.conversation-error {
+  width: 100%;
+  max-width: var(--dsw-layout-chat-wide);
+  margin: 0 auto;
+}
+
+/* N90: a stopped recovery explains itself in full and offers its way on. */
+.recovery-banner.recovery-error small,
+.recovery-banner.recovery-gap small,
+.recovery-banner.recovery-lossy small {
+  white-space: normal;
+}
+
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recovery-actions button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
 .recovery-technical-detail {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);

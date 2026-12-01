@@ -80,7 +80,10 @@ export function ModelManagementSettings({
       draft.apiKey,
     );
     if (!result?.applied || result.error) {
-      throw new Error("The provider test did not pass.");
+      // Already redacted; shown under Technical details.
+      throw new Error(
+        result?.error || result?.message || "The provider test did not pass.",
+      );
     }
   };
 

@@ -7,6 +7,7 @@ import {
   type ApprovalScope,
 } from "@octos-org/octoscode-client/protocol";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import {
   approvalImpactDetails,
@@ -139,7 +140,16 @@ export function ApprovalPanel({
           {approval.toolName}
           {approval.approvalKind ? ` · ${t(approval.approvalKind)}` : ""}
         </span>
-        {error ? <span className="takeover-error">{error}</span> : null}
+        {error ? (
+          <ErrorNotice
+            compact
+            title={t("Your answer was not confirmed.")}
+            next={t(
+              "Choose again. If it keeps failing, copy the diagnostics for whoever runs the server.",
+            )}
+            error={error}
+          />
+        ) : null}
         {onceOnly ? (
           <p className="approval-remote-note" role="note">
             {escalation

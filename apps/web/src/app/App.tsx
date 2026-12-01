@@ -399,7 +399,7 @@ import type { InspectionRequest } from "../features/inspection/intent.ts";
 import type { ResumeBinding } from "../features/resume/resume-binding.ts";
 import type { LocalReport } from "../features/commands/local-report.ts";
 import { usePreferences } from "../features/preferences/preferences.tsx";
-import { useUiText } from "../features/preferences/ui-text.tsx";
+import { useUiText, type UiText } from "../features/preferences/ui-text.tsx";
 
 /**
  * Deferred named-export adapter for `React.lazy`. The `import()` stays inside
@@ -456,7 +456,11 @@ import {
 import {
   buildDiagnosticsReport,
   CopyDiagnostics,
+  useDiagnosticsReporter,
+  type FailureFacts,
 } from "../features/error/diagnostics.tsx";
+import { ErrorNotice } from "../features/error/ErrorNotice.tsx";
+import { failureFacts, type RowError } from "../features/error/failure.ts";
 import { TabLockBanner } from "../features/session/TabLockBanner.tsx";
 import { TurnUndoControl } from "../features/history/TurnUndoControl.tsx";
 import { turnReceiptSource } from "../features/timeline/turn-receipt-source.ts";
@@ -644,6 +648,19 @@ const COMMAND_PALETTE_ID = "composer-command-palette";
 
 /** A chat's panel (two-modes T-D): what the chat produced, nothing else. */
 const CHAT_PANEL_TABS: readonly SessionPanelTab[] = ["outputs"];
+
+/**
+ * N90: a control loads its code and binds to the open session. Only a changed
+ * session is the session's doing; anything else (most often a code chunk that
+ * did not load) says so instead of blaming the session.
+ */
+function bindingFailureBody(error: unknown, changed: string, t: UiText) {
+  return /authority changed|Open a confirmed Session/i.test(errorMessage(error))
+    ? t(changed)
+    : t(
+        "Its controls could not be loaded. Check the connection and try again; if Octoscode was just updated, reload the page.",
+      );
+}
 
 export function App({ gate }: { gate: ConnectionGateApi }) {
   const preferences = usePreferences();
@@ -1364,7 +1381,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // recovery banner. Built at click time; tokens, URL queries, home-folder
   // usernames and session content are redacted inside the builder.
   const diagnosticsReport = useCallback(
-    () =>
+    (failure?: FailureFacts) =>
       buildDiagnosticsReport({
         serverVersion,
         connection: {
@@ -1381,6 +1398,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               capabilities: session.opened.capabilities ?? null,
             }
           : null,
+        failure,
       }),
     [
       serverVersion,
@@ -1392,6 +1410,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       session.opened,
     ],
   );
+  // N90: every error notice copies this snapshot with its own failure added.
+  useDiagnosticsReporter(diagnosticsReport);
   // N83: a fresh tab knows no session yet; the profile its recent workspaces
   // were last used under lists them, when there is exactly one.
   const recentProfiles = new Set(
@@ -2394,14 +2414,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         )
           setInspectionView({ binding, request, authorityKey });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         conversation.setTimeline((current) =>
           addSystemMessage(
             current,
             `inspection:${randomUUID()}`,
             t("Inspection unavailable"),
-            t("The session changed. Open the inspector again."),
+            bindingFailureBody(
+              error,
+              "The session changed. Open the inspector again.",
+              t,
+            ),
             "error",
+            failureFacts(error),
           ),
         );
       });
@@ -2467,16 +2492,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             ...(editMessage ? { editMessage } : {}),
           });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         conversation.setTimeline((current) =>
           addSystemMessage(
             current,
             `history-unavailable:${randomUUID()}`,
             t("History unavailable"),
-            t(
+            bindingFailureBody(
+              error,
               "The Session authority changed. Reopen history from its current connection.",
+              t,
             ),
             "error",
+            failureFacts(error),
           ),
         );
       });
@@ -2693,10 +2721,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               message.title,
               message.body,
               message.error ? "error" : "info",
+              message.failure,
             ),
           );
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           // A failed local-command chunk must NEVER fall through to model
           // dispatch, and the operator must get their text back: the command
           // was consumed from the composer but never completed.
@@ -2706,7 +2735,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           }
           setCommandError(
             t(
-              "Command unavailable. Nothing was sent. Try the command again when the connection is stable.",
+              "The command could not be loaded, so nothing was sent. Try it again; if Octoscode was just updated, reload the page.",
             ),
           );
           append((current) =>
@@ -2716,6 +2745,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               t("Command display unavailable"),
               t("Nothing was sent to the model. Retry the local command."),
               "error",
+              failureFacts(error),
             ),
           );
         });
@@ -2766,14 +2796,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             )
               setResumeView({ binding, query: intent.query, authorityKey });
           })
-          .catch(() => {
+          .catch((error: unknown) => {
             conversation.setTimeline((current) =>
               addSystemMessage(
                 current,
                 `resume:${randomUUID()}`,
                 t("History browsing unavailable"),
-                t("The Session authority changed. Reopen the history picker."),
+                bindingFailureBody(
+                  error,
+                  "The Session authority changed. Reopen the history picker.",
+                  t,
+                ),
                 "error",
+                failureFacts(error),
               ),
             );
           });
@@ -2863,16 +2898,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             )
               setNativeReview({ binding, authorityKey, prompt: intent.prompt });
           })
-          .catch(() =>
+          .catch((error: unknown) =>
             conversation.setTimeline((current) =>
               addSystemMessage(
                 current,
                 `review-unavailable:${randomUUID()}`,
                 t("Review unavailable"),
-                t(
+                bindingFailureBody(
+                  error,
                   "The Session authority changed. Reopen native review from its current connection.",
+                  t,
                 ),
                 "error",
+                failureFacts(error),
               ),
             ),
           );
@@ -5125,7 +5163,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const deleteSessionRow = async (
     rowKey: string,
     batch = false,
-  ): Promise<string | null> => {
+  ): Promise<RowError | null> => {
     const reference = parseSavedSessionReference(rowKey);
     if (!reference) return t("Could not delete this session.");
     const sessionId = reference.sessionId;
@@ -5164,7 +5202,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       return null;
     }
     return outcome.kind === "failed"
-      ? outcome.error
+      ? {
+          message: t("The server did not delete this session. Try again."),
+          failure: failureFacts(outcome.error),
+        }
       : t("Could not delete this session.");
   };
   /** N77: one conversation in Export conversation's Markdown; "" when empty. */
@@ -5414,21 +5455,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     if (!cwd) {
       if (!supportsMethod(session.capabilities, "onboarding/workspace_list"))
         return null;
-      try {
-        const listed = await client.listWorkspaceFolders({ path: null });
-        cwd = listed.canonical_path;
-      } catch {
-        return null;
-      }
+      // N90: a failed read throws, so it is not reported as "no setup".
+      const listed = await client.listWorkspaceFolders({ path: null });
+      cwd = listed.canonical_path;
     }
-    try {
-      const decision = await client.resolveLaunch({ cwd });
-      return decision.decision === "resume" || decision.decision === "activate"
-        ? (decision.resolved_profile ?? null)
-        : null;
-    } catch {
-      return null;
-    }
+    const decision = await client.resolveLaunch({ cwd });
+    return decision.decision === "resume" || decision.decision === "activate"
+      ? (decision.resolved_profile ?? null)
+      : null;
   };
   /** With a template, the new chat opens with it in the message box. */
   const createChat = async (template?: TaskTemplate) => {
@@ -5441,7 +5475,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setChatError(null);
     // A missing profile is RESOLVABLE, not a silent no-op (F-02); when the
     // server genuinely has none, the guidance says what to do next.
-    const profileId = catalogProfileId || (await resolveChatProfile(client));
+    let profileId: string | null = catalogProfileId;
+    if (!profileId) {
+      try {
+        profileId = await resolveChatProfile(client);
+      } catch {
+        setChatCreating(false);
+        fail(
+          t(
+            "Could not read this server's model setup, so no chat was started. Try again; if it keeps failing, copy the diagnostics from Help.",
+          ),
+        );
+        return;
+      }
+    }
     if (!profileId) {
       setChatCreating(false);
       fail(
@@ -6493,9 +6540,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         setCatalogRefreshNonce((current) => current + 1);
                         return null;
                       }
-                      return outcome.kind === "failed"
-                        ? outcome.error
-                        : t("Could not rename this session.");
+                      if (outcome.kind !== "failed")
+                        return t("Could not rename this session.");
+                      const failure = failureFacts(outcome.error);
+                      return {
+                        // Gone on the server: trying again cannot work.
+                        message:
+                          failure.kind === "unknown_session"
+                            ? t(
+                                "This session is no longer on the server; another tab or device may have deleted it.",
+                              )
+                            : t(
+                                "The server did not rename this session. Try again.",
+                              ),
+                        failure,
+                      };
                     }
                   : undefined
               }
@@ -6990,7 +7049,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         {...templateShortcuts}
                         onUse={chooseTemplate}
                         catalog={templateCatalog}
-                        mine={{ templates: myTemplates, ...myTemplateHandlers }}
+                        mine={{
+                          templates: myTemplates,
+                          ...myTemplateHandlers,
+                        }}
                       />
                     ) : null}
                   </div>
@@ -7392,7 +7454,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           ? "The connection to Octos was interrupted. Reconnecting. Keep writing: what you send now waits here until you send it again."
                           : session.recovery.phase === "hydrating"
                             ? "The connection was restored. Reloading the session before accepting more work."
-                            : "Octos could not restore this session automatically. Check the technical details, then retry the connection.",
+                            : "Octos could not restore this session automatically. This is not something you did. Try again; if it keeps failing, copy the diagnostics for whoever runs the server.",
                       )}
                     </small>
                     {session.recovery.detail ? (
@@ -7401,10 +7463,40 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <code>{session.recovery.detail}</code>
                       </details>
                     ) : null}
-                    {/* N76: the same redacted snapshot Help and Settings offer. */}
-                    <CopyDiagnostics report={diagnosticsReport} />
+                    <span className="recovery-actions">
+                      {session.recovery.phase !== "reconnecting" &&
+                      session.recovery.phase !== "hydrating" &&
+                      !session.recoveryPending ? (
+                        <button
+                          type="button"
+                          onClick={() => void session.retryRecovery()}
+                        >
+                          {t("Try again")}
+                        </button>
+                      ) : null}
+                      {/* N76: the same redacted snapshot Help and Settings offer. */}
+                      <CopyDiagnostics report={diagnosticsReport} />
+                    </span>
                   </span>
                 </div>
+              ) : null}
+              {!offlineHold && sessionStripState.kind === "retry-needed" ? (
+                // N90: the strip only says "Retry needed"; this says why.
+                // A request failed; the session itself is still connected,
+                // so there is nothing to retry here but that action.
+                <ErrorNotice
+                  className="conversation-error"
+                  title={t("Something went wrong talking to Octos.")}
+                  next={t(
+                    "Try what you were doing again; if it keeps happening, copy the diagnostics for whoever runs the server.",
+                  )}
+                  error={session.error}
+                  actions={
+                    <button type="button" onClick={session.dismissError}>
+                      {t("Dismiss")}
+                    </button>
+                  }
+                />
               ) : null}
               {!offlineHold && interactions.approval ? (
                 <SurfaceBoundary
@@ -8658,23 +8750,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     { value0: runtimeModelLabel ?? t("the previous model") },
                   )
                 : models.state.noticeBoard.notices.length > 0
-                  ? noticeMessage(
-                      {
-                        disposition:
-                          models.state.noticeBoard.notices[
-                            models.state.noticeBoard.notices.length - 1
-                          ]!.kind,
-                        savedModel:
-                          models.state.noticeBoard.notices[
-                            models.state.noticeBoard.notices.length - 1
-                          ]!.model,
-                        runningModel:
-                          models.state.noticeBoard.notices[
-                            models.state.noticeBoard.notices.length - 1
-                          ]!.runningModel,
-                      },
-                      { t },
-                    )
+                  ? (({ kind, model, ...said }) =>
+                      // N90: rebuilt in the current language, with the
+                      // server's reason or runtime error it was given.
+                      noticeMessage(
+                        {
+                          disposition: kind,
+                          savedModel: model,
+                          runningModel: said.runningModel,
+                          condition: said.condition,
+                          runtimeError: said.runtimeError,
+                          reason: said.reason,
+                        },
+                        { t },
+                      ))(models.state.noticeBoard.notices.at(-1)!)
                   : null,
               saving: models.state.noticeBoard.saving === true,
               externalChange: models.state.noticeBoard.externalChange === true,

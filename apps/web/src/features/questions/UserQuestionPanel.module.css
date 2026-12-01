@@ -197,8 +197,7 @@
 }
 
 .error {
-  padding: 0 var(--dsw-space-4) 10px;
-  color: var(--dsw-alias-state-error-text);
+  margin: 0 var(--dsw-space-4) 10px;
 }
 
 /* The footer keeps the primary action last in DOM order: it is also the last

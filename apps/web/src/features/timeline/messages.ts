@@ -1,3 +1,4 @@
+import type { FailureFacts } from "../error/diagnostics.tsx";
 import type { TimelineEntry, TimelineStatus } from "./model.ts";
 
 // Small presentation helpers used before a coding Session is opened. Hydrate
@@ -26,8 +27,16 @@ export function addSystemMessage(
   title: string,
   body: string,
   status: TimelineStatus = "info",
+  failure?: FailureFacts,
 ): TimelineEntry[] {
-  return upsert(entries, { id, kind: "system", title, body, status });
+  return upsert(entries, {
+    id,
+    kind: "system",
+    title,
+    body,
+    status,
+    ...(failure ? { failure } : {}),
+  });
 }
 
 export function upsert(

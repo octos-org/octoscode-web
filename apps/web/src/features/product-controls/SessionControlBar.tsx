@@ -41,6 +41,7 @@ import {
   permissionOptions,
 } from "../shell/permission-projection.ts";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
+import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import type {
   DriverInventoryDisclosure,
   DriverInventoryState,
@@ -297,6 +298,7 @@ export function PermissionMenu({
       ) : null}
       {state.status === "error" ? (
         <ControlError
+          title={t("Permissions could not be read or changed.")}
           message={state.message}
           retryLabel={labels.retry}
           {...(onRetry ? { onRetry } : {})}
@@ -620,6 +622,7 @@ export function ModelMenu({
   onChoose,
   onRetry,
 }: ModelMenuProps) {
+  const t = useUiText();
   const count = groups.reduce((total, group) => total + group.models.length, 0);
   return (
     <div
@@ -638,6 +641,7 @@ export function ModelMenu({
       ) : null}
       {state.status === "error" ? (
         <ControlError
+          title={t("Models could not be read or changed.")}
           message={state.message}
           retryLabel={labels.retry}
           {...(onRetry ? { onRetry } : {})}
@@ -792,21 +796,28 @@ export function ModelControl(props: ModelControlProps) {
 }
 
 interface ControlErrorProps {
+  title: string;
   message: string;
   retryLabel: string;
   onRetry?: () => void;
 }
 
-function ControlError({ message, retryLabel, onRetry }: ControlErrorProps) {
+/** N90: what could not be read, with the server's words under its details. */
+function ControlError({
+  title,
+  message,
+  retryLabel,
+  onRetry,
+}: ControlErrorProps) {
   return (
-    <div className={styles.error} role="alert">
-      <span>{message}</span>
-      {onRetry ? (
-        <button type="button" className={styles.retry} onClick={onRetry}>
-          {retryLabel}
-        </button>
-      ) : null}
-    </div>
+    <ErrorNotice
+      compact
+      className={styles.error}
+      title={title}
+      error={message}
+      retryLabel={retryLabel}
+      onRetry={onRetry}
+    />
   );
 }
 

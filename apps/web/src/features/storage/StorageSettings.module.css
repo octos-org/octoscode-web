@@ -44,7 +44,8 @@
 .categories {
   width: 100%;
 }
-.categories div {
+/* Rows only: an error notice inside a row keeps its own layout. */
+.categories > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -53,8 +54,12 @@
   border-bottom: 1px solid var(--dsw-alias-border-l2);
   padding: 0.75rem 0;
 }
-.categories dd {
+.categories > div > dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+/* A failed read takes the row's width, under its label. */
+.categories > div > dd.failed {
+  flex-basis: 100%;
 }

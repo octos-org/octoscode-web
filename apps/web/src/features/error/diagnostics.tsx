@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { version as webVersion } from "../../../package.json";
 
@@ -36,6 +36,42 @@ export function CopyDiagnostics({
   );
 }
 
+/**
+ * N90: the app's snapshot builder, so any error notice can copy it with its
+ * own failure added. Registered by the app shell; absent before it exists
+ * (the connect screen), when a notice copies its failure alone.
+ */
+let appReporter: ((failure?: FailureFacts) => string) | null = null;
+
+export function useDiagnosticsReporter(
+  report: (failure?: FailureFacts) => string,
+) {
+  useEffect(() => {
+    appReporter = report;
+    return () => {
+      if (appReporter === report) appReporter = null;
+    };
+  }, [report]);
+}
+
+/** The app's snapshot with this failure added, or the failure on its own. */
+export function failureReport(failure: FailureFacts): string {
+  return appReporter ? appReporter(failure) : buildFailureReport(failure);
+}
+
+/** What one failure carries that a bug report can use; already redacted. */
+export interface FailureFacts {
+  /** The server's or the browser's own words. */
+  message: string;
+  /** JSON-RPC code, socket close code, HTTP status or Core's error code. */
+  code?: string;
+  /** Core's typed reason (`data.kind` / `data.reason`). */
+  kind?: string;
+  method?: string;
+  requestId?: string;
+  turnId?: string;
+}
+
 /** A diagnostics snapshot: enough to reproduce, redacted by construction. */
 export interface DiagnosticsReportInput {
   /** The connected Core's version; omitted from the report when unknown. */
@@ -56,6 +92,8 @@ export interface DiagnosticsReportInput {
       }
     | null
     | undefined;
+  /** The failure the report was copied from, if any. */
+  failure?: FailureFacts | undefined;
 }
 
 /**
@@ -83,7 +121,24 @@ export function buildDiagnosticsReport(input: DiagnosticsReportInput): string {
   if (input.serverVersion !== undefined) {
     snapshot.core_version = input.serverVersion;
   }
+  if (input.failure) snapshot.failure = input.failure;
   return redactSecrets(JSON.stringify(snapshot, null, 2));
+}
+
+/** Without the app shell: versions, browser and the one failure. */
+export function buildFailureReport(failure: FailureFacts): string {
+  return redactSecrets(
+    JSON.stringify(
+      {
+        generated_at: new Date().toISOString(),
+        web_version: webVersion,
+        user_agent: navigator.userAgent,
+        failure,
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 export function buildSafeDiagnostic(
@@ -97,7 +152,7 @@ export function buildSafeDiagnostic(
   return redactSecrets(`${source}\n${componentStack}`.trim()).slice(0, 4_000);
 }
 
-function redactSecrets(value: string): string {
+export function redactSecrets(value: string): string {
   return value
     .replace(
       /\b(?:token|auth_token|api_key|access_token|apikey)=[^&\s)"',;]+/gi,

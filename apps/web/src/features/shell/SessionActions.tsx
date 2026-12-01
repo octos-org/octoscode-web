@@ -8,6 +8,12 @@ import {
 } from "react";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { ErrorNotice, FailureDetails } from "../error/ErrorNotice.tsx";
+import {
+  rowErrorFacts,
+  rowErrorText,
+  type RowError,
+} from "../error/failure.ts";
 import styles from "./SessionActions.module.css";
 
 /** The server rejects longer titles (`SESSION_TITLE_SET_MAX_CHARS`). */
@@ -195,7 +201,7 @@ export function SessionRenameField({
 }: {
   initialTitle: string;
   saving: boolean;
-  error: string | null;
+  error: RowError | null;
   onSave: (title: string) => void;
   onCancel: () => void;
 }) {
@@ -222,6 +228,8 @@ export function SessionRenameField({
 
   const commit = (fromBlur: boolean) => {
     if (saving || settledRef.current) return;
+    // After a refusal, leaving the field (to read its details) does not ask again.
+    if (fromBlur && error) return;
     const title = value.trim();
     if (title === initialTitle.trim()) {
       cancel();
@@ -235,9 +243,19 @@ export function SessionRenameField({
     onSave(title);
   };
 
-  const message = empty ? t("Enter a title.") : error;
+  const message = empty ? t("Enter a title.") : error && rowErrorText(error);
+  const failure = !empty && error ? rowErrorFacts(error) : undefined;
   return (
-    <span className={styles.rename}>
+    <span
+      className={styles.rename}
+      // Escape from the refusal's details closes the field, as from the input.
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        cancel();
+      }}
+    >
       <input
         ref={inputRef}
         className={styles.renameInput}
@@ -267,9 +285,12 @@ export function SessionRenameField({
         onBlur={() => commit(true)}
       />
       {message ? (
-        <span id={errorId} className={styles.renameError} role="alert">
-          {message}
-        </span>
+        <>
+          <span id={errorId} className={styles.renameError} role="alert">
+            {message}
+          </span>
+          {failure ? <FailureDetails facts={failure} /> : null}
+        </>
       ) : saving ? (
         <span className={styles.renameStatus} role="status">
           {t("Saving…")}
@@ -288,7 +309,7 @@ export function DeleteSessionDialog({
 }: {
   title: string;
   deleting: boolean;
-  error: string | null;
+  error: RowError | null;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -315,9 +336,12 @@ export function DeleteSessionDialog({
         )}
       </p>
       {error ? (
-        <p className={styles.dialogError} role="alert">
-          {error}
-        </p>
+        <ErrorNotice
+          compact
+          className={styles.dialogError}
+          title={rowErrorText(error)}
+          facts={rowErrorFacts(error)}
+        />
       ) : null}
       <div className={styles.actions}>
         <button

@@ -81,7 +81,8 @@ export function connectFailureCopy(
         message: `This site isn't allowed to talk to that server — ask the server owner to allow ${
           origin ?? windowOrigin()
         }`,
-        actions: ["Open Settings › Providers"],
+        // The server's owner allows origins; nothing here can change it.
+        actions: [],
         focusTokenField: false,
       };
   }
