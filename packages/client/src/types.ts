@@ -645,6 +645,12 @@ export interface SessionHydrateResult {
   /** Optional bounded canonical replay and continuation checkpoints (Core #2296). */
   replayed_projection_envelopes?: ProjectionEnvelopeV2[];
   projection_thread_sequences?: Record<string, number>;
+  /**
+   * Core sent a shortened history: its frame was too large, so it dropped
+   * `count` messages from the middle (UPCR-2026-R66A2FE31). `after_seq` is the
+   * last message kept before the gap, `null` when the gap comes first.
+   */
+  omitted_messages?: { count: number; after_seq: number | null };
 }
 
 export interface ReplayLossyEvent {

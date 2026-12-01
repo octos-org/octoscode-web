@@ -41,6 +41,28 @@ describe("session hydrate contract", () => {
     });
   });
 
+  it("reads around Core's omission marker in a shortened history", () => {
+    const message = (seq: number) => ({
+      seq,
+      role: "user",
+      content: `m${seq}`,
+      persisted_at: "2026-12-01T00:00:00Z",
+    });
+    const marker = {
+      __octos_preview_omitted__: { count: 4, head_kept: 1, tail_kept: 1 },
+    };
+    const result = parseSessionHydrateResult({
+      session_id: "s",
+      cursor: { stream: "s", seq: 9 },
+      messages: [message(1), marker, message(6)],
+      replayed_projection_envelopes: [marker],
+      projection_thread_sequences: { t: 3 },
+    });
+    expect(result?.messages?.map((m) => m.seq)).toEqual([1, 6]);
+    expect(result?.omitted_messages).toEqual({ count: 4, after_seq: 1 });
+    expect(result?.replayed_projection_envelopes).toBeUndefined();
+  });
+
   it("fails closed on malformed message rows", () => {
     expect(
       parseSessionHydrateResult({
