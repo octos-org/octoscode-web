@@ -10,10 +10,8 @@ export interface PromptTurn {
    * app produces a local turn, so only the adoption sites have to say so.
    *
    * "adopted" means the server reported this turn as the session's live turn
-   * and we took it over for display: another attached client (a terminal, a
-   * second tab) is driving it. We can watch it and Stop it — `turn/interrupt`
-   * is not connection-scoped — but we did not write the prompt, and the UI
-   * must not present it as ours. A matching tab-local sent receipt restores
+   * and this tab has no matching send receipt. Both server continuations and
+   * other clients' turns can arrive this way. A matching tab-local receipt restores
    * "local" presentation after reload, without granting transport ownership.
    *
    * "unknown" means this tab could not read its receipts, so it cannot tell

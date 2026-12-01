@@ -433,6 +433,7 @@ export interface OctosSessionRuntime {
      * the transitions.
      */
     seatHandover: string | null;
+    serverResuming: boolean;
     /**
      * §5.2 Resume chat: acquire → release(internal) → confirm → send the
      * parked prompt once. Wired to the strip's "Resume chat" button.
@@ -4257,6 +4258,7 @@ export function useOctosSession({
       takeInterruptedPrompt: () =>
         viewRecord ? composerDrafts.consumeRestore(viewRecord) : null,
       seatHandover: seatHandoverStatus,
+      serverResuming: viewRecord?.serverResuming ?? false,
       resumeChatSend,
       interrupt: turnController.interrupt,
     },

@@ -1702,12 +1702,13 @@ const catalog: Readonly<Record<string, string>> = {
   Responding: "正在回复",
   "Peers running ({count})": "正在运行的协作者（{count} 个）",
   "Another app is using this session": "另一个应用正在使用此会话",
-  "Busy — another client is working in this session":
-    "忙碌 — 另一个客户端正在此会话中工作",
-  "Another client is working in this session": "另一个客户端正在此会话中工作",
+  "This session is running": "此会话正在运行",
+  "The server is resuming this session": "服务器正在接续此会话",
+  "This browser": "此浏览器",
+  "External control is enabled": "已启用外部控制",
   "Session busy": "会话忙碌",
-  "Another client was working in this session, so this message was not sent. It was kept for retry and will return when the composer is empty. Send it again when the running turn finishes, or Stop that turn to take over.":
-    "另一个客户端当时正在此会话中工作，因此此消息未发送。消息已保留待重试，将在输入框的文字和图片都清空后恢复。当前回复结束后可再次发送，也可点击“停止”结束该回复后接手。",
+  "A turn was already running, so this message was not sent. It was kept for retry and will return when the composer is empty. Send it again when the running turn finishes, or Stop that turn to take over.":
+    "当时已有一轮正在运行，因此此消息未发送。消息已保留待重试，将在输入框的文字和图片都清空后恢复。当前回复结束后可再次发送，也可点击“停止”结束该回复后接手。",
   Reconnecting: "正在重新连接",
   "Retry needed": "需要重试",
   "Model, permissions, sandbox": "模型、权限、沙箱",

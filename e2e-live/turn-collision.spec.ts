@@ -10,7 +10,7 @@ import { expect, test } from "@playwright/test";
  *
  * A second UI Protocol connection opens the session this browser just created
  * and starts a turn that never finishes. Everything asserted here is the
- * client's honesty about that fact: the strip must name the other client
+ * browser's view of the occupied slot: the strip must report it as running
  * rather than claim the turn as ours, and a send that the server refuses must
  * keep the operator's text.
  */
@@ -79,9 +79,7 @@ test("discloses the other client's turn instead of claiming it", async ({
     // Baseline: nothing queued and nobody else in the session, so a later
     // assertion cannot pass on leftover state.
     await expect(page.getByText("1 queued")).toHaveCount(0);
-    await expect(strip).not.toContainText(
-      "Another client is working in this session",
-    );
+    await expect(strip).not.toContainText("This session is running");
 
     // A SECOND client takes the session's only turn slot and holds it.
     const holderEnv = {
@@ -122,12 +120,11 @@ test("discloses the other client's turn instead of claiming it", async ({
     ]);
     mark("other client is holding the turn");
 
-    // 1. The strip names the other client — never "Responding", which would
-    //    present their turn as this browser's own.
-    await expect(strip).toContainText(
-      "Another client is working in this session",
-      { timeout: 60_000 },
-    );
+    // 1. The broadcast identifies the live turn without naming its sender. Don't
+    //    present the turn as this browser's own.
+    await expect(strip).toContainText("This session is running", {
+      timeout: 60_000,
+    });
     await expect(strip).not.toContainText("Responding");
 
     // A competing native start must disclose the same occupying UUID through
@@ -169,10 +166,9 @@ test("discloses the other client's turn instead of claiming it", async ({
       })
       .toBe(true);
     mark("queued browser turn completed");
-    await expect(strip).not.toContainText(
-      "Another client is working in this session",
-      { timeout: 60_000 },
-    );
+    await expect(strip).not.toContainText("This session is running", {
+      timeout: 60_000,
+    });
   } finally {
     holder?.kill("SIGTERM");
   }

@@ -16,15 +16,9 @@ export type SessionStripState =
   | { kind: "waiting-approval" }
   | { kind: "waiting-answer" }
   | { kind: "responding" }
-  /**
-   * Another attached client (a terminal, a second tab) owns the session's live
-   * turn. Distinct from `external-held`: nothing holds the control seat and
-   * chat is not refused — the session is simply busy, and the turn is not
-   * ours to claim. The activity word is deliberately NOT substituted here
-   * (see `stripStateThinking`): whose turn it is outranks what it is doing,
-   * and the timeline still shows the steps.
-   */
-  | { kind: "busy-elsewhere" }
+  | { kind: "session-running" }
+  | { kind: "server-resuming" }
+  | { kind: "external-parked" }
   | { kind: "peers-running"; count: number }
   | { kind: "external-held" }
   | { kind: "handing-back" }
@@ -64,8 +58,12 @@ export function stripStateWords(
       return t("Waiting for your answer");
     case "responding":
       return t("Responding");
-    case "busy-elsewhere":
-      return t("Another client is working in this session");
+    case "session-running":
+      return t("This session is running");
+    case "server-resuming":
+      return t("The server is resuming this session");
+    case "external-parked":
+      return t("External control is enabled");
     case "peers-running":
       return t("Peers running ({count})", { count: state.count });
     case "external-held":

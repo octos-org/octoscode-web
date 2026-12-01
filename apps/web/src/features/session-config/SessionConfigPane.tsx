@@ -121,6 +121,7 @@ export interface SessionAdvancedProjection {
 
 export interface SessionConfigPaneProps {
   open: boolean;
+  parkedSeat?: boolean;
   onClose: () => void;
   /**
    * §4.2 "Banner at the top when another controller holds the session" +
@@ -177,6 +178,7 @@ export function SessionConfigPane({
   open,
   onClose,
   holderBanner = null,
+  parkedSeat = false,
   model,
   modelSection = null,
   permissionsSection = null,
@@ -199,6 +201,9 @@ export function SessionConfigPane({
   const titleId = useId();
   const modelHeadingRef = useRef<HTMLHeadingElement>(null);
   if (!open) return null;
+  const controlStatus = parkedSeat
+    ? t("External control is enabled")
+    : t("Another app is using this session");
   return (
     <ModalSurface
       backdropClassName={styles["session-config-backdrop"]!}
@@ -218,7 +223,7 @@ export function SessionConfigPane({
             data-session-config-banner="holder"
             role="status"
           >
-            <h3>{t("Another app is using this session")}</h3>
+            <h3>{controlStatus}</h3>
             {holderBanner.resumeChatNotice ? (
               <p>{holderBanner.resumeChatNotice}</p>
             ) : null}
@@ -374,7 +379,7 @@ export function SessionConfigPane({
               <h4>{t("Who controls this session")}</h4>
               <p>{advanced.controller ?? t("Nobody")}</p>
               {advanced.foreignSeatHeld ? (
-                <p role="status">{t("Another app is using this session")}</p>
+                <p role="status">{controlStatus}</p>
               ) : null}
               {advanced.foreignSeatHeld && advanced.onResumeChat ? (
                 <button

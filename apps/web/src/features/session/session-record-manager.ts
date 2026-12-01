@@ -146,6 +146,7 @@ export interface SessionRecord<Client extends ActiveSessionClient> {
    * selection never initiates or resets it.
    */
   driverInventory: DriverInventoryState;
+  serverResuming: boolean;
   /**
    * Derived (not owned) control readiness: `ready` when the LIVE authority
    * advertises `peer/control` + `external_driver_v1` AND the driver inventory is
@@ -395,6 +396,7 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
       changes: [],
       turnChanges: new Map(),
       driverInventory: { kind: "unavailable" },
+      serverResuming: false,
       get controlReadiness(): SessionControlReadiness {
         return deriveControlReadiness({
           capabilities: runtime.currentAuthority()?.capabilities,
@@ -416,6 +418,7 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     let observedAuthority = runtime.currentAuthority();
     runtime.subscribe(() => {
       if (observedAuthority && !runtime.isCurrent(observedAuthority)) {
+        record.serverResuming = false;
         controller.suspendTransport();
         interactions.suspendTransport();
       }
@@ -1079,6 +1082,7 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
       return;
     }
     if (event.type === "session-hydrate") {
+      record.serverResuming = false;
       if (event.hydrated.file_mutations !== undefined) {
         record.changes = restoreSessionChanges(
           event.hydrated.file_mutations,
@@ -1192,6 +1196,28 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     if (event.type !== "notification") return;
     const notification = event.notification;
     const authority = event.authority;
+    if (notification.method === CORE_UI_METHODS.SESSION_ORCHESTRATION) {
+      const params = notification.params;
+      if (!isRecord(params) || params.session_id !== record.scope.sessionId)
+        return;
+      const resuming =
+        params.active === true &&
+        params.phase === "re-entering" &&
+        typeof params.pending_continuations === "number" &&
+        Number.isSafeInteger(params.pending_continuations) &&
+        params.pending_continuations > 0;
+      if (record.serverResuming !== resuming) {
+        record.serverResuming = resuming;
+        this.#recordChanged(record);
+      }
+      return;
+    }
+    if (
+      notification.method === CORE_UI_METHODS.TURN_STARTED &&
+      isRecord(notification.params) &&
+      notification.params.session_id === record.scope.sessionId
+    )
+      record.serverResuming = false;
     record.controller.observeSteerDropped(notification);
     if (
       supportsFeature(

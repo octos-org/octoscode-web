@@ -122,7 +122,7 @@ describe("queue-backed turn controller async authority", () => {
  * One `octos serve` can be shared by the octoscode terminal client and this
  * browser client on the SAME session. The server keeps ONE turn slot per
  * session, so whoever is second is refused. These cover the two ways this app
- * learns that another client owns the session: the live `turn/started` it
+ * learns that the turn slot is occupied: the live `turn/started` it
  * receives through the server's per-session fan-out, and the refusal of its
  * own `turn/start`.
  */
@@ -137,7 +137,7 @@ describe("another attached client owns the session's turn", () => {
     };
   }
 
-  it("adopts a live turn this app holds nothing for, as another client's only when this tab's receipts say so", () => {
+  it("adopts a live turn this app holds nothing for, using this tab's receipts to identify local sends", () => {
     // Adoption is display only: it never dispatches, never crosses sessions,
     // and never stomps a turn this app may still own. Only one turn can be
     // active server-side, so a foreign start over ours means our view is

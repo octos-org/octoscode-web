@@ -157,6 +157,10 @@ test.describe("external driver discovery (synthetic fixture)", () => {
     await expect(bar.locator("summary")).toContainText("External controller");
     await expect(bar).toContainText("No recovery pending");
     await expect(bar).toContainText("No active lease"); // lease_expires_at_ms: 0
+    await expect(page.getByTestId("session-status-strip")).toHaveAttribute(
+      "data-state",
+      "external-parked",
+    );
 
     // Facts are hidden until the native <details> is opened BY KEYBOARD, and
     // opening it must not emit a single control or model RPC.
