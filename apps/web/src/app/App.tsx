@@ -9739,6 +9739,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <AdminSetup
                           commands={admin.commands}
                           access={admin.access}
+                          onContinue={() => setSettingsOpen(false)}
                           onTokenReplaced={replaceConnectionToken}
                           tokenReplaced={adminTokenReplaced}
                         />

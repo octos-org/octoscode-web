@@ -245,6 +245,22 @@ export function createAdminCommands(options: {
     async finishSetup(): Promise<void> {
       await call("POST", "admin/setup/complete");
     },
+    async profiles(offset: number, limit: number, signal?: AbortSignal) {
+      const rows = await call(
+        "GET",
+        `admin/profiles?offset=${offset}&limit=${limit}`,
+        undefined,
+        signal,
+      );
+      return read(parseList(rows, parseProfileSummary, limit));
+    },
+    async createProfile(id: string, name: string) {
+      const profile = read(
+        parseProfileSummary(await call("POST", "admin/profiles", { id, name })),
+      );
+      if (profile.id !== id) throw new AdminRequestError("invalid", null);
+      return profile;
+    },
     async smtp(signal?: AbortSignal): Promise<SmtpSettings> {
       return read(
         parseSmtp(await call("GET", "admin/smtp", undefined, signal)),
@@ -460,6 +476,19 @@ function parseSmtp(value: unknown): SmtpSettings | null {
     passwordConfigured: value.password_configured === true,
     selfRegistration: value.allow_self_registration === true,
   };
+}
+
+function parseProfileSummary(
+  value: unknown,
+): { id: string; name: string } | null {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    !value.id ||
+    typeof value.name !== "string"
+  )
+    return null;
+  return { id: value.id, name: value.name };
 }
 
 function parseUser(value: unknown): AdminUser | null {
