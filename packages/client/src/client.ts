@@ -1,3 +1,8 @@
+import {
+  SESSION_HISTORY_SEARCH,
+  parseHistoryPage,
+  type HistorySearchParams,
+} from "./session-search.ts";
 import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import { APPUI_MEMORY_SESSION_SCOPE_FEATURE } from "./memory-methods.ts";
 import {
@@ -782,6 +787,12 @@ export class OctosUiClient {
         (
           await import("./execution-environment.ts")
         ).parseExecutionEnvironmentResult(value),
+    );
+  }
+
+  async searchSessionHistory(params: HistorySearchParams) {
+    return this.validatedRequest(SESSION_HISTORY_SEARCH, params, (value) =>
+      parseHistoryPage(value, params),
     );
   }
 

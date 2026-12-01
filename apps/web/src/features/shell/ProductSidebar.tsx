@@ -1,3 +1,5 @@
+import { useSessionHistorySearch } from "./use-session-history-search.ts";
+import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
 /**
  * Product sidebar adapted from DeepSeek Harness' sidebar/workspace browser.
  * Source revision: b150a551b8d465e31e418e1b2eaf5e79bbb7d28e
@@ -79,6 +81,7 @@ export interface ProductSidebarWorkspace {
   id: string;
   label: string;
   path?: string | undefined;
+  searchRoot?: string | undefined;
   expanded?: boolean | undefined;
   sessionCatalogStatus?:
     | "unknown"
@@ -129,6 +132,9 @@ export interface ProductSidebarProps {
   fleetAvailable?: boolean;
   /** Monotonic presentation intent from the /sessions command. */
   searchRequest?: number;
+  historyClient?: OctosUiClient | null | undefined;
+  historyAuthority?: string | undefined;
+  historyProfile?: string | undefined;
   archiveSelection?: ArchiveSelection | null;
   sessionCreationAvailable?: boolean;
   /**
@@ -262,6 +268,9 @@ export function ProductSidebar({
   fleetActive = false,
   fleetAvailable = true,
   searchRequest = 0,
+  historyClient,
+  historyAuthority,
+  historyProfile,
   archiveSelection,
   sessionCreationAvailable: creationOffered = true,
   modeSwitch = null,
@@ -427,21 +436,41 @@ export function ProductSidebar({
     return orderSearchResults(sessions, orderMode);
   }, [matchesActiveFilter, orderMode, workspaces]);
 
+  const history = useSessionHistorySearch(
+    historyClient,
+    historyAuthority,
+    historyProfile,
+    workspaces,
+    chatMode,
+    searchOpen && !collapsed ? query.trim() : "",
+  );
   const searchResults = useMemo<SearchResult[]>(() => {
     if (!normalizedQuery) return [];
-    return flatSessions.filter(({ session, workspace }) =>
-      sessionMatchesQuery(
-        {
-          title: titleOverrides.get(session.id) ?? session.title,
-          lastPrompt: session.lastPrompt,
-          workspaceLabel: workspace.label,
-          workspacePath: workspace.path,
-          tags: session.tags,
-        },
-        normalizedQuery,
-      ),
+    return flatSessions.filter(
+      ({ session, workspace }) =>
+        history.hits.has(session.id) ||
+        sessionMatchesQuery(
+          {
+            title: titleOverrides.get(session.id) ?? session.title,
+            lastPrompt: session.lastPrompt,
+            workspaceLabel: workspace.label,
+            workspacePath: workspace.path,
+            tags: session.tags,
+          },
+          normalizedQuery,
+        ),
     );
-  }, [flatSessions, normalizedQuery, titleOverrides]);
+  }, [flatSessions, normalizedQuery, titleOverrides, history.hits]);
+  const matchLabel = ({ session, workspace }: SearchResult) => {
+    const hit = history.hits.get(session.id);
+    if (hit?.matched === "assistant")
+      return t("Assistant reply · {excerpt}", { excerpt: hit.excerpt });
+    if (hit?.matched === "user")
+      return t("Your message · {excerpt}", { excerpt: hit.excerpt });
+    return session.lastPrompt?.toLocaleLowerCase().includes(normalizedQuery)
+      ? `${session.lastPrompt} · ${workspace.label}`
+      : workspace.label;
+  };
   // A new query, filter, or view starts again from the first page.
   const listKey = `${normalizedQuery ? `search\n${normalizedQuery}` : viewMode}\n${activeFilter ?? ""}`;
   const listRows = listPage.key === listKey ? listPage.rows : LIST_PAGE;
@@ -1152,7 +1181,11 @@ export function ProductSidebar({
                     className={styles.searchInput}
                     value={query}
                     aria-label={t("Search sessions")}
-                    placeholder={t("Titles, folders, recent prompts")}
+                    placeholder={t(
+                      historyClient
+                        ? "Titles, folders, messages"
+                        : "Titles, folders, recent prompts",
+                    )}
                     tabIndex={searchOpen ? 0 : -1}
                     onChange={(event) => setQuery(event.target.value)}
                     onKeyDown={onSearchKeyDown}
@@ -1392,11 +1425,7 @@ export function ProductSidebar({
                           renderSessionRow(
                             session,
                             `tree-search-${session.id}`,
-                            session.lastPrompt
-                              ?.toLocaleLowerCase()
-                              .includes(normalizedQuery)
-                              ? `${session.lastPrompt} · ${workspace.label}`
-                              : workspace.label,
+                            matchLabel({ session, workspace }),
                           ),
                         )}
                       {renderShowMoreRows(searchResults.length - listRows)}
@@ -1593,7 +1622,18 @@ export function ProductSidebar({
 
               {!error && !loading && normalizedQuery ? (
                 <>
-                  {searchResults.length === 0 ? (
+                  {history.pending || history.incomplete ? (
+                    <p className={styles.emptyState} role="status">
+                      {t(
+                        history.pending
+                          ? "Searching conversation history…"
+                          : "Some conversation history could not be searched.",
+                      )}
+                    </p>
+                  ) : null}
+                  {searchResults.length === 0 &&
+                  !history.pending &&
+                  !history.incomplete ? (
                     <div className={styles.emptyState}>
                       <p>
                         {t(

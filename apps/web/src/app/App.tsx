@@ -1,3 +1,4 @@
+import { SESSION_HISTORY_SEARCH } from "@octos-org/octoscode-client/protocol";
 import "./styles.css";
 import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
@@ -6463,6 +6464,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }
           >
             <SessionSidebar
+              historyClient={
+                supportsMethod(session.capabilities, SESSION_HISTORY_SEARCH)
+                  ? protocol.client
+                  : null
+              }
+              historyProfile={catalogProfileId}
+              historyAuthority={protocol.authorityKey}
               activity={activity}
               collapsed={sidebarCollapsed}
               recentWorkspaces={sidebarWorkspaces}

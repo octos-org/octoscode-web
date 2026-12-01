@@ -467,6 +467,7 @@ export function projectSessionWorkspaces(
       id: workspace.id,
       label: workspace.name,
       path: workspace.path,
+      searchRoot: catalog?.canonicalRoot,
       expanded: !collapsedWorkspaceIds.has(workspace.id),
       // With the server's per-workspace catalog these rows are the
       // workspace's whole history; without it, only the refs opened in

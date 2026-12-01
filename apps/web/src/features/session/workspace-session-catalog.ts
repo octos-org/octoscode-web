@@ -43,6 +43,7 @@ export interface WorkspaceCatalogSession {
  * keeps the last attested rows.
  */
 export interface WorkspaceCatalogState {
+  readonly canonicalRoot?: string;
   readonly status: "unscoped" | "loaded" | "error";
   readonly sessions: readonly WorkspaceCatalogSession[];
   readonly error?: string;
@@ -212,6 +213,7 @@ export function createWorkspaceSessionCatalog(deps: {
               result.workspace_root && result.profile_id === deps.profileId
                 ? {
                     status: "loaded",
+                    canonicalRoot: result.workspace_root,
                     sessions: catalogSessionsFromList(
                       path,
                       deps.profileId,

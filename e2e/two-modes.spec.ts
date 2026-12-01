@@ -31,7 +31,7 @@ import {
   TOKEN,
   turnFlagOn,
 } from "./two-modes";
-import { interceptRequests, sendError } from "./wire";
+import { interceptRequests, sendError, sendResult } from "./wire";
 
 const WCAG_AA = ["wcag2a", "wcag2aa"];
 
@@ -42,6 +42,65 @@ const permissionNotice = (page: Page, text: string) =>
     .getByRole("region", { name: "File outputs", exact: true })
     .getByRole("paragraph")
     .filter({ hasText: text });
+
+test("sidebar follows an empty history page and opens the matching chat", async ({
+  page,
+}) => {
+  await turnFlagOn(page);
+  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const { method, id, params } = JSON.parse(String(message));
+      if (method !== "session/history/search") {
+        server.send(message);
+        return;
+      }
+      expect(params.scope).toEqual({ work_mode: "chat" });
+      const profile = params.profile_id;
+      sendResult(
+        socket,
+        id,
+        params.cursor === "next"
+          ? {
+              matches: [
+                {
+                  id: profile + ":api:web-chat-outline",
+                  profile_id: profile,
+                  workspace_root: "/srv/chats/" + profile + "/chat-outline",
+                  work_mode: "chat",
+                  title: "Talk outline",
+                  matched: "assistant",
+                  excerpt: "The opaline sample",
+                },
+              ],
+              incomplete: false,
+              next_cursor: null,
+            }
+          : { matches: [], incomplete: false, next_cursor: "next" },
+      );
+    });
+    server.onMessage((message) => {
+      const frame = JSON.parse(String(message));
+      const caps =
+        frame.result?.capabilities ?? frame.result?.opened?.capabilities;
+      caps?.supported_methods.push("session/history/search");
+      socket.send(JSON.stringify(frame));
+    });
+  });
+  const frames = observeFrames(page);
+  await startSession(page, runFolder("history-search"), TOKEN);
+  await modeButton(page, "Chat").click();
+  const nav = productNavigation(page);
+  await nav.getByRole("button", { name: "Search sessions" }).click();
+  await nav.getByRole("textbox", { name: "Search sessions" }).fill("opaline");
+  const hit = nav
+    .getByRole("treeitem")
+    .filter({ hasText: "The opaline sample" });
+  await hit.click();
+  expect(frames.calls("session/open").at(-1)?.params?.cwd).toMatch(
+    /\/chat-outline$/,
+  );
+});
 
 test("Chat and Code keep their own lists and selections, across notifications, reloads and a phone", async ({
   browser,
