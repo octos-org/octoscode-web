@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { connect as connectForm } from "./fixture-session";
+import { messageBox, connect as connectForm } from "./fixture-session";
 
 // T-0177: a launch whose socket closes used to show its error for half a
 // second, until the automatic reconnect erased it. Each case holds the error
@@ -59,7 +59,7 @@ test("a 1008 launch explains the Profile and keeps the login across the reconnec
 
   // The token survived: the same button retries, and success clears the error.
   await start.click();
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await expect(composer).toBeEnabled();
   await expect(alert).toHaveCount(0);
   expect(socket.attempts()).toBe(2);

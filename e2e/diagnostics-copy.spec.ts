@@ -1,8 +1,9 @@
+import {
+  connectZh,
+  FIXTURE_ORIGIN,
+  connectAndStartWorkspace,
+} from "./fixture-session";
 import { expect, test } from "@playwright/test";
-
-import { connectAndStartWorkspace } from "./fixture-session";
-
-const MOCK = "http://127.0.0.1:50080";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -24,7 +25,7 @@ test("Help and the recovery strip copy a redacted snapshot, no upload (N76)", as
   ).toBeVisible();
   await page.waitForTimeout(300);
   expect(
-    requests.filter((url) => !url.startsWith(MOCK)),
+    requests.filter((url) => !url.startsWith(FIXTURE_ORIGIN)),
     "no upload",
   ).toEqual([]);
   const clip = await page.evaluate(() =>
@@ -32,14 +33,14 @@ test("Help and the recovery strip copy a redacted snapshot, no upload (N76)", as
   );
   expect(clip.web_version).toBeTruthy();
   expect(clip.user_agent).toContain("Mozilla");
-  expect(clip.connection.endpoint).toBe(MOCK);
+  expect(clip.connection.endpoint).toBe(FIXTURE_ORIGIN);
   expect(clip.connection.status).toBeTruthy();
   const raw = JSON.stringify(clip);
   expect(raw).not.toMatch(/tab-scoped-e2e-token|\/home\//);
   expect(clip.session.session_id).toMatch(/^[\w-]+:api:web-/);
   await page.keyboard.press("Escape");
   // The error strip offers the same entry when the connection drops.
-  await page.request.post(`${MOCK}/__test__/disconnect`);
+  await page.request.post(`${FIXTURE_ORIGIN}/__test__/disconnect`);
   const banner = page.locator(".recovery-banner");
   await expect(banner).toBeVisible();
   await banner.getByRole("button", { name: "Copy diagnostics" }).click();
@@ -47,7 +48,7 @@ test("Help and the recovery strip copy a redacted snapshot, no upload (N76)", as
     banner.getByRole("button", { name: "Copied", exact: true }),
   ).toBeVisible();
   const stripRaw = await page.evaluate(() => navigator.clipboard.readText());
-  expect(JSON.parse(stripRaw).connection.endpoint).toBe(MOCK);
+  expect(JSON.parse(stripRaw).connection.endpoint).toBe(FIXTURE_ORIGIN);
 });
 
 test.describe("zh", () => {
@@ -59,12 +60,7 @@ test.describe("zh", () => {
     await page.addInitScript(() =>
       window.localStorage.setItem("octoscode-web.two-modes", "on"),
     );
-    await page.goto("/");
-    await page.getByLabel("服务器地址").fill(MOCK);
-    await page
-      .getByLabel("访问令牌", { exact: true })
-      .fill("tab-scoped-e2e-token");
-    await page.getByRole("button", { name: "连接", exact: true }).click();
+    await connectZh(page);
     const path = page.getByLabel("服务器工作区路径");
     await path.fill(`/workspace/t0874-zh-${Date.now()}`);
     await path.press("Enter");

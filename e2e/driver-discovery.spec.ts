@@ -1,24 +1,5 @@
-/**
- * Driver-discovery (external driver v1) mounted-Web spec — SOURCE ONLY.
- *
- * Written against the opt-in synthetic fixture family in
- * `apps/web/scripts/mock-ui-server.mjs` (`/srv/work/driver-discovery-<variant>`)
- * and the real client/wire contracts read from
- * `features/session/external-driver.ts`, `session-record-manager.ts`,
- * `features/session/driver-discovery.ts`, and
- * `product-controls/SessionControlBar.tsx`. It has NOT been executed; every
- * assertion names the real rendered string, wire method, or fixture endpoint
- * it depends on.
- *
- * Variants (workspace suffix -> behavior):
- *   (default)   healthy external binding, empty terminal operations page
- *   internal    binding: null (internal controller)
- *   delay       FIRST walk of the workspace is held until released
- *   no-method   capability omits session/driver/get
- *   no-feature  capability omits external_driver_v1
- *   refused     typed refusal (data.kind driver_scope_mismatch)
- *   malformed   non-integer binding epoch (strict decoder must reject)
- */
+import { fixtureCommand, postFixture } from "./fixture-controls";
+// The selected workspace suffix chooses the synthetic driver variant.
 import {
   expect,
   test,
@@ -127,11 +108,7 @@ async function driverControl(
     session_id: sessionId,
     ...(method ? { method } : {}),
   });
-  expect(
-    (
-      await request.post(`${FIXTURE_ORIGIN}/__test__/driver/${action}?${query}`)
-    ).status(),
-  ).toBe(204);
+  await fixtureCommand(request, `driver/${action}?${query}`);
 }
 
 async function heldDriver(
@@ -150,7 +127,7 @@ test.describe("external driver discovery (synthetic fixture)", () => {
   // the WORKSPACE-keyed delay arm, and both session-keyed flips. Without this
   // the delay arm would bleed into the next test.
   test.afterEach(async ({ request }) => {
-    await request.post(`${FIXTURE_ORIGIN}/__test__/driver/reset-all`);
+    await postFixture(request, "driver/reset-all");
   });
 
   // ---------------------------------------------------------------- group 1

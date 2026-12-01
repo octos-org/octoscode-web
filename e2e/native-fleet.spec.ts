@@ -1,5 +1,6 @@
+import { postFixture } from "./fixture-controls";
 import { expect, test } from "@playwright/test";
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { connectAndStartWorkspace } from "./fixture-session";
 import { observeFrames } from "./turn-observers";
 
 const CWD = "/srv/work/native-workflows-fleet";
@@ -10,8 +11,8 @@ test("native Fleet uses prepare/open/start, gather, steer and interrupt", async 
 }) => {
   test.setTimeout(120_000);
   const wire = observeFrames(page);
-  await request.post(FIXTURE_ORIGIN + "/__test__/peers/reset");
-  await request.post(FIXTURE_ORIGIN + "/__test__/terminal/reset");
+  await postFixture(request, "peers/reset");
+  await postFixture(request, "terminal/reset");
   await connectAndStartWorkspace(page, CWD);
 
   const entry = page.locator('aside [data-fleet-nav="entry"]');

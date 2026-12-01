@@ -1,6 +1,9 @@
+import {
+  messageBox,
+  startChineseWorkspace,
+  connectAndStartWorkspace,
+} from "./fixture-session";
 import { expect, test } from "@playwright/test";
-
-import { connectAndStartWorkspace } from "./fixture-session";
 
 // N78: save a turn as an editable My template, reuse, rename, delete.
 const PROMPT = "Say exactly OK";
@@ -9,7 +12,7 @@ test("saves a turn as a template, reuses, renames and deletes it (N78)", async (
   page,
 }) => {
   await connectAndStartWorkspace(page, "/srv/work/my-templates");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill(PROMPT);
   await composer.press("Enter");
   await page.getByRole("button", { name: "Save as my template" }).click();
@@ -33,7 +36,7 @@ test("saves a turn as a template, reuses, renames and deletes it (N78)", async (
     .getByRole("button", { name: /^my-templates$/ })
     .first()
     .click();
-  await page.getByRole("textbox", { name: "Message Octos" }).waitFor();
+  await messageBox(page).waitFor();
   const mine = page.locator('[data-my-templates="true"]');
   const row = (text: string) =>
     page.locator("[data-my-template]").filter({ hasText: text });
@@ -63,17 +66,10 @@ test("saves a turn as a template, reuses, renames and deletes it (N78)", async (
 test.describe("zh", () => {
   test.use({ locale: "zh-CN", viewport: { width: 390, height: 844 } });
   test("390px zh dialog labels and keyboard save (N78)", async ({ page }) => {
-    await page.goto("/");
-    await page.getByLabel("服务器地址").fill("http://127.0.0.1:50080");
-    await page
-      .getByLabel("访问令牌", { exact: true })
-      .fill("tab-scoped-e2e-token");
-    await page.getByRole("button", { name: "连接", exact: true }).click();
-    const path = page.getByLabel("服务器工作区路径");
-    await path.fill(`/workspace/t0882-zh-${Date.now()}`);
-    await path.press("Enter");
-    const composer = page.getByRole("textbox", { name: "给 Octos 发消息" });
-    await composer.waitFor({ state: "visible" });
+    const composer = await startChineseWorkspace(
+      page,
+      `/workspace/t0882-zh-${Date.now()}`,
+    );
     await composer.fill("Say exactly OK");
     await composer.press("Enter");
     await page.getByRole("button", { name: "存为我的模板" }).click();
@@ -93,7 +89,7 @@ test("my templates stay inside their workspace and restore on switch (N78)", asy
 }) => {
   // Workspace A: save a template from a real turn.
   await connectAndStartWorkspace(page, "/srv/work/my-templates-a");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill(PROMPT);
   await composer.press("Enter");
   await page.getByRole("button", { name: "Save as my template" }).click();
@@ -110,7 +106,7 @@ test("my templates stay inside their workspace and restore on switch (N78)", asy
   await page
     .getByRole("button", { name: /^(Add & Start|Start session)$/ })
     .click();
-  await page.getByRole("textbox", { name: "Message Octos" }).waitFor();
+  await messageBox(page).waitFor();
   await expect(page.locator('[data-my-templates="true"]')).toHaveCount(0);
 
   // Switching back to workspace A's blank session restores its shelf —

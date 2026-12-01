@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { axeViolations } from "./axe";
-import { runFolder, startSession } from "./fixture-session";
+import { messageBox, runFolder, startSession } from "./fixture-session";
 import { productNavigation } from "./sessions";
 
 function connect(page: Page) {
@@ -17,7 +17,7 @@ test("a workspace sends a prompt, reopens durable history and restores an unsent
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await connect(page);
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   // A browser-minted Session starts genuinely empty: the fixture serves its
   // canned Markdown only to the demo Session. Earn the transcript by running
   // the turn that produces it, so the reload below proves durable history
@@ -119,8 +119,6 @@ test("theme choice and keyboard Settings navigation work with reduced motion", a
   await expect(dialog).toBeHidden();
   await expect(settings).toBeFocused();
   await page.reload();
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeVisible();
+  await expect(messageBox(page)).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });

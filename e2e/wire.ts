@@ -1,4 +1,4 @@
-import type { Page, WebSocketRoute } from "@playwright/test";
+import { type Page, type WebSocketRoute } from "@playwright/test";
 
 /** Either end of a routed WebSocket (`page.routeWebSocket`). */
 type Sender = Pick<WebSocketRoute, "send">;
@@ -60,13 +60,28 @@ export interface WireRequest {
  */
 export function interceptRequests(
   page: Page,
-  onRequest: (request: WireRequest, socket: WebSocketRoute) => boolean | void,
+  onRequest?: (request: WireRequest, socket: WebSocketRoute) => boolean | void,
+  editReply?: (
+    frame: { id?: RequestId; method?: string; params?: any; result?: any },
+    request?: WireRequest,
+  ) => void,
 ): Promise<void> {
   return page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
     const server = socket.connectToServer();
+    const pending = new Map<RequestId, WireRequest>();
     socket.onMessage((message) => {
-      if (onRequest(JSON.parse(String(message)), socket) !== true)
-        server.send(message);
+      const request = JSON.parse(String(message)) as WireRequest;
+      if (onRequest?.(request, socket)) return;
+      if (editReply && request.id != null) pending.set(request.id, request);
+      server.send(message);
     });
+    if (editReply)
+      server.onMessage((message) => {
+        const frame = JSON.parse(String(message));
+        const request = pending.get(frame.id);
+        pending.delete(frame.id);
+        editReply(frame, request);
+        socket.send(JSON.stringify(frame));
+      });
   });
 }

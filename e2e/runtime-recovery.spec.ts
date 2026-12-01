@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { disconnect } from "./fixture-controls";
-import { startSession } from "./fixture-session";
+import { messageBox, startSession } from "./fixture-session";
 import { productNavigation, sessionRow, stopButton } from "./sessions";
 import { interceptRequests, sendEnvelope, sendResult } from "./wire";
 
@@ -49,7 +49,7 @@ test("continues past an unknown turn without replaying it or losing the queue an
     }
   });
   await startSession(page, "/workspace/runtime-recovery");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await expect(composer).toBeVisible();
   await composer.fill(
     "A turn whose acknowledgement survives but ledger does not",

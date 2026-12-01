@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { startSession } from "./fixture-session.ts";
+import { messageBox, startSession } from "./fixture-session.ts";
 import { observeSent } from "./turn-observers";
 
 const settings = (page: Page) =>
@@ -9,7 +9,7 @@ test("another folder starts a new session that keeps the unsent text", async ({
   page,
 }) => {
   await startSession(page, "/workspace/composer-first");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
 
   // Cancelling the picker drops the carry.
   await composer.fill("Not this time");
@@ -59,7 +59,7 @@ test("sending waits for uploads, then carries the files and shows them on the me
   });
   const turnStarts = observeSent(page, "turn/start");
   await startSession(page, "/workspace/composer-send-files");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
 
   const chooser = page.waitForEvent("filechooser");
   await settings(page)

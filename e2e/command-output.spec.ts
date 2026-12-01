@@ -1,6 +1,9 @@
+import {
+  messageBox,
+  startChineseWorkspace,
+  connectAndStartWorkspace,
+} from "./fixture-session";
 import { expect, test } from "@playwright/test";
-
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 // N92: long command output folds head+tail with the exact hidden count,
@@ -12,7 +15,7 @@ test("folds long command output, searches, copies and shows exit code (N92)", as
   page,
 }) => {
   await connectAndStartWorkspace(page, `/workspace/n92-${Date.now()}`);
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill(
     `[command-output]\n${longOutput("")}\n\x1b[32m✓ done\x1b[0m`,
   );
@@ -51,7 +54,7 @@ test("failed command output opens at the real stderr section (N92)", async ({
   page,
 }) => {
   await connectAndStartWorkspace(page, `/workspace/n92f-${Date.now()}`);
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill(
     `[command-output exit=1]\n${longOutput("\n--- stderr ---\nTypeError: boom")}`,
   );
@@ -72,17 +75,10 @@ test("failed command output opens at the real stderr section (N92)", async ({
 test.describe("zh", () => {
   test.use({ locale: "zh-CN", viewport: { width: 390, height: 844 } });
   test("390px zh fold and search labels (N92)", async ({ page }) => {
-    await page.goto("/");
-    await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
-    await page
-      .getByLabel("访问令牌", { exact: true })
-      .fill("tab-scoped-e2e-token");
-    await page.getByRole("button", { name: "连接", exact: true }).click();
-    const path = page.getByLabel("服务器工作区路径");
-    await path.fill(`/workspace/n92-zh-${Date.now()}`);
-    await path.press("Enter");
-    const composer = page.getByRole("textbox", { name: "给 Octos 发消息" });
-    await composer.waitFor({ state: "visible" });
+    const composer = await startChineseWorkspace(
+      page,
+      `/workspace/n92-zh-${Date.now()}`,
+    );
     await composer.fill(`[command-output]\n${longOutput("")}`);
     await composer.press("Enter");
     await page.getByText("执行了 1 步").click();

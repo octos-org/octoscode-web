@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
-import { startSession } from "./fixture-session";
+import { messageBox, startSession } from "./fixture-session";
 import { observeSent } from "./turn-observers";
 import { stopButton } from "./sessions";
 
@@ -8,7 +8,7 @@ test("reload restores exact unsent text without dispatching it, and sent drafts 
 }) => {
   const starts = observeSent(page, "turn/start");
   await startSession(page, "/workspace/draft-recovery");
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   const text = "  尚未发送的审阅说明 👩🏽‍💻\n\n保留最后的空白  ";
   await input.fill(text);
   await expect
@@ -40,7 +40,7 @@ test("a message sent while Octos is unreachable waits, survives reload, and goes
   });
   const starts = observeSent(page, "turn/start");
   await startSession(page, "/workspace/offline-hold");
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   offline = true;
   for (const socket of sockets) await socket.close();
   await expect(page.getByText("Reconnecting to Octos")).toBeVisible();
@@ -75,7 +75,7 @@ test("a Ctrl+K palette command keeps an unsent plain-text draft; a typed command
   const rollbacks = observeSent(page, "session/rollback");
   const branches = page.getByRole("dialog", { name: "Session branches" });
   await startSession(page, "/workspace/draft-command-guard");
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   const text = "DRAFT_PARENT_KEEP 未发送的审阅意见";
   await input.fill(text);
   const palette = page.getByRole("dialog", { name: "Search and commands" });
@@ -136,7 +136,7 @@ test("editing a sent message keeps the old turn on its own branch", async ({
   const starts = observeSent(page, "turn/start");
   const rewinds = observeSent(page, "session/rollback");
   await startSession(page, "/workspace/edit-resend");
-  const input = page.getByRole("textbox", { name: "Message Octos" });
+  const input = messageBox(page);
   await input.fill("Original instruction");
   await input.press("Enter");
   await expect.poll(() => starts().length).toBe(1);

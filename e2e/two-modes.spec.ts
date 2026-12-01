@@ -652,22 +652,16 @@ test("another tab waits for a chat's permission change, and a late receipt opens
 test("a chat keeps inline drafts only where the server cannot change permissions", async ({
   page,
 }) => {
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => server.send(message));
-    server.onMessage((message) => {
-      const frame = JSON.parse(String(message));
-      for (const capabilities of [
-        frame.result?.capabilities,
-        frame.result?.opened?.capabilities,
-      ]) {
-        if (!capabilities?.supported_methods) continue;
-        capabilities.supported_methods = capabilities.supported_methods.filter(
-          (method: string) => !method.startsWith("permission/profile/"),
-        );
-      }
-      socket.send(JSON.stringify(frame));
-    });
+  await interceptRequests(page, undefined, (frame) => {
+    for (const capabilities of [
+      frame.result?.capabilities,
+      frame.result?.opened?.capabilities,
+    ]) {
+      if (!capabilities?.supported_methods) continue;
+      capabilities.supported_methods = capabilities.supported_methods.filter(
+        (method: string) => !method.startsWith("permission/profile/"),
+      );
+    }
   });
   await turnFlagOn(page);
   await newChat(page);

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { connectAndStartWorkspace } from "./fixture-session";
+import { messageBox, connectAndStartWorkspace } from "./fixture-session";
 
 import {
   expectCurrentRow,
@@ -16,7 +16,7 @@ test("⌘F opens the search bar over an open session and matches transcript text
   await sendPrompt(page, "Show the Markdown transcript surface");
   await page.getByText("Durable coding transcript", { exact: true }).waitFor();
   // The regression case for #197: the composer holds focus after a turn.
-  await page.getByRole("textbox", { name: "Message Octos" }).press("Control+f");
+  await messageBox(page).press("Control+f");
   const search = page.getByPlaceholder("Search conversation");
   const count = page.locator("[role='search'] [class*='count']");
   await search.fill("the");

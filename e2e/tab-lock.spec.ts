@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openLink, startSession } from "./fixture-session";
+import { messageBox, openLink, startSession } from "./fixture-session";
 import { openSettings } from "./sessions";
 import { observeSent } from "./turn-observers";
 
@@ -44,7 +44,7 @@ test("a second tab sees the lock, takes over, and the first tab sees the loss", 
     tabB.getByRole("status").filter({ hasText: BANNER_TEXT }),
   ).toBeVisible();
   // While locked, sending from tab B starts nothing and keeps the text.
-  const lockedComposer = tabB.getByRole("textbox", { name: "Message Octos" });
+  const lockedComposer = messageBox(tabB);
   await lockedComposer.fill("Locked tab must not send");
   await lockedComposer.press("Enter");
   await expect(lockedComposer).toHaveValue("Locked tab must not send");

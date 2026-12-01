@@ -1,6 +1,7 @@
+import { fixtureState, postFixture } from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
 import { hidden, instrument } from "./attention-probe";
-import { FIXTURE_ORIGIN, startSession } from "./fixture-session";
+import { messageBox, startSession } from "./fixture-session";
 import {
   newSessionIn,
   openSettings,
@@ -72,7 +73,7 @@ test("a hidden completion is acknowledged on return and never re-notified after 
 }) => {
   await instrument(page, "granted", true);
   await startSession(page, `/workspace/attention-replay-${Date.now()}`);
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await hidden(page, true);
   await composer.fill("Say exactly OK");
   await composer.press("Enter");
@@ -121,17 +122,18 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
     let heldId = "";
     await expect
       .poll(async () => {
-        const body = (await (
-          await request.get(`${FIXTURE_ORIGIN}/__test__/terminal/state`)
-        ).json()) as { held: { session_id: string }[] };
+        const body = (await fixtureState(request, "terminal/state")) as {
+          held: { session_id: string }[];
+        };
         heldId = body.held[0]?.session_id ?? "";
         return heldId;
       })
       .not.toBe("");
     expect(
       (
-        await request.post(
-          `${FIXTURE_ORIGIN}/__test__/terminal/release?session_id=${encodeURIComponent(heldId)}`,
+        await postFixture(
+          request,
+          `terminal/release?session_id=${encodeURIComponent(heldId)}`,
         )
       ).ok(),
     ).toBe(true);
@@ -139,7 +141,7 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
 
   // Desktop: stationary pointer over hover-only "New session in" lands across real completion.
   const desktopWs = `sidebar-stable-d-${Date.now()}`;
-  await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/reset`);
+  await postFixture(request, "terminal/reset");
   try {
     await startSession(page, `/workspace/${desktopWs}`);
     const nav = productNavigation(page);
@@ -151,7 +153,7 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
     const idleY = (await wsRow.boundingBox())!.y;
     const idleSettingsY = (await settings.boundingBox())!.y;
 
-    await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/hold-next`);
+    await postFixture(request, "terminal/hold-next");
     await sendPrompt(page, "Hold turn while hovering workspace row");
     await expect(
       activity.getByRole("button", { name: /Running/ }),
@@ -204,7 +206,7 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
       const mActivity = mNav.getByRole("region", { name: "In progress" });
       const mIdleY = (await mWsRow.boundingBox())!.y;
 
-      await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/hold-next`);
+      await postFixture(request, "terminal/hold-next");
       await mobile.keyboard.press("Escape");
       await sendPrompt(mobile, "Hold turn on mobile drawer");
       await openDrawer();
@@ -234,6 +236,6 @@ test("In progress appearing and collapsing never shifts sidebar targets on deskt
       await mobileCtx.close();
     }
   } finally {
-    await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/reset`);
+    await postFixture(request, "terminal/reset");
   }
 });

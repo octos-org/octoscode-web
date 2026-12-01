@@ -1,6 +1,5 @@
+import { messageBox, connectZh, FIXTURE_ORIGIN } from "./fixture-session";
 import { expect, test } from "@playwright/test";
-
-import { FIXTURE_ORIGIN } from "./fixture-session";
 
 /**
  * T-0875 (N73): browsing to a folder Core reserves for Chat workspaces whose
@@ -80,9 +79,7 @@ test("browse shows the reserved refusal, keeps the path, and recovers (N73)", as
   await page
     .getByRole("button", { name: "Use this folder", exact: true })
     .click();
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeEnabled();
+  await expect(messageBox(page)).toBeEnabled();
 });
 
 test.describe("zh", () => {
@@ -90,10 +87,7 @@ test.describe("zh", () => {
   test("390px zh browse shows the localized reserved reason (N73)", async ({
     page,
   }) => {
-    await page.goto("/");
-    await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
-    await page.getByLabel("访问令牌", { exact: true }).fill(BROWSE_TOKEN);
-    await page.getByRole("button", { name: "连接", exact: true }).click();
+    await connectZh(page, BROWSE_TOKEN);
     const browser = page.getByRole("region", { name: "浏览服务器文件夹" });
     await expect(browser).toBeVisible();
     for (const _step of [0, 1]) {

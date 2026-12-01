@@ -1,6 +1,7 @@
+import { postFixture } from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
 
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { connectAndStartWorkspace } from "./fixture-session";
 import { observeFrames, type WireFrame } from "./turn-observers";
 
 const CWD = "/srv/work/expert-teams";
@@ -27,8 +28,8 @@ const turnText = (frame: WireFrame) =>
   JSON.stringify(frame.params?.input?.[0]?.text ?? "");
 
 test.beforeEach(async ({ request }) => {
-  await request.post(FIXTURE_ORIGIN + "/__test__/peers/reset");
-  await request.post(FIXTURE_ORIGIN + "/__test__/usage/reset");
+  await postFixture(request, "peers/reset");
+  await postFixture(request, "usage/reset");
 });
 
 test("starts a team, shows each member's progress and result, and merges them here", async ({

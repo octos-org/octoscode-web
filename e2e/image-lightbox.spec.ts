@@ -1,10 +1,11 @@
-import { expect, test } from "@playwright/test";
 import {
+  deliverFile,
   connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
   openSessionId,
   previewDelivery,
 } from "./fixture-session";
+
+import { expect, test } from "@playwright/test";
 
 test("opens reply and artifact images/SVGs full screen with zoom, download, Escape focus return, and 390px pinch", async ({
   page,
@@ -13,10 +14,9 @@ test("opens reply and artifact images/SVGs full screen with zoom, download, Esca
   await connectAndStartWorkspace(page, `/workspace/lightbox-${Date.now()}`);
   const sessionId = await openSessionId(page);
   const deliver = (name: string, body?: Buffer) =>
-    request.post(
-      `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=${encodeURIComponent(name)}`,
-      body ? { data: body } : {},
-    );
+    deliverFile(request, sessionId, name, {
+      ...(body === undefined ? {} : { body }),
+    });
 
   expect((await deliver("chart.png")).ok()).toBe(true);
   const thumbBtn = page.getByRole("button", {

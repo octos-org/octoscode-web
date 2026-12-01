@@ -1,10 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
 import {
+  postFixture,
   holdTerminals,
   releaseTerminal,
   terminalHeld,
 } from "./fixture-controls";
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { expect, test, type Page } from "@playwright/test";
+import { connectAndStartWorkspace } from "./fixture-session";
 import {
   newSessionIn,
   productNavigation,
@@ -84,6 +85,6 @@ test("bare Normal Escape interrupts only the selected owner, while Vim changes p
     expect(starts()).toHaveLength(2);
     await releaseTerminal(request, String(bStart.session_id));
   } finally {
-    await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/reset`);
+    await postFixture(request, "terminal/reset");
   }
 });

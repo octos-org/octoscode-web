@@ -1,10 +1,11 @@
+import { postFixture, fixtureState } from "./fixture-controls";
 import {
   expect,
   test,
   type APIRequestContext,
   type Locator,
 } from "@playwright/test";
-import { FIXTURE_ORIGIN, startSession } from "./fixture-session";
+import { startSession } from "./fixture-session";
 import { composer, openSettings } from "./sessions";
 import { axeViolations } from "./axe";
 
@@ -45,24 +46,23 @@ const RUNS = [
 ];
 
 async function seed(request: APIRequestContext, workspace: string) {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/usage/reset`);
-  await request.post(
-    `${FIXTURE_ORIGIN}/__test__/session-list/scoped?workspace=${encodeURIComponent(workspace)}`,
+  await postFixture(request, "usage/reset");
+  await postFixture(
+    request,
+    `session-list/scoped?workspace=${encodeURIComponent(workspace)}`,
   );
-  const response = await request.post(`${FIXTURE_ORIGIN}/__test__/usage/seed`, {
+  const response = await postFixture(request, "usage/seed", {
     data: { workspace, profile: "_main", sessions: TITLES, runs: RUNS },
   });
   return ((await response.json()) as { sessionIds: string[] }).sessionIds;
 }
 
 async function mode(request: APIRequestContext, query: string) {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/usage/mode?${query}`);
+  await postFixture(request, `usage/mode?${query}`);
 }
 
 async function reads(request: APIRequestContext) {
-  return (await (
-    await request.get(`${FIXTURE_ORIGIN}/__test__/usage/reads`)
-  ).json()) as {
+  return (await fixtureState(request, "usage/reads")) as {
     sessionId: string | null;
     from: string | null;
     bearer: boolean;
@@ -77,7 +77,7 @@ const figure = (usage: Locator, label: string) =>
     .locator("dd");
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/usage/reset`);
+  await postFixture(request, "usage/reset");
 });
 
 test("shows the server's totals by model, date and session, and switches without mixing results", async ({

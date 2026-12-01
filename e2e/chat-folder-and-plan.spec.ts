@@ -1,3 +1,4 @@
+import { postFixture } from "./fixture-controls";
 /**
  * T-0695 (N4-F04/F05): a Chat's file area and plan card tell the truth.
  *
@@ -10,7 +11,6 @@ import { expect, test } from "@playwright/test";
 import { observeFrames } from "./turn-observers.ts";
 import { composer, modeButton, newChat, turnFlagOn } from "./two-modes.ts";
 import { openSettings } from "./sessions.ts";
-import { FIXTURE_ORIGIN } from "./fixture-session.ts";
 
 /** A genuine one-page PDF, so the in-page viewer renders rather than erroring. */
 function minimalPdf(text: string): Buffer {
@@ -55,7 +55,7 @@ test("the outputs drawer lists and previews a folder input the model never wrote
   await expect(chatPath).toBeVisible();
   await settings.getByRole("button", { name: "Close settings" }).click();
   // The user dropped an input document into this chat's folder beforehand.
-  await request.post(`${FIXTURE_ORIGIN}/__test__/chat-folder/stage`, {
+  await postFixture(request, "chat-folder/stage", {
     data: {
       session_id: chatId,
       path: "季度产品评审简报.pdf",

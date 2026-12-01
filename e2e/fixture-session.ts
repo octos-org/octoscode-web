@@ -1,4 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
 
 /** The mock fixture server the e2e project starts (apps/web/scripts/mock-ui-server.mjs). */
 export const FIXTURE_ORIGIN = `http://127.0.0.1:${process.env.OCTOSCODE_E2E_FIXTURE_PORT ?? "50080"}`;
@@ -6,6 +11,10 @@ export const FIXTURE_ORIGIN = `http://127.0.0.1:${process.env.OCTOSCODE_E2E_FIXT
 export const FIXTURE_TOKEN = "tab-scoped-e2e-token";
 export const COMPOSER_PLACEHOLDER =
   "Ask Octos to change, explain, or review code…";
+
+/** The message box has the same accessible name in Chat and Code. */
+export const messageBox = (page: Page) =>
+  page.getByRole("textbox", { name: "Message Octos" });
 
 /**
  * Connect to the fixture and start a Session in `cwd` through the product's
@@ -61,6 +70,24 @@ export async function connect(
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 }
 
+/** Connect using the Chinese form, preserving its translated accessible names. */
+export async function connectZh(page: Page, token = FIXTURE_TOKEN, url = "/") {
+  await page.goto(url);
+  await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
+  await page.getByLabel("访问令牌", { exact: true }).fill(token);
+  await page.getByRole("button", { name: "连接", exact: true }).click();
+}
+
+export async function startChineseWorkspace(page: Page, cwd: string) {
+  await connectZh(page);
+  const path = page.getByLabel("服务器工作区路径");
+  await path.fill(cwd);
+  await path.press("Enter");
+  const composer = page.getByRole("textbox", { name: "给 Octos 发消息" });
+  await expect(composer).toBeVisible();
+  return composer;
+}
+
 /** Opens a saved conversation link: connect, then Open conversation. */
 export async function openLink(
   page: Page,
@@ -71,9 +98,7 @@ export async function openLink(
   await page
     .getByRole("button", { name: "Open conversation", exact: true })
     .click();
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(messageBox(page)).toBeVisible({ timeout: 15_000 });
 }
 
 /**
@@ -100,9 +125,7 @@ export async function startSession(
   if (await manual.isVisible()) await manual.click();
   await page.getByLabel("Server workspace path").fill(cwd);
   await page.getByLabel("Server workspace path").press("Enter");
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeEnabled();
+  await expect(messageBox(page)).toBeEnabled();
 }
 
 /**
@@ -128,6 +151,27 @@ export async function openSessionId(page: Page): Promise<string> {
   return (JSON.parse(reference!) as string[])[2]!;
 }
 
+/** Deliver the same file event the browser receives from send_file. */
+export function deliverFile(
+  request: APIRequestContext,
+  sessionId: string,
+  name: string,
+  options: {
+    body?: string | Buffer;
+    caption?: string;
+    valid?: "1";
+    oversized?: "1";
+    failread?: "1";
+  } = {},
+) {
+  const { body, ...flags } = options;
+  const query = new URLSearchParams({ session_id: sessionId, name, ...flags });
+  return request.post(
+    `${FIXTURE_ORIGIN}/__test__/deliver-file?${query}`,
+    body === undefined ? {} : { data: body },
+  );
+}
+
 /**
  * Deliver `name` to the Session the way Core's send_file does and open its
  * preview. `body` is the file; without one the fixture writes a sample.
@@ -138,10 +182,10 @@ export async function previewDelivery(
   name: string,
   body?: Buffer,
 ) {
-  const response = await page.request.post(
-    `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=${encodeURIComponent(name)}&valid=1`,
-    body ? { data: body } : {},
-  );
+  const response = await deliverFile(page.request, sessionId, name, {
+    valid: "1",
+    ...(body === undefined ? {} : { body }),
+  });
   expect(response.ok()).toBe(true);
   const item = page.locator(`[data-attachment="${name}"]`);
   await expect(item).toBeVisible();

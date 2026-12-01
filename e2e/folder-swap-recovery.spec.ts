@@ -1,6 +1,5 @@
+import { connectZh } from "./fixture-session";
 import { expect, test } from "@playwright/test";
-
-import { FIXTURE_ORIGIN } from "./fixture-session";
 
 /**
  * T-0740 (T-0739 R1/R2/R3): a user home root is refused with the typed
@@ -15,17 +14,10 @@ test.use({ locale: "zh-CN" });
 // advertises only to this token.
 const BROWSE_TOKEN = "workspace-browse-e2e-token";
 
-async function connectZh(page: import("@playwright/test").Page): Promise<void> {
-  await page.goto("/");
-  await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("访问令牌", { exact: true }).fill(BROWSE_TOKEN);
-  await page.getByRole("button", { name: "连接", exact: true }).click();
-}
-
 test("reserved home folder: disabled main button, typed refusal, folder swap", async ({
   page,
 }) => {
-  await connectZh(page);
+  await connectZh(page, BROWSE_TOKEN);
 
   // The home root itself is never directly usable: the main action is
   // disabled with the hint, and the new-folder name input is labelled.
@@ -75,7 +67,7 @@ test("reserved home folder: disabled main button, typed refusal, folder swap", a
 test("wizard refusal is translated and offers folder swap to the browser", async ({
   page,
 }) => {
-  await connectZh(page);
+  await connectZh(page, BROWSE_TOKEN);
   await page.getByRole("button", { name: "手动输入路径" }).click();
   const addWorkspace = page.getByRole("region", { name: "添加工作区" });
   await addWorkspace.getByLabel("服务器工作区路径").fill("/home/t0740-fresh");

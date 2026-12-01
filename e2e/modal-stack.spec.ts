@@ -1,32 +1,27 @@
+import { interceptRequests } from "./wire";
 import { expect, test } from "@playwright/test";
-import { startSession } from "./fixture-session.ts";
+import { messageBox, startSession } from "./fixture-session.ts";
 
 test("review above an approval owns Tab and Escape at 320px", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 480 });
   const interrupts: unknown[] = [];
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message));
+  await interceptRequests(
+    page,
+    (request) => {
       if (request.method === "turn/interrupt") interrupts.push(request.params);
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      const notification = JSON.parse(String(message));
+    },
+    (notification) => {
       if (notification.method === "approval/requested") {
         notification.params.typed_details.diff = {
           preview_id: "00000000-0000-4000-8000-000000000042",
         };
-        socket.send(JSON.stringify(notification));
-      } else {
-        socket.send(message);
       }
-    });
-  });
+    },
+  );
   await startSession(page, "/workspace/modal-stack");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill("Request approval fixture");
   await composer.press("Enter");
   const approval = page.getByRole("dialog", { name: "Run product checks?" });
@@ -96,7 +91,7 @@ test("a tapped approval decision on a phone leaves focus on the composer", async
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await startSession(page, "/workspace/approval-phone-focus");
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.fill("Request approval fixture");
   await composer.press("Enter");
   const approval = page.getByRole("dialog", { name: "Run product checks?" });

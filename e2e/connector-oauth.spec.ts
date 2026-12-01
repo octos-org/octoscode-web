@@ -1,5 +1,6 @@
+import { postFixture } from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { messageBox, connectAndStartWorkspace } from "./fixture-session";
 import { openSettings } from "./sessions";
 import { observeFrames } from "./turn-observers";
 import { axeViolations } from "./axe";
@@ -23,7 +24,7 @@ async function storedValues(page: Page) {
 }
 
 test.beforeEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/connectors/reset`);
+  await postFixture(request, "connectors/reset");
 });
 
 test("signs a connector in through the provider and back", async ({ page }) => {
@@ -127,9 +128,7 @@ test("a sign-in returning after the page was refreshed is turned away", async ({
   ).toBeVisible();
 
   await page.reload();
-  await expect(
-    page.getByRole("textbox", { name: "Message Octos" }),
-  ).toBeEnabled();
+  await expect(messageBox(page)).toBeEnabled();
   await popup.getByRole("link", { name: "Allow", exact: true }).click();
   await expect(
     popup.getByRole("heading", {

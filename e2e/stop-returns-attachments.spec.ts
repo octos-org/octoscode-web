@@ -1,11 +1,11 @@
+import { postFixture, holdTerminals } from "./fixture-controls";
 import { expect, test } from "@playwright/test";
-import { holdTerminals } from "./fixture-controls";
-import { FIXTURE_ORIGIN, startSession } from "./fixture-session";
+import { messageBox, startSession } from "./fixture-session";
 import { stopButton } from "./sessions";
 import { observeFrames } from "./turn-observers";
 
 test.afterEach(async ({ request }) => {
-  await request.post(FIXTURE_ORIGIN + "/__test__/terminal/reset");
+  await postFixture(request, "terminal/reset");
 });
 
 test("stopping a turn returns its prompt and files, and sending again needs no upload", async ({
@@ -26,7 +26,7 @@ test("stopping a turn returns its prompt and files, and sending again needs no u
     await route.fulfill({ json: [`up/${id}/sales.csv`] });
   });
   await startSession(page, `/workspace/stop-attachments-${Date.now()}`);
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await expect(composer).toBeEnabled();
 
   const attached = page.getByRole("list", { name: "Attached files" });

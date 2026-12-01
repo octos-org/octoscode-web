@@ -1,3 +1,4 @@
+import { postFixture } from "./fixture-controls";
 import {
   expect,
   test,
@@ -21,9 +22,7 @@ async function stagePairing(
   request: APIRequestContext,
   mode: "fresh" | "burned" | "expired" | "locked" | "unsupported",
 ): Promise<void> {
-  const response = await request.post(
-    `${FIXTURE_ORIGIN}/__test__/pair/reset?mode=${mode}`,
-  );
+  const response = await postFixture(request, `pair/reset?mode=${mode}`);
   expect(response.status()).toBe(204);
 }
 

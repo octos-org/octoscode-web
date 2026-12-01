@@ -1,6 +1,7 @@
+import { postFixture } from "./fixture-controls";
 import { expect, test, type Page } from "@playwright/test";
 
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { connectAndStartWorkspace } from "./fixture-session";
 import { observeFrames } from "./turn-observers";
 
 /**
@@ -26,8 +27,8 @@ const composer = (page: Page) => page.locator(".composer textarea");
 const palette = (page: Page) => page.locator(".command-palette");
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/terminal/reset`);
-  await request.post(`${FIXTURE_ORIGIN}/__test__/turn-start/reset`);
+  await postFixture(request, "terminal/reset");
+  await postFixture(request, "turn-start/reset");
 });
 
 test("opens, navigates, and executes the command palette by keyboard only", async ({

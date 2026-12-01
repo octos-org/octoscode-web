@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { connectAndStartWorkspace } from "./fixture-session";
+import { messageBox, connectAndStartWorkspace } from "./fixture-session";
 import { sessionRow } from "./sessions";
 import { sendError } from "./wire";
 
@@ -103,7 +103,7 @@ test("a new session gets the saved permission default once, under its own id, an
   const blocked = page
     .getByRole("alert")
     .filter({ hasText: "sending is blocked in this session" });
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await expect(blocked).toBeVisible();
   await composer.fill("Only once the default applies");
   await composer.press("Enter");

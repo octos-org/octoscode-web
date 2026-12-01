@@ -38,8 +38,39 @@ export async function connectClient(
     ...overrides,
   });
   const connecting = client.connect();
-  socket.readyState = 1;
-  socket.onopen?.({} as Event);
+  openSocket(socket);
   await connecting;
   return { socket, client };
+}
+
+type TestSocket = ReturnType<typeof createSocket>;
+interface SentFrame {
+  id: string;
+  method: string;
+  params: Record<string, unknown>;
+}
+
+export function openSocket(socket: TestSocket) {
+  socket.readyState = 1;
+  socket.onopen?.({} as Event);
+}
+
+export function sentFrame(socket: TestSocket, index: number): SentFrame {
+  return JSON.parse(String(socket.send.mock.calls.at(index)?.[0]));
+}
+
+export function sentFrames(socket: TestSocket): SentFrame[] {
+  return socket.send.mock.calls.map((_, index) => sentFrame(socket, index));
+}
+
+export function receive(socket: TestSocket, frame: unknown) {
+  socket.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
+}
+
+export function reply(
+  socket: TestSocket,
+  id: string | undefined,
+  result: unknown,
+) {
+  receive(socket, { jsonrpc: "2.0", id, result });
 }

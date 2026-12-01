@@ -1,9 +1,7 @@
+import { preparePeers, stagedSlugs } from "./peer-dialog";
+import { postFixture } from "./fixture-controls";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import {
-  FIXTURE_ORIGIN,
-  connectAndStartWorkspace,
-  runFolder,
-} from "./fixture-session.ts";
+import { connectAndStartWorkspace, runFolder } from "./fixture-session.ts";
 import {
   newSessionIn,
   productNavigation,
@@ -13,45 +11,7 @@ import {
 } from "./sessions";
 import { observeFrames } from "./turn-observers";
 
-/**
- * e2e — peer activity glyphs from REAL peer Session frames + per-session
- * interrupt-prompt restore (brief C/DEEPSEEK-E2E-ACTIVITY-AND-RESTORE-SPEC-1545;
- * gaps 5/9 landed in C/evidence/native-deepseek-web-gaps-5-9-composer-1150.md).
- * Fixture producers added under brief 2320.
- *
- * Gaps wired under test:
- *   (b) `SessionPeerCoordinator.observeNotification` maps a PEER's own Session
- *       frames (turn/started, approval/requested, approval/decided,
- *       turn/completed|error) onto the dock row -> activity `live` / `blocked`
- *       / `done` (session-peer-coordinator.ts:134-176, :405-420).
- *   (c) composer `onInterruptPromptRestore` (use-turn-controller.ts:39/:378)
- *       parks the interrupted prompt on the OWNING record by `scope.sessionId`
- *       (never the selected session) and drains it once (session-composer-drafts
- *       `#restores`; use-octos-session.ts:683+).
- *
- * Drive paths are the PRODUCT's, never a test hook:
- *   • staging = `/peer` composer command -> `Session peers` dialog -> `Peers`
- *     spinbutton -> `Start peers` (matches capacity-and-peers.spec.ts:153,
- *     command-surface.spec.ts:511). There is NO `window.octos.preparePeers`
- *     bridge anywhere in product or fixture.
- *   • `peer/prepare` answers with one `peer/staged` per peer
- *     (mock-ui-server.mjs:3344-3356); the dock row's `data-activity` /
- *     `data-peer-slug` hooks live at PeerDock.tsx:244-256.
- *   • activity producers (mock-ui-server.mjs `emitPeerActivityFrame`): a ROOT
- *     composer text `Peer turn|approval|resolve|complete fixture <slug>` emits
- *     that peer Session's OWN frame on the shared owner socket — `turn/started`
- *     -> live, `approval/requested` -> blocked, `approval/decided` -> clears the
- *     block, `turn/completed` -> done.
- *
- * The dock's whole life is ONE user chain (it absorbed peer-dock.spec.ts):
- * hidden with no peers -> two staged idle rows -> a peer turn goes live -> its
- * approval blocks the row while approval actions stay fail-closed -> the
- * resolution clears it -> the turn lands done beside a live sibling ->
- * `/peer clear` prunes only the done row. The collapsed "N/N landed" pill is
- * not threaded into the live app (ProductSidebar.tsx:744), so it is not
- * asserted here; `formatPeerDockPill` covers its copy.
- */
-
+// The mock replays peer/staged; count distinct slugs when waiting for the dock.
 const PEER_COUNT = 2;
 const PEER_BRIEF = "Peer activity and restore triage";
 
@@ -72,29 +32,12 @@ async function stagePeers(
   frames: ReturnType<typeof observeFrames>,
 ): Promise<string[]> {
   await sendPrompt(page, "/peer");
-  const dialog = page.getByRole("dialog", {
-    name: "Session peers",
-    exact: true,
-  });
-  await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Peer brief", { exact: true }).fill(PEER_BRIEF);
-  await dialog
-    .getByRole("spinbutton", { name: "Peers", exact: true })
-    .fill(String(PEER_COUNT));
-  await dialog
-    .getByRole("button", { name: "Start peers", exact: true })
-    .click();
-  await dialog
-    .getByRole("button", { name: "Close peers", exact: true })
-    .click();
-  await expect(dialog).toBeHidden();
-
-  // The fixture replays every `peer/staged` (mock-ui-server.mjs:3344-3345), so
-  // count DISTINCT slugs — the product contract — never raw frames.
-  const staged = () =>
-    frames.events("peer/staged").map((frame) => String(frame.params?.slug));
-  await expect.poll(() => new Set(staged()).size).toBe(PEER_COUNT);
-  const slugs = [...new Set(staged())];
+  const peers = await preparePeers(page, PEER_BRIEF, PEER_COUNT);
+  await peers.start.click();
+  await peers.close.click();
+  await expect(peers.dialog).toBeHidden();
+  await expect.poll(() => stagedSlugs(frames).length).toBe(PEER_COUNT);
+  const slugs = stagedSlugs(frames);
   for (const slug of slugs) await expect(dockRow(page, slug)).toBeVisible();
   return slugs;
 }
@@ -123,7 +66,7 @@ test.describe("the peer dock follows each peer's own Session", () => {
   }) => {
     test.setTimeout(120_000);
     try {
-      await request.post(FIXTURE_ORIGIN + "/__test__/peers/reset");
+      await postFixture(request, "peers/reset");
       const frames = observeFrames(page);
       await connectAndStartWorkspace(page, runFolder("peer-dock"));
 
@@ -227,8 +170,8 @@ test.describe("the peer dock follows each peer's own Session", () => {
         page.getByRole("status").filter({ hasText: "1 finished peer cleared" }),
       ).toHaveCount(1);
     } finally {
-      await request.post(FIXTURE_ORIGIN + "/__test__/peers/reset");
-      await request.post(FIXTURE_ORIGIN + "/__test__/terminal/reset");
+      await postFixture(request, "peers/reset");
+      await postFixture(request, "terminal/reset");
     }
   });
 
@@ -243,12 +186,13 @@ test.describe("the peer dock follows each peer's own Session", () => {
   }) => {
     test.setTimeout(120_000);
     try {
-      await request.post(FIXTURE_ORIGIN + "/__test__/peers/reset");
+      await postFixture(request, "peers/reset");
       const frames = observeFrames(page);
       const folder = runFolder("peer-reload-list");
       // Attested scoped listing, like the real Core's `session/list {cwd}`.
-      await request.post(
-        `${FIXTURE_ORIGIN}/__test__/session-list/scoped?workspace=${encodeURIComponent(folder)}`,
+      await postFixture(
+        request,
+        `session-list/scoped?workspace=${encodeURIComponent(folder)}`,
       );
       await connectAndStartWorkspace(page, folder);
       const workspaceName = folder.split("/").pop() ?? folder;
@@ -307,9 +251,9 @@ test.describe("the peer dock follows each peer's own Session", () => {
         "done",
       );
     } finally {
-      await request.post(FIXTURE_ORIGIN + "/__test__/peers/reset");
-      await request.post(FIXTURE_ORIGIN + "/__test__/terminal/reset");
-      await request.post(FIXTURE_ORIGIN + "/__test__/session-list/reset");
+      await postFixture(request, "peers/reset");
+      await postFixture(request, "terminal/reset");
+      await postFixture(request, "session-list/reset");
     }
   });
 });

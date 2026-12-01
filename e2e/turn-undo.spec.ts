@@ -1,3 +1,4 @@
+import { fixtureState, postFixture } from "./fixture-controls";
 import {
   expect,
   test,
@@ -5,7 +6,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { connectAndStartWorkspace, FIXTURE_ORIGIN } from "./fixture-session";
+import { connectAndStartWorkspace } from "./fixture-session";
 import { composer } from "./sessions";
 import { observeFrames } from "./turn-observers";
 import { axeViolations } from "./axe";
@@ -26,11 +27,10 @@ async function runTurn(page: Page, text: string) {
 }
 
 async function snapshots(request: APIRequestContext, sessionId: string) {
-  return (await (
-    await request.get(
-      `${FIXTURE_ORIGIN}/__test__/snapshots/state?session_id=${encodeURIComponent(sessionId)}`,
-    )
-  ).json()) as {
+  return (await fixtureState(
+    request,
+    `snapshots/state?session_id=${encodeURIComponent(sessionId)}`,
+  )) as {
     snapshots: { id: string; label: string; turn_id?: string }[];
     restores: string[];
   };
@@ -149,8 +149,9 @@ test("undo puts the turn's files back, keeps the conversation and draft, redo su
   await expect(
     summary(page).getByRole("button", { name: "Redo this turn" }),
   ).toBeVisible();
-  const conflict = await request.post(
-    `${FIXTURE_ORIGIN}/__test__/snapshots/next-restore?session_id=${encodeURIComponent(sessionId)}&mode=conflict`,
+  const conflict = await postFixture(
+    request,
+    `snapshots/next-restore?session_id=${encodeURIComponent(sessionId)}&mode=conflict`,
   );
   expect(conflict.status()).toBe(204);
   const refused = await confirm(summary(page), "redo");

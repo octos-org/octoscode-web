@@ -1,4 +1,11 @@
 import {
+  connectZh,
+  connectAndStartWorkspace,
+  FIXTURE_TOKEN,
+  runFolder,
+} from "./fixture-session";
+import { postFixture, fixtureState } from "./fixture-controls";
+import {
   expect,
   test,
   type APIRequestContext,
@@ -7,12 +14,6 @@ import {
   type Page,
 } from "@playwright/test";
 
-import {
-  connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
-  FIXTURE_TOKEN,
-  runFolder,
-} from "./fixture-session";
 import { sendPrompt } from "./sessions";
 import { observeFrames, observeSent } from "./turn-observers";
 import { axeViolations } from "./axe";
@@ -24,16 +25,13 @@ test.use({
 
 test.afterEach(async ({ request }) => {
   for (const resource of ["terminal", "session-list", "peers"])
-    await request.post(`${FIXTURE_ORIGIN}/__test__/${resource}/reset`);
+    await postFixture(request, `${resource}/reset`);
 });
 
 async function scoped(request: APIRequestContext, folder: string) {
-  const response = await request.post(
-    `${FIXTURE_ORIGIN}/__test__/session-list/scoped`,
-    {
-      params: { workspace: folder },
-    },
-  );
+  const response = await postFixture(request, "session-list/scoped", {
+    params: { workspace: folder },
+  });
   expect(response.status()).toBe(204);
 }
 
@@ -55,10 +53,7 @@ async function phone(browser: Browser) {
 }
 
 async function connectPhone(page: Page) {
-  await page.goto("/?view=remote");
-  await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("访问令牌", { exact: true }).fill(FIXTURE_TOKEN);
-  await page.getByRole("button", { name: "连接", exact: true }).click();
+  await connectZh(page, FIXTURE_TOKEN, "/?view=remote");
   await expect(page.getByRole("heading", { name: "手机遥控" })).toBeVisible();
   await expect(
     page.getByRole("status").filter({ hasText: "已连接 Octos" }),
@@ -128,18 +123,18 @@ test("a phone starts a new session in a watched folder, keeps a refused first ta
   expect(wire.calls("turn/start")).toHaveLength(0);
 
   // Core refuses the first task: the phone says so and keeps the draft.
-  await request.post(`${FIXTURE_ORIGIN}/__test__/turn-start/hold-next`);
+  await postFixture(request, "turn-start/hold-next");
   await composer.fill("Phone first task");
   await page.getByRole("button", { name: "发送提示" }).tap();
   await expect
     .poll(async () => {
-      const state = (await (
-        await request.get(`${FIXTURE_ORIGIN}/__test__/turn-start/state`)
-      ).json()) as { held?: { turn_id?: string } | null };
+      const state = (await fixtureState(request, "turn-start/state")) as {
+        held?: { turn_id?: string } | null;
+      };
       return state.held?.turn_id ?? null;
     })
     .not.toBeNull();
-  await request.post(`${FIXTURE_ORIGIN}/__test__/turn-start/reject`);
+  await postFixture(request, "turn-start/reject");
   await expect(page.getByText("本轮未被接受")).toBeVisible();
   await expect(composer).toHaveValue("Phone first task");
   await expect(

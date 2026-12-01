@@ -3,29 +3,7 @@ import { openSessionController } from "./session-settings.ts";
 import { connectAndStartWorkspace } from "./fixture-session.ts";
 import { observeFrames } from "./turn-observers";
 
-/**
- * peer/control seat semantics — SOURCE ONLY (draft, not executed), migrated to
- * the §10 surfaces by grant UX4-4020.
- *
- * The per-seat command cluster (`data-control-panel="peer"`) and the seat
- * badges that lived in the REMOVED chat control bar now exist only inside the
- * Session settings pane's Advanced section (`details.session-config-advanced`,
- * mounted by App through SessionConfigPane's `advancedChildren`). The four
- * commands keep the SAME wire contract: one `peer/control` frame per
- * activation, typed refusals bounded by the §6 label table, raw server copy
- * never rendered.
- *
- * The fail-closed negative (no-feature) is asserted on the PANE: a workspace
- * whose caps leave out `external_driver_v1` mounts NO seat panel there and
- * sends zero frames. Fleet's no-fleet variant (peer-controller.spec.ts) covers
- * a server with neither the method nor the feature.
- *
- * Fixture: the `peer-control-<variant>` family in mock-ui-server.mjs
- * (plan 0810 §1-§3). Variants: (default) accepted receipts; refused -> state
- * "refused" receipts; stale -> typed driver_fence_stale errors; duplicate ->
- * duplicate:true receipts; no-method / no-feature omit the caps.
- */
-/** Wire method of the single control leaf. */
+// Advanced uses an explicitly acquired seat. Test each command on its own captured receipt.
 const CONTROL_METHOD = "peer/control";
 /** Workspace NAME prefix; full path is `/srv/work/peer-control-<variant>`. */
 const WORKSPACE_PREFIX = "peer-control-";

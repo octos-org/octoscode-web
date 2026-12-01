@@ -1,12 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
 import {
+  deliverFile,
   connectAndStartWorkspace,
-  FIXTURE_ORIGIN,
   openSessionId,
   previewDelivery,
 } from "./fixture-session";
+
+import { expect, test, type Page } from "@playwright/test";
 import { sendPrompt } from "./sessions";
-import { sendError } from "./wire";
+import { interceptRequests, sendError } from "./wire";
 
 async function openConversation(page: Page, cwd: string): Promise<string> {
   await connectAndStartWorkspace(page, cwd);
@@ -26,9 +27,7 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
     `/workspace/delivered-files-${Date.now()}`,
   );
   const deliver = async (name: string, caption = "") => {
-    const response = await request.post(
-      `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=${encodeURIComponent(name)}&caption=${encodeURIComponent(caption)}`,
-    );
+    const response = await deliverFile(request, sessionId, name, { caption });
     expect(response.ok()).toBe(true);
   };
 
@@ -73,29 +72,22 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
       record.data.size_bytes = 0;
     Object.values(record).forEach(withoutSizes);
   };
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => {
-      const frame = JSON.parse(String(message));
-      if (frame.method === "session/files/read") {
-        if (!frame.params.path.startsWith(".artifacts/delivered/")) {
-          sendError(socket, frame.id, {
-            code: -32004,
-            message: "workspace file was not found",
-            data: { kind: "workspace_file_not_found" },
-          });
-          return;
-        }
-        deliveredReads.push(frame.params.path);
+  await interceptRequests(
+    page,
+    (frame, socket) => {
+      if (frame.method !== "session/files/read") return;
+      if (!frame.params.path.startsWith(".artifacts/delivered/")) {
+        sendError(socket, frame.id, {
+          code: -32004,
+          message: "workspace file was not found",
+          data: { kind: "workspace_file_not_found" },
+        });
+        return true;
       }
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      const frame = JSON.parse(String(message));
-      withoutSizes(frame);
-      socket.send(JSON.stringify(frame));
-    });
-  });
+      deliveredReads.push(frame.params.path);
+    },
+    withoutSizes,
+  );
   await page.reload();
   const reloaded = page.locator('[data-attachment="p20-art.png"]');
   await reloaded
@@ -137,20 +129,20 @@ test("a keyboard download keeps focus on the button through success, repeat, and
   await page.keyboard.press("Tab");
   await expect(downloadButton).toBeFocused();
 
-  const first = page.waitForEvent("download");
-  await page.keyboard.press("Enter");
-  expect((await first).suggestedFilename()).toBe("focus-check.md");
-  await expect(downloadButton).toBeFocused();
-
-  // A repeated download keeps focus and re-fetches the same bytes.
-  const second = page.waitForEvent("download");
-  await page.keyboard.press("Enter");
-  expect((await second).suggestedFilename()).toBe("focus-check.md");
-  await expect(downloadButton).toBeFocused();
+  // Both the initial download and the repeat keep focus on the same file.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const download = page.waitForEvent("download");
+    await page.keyboard.press("Enter");
+    expect((await download).suggestedFilename()).toBe("focus-check.md");
+    await expect(downloadButton).toBeFocused();
+  }
 
   // A failed download reports the error and still keeps focus (no BODY drop).
-  const failing = await page.request.post(
-    `${FIXTURE_ORIGIN}/__test__/deliver-file?session_id=${encodeURIComponent(sessionId)}&name=focus-broken.md&failread=1`,
+  const failing = await deliverFile(
+    page.request,
+    sessionId,
+    "focus-broken.md",
+    { failread: "1" },
   );
   expect(failing.ok()).toBe(true);
   const broken = page.locator('[data-attachment="focus-broken.md"]');

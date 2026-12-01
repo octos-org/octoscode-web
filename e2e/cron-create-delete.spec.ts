@@ -1,10 +1,12 @@
+import { interceptRequests } from "./wire";
+import { postFixture } from "./fixture-controls";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { FIXTURE_ORIGIN, startSession } from "./fixture-session";
+import { startSession } from "./fixture-session";
 import { axeViolations } from "./axe";
 import { observeFrames } from "./turn-observers";
 
 test.beforeEach(async ({ request }) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/cron/reset`);
+  await postFixture(request, "cron/reset");
 });
 
 async function openCron(page: Page) {
@@ -193,73 +195,58 @@ test("shows how each run really went and opens the run it points at", async ({
     persisted_at: ago(5),
     media: [],
   });
-  await page.routeWebSocket(/\/api\/ui-protocol\/ws/, (socket) => {
-    const server = socket.connectToServer();
-    const requests = new Map<
-      string,
-      { method: string; params: { session_id?: string; include?: string[] } }
-    >();
-    socket.onMessage((data) => {
-      const frame = JSON.parse(String(data));
-      requests.set(String(frame.id), frame);
-      server.send(data);
-    });
-    server.onMessage((data) => {
-      const frame = JSON.parse(String(data));
-      const request = requests.get(String(frame.id));
-      if (request?.method === "cron/list" && frame.result) {
-        const session = request.params.session_id!;
-        frame.result.jobs = [
-          job("job-ok", "Weekly report", ago(20.1), session),
-          job("job-bad", "Run tests", ago(10.1), session),
-          job("job-gone", "Old task", ago(30), "coding:api:gone"),
+  await interceptRequests(page, undefined, (frame, request) => {
+    if (request?.method === "cron/list" && frame.result) {
+      const session = request.params.session_id!;
+      frame.result.jobs = [
+        job("job-ok", "Weekly report", ago(20.1), session),
+        job("job-bad", "Run tests", ago(10.1), session),
+        job("job-gone", "Old task", ago(30), "coding:api:gone"),
+      ];
+      frame.result.count = 3;
+    }
+    if (request?.method === "session/hydrate" && frame.result) {
+      frame.result.turns = turns.map((turn) => ({
+        ...turn,
+        thread_id: turn.turn_id,
+      }));
+      const include = request.params.include ?? [];
+      if (include.includes("threads")) {
+        // As Core keeps them: a person's turn opens with their message, a
+        // scheduled run's with the reply (its prompt is not kept).
+        frame.result.messages = [
+          message(1, "run-ok"),
+          message(2, "run-bad"),
+          { ...message(3, "later-chat"), role: "user", content: "hi" },
+          message(4, "later-chat"),
         ];
-        frame.result.count = 3;
-      }
-      if (request?.method === "session/hydrate" && frame.result) {
-        frame.result.turns = turns.map((turn) => ({
-          ...turn,
-          thread_id: turn.turn_id,
-        }));
-        const include = request.params.include ?? [];
-        if (include.includes("threads")) {
-          // As Core keeps them: a person's turn opens with their message, a
-          // scheduled run's with the reply (its prompt is not kept).
-          frame.result.messages = [
-            message(1, "run-ok"),
-            message(2, "run-bad"),
-            { ...message(3, "later-chat"), role: "user", content: "hi" },
-            message(4, "later-chat"),
-          ];
-          frame.result.threads = [
-            { thread_id: "run-ok", root_seq: 1, message_seqs: [1] },
-            { thread_id: "run-bad", root_seq: 2, message_seqs: [2] },
-            { thread_id: "later-chat", root_seq: 3, message_seqs: [3, 4] },
-          ];
-        } else if (include.includes("messages")) {
-          frame.result.replayed_projection_envelopes = [
-            {
-              session_id: request.params.session_id,
-              thread_id: "run-bad",
-              seq: 1,
-              turn_id: "run-bad",
-              payload: {
-                type: "turn_terminal",
-                data: {
-                  outcome: "errored",
-                  error: {
-                    code: "turn_failed",
-                    message: "The model is down [lanes: provider trace]",
-                  },
+        frame.result.threads = [
+          { thread_id: "run-ok", root_seq: 1, message_seqs: [1] },
+          { thread_id: "run-bad", root_seq: 2, message_seqs: [2] },
+          { thread_id: "later-chat", root_seq: 3, message_seqs: [3, 4] },
+        ];
+      } else if (include.includes("messages")) {
+        frame.result.replayed_projection_envelopes = [
+          {
+            session_id: request.params.session_id,
+            thread_id: "run-bad",
+            seq: 1,
+            turn_id: "run-bad",
+            payload: {
+              type: "turn_terminal",
+              data: {
+                outcome: "errored",
+                error: {
+                  code: "turn_failed",
+                  message: "The model is down [lanes: provider trace]",
                 },
               },
             },
-          ];
-          frame.result.projection_thread_sequences = { "run-bad": 1 };
-        }
+          },
+        ];
+        frame.result.projection_thread_sequences = { "run-bad": 1 };
       }
-      socket.send(JSON.stringify(frame));
-    });
+    }
   });
   await startSession(page, `/workspace/cron-create-${Date.now()}`);
   const tasks = await openCronWith(page, /^Weekly report$/);

@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { runFolder, startSession } from "./fixture-session";
+import { messageBox, runFolder, startSession } from "./fixture-session";
 import { productNavigation } from "./sessions";
 
 /**
@@ -28,8 +28,7 @@ export const modeButton = (page: Page, name: "Chat" | "Code") =>
 export const expectMode = (page: Page, name: "Chat" | "Code") =>
   expect(modeButton(page, name)).toHaveAttribute("aria-pressed", "true");
 /** The message box by name: a chat has its own placeholder. */
-export const composer = (page: Page) =>
-  page.getByRole("textbox", { name: "Message Octos" });
+export { messageBox as composer } from "./fixture-session";
 export const chatRow = (page: Page, title: string) =>
   productNavigation(page).getByRole("treeitem", { name: new RegExp(title) });
 
@@ -38,7 +37,7 @@ export async function newChat(page: Page) {
   await startSession(page, runFolder("two-modes-chat"), TOKEN);
   await modeButton(page, "Chat").click();
   await page.getByRole("button", { name: "New chat" }).last().click();
-  await expect(composer(page)).toHaveAttribute(
+  await expect(messageBox(page)).toHaveAttribute(
     "placeholder",
     "Ask Octos anything…",
   );

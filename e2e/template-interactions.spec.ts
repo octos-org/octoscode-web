@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { connectAndStartWorkspace } from "./fixture-session";
+import { messageBox, connectAndStartWorkspace } from "./fixture-session";
 import { holdPermissionReceipt } from "./permission-receipt";
 import { observeSent } from "./turn-observers";
 
@@ -21,7 +21,7 @@ test("a write template blocks read-only sending and offers one-click write acces
   await expect(
     page.getByRole("button", { name: /^Permission: Read/ }).first(),
   ).toBeVisible();
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   await composer.press("Enter");
   await expect(
     page
@@ -48,7 +48,7 @@ test("a read-only template waits for the permission receipt before sending", asy
   const receipt = await holdPermissionReceipt(page);
   await connectAndStartWorkspace(page, "/workspace/templates-read-receipt");
   const home = page.getByRole("region", { name: "What can Octos help with?" });
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
+  const composer = messageBox(page);
   receipt.arm();
   await useTemplate(page, "Review recent changes");
   await composer.press("Enter");
