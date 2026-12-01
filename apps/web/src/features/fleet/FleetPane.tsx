@@ -119,6 +119,8 @@ export function FleetPane({
               : {}),
             status: peer.status,
             activity: peer.activity,
+            openedAt: peer.openedAt,
+            finishedAt: peer.finishedAt,
             ...(peer.outcome !== undefined && peer.outcome !== null
               ? { outcome: peer.outcome }
               : {}),
@@ -178,7 +180,7 @@ export function FleetPane({
 
 /** Round 3 item 5: union rows → the FleetView roster shape (pure adapter). */
 export function fleetRosterFromUnion(
-  union: ReturnType<typeof unionFleetFacts>,
+  union: Pick<ReturnType<typeof unionFleetFacts>, "rows">,
   workspacePath: string,
   nativeControlsAvailable: boolean,
   denyOnlySlugs: ReadonlySet<string>,
@@ -186,6 +188,7 @@ export function fleetRosterFromUnion(
   const now = Date.now();
   return union.rows.map((row) => {
     const statusWord = unionStatusWord(row);
+    const end = row.activity === "done" ? row.finishedAtMs : now;
     return {
       slug: row.slug,
       label: row.label,
@@ -197,8 +200,10 @@ export function fleetRosterFromUnion(
       // T-0687 (R8-F02): a restored row has no acceptance stamp; null means
       // "not restored", never a fabricated 0s.
       elapsedMs:
-        row.acceptedAtMs !== null ? Math.max(0, now - row.acceptedAtMs) : null,
-      // T-0687: null stays null — "—" is the unknown glyph, 0 is a measurement.
+        row.acceptedAtMs !== null && end != null
+          ? Math.max(0, end - row.acceptedAtMs)
+          : null,
+      // Core can report a measured zero.
       tokens: row.tokens,
       controlSupported: nativeControlsAvailable
         ? row.status === "started"
@@ -211,7 +216,7 @@ export function fleetRosterFromUnion(
 function unionStatusWord(row: FleetUnionRow): FleetStatusWord {
   // Native peers may keep status="started" after activity completes.
   if (row.activity === "done" && row.status === "started")
-    return "Finished" as const;
+    return "Outcome unknown" as const;
   if (row.activity === "blocked")
     return fleetStatusWord({
       phase: "awaiting",

@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { peerStatusLabel } from "./peer-roster.ts";
 import type { PeerManager } from "./peer-manager.ts";
 import styles from "./PeersPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -110,7 +111,7 @@ export function PeersPanel({ manager, readOnly = false }: PeersPanelProps) {
           {snapshot.peers.map((peer) => (
             <li key={peer.identity}>
               <span>
-                {peer.slug} — {t(peer.status)}
+                {peer.slug} — {t(peerStatusLabel(peer))}
               </span>
               {peer.error ? <p role="alert">{peer.error}</p> : null}
               {peer.canRetry && !readOnly ? (

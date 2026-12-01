@@ -1,3 +1,4 @@
+import { isGatherTitle } from "../peers/gather-message.ts";
 import { useSessionHistorySearch } from "./use-session-history-search.ts";
 import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
 /**
@@ -537,7 +538,8 @@ export function ProductSidebar({
     });
   }, [sessionsById]);
   const displayTitle = (session: ProductSidebarSession) =>
-    titleOverrides.get(session.id) ?? session.title;
+    titleOverrides.get(session.id) ??
+    (isGatherTitle(session.title) ? t("Collaborator results") : session.title);
   const canManageTags = Boolean(onAddTag && onRenameTag && onRemoveTag);
   const rowActions = (
     session: ProductSidebarSession,

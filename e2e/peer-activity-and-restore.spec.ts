@@ -146,7 +146,7 @@ test.describe("the peer dock follows each peer's own Session", () => {
         "done",
       );
       await expect(dockRow(page, primary)).toHaveAccessibleName(
-        new RegExp(`^${primary} done`),
+        new RegExp(`^${primary} Finished`),
       );
       await expect(dockActivity(page, sibling)).toHaveAttribute(
         "data-activity",

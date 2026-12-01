@@ -149,11 +149,10 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
   await expect(page.getByText("1 queued", { exact: true })).toBeVisible();
   expect(wire.calls("turn/start")).toHaveLength(2);
   await selectSession(sidebar, bKey);
-  await expect(
-    page
-      .getByRole("log", { name: "Conversation timeline", exact: true })
-      .getByText(/Peer results gathered|Keep A active/),
-  ).toHaveCount(0);
+  const synthesisInView = page
+    .getByRole("log", { name: "Conversation timeline", exact: true })
+    .getByText(/Peer results gathered|Keep A active/);
+  await expect(synthesisInView).toHaveCount(0);
   await releaseTerminal(request, sessionId);
   await expect.poll(() => wire.calls("turn/start").length).toBe(3);
   const synthesis = wire.calls("turn/start")[2]!;
@@ -178,13 +177,14 @@ test("queues a held gather synthesis only on busy A while B is selected and keep
     )
     .toBe(2);
   await expect(b).toHaveAttribute("aria-current", "page");
-  await expect(
-    page
-      .getByRole("log", { name: "Conversation timeline", exact: true })
-      .getByText(/Peer results gathered|Keep A active/),
-  ).toHaveCount(0);
+  await expect(synthesisInView).toHaveCount(0);
   await a.click();
-  await expect(page.getByText(expected, { exact: true })).toHaveCount(1);
+  const results = page.getByRole("list", { name: "Collaborator results" });
+  await expect(results.getByRole("button", { name: slug })).toBeVisible();
+  const original = page.getByText(expected, { exact: true });
+  await expect(original).toBeHidden();
+  await page.locator("[data-user-message] summary").click();
+  await expect(original).toBeVisible();
   await expect(page.getByText(COMPLETION_TEXT)).toHaveCount(2);
   await sendSlashCommand(page, "/peer");
   await peers

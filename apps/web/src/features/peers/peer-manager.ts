@@ -1,3 +1,4 @@
+import { resultParts } from "./result-parts.ts";
 import { randomUUID } from "../../shared/uuid.ts";
 import {
   PEER_METHODS,
@@ -22,6 +23,7 @@ export * from "./peer-roster.ts";
 import {
   EMPTY_PEER_SNAPSHOT,
   restoredPeerActivity,
+  restoredOutcome,
   type PeerActivity,
   type PeerManagerSnapshot,
   type PeerOpenOutcome,
@@ -360,6 +362,14 @@ export class PeerManager {
     const entry = this.#peers.get(event.sessionId);
     if (!entry || entry.status === "closed") return false;
     const now = Date.now();
+    if (event.kind === "answer") {
+      if (event.turnId !== entry.turnId || event.answer === undefined)
+        return false;
+      this.#stamp(event.sessionId, entry, entry.activity, entry.finishedAt, {
+        answer: event.answer,
+      });
+      return true;
+    }
     if (event.kind === "turn-started") {
       this.#preBlock.delete(event.sessionId);
       // A REPLACEMENT turn (§4.3) invalidates any pending acknowledgment: the
@@ -376,6 +386,7 @@ export class PeerManager {
           ? {
               ...entry,
               turnId: event.turnId,
+              answer: null,
               acknowledgment: null,
               turnChangedSinceAck:
                 entry.acknowledgment !== null &&
@@ -383,7 +394,8 @@ export class PeerManager {
             }
           : entry,
         "live",
-        entry.finishedAt,
+        null,
+        { outcome: null },
       );
       return true;
     }
@@ -457,6 +469,8 @@ export class PeerManager {
       );
       return true;
     }
+    if (event.turnId && event.turnId !== entry.turnId) return false;
+    if (entry.activity === "done" && entry.finishedAt !== null) return true;
     // Turn terminal (done / error / interrupted): freeze the elapsed stamp and
     // drop any pending operator request — nothing is outstanding afterwards.
     this.#preBlock.delete(event.sessionId);
@@ -616,7 +630,6 @@ export class PeerManager {
         activity: "idle",
         openedAt: null,
         finishedAt: null,
-        outputTokens: 0,
         requestId: null,
         requestKind: null,
         operationId: null,
@@ -781,6 +794,8 @@ export class PeerManager {
           turnId: "",
           status: row.closed ? "closed" : "started",
           activity,
+          outcome: activity === "done" ? restoredOutcome(row) : null,
+          answer: activity === "done" ? resultParts(row.result).body : null,
           openedAt: null,
           finishedAt:
             activity === "done" && row.result_updated_unix !== null
