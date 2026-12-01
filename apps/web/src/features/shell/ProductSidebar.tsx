@@ -27,6 +27,7 @@ import {
   ExpertsIcon,
   FileIcon,
   SparkIcon,
+  LinkIcon,
   UsageIcon,
 } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
@@ -119,6 +120,8 @@ export interface ProductSidebarProps {
   onScheduled?: (() => void) | undefined;
   /** The usage ledger page needs a connected, signed-in server. */
   usageAvailable?: boolean;
+  swarmActive?: boolean;
+  onSwarm?: (() => void) | undefined;
   usageActive?: boolean;
   onUsage?: (() => void) | undefined;
   recentOutputsAvailable?: boolean;
@@ -265,6 +268,8 @@ export function ProductSidebar({
   discoverActive,
   onScheduled,
   usageAvailable = false,
+  swarmActive = false,
+  onSwarm,
   usageActive = false,
   onUsage,
   recentOutputsAvailable = false,
@@ -1918,6 +1923,19 @@ export function ProductSidebar({
           >
             <CronIcon />
             {!collapsed ? <span>{t("Scheduled tasks")}</span> : null}
+          </button>
+        ) : null}
+        {onSwarm ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${swarmActive ? styles.settingsActive : ""}`}
+            aria-current={swarmActive ? "page" : undefined}
+            aria-label={t("Swarm orchestration")}
+            title={collapsed ? t("Swarm orchestration") : undefined}
+            onClick={onSwarm}
+          >
+            <LinkIcon />
+            {!collapsed ? <span>{t("Swarm orchestration")}</span> : null}
           </button>
         ) : null}
         {usageAvailable && onUsage ? (
