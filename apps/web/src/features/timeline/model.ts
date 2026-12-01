@@ -1001,10 +1001,8 @@ function startTool(
   entry: TimelineEntry,
 ): TimelineEntry[] {
   entry = { ...entry, toolArguments: entry.toolArguments ?? entry.body };
-  if (entries.find((current) => current.id === entry.id)?.toolSettled) {
-    return entries.slice();
-  }
   const previous = entries.find((current) => current.id === entry.id);
+  if (previous?.toolSettled) return entries.slice();
   const next =
     previous?.artifactPath && !entry.artifactPath
       ? { ...entry, artifactPath: previous.artifactPath }

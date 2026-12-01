@@ -9,13 +9,17 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { markdownComponents, safeUrlTransform } from "./MarkdownBody.tsx";
+import { cachedMarkdown } from "./markdown-cache.ts";
 
 export function MathMarkdown({
   text,
   extraRehypePlugins,
+  cacheAs,
 }: {
   text: string;
   extraRehypePlugins?: Options["rehypePlugins"];
+  /** A finished reply: names this renderer's settings for the parse cache. */
+  cacheAs?: string;
 }) {
   const rehypePlugins: NonNullable<Options["rehypePlugins"]> = [
     // Model-authored text is untrusted: never expand \\href or \\url, and
@@ -24,14 +28,16 @@ export function MathMarkdown({
     [rehypeKatex, { trust: false, strict: false, throwOnError: false }],
     ...(extraRehypePlugins ?? []),
   ];
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkMath]}
-      rehypePlugins={rehypePlugins}
-      components={markdownComponents}
-      urlTransform={safeUrlTransform}
-    >
-      {text}
-    </ReactMarkdown>
+  const options = {
+    remarkPlugins: [remarkGfm, remarkMath],
+    rehypePlugins,
+    components: markdownComponents,
+    urlTransform: safeUrlTransform,
+    children: text,
+  };
+  return cacheAs === undefined ? (
+    <ReactMarkdown {...options} />
+  ) : (
+    cachedMarkdown(`math:${cacheAs}`, options)
   );
 }

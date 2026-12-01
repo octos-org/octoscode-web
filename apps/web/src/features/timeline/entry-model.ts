@@ -137,9 +137,12 @@ export function hasTerminal(
   entries: readonly TimelineEntry[],
   turnId: string,
 ): boolean {
+  // N89: hydrating a long session asks this for every replayed tool event;
+  // the fence id is built once per call, not once per entry.
+  const fence = `terminal:${turnId}`;
   return entries.some(
     (entry) =>
-      entry.id === `terminal:${turnId}` ||
+      entry.id === fence ||
       (entry.turnId === turnId &&
         (entry.turnSettled || entry.textTerminal !== undefined)),
   );
@@ -170,7 +173,9 @@ export function upsert(
     next.textTerminal === undefined
   )
     next = { ...next, textTerminal: previous.textTerminal };
-  return entries.map((entry, current) => (current === index ? next : entry));
+  const updated = entries.slice();
+  updated[index] = next;
+  return updated;
 }
 
 /** The system row's title when Core accepts a steer into the running turn. */

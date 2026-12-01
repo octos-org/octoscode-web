@@ -67,18 +67,33 @@ function anythingUsed(plan: boolean, usage: SessionUsage): SessionUsage | null {
     : null;
 }
 
+/** N89: formatters are made once; every row asked for a new one per render. */
+const formats = new Map<string, Intl.NumberFormat>();
+function numberFormat(
+  key: string,
+  locale: string,
+  options: Intl.NumberFormatOptions,
+): Intl.NumberFormat {
+  let format = formats.get(key);
+  if (!format)
+    formats.set(key, (format = new Intl.NumberFormat(locale, options)));
+  return format;
+}
+
 export function formatTokenCount(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    notation: value >= 10_000 ? "compact" : "standard",
+  const notation = value >= 10_000 ? "compact" : "standard";
+  return numberFormat(`tokens:${locale}:${notation}`, locale, {
+    notation,
     maximumFractionDigits: 1,
   }).format(value);
 }
 
 export function formatUsd(value: number): string {
-  return new Intl.NumberFormat("en-US", {
+  const small = value > 0 && value < 0.01;
+  return numberFormat(`usd:${small}`, "en-US", {
     style: "currency",
     currency: "USD",
-    ...(value > 0 && value < 0.01
+    ...(small
       ? { maximumSignificantDigits: 2 }
       : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
   }).format(value);
