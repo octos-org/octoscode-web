@@ -54,7 +54,16 @@ export function OverviewTab(props: OverviewTabProps) {
             </p>
             {props.plan ? null : (
               <p className={styles.note}>
-                {t("Its turn has ended. A new plan replaces it.")}
+                {progress.completed < progress.total ? (
+                  <>
+                    {t("Turn ended")} ·{" "}
+                    {t(
+                      "Checkmarks show which steps the model marked complete in this plan update.",
+                    )}
+                  </>
+                ) : (
+                  t("Its turn has ended. A new plan replaces it.")
+                )}
               </p>
             )}
             <div className={styles.meter} aria-hidden="true">

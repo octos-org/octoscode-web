@@ -421,6 +421,14 @@ section.toolBlock > .toolHeader {
   line-height: 1.375rem;
 }
 
+.planNote {
+  margin: 0;
+  padding: 0 12px 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-micro);
+  line-height: 1rem;
+}
+
 .planItems li {
   display: flex;
   align-items: flex-start;

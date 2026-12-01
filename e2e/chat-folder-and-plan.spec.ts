@@ -132,7 +132,10 @@ test("an ended plan with unticked items shows the count, not a misleading fracti
   await expect(plan).toContainText("3 plan items");
   await expect(plan).not.toContainText("1 of 3");
   // The real per-item state survives inside the fold.
+  await expect(plan.getByRole("note")).toBeHidden();
   await plan.locator("summary").click();
+  await expect(plan.getByRole("note")).toBeVisible();
+  await expect(plan.locator("li[data-done]")).toHaveCount(1);
   await expect(plan.getByText("Clean the rows")).toBeVisible();
 });
 
