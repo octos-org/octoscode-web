@@ -13,7 +13,61 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     Overview: "概览",
     Files: "文件",
     Outputs: "产物",
+    Browser: "浏览器",
     Instructions: "说明",
+    // Browser (N112 Phase 1 read-only live view)
+    Live: "实时",
+    "Reset view": "复位视图",
+    "Read-only": "只读",
+    "Delayed frame": "画面延迟",
+    "Private sign-in": "私密登录中",
+    "Access revoked": "权限已收回",
+    "Updated just now": "刚刚更新",
+    "Updated {seconds}s ago": "{seconds} 秒前更新",
+    "Delayed — last frame {seconds}s ago": "画面延迟 — 上一帧为 {seconds} 秒前",
+    "{count} skipped frames": "已跳过 {count} 帧",
+    "No browser running in this session": "此会话没有运行中的浏览器",
+    "When a task opens a page in this session, its read-only view appears here. Opening this tab never starts a browser.":
+      "任务在本会话中打开页面后，只读画面会显示在这里。打开此标签不会启动浏览器。",
+    "Disconnected — live view cleared.": "连接已断开 — 实时画面已清除。",
+    "Reconnecting will request fresh authorization and a new frame.":
+      "重新连接后将重新请求授权并获取最新画面。",
+    "Connecting to session browser…": "正在连接会话浏览器…",
+    "Could not attach to the session browser.": "无法连接到会话浏览器。",
+    "Waiting for a fresh frame…": "正在等待新画面…",
+    "Read-only live browser view of {origin}": "{origin} 的只读实时浏览器画面",
+    "Read-only live browser view": "只读实时浏览器画面",
+    "Browser viewport (local zoom and pan only)":
+      "浏览器画面（仅本地缩放和平移）",
+    "Local view controls": "本地视图控制",
+    "Read-only view. Zoom and pan affect only this screen.":
+      "只读查看。缩放和平移仅影响本机画面。",
+    "Access to the live browser view was revoked. Previous frames have been cleared.":
+      "实时浏览器查看权限已被收回，旧画面已清除。",
+    "Private sign-in is active. Live viewing is paused and previous frames have been cleared.":
+      "当前处于私密登录模式，实时查看已暂停且旧画面已清除。",
+    "Shared transcripts do not include live browser access.":
+      "分享的对话记录不包含实时浏览器访问权限。",
+    "You do not have permission to view this session's live browser.":
+      "你没有查看此会话实时浏览器的权限。",
+    "No browser executable is available on this server.":
+      "此服务器上没有可用的浏览器程序。",
+    "Session browser viewing is disabled on this server.":
+      "此服务器已禁用会话浏览器查看功能。",
+    "This server has reached its concurrent browser or viewer limit.":
+      "此服务器已达到并发浏览器或查看者上限。",
+    "The session browser stopped unexpectedly. Your session history is unaffected.":
+      "会话浏览器意外停止，你的会话历史不受影响。",
+    "Frame capture failed. Live viewing stopped rather than showing a stale picture.":
+      "画面捕获失败。已停止实时查看，避免继续显示过期画面。",
+    "The session browser stopped after reaching its memory limit.":
+      "会话浏览器因达到内存上限而停止。",
+    "The session browser stopped after reaching its storage limit.":
+      "会话浏览器因达到存储上限而停止。",
+    "The session browser closed after being idle.":
+      "会话浏览器因长时间空闲已关闭。",
+    "The live browser view is currently unavailable.":
+      "实时浏览器画面当前不可用。",
     "Workspace instructions ({file})": "工作区说明（{file}）",
     "Instructions for this chat ({file})": "当前对话的说明（{file}）",
     "The file changed before saving. Read the saved version to compare.":

@@ -25,6 +25,7 @@ const TAB_LABELS: Record<SessionPanelTab, string> = {
   files: "Files",
   changes: "Changes",
   outputs: "Outputs",
+  browser: "Browser",
   automation: "Automation",
   instructions: "Instructions",
 };
@@ -40,6 +41,7 @@ export interface SessionPanelProps {
   availableWidth: () => number;
   /** A count shown after a tab's name, when it has one. */
   counts: Partial<Record<SessionPanelTab, number>>;
+  browserAvailable: boolean;
   automationAvailable: boolean;
   instructionsAvailable: boolean;
   /** Only these tabs, in their usual order. */
@@ -69,6 +71,7 @@ export function SessionPanel(props: SessionPanelProps) {
   const drag = useRef<{ x: number; width: number } | null>(null);
   const tabs = SESSION_PANEL_TABS.filter(
     (tab) =>
+      (tab !== "browser" || props.browserAvailable) &&
       (tab !== "automation" || props.automationAvailable) &&
       (tab !== "instructions" || props.instructionsAvailable) &&
       (!props.only || props.only.includes(tab)),

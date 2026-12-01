@@ -34,7 +34,9 @@ import { resolvePanelFile } from "./panel-selection.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./SessionPanelTabs.module.css";
 
+import type { BrowserTabProps } from "./BrowserTab.tsx";
 import type { InstructionsTabProps } from "./InstructionsTab.tsx";
+const BrowserTab = lazy(() => import("./BrowserTab.tsx"));
 const InstructionsTab = lazy(() => import("./InstructionsTab.tsx"));
 const ChangesView = lazy(() =>
   import("../review/ChangesView.tsx").then(({ ChangesView }) => ({
@@ -89,6 +91,7 @@ export interface SessionPanelHostProps {
 
   delivered: readonly string[];
   access: AttachmentAccess | null;
+  browser: BrowserTabProps | null;
   instructions: InstructionsTabProps | null;
   automation: {
     client: AutonomyClient;
@@ -230,6 +233,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       width={props.width}
       availableWidth={props.availableWidth}
       counts={{ changes: props.changes.length, outputs }}
+      browserAvailable={props.browser !== null}
       automationAvailable={props.automation !== null}
       instructionsAvailable={props.instructions !== null}
       only={props.only}
@@ -239,7 +243,9 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       returnFocusRef={props.returnFocusRef}
       className={props.className}
     >
-      {props.selectedPath && props.tab !== "instructions" ? (
+      {props.selectedPath &&
+      props.tab !== "instructions" &&
+      props.tab !== "browser" ? (
         <div
           className={styles.selection}
           role="group"
@@ -286,7 +292,11 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           ) : null}
         </div>
       ) : null}
-      {props.tab === "instructions" && props.instructions ? (
+      {props.tab === "browser" && props.browser ? (
+        <Suspense fallback={null}>
+          <BrowserTab {...props.browser} />
+        </Suspense>
+      ) : props.tab === "instructions" && props.instructions ? (
         <Suspense fallback={null}>
           <InstructionsTab {...props.instructions} />
         </Suspense>

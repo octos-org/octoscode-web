@@ -8,6 +8,35 @@ export {
   INSTRUCTIONS_UPDATE,
   type InstructionSource,
 } from "./session-instructions.ts";
+export {
+  DEFAULT_MAX_BROWSER_FRAME_BYTES,
+  SESSION_BROWSER_ATTACH,
+  SESSION_BROWSER_DETACH,
+  SESSION_BROWSER_FRAME_NOTIFICATION,
+  SESSION_BROWSER_STATE_NOTIFICATION,
+  SESSION_BROWSER_STATUS,
+  SESSION_BROWSER_VIEW_FEATURE,
+  compareBrowserFrameOrder,
+  decodeBrowserFrameBytes,
+  parseSessionBrowserAttachResult,
+  parseSessionBrowserFrame,
+  parseSessionBrowserStateEvent,
+  parseSessionBrowserStatus,
+  sanitizeBrowserOrigin,
+  supportsSessionBrowserView,
+  type FrameOrderComparison,
+  type SessionBrowserAttachResult,
+  type SessionBrowserFrame,
+  type SessionBrowserLimits,
+  type SessionBrowserMimeType,
+  type SessionBrowserReason,
+  type SessionBrowserStateEvent,
+  type SessionBrowserStateKind,
+  type SessionBrowserStatus,
+  type SessionBrowserUnauthorizedReason,
+  type SessionBrowserUnavailableReason,
+  type SessionBrowserViewport,
+} from "./session-browser.ts";
 export { DIFF_WORKSPACE_GET } from "./diff-methods.ts";
 // Transport-free public protocol surface for render-time consumers.
 export type { OctosUiClient } from "./client.ts";
