@@ -5129,6 +5129,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       </section>
     )
   ) : null;
+  const onDesktopWorkspaceCreated = useRef<((id: string) => void) | null>(null);
   const sessionCreationRef = useRef<{
     connection: typeof connectionIdentity;
     path: string;
@@ -5150,6 +5151,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     const path = workspacePath.trim();
     const preferExisting =
       options?.preferExisting === true &&
+      !onDesktopWorkspaceCreated.current &&
       !template &&
       templateNotice?.kind !== "pending" &&
       !carryDraftRef.current;
@@ -5224,6 +5226,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           templateId: template.id,
           launchId: attempt.id,
         });
+      if (!template && !preferExisting)
+        onDesktopWorkspaceCreated.current?.(attempt.id);
       sessionCreationRef.current = null;
       if (outcome === "opened" && compact) setSidebarCollapsed(true);
       setWorkspacePicker((current) => ({ ...current, open: false }));
@@ -5390,6 +5394,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   /** N83: back to a recent workspace's newest session, else one there. */
   const openRecentWorkspace = async (workspace: RecentWorkspacePath) => {
     if (
+      !onDesktopWorkspaceCreated.current &&
       workspace.latestSession &&
       (await moveToProductSession(workspace.latestSession.key))
     ) {
@@ -5876,6 +5881,36 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     } finally {
       setChatCreating(false);
     }
+  };
+  // File launches also work on the standard workspace UI without Chat mode.
+  const desktopFolder =
+    session.opened?.workspace_root ||
+    activeWorkspacePath ||
+    recentWorkspaces[0]?.path;
+  const desktopCanStart =
+    newChatAvailable ||
+    Boolean(codingCapabilities.sessionCreationAvailable && desktopFolder);
+  const createDesktopSession = async (): Promise<string | undefined> => {
+    if (newChatAvailable) return createChat();
+    if (
+      !desktopFolder ||
+      !codingCapabilities.sessionCreationAvailable ||
+      navigationBlocked
+    )
+      return;
+    const id = freshWebSessionId();
+    const opened = await openSessionWithDefaults(id, desktopFolder);
+    if (opened !== "opened" && opened !== "awaiting_choice") return;
+    revealRemoteSession();
+    return id;
+  };
+  const matchesDesktopSession = (id: string) => {
+    const opened = session.opened;
+    return Boolean(
+      opened &&
+      bindWebSessionIdToProfile(id, opened.active_profile_id ?? "") ===
+        opened.session_id,
+    );
   };
   const requestNewSession = (workspaceId?: string, forcePicker = false) => {
     if (mode === "chat") {
@@ -6482,7 +6517,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }
     droppedFiles.current = files;
     try {
-      const sessionId = await createChat();
+      const sessionId = await createDesktopSession();
       if (sessionId) setNewChatDrop({ sessionId, files: droppedFiles.current });
     } finally {
       droppedFiles.current = null;
@@ -6492,7 +6527,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     !navigationBlocked && !productRoute && remoteView !== "home"
       ? attachmentsAvailable && session.opened && !modeHomeActive
         ? attachFiles
-        : newChatAvailable && !chatCreating
+        : desktopCanStart && !chatCreating
           ? openForDrop
           : null
       : null;
@@ -6502,12 +6537,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     if (
       !newChatDrop ||
       !attachmentsAvailable ||
-      session.opened?.session_id !== newChatDrop.sessionId
+      !session.opened ||
+      bindWebSessionIdToProfile(
+        newChatDrop.sessionId,
+        session.opened.active_profile_id ?? "",
+      ) !== session.opened.session_id
     )
       return;
     setNewChatDrop(null);
     void attachToCurrent.current(newChatDrop.files);
-  }, [newChatDrop, attachmentsAvailable, session.opened?.session_id]);
+  }, [newChatDrop, attachmentsAvailable, session.opened]);
   // A missed drop would otherwise navigate away and lose the Session view.
   useEffect(() => {
     const refuseDrop = (event: DragEvent) => {
@@ -6834,9 +6873,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     <div className="app-shell">
       <DesktopLaunch
         ready={session.authenticated && !navigationBlocked}
-        canStart={newChatAvailable && !chatCreating}
-        sessionId={session.opened?.session_id}
-        createChat={createChat}
+        canStart={desktopCanStart && !chatCreating}
+        matchesSession={matchesDesktopSession}
+        onWorkspaceCreated={onDesktopWorkspaceCreated}
+        createSession={createDesktopSession}
         openSearch={() => openSearchPalette(() => setPaletteOpen(true))}
         openSettings={() => {
           setSettingsSection("general");

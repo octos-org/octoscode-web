@@ -1,4 +1,5 @@
 import {
+  type RefObject,
   lazy,
   Suspense,
   useEffect,
@@ -48,15 +49,17 @@ queue?.setConsumer(({ files }) => {
 export function DesktopLaunch({
   ready,
   canStart,
-  sessionId,
-  createChat,
+  matchesSession,
+  onWorkspaceCreated,
+  createSession,
   openSearch,
   openSettings,
 }: {
   ready: boolean;
   canStart: boolean;
-  sessionId: string | undefined;
-  createChat: () => Promise<string | undefined>;
+  matchesSession: (id: string) => boolean;
+  onWorkspaceCreated: RefObject<((id: string) => void) | null>;
+  createSession: () => Promise<string | undefined>;
   openSearch: () => void;
   openSettings: () => void;
 }) {
@@ -92,7 +95,7 @@ export function DesktopLaunch({
     )
       return;
     starting.current = true;
-    void createChat()
+    void createSession()
       .then((id) => {
         if (id) {
           setPreview({ sessionId: id, handles });
@@ -100,14 +103,34 @@ export function DesktopLaunch({
           finishLaunch(handles);
         } else setFailed(true);
       })
+      .catch(() => setFailed(true))
       .finally(() => {
         starting.current = false;
       });
-  }, [handles, ready, canStart, preview, failed, createChat]);
+  }, [handles, ready, canStart, preview, failed, createSession]);
+  // With no workspace yet, let the user's ordinary folder picker create
+  // the first session and use its confirmed identity for this pending file.
+  useEffect(() => {
+    if (!handles || preview) return;
+    onWorkspaceCreated.current = (id) => {
+      if (starting.current) return;
+      setPreview({ sessionId: id, handles });
+      setIndex(0);
+      setFailed(false);
+      finishLaunch(handles);
+    };
+    return () => {
+      onWorkspaceCreated.current = null;
+    };
+  }, [onWorkspaceCreated, handles, preview]);
   const selected =
-    preview?.sessionId === sessionId ? preview?.handles[index] : undefined;
+    preview && matchesSession(preview.sessionId)
+      ? preview.handles[index]
+      : undefined;
   const unavailable =
-    ready && handles && !preview && !starting.current && (failed || !canStart);
+    ready &&
+    ((preview && !selected) ||
+      (handles && !preview && !starting.current && (failed || !canStart)));
   if (!selected && !unavailable) return null;
   const close = () => {
     if (!preview && handles) finishLaunch(handles);
@@ -119,11 +142,21 @@ export function DesktopLaunch({
       <aside className={styles.pending} role="status">
         <span>
           {t(
-            "A new chat is needed to preview these files. Check your connection and model setup.",
+            "Choose a workspace or finish server setup to preview these files in a new session.",
           )}
         </span>
         {canStart && (
-          <button type="button" onClick={() => setFailed(false)}>
+          <button
+            type="button"
+            onClick={() => {
+              if (preview) {
+                launches.unshift(preview.handles);
+                setPreview(null);
+                changes.dispatchEvent(new Event("change"));
+              }
+              setFailed(false);
+            }}
+          >
             {t("Retry")}
           </button>
         )}

@@ -33,8 +33,8 @@ const catalog: Readonly<Record<string, string>> = {
   "File preview": "文件预览",
   "File to preview": "选择预览文件",
   "Close preview": "关闭预览",
-  "A new chat is needed to preview these files. Check your connection and model setup.":
-    "预览这些文件需要新建对话。请检查连接和模型设置。",
+  "Choose a workspace or finish server setup to preview these files in a new session.":
+    "选择工作区或完成服务器设置后，即可在新会话中预览这些文件。",
   Discover: "发现",
   "Browse reviewed connectors, skills and expert teams.":
     "浏览经过审查的连接器、技能和专家团。",

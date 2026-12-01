@@ -724,10 +724,9 @@ test("two chats keep their own file-outputs state and files apart", async ({
   ).toBeGreaterThanOrEqual(44);
 });
 
-test("opening a desktop file previews it in a fresh chat without sending it", async ({
+test("opening a desktop file previews it in a fresh workspace session without sending it", async ({
   page,
 }) => {
-  await turnFlagOn(page);
   await page.addInitScript(() => {
     Object.defineProperty(window, "launchQueue", {
       value: {
@@ -755,11 +754,12 @@ test("opening a desktop file previews it in a fresh chat without sending it", as
   });
   const frames = observeFrames(page);
   await startSession(page, runFolder("desktop-files"), TOKEN);
+  const opens = frames.calls("session/open").length;
   await page.evaluate(() => window.dispatchEvent(new Event("open-os-note")));
   const preview = page.getByRole("dialog", { name: "File preview" });
   await expect(preview.getByText("Budget review on Friday")).toBeVisible();
-  expect(frames.calls("session/chat/create")).toHaveLength(1);
+  expect(frames.calls("session/open")).toHaveLength(opens + 1);
+  expect(frames.calls("session/chat/create")).toHaveLength(0);
   expect(frames.calls("turn/start")).toHaveLength(0);
   await preview.getByRole("button", { name: "Close preview" }).click();
-  await expectMode(page, "Chat");
 });
