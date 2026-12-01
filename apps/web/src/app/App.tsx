@@ -8779,14 +8779,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           </div>
                         ) : null}
                         {session.opened ? (
-                          <SessionStatusStrip
-                            compact
-                            model={runtimeModelLabel}
-                            permissionMode={permissionModeLabel}
-                            state={sessionStripState}
-                            activity={turnActivityState}
-                            onOpenPane={() => setSessionConfigOpen(true)}
-                          />
+                          <Suspense fallback={null}>
+                            <SessionStatusStrip
+                              compact
+                              model={runtimeModelLabel}
+                              permissionMode={permissionModeLabel}
+                              state={sessionStripState}
+                              activity={turnActivityState}
+                              onOpenPane={() => setSessionConfigOpen(true)}
+                            />
+                          </Suspense>
                         ) : null}
                         {draftHint ? (
                           <DraftEstimateChip
