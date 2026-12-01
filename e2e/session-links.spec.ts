@@ -1,4 +1,4 @@
-import { interceptRequests, type WireRequest } from "./wire";
+import { interceptRequests } from "./wire";
 import { expect, test, type Page } from "@playwright/test";
 import {
   messageBox,
@@ -15,41 +15,15 @@ const SAVED_REFERENCE = [
   "_main:api:web-saved-link",
 ] as const;
 
-/** Records page requests while making every opened Session report a foreign workspace. */
-async function openInWrongWorkspace(page: Page) {
-  const requests: WireRequest[] = [];
-  await interceptRequests(
-    page,
-    (request) => {
-      requests.push(request);
-    },
-    (reply, request) => {
-      if (request?.method === "session/open" && reply.result?.opened)
-        reply.result.opened.workspace_root = "/workspace/unrelated";
-    },
-  );
-  return requests;
-}
-
 async function createConversation(page: Page) {
   await startSession(page, SAVED_REFERENCE[0]);
-  // Upstream's fixture answered every session/hydrate with a canned Markdown
-  // transcript, so a conversation had history the instant it was created. Our
-  // Sessions are durable records: a brand-new one starts empty and earns its
-  // transcript. Run one turn so the conversation this test bookmarks has a
-  // genuinely persisted transcript to restore — the round trip below then
-  // proves durable replay rather than a fixture constant every socket is
-  // handed.
+  // Run a turn so the bookmark restores a real persisted transcript.
   await composer(page).fill("Show the Markdown transcript surface");
   await composer(page).press("Enter");
   await expect(page.locator(".markdown-body").first()).toBeVisible();
   await expect
     .poll(() => new URL(page.url()).searchParams.get("s"))
     .not.toBeNull();
-}
-
-function savedPath(reference: readonly string[] = SAVED_REFERENCE) {
-  return `/?s=${encodeURIComponent(JSON.stringify(reference))}`;
 }
 
 test("opens a bookmarked conversation in a fresh browser only after an explicit choice", async ({
@@ -110,8 +84,12 @@ test("opens a bookmarked conversation in a fresh browser only after an explicit 
 test("refuses a saved-link candidate with a different workspace before requesting history", async ({
   page,
 }) => {
-  const requests = await openInWrongWorkspace(page);
-  await page.goto(savedPath());
+  const wire = observeFrames(page);
+  await interceptRequests(page, undefined, (reply, request) => {
+    if (request?.method === "session/open" && reply.result?.opened)
+      reply.result.opened.workspace_root = "/workspace/unrelated";
+  });
+  await page.goto(`/?s=${encodeURIComponent(JSON.stringify(SAVED_REFERENCE))}`);
   await authenticate(page);
   const panel = page.getByRole("region", { name: "Open saved conversation" });
   await panel
@@ -119,13 +97,26 @@ test("refuses a saved-link candidate with a different workspace before requestin
     .click();
   await expect(panel.getByRole("alert")).toBeVisible();
   await expect(messageBox(page)).toHaveCount(0);
-  expect(
-    requests.filter((request) => request.method === "session/open"),
-  ).toHaveLength(1);
-  expect(
-    requests.filter((request) => request.method === "session/hydrate"),
-  ).toHaveLength(0);
+  expect(wire.calls("session/open")).toHaveLength(1);
+  expect(wire.calls("session/hydrate")).toHaveLength(0);
   expect(new URL(page.url()).searchParams.get("s")).toBe(
     JSON.stringify(SAVED_REFERENCE),
   );
+});
+
+test("a dispatch link survives restoring the active conversation", async ({
+  page,
+}) => {
+  await startSession(page, SAVED_REFERENCE[0]);
+  await page.route("**/api/swarm/dispatches", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.getByRole("button", { name: "Swarm orchestration" }).click();
+  const url = new URL(page.url());
+  url.searchParams.set("swarm", "running-1");
+  await page.goto(url.href);
+  await expect(
+    page.getByText("Swarm is unavailable on this server."),
+  ).toBeVisible();
+  await expect(page.getByText("running-1", { exact: true })).toBeVisible();
 });

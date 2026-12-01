@@ -49,6 +49,7 @@ import { StorageSettings } from "../features/storage/StorageSettings.tsx";
 import { useAdminState } from "../features/admin/use-admin-state.ts";
 import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
 import { useSpendingLimits } from "../features/usage/spending-limits.ts";
+import { swarmLocation, writeSwarmLocation } from "../features/swarm/route.ts";
 import { sessionUsage } from "../features/composer-bar/session-usage.ts";
 import { draftEstimate } from "../features/composer-bar/draft-estimate.ts";
 import { useLiveContext } from "../features/context/live-context.ts";
@@ -590,6 +591,10 @@ const ConnectorsSettingsContent = lazyNamed(
   () => import("../features/connectors/ConnectorsSettingsContent.tsx"),
   (module) => module.ConnectorsSettingsContent,
 );
+const SwarmPage = lazyNamed(
+  () => import("../features/swarm/SwarmPage.tsx"),
+  (module) => module.SwarmPage,
+);
 const UsageLedgerPage = lazyNamed(
   () => import("../features/usage/UsageLedgerPage.tsx"),
   (module) => module.UsageLedgerPage,
@@ -926,9 +931,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     | "scheduled"
     | "experts"
     | "usage"
+    | "swarm"
     | "recent-outputs"
     | null
-  >(null);
+  >(() =>
+    swarmLocation(new URL(window.location.href)) !== null ? "swarm" : null,
+  );
+  useEffect(() => {
+    if (productRoute === "swarm") {
+      writeSwarmLocation(swarmLocation(new URL(window.location.href)) ?? "");
+    } else if (swarmLocation(new URL(window.location.href)) !== null) {
+      writeSwarmLocation(null);
+    }
+  }, [productRoute]);
   const [discoveryChoice, setDiscoveryChoice] = useState<{
     authority: string;
     target: DiscoveryTarget | { kind: "connector-source" };
@@ -1266,7 +1281,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     new URLSearchParams(window.location.search).get("notification"),
   );
   const [savedLink, setSavedLink] = useState(() => {
-    const key = new URLSearchParams(window.location.search).get("s");
+    const url = new URL(window.location.href);
+    if (swarmLocation(url) !== null) return null;
+    const key = url.searchParams.get("s");
     return key ? { key, reference: parseSavedSessionReference(key) } : null;
   });
   const [savedLinkOpening, setSavedLinkOpening] = useState(false);
@@ -6066,7 +6083,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // returns to that destination; moveToProductSession also covers selecting
   // the already-active session, whose key does not change.
   useEffect(() => {
-    setProductRoute(null);
+    // Restoring the session after reload may change both values. Swarm is
+    // server-scoped and keeps following the dispatch from the URL.
+    setProductRoute((current) => (current === "swarm" ? current : null));
   }, [activeSessionKey, fleetSupported]);
   useEffect(() => {
     if (
@@ -6696,6 +6715,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 setSettingsOpen(false);
               }}
               usageAvailable={Boolean(protocol.client && session.opened)}
+              swarmActive={productRoute === "swarm"}
+              onSwarm={
+                session.authenticated
+                  ? () => {
+                      if (compact) setSidebarCollapsed(true);
+                      setProductRoute("swarm");
+                      setSettingsOpen(false);
+                    }
+                  : undefined
+              }
               usageActive={usageRouteActive}
               onUsage={() => {
                 if (compact) setSidebarCollapsed(true);
@@ -8746,6 +8775,37 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               ) : (
                 <p className="product-route-note">
                   {t("This server cannot start expert teams.")}
+                </p>
+              )}
+            </div>
+          ) : null}
+          {productRoute === "swarm" ? (
+            <div className="conversation usage-pane">
+              <header className="conversation-header">
+                <button
+                  type="button"
+                  className="scheduled-back"
+                  onClick={onBackFromProductRoute}
+                >
+                  {t("Back")}
+                </button>
+              </header>
+              {session.authenticated ? (
+                <Suspense
+                  fallback={<DeferredSurface label="Loading dispatches…" />}
+                >
+                  <SwarmPage
+                    key={protocol.authorityKey}
+                    endpoint={connection.endpoint}
+                    token={connection.token}
+                    readOnly={
+                      readOnlyPeer || tabLock.state.kind === "held-elsewhere"
+                    }
+                  />
+                </Suspense>
+              ) : (
+                <p className="product-route-note">
+                  {t("Connect to a server to view dispatches.")}
                 </p>
               )}
             </div>
