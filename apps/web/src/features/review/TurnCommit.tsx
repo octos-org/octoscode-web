@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   OctosUiProtocolError,
   type CommitReview,
@@ -33,6 +33,25 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
   const [uncertain, setUncertain] = useState(false);
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const firstFile = useRef<HTMLElement>(null);
+  const receiptStatus = useRef<HTMLParagraphElement>(null);
+
+  // Opening the form replaces its trigger, and a receipt replaces the form:
+  // move focus explicitly instead of letting either transition drop to body.
+  // A disclosure is focusable AND announced by Orca; a static heading is not.
+  useEffect(() => {
+    if (review) firstFile.current?.focus();
+  }, [review]);
+  useEffect(() => {
+    if (receipt) receiptStatus.current?.focus();
+  }, [receipt]);
+
+  function cancelReview() {
+    setReview(null);
+    setNotice("");
+    requestAnimationFrame(() => reviewButton.current?.focus());
+  }
 
   function clearBranchError() {
     if (
@@ -99,7 +118,7 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
 
   if (receipt)
     return (
-      <p role="status">
+      <p role="status" ref={receiptStatus} tabIndex={-1}>
         {t("Committed {commit} on {branch}.", {
           commit: receipt.commit.slice(0, 12),
           branch: receipt.branch,
@@ -112,10 +131,22 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
     !message.includes("\0") &&
     new TextEncoder().encode(message).length <= 4096;
   return (
-    <section className={styles.commit} aria-label={t("Local Git commit")}>
+    <section
+      className={styles.commit}
+      aria-label={t("Local Git commit")}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && review && !pending && !uncertain) {
+          // Cancel this form, not the whole Session panel behind it.
+          event.preventDefault();
+          event.stopPropagation();
+          cancelReview();
+        }
+      }}
+    >
       {notice && <p role="alert">{t(errors[notice] ?? notice)}</p>}
       {!review ? (
         <button
+          ref={reviewButton}
           type="button"
           className={styles.refresh}
           disabled={pending}
@@ -132,10 +163,18 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
               head: review.head.slice(0, 12),
             })}
           </small>
-          {review.files.map((file) => (
+          {review.files.map((file, index) => (
             <details key={file.path} open>
-              <summary>{file.path}</summary>
-              <pre dir="ltr">{file.patch}</pre>
+              <summary ref={index === 0 ? firstFile : undefined}>
+                {file.path}
+              </summary>
+              <pre
+                dir="ltr"
+                tabIndex={0}
+                title={t("Patch for {path}", { path: file.path })}
+              >
+                {file.patch}
+              </pre>
             </details>
           ))}
           <label>
@@ -196,14 +235,7 @@ export function TurnCommit({ commands }: { commands: TurnCommitCommands }) {
               {t(uncertain ? "Retry confirmation" : "Confirm local commit")}
             </button>
             {!uncertain && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => {
-                  setReview(null);
-                  setNotice("");
-                }}
-              >
+              <button type="button" disabled={pending} onClick={cancelReview}>
                 {t("Cancel")}
               </button>
             )}

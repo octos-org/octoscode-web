@@ -128,6 +128,7 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     "Local Git commit": "本地 Git 提交",
     "Review this turn for commit": "核对本轮改动并准备提交",
     "Recorded changes in the latest turn": "最近一轮记录的改动",
+    "Patch for {path}": "{path} 的补丁",
     "Based on {branch} at {head}": "基于 {branch} 的 {head}",
     "Commit message": "提交说明",
     "Commit to": "提交到",
