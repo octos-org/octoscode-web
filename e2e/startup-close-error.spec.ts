@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { messageBox, connect as connectForm } from "./fixture-session";
+import { expect, test, type WebSocketRoute } from "@playwright/test";
+import { messageBox, connect } from "./fixture-session";
+import { interceptRequests } from "./wire";
 
 // T-0177: a launch whose socket closes used to show its error for half a
 // second, until the automatic reconnect erased it. Each case holds the error
@@ -8,41 +9,21 @@ const PERMISSION =
   "This account can't open the Profile for this folder. Choose another folder, or ask the server admin for access and try again.";
 const SETTLE_MS = 6_000;
 
-/** Closes the socket at the next `session/open` once `control.close` is set. */
-async function closeOnSessionOpen(page: Page) {
-  const control: { close: { code: number; reason: string } | null } = {
-    close: null,
-  };
-  let attempts = 0;
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    attempts += 1;
-    const server = socket.connectToServer();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message));
-      if (request.method === "session/open" && control.close) {
-        const close = control.close;
-        control.close = null;
-        socket.close(close);
-        return;
-      }
-      server.send(message);
-    });
-  });
-  return { control, attempts: () => attempts };
-}
-
-async function connect(page: Page, workspace: string) {
-  await connectForm(page);
-  await page.getByLabel("Server workspace path").fill(workspace);
-}
-
 test("a 1008 launch explains the Profile and keeps the login across the reconnect", async ({
   page,
 }) => {
   const workspace = `/workspace/close-1008-${Date.now()}`;
-  const socket = await closeOnSessionOpen(page);
-  socket.control.close = { code: 1008, reason: "auth_expired" };
-  await connect(page, workspace);
+  const sockets = new Set<WebSocketRoute>();
+  let refuseNextOpen = true;
+  await interceptRequests(page, (frame, socket) => {
+    sockets.add(socket);
+    if (frame.method !== "session/open" || !refuseNextOpen) return;
+    refuseNextOpen = false;
+    socket.close({ code: 1008, reason: "auth_expired" });
+    return true;
+  });
+  await connect(page);
+  await page.getByLabel("Server workspace path").fill(workspace);
   const start = page.getByRole("button", { name: "Start session" });
   await start.click();
 
@@ -55,20 +36,20 @@ test("a 1008 launch explains the Profile and keeps the login across the reconnec
   await expect(page.getByLabel("Server workspace path")).toHaveValue(workspace);
   await expect(start).toBeEnabled();
   await expect(page.getByLabel("Access token", { exact: true })).toHaveCount(0);
-  expect(socket.attempts()).toBe(2);
+  expect(sockets.size).toBe(2);
 
   // The token survived: the same button retries, and success clears the error.
   await start.click();
   const composer = messageBox(page);
   await expect(composer).toBeEnabled();
   await expect(alert).toHaveCount(0);
-  expect(socket.attempts()).toBe(2);
+  expect(sockets.size).toBe(2);
 
   // A new Session failing the same way from inside the open one keeps both
   // the error and the open Session; the sidebar is the surface left to say it.
   const selected = page.locator('[role="treeitem"][aria-current="page"]');
   const openSession = await selected.getAttribute("data-session-id");
-  socket.control.close = { code: 1008, reason: "auth_expired" };
+  refuseNextOpen = true;
   await page
     .getByRole("button", { name: "New session", exact: true })
     .first()
@@ -78,5 +59,5 @@ test("a 1008 launch explains the Profile and keeps the login across the reconnec
   await expect(alert.first()).toContainText(PERMISSION);
   await expect(composer).toBeEnabled();
   await expect(selected).toHaveAttribute("data-session-id", openSession!);
-  expect(socket.attempts()).toBe(3);
+  expect(sockets.size).toBe(3);
 });

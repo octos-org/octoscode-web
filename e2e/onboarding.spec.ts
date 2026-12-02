@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   composingKey,
   submitWithEnter,
@@ -8,14 +8,6 @@ import {
   FIXTURE_TOKEN,
 } from "./fixture-session";
 import { observeSent } from "./turn-observers";
-
-async function connectWithKeyboard(page: Page): Promise<void> {
-  await page.goto("/");
-  await authenticate(page);
-  await expect(
-    page.getByRole("region", { name: "Add workspace" }),
-  ).toBeVisible();
-}
 
 test("validates the address without opening a socket and leaves focus on the correction", async ({
   page,
@@ -79,7 +71,24 @@ test("authenticates without opening a Session, starts a first workspace with the
   page,
 }) => {
   const sessionOpens = observeSent(page, "session/open");
-  await connectWithKeyboard(page);
+  await page.goto("/");
+  for (const label of ["Session id", "Profile id", "Server workspace"]) {
+    await expect(page.getByLabel(label)).toHaveCount(0);
+  }
+  await authenticate(page);
+  const chooser = page.getByRole("region", { name: "Add workspace" });
+  await expect(
+    chooser.getByRole("heading", { name: "Add workspace" }),
+  ).toBeVisible();
+  const navigation = page.getByRole("complementary", {
+    name: "Product navigation",
+  });
+  await expect(navigation).toBeVisible();
+  await expect(navigation.getByRole("treeitem")).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Session views" }),
+  ).toHaveCount(0);
+  await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeHidden();
   // Authentication alone opens no Session and shows no demo transcript; the
   // workspace path is the only identity the operator supplies.
   expect(sessionOpens()).toEqual([]);

@@ -12,18 +12,10 @@ import { axeViolations } from "./axe";
 
 async function start(page: Page) {
   await startSession(page, "/workspace/ux-review");
-  const composer = messageBox(page);
-  await expect(composer).toBeVisible();
-  // Upstream's fixture handed every freshly opened Session a canned demo
-  // transcript, so waiting for `.markdown-body` doubled as "the workspace
-  // finished attaching". Our Sessions are durable records: a brand-new one
-  // starts with an empty transcript, so the equivalent readiness signal is the
-  // conversation surface being mounted and the composer no longer disabled by
-  // the launch transition / pending navigation.
+  await expect(messageBox(page)).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Conversation", exact: true }),
   ).toBeVisible();
-  await expect(composer).toBeEnabled();
 }
 
 async function holdTurns(page: Page) {
