@@ -156,6 +156,7 @@ export const EXTERNAL_DRIVER_V1_UI_FEATURE = "external_driver_v1";
 
 export const DEFAULT_UI_FEATURES = [
   RULES_FEATURE,
+  "spend.limits.v1",
   "catalog.bootstrap.v1",
   DELIVERED_TEXT_EDIT_FEATURE,
   DELIVERED_HTML_FEATURE,
@@ -693,6 +694,32 @@ export class OctosUiClient {
           { prefix, ...(cursor ? { cursor } : {}) },
         ),
     };
+  }
+
+  getProfileSpendLimits() {
+    return this.validatedRequest(
+      "spend/limits/get",
+      { target: { kind: "profile" } },
+      async (value) => (await import("./usage.ts")).readProfileLimits(value),
+    );
+  }
+
+  setProfileSpendLimits(
+    revision: number,
+    limits: import("./usage.ts").ProfileSpendLimits,
+  ) {
+    return this.validatedRequest(
+      "spend/limits/set",
+      {
+        target: { kind: "profile" },
+        expected_revision: revision,
+        limits,
+      },
+      async (value) => {
+        const receipt = (await import("./usage.ts")).readProfileLimits(value);
+        return receipt && receipt.revision >= revision ? receipt : null;
+      },
+    );
   }
 
   async usageCommands(profileId: string) {

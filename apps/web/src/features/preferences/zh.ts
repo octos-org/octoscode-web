@@ -278,6 +278,18 @@ const catalog: Readonly<Record<string, string>> = {
     "达到上限的 80% 时，此浏览器会提醒你；达到上限后，每次发送前会请你确认。估算只计入有价格记录的运行。留空即可关闭对应上限。",
   "Daily limit (USD, UTC)": "每日上限（美元，按 UTC）",
   "Per-session limit (USD)": "每个会话的上限（美元）",
+  "Server spending limits": "服务器花费上限",
+  "Limits apply across this profile, including scheduled and IM turns. Leave blank to disable a limit. Zero allows only free calls without approval.":
+    "上限适用于整个档案，包括定时任务与即时消息发起的请求。留空可关闭该项上限。设为零时，只有免费调用无需审批。",
+  "Save server limits": "保存服务器上限",
+  "Reload server limits": "重新读取服务器上限",
+  "You can view these limits.": "你可以查看这些上限。",
+  "Server spending limits saved.": "服务器已保存花费上限。",
+  "Could not read server spending limits.": "未能读取服务器花费上限。",
+  "Save was not confirmed. Reload the server limits before editing again.":
+    "未收到保存确认。请重新读取服务器上限后再编辑。",
+  "Enter a nonnegative USD amount with up to six decimal places.":
+    "请输入非负的美元金额，最多保留六位小数。",
   "Save spending limits": "保存花费上限",
   "Spending limits saved.": "已保存花费上限。",
   "Couldn’t save spending limits in this browser.":
