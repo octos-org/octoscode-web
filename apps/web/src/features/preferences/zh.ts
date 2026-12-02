@@ -4515,7 +4515,7 @@ const catalog: Readonly<Record<string, string>> = {
   "These numbers are no longer current": "这些数字已不是最新",
   "Couldn’t read the server metrics": "无法读取服务器指标",
   CPU: "CPU",
-  "{cores} cores · {brand}": "{cores} 核 · {brand}",
+  "{cores} logical cores · {brand}": "{cores} 个逻辑核 · {brand}",
   "{used} of {total}": "{used} / {total}",
   Swap: "交换空间",
   Host: "主机",
@@ -4526,8 +4526,10 @@ const catalog: Readonly<Record<string, string>> = {
   "Show the busiest processes": "显示占用最多的进程",
   "Busiest processes by CPU": "按 CPU 排序的占用最多的进程",
   RAM: "内存",
-  "A process's CPU is per core: 100% is one full core.":
-    "进程的 CPU 按单核计算：100% 即占满一个核。",
+  "100% process CPU means one fully used logical core.":
+    "进程 CPU 达到 100% 表示占满一个逻辑核。",
+  "{cores} cores used": "使用 {cores} 核",
+  "{percent}% of host CPU": "占整机 CPU 的 {percent}%",
   Process: "进程",
   "{days} d {hours} h": "{days} 天 {hours} 小时",
   "{hours} h {minutes} min": "{hours} 小时 {minutes} 分钟",

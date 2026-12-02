@@ -10009,7 +10009,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     ),
                     metrics: (
                       <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                        <AdminMetrics commands={admin.commands} />
+                        <AdminMetrics
+                          key={protocol.authorityKey}
+                          commands={admin.commands}
+                        />
                       </Suspense>
                     ),
                   }

@@ -23,7 +23,8 @@ export function AdminMetrics({ commands }: { commands: AdminCommands }) {
     metrics: SystemMetrics | null;
     at: Date | null;
     error: unknown;
-  }>({ metrics: null, at: null, error: null });
+    sampledBy: AdminCommands | null;
+  }>({ metrics: null, at: null, error: null, sampledBy: null });
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const request = new AbortController();
@@ -36,7 +37,12 @@ export function AdminMetrics({ commands }: { commands: AdminCommands }) {
       commands.metrics(processes, request.signal).then(
         (metrics) => {
           if (request.signal.aborted) return;
-          setState({ metrics, at: new Date(), error: null });
+          setState({
+            metrics,
+            at: new Date(),
+            error: null,
+            sampledBy: live ? commands : null,
+          });
           if (live) timer = window.setTimeout(read, EVERY_MS);
         },
         (error: unknown) => {
@@ -53,6 +59,8 @@ export function AdminMetrics({ commands }: { commands: AdminCommands }) {
     };
   }, [commands, processes, live, revision]);
   const { metrics } = state;
+  const cores = metrics?.cpu.cores ?? null;
+  const current = live && state.sampledBy === commands && state.error === null;
   const size = formatAttachmentSize;
   const percent = (used: number, total: number) =>
     total > 0 ? Math.round((used / total) * 100) : 0;
@@ -60,7 +68,13 @@ export function AdminMetrics({ commands }: { commands: AdminCommands }) {
     <div className={styles.page}>
       <div className={styles.heading}>
         <h2>{t("Server metrics")}</h2>
-        <button type="button" onClick={() => setLive((value) => !value)}>
+        <button
+          type="button"
+          onClick={() => {
+            if (live) setState((sample) => ({ ...sample, sampledBy: null }));
+            setLive(!live);
+          }}
+        >
           {live ? t("Pause") : t("Resume")}
         </button>
       </div>
@@ -68,7 +82,9 @@ export function AdminMetrics({ commands }: { commands: AdminCommands }) {
         {state.at
           ? t("Updated {time}", {
               time: state.at.toLocaleTimeString(locale),
-            }) + (live ? " · " + t("every 5 seconds") : " · " + t("paused"))
+            }) +
+            " · " +
+            (current ? t("every 5 seconds") : t("paused"))
           : t("Loading…")}
       </p>
       {state.error ? (
@@ -89,10 +105,14 @@ export function AdminMetrics({ commands }: { commands: AdminCommands }) {
             <Gauge
               label={t("CPU")}
               value={Math.round(metrics.cpu.usagePercent)}
-              detail={t("{cores} cores · {brand}", {
-                cores: metrics.cpu.cores,
-                brand: metrics.cpu.brand,
-              })}
+              detail={
+                cores === null
+                  ? metrics.cpu.brand
+                  : t("{cores} logical cores · {brand}", {
+                      cores,
+                      brand: metrics.cpu.brand,
+                    })
+              }
             />
             <Gauge
               label={t("RAM")}
@@ -171,7 +191,7 @@ export function AdminMetrics({ commands }: { commands: AdminCommands }) {
             </label>
             {processes ? (
               <p className={styles.note}>
-                {t("A process's CPU is per core: 100% is one full core.")}
+                {t("100% process CPU means one fully used logical core.")}
               </p>
             ) : null}
             {processes && metrics.processes.length ? (
@@ -193,7 +213,20 @@ export function AdminMetrics({ commands }: { commands: AdminCommands }) {
                     <tr key={process.pid}>
                       <td>{process.name}</td>
                       <td>{process.pid}</td>
-                      <td>{process.cpuPercent.toFixed(1)}%</td>
+                      <td>
+                        {process.cpuPercent.toFixed(1)}%
+                        {cores !== null && (
+                          <div className={styles.muted}>
+                            {t("{cores} cores used", {
+                              cores: (process.cpuPercent / 100).toFixed(2),
+                            })}
+                            <br />
+                            {t("{percent}% of host CPU", {
+                              percent: (process.cpuPercent / cores).toFixed(2),
+                            })}
+                          </div>
+                        )}
+                      </td>
                       <td>{size(process.memory)}</td>
                     </tr>
                   ))}

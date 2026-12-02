@@ -313,6 +313,10 @@
   font-weight: 500;
 }
 
+.table :is(th, td):nth-child(2) {
+  white-space: nowrap;
+}
+
 .removalDialog {
   box-sizing: border-box;
   width: min(28rem, 100%);
