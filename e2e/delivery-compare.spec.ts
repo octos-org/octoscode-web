@@ -38,7 +38,11 @@ test("compares two delivered versions of the same file (N84)", async ({
     });
   }
   await deliver("report.md", "first\nkeep\nold tail");
+  await deliver("sales.csv", 'name,qty\n"a,1",2\nend,3');
   await deliver("report.md", "first\nkeep\nnew tail");
+  await expect(
+    page.getByRole("button", { name: "Compare versions of sales.csv" }),
+  ).toHaveCount(0);
 
   const dialog = await compare("report.md");
   await expect(dialog.getByLabel("Older version")).toBeVisible();
@@ -49,12 +53,14 @@ test("compares two delivered versions of the same file (N84)", async ({
   await expect(dialog.locator('[data-diff="remove"]')).toHaveText(/new tail/);
   await page.keyboard.press("Escape");
 
-  await deliver("sales.csv", "name,qty\napples,2");
-  await deliver("sales.csv", "name,qty\napples,5");
+  await deliver("sales.csv", 'name,qty\n"a,1",5\nend,3\nnew,9');
   const csvDialog = await compare("sales.csv");
-  await expect(csvDialog.getByText("R2C2")).toBeVisible();
-  await expect(csvDialog.getByText("2", { exact: true })).toBeVisible();
-  await expect(csvDialog.getByText("5", { exact: true })).toBeVisible();
+  await expect(csvDialog.getByText("Rows: +1 −0")).toBeVisible();
+  await expect(csvDialog.locator('[data-diff="change"] td')).toHaveText([
+    "R2C2",
+    "2",
+    "5",
+  ]);
   await page.keyboard.press("Escape");
 
   await deliverFile(request, sessionId, "chart.png");
