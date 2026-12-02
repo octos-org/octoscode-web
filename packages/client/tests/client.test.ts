@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_UI_FEATURES,
-  OctosUiClient,
   OctosUiConnectionClosedError,
   OctosUiRequestTimeoutError,
 } from "../src/client.ts";
@@ -302,11 +301,9 @@ describe("OctosUiClient", () => {
   });
 
   it("rejects non-text frames and a second live connection", async () => {
-    const socket = createSocket();
+    const { client, socket } = await connectClient();
     const errors: Error[] = [];
-    const client = clientOver([socket]);
     client.subscribeErrors((error) => errors.push(error));
-    await connectSocket(client, socket);
 
     await expect(client.connect()).rejects.toThrow("already connected");
     socket.onmessage?.({ data: new ArrayBuffer(1) } as MessageEvent);
@@ -316,15 +313,9 @@ describe("OctosUiClient", () => {
   it("quarantines late responses after a request timeout", async () => {
     vi.useFakeTimers();
     try {
-      const socket = createSocket();
+      const { client, socket } = await connectClient({ requestTimeoutMs: 50 });
       const errors: Error[] = [];
-      const client = new OctosUiClient({
-        endpoint: "http://127.0.0.1:50080",
-        requestTimeoutMs: 50,
-        webSocketFactory: () => socket as unknown as WebSocket,
-      });
       client.subscribeErrors((error) => errors.push(error));
-      await connectSocket(client, socket);
 
       const pending = client.startTurn({
         session_id: "s1",
