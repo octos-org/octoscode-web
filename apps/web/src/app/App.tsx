@@ -130,6 +130,7 @@ import {
   CORE_UI_METHODS,
   supportsFeature,
   supportsMethod,
+  supportsStorageUsage,
   supportsSessionBrowserView,
   LOCAL_MODELS_METHOD,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
@@ -6813,7 +6814,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // The settings dialog and the search palette (N86) find the same sections.
   const storageSettingsAvailable = Boolean(
     protocol.client &&
-    (supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_FILES_LIST) ||
+    (supportsStorageUsage(session.capabilities) ||
+      supportsMethod(
+        session.capabilities,
+        CORE_UI_METHODS.SESSION_FILES_LIST,
+      ) ||
       supportsMethod(session.capabilities, APPUI_SNAPSHOT_METHODS.LIST)),
   );
   const ruleContext =
@@ -9981,6 +9986,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         capabilities={session.capabilities}
                         sessions={storageSessions}
                         currentId={session.opened?.session_id}
+                        profileId={
+                          session.opened?.active_profile_id?.trim() ||
+                          protocol.profileId.trim() ||
+                          undefined
+                        }
                       />
                     ),
                   }

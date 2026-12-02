@@ -3026,6 +3026,29 @@ function isDurableSessionId(sessionId) {
   );
 }
 
+const storageResidueByProfile = new Map();
+const storageOldSnapshotsBySession = new Map();
+const storageCleanupPlans = new Map();
+let storagePlanSeq = 0;
+
+function profileResidue(profileId) {
+  let state = storageResidueByProfile.get(profileId);
+  if (!state) {
+    state = { count: 2, bytes: 4096 };
+    storageResidueByProfile.set(profileId, state);
+  }
+  return state;
+}
+
+function sessionOldSnapshots(sid) {
+  let state = storageOldSnapshotsBySession.get(sid);
+  if (!state) {
+    state = { count: 2, bytes: 8192 };
+    storageOldSnapshotsBySession.set(sid, state);
+  }
+  return state;
+}
+
 const baseCapabilities = {
   version: {
     protocol: "octos-ui/v1alpha1",
@@ -3086,6 +3109,9 @@ const baseCapabilities = {
     "session/title.set",
     "session/files.list",
     "session/files/read",
+    "storage/usage",
+    "storage/cleanup/preview",
+    "storage/cleanup/apply",
     "peer/prepare",
     "peer/gather",
   ],
@@ -3112,6 +3138,8 @@ const baseCapabilities = {
     "session.files.read.v1",
     "skill.actions.v1",
     "skill.action_jobs.v1",
+    "storage.usage.v1",
+    "storage.cleanup.v1",
     "auxiliary.rest_to_ws.v1",
   ],
 };
@@ -6446,6 +6474,148 @@ sockets.on("connection", (socket, request) => {
       }
       job.enabled = request.params.enabled === true;
       return respond({ job });
+    }
+    if (request.method === "storage/usage") {
+      const pid =
+        (typeof request.params?.profile_id === "string" &&
+          request.params.profile_id) ||
+        profileId ||
+        "coding";
+      const sid =
+        typeof request.params?.session_id === "string" &&
+        request.params.session_id
+          ? request.params.session_id
+          : null;
+      const residue = profileResidue(pid);
+      const oldSnaps = sid ? sessionOldSnapshots(sid) : null;
+      const category = (
+        bytes,
+        reason = null,
+        shared = false,
+        incomplete = false,
+      ) => ({
+        bytes,
+        reason,
+        shared,
+        incomplete,
+      });
+      return respond({
+        profile_id: pid,
+        session_id: sid,
+        scanned_at: Math.floor(Date.now() / 1000),
+        categories: {
+          workspace: sid ? category(20_480) : category(null, "no_session"),
+          snapshots: sid
+            ? category(oldSnaps.bytes)
+            : category(null, "no_session"),
+          attachments: sid ? category(0) : category(null, "no_session"),
+          history: sid ? category(1_536) : category(null, "no_session"),
+          deleted_session_residue: category(residue.bytes),
+        },
+      });
+    }
+    if (request.method === "storage/cleanup/preview") {
+      const pid =
+        (typeof request.params?.profile_id === "string" &&
+          request.params.profile_id) ||
+        profileId ||
+        "coding";
+      const target = request.params?.target;
+      const sid =
+        typeof request.params?.session_id === "string" &&
+        request.params.session_id
+          ? request.params.session_id
+          : null;
+      if (target !== "old_snapshots" && target !== "deleted_session_residue") {
+        return rejectRequest(
+          -32602,
+          "target must be old_snapshots or deleted_session_residue",
+          { reason: "target_unknown" },
+        );
+      }
+      if (target === "old_snapshots" && !sid) {
+        return rejectRequest(
+          -32602,
+          "old_snapshots cleanup needs a session_id",
+          { reason: "session_required" },
+        );
+      }
+      const planId = `plan-storage-${++storagePlanSeq}`;
+      const expiresAt = Math.floor(Date.now() / 1000) + 600;
+      const eligibleCount =
+        target === "old_snapshots"
+          ? sessionOldSnapshots(sid).count
+          : profileResidue(pid).count;
+      const estimatedBytes =
+        target === "old_snapshots" ? null : profileResidue(pid).bytes;
+      storageCleanupPlans.set(planId, {
+        planId,
+        profileId: pid,
+        target,
+        sessionId: target === "old_snapshots" ? sid : null,
+        eligibleCount,
+        estimatedBytes,
+        expiresAt,
+        applied: null,
+      });
+      return respond({
+        target,
+        owner_profile_id: pid,
+        session_id: target === "old_snapshots" ? sid : null,
+        eligible_count: eligibleCount,
+        estimated_bytes: estimatedBytes,
+        plan_id: planId,
+        expires_at: expiresAt,
+      });
+    }
+    if (request.method === "storage/cleanup/apply") {
+      const keys = Object.keys(request.params ?? {});
+      if (
+        keys.length !== 1 ||
+        keys[0] !== "plan_id" ||
+        typeof request.params?.plan_id !== "string"
+      ) {
+        return rejectRequest(
+          -32602,
+          "storage/cleanup/apply accepts only plan_id",
+        );
+      }
+      const plan = storageCleanupPlans.get(request.params.plan_id);
+      if (!plan) {
+        return rejectRequest(-32602, "unknown cleanup plan", {
+          reason: "plan_unknown",
+        });
+      }
+      if (plan.applied) {
+        return respond(plan.applied);
+      }
+      if (plan.target === "deleted_session_residue") {
+        const residue = profileResidue(plan.profileId);
+        const removed = residue.count;
+        const released = residue.bytes;
+        residue.count = 0;
+        residue.bytes = 0;
+        plan.applied = {
+          target: plan.target,
+          removed,
+          skipped: 0,
+          released_bytes: released,
+          failures: [],
+        };
+      } else {
+        const snaps = sessionOldSnapshots(plan.sessionId);
+        const removed = snaps.count;
+        snaps.count = 0;
+        snaps.bytes = 2048;
+        plan.applied = {
+          target: plan.target,
+          removed,
+          skipped: 0,
+          released_bytes: null,
+          failures: [],
+        };
+      }
+      return respond(plan.applied);
     }
     if (request.method === "session/files.list") {
       // T-0417 tree listing (UPCR-2026-RDA916EB5 shape): only workspaces

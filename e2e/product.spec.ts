@@ -920,6 +920,17 @@ test("keeps the DSH-aligned dark product shell WCAG A/AA clean", async ({
   const settings = await openSettingsPastPicker(page);
   expect(await axeViolations(page, '[role="dialog"]', tags)).toEqual([]);
   await settings.getByRole("button", { name: "Storage" }).click();
-  await expect(settings.getByText("20 KiB in 2 listed files")).toBeVisible();
+  await expect(settings.getByText("20 KiB")).toBeVisible();
+  await expect(settings.getByText("4 KiB")).toBeVisible();
+  const cleanBtn = settings.getByRole("button", { name: /deleted-session/ });
+  await cleanBtn.click();
+  await expect(settings.getByText(/2 eligible items.*4 KiB/)).toBeVisible();
+  expect(await axeViolations(page, '[role="dialog"]', tags)).toEqual([]);
+  await settings.getByRole("button", { name: "Cancel" }).click();
+  await expect(settings.getByText("4 KiB")).toBeVisible();
+  await cleanBtn.click();
+  await settings.getByRole("button", { name: "Confirm cleanup" }).click();
+  await expect(settings.getByText(/removed 2, skipped 0.*4 KiB/)).toBeVisible();
+  await expect(settings.getByText("20 KiB")).toBeVisible();
   await settings.getByRole("button", { name: "Close settings" }).click();
 });

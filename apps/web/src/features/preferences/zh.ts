@@ -984,12 +984,60 @@ const catalog: Readonly<Record<string, string>> = {
   "Listed workspace files": "已列出的工作区文件",
   "{size} in {count} listed files": "{count} 个已列出的文件，共 {size}",
   "{count} restore points · size not reported": "{count} 个还原点 · 大小未报告",
+  "{count} restore points": "{count} 个还原点",
   "File sizes cover the entries this session can list. Sessions in the same folder can show the same files.":
     "大小仅统计此会话列出的文件。共用文件夹的会话可能列出相同文件。",
   "This server does not report deleted-session storage or offer storage cleanup.":
     "此服务器暂不提供已删会话的残留大小和存储清理功能。",
+  "This server reports storage usage only and does not offer storage cleanup.":
+    "此服务器仅报告存储占用，不提供存储清理功能。",
   "Open a session to see its storage details.":
     "打开一个会话即可查看其存储用量。",
+  "Deleted-session residue": "已删会话残留",
+  "Not reported — no session selected": "未报告 — 未选择会话",
+  "Disabled on this server": "此服务器未开启",
+  "Not reported — no workspace attached": "未报告 — 未绑定工作区",
+  "Unknown — scan did not finish": "未知 — 扫描未完成",
+  "Not reported — profile not loaded": "未报告 — 档案未加载",
+  "Not reported ({reason})": "未报告（{reason}）",
+  "shared folder": "共用文件夹",
+  "partial scan": "部分扫描",
+  "Old snapshots": "旧快照",
+  "That cleanup preview expired.": "本次清理预览已过期。",
+  "Storage changed since the preview was created.": "预览之后存储状态已变化。",
+  "That cleanup preview is no longer valid.": "本次清理预览已失效。",
+  "Preview again to check the latest items before confirming.":
+    "请重新预览以确认最新可清理项。",
+  "Snapshots are disabled for this session.": "此会话未开启快照。",
+  "Refresh to update storage details.": "请刷新以获取最新存储详情。",
+  "Storage cleanup did not complete.": "存储清理未完成。",
+  "Preview again or refresh to check current storage.":
+    "请重新预览或刷新查看当前存储。",
+  "The server did not report storage usage.": "服务器未返回存储占用统计。",
+  "Sizes show logical file bytes. Shared folders are not summed across sessions, and cleanup never modifies your workspace files or active sessions.":
+    "以上为逻辑文件大小。共用文件夹不会跨会话重复合计，清理绝不改动工作区原文件或当前会话。",
+  Cleanup: "清理",
+  "Checking old snapshots…": "正在检查旧快照…",
+  "Clean old snapshots": "清理旧快照",
+  "Checking deleted-session residue…": "正在检查已删会话残留…",
+  "Clean deleted-session residue": "清理已删会话残留",
+  "Cleanup confirmation": "清理确认",
+  "Confirm cleanup: {target}": "确认清理：{target}",
+  "{count} eligible items · Estimated space: {size}":
+    "{count} 项可清理 · 预计释放：{size}",
+  "Unknown until applied": "执行后确定",
+  "Nothing is eligible to clean right now.": "当前没有符合条件的清理项。",
+  "Keeps the newest restore point and snapshots from the last 30 days. Your workspace files stay unchanged.":
+    "保留最新还原点及近 30 天内快照，工作区原文件保持不变。",
+  "Removes only server-owned residue from deleted sessions. Active sessions and workspace files stay unchanged.":
+    "仅清理已删会话由服务器托管的残留数据，当前会话与工作区原文件保持不变。",
+  "Cleaning…": "正在清理…",
+  "Confirm cleanup": "确认清理",
+  "{target}: removed {removed}, skipped {skipped} · {released}":
+    "{target}：已清理 {removed} 项，跳过 {skipped} 项 · {released}",
+  "Released {size}": "已释放 {size}",
+  "Released space not reported": "未报告释放空间",
+  "{count} items could not be removed.": "有 {count} 项未能清理。",
   "Conversation history": "会话历史",
   Snapshots: "快照",
   "Not reported": "未报告",
