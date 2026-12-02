@@ -321,11 +321,22 @@ function DiffLine({
   tokens: DiffToken[] | undefined;
 }) {
   const kind = diffKind(line.kind);
+  const t = useUiText();
   return (
     <div className={`diff-line diff-${kind}`} role="row">
       <span role="cell">{line.old_line ?? ""}</span>
       <span role="cell">{line.new_line ?? ""}</span>
-      <span className="diff-prefix" role="cell" aria-label={kind}>
+      <span
+        className="diff-prefix"
+        role="cell"
+        aria-label={t(
+          {
+            added: "Added line",
+            removed: "Removed line",
+            context: "Unchanged line",
+          }[kind],
+        )}
+      >
         {kind === "added" ? "+" : kind === "removed" ? "−" : " "}
       </span>
       <code role="cell" className={styles.code}>
