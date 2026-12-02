@@ -166,6 +166,32 @@ export function ShortcutHelp({
                 },
               )}
         </p>
+        <h3 className={styles.sectionTitle}>{t("Local Git commit")}</h3>
+        <p className={styles.text}>
+          {withLabels(
+            t(
+              "In Code, after a turn finishes in a writable Git workspace, open {panel} in the conversation header (the panel icon on a phone). If your server supports local commits, choose {changes} → {session} → {review}.",
+            ),
+            {
+              panel: t("Panel"),
+              changes: t("Changes"),
+              session: t("This session"),
+              review: t("Review this turn for commit"),
+            },
+          )}
+        </p>
+        <p className={styles.text}>
+          {withLabels(
+            t(
+              "Review the patch and edit the message. Keep the current branch, or choose {branch} to create one without switching. {cancel} closes the review. {confirm} commits only this turn’s recorded changes locally.",
+            ),
+            {
+              branch: t("New local branch"),
+              cancel: t("Cancel"),
+              confirm: t("Confirm local commit"),
+            },
+          )}
+        </p>
         <h3 className={styles.sectionTitle}>{t("Connect your first model")}</h3>
         <p className={styles.text}>
           {t(

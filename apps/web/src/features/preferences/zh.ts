@@ -2019,6 +2019,10 @@ const catalog: Readonly<Record<string, string>> = {
     "Octos 在你选的文件夹里工作，权限显示在输入框下方。在那里改权限只影响当前会话。",
   "Attach files with {files} in the message box, by dragging, or by pasting: text, images, Markdown, CSV and PDF, not Office files. Your attachments and the files Octos sends or saves appear in the conversation with {preview} and {download}. Files from Octos are also listed under {outputs}.":
     "附件可以用输入框里的{files}添加，也可以拖进来或粘贴：支持文本、图片、Markdown、CSV 和 PDF，不支持 Office 文件。你的附件，以及 Octos 发给你或存下的文件，都会显示在对话里，带{preview}和{download}。Octos 给的文件也会列在{outputs}里。",
+  "In Code, after a turn finishes in a writable Git workspace, open {panel} in the conversation header (the panel icon on a phone). If your server supports local commits, choose {changes} → {session} → {review}.":
+    "在编码模式的可写 Git 工作区完成一轮后，打开会话顶部的「{panel}」（手机上是面板图标）。服务器支持本地提交时，选择「{changes} → {session} → {review}」。",
+  "Review the patch and edit the message. Keep the current branch, or choose {branch} to create one without switching. {cancel} closes the review. {confirm} commits only this turn’s recorded changes locally.":
+    "查看补丁，编辑提交说明。可提交到当前分支，也可选「{branch}」，工作区会留在原分支。点「{cancel}」关闭预览，点「{confirm}」只把本轮记录的改动提交到本地。",
   "To attach files, select {add} in the message box and choose {attach}, or drag or paste them: text, images, Markdown, CSV and PDF, not Office files. Your attachments and the files Octos sends or saves appear in the conversation with {preview} and {download}. Files from Octos are also listed under {outputs}.":
     "添加附件请点输入框里的{add}，再选「{attach}」，也可以拖进来或粘贴：支持文本、图片、Markdown、CSV 和 PDF，不支持 Office 文件。你的附件，以及 Octos 发给你或存下的文件，都会显示在对话里，带{preview}和{download}。Octos 给的文件也会列在{outputs}里。",
   "While a turn is running": "这一轮运行期间",
