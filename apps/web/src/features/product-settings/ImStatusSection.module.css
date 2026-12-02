@@ -1,0 +1,32 @@
+.section {
+  margin-block: var(--dsw-space-4);
+  overflow-wrap: anywhere;
+}
+.section h3,
+.section h4 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.section p,
+.section dl {
+  margin: var(--dsw-space-2) 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.section p,
+.section dt {
+  color: var(--dsw-alias-label-secondary);
+}
+.section article {
+  padding-block: var(--dsw-space-3);
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+.section dl {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: var(--dsw-space-1) var(--dsw-space-4);
+}
+.section dd {
+  margin: 0;
+}

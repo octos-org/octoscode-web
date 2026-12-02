@@ -13,6 +13,7 @@ import {
   deliveryVersionsByPath,
   DELIVERY_CAPTURE_BYTES,
 } from "../features/delivery-compare/delivery-versions.ts";
+import { ImStatusSection } from "../features/product-settings/ImStatusSection.tsx";
 import { ModelsSettingsContent } from "../features/product-settings/ModelsSettingsContent.tsx";
 import { SettingsDefaultsSection } from "../features/session-config/SettingsDefaultsSection.tsx";
 import {
@@ -10162,6 +10163,28 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           )}
                         </p>
                       )}
+                    <ImStatusSection
+                      key={JSON.stringify([
+                        protocol.authorityKey,
+                        session.authenticated,
+                        session.opened?.active_profile_id,
+                        session.status,
+                        supportsMethod(session.capabilities, "im/status/get"),
+                      ])}
+                      client={
+                        session.authenticated && session.status === "connected"
+                          ? protocol.client
+                          : null
+                      }
+                      supported={
+                        session.capabilities
+                          ? supportsMethod(
+                              session.capabilities,
+                              "im/status/get",
+                            )
+                          : undefined
+                      }
+                    />
                     <GeneralSettingsContent
                       onViewRememberedApprovals={viewRememberedApprovals}
                       {...(session.opened?.active_profile_id &&

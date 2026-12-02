@@ -400,6 +400,12 @@ export class OctosUiClient {
     return createRuleCommands(this.invoke, sessionId, capabilities);
   }
 
+  readImStatus() {
+    return this.validatedRequest("im/status/get", {}, async (value) =>
+      (await import("./im-status.ts")).parseImStatus(value),
+    );
+  }
+
   async notificationCommands(capabilities: UiProtocolCapabilities) {
     const { createNotificationCommands } =
       await import("./notification-subscriptions.ts");

@@ -179,6 +179,13 @@ const settings: readonly Setting[] = [
     requires: "sessionLink",
   },
   {
+    id: "im-status",
+    section: "general",
+    label: "Messaging connections",
+    keywords:
+      "IM Telegram Feishu bot bindings errors 机器人 飞书 即时通信 绑定 最近错误",
+  },
+  {
     id: "diagnostics",
     section: "general",
     label: "Diagnostics",

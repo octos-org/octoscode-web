@@ -7,6 +7,38 @@
 import { FLEET_ZH_COPY } from "../fleet/fleet-copy.ts";
 
 const catalog: Readonly<Record<string, string>> = {
+  Telegram: "Telegram",
+  Connecting: "正在连接",
+  "Authentication failed": "认证失败",
+  "Polling service unreachable": "无法连接轮询服务",
+  "Rate limit reached": "请求过于频繁",
+  "Callback listener stopped": "回调监听已停止",
+  "Internal server error": "服务器内部错误",
+  "You do not have permission to view messaging status.":
+    "当前账号没有查看即时通信状态的权限。",
+  "Could not read messaging status.": "暂时无法读取即时通信状态。",
+  "Connect to the server to see messaging status.":
+    "连接服务器后可查看即时通信状态。",
+  "This server version cannot report messaging status.":
+    "当前服务器版本不支持查看即时通信状态。",
+  "Reading messaging status…": "正在读取即时通信状态…",
+  "Messaging connections": "即时通信连接",
+  "Read-only. Change bindings in the server configuration file.":
+    "此处为只读状态。请在服务器配置文件中修改绑定。",
+  "Observed at": "观测时间",
+  "No messaging accounts are configured for this access.":
+    "当前访问范围内没有已配置的即时通信账号。",
+  Feishu: "飞书",
+  "Messaging service": "即时通信服务",
+  "Callback listener active": "回调监听中",
+  "Unknown status": "状态未知",
+  "Bound conversations": "绑定的会话",
+  "Last received": "最近接收",
+  "Last confirmed send": "最近确认发送",
+  "Unconfirmed since restart": "重启以来未确认投递",
+  "None reported": "无报告记录",
+  "Last error": "最近错误",
+  "Unrecognized server error": "未知服务器错误",
   "Previous home settings": "旧首页设置",
   City: "城市",
   "Clock format": "时钟格式",
