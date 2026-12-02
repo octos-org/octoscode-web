@@ -2416,7 +2416,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         return;
       }
       setApprovalShortcutHint(null);
-      dialog.focus();
+      document.getElementById("approval-title")?.focus();
     };
     window.addEventListener("keydown", onShowApprovalKeyDown);
     return () => window.removeEventListener("keydown", onShowApprovalKeyDown);

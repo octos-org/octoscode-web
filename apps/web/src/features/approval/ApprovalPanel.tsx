@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   approvalResource,
   canCommitApprovalRule,
@@ -58,6 +58,7 @@ export function ApprovalPanel({
   notice,
 }: ApprovalPanelProps) {
   const t = useUiText();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const escalation = onceOnly && isSandboxEscalation(approval);
   const connector = connectorApproval(approval);
   const isConnector = connector !== undefined;
@@ -151,6 +152,7 @@ export function ApprovalPanel({
       hidesBackground={false}
       backdropClassName="takeover-wrap"
       dialogClassName="approval-card"
+      initialFocusRef={titleRef}
       labelledBy="approval-title"
       describedBy={describedBy}
       {...(ruleEditor
@@ -199,7 +201,14 @@ export function ApprovalPanel({
         ) : null}
       </div>
       <div className="approval-body">
-        <strong id="approval-title">{t(approval.title)}</strong>
+        <h2
+          id="approval-title"
+          ref={resource?.bulk || notice ? null : titleRef}
+          tabIndex={-1}
+          aria-describedby={describedBy}
+        >
+          {t(approval.title)}
+        </h2>
         {isConnector ? (
           <div id="approval-impact" className="approval-impact">
             {connector ? (
