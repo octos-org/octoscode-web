@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { downloadBlob } from "../../shared/download-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -782,13 +783,7 @@ function ImagePreview({
 }
 
 function saveArtifact(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name.split(/[\\/]/).at(-1) || "file";
-  anchor.rel = "noopener";
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  downloadBlob(blob, name.split(/[\\/]/).at(-1) || "file");
 }
 
 function imageMime(name: string): string {

@@ -13,6 +13,7 @@ import {
   type AttachmentAccess,
 } from "./attachment-access.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { downloadBlob } from "../../shared/download-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
   ArtifactPreview,
@@ -239,13 +240,7 @@ function AttachmentItem({
           ? await access.saveWorkspaceFile(reference, sizeBytes ?? undefined)
           : await (access.downloadWorkspaceFile ?? access.download)(reference)
         : await (access.downloadForSave ?? access.download)(reference);
-      const url = URL.createObjectURL(value);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = name;
-      anchor.rel = "noopener";
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      downloadBlob(value, name);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
