@@ -428,6 +428,12 @@ export class OctosUiClient {
     return createNotificationCommands(this.invoke, capabilities);
   }
 
+  async groupBindingCommands(capabilities: UiProtocolCapabilities) {
+    const { createGroupBindingCommands } =
+      await import("./im-group-bindings.ts");
+    return createGroupBindingCommands(this.invoke, capabilities);
+  }
+
   async cronCommands(capabilities: UiProtocolCapabilities) {
     const { createCronCommands } = await import("./cron.ts");
     return createCronCommands(this.invoke, capabilities);

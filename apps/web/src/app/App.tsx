@@ -707,6 +707,10 @@ const NotificationDestination = lazyNamed(
   () => import("../features/im-notifications/NotificationDestination.tsx"),
   (module) => module.NotificationDestination,
 );
+const WorkspaceGroupBindings = lazyNamed(
+  () => import("../features/im-notifications/WorkspaceGroupBindings.tsx"),
+  (module) => module.WorkspaceGroupBindings,
+);
 const NotificationLink = lazyNamed(
   () => import("../features/im-notifications/NotificationLink.tsx"),
   (module) => module.NotificationLink,
@@ -10115,6 +10119,29 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               id: session.opened.session_id,
                             }}
                           />
+                          {session.opened.workspace_root &&
+                            supportsFeature(
+                              session.capabilities,
+                              "im.group_bindings.v1",
+                            ) &&
+                            supportsMethod(
+                              session.capabilities,
+                              "im/group_binding/list",
+                            ) && (
+                              <WorkspaceGroupBindings
+                                key={JSON.stringify([
+                                  protocol.authorityKey,
+                                  settingsProfileId,
+                                  session.opened.workspace_root,
+                                  session.opened.session_id,
+                                ])}
+                                client={protocol.client}
+                                capabilities={session.capabilities}
+                                profileId={settingsProfileId}
+                                workspaceRoot={session.opened.workspace_root}
+                                sessionId={session.opened.session_id}
+                              />
+                            )}
                         </Suspense>
                       )}
                     <WhatsNewSettings onOpen={openWhatsNew} />
