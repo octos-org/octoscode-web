@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ProductSidebarWorkspace } from "./ProductSidebar.tsx";
 import type { WorkMode } from "@octos-org/octoscode-client";
 import { parseSavedSessionReference } from "../session-links/saved-session-link.ts";
 import { normalizeWorkspacePath } from "../templates/my-templates.ts";
@@ -22,11 +23,6 @@ export interface SessionOrganizationPrincipal {
   readonly principal: string;
 }
 
-export interface SessionOrganizationWorkspaceSlice {
-  readonly path: string;
-  readonly rowKeys: readonly string[];
-}
-
 /**
  * N91: Browser-local session pins and tags for the sidebar, isolated by
  * server origin + user + workspace. Reads once per workspace shelf and keeps
@@ -34,7 +30,6 @@ export interface SessionOrganizationWorkspaceSlice {
  */
 export function useSessionOrganization(
   identity: SessionOrganizationPrincipal | null,
-  workspaces: readonly SessionOrganizationWorkspaceSlice[],
   workMode: WorkMode | undefined,
 ) {
   const [revision, setRevision] = useState(0);
@@ -54,53 +49,47 @@ export function useSessionOrganization(
     return () => window.removeEventListener("storage", onStorage);
   }, [userPrefix]);
 
-  const { pinnedSessionKeys, sessionTagsByKey } = useMemo(() => {
-    const pinned = new Set<string>();
-    const tagsByKey = new Map<string, readonly string[]>();
-    if (!identity) {
-      return { pinnedSessionKeys: pinned, sessionTagsByKey: tagsByKey };
-    }
-    const cache = new Map<
-      string,
-      { pinnedSet: ReadonlySet<string>; data: SessionOrganizationV1 }
-    >();
-    const getShelf = (workspaceKey: string) => {
+  // Shelves survive catalog refreshes. A principal, mode or storage change
+  // starts a fresh cache, including changes made in another tab.
+  const withOrganization = useMemo(() => {
+    const shelves = new Map<string, SessionOrganizationV1>();
+    return (workspace: ProductSidebarWorkspace): ProductSidebarWorkspace => {
+      if (!identity) return workspace;
+      const key =
+        workMode === "chat" ? CHAT_ORGANIZATION_WORKSPACE : workspace.path;
+      if (!key) return workspace;
       const scope = sessionOrganizationScope(
         identity.endpoint,
         identity.principal,
-        workspaceKey,
+        key,
       );
-      let cached = cache.get(scope);
-      if (!cached) {
-        const data = loadSessionOrganization(scope);
-        cached = { pinnedSet: new Set(data.pinned), data };
-        cache.set(scope, cached);
+      let shelf = shelves.get(scope);
+      if (!shelf) {
+        shelf = loadSessionOrganization(scope);
+        shelves.set(scope, shelf);
       }
-      return cached;
+      if (!shelf.pinned.length && !Object.keys(shelf.tags).length)
+        return workspace;
+      const { pinned, tags } = shelf;
+      const pins = new Set(pinned);
+      return {
+        ...workspace,
+        sessions: workspace.sessions.map((row) => {
+          const ref = parseSavedSessionReference(row.id);
+          if (!ref) return row;
+          const entry = sessionEntryKey(ref.profileId, ref.sessionId);
+          const rowTags = tags[entry];
+          const isPinned = pins.has(entry);
+          if (!isPinned && !rowTags?.length) return row;
+          return {
+            ...row,
+            ...(isPinned ? { pinned: true } : {}),
+            ...(rowTags?.length ? { tags: rowTags } : {}),
+          };
+        }),
+      };
     };
-
-    for (const workspace of workspaces) {
-      const workspaceKey =
-        workMode === "chat"
-          ? CHAT_ORGANIZATION_WORKSPACE
-          : normalizeWorkspacePath(workspace.path);
-      const shelf = getShelf(workspaceKey);
-      if (
-        shelf.pinnedSet.size === 0 &&
-        Object.keys(shelf.data.tags).length === 0
-      )
-        continue;
-      for (const rowKey of workspace.rowKeys) {
-        const ref = parseSavedSessionReference(rowKey);
-        if (!ref) continue;
-        const entryKey = sessionEntryKey(ref.profileId, ref.sessionId);
-        if (shelf.pinnedSet.has(entryKey)) pinned.add(rowKey);
-        const entryTags = shelf.data.tags[entryKey];
-        if (entryTags && entryTags.length > 0) tagsByKey.set(rowKey, entryTags);
-      }
-    }
-    return { pinnedSessionKeys: pinned, sessionTagsByKey: tagsByKey };
-  }, [identity, revision, workMode, workspaces]);
+  }, [identity, workMode, revision]);
 
   const mutateRow = useCallback(
     (
@@ -195,8 +184,7 @@ export function useSessionOrganization(
 
   return {
     enabled: identity !== null,
-    pinnedSessionKeys,
-    sessionTagsByKey,
+    withOrganization,
     togglePin,
     addTag,
     renameTag,

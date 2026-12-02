@@ -12,6 +12,7 @@ import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
  * arrive through props so the Octos protocol adapter remains outside the UI.
  */
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -443,14 +444,17 @@ export function ProductSidebar({
     [activeFilter],
   );
 
+  const needsFlatSessions =
+    viewMode === "flat" || Boolean(normalizedQuery || activeFilter || picked);
   const flatSessions = useMemo<SearchResult[]>(() => {
+    if (!needsFlatSessions) return [];
     const sessions = workspaces.flatMap((workspace) =>
       workspace.sessions
         .filter(matchesActiveFilter)
         .map((session) => ({ session, workspace })),
     );
     return orderSearchResults(sessions, orderMode);
-  }, [matchesActiveFilter, orderMode, workspaces]);
+  }, [matchesActiveFilter, needsFlatSessions, orderMode, workspaces]);
 
   const history = useSessionHistorySearch(
     historyClient,
@@ -730,6 +734,12 @@ export function ProductSidebar({
       )
     : [];
 
+  // The event handlers close over current navigation and menu state. Keep that
+  // state current without repainting every unchanged session row.
+  const rowEvents = useRef({ onSessionSelect, togglePicked, openSessionMenu });
+  useLayoutEffect(() => {
+    rowEvents.current = { onSessionSelect, togglePicked, openSessionMenu };
+  });
   const renderSessionRow = (
     session: ProductSidebarSession,
     rowId: string,
@@ -741,21 +751,27 @@ export function ProductSidebar({
         key={rowId}
         id={rowId}
         active={activeTreeItemId === rowId}
-        session={session}
+        sessionId={session.id}
+        blank={session.blank}
+        opening={session.opening}
+        status={session.status}
+        statusLabel={session.statusLabel}
+        updatedLabel={session.updatedLabel}
+        pinned={session.pinned}
+        tags={session.tags}
         title={displayTitle(session)}
         {...(meta === undefined ? {} : { meta })}
         selected={session.id === selectedSessionId}
-        onSelect={picked && !session.blank ? togglePicked : onSessionSelect}
+        events={rowEvents}
         {...(picked && !session.blank
           ? { checked: picked.has(session.id) }
           : {})}
-        actions={actions}
+        actions={Boolean(actions)}
         menuOpen={
           sessionMenu?.sessionId === session.id &&
           sessionMenu.anchor.id === rowId
         }
         menuId={sessionMenuId}
-        onMenu={openSessionMenu}
         rename={
           renaming?.sessionId === session.id && renaming.rowId === rowId ? (
             <SessionRenameField
@@ -2244,55 +2260,67 @@ function normalizedTimestamp(
  * title stay put and the full title is the tooltip. The row is a treeitem,
  * not a button, so it can hold the actions button and the rename field.
  */
-function SessionRow({
-  session,
+const SessionRow = memo(function SessionRow({
+  sessionId,
+  blank,
+  opening,
+  status: rowStatus,
+  statusLabel: rowStatusLabel,
+  updatedLabel,
+  pinned,
+  tags,
   title,
   meta,
   selected,
-  onSelect,
+  events,
   id,
   active,
   actions,
   menuOpen,
   menuId,
-  onMenu,
   rename,
   checked,
 }: {
-  session: ProductSidebarSession;
+  sessionId: string;
+  events: React.RefObject<{
+    onSessionSelect: (id: string) => void;
+    togglePicked: (id: string) => void;
+    openSessionMenu: (
+      id: string,
+      anchor: HTMLElement,
+      trigger: HTMLElement | null,
+    ) => void;
+  }>;
   title: string;
   meta?: string;
   selected: boolean;
   /** N77: picked or not while picking; then a click picks instead of opening. */
   checked?: boolean;
-  onSelect: (sessionId: string) => void;
   id: string;
   active?: boolean;
-  actions: SessionRowActions | null;
+  actions: boolean;
   menuOpen: boolean;
   menuId: string;
-  onMenu: (
-    sessionId: string,
-    anchor: HTMLElement,
-    trigger: HTMLElement | null,
-  ) => void;
   rename: ReactNode;
+  blank: ProductSidebarSession["blank"];
+  opening: ProductSidebarSession["opening"];
+  status: ProductSidebarSession["status"];
+  statusLabel: ProductSidebarSession["statusLabel"];
+  updatedLabel: ProductSidebarSession["updatedLabel"];
+  pinned: ProductSidebarSession["pinned"];
+  tags: ProductSidebarSession["tags"];
 }) {
   const t = useUiText();
   const rowRef = useRef<HTMLDivElement>(null);
-  const label = session.blank ? t("New session") : title;
-  const status = session.opening ? "running" : (session.status ?? "idle");
-  const statusLabel = session.opening
+  const label = blank ? t("New session") : title;
+  const status = opening ? "running" : (rowStatus ?? "idle");
+  const statusLabel = opening
     ? t("Opening conversation")
-    : session.statusLabel && t(session.statusLabel);
+    : rowStatusLabel && t(rowStatusLabel);
   const showStatus = status !== "idle";
   // "now" reads as a word; "5m"/"2h" stay compact in every language.
-  const updated = session.updatedLabel && t(session.updatedLabel);
-  const time = session.opening
-    ? t("Opening…")
-    : !session.blank && updated
-      ? updated
-      : "";
+  const updated = updatedLabel && t(updatedLabel);
+  const time = opening ? t("Opening…") : !blank && updated ? updated : "";
   const search = meta !== undefined;
   const className = [
     search ? styles.searchResultRow : styles.sessionRow,
@@ -2329,13 +2357,13 @@ function SessionRow({
     </span>
   );
   const visibleTags =
-    !rename && session.tags ? session.tags.slice(0, MAX_VISIBLE_ROW_TAGS) : [];
+    !rename && tags ? tags.slice(0, MAX_VISIBLE_ROW_TAGS) : [];
   const extraTagCount =
-    !rename && session.tags && session.tags.length > MAX_VISIBLE_ROW_TAGS
-      ? session.tags.length - MAX_VISIBLE_ROW_TAGS
+    !rename && tags && tags.length > MAX_VISIBLE_ROW_TAGS
+      ? tags.length - MAX_VISIBLE_ROW_TAGS
       : 0;
   const extraTagLabel = extraTagCount > 0 ? `+${extraTagCount}` : "";
-  const pinSlot = session.pinned ? (
+  const pinSlot = pinned ? (
     <span className={styles.pinBadge} title={t("Pinned")}>
       <PinIcon />
       <span className={styles.visuallyHidden}>{t("Pinned")}</span>
@@ -2352,7 +2380,7 @@ function SessionRow({
         {extraTagLabel ? (
           <span
             className={styles.sessionTagOverflow}
-            title={session.tags?.slice(MAX_VISIBLE_ROW_TAGS).join(", ")}
+            title={tags?.slice(MAX_VISIBLE_ROW_TAGS).join(", ")}
           >
             {extraTagLabel}
           </span>
@@ -2373,7 +2401,11 @@ function SessionRow({
         onClick={(event) => {
           event.stopPropagation();
           if (rowRef.current)
-            onMenu(session.id, rowRef.current, event.currentTarget);
+            events.current.openSessionMenu(
+              sessionId,
+              rowRef.current,
+              event.currentTarget,
+            );
         }}
       >
         <MoreIcon />
@@ -2384,14 +2416,14 @@ function SessionRow({
     <div
       ref={rowRef}
       id={id}
-      data-session-id={session.id}
-      data-pinned={session.pinned ? "true" : undefined}
+      data-session-id={sessionId}
+      data-pinned={pinned ? "true" : undefined}
       className={className}
       role="treeitem"
       tabIndex={-1}
       aria-current={selected ? "page" : undefined}
       aria-selected={checked ?? selected}
-      aria-busy={session.opening || undefined}
+      aria-busy={opening || undefined}
       // WCAG 2.5.3 (axe label-content-name-mismatch): the accessible name
       // must contain the row's visible text as a contiguous token sequence.
       // Visually hidden status/pin labels are excluded from axe's visible text,
@@ -2401,20 +2433,23 @@ function SessionRow({
           ? undefined
           : [
               showStatus ? statusLabel : "",
-              session.pinned ? t("Pinned") : "",
+              pinned ? t("Pinned") : "",
               [label, time, ...visibleTags, extraTagLabel].join(""),
             ]
               .filter(Boolean)
               .join(" ")
       }
       onClick={() => {
-        if (!rename) onSelect(session.id);
+        if (rename) return;
+        if (checked !== undefined) events.current.togglePicked(sessionId);
+        else events.current.onSessionSelect(sessionId);
       }}
       onContextMenu={
         actions && !rename
           ? (event) => {
               event.preventDefault();
-              if (rowRef.current) onMenu(session.id, rowRef.current, null);
+              if (rowRef.current)
+                events.current.openSessionMenu(sessionId, rowRef.current, null);
             }
           : undefined
       }
@@ -2429,7 +2464,7 @@ function SessionRow({
             {menuButton}
           </span>
           <span className={styles.searchResultMeta} title={meta}>
-            {session.opening ? t("Opening…") : meta}
+            {opening ? t("Opening…") : meta}
           </span>
           {tagBadges}
         </>
@@ -2450,7 +2485,7 @@ function SessionRow({
       )}
     </div>
   );
-}
+});
 
 function StatusDot({
   status,
