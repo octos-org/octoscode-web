@@ -1,4 +1,5 @@
-import { token, openWorkspace } from "./support/workspace";
+import { OctosUiClient } from "../packages/client/src/client.ts";
+import { token, openWorkspace, required } from "./support/workspace";
 import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -81,53 +82,21 @@ test("a turn from a second connection stays observable and interruptible after r
 }) => {
   const observed = observe(page);
   await openSession(page);
-  const url = new URL(
-    "/api/ui-protocol/ws",
-    process.env.OCTOSCODE_LIVE_PROXY_TARGET,
-  );
-  url.protocol = "ws:";
-  url.searchParams.set("token", token);
-  const socket = new WebSocket(url);
-  const pending = new Map<
-    string,
-    { resolve: (value: unknown) => void; reject: (reason: Error) => void }
-  >();
-  let sequence = 0;
-  socket.addEventListener("message", ({ data }) => {
-    const frame = JSON.parse(String(data));
-    const request = pending.get(frame.id);
-    if (!request) return;
-    pending.delete(frame.id);
-    if (frame.error) request.reject(new Error(frame.error.message));
-    else request.resolve(frame.result);
+  const other = new OctosUiClient({
+    endpoint: required("OCTOSCODE_LIVE_PROXY_TARGET"),
+    token,
+    features: ["session.workspace_cwd.v1", "state.session_hydrate.v1"],
   });
-  const rpc = (method: string, params: unknown) =>
-    new Promise((resolve, reject) => {
-      const id = `other-${++sequence}`;
-      pending.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
-    });
   try {
-    await new Promise<void>((resolve, reject) => {
-      socket.addEventListener("open", () => resolve(), { once: true });
-      socket.addEventListener(
-        "error",
-        () => reject(new Error("Second client could not connect")),
-        { once: true },
-      );
-    });
-    await rpc("client_hello", {
-      transport: "websocket",
-      features: ["session.workspace_cwd.v1", "state.session_hydrate.v1"],
-    });
+    await other.connect();
     const scope = observed.scope();
     expect(scope?.session_id).toBeTruthy();
-    await rpc("session/open", {
+    await other.openSession({
       session_id: scope.session_id,
       profile_id: scope.profile_id,
       cwd: scope.cwd,
     });
-    await rpc("turn/start", {
+    await other.startTurn({
       session_id: scope.session_id,
       turn_id: crypto.randomUUID(),
       input: [{ kind: "text", text: prompt(`OTHER_${Date.now()}`) }],
@@ -144,6 +113,6 @@ test("a turn from a second connection stays observable and interruptible after r
     await expect(stop(page)).toHaveCount(0, { timeout: 30_000 });
     expect(observed.starts).toHaveLength(0);
   } finally {
-    socket.close();
+    other.disconnect();
   }
 });
