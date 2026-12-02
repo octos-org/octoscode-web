@@ -213,11 +213,19 @@ function Settings({
                   ))}
                 </select>
               </label>
-              {!data.destinations.length && (
+              {destination &&
+              !hasDestination &&
+              supportsMethod(capabilities, "im/status/get") ? (
+                <p>
+                  {t(
+                    "Check Messaging connections in Settings for help with this destination.",
+                  )}
+                </p>
+              ) : !data.destinations.length ? (
                 <p>
                   {t("No private IM destination is bound to this profile.")}
                 </p>
-              )}
+              ) : null}
             </>
           )}
           {!canWrite && (

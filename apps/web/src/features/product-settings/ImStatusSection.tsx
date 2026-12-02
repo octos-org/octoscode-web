@@ -108,6 +108,13 @@ export function ImStatusSection({
                         : "Unknown status",
                   )}
                 </p>
+                {bot.platform === "feishu" && bot.bindings.length > 0 ? (
+                  <p>
+                    {t(
+                      "After the server restarts, send the Feishu bot a direct message from your linked Feishu account to resume notifications.",
+                    )}
+                  </p>
+                ) : null}
                 <dl>
                   <dt>{t("Bound conversations")}</dt>
                   <dd>

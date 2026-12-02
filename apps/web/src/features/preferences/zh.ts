@@ -31,6 +31,8 @@ const catalog: Readonly<Record<string, string>> = {
   Feishu: "飞书",
   "Messaging service": "即时通信服务",
   "Callback listener active": "回调监听中",
+  "After the server restarts, send the Feishu bot a direct message from your linked Feishu account to resume notifications.":
+    "服务器重启后，请用已绑定的飞书账号给机器人发一条私聊消息，以恢复通知。",
   "Unknown status": "状态未知",
   "Bound conversations": "绑定的会话",
   "Last received": "最近接收",
@@ -149,6 +151,8 @@ const catalog: Readonly<Record<string, string>> = {
   "The server has a custom event selection.": "服务器已保存自定义事件组合。",
   "IM destination": "IM 通知去向",
   "Previously selected destination unavailable": "之前选择的去向已不可用",
+  "Check Messaging connections in Settings for help with this destination.":
+    "请在设置的「即时通信连接」中查看此通知去向的帮助。",
   "Select a bound destination": "选择已绑定的去向",
   "No private IM destination is bound to this profile.":
     "此配置尚未绑定可接收通知的私聊。",
