@@ -3,6 +3,7 @@ import {
   messageBox,
   connectAndStartWorkspace,
   startChineseWorkspace,
+  submitWithEnter,
 } from "./fixture-session";
 
 import {
@@ -13,15 +14,26 @@ import {
   sessionRow,
 } from "./sessions";
 
-test("⌘F opens the search bar over an open session and matches transcript text", async ({
+test("Ctrl+F searches transcript text and reveals matching folded tool output", async ({
   page,
 }) => {
   await connectAndStartWorkspace(page, "/workspace/cross-browser");
   await sendPrompt(page, "Show the Markdown transcript surface");
-  await page.getByText("Durable coding transcript", { exact: true }).waitFor();
+  const transcript = page.getByText("Durable coding transcript", {
+    exact: true,
+  });
+  await expect(transcript).toBeVisible();
+  const composer = messageBox(page);
+  await submitWithEnter(
+    composer,
+    "[command-output]\nprelude\nneedle deep inside the folded output\npostlude",
+  );
+  await page.getByText("Ran 1 step").waitFor();
   // The regression case for #197: the composer holds focus after a turn.
-  await messageBox(page).press("Control+f");
-  const search = page.getByPlaceholder("Search conversation");
+  await composer.press("Control+f");
+  await expect(composer).toBeVisible();
+  const bar = page.getByRole("search");
+  const search = bar.getByPlaceholder("Search conversation");
   const count = page.locator("[role='search'] [class*='count']");
   await search.fill("the");
   await expect(count).toHaveText(/^1\/(?:[2-9]|\d{2,})$/);
@@ -30,8 +42,23 @@ test("⌘F opens the search bar over an open session and matches transcript text
   await search.press("Enter");
   await expect(count).toHaveText(/^2\//);
   await search.fill("no-such-transcript-text");
-  await page.getByRole("search").getByText("Clear search").click();
+  await bar.getByText("Clear search").click();
   await expect(search).toHaveValue("");
+
+  await search.fill("needle deep inside");
+  // Wait for the group expansion + re-search to surface the tool output hit.
+  await expect(count).toHaveText(/\/2/);
+  await bar.getByRole("button", { name: "Next match" }).click();
+  await expect(page.getByText("Run command fixture")).toBeVisible();
+  await expect(
+    page.getByText("needle deep inside the folded output", { exact: true }),
+  ).toBeVisible();
+
+  // Closing search keeps the original transcript visible.
+  await search.press("Escape");
+  await search.press("Escape");
+  await expect(search).toHaveCount(0);
+  await expect(transcript).toBeVisible();
 });
 
 test("opens an imported search result without changing the active Octos session", async ({
@@ -53,50 +80,6 @@ test("opens an imported search result without changing the active Octos session"
   await reader.getByRole("button", { name: "Close" }).click();
   await search.press("Escape");
   await expectCurrentRow(active);
-});
-
-test("Code session: search covers replies and opens folded tool output (N93)", async ({
-  page,
-}) => {
-  await connectAndStartWorkspace(page, "/workspace/n93-search");
-  await sendPrompt(page, "Show the Markdown transcript surface");
-  await page.getByText("Durable coding transcript", { exact: true }).waitFor();
-  const composer = page.getByRole("textbox", { name: "Message Octos" });
-  // A command tool whose output folds away behind the steps group and card.
-  await composer.fill(
-    "[command-output]\nprelude\nneedle deep inside the folded output\npostlude",
-  );
-  await composer.press("Enter");
-  await page.getByText("Ran 1 step").waitFor();
-
-  // Ctrl+F in a Code session: the bar opens without switching to Chat.
-  await composer.press("Control+f");
-  const search = page.getByPlaceholder("Search conversation");
-  await expect(search).toBeVisible();
-  await expect(composer).toBeVisible();
-
-  // Reply text matches; the folded tool step opens for its own match.
-  await search.fill("needle deep inside");
-  // Wait for the group expansion + re-search to surface the tool output hit.
-  const count = page.locator("[role='search'] [class*='count']");
-  await expect(count).toHaveText(/\/2/);
-  await page
-    .getByRole("search")
-    .getByRole("button", { name: "Next match" })
-    .click();
-  await expect(page.getByText("Run command fixture")).toBeVisible();
-  await expect(
-    page.getByText("needle deep inside the folded output", { exact: true }),
-  ).toBeVisible();
-
-  // First Escape clears the query, the second closes the bar; the
-  // transcript keeps its text.
-  await search.press("Escape");
-  await search.press("Escape");
-  await expect(page.getByPlaceholder("Search conversation")).toHaveCount(0);
-  await expect(
-    page.getByText("Durable coding transcript", { exact: true }),
-  ).toBeVisible();
 });
 
 test.describe("zh", () => {

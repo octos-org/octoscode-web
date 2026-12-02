@@ -4,29 +4,6 @@ import { interceptRequests, sendResult } from "./wire";
 import { observeSent } from "./turn-observers";
 import { stopButton } from "./sessions";
 
-test("reload restores exact unsent text without dispatching it, and sent drafts stay cleared", async ({
-  page,
-}) => {
-  const starts = observeSent(page, "turn/start");
-  await startSession(page, "/workspace/draft-recovery");
-  const input = messageBox(page);
-  const text = "  尚未发送的审阅说明 👩🏽‍💻\n\n保留最后的空白  ";
-  await input.fill(text);
-  await expect
-    .poll(() => page.evaluate(() => JSON.stringify(localStorage)))
-    .toContain("尚未发送");
-  await page.reload();
-  await expect(input).toHaveValue(text);
-  expect(starts()).toHaveLength(0);
-  await input.press("Enter");
-  await expect.poll(() => starts().length).toBe(1);
-  await expect(input).toHaveValue("");
-  await expect(stopButton(page)).toBeHidden();
-  await page.reload();
-  await expect(input).toHaveValue("");
-  expect(starts()).toHaveLength(1);
-});
-
 test("a message sent while Octos is unreachable waits, survives reload, and goes out once on Send", async ({
   page,
 }) => {
@@ -129,23 +106,33 @@ test("a Ctrl+K palette command keeps an unsent plain-text draft; a typed command
   expect(rollbacks()).toHaveLength(0);
 });
 
-test("editing a sent message keeps the old turn on its own branch", async ({
+test("drafts survive reload until sent, and editing a sent message keeps its original branch", async ({
   page,
 }) => {
   const starts = observeSent(page, "turn/start");
   const rewinds = observeSent(page, "session/rollback");
   await startSession(page, "/workspace/edit-resend");
   const input = messageBox(page);
-  await submitWithEnter(input, "Original instruction");
+  const draft = "  尚未发送的审阅说明 👩🏽‍💻\n\n保留最后的空白  ";
+  await input.fill(draft);
+  await expect
+    .poll(() => page.evaluate(() => JSON.stringify(localStorage)))
+    .toContain("尚未发送");
+  await page.reload();
+  await expect(input).toHaveValue(draft);
+  expect(starts()).toHaveLength(0);
+  await input.press("Enter");
   await expect.poll(() => starts().length).toBe(1);
+  await expect(input).toHaveValue("");
   await expect(stopButton(page)).toBeHidden();
-  const row = page
-    .locator(".entry-user")
-    .filter({ hasText: "Original instruction" });
+  await page.reload();
+  await expect(input).toHaveValue("");
+  expect(starts()).toHaveLength(1);
+  const row = page.locator(".entry-user", { hasText: "尚未发送的审阅说明" });
   await input.fill("Unsent original draft");
   await row.getByRole("button", { name: "Edit and resend" }).click();
   await page.getByRole("button", { name: "Edit in new branch" }).click();
-  await expect(input).toHaveValue("Original instruction");
+  await expect(input).toHaveValue(draft.trim());
   await expect(row).toHaveCount(0);
   expect(rewinds()).toHaveLength(1);
   expect(starts()).toHaveLength(1);
