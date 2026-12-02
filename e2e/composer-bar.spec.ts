@@ -2,6 +2,8 @@ import { deferred } from "../apps/web/src/test-fixtures/deferred";
 import { expect, test, type Page } from "@playwright/test";
 import { messageBox, startSession } from "./fixture-session.ts";
 import { interceptRequests, sendResult } from "./wire.ts";
+import { holdTerminals, postFixture } from "./fixture-controls";
+import { stopButton } from "./sessions";
 import { observeSent } from "./turn-observers";
 
 const settings = (page: Page) =>
@@ -77,15 +79,15 @@ test("another folder starts a new session that keeps the unsent text", async ({
   await expect(composer).toHaveValue("Summarise the sales data");
 });
 
-function attached(page: Page) {
-  return page.getByRole("list", { name: "Attached files" });
-}
-
-test("sending waits for uploads, then carries the files and shows them on the message", async ({
+test("sending waits for the upload and stopping returns the draft and file to send again", async ({
   page,
+  request,
 }) => {
+  const prompt = "Clean this up";
+  let uploads = 0;
   const upload = deferred<void>();
   await page.route("**/api/upload", async (route) => {
+    uploads++;
     await upload.promise;
     const profile = route.request().headers()["x-profile-id"];
     await route.fulfill({
@@ -98,6 +100,8 @@ test("sending waits for uploads, then carries the files and shows them on the me
   await startSession(page, "/workspace/composer-send-files");
   const composer = messageBox(page);
 
+  const tray = page.getByRole("list", { name: "Attached files" });
+  const ready = tray.locator('li[data-status="ready"]');
   const chooser = page.waitForEvent("filechooser");
   await settings(page)
     .getByRole("button", { name: "Attach files", exact: true })
@@ -109,42 +113,57 @@ test("sending waits for uploads, then carries the files and shows them on the me
     mimeType: "text/csv",
     buffer: Buffer.from("a,b\n1,2\n"),
   });
-  await expect(
-    attached(page).locator('li[data-status="uploading"]'),
-  ).toHaveCount(1);
+  await expect(tray.locator('li[data-status="uploading"]')).toHaveCount(1);
 
   await composer.press("Enter");
   await expect(page.locator(".composer")).toContainText(
     "Tell Octos what to do with the attached files.",
   );
-  await composer.fill("Clean this up");
+  await composer.fill(prompt);
   await composer.press("Enter");
   await expect(page.locator(".composer")).toContainText(
     "Some files aren't uploaded yet.",
   );
   expect(turnStarts()).toEqual([]);
-  await expect(composer).toHaveValue("Clean this up");
+  await expect(composer).toHaveValue(prompt);
 
   upload.resolve();
-  await expect(attached(page).locator('li[data-status="ready"]')).toHaveCount(
-    1,
-  );
+  await expect(ready).toHaveCount(1);
   await expect(page.locator(".composer")).not.toContainText(
     "Some files aren't uploaded yet.",
   );
-  await composer.press("Enter");
-  await expect.poll(() => turnStarts().length).toBe(1);
-  await expect(attached(page)).toHaveCount(0);
-  const message = page.locator("article").filter({ hasText: "Clean this up" });
-  await expect(message).toContainText("sales.csv");
-  // A short message must not squeeze the file row onto two lines.
-  const preview = await message
-    .getByRole("button", { name: "Preview" })
-    .boundingBox();
-  const download = await message
-    .getByRole("button", { name: /^Download / })
-    .boundingBox();
-  expect(download!.y).toBe(preview!.y);
+  await holdTerminals(request);
+  try {
+    await composer.press("Enter");
+    await expect.poll(() => turnStarts().length).toBe(1);
+    await expect(composer).toHaveValue("");
+    await expect(tray).toHaveCount(0);
+    const message = page.locator("article").filter({ hasText: prompt });
+    await expect(message).toContainText("sales.csv");
+    // A short message must not squeeze the file row onto two lines.
+    const preview = await message
+      .getByRole("button", { name: "Preview" })
+      .boundingBox();
+    const download = await message
+      .getByRole("button", { name: /^Download / })
+      .boundingBox();
+    expect(download!.y).toBe(preview!.y);
+    await stopButton(page).click();
+    await expect(composer).toHaveValue(prompt);
+    await expect(ready).toContainText("sales.csv");
+
+    await composer.press("Enter");
+    await expect.poll(() => turnStarts().length).toBe(2);
+    const [first, second] = turnStarts();
+    expect(first!.media).toHaveLength(1);
+    expect(second).toMatchObject({
+      input: [{ text: prompt }],
+      media: first!.media,
+    });
+    expect(uploads).toBe(1);
+  } finally {
+    await postFixture(request, "terminal/reset");
+  }
 });
 
 test("a refused presentation can reference only a file chosen in the workspace", async ({
