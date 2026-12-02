@@ -290,6 +290,12 @@ const settings: readonly Setting[] = [
     keywords:
       "cpu memory disk processes host health 指标 内存 磁盘 进程 主机 资源",
   },
+  {
+    id: "operator-tasks",
+    section: "operator-tasks",
+    label: "Background tasks",
+    keywords: "harness diagnose failures operator 诊断 调度 任务 失败",
+  },
 ];
 
 export function findSettings(

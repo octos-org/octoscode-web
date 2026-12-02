@@ -134,6 +134,27 @@ export interface AuditQuery {
   readonly offset: number;
 }
 
+export interface OperatorTask {
+  readonly profileId: string;
+  readonly sessionId: string;
+  readonly taskId: string;
+  readonly tool: string;
+  readonly state: string;
+  readonly error: string | null;
+  readonly diagnostic:
+    | "terminal-failure"
+    | "retryable-failure"
+    | "orphaned"
+    | "stale"
+    | "missing-artifact"
+    | null;
+}
+
+export interface OperatorTasks {
+  readonly tasks: readonly OperatorTask[];
+  readonly partial: boolean;
+}
+
 export interface SystemMetrics {
   readonly cpu: {
     readonly usagePercent: number;
@@ -358,6 +379,19 @@ export function createAdminCommands(options: {
       const route = "admin/system/metrics" + (processes ? "?procs=1" : "");
       return read(parseMetrics(await call("GET", route, undefined, signal)));
     },
+    async operatorTasks(signal?: AbortSignal): Promise<OperatorTasks> {
+      const value = await call(
+        "GET",
+        "admin/operator/tasks",
+        undefined,
+        signal,
+      );
+      if (!isRecord(value) || typeof value.partial !== "boolean") {
+        throw new AdminRequestError("invalid", null);
+      }
+      const tasks = read(parseList(value.tasks, parseOperatorTask, 10_000));
+      return { tasks, partial: value.partial };
+    },
   };
 }
 
@@ -400,6 +434,49 @@ const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
     ? value
     : null;
+
+function parseOperatorTask(value: unknown): OperatorTask | null {
+  if (!isRecord(value)) return null;
+  const profileId = text(value.profile_id);
+  const sessionId = text(value.session_id);
+  const taskId = text(value.task_id);
+  const tool = text(value.tool_name);
+  const state = text(value.lifecycle_state);
+  if (
+    profileId === null ||
+    sessionId === null ||
+    taskId === null ||
+    tool === null ||
+    state === null
+  )
+    return null;
+  if (value.error != null && typeof value.error !== "string") return null;
+  const error = value.error ?? null;
+  return {
+    profileId,
+    sessionId,
+    taskId,
+    tool,
+    state,
+    error,
+    diagnostic: operatorTaskDiagnostic(value),
+  };
+}
+
+function operatorTaskDiagnostic(
+  task: Record<string, unknown>,
+): OperatorTask["diagnostic"] {
+  if (task.child_terminal_state === "terminal_failed")
+    return "terminal-failure";
+  if (task.child_terminal_state === "retryable_failed")
+    return "retryable-failure";
+  if (task.child_join_state === "orphaned") return "orphaned";
+  if (isRecord(task.derived)) {
+    if (task.derived.stale === true) return "stale";
+    if (task.derived.missing_artifact === true) return "missing-artifact";
+  }
+  return null;
+}
 
 function parseList<T>(
   value: unknown,

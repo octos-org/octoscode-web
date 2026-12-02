@@ -471,6 +471,10 @@ const AdminMetrics = lazyNamed(
   () => import("../features/admin/AdminMetrics.tsx"),
   (module) => module.AdminMetrics,
 );
+const AdminOperatorTasks = lazyNamed(
+  () => import("../features/admin/AdminOperatorTasks.tsx"),
+  (module) => module.AdminOperatorTasks,
+);
 
 import {
   AttachmentAccessContext,
@@ -6864,6 +6868,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     users: admin.status === "admin",
     audit: admin.status === "admin",
     metrics: admin.status === "admin",
+    "operator-tasks": admin.status === "admin",
   };
   // The palette searches the rows the sidebar lists for this mode, projected
   // only while it is open.
@@ -10015,6 +10020,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         />
                       </Suspense>
                     ),
+                    "operator-tasks": (
+                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
+                        <AdminOperatorTasks
+                          key={protocol.authorityKey}
+                          commands={admin.commands}
+                          endpoint={connection.endpoint}
+                        />
+                      </Suspense>
+                    ),
                   }
                 : {}),
               general: (
@@ -10822,6 +10836,7 @@ const SETTINGS_LABELS = {
   users: "Users",
   audit: "Audit log",
   metrics: "Server metrics",
+  "operator-tasks": "Background tasks",
   close: "Close settings",
 } as const;
 

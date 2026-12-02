@@ -216,6 +216,13 @@
   font-weight: 500;
 }
 
+.taskError {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+}
+
 .compactField select {
   width: auto;
   min-width: 9rem;
