@@ -30,6 +30,7 @@ import {
 } from "./sessions";
 import { observeFrames, observeSent } from "./turn-observers";
 import { axeViolations } from "./axe";
+import { instrument } from "./attention-probe";
 
 const DEFAULT_WORKSPACE = "/workspace/octoscode-web";
 
@@ -88,6 +89,7 @@ test.afterEach(async ({ request }) => {
 test("keeps a server-accepted turn and sibling records on the same pooled socket", async ({
   page,
 }) => {
+  await instrument(page);
   const cwd = "/srv/work/background-session";
   let ownerSocketSeen = false;
   let ownerSocketClosed = false;
@@ -115,6 +117,21 @@ test("keeps a server-accepted turn and sibling records on the same pooled socket
 
   await connectAndStartWorkspace(page, cwd);
   const sidebar = productNavigation(page);
+  const originalTitle = await page.title();
+  const notificationSettings = await openSettings(page);
+  const notifications = notificationSettings.getByRole("button", {
+    name: /browser notifications/,
+  });
+  const permissionRequests = () =>
+    page.evaluate(() => window.__attentionProbe.requests);
+  expect(await permissionRequests()).toBe(0);
+  await expect(notifications).toHaveAttribute("aria-pressed", "false");
+  await notifications.click();
+  await expect(notifications).toHaveAttribute("aria-pressed", "true");
+  expect(await permissionRequests()).toBe(1);
+  await notificationSettings
+    .getByRole("button", { name: "Close settings" })
+    .click();
   const sessions = sidebar.locator('[role="treeitem"][data-session-id]');
   const originalSessionId = await sessions
     .first()
@@ -123,6 +140,8 @@ test("keeps a server-accepted turn and sibling records on the same pooled socket
 
   await sendPrompt(page, "Continue this turn while I open another Session");
   await expect.poll(() => ownerSocketSeen).toBe(true);
+  const activity = sidebar.getByRole("region", { name: "In progress" });
+  await expect(activity.getByRole("button", { name: /Running/ })).toBeVisible();
 
   await newSessionIn(sidebar, "background-session");
 
@@ -130,6 +149,11 @@ test("keeps a server-accepted turn and sibling records on the same pooled socket
   await expect(
     sidebar.locator('[title="Completed in background"]'),
   ).toBeVisible();
+  await expect(activity).toHaveCount(0);
+  await expect(page).toHaveTitle(`(1) ${originalTitle}`);
+  expect(
+    await page.evaluate(() => window.__attentionProbe.notices),
+  ).toHaveLength(0);
   expect(ownerSocketClosed).toBe(false);
   await expect(
     page.getByText("Completed with pnpm check and all tests passing."),
@@ -137,6 +161,7 @@ test("keeps a server-accepted turn and sibling records on the same pooled socket
 
   const opensBeforeRefocus = ownerSocketReopens;
   await selectSession(sidebar, originalSessionId);
+  await expect(page).toHaveTitle(originalTitle);
   expect(ownerSocketClosed).toBe(false);
   expect(ownerSocketReopens).toBe(opensBeforeRefocus);
 
