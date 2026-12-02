@@ -850,7 +850,10 @@ const catalog: Readonly<Record<string, string>> = {
   "New conversation name": "新对话名称",
   "New credential (optional; otherwise reuse server configuration)":
     "新凭据（可选；否则复用服务器配置）",
-  "New line": "换行",
+  "New line": "新行号",
+  "Added line": "新增行",
+  "Removed line": "删除行",
+  "Unchanged line": "未改动行",
   "New loop prompt": "新循环任务提示词",
   "New monitor filter regex, optional": "新监视器筛选正则表达式（可选）",
   "New monitor name": "新监视器名称",
