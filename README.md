@@ -46,6 +46,16 @@ The app has two modes, switched under **Work mode** at the top of the sidebar
   chat is read-only; **Allow file outputs** lets it save files, which you then
   preview and download under **Outputs**. Needs Octos v2.1.0 or newer.
 
+**Make a local Git commit in Code.** After a turn finishes in a writable Git
+workspace, open **Panel** in the conversation header (the panel icon on a
+phone). Choose **Changes → This session → Review this turn for commit**. This
+requires a server that supports local turn commits. Review the patch and edit
+the commit message. Keep the current branch, or select **New local branch** and
+enter a name to leave your checkout on its current branch. **Cancel** closes the
+review. **Confirm local commit** commits only the changes recorded for that
+turn. Unrelated staged and unstaged changes stay in place. The commit stays
+local.
+
 From octoscode-web 1.0, both modes are on by default. **1.0 has not been
 released yet.** Until it is, releases up to v0.22 have Code mode only, and
 builds of `main` show Code only unless a tester turns on the Chat preview in

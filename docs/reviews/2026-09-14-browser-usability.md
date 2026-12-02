@@ -19,9 +19,9 @@ clipping its descendants.
 
 ## Checks and evidence
 
-- [settings-mobile.spec.ts](../../e2e/settings-mobile.spec.ts): two tests at
-  320×480 and 390×844. Actual wheel scrolling, diagnostic copying, button
-  bounds, Models form editing/cancellation, and focus restoration passed.
+- [settings-mobile.spec.ts](https://github.com/octos-org/octoscode-web/blob/34fd35fe063f4bc93dba0ebb6d49813f1142ccce/e2e/settings-mobile.spec.ts):
+  two tests at 320×480 and 390×844. Actual wheel scrolling, diagnostic copying,
+  button bounds, Models form editing/cancellation, and focus restoration passed.
 - [modal-stack.spec.ts](../../e2e/modal-stack.spec.ts): four tests at 320px and
   1280px. Keyboard traversal, counted interrupt RPCs, layered Escape behavior,
   IME Escape, and provider-confirmation focus passed on a separate Vite server

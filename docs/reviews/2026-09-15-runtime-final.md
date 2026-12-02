@@ -79,7 +79,7 @@ socket 的安全释放、完整跨浏览器 Session 目录，仍依赖此前报�
 原异步回调持有旧会话的 setTimeline，却没有复核当前会话归属，切换后可能把 Copied 或 Copy
 failed 写到新会话；clipboard
 API 缺失还会在 Promise 链建立前同步抛错。将帮助、状态、复制和不支持命令的展示逻辑移到
-[execute-local-command.ts](../../apps/web/src/features/commands/execute-local-command.ts)，所有入口、setTimeline 调用及 updater 内部检查调用方提供的身份验证，剪贴板成功和失败也检查。缺失 API、同步异常、异步拒绝都形成可见的 Copy
+[execute-local-command.ts](https://github.com/octos-org/octoscode-web/blob/34fd35fe063f4bc93dba0ebb6d49813f1142ccce/apps/web/src/features/commands/execute-local-command.ts)，所有入口、setTimeline 调用及 updater 内部检查调用方提供的身份验证，剪贴板成功和失败也检查。缺失 API、同步异常、异步拒绝都形成可见的 Copy
 failed，不会升级成应用崩溃或被当作模型提示。
 
 该模块只有展示数据和 setTimeline，没有 transport/RPC 方法；prompt 与 interrupt 仍由 App 同步分派。新增 12 项测试覆盖跨会话成功/失败、延迟模块调用、延迟 React
