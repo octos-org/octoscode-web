@@ -1,30 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildMonitorCreateParams,
-  buildSessionGoalSetParams,
-  goalEventGenerationAdmits,
-  parseAgentListResult,
-  parseAutonomyAgentRecord,
-  parseAutonomyCapabilities,
-  parseAutonomyGoalRecord,
-  parseAutonomyNotification,
-  parseLoopFireNowResult,
-  parseMonitorControlResult,
-  parseMonitorListResult,
-  parseSessionGoalCleared,
-  parseSessionGoalClearResult,
-  parseSessionGoalGetResult,
-  parseSessionGoalSetResult,
-  parseSessionGoalUpdated,
-  autonomySessionOwnsResult,
-  createAutonomyCommands,
-  sessionControlsTarget,
-} from "../src/autonomy.ts";
-
+import * as a from "../src/autonomy.ts";
 import { makeCaps } from "./fixtures/caps.ts";
 
 const scope = { session_id: "s1", profile_id: "dev" };
-
 const GOAL_RECORD = {
   goal_id: "goal_01",
   objective: "Ship the parity slice",
@@ -35,7 +13,6 @@ const GOAL_RECORD = {
   created_at_ms: 1_700_000_000_000,
   updated_at_ms: 1_700_000_000_500,
 };
-
 const LOOP_RECORD = {
   loop_id: "loop_01",
   ...scope,
@@ -48,7 +25,6 @@ const LOOP_RECORD = {
   created_at_ms: 1_700_000_000_000,
   updated_at_ms: 1_700_000_000_000,
 };
-
 const MONITOR_RECORD = {
   monitor_id: "monitor_01",
   ...scope,
@@ -66,7 +42,6 @@ const MONITOR_RECORD = {
   created_at_ms: 1_700_000_000_000,
   updated_at_ms: 1_700_000_000_000,
 };
-
 const AGENT_RECORD = {
   agent_id: "agent_01",
   session_id: "s1",
@@ -81,23 +56,22 @@ const AGENT_RECORD = {
   artifact_count: 0,
   artifacts: [],
 };
-
 const capabilities = (methods: string[], features: string[] = []) =>
   makeCaps({ methods, features });
 
 describe("autonomy capability gating", () => {
   it("requires both the method and its gating feature", () => {
-    const caps = parseAutonomyCapabilities(
-      capabilities(["session/goal/set"], ["coding.goal_runtime.v1"]),
-    );
-    expect(caps.goalSet).toBe(true);
-    // Method advertised but feature missing → fail closed.
     expect(
-      parseAutonomyCapabilities(capabilities(["session/goal/set"], [])).goalSet,
+      a.parseAutonomyCapabilities(
+        capabilities(["session/goal/set"], ["coding.goal_runtime.v1"]),
+      ).goalSet,
+    ).toBe(true);
+    expect(
+      a.parseAutonomyCapabilities(capabilities(["session/goal/set"], []))
+        .goalSet,
     ).toBe(false);
-    // Feature advertised but method missing → fail closed.
     expect(
-      parseAutonomyCapabilities(capabilities([], ["coding.goal_runtime.v1"]))
+      a.parseAutonomyCapabilities(capabilities([], ["coding.goal_runtime.v1"]))
         .goalSet,
     ).toBe(false);
   });
@@ -105,23 +79,20 @@ describe("autonomy capability gating", () => {
 
 describe("session ownership validation", () => {
   it("accepts only the exact owning session", () => {
-    expect(autonomySessionOwnsResult("s1", "s1")).toBe(true);
-    expect(autonomySessionOwnsResult("s1", "s2")).toBe(false);
-    expect(autonomySessionOwnsResult("s1", undefined)).toBe(false);
-    expect(autonomySessionOwnsResult("s1", 7)).toBe(false);
+    expect(a.autonomySessionOwnsResult("s1", "s1")).toBe(true);
+    expect(a.autonomySessionOwnsResult("s1", "s2")).toBe(false);
+    expect(a.autonomySessionOwnsResult("s1", undefined)).toBe(false);
+    expect(a.autonomySessionOwnsResult("s1", 7)).toBe(false);
   });
 });
 
 describe("goal contracts", () => {
-  // Wire chain: get/set/clear results round-trip, and malformed payloads
-  // fail closed. Guards the goal link of the OUP autonomy surface.
   it("parses goal get/set/clear results and rejects malformed payloads", () => {
     const get = (goal: unknown) =>
-      parseSessionGoalGetResult({ ...scope, goal });
+      a.parseSessionGoalGetResult({ ...scope, goal });
     expect(get(GOAL_RECORD)?.goal?.goal_id).toBe("goal_01");
     expect(get(null)?.goal).toBeNull();
-
-    const set = parseSessionGoalSetResult({
+    const set = a.parseSessionGoalSetResult({
       ...scope,
       goal: GOAL_RECORD,
       generation: 3,
@@ -129,10 +100,8 @@ describe("goal contracts", () => {
     });
     expect(set?.generation).toBe(3);
     expect(set?.goal.objective).toBe("Ship the parity slice");
-
-    // goal must be exactly null on clear; a nested record is a protocol error.
     const clear = (goal: unknown) =>
-      parseSessionGoalClearResult({
+      a.parseSessionGoalClearResult({
         ...scope,
         cleared: true,
         goal,
@@ -141,65 +110,53 @@ describe("goal contracts", () => {
       });
     expect(clear(null)?.cleared).toBe(true);
     expect(clear(GOAL_RECORD)).toBeNull();
-    expect(parseSessionGoalGetResult(scope)).toBeNull();
+    expect(a.parseSessionGoalGetResult(scope)).toBeNull();
     expect(get({ ...GOAL_RECORD, token_budget: "300000" })).toBeNull();
-    expect(parseAutonomyGoalRecord({ ...GOAL_RECORD, status: "" })).toBeNull();
+    expect(
+      a.parseAutonomyGoalRecord({ ...GOAL_RECORD, status: "" }),
+    ).toBeNull();
   });
 
-  // Deliberate decision: the client never invents a budget — an omitted
-  // budget stays omitted so the server owns the default. Think before
-  // adding client-side defaults here (goal budgets gate real spend).
   it("builds goal set params: trims, never defaults a budget, rejects invalid", () => {
-    const built = buildSessionGoalSetParams({
+    const built = a.buildSessionGoalSetParams({
       session_id: "s1",
       objective: "  Ship it  ",
     });
     expect(built).toEqual({ session_id: "s1", objective: "Ship it" });
     expect("token_budget" in (built ?? {})).toBe(false);
-
-    expect(
-      buildSessionGoalSetParams({
-        session_id: "s1",
-        objective: "Ship",
-        token_budget: 50_000,
-        status: "paused",
-      }),
-    ).toEqual({
+    const full = {
       session_id: "s1",
       objective: "Ship",
       token_budget: 50_000,
-      status: "paused",
-    });
-
+      status: "paused" as const,
+    };
+    expect(a.buildSessionGoalSetParams(full)).toEqual(full);
     for (const invalid of [
       { session_id: "s1", objective: " " },
-      // Zero/negative budgets are rejected server-side; fail closed early.
       { session_id: "s1", objective: "Ship", token_budget: 0 },
       { session_id: "s1", objective: "Ship", token_budget: -5 },
       { session_id: "s1", objective: "Ship", status: "bogus" },
       { session_id: "s1", objective: "Ship", transition_actor: "root" },
       { session_id: "", objective: "x" },
-    ]) {
-      expect(buildSessionGoalSetParams(invalid)).toBeNull();
-    }
+    ])
+      expect(a.buildSessionGoalSetParams(invalid)).toBeNull();
   });
 });
 
 describe("goal generation admission (#1959)", () => {
-  // Deliberate design: a goal event carries a monotonic generation and a
-  // late (older-generation) update must never resurrect a cleared goal.
-  // Generation 0 means an unstamped legacy backend and always applies.
   it("admits only newer generations; 0 means legacy", () => {
-    expect(goalEventGenerationAdmits(3, 4)).toBe(true);
-    expect(goalEventGenerationAdmits(3, 3)).toBe(false);
-    expect(goalEventGenerationAdmits(3, 2)).toBe(false);
-    // Clear stamped 5; a stale pre-clear update at 4 must drop.
-    expect(goalEventGenerationAdmits(5, 4)).toBe(false);
-    expect(goalEventGenerationAdmits(9, 0)).toBe(true);
-    expect(goalEventGenerationAdmits(0, 0)).toBe(true);
-
     expect(
-      parseSessionGoalUpdated({
+      [
+        [3, 4],
+        [3, 3],
+        [3, 2],
+        [5, 4],
+        [9, 0],
+        [0, 0],
+      ].map(([cur, next]) => a.goalEventGenerationAdmits(cur!, next!)),
+    ).toEqual([true, false, false, false, true, true]);
+    expect(
+      a.parseSessionGoalUpdated({
         session_id: "s1",
         goal: GOAL_RECORD,
         transition_actor: "backend",
@@ -207,7 +164,7 @@ describe("goal generation admission (#1959)", () => {
       })?.generation,
     ).toBe(6);
     expect(
-      parseSessionGoalCleared({
+      a.parseSessionGoalCleared({
         session_id: "s1",
         cleared: true,
         goal: null,
@@ -219,11 +176,8 @@ describe("goal generation admission (#1959)", () => {
 });
 
 describe("monitor contracts", () => {
-  // Deliberate decision: optional fields the caller did not set stay absent
-  // on the wire (no client-invented defaults), and unknown modes refuse
-  // before the wire instead of silently falling back to poll.
   it("builds monitor create params without inventing options", () => {
-    const built = buildMonitorCreateParams({
+    const built = a.buildMonitorCreateParams({
       session_id: "s1",
       name: "  watch-build  ",
       argv: ["./scripts/watch.sh"],
@@ -233,32 +187,15 @@ describe("monitor contracts", () => {
       name: "watch-build",
       argv: ["./scripts/watch.sh"],
     });
-    // Optional fields absent → absent on the wire too.
     expect("persistent" in (built ?? {})).toBe(false);
     expect("interval_seconds" in (built ?? {})).toBe(false);
-
-    expect(
-      buildMonitorCreateParams({
-        session_id: "s1",
-        name: "w",
-        argv: ["x"],
-        mode: "cron" as never,
-      }),
-    ).toBeNull();
-    expect(
-      buildMonitorCreateParams({
-        session_id: "s1",
-        name: "w",
-        argv: [],
-      }),
-    ).toBeNull();
-    expect(
-      buildMonitorCreateParams({ session_id: "s1", name: " ", argv: ["x"] }),
-    ).toBeNull();
+    for (const invalid of [
+      { session_id: "s1", name: "w", argv: ["x"], mode: "cron" as never },
+      { session_id: "s1", name: "w", argv: [] },
+      { session_id: "s1", name: " ", argv: ["x"] },
+    ])
+      expect(a.buildMonitorCreateParams(invalid)).toBeNull();
   });
-
-  // Wire chain: create/list/control results round-trip; control params and
-  // malformed results fail closed.
 });
 
 describe("agent inspection contracts", () => {
@@ -271,7 +208,7 @@ describe("agent inspection contracts", () => {
 
   it("rejects a foreign owner or conflicting envelope ID in agent notifications", () => {
     const parse = (agent: unknown, agentId = "agent_01") =>
-      parseAutonomyNotification({
+      a.parseAutonomyNotification({
         jsonrpc: "2.0",
         method: "agent/updated",
         params: { session_id: "s1", agent_id: agentId, agent },
@@ -281,9 +218,6 @@ describe("agent inspection contracts", () => {
     expect(parse({ ...AGENT, session_id: "foreign" })).toBeNull();
     expect(parse(AGENT, "other-id")).toBeNull();
   });
-
-  // Wire chain: record/list/status/output read round-trip; malformed
-  // payloads fail closed.
 });
 
 describe("autonomy notifications", () => {
@@ -291,21 +225,12 @@ describe("autonomy notifications", () => {
     const cases: Array<[string, Record<string, unknown>, string]> = [
       [
         "session/goal/updated",
-        {
-          goal: GOAL_RECORD,
-          transition_actor: "user",
-          generation: 2,
-        },
+        { goal: GOAL_RECORD, transition_actor: "user", generation: 2 },
         "goal_updated",
       ],
       [
         "session/goal/cleared",
-        {
-          cleared: true,
-          goal: null,
-          transition_actor: "user",
-          generation: 3,
-        },
+        { cleared: true, goal: null, transition_actor: "user", generation: 3 },
         "goal_cleared",
       ],
       ["loop/updated", { loop: LOOP_RECORD }, "loop_updated"],
@@ -324,7 +249,7 @@ describe("autonomy notifications", () => {
     ];
     for (const [method, params, kind] of cases) {
       expect(
-        parseAutonomyNotification({
+        a.parseAutonomyNotification({
           jsonrpc: "2.0",
           method,
           params: { session_id: "s1", ...params },
@@ -335,11 +260,6 @@ describe("autonomy notifications", () => {
 });
 
 describe("rc12 wire shapes: json! emits explicit null for absent Option fields", () => {
-  // Mirrors autonomy_loop_json / autonomy_monitor_json / autonomy_agent_json
-  // (agent_orchestrator.rs): Option::None serializes as null, the key is
-  // present. Only the audited NULLABLE fields are exercised per family — the
-  // required fields are covered by the plain record fixtures above — so the
-  // fixture carries just those nulls plus the minimal required keys.
   const LOOP_WITH_NULLS = {
     ...LOOP_RECORD,
     mode: "self_paced",
@@ -347,7 +267,6 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
     next_run_at_ms: null,
     last_run_at_ms: null,
   };
-
   const MONITOR_WITH_NULLS = {
     ...MONITOR_RECORD,
     mode: "stream",
@@ -358,7 +277,6 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
     last_fired_at_ms: null,
     expires_at_ms: null,
   };
-
   const AGENT_WITH_NULLS = {
     ...AGENT_RECORD,
     parent_agent_id: null,
@@ -371,17 +289,14 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
   };
 
   it("accepts list/control/fire results carrying nulls", () => {
-    const listed = parseMonitorListResult({
+    const listed = a.parseMonitorListResult({
       ...scope,
       monitors: [MONITOR_WITH_NULLS],
     });
     expect(listed?.monitors).toHaveLength(1);
     expect(listed?.monitors[0]?.filter_regex).toBeUndefined();
-    // persistent is a required boolean field on this wire row (not one of
-    // the audited nullables), so the spread keeps MONITOR_RECORD's value.
     expect(listed?.monitors[0]?.persistent).toBe(MONITOR_RECORD.persistent);
-
-    const controlled = parseMonitorControlResult({
+    const controlled = a.parseMonitorControlResult({
       ...scope,
       monitor_id: "monitor_01",
       monitor: {
@@ -394,8 +309,7 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
       deleted: false,
     });
     expect(controlled?.monitor.pause_reason).toBe("user");
-
-    const fired = parseLoopFireNowResult({
+    const fired = a.parseLoopFireNowResult({
       ...scope,
       loop_id: "loop_01",
       loop: LOOP_WITH_NULLS,
@@ -405,36 +319,30 @@ describe("rc12 wire shapes: json! emits explicit null for absent Option fields",
     });
     expect(fired?.loop.mode).toBe("self_paced");
     expect(fired?.loop.next_run_at_ms).toBeUndefined();
-
-    const agent = parseAutonomyAgentRecord(AGENT_WITH_NULLS);
-    expect(agent?.parent_agent_id).toBeUndefined();
     expect(
-      parseAgentListResult({
-        ...scope,
-        agents: [AGENT_WITH_NULLS],
-      })?.agents,
+      a.parseAutonomyAgentRecord(AGENT_WITH_NULLS)?.parent_agent_id,
+    ).toBeUndefined();
+    expect(
+      a.parseAgentListResult({ ...scope, agents: [AGENT_WITH_NULLS] })?.agents,
     ).toHaveLength(1);
   });
 });
 
 describe("scoped list ownership (session_controls_target mirror)", () => {
   it("base-key matching mirrors Core: topic scope sees its base session", () => {
-    expect(sessionControlsTarget("telegram:1#research", "telegram:1")).toBe(
+    expect(a.sessionControlsTarget("telegram:1#research", "telegram:1")).toBe(
       true,
     );
-    expect(sessionControlsTarget("telegram:1", "telegram:1#research")).toBe(
+    expect(a.sessionControlsTarget("telegram:1", "telegram:1#research")).toBe(
       true,
     );
-    expect(sessionControlsTarget("telegram:1#a", "telegram:1#b")).toBe(true);
-    expect(sessionControlsTarget("telegram:1", "telegram:2")).toBe(false);
+    expect(a.sessionControlsTarget("telegram:1#a", "telegram:1#b")).toBe(true);
+    expect(a.sessionControlsTarget("telegram:1", "telegram:2")).toBe(false);
   });
 
-  // Same guard across the three families: a scoped list keeps base/topic
-  // children and drops foreign ones, and the envelope session must echo
-  // the request exactly (a wrong or null echo is a protocol violation).
   const owner = "dev:local:tui";
   const foreign = { session_id: "s2" };
-  type Commands = ReturnType<typeof createAutonomyCommands>;
+  type Commands = ReturnType<typeof a.createAutonomyCommands>;
   const cases = [
     {
       family: "loop",
@@ -457,9 +365,7 @@ describe("scoped list ownership (session_controls_target mirror)", () => {
       ],
       ids: ["m1"],
       read: async (c: Commands) =>
-        (await c.monitor.listMonitors(owner)).monitors.map(
-          (row) => row.monitor_id,
-        ),
+        (await c.monitor.listMonitors(owner)).monitors.map((r) => r.monitor_id),
     },
     {
       family: "agent",
@@ -477,7 +383,7 @@ describe("scoped list ownership (session_controls_target mirror)", () => {
     "scopes a $family list to its base/topic children and enforces the envelope echo",
     async ({ key, rows, ids, read }) => {
       const commands = (session_id: string | null, entries: typeof rows) =>
-        createAutonomyCommands({
+        a.createAutonomyCommands({
           request: async () => ({
             session_id,
             profile_id: "dev",
@@ -485,11 +391,10 @@ describe("scoped list ownership (session_controls_target mirror)", () => {
           }),
         });
       expect(await read(commands(owner, rows))).toEqual(ids);
-      for (const echo of ["s1", null]) {
+      for (const echo of ["s1", null])
         await expect(read(commands(echo, []))).rejects.toThrow(
           /does not exactly match/,
         );
-      }
     },
   );
 });

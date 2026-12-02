@@ -21,6 +21,18 @@ import {
   parseSessionBrowserWatchResult,
   resolveSessionBrowserRef,
 } from "./session-browser.ts";
+import {
+  STORAGE_CLEANUP_APPLY_METHOD,
+  STORAGE_CLEANUP_FEATURE,
+  STORAGE_CLEANUP_PREVIEW_METHOD,
+  STORAGE_USAGE_FEATURE,
+  STORAGE_USAGE_METHOD,
+  parseStorageCleanupApplyResult,
+  parseStorageCleanupPreviewResult,
+  parseStorageUsageResult,
+  type StorageCleanupPreviewParams,
+  type StorageUsageParams,
+} from "./storage.ts";
 import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import {
   bindDeliveredText,
@@ -195,6 +207,8 @@ export const DEFAULT_UI_FEATURES = [
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   "workspace.session_refs.v1",
   SESSION_BROWSER_VIEW_FEATURE,
+  STORAGE_USAGE_FEATURE,
+  STORAGE_CLEANUP_FEATURE,
 ] as const;
 
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -1015,6 +1029,34 @@ export class OctosUiClient {
       SESSION_BROWSER_UNWATCH,
       { watch_id: watchId },
       (value) => parseSessionBrowserUnwatchResult(value, watchId),
+    );
+  }
+
+  readStorageUsage(params: StorageUsageParams = {}) {
+    const body: Record<string, string> = {};
+    if (params.profile_id) body.profile_id = params.profile_id;
+    if (params.session_id) body.session_id = params.session_id;
+    return this.validatedRequest(STORAGE_USAGE_METHOD, body, (value) =>
+      parseStorageUsageResult(value),
+    );
+  }
+
+  previewStorageCleanup(params: StorageCleanupPreviewParams) {
+    const body: Record<string, string> = { target: params.target };
+    if (params.profile_id) body.profile_id = params.profile_id;
+    if (params.session_id) body.session_id = params.session_id;
+    return this.validatedRequest(
+      STORAGE_CLEANUP_PREVIEW_METHOD,
+      body,
+      (value) => parseStorageCleanupPreviewResult(value),
+    );
+  }
+
+  applyStorageCleanup(planId: string) {
+    return this.validatedRequest(
+      STORAGE_CLEANUP_APPLY_METHOD,
+      { plan_id: planId },
+      (value) => parseStorageCleanupApplyResult(value),
     );
   }
 

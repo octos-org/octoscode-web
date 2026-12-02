@@ -44,6 +44,28 @@ export {
   type SessionBrowserWatchEndedEvent,
   type SessionBrowserWatchResult,
 } from "./session-browser.ts";
+export {
+  STORAGE_CLEANUP_APPLY_METHOD,
+  STORAGE_CLEANUP_FEATURE,
+  STORAGE_CLEANUP_PREVIEW_METHOD,
+  STORAGE_USAGE_FEATURE,
+  STORAGE_USAGE_METHOD,
+  parseStorageCleanupApplyResult,
+  parseStorageCleanupPreviewResult,
+  parseStorageUsageResult,
+  readStorageErrorReason,
+  supportsStorageCleanup,
+  supportsStorageUsage,
+  type StorageCategoryKey,
+  type StorageCategoryUsage,
+  type StorageCleanupApplyResult,
+  type StorageCleanupFailure,
+  type StorageCleanupPreviewParams,
+  type StorageCleanupPreviewResult,
+  type StorageCleanupTarget,
+  type StorageUsageParams,
+  type StorageUsageResult,
+} from "./storage.ts";
 export { branchAtSessionOpen } from "./session.ts";
 export type {
   TurnCommitCommands,

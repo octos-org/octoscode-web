@@ -3,16 +3,27 @@
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: var(--dsw-space-3);
+  padding-bottom: var(--dsw-space-4);
   color: var(--dsw-alias-label-primary);
   min-width: 0;
 }
 .storage h2,
+.storage h3,
+.storage h4,
 .storage p,
 .categories {
   margin: 0;
 }
 .storage h2 {
   font-size: 1.2rem;
+}
+.storage h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.storage h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 .storage p {
   color: var(--dsw-alias-label-secondary);
@@ -28,13 +39,23 @@
 .storage select,
 .storage button {
   max-width: 100%;
-  min-height: 2.5rem;
-  padding: 0.4rem 0.7rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.75rem;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 8px;
   color: inherit;
   background: var(--dsw-alias-button-elevated-fill);
   font: inherit;
+  cursor: pointer;
+}
+.storage button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.storage button:focus-visible,
+.storage select:focus-visible {
+  outline: 2px solid var(--dsw-alias-accent-primary, currentColor);
+  outline-offset: 2px;
 }
 .storage select {
   width: 100%;
@@ -62,4 +83,37 @@
 /* A failed read takes the row's width, under its label. */
 .categories > div > dd.failed {
   flex-basis: 100%;
+}
+.cleanupSection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--dsw-space-3);
+  width: 100%;
+  padding-top: var(--dsw-space-2);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-2);
+  width: 100%;
+}
+.previewBox,
+.resultBox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--dsw-space-2);
+  width: 100%;
+  padding: var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-surface-secondary, transparent);
+}
+.resultBox p {
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+}
+.confirmButton {
+  font-weight: 600;
+  border-color: var(--dsw-alias-danger-border, var(--dsw-alias-border-l1));
+  color: var(--dsw-alias-danger-label, inherit);
 }

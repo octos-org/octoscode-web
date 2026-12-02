@@ -235,14 +235,13 @@ describe("runtime inventory contracts", () => {
   });
   it("a mutation result it can't read yields no connector, not an error", () => {
     const unread = { created: false, deleted: false, listed: false };
-    expect(parseMcpConnectorMutation(null)).toEqual(unread);
-    expect(parseMcpConnectorMutation({ connector: { id: 1 } })).toEqual(unread);
-    expect(
-      parseMcpConnectorMutation({ connector: { id: "a", name: "b" } }),
-    ).toEqual(unread);
-    expect(
-      parseMcpConnectorMutation({ runtime: { restart_required: "yes" } }),
-    ).toEqual(unread);
+    for (const raw of [
+      null,
+      { connector: { id: 1 } },
+      { connector: { id: "a", name: "b" } },
+      { runtime: { restart_required: "yes" } },
+    ])
+      expect(parseMcpConnectorMutation(raw)).toEqual(unread);
   });
   it("marks a connector the server already lists, and carries a rebuild failure", () => {
     expect(
@@ -452,26 +451,14 @@ describe("runtime inventory contracts", () => {
     });
 
     it("refuses a start result it can't open, and methods it wasn't offered", async () => {
-      const bad = createInventoryCommands(
-        {
-          request: async () => ({
-            ...started,
-            authorization_url: "javascript:alert(1)",
-          }),
-        },
-        "s1",
-        "p1",
+      const bad = inventory(
+        async () => ({ ...started, authorization_url: "javascript:alert(1)" }),
         oauthCapabilities,
       );
       await expect(bad.startOAuth("mcp-1")).rejects.toThrow(
         "Invalid OAuth start result",
       );
-      const none = createInventoryCommands(
-        { request: async () => started },
-        "s1",
-        "p1",
-        managementCapabilities,
-      );
+      const none = inventory(async () => started);
       await expect(none.startOAuth("mcp-1")).rejects.toThrow("not advertised");
       await expect(none.revokeOAuth("mcp-1")).rejects.toThrow("not advertised");
     });
