@@ -136,7 +136,7 @@ import {
   type PermissionProfileSelection,
   type PlanUpdated,
   type ProfileLlmModel,
-  type SessionBrowserStatus,
+  type SessionBrowserState,
   type WorkMode,
 } from "@octos-org/octoscode-client/protocol";
 import {
@@ -3759,35 +3759,57 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const [browserProbe, setBrowserProbe] = useState<{
     sessionId: string;
-    status: SessionBrowserStatus;
+    sessionRef: string;
+    state: SessionBrowserState;
+    authorized: boolean;
     everAuthorized: boolean;
   } | null>(null);
   useEffect(() => {
     const opened = session.opened;
     const client = protocol.client;
     if (!session.connected || !opened || !client || !browserAdvertised) return;
-    let live = true;
+    const controller = new AbortController();
     const targetSessionId = opened.session_id;
-    client.readSessionBrowserStatus(targetSessionId).then(
-      (status) => {
-        if (!live) return;
-        setBrowserProbe((current) => ({
+    void client
+      .resolveSessionBrowserRef(
+        opened.capabilities,
+        {
+          openedSessionRef: opened.session_ref,
+          profileId: opened.active_profile_id,
           sessionId: targetSessionId,
-          status,
-          everAuthorized:
-            status.authorized ||
-            (current?.sessionId === targetSessionId && current.everAuthorized),
-        }));
-      },
-      () => {
-        if (!live) return;
+          cwd: opened.workspace_root,
+        },
+        controller.signal,
+      )
+      .then((sessionRef) => {
+        if (controller.signal.aborted) return;
+        if (!sessionRef) {
+          setBrowserProbe((current) =>
+            current?.sessionId === targetSessionId ? current : null,
+          );
+          return;
+        }
+        return client.readSessionBrowser(sessionRef).then((state) => {
+          if (controller.signal.aborted) return;
+          setBrowserProbe({
+            sessionId: targetSessionId,
+            sessionRef,
+            state,
+            authorized: true,
+            everAuthorized: true,
+          });
+        });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
         setBrowserProbe((current) =>
-          current?.sessionId === targetSessionId ? current : null,
+          current?.sessionId === targetSessionId
+            ? { ...current, authorized: false }
+            : null,
         );
-      },
-    );
+      });
     return () => {
-      live = false;
+      controller.abort();
     };
   }, [
     browserAdvertised,
@@ -3808,7 +3830,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     browserAdvertised &&
     Boolean(
       currentBrowserProbe &&
-      (currentBrowserProbe.status.authorized ||
+      (currentBrowserProbe.authorized ||
         (currentBrowserProbe.everAuthorized && selectedPanelTab === "browser")),
     );
   const activePanelTab =
@@ -4148,22 +4170,36 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       editScope={JSON.stringify([protocol.authorityKey, editSession])}
       access={attachmentAccess}
       browser={
-        browserAvailable && protocol.client && session.opened
+        browserAvailable &&
+        currentBrowserProbe &&
+        protocol.client &&
+        session.opened
           ? {
               client: protocol.client,
-              sessionId: session.opened.session_id,
+              sessionRef: currentBrowserProbe.sessionRef,
               connected: session.connected,
               authorityKey: protocol.authorityKey,
-              initialStatus: currentBrowserProbe?.status ?? null,
-              onStatusChange: (nextStatus) =>
-                setBrowserProbe((current) => ({
-                  sessionId: nextStatus.sessionId,
-                  status: nextStatus,
-                  everAuthorized:
-                    nextStatus.authorized ||
-                    (current?.sessionId === nextStatus.sessionId &&
-                      current.everAuthorized),
-                })),
+              initialState: currentBrowserProbe.state,
+              onStateChange: (nextState) =>
+                setBrowserProbe((current) =>
+                  current && current.sessionRef === nextState.sessionRef
+                    ? { ...current, state: nextState }
+                    : current,
+                ),
+              onAccessEnded: (reason) => {
+                if (
+                  reason === "access_revoked" ||
+                  reason === "session_deleted" ||
+                  reason === "denied"
+                ) {
+                  setBrowserProbe((current) =>
+                    current &&
+                    current.sessionRef === currentBrowserProbe.sessionRef
+                      ? { ...current, authorized: false }
+                      : current,
+                  );
+                }
+              },
             }
           : null
       }

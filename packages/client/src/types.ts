@@ -554,6 +554,7 @@ export interface SessionOpenParams {
 
 export interface SessionOpened {
   session_id: string;
+  session_ref?: string;
   active_profile_id?: string;
   cursor?: UiCursor;
   capabilities?: UiProtocolCapabilities;
@@ -566,6 +567,7 @@ export interface SessionOpened {
 
 export interface SessionOpenResult {
   opened: SessionOpened;
+  session_ref?: string;
 }
 
 export interface SessionHydrateParams {

@@ -15,13 +15,14 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     Outputs: "产物",
     Browser: "浏览器",
     Instructions: "说明",
-    // Browser (N112 Phase 1 read-only live view)
+    // Browser (N112 Phase 1 read-only live view / UPCR-2026-R7BCE8E32)
     Live: "实时",
     "Reset view": "复位视图",
     "Read-only": "只读",
     "Delayed frame": "画面延迟",
-    "Private sign-in": "私密登录中",
     "Access revoked": "权限已收回",
+    "Session deleted": "会话已删除",
+    "View ended": "查看已结束",
     "Updated just now": "刚刚更新",
     "Updated {seconds}s ago": "{seconds} 秒前更新",
     "Delayed — last frame {seconds}s ago": "画面延迟 — 上一帧为 {seconds} 秒前",
@@ -44,18 +45,26 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
       "只读查看。缩放和平移仅影响本机画面。",
     "Access to the live browser view was revoked. Previous frames have been cleared.":
       "实时浏览器查看权限已被收回，旧画面已清除。",
-    "Private sign-in is active. Live viewing is paused and previous frames have been cleared.":
-      "当前处于私密登录模式，实时查看已暂停且旧画面已清除。",
-    "Shared transcripts do not include live browser access.":
-      "分享的对话记录不包含实时浏览器访问权限。",
+    "This session was deleted. Previous frames have been cleared.":
+      "此会话已删除，旧画面已清除。",
+    "Session browser viewing was disabled on this server. Previous frames have been cleared.":
+      "服务器已停用会话浏览器查看功能，旧画面已清除。",
+    "Live viewing moved to a newer browser watch in this connection.":
+      "实时查看已切换至当前连接中的新观看会话。",
+    "The server is stopping. Live view cleared.":
+      "服务器正在停止，实时画面已清除。",
     "You do not have permission to view this session's live browser.":
       "你没有查看此会话实时浏览器的权限。",
     "No browser executable is available on this server.":
       "此服务器上没有可用的浏览器程序。",
     "Session browser viewing is disabled on this server.":
       "此服务器已禁用会话浏览器查看功能。",
-    "This server has reached its concurrent browser or viewer limit.":
-      "此服务器已达到并发浏览器或查看者上限。",
+    "This session's tool policy does not permit the browser tool.":
+      "当前会话的工具策略不允许使用浏览器工具。",
+    "This server has reached its concurrent browser limit.":
+      "此服务器已达到并发浏览器上限。",
+    "This session has reached its concurrent viewer limit.":
+      "此会话已达到同时观看人数上限。",
     "The session browser stopped unexpectedly. Your session history is unaffected.":
       "会话浏览器意外停止，你的会话历史不受影响。",
     "Frame capture failed. Live viewing stopped rather than showing a stale picture.":
@@ -64,8 +73,6 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
       "会话浏览器因达到内存上限而停止。",
     "The session browser stopped after reaching its storage limit.":
       "会话浏览器因达到存储上限而停止。",
-    "The session browser closed after being idle.":
-      "会话浏览器因长时间空闲已关闭。",
     "The live browser view is currently unavailable.":
       "实时浏览器画面当前不可用。",
     "Workspace instructions ({file})": "工作区说明（{file}）",

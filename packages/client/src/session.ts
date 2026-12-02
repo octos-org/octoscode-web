@@ -12,13 +12,24 @@ export function parseSessionOpenResult(
 ): SessionOpenResult | null {
   if (!isRecord(value)) return null;
   const opened = parseSessionOpened(value.opened);
-  return opened ? { opened } : null;
+  if (!opened) return null;
+  const sessionRef = isNonEmptyString(value.session_ref)
+    ? value.session_ref
+    : opened.session_ref;
+  return {
+    opened:
+      sessionRef && opened.session_ref !== sessionRef
+        ? { ...opened, session_ref: sessionRef }
+        : opened,
+    ...(sessionRef ? { session_ref: sessionRef } : {}),
+  };
 }
 
 function parseSessionOpened(value: unknown): SessionOpened | null {
   if (
     !isRecord(value) ||
     !isNonEmptyString(value.session_id) ||
+    (value.session_ref !== undefined && !isNonEmptyString(value.session_ref)) ||
     (value.active_profile_id !== undefined &&
       !isNonEmptyString(value.active_profile_id)) ||
     (value.workspace_root !== undefined &&
@@ -38,6 +49,9 @@ function parseSessionOpened(value: unknown): SessionOpened | null {
   if (cursor === null || capabilities === null) return null;
   return {
     session_id: value.session_id,
+    ...(typeof value.session_ref === "string"
+      ? { session_ref: value.session_ref }
+      : {}),
     ...(typeof value.active_profile_id === "string"
       ? { active_profile_id: value.active_profile_id }
       : {}),
