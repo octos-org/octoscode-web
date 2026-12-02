@@ -66,9 +66,10 @@ interface SessionSidebarProps extends Omit<ProductSidebarProps, "workspaces"> {
   chatCatalogError?: string | undefined;
   /** N77: row keys archived in this browser; the open session stays listed. */
   archivedKeys?: ReadonlySet<string> | undefined;
-  /** N91: browser-local pinned session row keys and tag lists by row key. */
-  pinnedSessionKeys?: ReadonlySet<string> | undefined;
-  sessionTagsByKey?: ReadonlyMap<string, readonly string[]> | undefined;
+  /** Decorate the rows already projected for this sidebar with local pins and tags. */
+  withOrganization?:
+    | ((workspace: ProductSidebarWorkspace) => ProductSidebarWorkspace)
+    | undefined;
 }
 
 /** Session rows are presentation of server-confirmed references in this tab. */
@@ -94,8 +95,7 @@ export function SessionSidebar({
   chatSessions,
   chatCatalogError,
   archivedKeys,
-  pinnedSessionKeys,
-  sessionTagsByKey,
+  withOrganization,
   ...sidebarProps
 }: SessionSidebarProps) {
   const t = useUiText();
@@ -212,27 +212,8 @@ export function SessionSidebar({
       archivedKeys,
       selectedSessionId,
     );
-    if (!pinnedSessionKeys?.size && !sessionTagsByKey?.size) return visible;
-    return visible.map((workspace) => ({
-      ...workspace,
-      sessions: workspace.sessions.map((session) => {
-        const pinned = Boolean(pinnedSessionKeys?.has(session.id));
-        const tags = sessionTagsByKey?.get(session.id);
-        if (!pinned && !tags?.length) return session;
-        return {
-          ...session,
-          ...(pinned ? { pinned: true } : {}),
-          ...(tags?.length ? { tags } : {}),
-        };
-      }),
-    }));
-  }, [
-    archivedKeys,
-    pinnedSessionKeys,
-    selectedSessionId,
-    sessionTagsByKey,
-    workspaces,
-  ]);
+    return withOrganization ? visible.map(withOrganization) : visible;
+  }, [archivedKeys, selectedSessionId, workspaces, withOrganization]);
 
   return (
     <ProductSidebar
@@ -305,18 +286,13 @@ export function projectSessionWorkspaces(
     ...(peerDirectory ? [...peerDirectory.keys()] : []),
   ]);
   const projectRow = (
-    workspaceRoot: string,
+    productId: string,
     item: Pick<
       WorkspaceSessionRow,
       "sessionId" | "profileId" | "lastPrompt"
     > & { title: string },
     updatedAt: number | undefined,
   ): ProductSidebarSession => {
-    const productId = workspaceSessionKey(
-      workspaceRoot,
-      item.profileId,
-      item.sessionId,
-    );
     const active = productId === selectedSessionId;
     const background = backgroundBySession.get(productId);
     const updatedLabel = formatRelativeTime(updatedAt);
@@ -375,14 +351,14 @@ export function projectSessionWorkspaces(
         .filter((row) => !peerSessionIds.has(row.sessionId))
         .sort((left, right) => right.updatedAt - left.updatedAt)
         .map((row) => {
-          const selected =
-            workspaceSessionKey(
-              row.workspaceRoot,
-              row.profileId,
-              row.sessionId,
-            ) === selectedSessionId;
-          return projectRow(
+          const productId = workspaceSessionKey(
             row.workspaceRoot,
+            row.profileId,
+            row.sessionId,
+          );
+          const selected = productId === selectedSessionId;
+          return projectRow(
+            productId,
             {
               ...row,
               title:
@@ -406,6 +382,12 @@ export function projectSessionWorkspaces(
     codeSessions,
     workMode === "code" && openedChat ? "" : activeWorkspacePath,
   );
+  const knownByWorkspace = new Map<string, KnownSessionRef[]>();
+  for (const ref of codeSessions) {
+    const rows = knownByWorkspace.get(ref.workspaceRoot);
+    if (rows) rows.push(ref);
+    else knownByWorkspace.set(ref.workspaceRoot, [ref]);
+  }
   const projected: ProductSidebarWorkspace[] = workspaces.map((workspace) => {
     const isActiveWorkspace = workspace.path === activeWorkspacePath;
     // A workspace the server has not attested a scoped listing for keeps
@@ -413,9 +395,10 @@ export function projectSessionWorkspaces(
     const listed = sessionCatalog?.get(workspace.path);
     const catalog = listed?.status === "unscoped" ? undefined : listed;
     const sourceSessions = mergeWorkspaceSessionRows(
-      codeSessions.filter((item) => item.workspaceRoot === workspace.path),
+      knownByWorkspace.get(workspace.path) ?? [],
       catalog?.sessions ?? [],
     )
+      .filter((item) => !peerSessionIds.has(item.sessionId))
       .map((item) => {
         const productId = workspaceSessionKey(
           workspace.path,
@@ -426,42 +409,53 @@ export function projectSessionWorkspaces(
         const backgroundPrompt =
           backgroundBySession.get(productId)?.firstPrompt;
         const peerName = peerDirectory?.get(item.sessionId)?.name;
-        return {
-          sessionId: item.sessionId,
-          profileId: item.profileId,
-          title:
-            (peerName ? t("Peer {value0}", { value0: peerName }) : null) ??
-            item.title ??
-            (selected
-              ? activePromptTitle
-              : backgroundPrompt
-                ? sessionTitleFromPrompt(backgroundPrompt)
-                : null) ??
-            (selected && sessionError ? item.sessionId : null) ??
-            t("New session"),
-          lastPrompt: item.lastPrompt ?? null,
-          updatedAt: item.updatedAt,
-        };
-      })
-      .filter((item) => !peerSessionIds.has(item.sessionId));
+        return projectRow(
+          productId,
+          {
+            sessionId: item.sessionId,
+            profileId: item.profileId,
+            title:
+              (peerName ? t("Peer {value0}", { value0: peerName }) : null) ??
+              item.title ??
+              (selected
+                ? activePromptTitle
+                : backgroundPrompt
+                  ? sessionTitleFromPrompt(backgroundPrompt)
+                  : null) ??
+              (selected && sessionError ? item.sessionId : null) ??
+              t("New session"),
+            lastPrompt: item.lastPrompt ?? null,
+          },
+          item.updatedAt,
+        );
+      });
+    const openedId =
+      opened && isActiveWorkspace
+        ? workspaceSessionKey(
+            workspace.path,
+            opened.active_profile_id ?? "",
+            opened.session_id,
+          )
+        : null;
     if (
-      isActiveWorkspace &&
       opened &&
+      openedId &&
       !(workMode === "code" && openedChat) &&
       !peerSessionIds.has(opened.session_id) &&
-      !sourceSessions.some(
-        (item) =>
-          item.sessionId === opened?.session_id &&
-          item.profileId === (opened.active_profile_id ?? ""),
-      )
+      !sourceSessions.some((item) => item.id === openedId)
     ) {
-      sourceSessions.unshift({
-        sessionId: opened.session_id,
-        profileId: opened.active_profile_id ?? "",
-        title: activePromptTitle ?? t("New session"),
-        lastPrompt: null,
-        updatedAt: Date.now(),
-      });
+      sourceSessions.unshift(
+        projectRow(
+          openedId,
+          {
+            sessionId: opened.session_id,
+            profileId: opened.active_profile_id ?? "",
+            title: activePromptTitle ?? t("New session"),
+            lastPrompt: null,
+          },
+          Date.now(),
+        ),
+      );
     }
     return {
       id: workspace.id,
@@ -479,9 +473,7 @@ export function projectSessionWorkspaces(
       ...(catalog?.status === "error" && catalog.error
         ? { sessionCatalogError: catalog.error }
         : {}),
-      sessions: sourceSessions.map((item) =>
-        projectRow(workspace.path, item, item.updatedAt),
-      ),
+      sessions: sourceSessions,
     };
   });
   return projected;

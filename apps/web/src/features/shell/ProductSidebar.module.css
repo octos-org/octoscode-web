@@ -643,6 +643,8 @@
 }
 
 .sessionRow {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(1.5rem + var(--dsw-space-2));
   display: flex;
   flex: 1;
   min-width: 0;

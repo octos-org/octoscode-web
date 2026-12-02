@@ -81,7 +81,6 @@ import {
 import {
   useSessionOrganization,
   type SessionOrganizationPrincipal,
-  type SessionOrganizationWorkspaceSlice,
 } from "../features/shell/use-session-organization.ts";
 import type { BulkRow } from "../features/shell/SessionBulkBar.tsx";
 import {
@@ -999,6 +998,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   )
     setDiscoveryChoice(null);
   const fleetRouteActive = productRoute === "fleet";
+  // Mount on first visit, then keep the user's fleet form across navigation.
+  const [hasOpenedFleet, setHasOpenedFleet] = useState(false);
+  useEffect(() => {
+    if (fleetRouteActive) setHasOpenedFleet(true);
+  }, [fleetRouteActive]);
+  const mountFleet = fleetRouteActive || hasOpenedFleet;
   const scheduledRouteActive = productRoute === "scheduled";
   const discoverRouteActive = productRoute === "discover";
   const expertsRouteActive = productRoute === "experts";
@@ -1694,6 +1699,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       });
     return [...rows.values()];
   }, [usageSessions, chatSessions, catalogProfileId, session.opened]);
+  // The sidebar already receives the server catalog separately. Pass the
+  // tab's own references here so the same server rows aren't merged twice.
+  const sidebarKnownSessions = useMemo(() => {
+    const retained = !twoModes
+      ? [
+          ...workspaceProduct.backgroundTurns,
+          ...chatSessions.map((row) => ({ ...row, workMode: "chat" as const })),
+        ]
+      : workspaceProduct.backgroundTurns;
+    return mergeConfirmedRetainedSessions(knownSessions, retained).filter(
+      (ref) => !deletedSessionIds.includes(ref.sessionId),
+    );
+  }, [
+    knownSessions,
+    workspaceProduct.backgroundTurns,
+    chatSessions,
+    twoModes,
+    deletedSessionIds,
+  ]);
   const navigableSessions = useMemo(() => {
     const catalogRefs = [...visibleCatalog.values()].flatMap(
       (workspace) => workspace.sessions,
@@ -1712,6 +1736,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     deletedSessionIds,
   ]);
   const recentOutputSessions = useMemo((): RecentOutputSession[] => {
+    if (!recentOutputsRouteActive && !paletteOpen) return [];
     const rows = new Map<string, RecentOutputSession>();
     for (const [workspaceRoot, workspace] of visibleCatalog.entries()) {
       const workspaceLabel = workspaceName(workspaceRoot);
@@ -1786,6 +1811,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }
     return [...rows.values()];
   }, [
+    recentOutputsRouteActive,
+    paletteOpen,
     visibleCatalog,
     chatSessions,
     navigableSessions,
@@ -1860,6 +1887,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       interactions.question,
     ],
   );
+  const sidebarBackgroundTurns = useMemo(
+    () =>
+      workspaceProduct.backgroundTurns.filter(
+        (
+          turn,
+        ): turn is typeof turn & {
+          state: Exclude<typeof turn.state, "idle">;
+        } => turn.state !== "idle",
+      ),
+    [workspaceProduct.backgroundTurns],
+  );
   const liveSessions = useMemo(
     () =>
       selectedLive
@@ -1869,6 +1907,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const activityRows = useMemo(() => {
     if (!session.authenticated || remoteServerLink.kind !== "online") return [];
+    const needsAttention = liveSessions.some(
+      (row) =>
+        row.state === "waiting" ||
+        row.state === "running" ||
+        row.state === "failed",
+    );
+    if (
+      !needsAttention &&
+      !chatSessions.some((row) => row.activeTurn) &&
+      ![...visibleCatalog.values()].some((workspace) =>
+        workspace.sessions.some((row) => row.activeTurn),
+      )
+    )
+      return [];
     const live = new Map(liveSessions.map((row) => [remoteKey(row), row]));
     const catalog = [...visibleCatalog.values()]
       .flatMap((workspace) => workspace.sessions)
@@ -5562,70 +5614,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         : null,
     );
   };
-  const sessionOrgSlices = useMemo<SessionOrganizationWorkspaceSlice[]>(() => {
-    const byPath = new Map<string, Set<string>>();
-    const addKey = (path: string, profileId: string, sessionId: string) => {
-      if (!path || !sessionId) return;
-      let keys = byPath.get(path);
-      if (!keys) {
-        keys = new Set();
-        byPath.set(path, keys);
-      }
-      keys.add(workspaceSessionKey(path, profileId, sessionId));
-    };
-    if (mode === "chat") {
-      for (const row of chatSessions)
-        addKey(row.workspaceRoot, row.profileId, row.sessionId);
-      for (const ref of navigableSessions)
-        if (ref.workMode === "chat")
-          addKey(ref.workspaceRoot, ref.profileId, ref.sessionId);
-      if (session.opened?.work_mode === "chat" && session.opened.workspace_root)
-        addKey(
-          session.opened.workspace_root,
-          session.opened.active_profile_id ?? "",
-          session.opened.session_id,
-        );
-    } else {
-      for (const workspace of sidebarWorkspaces) {
-        const catalog = visibleCatalog.get(workspace.path);
-        if (catalog && catalog.status !== "unscoped") {
-          for (const row of catalog.sessions)
-            addKey(workspace.path, row.profileId, row.sessionId);
-        }
-      }
-      for (const ref of navigableSessions)
-        if (mode !== "code" || ref.workMode !== "chat")
-          addKey(ref.workspaceRoot, ref.profileId, ref.sessionId);
-      if (
-        session.opened &&
-        activeWorkspacePath &&
-        !(mode === "code" && session.opened.work_mode === "chat")
-      ) {
-        addKey(
-          activeWorkspacePath,
-          session.opened.active_profile_id ?? "",
-          session.opened.session_id,
-        );
-      }
-    }
-    return [...byPath.entries()].map(([path, keys]) => ({
-      path,
-      rowKeys: [...keys],
-    }));
-  }, [
-    activeWorkspacePath,
-    chatSessions,
-    mode,
-    navigableSessions,
-    session.opened,
-    sidebarWorkspaces,
-    visibleCatalog,
-  ]);
-  const sessionOrg = useSessionOrganization(
-    sessionOrgPrincipal,
-    sessionOrgSlices,
-    mode,
-  );
+  const sessionOrg = useSessionOrganization(sessionOrgPrincipal, mode);
   /** Deletes one session row; resolves to its error, or null once deleted.
       A batch (N77) reads the session lists again once, at its end. */
   /**
@@ -6439,15 +6428,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     inventoryMode,
     savedLink,
   ]);
-  // The fleet pane stays mounted while hidden, so its names are rebuilt only
-  // when the listed sessions change, not on every render (N70).
   const fleetSessions = useMemo(
     () =>
-      navigableSessions.map((ref) => ({
-        sessionId: ref.sessionId,
-        name: knownSessionTitle(ref.sessionId, t),
-      })),
-    [navigableSessions, t],
+      mountFleet
+        ? navigableSessions.map((ref) => ({
+            sessionId: ref.sessionId,
+            name: knownSessionTitle(ref.sessionId, t),
+          }))
+        : [],
+    [mountFleet, navigableSessions, t],
   );
   /**
    * Round 2 judge #2 / Round 4 J2: the console's OWN dispatch outcome IS the
@@ -7081,18 +7070,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               activity={activity}
               collapsed={sidebarCollapsed}
               recentWorkspaces={sidebarWorkspaces}
-              knownSessions={navigableSessions}
+              knownSessions={sidebarKnownSessions}
               sessionCatalog={visibleCatalog}
               activeWorkspacePath={activeWorkspacePath}
               opened={session.opened}
               collapsedWorkspaceIds={collapsedWorkspaceIds}
-              backgroundTurns={workspaceProduct.backgroundTurns.filter(
-                (
-                  turn,
-                ): turn is typeof turn & {
-                  state: Exclude<typeof turn.state, "idle">;
-                } => turn.state !== "idle",
-              )}
+              backgroundTurns={sidebarBackgroundTurns}
               timeline={conversation.timeline}
               hasPendingInteraction={Boolean(
                 interactions.approval || interactions.question,
@@ -7222,8 +7205,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   if (moved) revealRemoteSession();
                 });
               }}
-              pinnedSessionKeys={sessionOrg.pinnedSessionKeys}
-              sessionTagsByKey={sessionOrg.sessionTagsByKey}
+              withOrganization={sessionOrg.withOrganization}
               {...(sessionOrg.enabled
                 ? {
                     onTogglePin: sessionOrg.togglePin,
@@ -9373,7 +9355,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 {t("Back")}
               </button>
             </header>
-            {session.opened ? (
+            {session.opened && mountFleet ? (
               <Suspense fallback={<DeferredSurface label="Loading fleet…" />}>
                 <FleetPane
                   driverInventory={session.driverInventory}
