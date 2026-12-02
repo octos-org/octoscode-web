@@ -255,3 +255,31 @@ function parseTotals(value: unknown): UsageTotals | null {
     estimatedCostUsd: cost,
   };
 }
+
+export type ProfileSpendLimits = {
+  daily_microusd: number | null;
+  per_session_microusd: number | null;
+};
+
+export function readProfileLimits(value: unknown) {
+  const integer = (n: unknown): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  const ceiling = (n: unknown): n is number | null => n === null || integer(n);
+  if (
+    !isRecord(value) ||
+    !isRecord(value.target) ||
+    value.target.kind !== "profile" ||
+    !integer(value.revision) ||
+    !isRecord(value.limits) ||
+    !ceiling(value.limits.daily_microusd) ||
+    !ceiling(value.limits.per_session_microusd)
+  )
+    return null;
+  return {
+    revision: value.revision,
+    limits: {
+      daily_microusd: value.limits.daily_microusd,
+      per_session_microusd: value.limits.per_session_microusd,
+    },
+  };
+}

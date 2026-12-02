@@ -52,6 +52,7 @@ import { useModelFactSources } from "../features/composer-bar/use-model-fact-sou
 import { StorageSettings } from "../features/storage/StorageSettings.tsx";
 import { useAdminBookmark } from "../features/admin/use-admin-bookmark.ts";
 import { useAdminState } from "../features/admin/use-admin-state.ts";
+import { ServerSpendingLimits } from "../features/usage/ServerSpendingLimits.tsx";
 import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
 import { useSpendingLimits } from "../features/usage/spending-limits.ts";
 import { swarmLocation, writeSwarmLocation } from "../features/swarm/route.ts";
@@ -10093,6 +10094,28 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </section>
                   <section data-settings-group="">
                     <h2>{t("Usage and defaults")}</h2>
+                    {session.connected &&
+                      protocol.client &&
+                      supportsFeature(
+                        session.capabilities,
+                        "spend.limits.v1",
+                      ) &&
+                      supportsMethod(
+                        session.capabilities,
+                        "spend/limits/get",
+                      ) && (
+                        <ServerSpendingLimits
+                          key={JSON.stringify([
+                            protocol.authorityKey,
+                            settingsProfileId,
+                          ])}
+                          client={protocol.client}
+                          writable={supportsMethod(
+                            session.capabilities,
+                            "spend/limits/set",
+                          )}
+                        />
+                      )}
                     <SpendingLimitSettings
                       limits={spending.limits}
                       save={spending.save}

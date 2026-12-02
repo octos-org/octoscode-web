@@ -2,17 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   createUsageCommands,
   parseUsageAnalytics,
+  readProfileLimits,
   UsageReadError,
 } from "../src/usage.ts";
 
 import captured from "./fixtures/usage-core-6fc12da3.json" with { type: "json" };
 
 const endpoint = "wss://example.invalid/api/ui-protocol/ws?token=must-not-keep";
-const json = (value: unknown, status = 200) =>
-  new Response(JSON.stringify(value), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
 
 describe("Core #1376 usage ledger", () => {
   it("parses what a real Core returns, keeping the server's own groupings", () => {
@@ -26,11 +22,8 @@ describe("Core #1376 usage ledger", () => {
       estimatedCostUsd: 0,
     });
     expect(profile?.byDay.map((day) => day.key)).toEqual(["2026-11-05"]);
-    expect(profile?.byModel).toEqual([
-      {
-        key: "t0392-probe-stub",
-        totals: expect.objectContaining({ runCount: 3 }),
-      },
+    expect(profile?.byModel).toMatchObject([
+      { key: "t0392-probe-stub", totals: { runCount: 3 } },
     ]);
     expect(parseUsageAnalytics(captured.session)?.totals.runCount).toBe(2);
     expect(parseUsageAnalytics(captured.empty)).toEqual({
@@ -40,20 +33,25 @@ describe("Core #1376 usage ledger", () => {
     });
   });
 
+  it("reads zero and disabled limits from a revisioned profile receipt", () => {
+    const limits = { daily_microusd: 0, per_session_microusd: null };
+    const target = { kind: "profile" };
+    const saved = { revision: 7, limits };
+    expect(readProfileLimits({ target, ...saved })).toEqual(saved);
+    expect(readProfileLimits({ target: { kind: "job" }, ...saved })).toBeNull();
+  });
+
   it("classifies failures without projecting response bodies", async () => {
+    const failure = new Response("/home/private", { status: 500 });
     const cases: [Response | Error, string, number | null][] = [
       [new Response("no route", { status: 404 }), "unsupported", 404],
       [new Response("", { status: 405 }), "unsupported", 405],
       [new Response("", { status: 503 }), "unsupported", 503],
       [new Response("", { status: 401 }), "signed-out", 401],
       [new Response("", { status: 403 }), "forbidden", 403],
-      [
-        new Response("/home/someone/.octos/usage.redb", { status: 500 }),
-        "failed",
-        500,
-      ],
+      [failure, "failed", 500],
       [new Response("not json"), "invalid", 200],
-      [json({ totals: {} }), "invalid", null],
+      [Response.json({ totals: {} }), "invalid", null],
       [new TypeError("Failed to fetch"), "failed", null],
     ];
     for (const [outcome, kind, status] of cases) {
