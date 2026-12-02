@@ -137,7 +137,7 @@ export interface AuditQuery {
 export interface SystemMetrics {
   readonly cpu: {
     readonly usagePercent: number;
-    readonly cores: number;
+    readonly cores: number | null;
     readonly brand: string;
   };
   readonly memory: { readonly total: number; readonly used: number };
@@ -605,7 +605,6 @@ function parseMetrics(value: unknown): SystemMetrics | null {
   );
   const numbers = [
     count(cpu.usage_percent),
-    count(cpu.core_count),
     count(memory.total_bytes),
     count(memory.used_bytes),
     count(swap.total_bytes),
@@ -614,12 +613,16 @@ function parseMetrics(value: unknown): SystemMetrics | null {
   ];
   if (!disks || !processes || numbers.some((number) => number === null))
     return null;
-  const [usage, cores, memTotal, memUsed, swapTotal, swapUsed, uptime] =
+  const [usage, memTotal, memUsed, swapTotal, swapUsed, uptime] =
     numbers as number[];
+  const cores = count(cpu.core_count);
   return {
     cpu: {
       usagePercent: usage!,
-      cores: cores!,
+      cores:
+        cores !== null && cores > 0 && Number.isSafeInteger(cores)
+          ? cores
+          : null,
       brand: text(cpu.brand) ?? "",
     },
     memory: { total: memTotal!, used: memUsed! },

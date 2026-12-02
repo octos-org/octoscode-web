@@ -64,7 +64,7 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
   await settings.getByRole("button", { name: "Server metrics" }).click();
   await expect(settings.getByText("fixture-host")).toBeVisible();
   await settings.getByLabel("Show the busiest processes").check();
-  await expect(settings.getByRole("cell", { name: "4242" })).toBeVisible();
+  await expect(settings.getByText("0.44% of host CPU")).toBeVisible();
 
   // The old token stops working at once, so this tab must reconnect with the
   // new one and keep it across a reload.
