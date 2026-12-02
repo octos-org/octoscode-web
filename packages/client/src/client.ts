@@ -12,12 +12,14 @@ import {
   parseInstructionSources,
 } from "./session-instructions.ts";
 import {
-  SESSION_BROWSER_ATTACH,
-  SESSION_BROWSER_DETACH,
-  SESSION_BROWSER_STATUS,
+  SESSION_BROWSER_READ,
+  SESSION_BROWSER_UNWATCH,
   SESSION_BROWSER_VIEW_FEATURE,
-  parseSessionBrowserAttachResult,
-  parseSessionBrowserStatus,
+  SESSION_BROWSER_WATCH,
+  parseSessionBrowserState,
+  parseSessionBrowserUnwatchResult,
+  parseSessionBrowserWatchResult,
+  resolveSessionBrowserRef,
 } from "./session-browser.ts";
 import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import {
@@ -940,27 +942,45 @@ export class OctosUiClient {
     );
   }
 
-  readSessionBrowserStatus(sessionId: string) {
-    return this.validatedRequest(
-      SESSION_BROWSER_STATUS,
-      { session_id: sessionId },
-      (value) => parseSessionBrowserStatus(value, sessionId),
+  resolveSessionBrowserRef(
+    capabilities: UiProtocolCapabilities | null | undefined,
+    params: {
+      openedSessionRef?: string | undefined;
+      profileId?: string | undefined;
+      sessionId: string;
+      cwd?: string | undefined;
+    },
+    signal?: AbortSignal,
+  ) {
+    return resolveSessionBrowserRef(
+      { request: (method, body) => this.request(method, body) },
+      capabilities,
+      params,
+      signal,
     );
   }
 
-  attachSessionBrowser(sessionId: string) {
+  readSessionBrowser(sessionRef: string) {
     return this.validatedRequest(
-      SESSION_BROWSER_ATTACH,
-      { session_id: sessionId },
-      (value) => parseSessionBrowserAttachResult(value, sessionId),
+      SESSION_BROWSER_READ,
+      { session_ref: sessionRef },
+      (value) => parseSessionBrowserState(value, sessionRef),
     );
   }
 
-  detachSessionBrowser(sessionId: string, viewerId: string) {
+  watchSessionBrowser(sessionRef: string) {
     return this.validatedRequest(
-      SESSION_BROWSER_DETACH,
-      { session_id: sessionId, viewer_id: viewerId },
-      (value) => (isRecord(value) && value.ok === true ? { ok: true } : null),
+      SESSION_BROWSER_WATCH,
+      { session_ref: sessionRef },
+      (value) => parseSessionBrowserWatchResult(value, sessionRef),
+    );
+  }
+
+  unwatchSessionBrowser(watchId: string) {
+    return this.validatedRequest(
+      SESSION_BROWSER_UNWATCH,
+      { watch_id: watchId },
+      (value) => parseSessionBrowserUnwatchResult(value, watchId),
     );
   }
 

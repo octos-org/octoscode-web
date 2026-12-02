@@ -3,43 +3,44 @@ import { isRecord } from "./rpc.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
 /**
- * Narrow Phase-1 (watch-only) session browser contract per ADR 0023 §1.
- * Strictly read-only: discovery, authorized frame stream, status and detach.
- * Never exposes input, navigation, login, submission or download methods.
+ * Phase-1 (watch-only) session browser contract per UPCR-2026-R7BCE8E32
+ * (octos#3473) and ADR 0023 §1. Strictly read-only: read, watch, unwatch and
+ * ephemeral JPEG frames/state notifications. Never exposes input, navigation,
+ * launch, login, submission or download methods.
  */
-export const SESSION_BROWSER_VIEW_FEATURE = "session.browser.view.v1";
-export const SESSION_BROWSER_STATUS = "session/browser/status";
-export const SESSION_BROWSER_ATTACH = "session/browser/attach";
-export const SESSION_BROWSER_DETACH = "session/browser/detach";
+export const SESSION_BROWSER_VIEW_FEATURE = "session.browser_view.v1";
+export const SESSION_BROWSER_READ = "session/browser/read";
+export const SESSION_BROWSER_WATCH = "session/browser/watch";
+export const SESSION_BROWSER_UNWATCH = "session/browser/unwatch";
 export const SESSION_BROWSER_FRAME_NOTIFICATION = "session/browser/frame";
-export const SESSION_BROWSER_STATE_NOTIFICATION = "session/browser/state";
+export const SESSION_BROWSER_UPDATED_NOTIFICATION = "session/browser/updated";
+export const SESSION_BROWSER_WATCH_ENDED_NOTIFICATION =
+  "session/browser/watch_ended";
 
-/** ADR 0023 default frame payload cap (192 KiB) and hard client ceiling. */
+/** UPCR-2026-R7BCE8E32 default JPEG frame payload cap (192 KiB) & client ceiling. */
 export const DEFAULT_MAX_BROWSER_FRAME_BYTES = 192 * 1024;
 const HARD_MAX_BROWSER_FRAME_BYTES = 512 * 1024;
 const MAX_VIEWPORT_DIMENSION = 8192;
 
-export type SessionBrowserStateKind =
-  "idle" | "live" | "unavailable" | "unauthorized";
+export type SessionBrowserStateKind = "idle" | "running" | "unavailable";
 
 export type SessionBrowserUnavailableReason =
-  | "backend_disabled"
+  | "disabled"
   | "executable_missing"
-  | "limit_reached"
+  | "not_permitted"
+  | "at_capacity"
   | "crashed"
-  | "capture_failed"
   | "memory_limit"
-  | "storage_limit"
-  | "idle_timeout"
-  | "unknown";
+  | "storage_limit";
 
-export type SessionBrowserUnauthorizedReason =
-  "forbidden" | "revoked" | "transcript_share" | "private_handoff";
+export type SessionBrowserWatchEndReason =
+  | "replaced"
+  | "access_revoked"
+  | "session_deleted"
+  | "disabled"
+  | "server_stopping";
 
-export type SessionBrowserReason =
-  SessionBrowserUnavailableReason | SessionBrowserUnauthorizedReason;
-
-export type SessionBrowserMimeType = "image/png" | "image/jpeg" | "image/webp";
+export type SessionBrowserMimeType = "image/jpeg";
 
 export interface SessionBrowserViewport {
   width: number;
@@ -47,85 +48,91 @@ export interface SessionBrowserViewport {
 }
 
 export interface SessionBrowserLimits {
-  maxFps: number | null;
-  maxFrameBytes: number | null;
-  maxWidth: number | null;
-  maxHeight: number | null;
+  maxLiveBrowsers: number | null;
   maxViewersPerSession: number | null;
+  maxFrameWidth: number | null;
+  maxFrameHeight: number | null;
+  maxFramesPerSecond: number | null;
+  maxFrameBytes: number | null;
+  idleStopSeconds: number | null;
+  maxMemoryBytes: number | null;
+  maxProfileBytes: number | null;
 }
 
-export interface SessionBrowserStatus {
-  sessionId: string;
-  authorized: boolean;
+export interface SessionBrowserState {
+  sessionRef: string;
   state: SessionBrowserStateKind;
+  reason: SessionBrowserUnavailableReason | null;
   browserGeneration: number | null;
   pageGeneration: number | null;
-  sequence: number | null;
-  viewport: SessionBrowserViewport | null;
-  capturedAt: string | null;
   origin: string | null;
-  reason: SessionBrowserReason | null;
+  viewport: SessionBrowserViewport | null;
+  updatedAt: string | null;
   limits: SessionBrowserLimits | null;
 }
 
 export interface SessionBrowserFrame {
-  sessionId: string;
-  viewerId: string;
+  watchId: string;
+  sessionRef: string;
   browserGeneration: number;
   pageGeneration: number;
   sequence: number;
-  viewport: SessionBrowserViewport;
   capturedAt: string;
+  viewport: SessionBrowserViewport;
   origin: string | null;
-  mimeType: SessionBrowserMimeType;
+  mime: SessionBrowserMimeType;
   dataBase64: string;
-  droppedFrames: number;
 }
 
-export interface SessionBrowserAttachResult {
-  viewerId: string;
-  status: SessionBrowserStatus;
-  frame: SessionBrowserFrame | null;
+export interface SessionBrowserWatchResult {
+  watchId: string;
+  state: SessionBrowserState;
 }
 
-export interface SessionBrowserStateEvent {
-  sessionId: string;
-  viewerId: string | null;
-  status: SessionBrowserStatus;
+export interface SessionBrowserUnwatchResult {
+  watchId: string;
+  ended: boolean;
 }
 
-const VALID_STATES = new Set<string>([
-  "idle",
-  "live",
-  "unavailable",
-  "unauthorized",
-]);
+export interface SessionBrowserUpdatedEvent {
+  watchId: string;
+  state: SessionBrowserState;
+}
+
+export interface SessionBrowserWatchEndedEvent {
+  watchId: string;
+  sessionRef: string;
+  reason: SessionBrowserWatchEndReason;
+}
+
+export type SessionBrowserRpcErrorKind =
+  "denied" | "unknown_session" | "viewer_limit" | "other";
+
+const VALID_STATES = new Set<string>(["idle", "running", "unavailable"]);
 
 const VALID_UNAVAILABLE_REASONS = new Set<string>([
-  "backend_disabled",
+  "disabled",
   "executable_missing",
-  "limit_reached",
+  "not_permitted",
+  "at_capacity",
   "crashed",
-  "capture_failed",
   "memory_limit",
   "storage_limit",
-  "idle_timeout",
-  "unknown",
 ]);
 
-const VALID_UNAUTHORIZED_REASONS = new Set<string>([
-  "forbidden",
-  "revoked",
-  "transcript_share",
-  "private_handoff",
+const VALID_WATCH_END_REASONS = new Set<string>([
+  "replaced",
+  "access_revoked",
+  "session_deleted",
+  "disabled",
+  "server_stopping",
 ]);
 
-const VALID_MIMES = new Set<string>(["image/png", "image/jpeg", "image/webp"]);
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
 function nonEmptyId(value: unknown): value is string {
   return (
-    typeof value === "string" && value.trim().length > 0 && value.length <= 256
+    typeof value === "string" && value.trim().length > 0 && value.length <= 512
   );
 }
 
@@ -154,7 +161,7 @@ function validTimestamp(value: unknown): value is string {
 
 /**
  * Strip paths, queries, fragments and titles; reject embedded credentials or
- * non-web schemes so status surfaces never leak sensitive URL parts.
+ * non-HTTP(S) schemes so status surfaces never leak sensitive URL parts.
  */
 export function sanitizeBrowserOrigin(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -164,7 +171,6 @@ export function sanitizeBrowserOrigin(value: unknown): string | null {
     const code = trimmed.charCodeAt(i);
     if (code <= 0x1f || code === 0x7f) return null;
   }
-  if (trimmed === "about:blank") return "about:blank";
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -189,65 +195,76 @@ function parseViewport(value: unknown): SessionBrowserViewport | null {
   return { width: value.width, height: value.height };
 }
 
+function positiveOrNull(
+  value: unknown,
+  max: number,
+): number | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= max
+  ) {
+    return value;
+  }
+  return undefined;
+}
+
 function parseLimits(value: unknown): SessionBrowserLimits | null {
   if (value === undefined || value === null) return null;
   if (!isRecord(value)) return null;
-  const positiveOrNull = (
-    v: unknown,
-    max: number,
-  ): number | null | undefined => {
-    if (v === undefined || v === null) return null;
-    if (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max) {
-      return v;
-    }
-    return undefined;
-  };
-  const maxFps = positiveOrNull(value.max_fps, 60);
-  const maxFrameBytes = positiveOrNull(
-    value.max_frame_bytes,
-    HARD_MAX_BROWSER_FRAME_BYTES,
-  );
-  const maxWidth = positiveOrNull(value.max_width, MAX_VIEWPORT_DIMENSION);
-  const maxHeight = positiveOrNull(value.max_height, MAX_VIEWPORT_DIMENSION);
+  const maxLiveBrowsers = positiveOrNull(value.max_live_browsers, 256);
   const maxViewersPerSession = positiveOrNull(
     value.max_viewers_per_session,
     64,
   );
+  const maxFrameWidth = positiveOrNull(
+    value.max_frame_width,
+    MAX_VIEWPORT_DIMENSION,
+  );
+  const maxFrameHeight = positiveOrNull(
+    value.max_frame_height,
+    MAX_VIEWPORT_DIMENSION,
+  );
+  const maxFramesPerSecond = positiveOrNull(value.max_frames_per_second, 60);
+  const maxFrameBytes = positiveOrNull(
+    value.max_frame_bytes,
+    HARD_MAX_BROWSER_FRAME_BYTES,
+  );
+  const idleStopSeconds = positiveOrNull(value.idle_stop_seconds, 86400);
+  const maxMemoryBytes = positiveOrNull(
+    value.max_memory_bytes,
+    64 * 1024 * 1024 * 1024,
+  );
+  const maxProfileBytes = positiveOrNull(
+    value.max_profile_bytes,
+    64 * 1024 * 1024 * 1024,
+  );
   if (
-    maxFps === undefined ||
+    maxLiveBrowsers === undefined ||
+    maxViewersPerSession === undefined ||
+    maxFrameWidth === undefined ||
+    maxFrameHeight === undefined ||
+    maxFramesPerSecond === undefined ||
     maxFrameBytes === undefined ||
-    maxWidth === undefined ||
-    maxHeight === undefined ||
-    maxViewersPerSession === undefined
+    idleStopSeconds === undefined ||
+    maxMemoryBytes === undefined ||
+    maxProfileBytes === undefined
   ) {
     return null;
   }
   return {
-    maxFps,
-    maxFrameBytes,
-    maxWidth,
-    maxHeight,
+    maxLiveBrowsers,
     maxViewersPerSession,
+    maxFrameWidth,
+    maxFrameHeight,
+    maxFramesPerSecond,
+    maxFrameBytes,
+    idleStopSeconds,
+    maxMemoryBytes,
+    maxProfileBytes,
   };
-}
-
-function parseReason(
-  state: SessionBrowserStateKind,
-  raw: unknown,
-): SessionBrowserReason | null {
-  if (raw === undefined || raw === null || raw === "") return null;
-  if (typeof raw !== "string") return null;
-  if (state === "unauthorized") {
-    return VALID_UNAUTHORIZED_REASONS.has(raw)
-      ? (raw as SessionBrowserUnauthorizedReason)
-      : "forbidden";
-  }
-  if (state === "unavailable") {
-    return VALID_UNAVAILABLE_REASONS.has(raw)
-      ? (raw as SessionBrowserUnavailableReason)
-      : "unknown";
-  }
-  return null;
 }
 
 export function supportsSessionBrowserView(
@@ -256,28 +273,102 @@ export function supportsSessionBrowserView(
   const caps = capabilities ?? undefined;
   return (
     supportsFeature(caps, SESSION_BROWSER_VIEW_FEATURE) &&
-    supportsMethod(caps, SESSION_BROWSER_STATUS) &&
-    supportsMethod(caps, SESSION_BROWSER_ATTACH) &&
-    supportsMethod(caps, SESSION_BROWSER_DETACH)
+    supportsMethod(caps, SESSION_BROWSER_READ) &&
+    supportsMethod(caps, SESSION_BROWSER_WATCH) &&
+    supportsMethod(caps, SESSION_BROWSER_UNWATCH)
   );
 }
 
-export function parseSessionBrowserStatus(
+/**
+ * Resolve the server-minted opaque SessionRef for the currently open session.
+ * Prefers the SessionRef returned directly by `session/open`, falling back to
+ * an exact `(profile_id, session_id, workspace.canonical_path)` match in
+ * `catalog/bootstrap`. Never synthesizes or falls back to a bare legacy ID.
+ */
+export async function resolveSessionBrowserRef(
+  client: { request(method: string, params: unknown): Promise<unknown> },
+  capabilities: UiProtocolCapabilities | null | undefined,
+  params: {
+    openedSessionRef?: string | undefined;
+    profileId?: string | undefined;
+    sessionId: string;
+    cwd?: string | undefined;
+  },
+  signal?: AbortSignal,
+): Promise<string | null> {
+  if (nonEmptyId(params.openedSessionRef)) return params.openedSessionRef;
+  if (
+    !params.profileId ||
+    !params.cwd ||
+    !supportsMethod(capabilities ?? undefined, "catalog/bootstrap")
+  ) {
+    return null;
+  }
+  const cursors = new Set<string>();
+  let cursor: string | undefined;
+  let matchedRef: string | undefined;
+  do {
+    signal?.throwIfAborted();
+    const page = await client.request("catalog/bootstrap", {
+      profile_id: params.profileId,
+      limit: 100,
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!isRecord(page) || !Array.isArray(page.sessions)) return null;
+    for (const row of page.sessions) {
+      if (
+        !isRecord(row) ||
+        row.profile_id !== params.profileId ||
+        row.session_id !== params.sessionId ||
+        !isRecord(row.workspace) ||
+        row.workspace.canonical_path !== params.cwd
+      ) {
+        continue;
+      }
+      if (
+        !nonEmptyId(row.session_ref) ||
+        (matchedRef && matchedRef !== row.session_ref)
+      ) {
+        return null;
+      }
+      matchedRef = row.session_ref;
+    }
+    if (page.next_cursor == null) break;
+    if (!nonEmptyId(page.next_cursor) || cursors.has(page.next_cursor)) {
+      return null;
+    }
+    cursor = page.next_cursor;
+    cursors.add(cursor);
+  } while (cursor);
+  return matchedRef ?? null;
+}
+
+export function parseSessionBrowserState(
   value: unknown,
-  expectedSessionId?: string,
-): SessionBrowserStatus | null {
+  expectedSessionRef?: string,
+): SessionBrowserState | null {
   if (!isRecord(value)) return null;
-  if (!nonEmptyId(value.session_id)) return null;
-  if (expectedSessionId && value.session_id !== expectedSessionId) return null;
+  if (!nonEmptyId(value.session_ref)) return null;
+  if (expectedSessionRef && value.session_ref !== expectedSessionRef) {
+    return null;
+  }
   if (typeof value.state !== "string" || !VALID_STATES.has(value.state)) {
     return null;
   }
   const state = value.state as SessionBrowserStateKind;
-  const authorized =
-    typeof value.authorized === "boolean"
-      ? value.authorized
-      : state !== "unauthorized";
-  if (state === "unauthorized" && authorized) return null;
+
+  let reason: SessionBrowserUnavailableReason | null = null;
+  if (state === "unavailable") {
+    if (
+      typeof value.reason !== "string" ||
+      !VALID_UNAVAILABLE_REASONS.has(value.reason)
+    ) {
+      return null;
+    }
+    reason = value.reason as SessionBrowserUnavailableReason;
+  } else if (value.reason !== undefined && value.reason !== null) {
+    return null;
+  }
 
   const browserGeneration =
     value.browser_generation === undefined || value.browser_generation === null
@@ -291,16 +382,12 @@ export function parseSessionBrowserStatus(
       : nonNegInt(value.page_generation)
         ? value.page_generation
         : undefined;
-  const sequence =
-    value.sequence === undefined || value.sequence === null
-      ? null
-      : nonNegInt(value.sequence)
-        ? value.sequence
-        : undefined;
+  if (browserGeneration === undefined || pageGeneration === undefined) {
+    return null;
+  }
   if (
-    browserGeneration === undefined ||
-    pageGeneration === undefined ||
-    sequence === undefined
+    state === "idle" &&
+    (browserGeneration !== null || pageGeneration !== null)
   ) {
     return null;
   }
@@ -313,13 +400,13 @@ export function parseSessionBrowserStatus(
     return null;
   }
 
-  const capturedAt =
-    value.captured_at === undefined || value.captured_at === null
+  const updatedAt =
+    value.updated_at === undefined || value.updated_at === null
       ? null
-      : validTimestamp(value.captured_at)
-        ? value.captured_at
+      : validTimestamp(value.updated_at)
+        ? value.updated_at
         : undefined;
-  if (capturedAt === undefined) return null;
+  if (updatedAt === undefined) return null;
 
   const origin =
     value.origin === undefined || value.origin === null
@@ -329,31 +416,56 @@ export function parseSessionBrowserStatus(
   const limits = parseLimits(value.limits);
 
   return {
-    sessionId: value.session_id,
-    authorized,
+    sessionRef: value.session_ref,
     state,
+    reason,
     browserGeneration,
     pageGeneration,
-    sequence,
-    viewport,
-    capturedAt,
     origin,
-    reason: parseReason(state, value.reason),
+    viewport,
+    updatedAt,
     limits,
   };
 }
 
-export function parseSessionBrowserFrame(
+export function parseSessionBrowserWatchResult(
   value: unknown,
-  expectedSessionId?: string,
-  expectedViewerId?: string,
-): SessionBrowserFrame | null {
-  if (!isRecord(value)) return null;
-  if (!nonEmptyId(value.session_id) || !nonEmptyId(value.viewer_id)) {
+  expectedSessionRef: string,
+): SessionBrowserWatchResult | null {
+  if (!isRecord(value) || !nonEmptyId(value.watch_id)) return null;
+  const state = parseSessionBrowserState(value.state, expectedSessionRef);
+  if (!state) return null;
+  return { watchId: value.watch_id, state };
+}
+
+export function parseSessionBrowserUnwatchResult(
+  value: unknown,
+  expectedWatchId?: string,
+): SessionBrowserUnwatchResult | null {
+  if (
+    !isRecord(value) ||
+    !nonEmptyId(value.watch_id) ||
+    typeof value.ended !== "boolean"
+  ) {
     return null;
   }
-  if (expectedSessionId && value.session_id !== expectedSessionId) return null;
-  if (expectedViewerId && value.viewer_id !== expectedViewerId) return null;
+  if (expectedWatchId && value.watch_id !== expectedWatchId) return null;
+  return { watchId: value.watch_id, ended: value.ended };
+}
+
+export function parseSessionBrowserFrame(
+  value: unknown,
+  expectedSessionRef?: string,
+  expectedWatchId?: string,
+): SessionBrowserFrame | null {
+  if (!isRecord(value)) return null;
+  if (!nonEmptyId(value.watch_id) || !nonEmptyId(value.session_ref)) {
+    return null;
+  }
+  if (expectedSessionRef && value.session_ref !== expectedSessionRef) {
+    return null;
+  }
+  if (expectedWatchId && value.watch_id !== expectedWatchId) return null;
   if (
     !nonNegInt(value.browser_generation) ||
     !nonNegInt(value.page_generation) ||
@@ -364,12 +476,7 @@ export function parseSessionBrowserFrame(
   const viewport = parseViewport(value.viewport);
   if (!viewport) return null;
   if (!validTimestamp(value.captured_at)) return null;
-  if (
-    typeof value.mime_type !== "string" ||
-    !VALID_MIMES.has(value.mime_type)
-  ) {
-    return null;
-  }
+  if (value.mime !== "image/jpeg") return null;
   if (
     typeof value.data_base64 !== "string" ||
     value.data_base64.length === 0 ||
@@ -380,101 +487,88 @@ export function parseSessionBrowserFrame(
   ) {
     return null;
   }
-  const droppedFrames =
-    value.dropped_frames === undefined || value.dropped_frames === null
-      ? 0
-      : nonNegInt(value.dropped_frames)
-        ? value.dropped_frames
-        : -1;
-  if (droppedFrames < 0) return null;
 
   return {
-    sessionId: value.session_id,
-    viewerId: value.viewer_id,
+    watchId: value.watch_id,
+    sessionRef: value.session_ref,
     browserGeneration: value.browser_generation,
     pageGeneration: value.page_generation,
     sequence: value.sequence,
-    viewport,
     capturedAt: value.captured_at,
+    viewport,
     origin:
       value.origin === undefined || value.origin === null
         ? null
         : sanitizeBrowserOrigin(value.origin),
-    mimeType: value.mime_type as SessionBrowserMimeType,
+    mime: "image/jpeg",
     dataBase64: value.data_base64,
-    droppedFrames,
   };
 }
 
-export function parseSessionBrowserAttachResult(
+export function parseSessionBrowserUpdatedEvent(
   value: unknown,
-  expectedSessionId: string,
-): SessionBrowserAttachResult | null {
-  if (!isRecord(value)) return null;
-  if (!nonEmptyId(value.viewer_id)) return null;
-  const status = parseSessionBrowserStatus(
-    isRecord(value.status)
-      ? { session_id: expectedSessionId, ...value.status }
-      : value,
-    expectedSessionId,
-  );
-  if (!status) return null;
-  let frame: SessionBrowserFrame | null = null;
-  if (value.frame !== undefined && value.frame !== null) {
-    frame = parseSessionBrowserFrame(
-      isRecord(value.frame)
-        ? {
-            session_id: expectedSessionId,
-            viewer_id: value.viewer_id,
-            ...value.frame,
-          }
-        : value.frame,
-      expectedSessionId,
-      value.viewer_id,
-    );
-    if (!frame) return null;
+  expectedSessionRef?: string,
+  expectedWatchId?: string,
+): SessionBrowserUpdatedEvent | null {
+  if (!isRecord(value) || !nonEmptyId(value.watch_id)) return null;
+  if (expectedWatchId && value.watch_id !== expectedWatchId) return null;
+  const state = parseSessionBrowserState(value.state, expectedSessionRef);
+  if (!state) return null;
+  return { watchId: value.watch_id, state };
+}
+
+export function parseSessionBrowserWatchEndedEvent(
+  value: unknown,
+  expectedSessionRef?: string,
+  expectedWatchId?: string,
+): SessionBrowserWatchEndedEvent | null {
+  if (
+    !isRecord(value) ||
+    !nonEmptyId(value.watch_id) ||
+    !nonEmptyId(value.session_ref) ||
+    typeof value.reason !== "string" ||
+    !VALID_WATCH_END_REASONS.has(value.reason)
+  ) {
+    return null;
   }
+  if (expectedSessionRef && value.session_ref !== expectedSessionRef) {
+    return null;
+  }
+  if (expectedWatchId && value.watch_id !== expectedWatchId) return null;
   return {
-    viewerId: value.viewer_id,
-    status,
-    frame,
+    watchId: value.watch_id,
+    sessionRef: value.session_ref,
+    reason: value.reason as SessionBrowserWatchEndReason,
   };
 }
 
-export function parseSessionBrowserStateEvent(
-  value: unknown,
-  expectedSessionId?: string,
-): SessionBrowserStateEvent | null {
-  if (!isRecord(value)) return null;
-  const viewerId =
-    value.viewer_id === undefined || value.viewer_id === null
-      ? null
-      : nonEmptyId(value.viewer_id)
-        ? value.viewer_id
-        : undefined;
-  if (viewerId === undefined) return null;
-  const status = parseSessionBrowserStatus(value, expectedSessionId);
-  if (!status) return null;
-  return {
-    sessionId: status.sessionId,
-    viewerId,
-    status,
-  };
+export function classifySessionBrowserRpcError(
+  error: unknown,
+): SessionBrowserRpcErrorKind {
+  if (!isRecord(error) || typeof error.code !== "number") return "other";
+  const data = isRecord(error.data) ? error.data : null;
+  const kind = typeof data?.kind === "string" ? data.kind : null;
+  if (error.code === -32120 || kind === "browser_view_denied") return "denied";
+  if (error.code === -32100) return "unknown_session";
+  if (error.code === -32171 || kind === "browser_viewer_limit") {
+    return "viewer_limit";
+  }
+  return "other";
 }
 
 /**
- * Decode an authorized base64 frame into raw bytes while enforcing the byte
- * cap. Returns null if malformed or exceeding the limit (fail-closed).
+ * Decode an authorized base64 JPEG frame into raw bytes while enforcing the
+ * byte cap. Returns null if malformed or exceeding the limit (fail-closed).
  */
 export function decodeBrowserFrameBytes(
-  frame: Pick<SessionBrowserFrame, "dataBase64" | "mimeType">,
+  frame: Pick<SessionBrowserFrame, "dataBase64" | "mime">,
   maxBytes = DEFAULT_MAX_BROWSER_FRAME_BYTES,
 ): Uint8Array | null {
   const effectiveCap = Math.min(
     HARD_MAX_BROWSER_FRAME_BYTES,
     Math.max(1, Math.floor(maxBytes)),
   );
-  if (!VALID_MIMES.has(frame.mimeType)) return null;
+  if (frame.mime !== "image/jpeg") return null;
   const raw = frame.dataBase64;
   if (!raw || raw.length % 4 !== 0 || !BASE64_PATTERN.test(raw)) return null;
   const padding = raw.endsWith("==") ? 2 : raw.endsWith("=") ? 1 : 0;
@@ -499,7 +593,7 @@ export type FrameOrderComparison =
 /**
  * Enforce monotonic frame ordering per (browserGeneration, pageGeneration).
  * A new browser or page generation always forces the viewer to clear the
- * previous picture before rendering the next frame (ADR 0023 §Watching 4).
+ * previous picture before rendering the next frame (UPCR-2026-R7BCE8E32).
  */
 export function compareBrowserFrameOrder(
   next: Pick<

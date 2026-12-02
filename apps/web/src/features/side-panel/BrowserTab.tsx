@@ -9,18 +9,21 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  classifySessionBrowserRpcError,
   compareBrowserFrameOrder,
   decodeBrowserFrameBytes,
   DEFAULT_MAX_BROWSER_FRAME_BYTES,
-  OctosUiProtocolError,
   parseSessionBrowserFrame,
-  parseSessionBrowserStateEvent,
+  parseSessionBrowserUpdatedEvent,
+  parseSessionBrowserWatchEndedEvent,
   SESSION_BROWSER_FRAME_NOTIFICATION,
-  SESSION_BROWSER_STATE_NOTIFICATION,
+  SESSION_BROWSER_UPDATED_NOTIFICATION,
+  SESSION_BROWSER_WATCH_ENDED_NOTIFICATION,
   type OctosUiClient,
   type SessionBrowserFrame,
-  type SessionBrowserReason,
-  type SessionBrowserStatus,
+  type SessionBrowserState,
+  type SessionBrowserUnavailableReason,
+  type SessionBrowserWatchEndReason,
 } from "@octos-org/octoscode-client/protocol";
 import {
   clampLightboxView,
@@ -37,7 +40,8 @@ import {
 } from "../artifact-preview/image-lightbox-view.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {
-  browserReasonMessageKey,
+  browserUnavailableMessageKey,
+  browserWatchEndMessageKey,
   computeBrowserFreshness,
 } from "./browser-viewer.ts";
 import styles from "./BrowserTab.module.css";
@@ -45,13 +49,15 @@ import styles from "./BrowserTab.module.css";
 export interface BrowserTabProps {
   client: Pick<
     OctosUiClient,
-    "attachSessionBrowser" | "detachSessionBrowser" | "subscribeNotifications"
+    "watchSessionBrowser" | "unwatchSessionBrowser" | "subscribeNotifications"
   >;
-  sessionId: string;
+  sessionRef: string;
   connected: boolean;
   authorityKey: string;
-  initialStatus: SessionBrowserStatus | null;
-  onStatusChange?: ((status: SessionBrowserStatus) => void) | undefined;
+  initialState: SessionBrowserState | null;
+  onStateChange?: ((state: SessionBrowserState) => void) | undefined;
+  onAccessEnded?:
+    ((reason: SessionBrowserWatchEndReason | "denied") => void) | undefined;
 }
 
 interface DisplayedFrame {
@@ -64,50 +70,31 @@ interface DisplayedFrame {
   origin: string | null;
 }
 
-function unauthorizedReasonFromError(
-  error: unknown,
-): SessionBrowserReason | null {
-  if (!(error instanceof OctosUiProtocolError)) return null;
-  const data =
-    typeof error.data === "object" && error.data !== null
-      ? (error.data as Record<string, unknown>)
-      : null;
-  const kind = typeof data?.reason === "string" ? data.reason : data?.kind;
-  if (
-    kind === "revoked" ||
-    kind === "forbidden" ||
-    kind === "transcript_share" ||
-    kind === "private_handoff"
-  ) {
-    return kind;
-  }
-  if (
-    error.code === -32003 ||
-    /unauthorized|forbidden|revoked/i.test(error.message)
-  ) {
-    return "forbidden";
-  }
-  return null;
-}
-
 export default function BrowserTab({
   client,
-  sessionId,
+  sessionRef,
   connected,
   authorityKey,
-  initialStatus,
-  onStatusChange,
+  initialState,
+  onStateChange,
+  onAccessEnded,
 }: BrowserTabProps) {
   const t = useUiText();
   const statusDescId = useId();
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
 
-  const [status, setStatus] = useState<SessionBrowserStatus | null>(
-    initialStatus,
+  const [browserState, setBrowserState] = useState<SessionBrowserState | null>(
+    initialState,
   );
-  const [attaching, setAttaching] = useState(false);
-  const [attachError, setAttachError] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const [watchError, setWatchError] = useState<"other" | "viewer_limit" | null>(
+    null,
+  );
+  const [endedReason, setEndedReason] = useState<
+    SessionBrowserWatchEndReason | "denied" | null
+  >(null);
+  const [decodeFailed, setDecodeFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [frame, setFrame] = useState<DisplayedFrame | null>(null);
   const [droppedCount, setDroppedCount] = useState(0);
@@ -115,18 +102,24 @@ export default function BrowserTab({
   const [view, setView] = useState<LightboxView>(DEFAULT_LIGHTBOX_VIEW);
   const [dragging, setDragging] = useState(false);
 
-  const viewerIdRef = useRef<string | null>(null);
+  const watchIdRef = useRef<string | null>(null);
   const activeUrlRef = useRef<string | null>(null);
   const displayedMetaRef = useRef<Pick<
     SessionBrowserFrame,
     "browserGeneration" | "pageGeneration" | "sequence"
   > | null>(null);
+  const lastSeqRef = useRef<{
+    browserGeneration: number;
+    sequence: number;
+  } | null>(null);
   const decodingRef = useRef(false);
   const pendingFrameRef = useRef<SessionBrowserFrame | null>(null);
   const maxFrameBytesRef = useRef(DEFAULT_MAX_BROWSER_FRAME_BYTES);
-  const mountedSessionRef = useRef(`${authorityKey}:${sessionId}`);
-  const onStatusChangeRef = useRef(onStatusChange);
-  onStatusChangeRef.current = onStatusChange;
+  const mountedBindingRef = useRef(`${authorityKey}:${sessionRef}`);
+  const onStateChangeRef = useRef(onStateChange);
+  onStateChangeRef.current = onStateChange;
+  const onAccessEndedRef = useRef(onAccessEnded);
+  onAccessEndedRef.current = onAccessEnded;
 
   const pointersRef = useRef<Map<number, Point>>(new Map());
   const dragOriginRef = useRef<Point | null>(null);
@@ -139,6 +132,7 @@ export default function BrowserTab({
     pendingFrameRef.current = null;
     decodingRef.current = false;
     displayedMetaRef.current = null;
+    lastSeqRef.current = null;
     revokeUrl(activeUrlRef.current);
     activeUrlRef.current = null;
     setFrame(null);
@@ -163,8 +157,8 @@ export default function BrowserTab({
 
   const decodeAndDisplay = useCallback(
     (incoming: SessionBrowserFrame, bindingKey: string) => {
-      if (mountedSessionRef.current !== bindingKey) return;
-      if (viewerIdRef.current !== incoming.viewerId) return;
+      if (mountedBindingRef.current !== bindingKey) return;
+      if (watchIdRef.current !== incoming.watchId) return;
 
       const order = compareBrowserFrameOrder(
         incoming,
@@ -172,17 +166,27 @@ export default function BrowserTab({
       );
       if (order === "older") return;
 
+      // UPCR-2026-R7BCE8E32: sequence gaps within a browser generation count
+      // frames dropped by Core for a slow viewer.
+      const prevSeq = lastSeqRef.current;
+      if (
+        prevSeq &&
+        prevSeq.browserGeneration === incoming.browserGeneration &&
+        incoming.sequence > prevSeq.sequence + 1
+      ) {
+        const gap = incoming.sequence - prevSeq.sequence - 1;
+        setDroppedCount((count) => count + gap);
+      }
+      lastSeqRef.current = {
+        browserGeneration: incoming.browserGeneration,
+        sequence: incoming.sequence,
+      };
+
       if (order === "new_generation" && displayedMetaRef.current !== null) {
-        // Navigating to a new browser or page generation clears the old image
-        // immediately so stale content never appears under a new origin.
         revokeUrl(activeUrlRef.current);
         activeUrlRef.current = null;
         setFrame(null);
         setView(DEFAULT_LIGHTBOX_VIEW);
-      }
-
-      if (incoming.droppedFrames > 0) {
-        setDroppedCount((count) => Math.max(count, incoming.droppedFrames));
       }
 
       if (decodingRef.current) {
@@ -195,36 +199,24 @@ export default function BrowserTab({
 
       const bytes = decodeBrowserFrameBytes(incoming, maxFrameBytesRef.current);
       if (!bytes) {
-        setStatus((current) => ({
-          sessionId,
-          authorized: true,
-          state: "unavailable",
-          browserGeneration: incoming.browserGeneration,
-          pageGeneration: incoming.pageGeneration,
-          sequence: incoming.sequence,
-          viewport: null,
-          capturedAt: incoming.capturedAt,
-          origin: incoming.origin,
-          reason: "capture_failed",
-          limits: current?.limits ?? null,
-        }));
         clearPicture();
+        setDecodeFailed(true);
         return;
       }
 
       decodingRef.current = true;
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
-      const blob = new Blob([copy], { type: incoming.mimeType });
+      const blob = new Blob([copy], { type: incoming.mime });
       const nextUrl = URL.createObjectURL(blob);
 
       const finish = (committed: boolean) => {
         decodingRef.current = false;
-        if (!committed || mountedSessionRef.current !== bindingKey) {
+        if (!committed || mountedBindingRef.current !== bindingKey) {
           revokeUrl(nextUrl);
           return;
         }
-        if (viewerIdRef.current !== incoming.viewerId) {
+        if (watchIdRef.current !== incoming.watchId) {
           revokeUrl(nextUrl);
           return;
         }
@@ -242,6 +234,7 @@ export default function BrowserTab({
             pageGeneration: incoming.pageGeneration,
             sequence: incoming.sequence,
           };
+          setDecodeFailed(false);
           setFrame({
             url: nextUrl,
             browserGeneration: incoming.browserGeneration,
@@ -265,152 +258,132 @@ export default function BrowserTab({
       probe.onload = () => finish(true);
       probe.onerror = () => {
         finish(false);
-        if (mountedSessionRef.current === bindingKey) {
+        if (mountedBindingRef.current === bindingKey) {
           clearPicture();
-          setStatus((current) => ({
-            sessionId,
-            authorized: true,
-            state: "unavailable",
-            browserGeneration: incoming.browserGeneration,
-            pageGeneration: incoming.pageGeneration,
-            sequence: incoming.sequence,
-            viewport: null,
-            capturedAt: incoming.capturedAt,
-            origin: incoming.origin,
-            reason: "capture_failed",
-            limits: current?.limits ?? null,
-          }));
+          setDecodeFailed(true);
         }
       };
       probe.src = nextUrl;
     },
-    [clearPicture, sessionId],
+    [clearPicture],
   );
 
   // Immediately clear live canvas & buffered frames on disconnect, session
-  // switch, or authority change; re-authorize cleanly when connected.
+  // switch, or authority change; re-watch cleanly when connected.
   useEffect(() => {
-    const bindingKey = `${authorityKey}:${sessionId}:${attempt}`;
-    mountedSessionRef.current = bindingKey;
-    viewerIdRef.current = null;
+    const bindingKey = `${authorityKey}:${sessionRef}:${attempt}`;
+    mountedBindingRef.current = bindingKey;
+    watchIdRef.current = null;
     setDroppedCount(0);
-    setAttachError(false);
+    setWatchError(null);
+    setEndedReason(null);
+    setDecodeFailed(false);
 
     if (!connected) {
       clearPicture();
-      setAttaching(false);
+      setWatching(false);
       return;
     }
 
     let active = true;
     clearPicture();
-    setAttaching(true);
+    setWatching(true);
 
     const unsubscribe = client.subscribeNotifications((event) => {
-      if (!active || mountedSessionRef.current !== bindingKey) return;
+      if (!active || mountedBindingRef.current !== bindingKey) return;
       if (event.method === SESSION_BROWSER_FRAME_NOTIFICATION) {
-        const expectedViewer = viewerIdRef.current;
-        if (!expectedViewer) return;
+        const currentWatchId = watchIdRef.current;
+        if (!currentWatchId) return;
         const parsed = parseSessionBrowserFrame(
           event.params,
-          sessionId,
-          expectedViewer,
+          sessionRef,
+          currentWatchId,
         );
         if (!parsed) return;
-        setStatus((current) => ({
-          sessionId,
-          authorized: true,
-          state: "live",
+        setBrowserState((current) => ({
+          sessionRef,
+          state: "running",
+          reason: null,
           browserGeneration: parsed.browserGeneration,
           pageGeneration: parsed.pageGeneration,
-          sequence: parsed.sequence,
-          viewport: parsed.viewport,
-          capturedAt: parsed.capturedAt,
           origin: parsed.origin ?? current?.origin ?? null,
-          reason: null,
+          viewport: parsed.viewport,
+          updatedAt: parsed.capturedAt,
           limits: current?.limits ?? null,
         }));
         decodeAndDisplay(parsed, bindingKey);
-      } else if (event.method === SESSION_BROWSER_STATE_NOTIFICATION) {
-        const parsed = parseSessionBrowserStateEvent(event.params, sessionId);
+      } else if (event.method === SESSION_BROWSER_UPDATED_NOTIFICATION) {
+        const currentWatchId = watchIdRef.current;
+        if (!currentWatchId) return;
+        const parsed = parseSessionBrowserUpdatedEvent(
+          event.params,
+          sessionRef,
+          currentWatchId,
+        );
         if (!parsed) return;
-        if (
-          parsed.viewerId !== null &&
-          viewerIdRef.current !== null &&
-          parsed.viewerId !== viewerIdRef.current
-        ) {
-          return;
+        if (parsed.state.limits?.maxFrameBytes) {
+          maxFrameBytesRef.current = parsed.state.limits.maxFrameBytes;
         }
-        if (parsed.status.limits?.maxFrameBytes) {
-          maxFrameBytesRef.current = parsed.status.limits.maxFrameBytes;
-        }
-        setStatus(parsed.status);
-        onStatusChangeRef.current?.(parsed.status);
-        if (parsed.status.state !== "live") {
+        setDecodeFailed(false);
+        setBrowserState(parsed.state);
+        onStateChangeRef.current?.(parsed.state);
+        if (parsed.state.state !== "running") {
           clearPicture();
-          if (parsed.status.state === "unauthorized") {
-            viewerIdRef.current = null;
-          }
         } else if (
           displayedMetaRef.current &&
-          parsed.status.browserGeneration !== null &&
-          parsed.status.pageGeneration !== null &&
-          (parsed.status.browserGeneration !==
+          parsed.state.browserGeneration !== null &&
+          parsed.state.pageGeneration !== null &&
+          (parsed.state.browserGeneration !==
             displayedMetaRef.current.browserGeneration ||
-            parsed.status.pageGeneration !==
+            parsed.state.pageGeneration !==
               displayedMetaRef.current.pageGeneration)
         ) {
           clearPicture();
         }
+      } else if (event.method === SESSION_BROWSER_WATCH_ENDED_NOTIFICATION) {
+        const currentWatchId = watchIdRef.current;
+        if (!currentWatchId) return;
+        const parsed = parseSessionBrowserWatchEndedEvent(
+          event.params,
+          sessionRef,
+          currentWatchId,
+        );
+        if (!parsed) return;
+        watchIdRef.current = null;
+        clearPicture();
+        setEndedReason(parsed.reason);
+        onAccessEndedRef.current?.(parsed.reason);
       }
     });
 
-    client.attachSessionBrowser(sessionId).then(
+    client.watchSessionBrowser(sessionRef).then(
       (result) => {
-        if (!active || mountedSessionRef.current !== bindingKey) {
-          void client
-            .detachSessionBrowser(sessionId, result.viewerId)
-            .catch(() => {});
+        if (!active || mountedBindingRef.current !== bindingKey) {
+          void client.unwatchSessionBrowser(result.watchId).catch(() => {});
           return;
         }
-        viewerIdRef.current = result.viewerId;
-        if (result.status.limits?.maxFrameBytes) {
-          maxFrameBytesRef.current = result.status.limits.maxFrameBytes;
-        } else {
-          maxFrameBytesRef.current = DEFAULT_MAX_BROWSER_FRAME_BYTES;
-        }
-        setStatus(result.status);
-        onStatusChangeRef.current?.(result.status);
-        setAttaching(false);
-        if (result.status.state !== "live") {
+        watchIdRef.current = result.watchId;
+        maxFrameBytesRef.current =
+          result.state.limits?.maxFrameBytes ?? DEFAULT_MAX_BROWSER_FRAME_BYTES;
+        setBrowserState(result.state);
+        onStateChangeRef.current?.(result.state);
+        setWatching(false);
+        if (result.state.state !== "running") {
           clearPicture();
-        } else if (result.frame) {
-          decodeAndDisplay(result.frame, bindingKey);
         }
       },
       (error: unknown) => {
-        if (!active || mountedSessionRef.current !== bindingKey) return;
-        setAttaching(false);
+        if (!active || mountedBindingRef.current !== bindingKey) return;
+        setWatching(false);
         clearPicture();
-        const unauthReason = unauthorizedReasonFromError(error);
-        if (unauthReason) {
-          const next: SessionBrowserStatus = {
-            sessionId,
-            authorized: false,
-            state: "unauthorized",
-            browserGeneration: null,
-            pageGeneration: null,
-            sequence: null,
-            viewport: null,
-            capturedAt: null,
-            origin: null,
-            reason: unauthReason,
-            limits: null,
-          };
-          setStatus(next);
-          onStatusChangeRef.current?.(next);
+        const kind = classifySessionBrowserRpcError(error);
+        if (kind === "denied" || kind === "unknown_session") {
+          setEndedReason("denied");
+          onAccessEndedRef.current?.("denied");
+        } else if (kind === "viewer_limit") {
+          setWatchError("viewer_limit");
         } else {
-          setAttachError(true);
+          setWatchError("other");
         }
       },
     );
@@ -418,13 +391,11 @@ export default function BrowserTab({
     return () => {
       active = false;
       unsubscribe();
-      const currentViewer = viewerIdRef.current;
-      viewerIdRef.current = null;
+      const currentWatch = watchIdRef.current;
+      watchIdRef.current = null;
       clearPicture();
-      if (currentViewer) {
-        void client
-          .detachSessionBrowser(sessionId, currentViewer)
-          .catch(() => {});
+      if (currentWatch) {
+        void client.unwatchSessionBrowser(currentWatch).catch(() => {});
       }
     };
   }, [
@@ -434,11 +405,11 @@ export default function BrowserTab({
     client,
     connected,
     decodeAndDisplay,
-    sessionId,
+    sessionRef,
   ]);
 
   // Tick freshness once per second while displaying a live frame so delayed
-  // streams visibly degrade to "Stale" instead of pretending to be real-time.
+  // streams visibly degrade to "Delayed frame" instead of faking real-time.
   useEffect(() => {
     if (!connected || !frame) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -447,33 +418,47 @@ export default function BrowserTab({
 
   const effectiveState = !connected
     ? "disconnected"
-    : attachError
-      ? "error"
-      : (status?.state ?? (attaching ? "connecting" : "idle"));
+    : endedReason
+      ? "ended"
+      : watchError === "viewer_limit"
+        ? "viewer_limit"
+        : watchError === "other"
+          ? "error"
+          : decodeFailed
+            ? "decode_failed"
+            : (browserState?.state ?? (watching ? "connecting" : "idle"));
 
   const freshness =
-    effectiveState === "live" && frame
+    effectiveState === "running" && frame
       ? computeBrowserFreshness(frame.capturedAt, nowMs)
       : null;
 
   const isStale = Boolean(freshness?.stale);
-  const displayOrigin = frame?.origin ?? status?.origin ?? null;
-  const viewport = frame?.viewport ?? status?.viewport ?? null;
+  const displayOrigin = frame?.origin ?? browserState?.origin ?? null;
+  const viewport = frame?.viewport ?? browserState?.viewport ?? null;
   const zoomPercent = Math.round(view.scale * 100);
 
+  const unavailableReason:
+    SessionBrowserUnavailableReason | "capture_failed" | "viewer_limit" | null =
+    effectiveState === "viewer_limit"
+      ? "viewer_limit"
+      : effectiveState === "decode_failed"
+        ? "capture_failed"
+        : (browserState?.reason ?? null);
+
   const statusTone =
-    effectiveState === "live"
+    effectiveState === "running"
       ? isStale
         ? "stale"
         : "live"
-      : effectiveState === "unauthorized" ||
+      : effectiveState === "ended" ||
           effectiveState === "error" ||
           effectiveState === "disconnected" ||
+          effectiveState === "decode_failed" ||
           (effectiveState === "unavailable" &&
-            (status?.reason === "crashed" ||
-              status?.reason === "capture_failed" ||
-              status?.reason === "memory_limit" ||
-              status?.reason === "storage_limit"))
+            (browserState?.reason === "crashed" ||
+              browserState?.reason === "memory_limit" ||
+              browserState?.reason === "storage_limit"))
         ? "error"
         : "neutral";
 
@@ -482,16 +467,18 @@ export default function BrowserTab({
       ? t("Disconnected")
       : effectiveState === "connecting"
         ? t("Connecting…")
-        : effectiveState === "live"
+        : effectiveState === "running"
           ? isStale
             ? t("Delayed frame")
             : t("Live")
           : effectiveState === "idle"
             ? t("Idle")
-            : effectiveState === "unauthorized"
-              ? status?.reason === "private_handoff"
-                ? t("Private sign-in")
-                : t("Access revoked")
+            : effectiveState === "ended"
+              ? endedReason === "session_deleted"
+                ? t("Session deleted")
+                : endedReason === "access_revoked" || endedReason === "denied"
+                  ? t("Access revoked")
+                  : t("View ended")
               : t("Unavailable");
 
   const freshnessLabel = freshness
@@ -604,6 +591,9 @@ export default function BrowserTab({
     ? t("Read-only live browser view of {origin}", { origin: displayOrigin })
     : t("Read-only live browser view");
 
+  const canRetryEnded =
+    endedReason === "replaced" || endedReason === "server_stopping";
+
   return (
     <div className={styles.root}>
       <div className={styles.summary}>
@@ -618,7 +608,7 @@ export default function BrowserTab({
           </div>
           <span className={styles.readOnlyTag}>{t("Read-only")}</span>
         </div>
-        {effectiveState === "live" && displayOrigin ? (
+        {effectiveState === "running" && displayOrigin ? (
           <p className={styles.origin} data-testid="browser-origin">
             {displayOrigin}
           </p>
@@ -653,20 +643,31 @@ export default function BrowserTab({
             {t("Retry")}
           </button>
         </div>
-      ) : effectiveState === "unauthorized" ? (
+      ) : effectiveState === "ended" && endedReason ? (
         <div className={styles.notice} data-tone="error" role="alert">
           <p className={styles.noticeTitle}>
-            {t(browserReasonMessageKey("unauthorized", status?.reason ?? null))}
+            {t(browserWatchEndMessageKey(endedReason))}
           </p>
+          {canRetryEnded ? (
+            <button
+              type="button"
+              className={styles.toolButton}
+              onClick={() => setAttempt((n) => n + 1)}
+            >
+              {t("Retry")}
+            </button>
+          ) : null}
         </div>
-      ) : effectiveState === "unavailable" ? (
+      ) : effectiveState === "unavailable" ||
+        effectiveState === "viewer_limit" ||
+        effectiveState === "decode_failed" ? (
         <div
           className={styles.notice}
           data-tone={statusTone === "error" ? "error" : "neutral"}
           role={statusTone === "error" ? "alert" : "status"}
         >
           <p className={styles.noticeTitle}>
-            {t(browserReasonMessageKey("unavailable", status?.reason ?? null))}
+            {t(browserUnavailableMessageKey(unavailableReason))}
           </p>
           <button
             type="button"

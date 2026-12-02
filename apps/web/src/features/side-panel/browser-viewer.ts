@@ -1,6 +1,6 @@
 import type {
-  SessionBrowserReason,
-  SessionBrowserStatus,
+  SessionBrowserUnavailableReason,
+  SessionBrowserWatchEndReason,
 } from "@octos-org/octoscode-client/protocol";
 
 /**
@@ -30,46 +30,55 @@ export function computeBrowserFreshness(
 
 /**
  * Plain-language reason message key (resolved via ui-text) for every
- * non-live browser state so unavailable, crashed, limit-reached and revoked
- * sessions always explain what happened honestly.
+ * UPCR-2026-R7BCE8E32 unavailable reason.
  */
-export function browserReasonMessageKey(
-  state: SessionBrowserStatus["state"],
-  reason: SessionBrowserReason | null,
+export function browserUnavailableMessageKey(
+  reason:
+    SessionBrowserUnavailableReason | "capture_failed" | "viewer_limit" | null,
 ): string {
-  if (state === "unauthorized") {
-    switch (reason) {
-      case "revoked":
-        return "Access to the live browser view was revoked. Previous frames have been cleared.";
-      case "private_handoff":
-        return "Private sign-in is active. Live viewing is paused and previous frames have been cleared.";
-      case "transcript_share":
-        return "Shared transcripts do not include live browser access.";
-      default:
-        return "You do not have permission to view this session's live browser.";
-    }
+  switch (reason) {
+    case "disabled":
+      return "Session browser viewing is disabled on this server.";
+    case "executable_missing":
+      return "No browser executable is available on this server.";
+    case "not_permitted":
+      return "This session's tool policy does not permit the browser tool.";
+    case "at_capacity":
+      return "This server has reached its concurrent browser limit.";
+    case "viewer_limit":
+      return "This session has reached its concurrent viewer limit.";
+    case "crashed":
+      return "The session browser stopped unexpectedly. Your session history is unaffected.";
+    case "memory_limit":
+      return "The session browser stopped after reaching its memory limit.";
+    case "storage_limit":
+      return "The session browser stopped after reaching its storage limit.";
+    case "capture_failed":
+      return "Frame capture failed. Live viewing stopped rather than showing a stale picture.";
+    default:
+      return "The live browser view is currently unavailable.";
   }
-  if (state === "unavailable") {
-    switch (reason) {
-      case "executable_missing":
-        return "No browser executable is available on this server.";
-      case "backend_disabled":
-        return "Session browser viewing is disabled on this server.";
-      case "limit_reached":
-        return "This server has reached its concurrent browser or viewer limit.";
-      case "crashed":
-        return "The session browser stopped unexpectedly. Your session history is unaffected.";
-      case "capture_failed":
-        return "Frame capture failed. Live viewing stopped rather than showing a stale picture.";
-      case "memory_limit":
-        return "The session browser stopped after reaching its memory limit.";
-      case "storage_limit":
-        return "The session browser stopped after reaching its storage limit.";
-      case "idle_timeout":
-        return "The session browser closed after being idle.";
-      default:
-        return "The live browser view is currently unavailable.";
-    }
+}
+
+/**
+ * Plain-language reason message key for every UPCR-2026-R7BCE8E32
+ * `session/browser/watch_ended` reason and authorization denial.
+ */
+export function browserWatchEndMessageKey(
+  reason: SessionBrowserWatchEndReason | "denied",
+): string {
+  switch (reason) {
+    case "access_revoked":
+      return "Access to the live browser view was revoked. Previous frames have been cleared.";
+    case "session_deleted":
+      return "This session was deleted. Previous frames have been cleared.";
+    case "disabled":
+      return "Session browser viewing was disabled on this server. Previous frames have been cleared.";
+    case "replaced":
+      return "Live viewing moved to a newer browser watch in this connection.";
+    case "server_stopping":
+      return "The server is stopping. Live view cleared.";
+    case "denied":
+      return "You do not have permission to view this session's live browser.";
   }
-  return "No browser running in this session";
 }

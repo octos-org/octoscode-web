@@ -145,55 +145,63 @@ test("editing workspace instructions keeps the draft when the saved file changes
 test("read-only Browser tab sanitizes origin, zooms locally, isolates sessions, and clears on revocation", async ({
   page,
 }) => {
-  const png =
-    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC";
-  const mk = (session_id: string, page_generation: number, origin: string) => ({
-    session_id,
-    viewer_id: "v1",
+  const jpg =
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAFA3PEY8MlBGQUZaVVBfeMiCeG5uePWvuZHI////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z";
+  const mk = (
+    session_ref: string,
+    page_generation: number,
+    origin: string,
+  ) => ({
+    watch_id: "w1",
+    session_ref,
     browser_generation: 1,
     page_generation,
     sequence: 1,
     viewport: { width: 1280, height: 720 },
     captured_at: new Date().toISOString(),
     origin,
-    mime_type: "image/png",
-    data_base64: png,
+    mime: "image/jpeg",
+    data_base64: jpg,
   });
   const calls: string[] = [];
   let ws: { send: (data: string) => void } | null = null;
-  let sid = "";
+  const sref = "sref-browser-1";
+  const push = (method: string, params: unknown) =>
+    ws!.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
   await interceptRequests(
     page,
     ({ id, method, params }, socket) => {
       if (!method?.startsWith("session/browser/")) return;
       ws = socket;
       calls.push(method);
-      const status = { session_id: params.session_id, authorized: true };
-      if (method === "session/browser/status") {
-        sendResult(socket, id, { ...status, state: "idle" });
-      } else if (method === "session/browser/detach") {
-        sendResult(socket, id, { ok: true });
-      } else {
-        const frame = mk(params.session_id, 1, "https://example.com/p?s=1");
+      if (method === "session/browser/read") {
         sendResult(socket, id, {
-          viewer_id: "v1",
-          status: { ...frame, ...status, state: "live" },
-          frame,
+          session_ref: params.session_ref,
+          state: "idle",
         });
+      } else if (method === "session/browser/unwatch") {
+        sendResult(socket, id, { watch_id: params.watch_id, ended: true });
+      } else {
+        const frame = mk(params.session_ref, 1, "https://example.com/p?s=1");
+        sendResult(socket, id, {
+          watch_id: "w1",
+          state: { ...frame, state: "running" },
+        });
+        queueMicrotask(() => push("session/browser/frame", frame));
       }
       return true;
     },
     ({ result }) => {
       if (!result?.opened?.capabilities) return;
-      sid = result.opened.session_id;
+      result.session_ref = sref;
       advertiseOperations(
         { opened: result.opened },
         [
-          "session/browser/status",
-          "session/browser/attach",
-          "session/browser/detach",
+          "session/browser/read",
+          "session/browser/watch",
+          "session/browser/unwatch",
         ],
-        ["session.browser.view.v1"],
+        ["session.browser_view.v1"],
       );
     },
   );
@@ -211,18 +219,10 @@ test("read-only Browser tab sanitizes origin, zooms locally, isolates sessions, 
   await panel(page).getByRole("button", { name: "Reset view" }).click();
   expect(calls.length).toBe(before);
 
-  const push = (method: string, params: unknown) =>
-    ws!.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
-  push("session/browser/frame", mk("other", 2, "https://leak.invalid"));
+  push("session/browser/frame", mk("sref-other", 2, "https://leak.invalid"));
   await expect(origin).toHaveText("https://example.com");
-  const revoked = {
-    session_id: sid,
-    viewer_id: "v1",
-    authorized: false,
-    state: "unauthorized",
-    reason: "revoked",
-  };
-  push("session/browser/state", revoked);
+  const ended = { watch_id: "w1", session_ref: sref, reason: "access_revoked" };
+  push("session/browser/watch_ended", ended);
   await expect(img).toHaveCount(0);
   await expect(panel(page).getByRole("alert")).toContainText("revoked");
 });
