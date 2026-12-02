@@ -162,10 +162,14 @@ export function ModalSurface({
       }
       const first = focusable[0]!;
       const last = focusable.at(-1)!;
-      const active = document.activeElement;
+      const active = document.activeElement ?? dialog;
       if (
         event.shiftKey &&
-        (active === dialog || active === first || !dialog.contains(active))
+        (active === first ||
+          !dialog.contains(active) ||
+          (active.compareDocumentPosition(first) &
+            Node.DOCUMENT_POSITION_FOLLOWING) !==
+            0)
       ) {
         event.preventDefault();
         last.focus();

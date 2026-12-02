@@ -13,7 +13,7 @@ test("approval shortcuts ignore modified keys and IME composition", async ({
   await input.fill("Request approval fixture");
   await input.press("Enter");
   const approval = page.getByRole("dialog", { name: "Run product checks?" });
-  await expect(approval).toBeFocused();
+  await expect(approval.getByRole("heading")).toBeFocused();
   await page.keyboard.press("Control+y");
   await expect(approval).toBeVisible();
   expect(decisions()).toHaveLength(0);

@@ -39,12 +39,6 @@ async function prepareReadOnly(page: Page) {
   return composer;
 }
 
-async function prepareDeniedWrite(page: Page) {
-  const composer = await prepareReadOnly(page);
-  await submitWithEnter(composer, "Fail a write fixture");
-  return page.getByRole("button", { name: retryName });
-}
-
 test("switching stops the running workaround, then redoes the request with write access", async ({
   page,
 }) => {
@@ -84,13 +78,16 @@ test("a standard command approval reads its command once", async ({ page }) => {
       frame.params.body = "Run command: pnpm check";
   });
   await connectAndStartWorkspace(page, `/workspace/command-once-${Date.now()}`);
-  const composer = messageBox(page);
-  await submitWithEnter(composer, "Request approval fixture");
-  await expect(
-    page.getByRole("dialog", { name: "Run product checks?" }),
-  ).toHaveAccessibleDescription(
+  await submitWithEnter(messageBox(page), "Request approval fixture");
+  const card = page.getByRole("dialog", { name: "Run product checks?" });
+  const title = card.getByRole("heading", { name: "Run product checks?" });
+  await card.press("Alt+a");
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAccessibleDescription(
     /^Medium risk Impact: .+ Run command: pnpm check$/,
   );
+  await title.press("Shift+Tab");
+  await expect(card.getByRole("button").last()).toBeFocused();
 });
 
 // A permission retry redoes the request only on an applied workspace-write
@@ -114,7 +111,9 @@ for (const [answer, edit] of [
     page,
   }) => {
     const receipt = await holdPermissionReceipt(page);
-    const retry = await prepareDeniedWrite(page);
+    const composer = await prepareReadOnly(page);
+    await submitWithEnter(composer, "Fail a write fixture");
+    const retry = page.getByRole("button", { name: retryName });
     await receipt.holdNext(() => retry.click());
     const before = receipt.starts();
     receipt.release(edit);
