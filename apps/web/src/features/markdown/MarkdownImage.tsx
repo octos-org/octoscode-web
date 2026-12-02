@@ -1,4 +1,5 @@
 import { lazy, Suspense, useContext, useEffect, useState } from "react";
+import { downloadBlob } from "../../shared/download-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { artifactKind } from "../artifact-preview/artifact-kind.ts";
 import {
@@ -168,13 +169,7 @@ function WorkspaceMarkdownImage({
       const value = access.saveWorkspaceFile
         ? await access.saveWorkspaceFile(path, sizeBytes)
         : await (access.downloadWorkspaceFile ?? access.download)(path);
-      const href = URL.createObjectURL(value);
-      const anchor = document.createElement("a");
-      anchor.href = href;
-      anchor.download = name;
-      anchor.rel = "noopener";
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(href), 0);
+      downloadBlob(value, name);
     } catch (reason) {
       setDownloadError(errorMessage(reason));
     } finally {

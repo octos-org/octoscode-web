@@ -33,6 +33,16 @@ import styles from "./ImageLightbox.module.css";
 const BROKEN_IMAGE_COPY =
   "This image can't be shown. The file may be damaged; download it to check.";
 
+const LIGHTBOX_HISTORY_KEY = "__octosImageLightbox";
+let nextLightboxHistoryToken = 0;
+let activeLightboxHistoryCount = 0;
+
+function readLightboxHistoryToken(state: unknown): number | null {
+  if (typeof state !== "object" || state === null) return null;
+  const value = (state as Record<string, unknown>)[LIGHTBOX_HISTORY_KEY];
+  return typeof value === "number" ? value : null;
+}
+
 export interface ImageLightboxProps {
   /** Authenticated object URL for the image or sanitized SVG blob. */
   src: string | null;
@@ -88,6 +98,59 @@ export function ImageLightbox({
 
   const viewRef = useRef(view);
   viewRef.current = view;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Bind a same-URL history entry while the full-screen viewer is open so
+  // Android system Back (hardware/gesture) closes the viewer in-place instead
+  // of navigating away from the conversation or exiting the browser.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.history?.pushState) return;
+    activeLightboxHistoryCount += 1;
+    const existingToken = readLightboxHistoryToken(window.history.state);
+    let token = existingToken;
+    if (token === null) {
+      token = ++nextLightboxHistoryToken;
+      const prev =
+        typeof window.history.state === "object" &&
+        window.history.state !== null
+          ? (window.history.state as Record<string, unknown>)
+          : {};
+      try {
+        window.history.pushState(
+          { ...prev, [LIGHTBOX_HISTORY_KEY]: token },
+          "",
+          window.location.href,
+        );
+      } catch {
+        activeLightboxHistoryCount -= 1;
+        return;
+      }
+    }
+    let closedByPopState = false;
+    const handlePopState = () => {
+      if (readLightboxHistoryToken(window.history.state) === token) return;
+      closedByPopState = true;
+      onCloseRef.current();
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      activeLightboxHistoryCount = Math.max(0, activeLightboxHistoryCount - 1);
+      if (closedByPopState) return;
+      // Defer popping the entry by one macrotask so React StrictMode remounts
+      // or immediate reopen can reuse it without racing an async popstate.
+      const closingToken = token;
+      window.setTimeout(() => {
+        if (
+          activeLightboxHistoryCount === 0 &&
+          readLightboxHistoryToken(window.history.state) === closingToken
+        ) {
+          window.history.back();
+        }
+      }, 0);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const node = canvasRef.current;
