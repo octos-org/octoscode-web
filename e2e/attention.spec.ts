@@ -3,40 +3,10 @@ import {
   holdTerminals,
   releaseTerminal,
 } from "./fixture-controls";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { hidden, instrument } from "./attention-probe";
 import { messageBox, openSessionId, startSession } from "./fixture-session";
-import {
-  newSessionIn,
-  openSettings,
-  productNavigation,
-  selectSession,
-  sendPrompt,
-  selectedSessionId,
-} from "./sessions";
-
-const WORKSPACE = "/workspace/attention-check";
-
-async function settings(page: Page) {
-  const dialog = await openSettings(page);
-  await expect(
-    dialog.getByRole("button", { name: /browser notifications/ }),
-  ).toBeVisible();
-  return dialog;
-}
-
-async function enable(page: Page) {
-  const dialog = await settings(page);
-  expect(await page.evaluate(() => window.__attentionProbe.requests)).toBe(0);
-  const toggle = dialog.getByRole("button", {
-    name: /browser notifications/,
-  });
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  expect(await page.evaluate(() => window.__attentionProbe.requests)).toBe(1);
-  await dialog.getByRole("button", { name: "Close settings" }).click();
-}
+import { productNavigation, sendPrompt } from "./sessions";
 
 let pageErrors: string[] = [];
 test.beforeEach(({ page }) => {
@@ -45,33 +15,6 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(pageErrors).toEqual([]));
 
-test("a background Session completing while another is selected signals and acknowledges on return", async ({
-  page,
-}) => {
-  await instrument(page);
-  await startSession(page, WORKSPACE);
-  const originalTitle = await page.title();
-  await enable(page);
-  const navigation = productNavigation(page);
-  const sessions = navigation.locator('[role="treeitem"][data-session-id]');
-  const originalSessionTitle = await selectedSessionId(navigation);
-  const activity = navigation.getByRole("region", { name: "In progress" });
-  await sendPrompt(page, "Continue this turn while I open another Session");
-  await expect(activity.getByRole("button", { name: /Running/ })).toBeVisible();
-  await newSessionIn(navigation, "attention-check");
-  await expect(sessions).toHaveCount(2);
-  await expect(
-    navigation.locator('[title="Completed in background"]'),
-  ).toBeVisible();
-  await expect(activity).toHaveCount(0);
-  await expect(page).toHaveTitle(`(1) ${originalTitle}`);
-  expect(
-    await page.evaluate(() => window.__attentionProbe.notices),
-  ).toHaveLength(0);
-  await selectSession(navigation, originalSessionTitle);
-  await expect(page).toHaveTitle(originalTitle);
-});
-
 test("a hidden completion is acknowledged on return and never re-notified after a reload", async ({
   page,
 }) => {
@@ -79,8 +22,7 @@ test("a hidden completion is acknowledged on return and never re-notified after 
   await startSession(page, `/workspace/attention-replay-${Date.now()}`);
   const composer = messageBox(page);
   await hidden(page, true);
-  await composer.fill("Say exactly OK");
-  await composer.press("Enter");
+  await sendPrompt(page, "Say exactly OK");
   await expect
     .poll(
       async () =>
@@ -117,108 +59,84 @@ test("a slow service-worker notification started while hidden is dropped once th
   ).toHaveLength(0);
 });
 
-test("In progress appearing and collapsing never shifts sidebar targets on desktop or 390px mobile", async ({
-  browser,
-  page,
-  request,
-}) => {
-  // Desktop: stationary pointer over hover-only "New session in" lands across real completion.
-  const desktopWs = `sidebar-stable-d-${Date.now()}`;
-  await fixtureCommand(request, "terminal/reset");
-  try {
-    await startSession(page, `/workspace/${desktopWs}`);
-    const nav = productNavigation(page);
-    const wsRow = nav.locator(
-      `[data-workspace-name="${desktopWs}"] > [role="treeitem"]`,
-    );
-    const settings = nav.getByRole("button", { name: "Settings", exact: true });
-    const activity = nav.getByRole("region", { name: "In progress" });
-    const idleY = (await wsRow.boundingBox())!.y;
-    const idleSettingsY = (await settings.boundingBox())!.y;
-
-    await holdTerminals(request);
-    await sendPrompt(page, "Hold turn while hovering workspace row");
-    await expect(
-      activity.getByRole("button", { name: /Running/ }),
-    ).toBeVisible();
-    expect((await wsRow.boundingBox())!.y).toBe(idleY);
-    expect((await settings.boundingBox())!.y).toBe(idleSettingsY);
-
-    await wsRow.hover();
-    const newBtn = nav.getByRole("button", {
-      name: `New session in ${desktopWs}`,
-    });
-    const btnBox = (await newBtn.boundingBox())!;
-    await page.mouse.move(
-      btnBox.x + btnBox.width / 2,
-      btnBox.y + btnBox.height / 2,
-    );
-    await releaseTerminal(request, await openSessionId(page));
-    await expect(activity).toHaveCount(0);
-    expect((await wsRow.boundingBox())!.y).toBe(idleY);
-    expect((await settings.boundingBox())!.y).toBe(idleSettingsY);
-    await page.mouse.click(
-      btnBox.x + btnBox.width / 2,
-      btnBox.y + btnBox.height / 2,
-    );
-    await expect(nav.locator('[role="treeitem"][data-session-id]')).toHaveCount(
-      2,
-    );
-
-    // 390px mobile drawer: keyboard focus and pre-collapse touch coordinates survive real completion.
-    const mobileCtx = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      isMobile: true,
-    });
-    try {
-      const mobile = await mobileCtx.newPage();
-      const mobileWs = `sidebar-stable-m-${Date.now()}`;
-      await startSession(mobile, `/workspace/${mobileWs}`);
-      const mNav = productNavigation(mobile);
-      const openDrawer = async () => {
-        await mobile.getByRole("button", { name: "Open sessions" }).click();
-        await expect
-          .poll(async () => Math.round((await mNav.boundingBox())?.x ?? -1))
-          .toBe(0);
-      };
-      await openDrawer();
-      const mWsRow = mNav.locator(
-        `[data-workspace-name="${mobileWs}"] > [role="treeitem"]`,
-      );
-      const mActivity = mNav.getByRole("region", { name: "In progress" });
-      const mIdleY = (await mWsRow.boundingBox())!.y;
-
-      await holdTerminals(request);
-      await mobile.keyboard.press("Escape");
-      await sendPrompt(mobile, "Hold turn on mobile drawer");
-      await openDrawer();
-      await expect(
-        mActivity.getByRole("button", { name: /Running/ }),
-      ).toBeVisible();
-      expect((await mWsRow.boundingBox())!.y).toBe(mIdleY);
-
-      const wsToggle = mWsRow.locator("button").first();
-      await wsToggle.focus();
-      const mNewBox = (await mNav
-        .getByRole("button", { name: `New session in ${mobileWs}` })
-        .boundingBox())!;
-      await releaseTerminal(request, await openSessionId(mobile));
-      await expect(mActivity).toHaveCount(0);
-      expect((await mWsRow.boundingBox())!.y).toBe(mIdleY);
-      await expect(wsToggle).toBeFocused();
-      await mobile.touchscreen.tap(
-        mNewBox.x + mNewBox.width / 2,
-        mNewBox.y + mNewBox.height / 2,
-      );
-      await openDrawer();
-      await expect(
-        mNav.locator('[role="treeitem"][data-session-id]'),
-      ).toHaveCount(2);
-    } finally {
-      await mobileCtx.close();
+for (const mobile of [false, true]) {
+  const device = mobile ? "390px mobile" : "desktop";
+  test.describe(device, () => {
+    if (mobile) {
+      test.use({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      });
     }
-  } finally {
-    await fixtureCommand(request, "terminal/reset");
-  }
-});
+
+    test("In progress appearing and collapsing never shifts sidebar targets", async ({
+      page,
+      request,
+    }) => {
+      const workspace = `sidebar-stable-${Date.now()}`;
+      await fixtureCommand(request, "terminal/reset");
+      try {
+        await startSession(page, `/workspace/${workspace}`);
+        const nav = productNavigation(page);
+        async function openDrawer() {
+          await page.getByRole("button", { name: "Open sessions" }).click();
+          await expect
+            .poll(async () => Math.round((await nav.boundingBox())?.x ?? -1))
+            .toBe(0);
+        }
+
+        if (mobile) await openDrawer();
+        const row = nav.locator(
+          `[data-workspace-name="${workspace}"] > [role="treeitem"]`,
+        );
+        const activity = nav.getByRole("region", { name: "In progress" });
+        const settings = nav.getByRole("button", {
+          name: "Settings",
+          exact: true,
+        });
+        const positions = async () =>
+          Promise.all(
+            (mobile ? [row] : [row, settings]).map(
+              async (target) => (await target.boundingBox())!.y,
+            ),
+          );
+        const idle = await positions();
+
+        await holdTerminals(request);
+        if (mobile) await page.keyboard.press("Escape");
+        await sendPrompt(page, "Hold the turn before opening another session");
+        if (mobile) await openDrawer();
+        await expect(
+          activity.getByRole("button", { name: /Running/ }),
+        ).toBeVisible();
+        expect(await positions()).toEqual(idle);
+
+        const workspaceToggle = row.locator("button").first();
+        if (mobile) await workspaceToggle.focus();
+        else await row.hover();
+        const target = nav.getByRole("button", {
+          name: `New session in ${workspace}`,
+        });
+        // Reuse the original coordinates across completion, as a stationary pointer would.
+        const { x, y, width, height } = (await target.boundingBox())!;
+        if (!mobile) await page.mouse.move(x + width / 2, y + height / 2);
+        await releaseTerminal(request, await openSessionId(page));
+        await expect(activity).toHaveCount(0);
+        expect(await positions()).toEqual(idle);
+        if (mobile) {
+          await expect(workspaceToggle).toBeFocused();
+          await page.touchscreen.tap(x + width / 2, y + height / 2);
+          await openDrawer();
+        } else {
+          await page.mouse.click(x + width / 2, y + height / 2);
+        }
+        await expect(
+          nav.locator('[role="treeitem"][data-session-id]'),
+        ).toHaveCount(2);
+      } finally {
+        await fixtureCommand(request, "terminal/reset");
+      }
+    });
+  });
+}

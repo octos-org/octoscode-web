@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { startSession } from "./fixture-session";
 import { openSettings } from "./sessions";
-import { interceptRequests, sendResult } from "./wire";
+import { advertiseOperations, interceptRequests, sendResult } from "./wire";
 
 test("saves and revokes a workspace-scoped IM subscription", async ({
   page,
@@ -29,13 +29,11 @@ test("saves and revokes a workspace-scoped IM subscription", async ({
       return true;
     },
     (frame) => {
-      const caps =
-        frame.result?.capabilities ?? frame.result?.opened?.capabilities;
-      caps?.supported_methods.push(
+      advertiseOperations(frame.result, [
         "catalog/bootstrap",
         "notification/get",
         "notification/set",
-      );
+      ]);
       const opened = frame.result?.opened;
       if (opened)
         row = {
