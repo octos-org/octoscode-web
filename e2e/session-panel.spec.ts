@@ -172,13 +172,12 @@ test("read-only Browser tab sanitizes origin, zooms locally, isolates sessions, 
     page,
     ({ id, method, params }, socket) => {
       if (!method?.startsWith("session/browser/")) return;
+      const features = new URL(socket.url()).searchParams.getAll("ui_feature");
+      expect(features).toContain("workspace.session_refs.v1");
       ws = socket;
       calls.push(method);
       if (method === "session/browser/read") {
-        sendResult(socket, id, {
-          session_ref: params.session_ref,
-          state: "idle",
-        });
+        sendResult(socket, id, { session_ref: sref, state: "idle" });
       } else if (method === "session/browser/unwatch") {
         sendResult(socket, id, { watch_id: params.watch_id, ended: true });
       } else {
