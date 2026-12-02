@@ -822,6 +822,9 @@ unacknowledged A1…」加入 recovery-soak 的 `peak() <= 1`（+8）
 | ------------------------------------------------------------------------------- | --- | ---- | ---- | ----------------------------------------------------- |
 | stopping a turn returns its prompt and files, and sending again needs no upload | ②   | 66+1 | 留   | 停止回合退回提示和文件，再发无需重新上传（停止×附件） |
 
+T-1000 将这条链路接到 [composer-bar.spec.ts](./composer-bar.spec.ts)
+的 CSV 上传用例。停止后须恢复原文和附件，重发须沿用同一份上传回执，全程只上传一次。
+
 ### surface-recovery.spec.ts（2 个，留 2；158 行）
 
 | 测试                                                                       | 类  | 行   | 决定         | 守的链路 / 删除映射                                                                                        |
