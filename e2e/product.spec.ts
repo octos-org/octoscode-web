@@ -2,9 +2,10 @@ import {
   submitWithEnter,
   connectZh,
   COMPOSER_PLACEHOLDER,
-  submitConnection,
+  connect,
+  connectAndStartWorkspace,
+  startSession,
   FIXTURE_ORIGIN,
-  FIXTURE_TOKEN,
 } from "./fixture-session";
 import {
   fixtureCommand,
@@ -27,68 +28,18 @@ import {
   sendPrompt,
   sessionRow,
 } from "./sessions";
-import { observeSent } from "./turn-observers";
+import { observeFrames, observeSent } from "./turn-observers";
 import { axeViolations } from "./axe";
 
 const DEFAULT_WORKSPACE = "/workspace/octoscode-web";
 
-async function connectServer(
-  page: Page,
-  token = FIXTURE_TOKEN,
-): Promise<Locator> {
-  await page.goto("/");
-
-  await expect(page.locator("#connection-title")).toBeVisible();
-  await expect(page.getByLabel("Session id")).toHaveCount(0);
-  await expect(page.getByLabel("Profile id")).toHaveCount(0);
-  await expect(page.getByLabel("Server workspace")).toHaveCount(0);
-
-  await submitConnection(page, token);
-
-  const navigation = productNavigation(page);
-  const chooser = page.getByRole("region", {
-    name: /Choose a workspace|Add workspace/,
-  });
-  await expect(navigation).toBeVisible();
-  await expect(chooser).toBeVisible();
-  await expect(
-    chooser.getByRole("heading", { name: /Choose a workspace|Add workspace/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Session views" }),
-  ).toHaveCount(0);
-  await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeHidden();
-  await expect(navigation.locator('[role="treeitem"]')).toHaveCount(0);
-  return chooser;
-}
-
-async function requestInitialWorkspace(page: Page, cwd: string): Promise<void> {
-  const chooser = page.getByRole("region", {
-    name: /Choose a workspace|Add workspace/,
-  });
-  if (
-    await chooser.getByRole("button", { name: "Add workspace" }).isVisible()
-  ) {
-    await chooser.getByRole("button", { name: "Add workspace" }).click();
-  }
-  const addWorkspace = page.getByRole("region", { name: "Add workspace" });
-  await expect(addWorkspace).toBeVisible();
-  await addWorkspace.getByLabel("Server workspace path").fill(cwd);
-  await addWorkspace.getByRole("button", { name: "Start session" }).click();
-  await expect(addWorkspace).toBeHidden();
-}
-
-async function startWorkspace(
-  page: Page,
-  cwd = DEFAULT_WORKSPACE,
-): Promise<void> {
-  await requestInitialWorkspace(page, cwd);
-  await expect(page.getByText(cwd, { exact: true })).toBeVisible();
-}
-
-async function connectAndStartWorkspace(page: Page, cwd = DEFAULT_WORKSPACE) {
-  await connectServer(page);
-  await startWorkspace(page, cwd);
+async function openFirstRunSetup(page: Page) {
+  await connect(page);
+  await submitWithEnter(
+    page.getByLabel("Server workspace path"),
+    "/srv/work/no-profile",
+  );
+  return page.getByRole("dialog", { name: "Set up your coding assistant" });
 }
 
 async function openSettingsPastPicker(page: Page): Promise<Locator> {
@@ -313,7 +264,7 @@ for (const scenario of [
 test("does not project ambiguous legacy Session rows into a Workspace", async ({
   page,
 }) => {
-  await connectAndStartWorkspace(page);
+  await connectAndStartWorkspace(page, DEFAULT_WORKSPACE);
   const sidebar = productNavigation(page);
   await expect(
     sidebar.getByRole("treeitem", { name: /Ship octoscode-web/ }),
@@ -357,28 +308,25 @@ test("lists a workspace's server-attested history in a fresh tab and opens a row
     // the user, and choosing the project lists BEFORE session/open and opens
     // an existing canonical session without creating a third empty session.
     const tabB = await fresh.newPage();
-    const sent: string[] = [];
-    const tabBOpens = observeSent(tabB, "session/open");
-    tabB.on("websocket", (ws) => {
-      ws.on("framesent", ({ payload }) => {
-        if (typeof payload !== "string") return;
-        const frame = JSON.parse(payload) as { method?: string };
-        if (frame.method) sent.push(frame.method);
-      });
-    });
-    await connectServer(tabB);
+    const frames = observeFrames(tabB);
+    await connect(tabB);
     await expect(
       productNavigation(tabB).getByText(
         "Choose a project folder to load its existing sessions.",
       ),
     ).toBeVisible();
-    await startWorkspace(tabB, cwd);
+    await submitWithEnter(tabB.getByLabel("Server workspace path"), cwd);
+    await expect(tabB.getByText(cwd, { exact: true })).toBeVisible();
+    await expect.poll(() => frames.calls("session/open")).not.toHaveLength(0);
+    const sent = frames.sent.map((frame) => frame.method);
 
     const listIndex = sent.indexOf("session/list");
     const openIndex = sent.indexOf("session/open");
     expect(listIndex).toBeGreaterThan(-1);
     expect(openIndex).toBeGreaterThan(listIndex);
-    expect(createdSids).toContain(String(tabBOpens()[0]?.session_id));
+    expect(createdSids).toContain(
+      String(frames.calls("session/open")[0]?.params?.session_id),
+    );
 
     const sessions = productNavigation(tabB).locator(
       '[role="treeitem"][data-session-id]',
@@ -412,7 +360,7 @@ test("moves drafts only after a profile-choice Session transition commits", asyn
   page,
 }) => {
   const opens = observeSent(page, "session/open");
-  await connectAndStartWorkspace(page);
+  await connectAndStartWorkspace(page, DEFAULT_WORKSPACE);
   // Connect never asks for a profile id; the launch decision supplies it.
   await expect(page.getByLabel("Profile id")).toHaveCount(0);
   const composer = page.getByPlaceholder(COMPOSER_PLACEHOLDER);
@@ -461,8 +409,7 @@ test("restores the origin, tab credential, session, and workspace after refresh"
   page,
 }) => {
   const cwd = "/srv/work/remembered-product";
-  await connectServer(page, "remember-this-tab-token");
-  await startWorkspace(page, cwd);
+  await startSession(page, cwd, "remember-this-tab-token");
 
   await page.reload();
 
@@ -487,7 +434,7 @@ test("restores the origin, tab credential, session, and workspace after refresh"
 test("offers whole permission presets and confirms full access", async ({
   page,
 }) => {
-  await connectAndStartWorkspace(page);
+  await connectAndStartWorkspace(page, DEFAULT_WORKSPACE);
 
   // Round-2 surface: the permission control moved out of the removed chat
   // control bar into the Session settings pane's Permissions section. Open
@@ -560,7 +507,7 @@ test("separates the Session runtime from the Profile default model", async ({
 });
 
 async function checkSessionRuntimeAndProfileDefault(page: Page) {
-  await connectAndStartWorkspace(page);
+  await connectAndStartWorkspace(page, DEFAULT_WORKSPACE);
 
   // Round-2 surface: the runtime model moved into the Session settings pane's
   // Model section (the strip shows the LABEL, not a control). The section
@@ -678,7 +625,7 @@ test("recovers the durable session after disconnect and lossy replay", async ({
   const opens = observeSent(page, "session/open");
   const hydrates = observeSent(page, "session/hydrate");
   const starts = observeSent(page, "turn/start");
-  await connectAndStartWorkspace(page);
+  await connectAndStartWorkspace(page, DEFAULT_WORKSPACE);
   const prompt =
     "Persist this exact fixture turn across disconnect and lossy replay";
   await sendPrompt(page, prompt);
@@ -728,11 +675,7 @@ test("onboards an empty solo server from workspace creation", async ({
   const openedSessions = observeSent(page, "session/open");
   const providerTests = observeSent(page, "profile/llm/test");
   await page.emulateMedia({ colorScheme: "light" });
-  await connectServer(page);
-  await requestInitialWorkspace(page, "/srv/work/no-profile");
-  const onboarding = page.getByRole("dialog", {
-    name: "Set up your coding assistant",
-  });
+  const onboarding = await openFirstRunSetup(page);
   await expect(onboarding).toBeVisible();
   await expect(
     onboarding.getByRole("radio", { name: /DeepSeek 深度求索/ }),
@@ -865,11 +808,7 @@ test("onboards an empty solo server from workspace creation", async ({
 test("preserves Octoscode keyless-provider onboarding semantics", async ({
   page,
 }) => {
-  await connectServer(page);
-  await requestInitialWorkspace(page, "/srv/work/no-profile");
-  const onboarding = page.getByRole("dialog", {
-    name: "Set up your coding assistant",
-  });
+  const onboarding = await openFirstRunSetup(page);
   await onboarding.getByRole("radio", { name: /Ollama/ }).check();
   await expect(onboarding.locator('select[name="model"]')).toHaveValue("qwen3");
   await onboarding.getByRole("button", { name: "Continue" }).click();
@@ -919,7 +858,7 @@ test("keeps the DSH-aligned dark product shell WCAG A/AA clean", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await connectAndStartWorkspace(page);
+  await connectAndStartWorkspace(page, DEFAULT_WORKSPACE);
 
   // Audit the steady frame: a finite row entrance changes composited text
   // opacity; it is not the final semantic foreground color.
