@@ -132,13 +132,10 @@ describe("canonical hydrate recovery", () => {
 
   it("reconstructs event order without duplicating durable messages, reasoning, tools, or same-turn steers", () => {
     const fullOutput = "x".repeat(220);
+    const prompt = (seq: number, text: string, client_message_id: string) =>
+      event(seq, "user_message", { text }, { client_message_id });
     const events = [
-      event(
-        1,
-        "user_message",
-        { text: "Question" },
-        { client_message_id: "question" },
-      ),
+      prompt(1, "Question", "question"),
       event(2, "reasoning_delta", { text: "Before tool" }),
       event(3, "tool_start", {
         tool_call_id: "call",
@@ -150,18 +147,8 @@ describe("canonical hydrate recovery", () => {
         status: "complete",
         output_preview: `${"x".repeat(200)}...`,
       }),
-      event(
-        5,
-        "user_message",
-        { text: "Also test it" },
-        { client_message_id: "steer1" },
-      ),
-      event(
-        6,
-        "user_message",
-        { text: "Also test it" },
-        { client_message_id: "steer2" },
-      ),
+      prompt(5, "Also test it", "steer1"),
+      prompt(6, "Also test it", "steer2"),
       event(7, "reasoning_delta", { text: "After tool" }),
       event(8, "assistant_delta", { text: "The answer" }),
       event(9, "assistant_persisted", {
