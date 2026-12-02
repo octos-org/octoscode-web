@@ -81,7 +81,6 @@ export function NotificationLink({
     );
   const href =
     reference &&
-    !target?.approval_id &&
     createSavedSessionUrl(
       window.location.origin + window.location.pathname,
       reference,
