@@ -13,8 +13,8 @@ test("hides Administration from an account Core does not call an administrator",
   page,
 }) => {
   await startSession(page, WORKSPACE);
-  await page.goto("/admin/audit");
-  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await page.goto("/admin/audit?token=ignored#token=ignored");
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/(?:\?s=[^&#]+)?$/);
   const settings = await openSettings(page);
   await expect(settings.getByRole("button", { name: "Models" })).toBeVisible();
   await expect(settings.getByRole("button", { name: "Users" })).toHaveCount(0);
@@ -66,15 +66,14 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
   await settings.getByLabel("Show the busiest processes").check();
   await expect(settings.getByText("0.44% of host CPU")).toBeVisible();
 
-  // The old token stops working at once, so this tab must reconnect with the
-  // new one and keep it across a reload.
-  await settings.getByRole("button", { name: "Server setup" }).click();
+  await page.goto("/admin/setup/rotate-token");
   await settings.getByLabel("New admin token").fill("rotated-e2e-token");
   await settings.getByLabel("Type it again").fill("rotated-e2e-token");
   await settings.getByRole("button", { name: "Replace admin token" }).click();
   await expect(
     settings.getByText(/This browser now connects with the new one/),
   ).toBeVisible();
+  await settings.getByRole("button", { name: "Close settings" }).click();
   await page.reload();
   await expect(messageBox(page)).toBeEnabled();
   await expect(

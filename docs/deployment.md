@@ -127,24 +127,25 @@ otherwise valid images larger than 1 MiB will be rejected before reaching Core.
 
 ### Existing admin bookmarks on an intranet
 
-The reference ingress sends the following paths, with or without a final slash,
-to the web bundle's `/index.html` through an internal rewrite. The browser
-retains the bookmark on refresh. Once the connection is authenticated, Web opens
-the corresponding Settings section if Core grants admin portal access. Regular
-accounts return to the app’s home URL.
+The reference ingress serves the Web bundle for `/admin` and `/admin/…`. The app
+removes the query and fragment before processing sign-in links. After sign-in,
+Web opens the bookmarked Settings section if Core grants admin portal access.
+Regular accounts return to the app’s home URL.
 
-| Old dashboard path | Web destination           |
-| ------------------ | ------------------------- |
-| `/admin/users`     | Settings → Users          |
-| `/admin/audit`     | Settings → Audit log      |
-| `/admin/server`    | Settings → Server metrics |
+| Old dashboard path                                                       | Web destination                                                                               |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `/admin/`, `/admin/setup`, `/admin/setup/welcome`, `/admin/setup/wizard` | Settings → Server setup                                                                       |
+| `/admin/login`                                                           | Connect screen, or Settings → Server setup → Email sign-in when signed in as an administrator |
+| `/admin/token`, `/admin/setup/rotate-token`                              | Settings → Server setup → Admin token                                                         |
+| `/admin/users`                                                           | Settings → Users                                                                              |
+| `/admin/audit`                                                           | Settings → Audit log                                                                          |
+| `/admin/server`                                                          | Settings → Server metrics                                                                     |
 
-The remaining `/admin/` routes and assets pass to the configured Core upstream
-with their original paths. Keep the dashboard-equipped Core distribution
-installed. A root-hosted release only needs its local static files and this Core
-for these pages. If the web bundle is built under a subpath, point the
-three-path rewrite at that bundle's `index.html`. Removing that rewrite sends
-all dashboard bookmarks back to Core.
+Other legacy paths open Server setup with a migration notice. Preserve this Web
+rewrite in custom ingress configurations, pointing it at the Web bundle's
+`index.html`. The rewrite uses Web’s static files and continues to work after
+Core removes its embedded dashboard. Bookmarks must use the Web ingress origin;
+a separately exposed Core origin continues to serve its own routes.
 
 ### Retaining legacy `/app/` bookmarks
 
