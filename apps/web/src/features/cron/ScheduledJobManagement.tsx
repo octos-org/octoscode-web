@@ -34,7 +34,6 @@ interface Props {
   sessionId: string;
   job: CronJob;
   blocked: boolean;
-  allowFolder: boolean;
   onUpdated: (job: CronJob) => void;
   onOpenTurn: (id: string) => void;
 }
@@ -44,21 +43,19 @@ export function ScheduledJobManagement({
   sessionId,
   job,
   blocked,
-  allowFolder,
   onUpdated,
   onOpenTurn,
 }: Props) {
   const t = useUiText();
-  const feature = supportsFeature(capabilities, CRON_MANAGEMENT);
+  const feature =
+    !isFolderSchedule(job.schedule) &&
+    supportsFeature(capabilities, CRON_MANAGEMENT);
   const canRead = feature && supportsMethod(capabilities, CRON_RUNS);
   const canEdit =
     feature &&
     supportsMethod(capabilities, CRON_UPDATE) &&
     Boolean(job.revision);
-  const canRun =
-    feature &&
-    supportsMethod(capabilities, CRON_RUN_NOW) &&
-    !isFolderSchedule(job.schedule);
+  const canRun = feature && supportsMethod(capabilities, CRON_RUN_NOW);
   const [editing, setEditing] = useState(false);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -166,7 +163,6 @@ export function ScheduledJobManagement({
       {editing && canEdit && (
         <ScheduledJobEditor
           job={job}
-          allowFolder={allowFolder}
           blocked={blocked}
           onSave={async (rev, patch) => {
             const updated = await (
