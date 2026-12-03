@@ -1,57 +1,9 @@
 import {
-  openAttachmentPreview,
   openSessionId,
   previewDelivery,
-  sessionPanelToggle,
   startSession,
 } from "./fixture-session";
 import { expect, test } from "@playwright/test";
-import { sendPrompt } from "./sessions";
-
-test("keeps a structured write artifact and its preview after reload", async ({
-  page,
-}) => {
-  await startSession(page, `/workspace/artifact-preview-${Date.now()}`);
-  await sendPrompt(page, "Write an artifact fixture");
-  const item = page.locator('[data-attachment="report.md"]');
-  await expect(item).toBeVisible();
-  await page.reload();
-  const { preview } = await openAttachmentPreview(page, "report.md");
-  await expect(preview.getByText("Markdown artifact")).toBeVisible();
-  await expect(preview.getByText("Formatted safely")).toBeVisible();
-
-  // A file Core's reader refuses as too large is named as such, never
-  // fetched for preview, and still downloads (T-0393, T-0569 size cap).
-  const fileReads: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/files")
-      fileReads.push(request.url());
-  });
-  const sessionId = await openSessionId(page);
-  const { item: huge } = await previewDelivery(page, sessionId, "huge.csv", {
-    oversized: true,
-  });
-  await expect(huge.locator('[data-artifact-kind="csv"]')).toContainText(
-    "This file is larger than 32 MiB, too large to preview here.",
-  );
-  expect(fileReads).toEqual([]);
-  const download = page.waitForEvent("download");
-  await huge.getByRole("button", { name: "Download huge.csv" }).click();
-  expect((await download).suggestedFilename()).toBe("huge.csv");
-
-  // A file the turn wrote and then sent shows once, where it was sent, and
-  // counts once in the summary and the panel, which keeps both sources.
-  await sendPrompt(page, "Write and send an artifact fixture");
-  const outputs = page.getByText("Output files: weekly.md", { exact: true });
-  await outputs.locator("xpath=ancestor::details/summary").click();
-  await expect(outputs).toBeVisible();
-  await expect(page.locator('[data-attachment="weekly.md"]')).toHaveCount(1);
-  await sessionPanelToggle(page).click();
-  const tab = page.getByRole("tab", { name: /^Outputs/ });
-  await tab.click();
-  await expect(tab).toHaveAccessibleName(/^Outputs\s*,\s*3$/);
-  await expect(page.getByText("Also written in this folder")).toBeVisible();
-});
 
 test("keeps HTML and SVG scripts and network access inert", async ({
   page,

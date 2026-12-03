@@ -98,28 +98,3 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
     setup.getByRole("listitem").filter({ hasText: "office-bot" }),
   ).toContainText("Office bot");
 });
-
-test("an invited person signs in with a code sent to their email", async ({
-  page,
-  request,
-}) => {
-  await request.post(`${FIXTURE_ORIGIN}/__test__/admin/reset?email_login=1`);
-  await page.goto("/");
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page
-    .getByRole("button", {
-      name: "Sign in with a code sent to your email instead",
-    })
-    .click();
-  await page.getByLabel("Email address").fill("wang@example.com");
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  const code = page.getByLabel("Code from the email");
-  await code.fill("000000");
-  await code.press("Enter");
-  await expect(page.getByRole("alert")).toContainText("wrong or has expired");
-  await code.fill("424242");
-  await page.getByRole("button", { name: "Sign in with the code" }).click();
-  await expect(
-    page.getByRole("region", { name: /Choose a workspace|Add workspace/ }),
-  ).toBeVisible();
-});

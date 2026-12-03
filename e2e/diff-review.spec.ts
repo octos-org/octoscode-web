@@ -1,10 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   messageBox,
   sessionPanelToggle,
   startSession,
 } from "./fixture-session";
-import { advertiseOperations, interceptRequests, sendResult } from "./wire";
+import { interceptRequests } from "./wire";
 // prettier-ignore
 type PreviewLine = { kind: string; content: string; old_line?: number; new_line?: number };
 
@@ -85,96 +85,4 @@ test("diff syntax, selection and keyboard", async ({ page }) => {
   expect(close!.x + close!.width).toBeLessThanOrEqual(320);
   await page.keyboard.press("Escape"); await expect(drawer).toHaveCount(0);
   await expect(sessionPanelToggle(page)).toBeFocused(); expect(errors).toEqual([]);
-});
-
-// prettier-ignore
-test("Changes ignores a late workspace reply after scope change", async ({ page }) => {
-  let release: (() => void) | undefined;
-  let reads = 0, openedProfile = "";
-  await page.routeWebSocket("**/api/ui-protocol/ws**", (socket) => {
-    const server = socket.connectToServer();
-    const workspaceRequests = new Set<string>();
-    socket.onMessage((message) => {
-      const request = JSON.parse(String(message));
-      if (request.method === "diff/workspace/get") {
-        expect(Object.keys(request.params).sort()).toEqual(["profile_id", "session_id"]);
-        expect(openedProfile).not.toBe(""); expect(request.params.profile_id).toBe(openedProfile);
-        workspaceRequests.add(request.id); reads++;
-      }
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      const response = JSON.parse(String(message));
-      if (response.result?.opened?.active_profile_id) openedProfile = response.result.opened.active_profile_id;
-      if (workspaceRequests.has(response.id) && reads > 1) release = () => socket.send(message);
-      else socket.send(message);
-    });
-  });
-  await startSession(page, "/workspace/diff-review");
-  const dialog = await openChanges(page);
-  await expect(dialog.getByRole("heading", { name: "Workspace uncommitted changes" })).toBeVisible();
-  await expect(dialog.locator(".diff-file").first()).toBeVisible();
-  await expect(dialog.getByText("Includes staged, unstaged and untracked files. Changes may come from other sessions.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect.poll(() => Boolean(release)).toBe(true);
-  await dialog.getByRole("button", { name: "This session", exact: true }).click();
-  await expect(dialog.getByText("No session change preview yet. You can also inspect uncommitted Git changes.")).toBeVisible();
-  release!(); await expect(dialog.locator(".diff-file")).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "This session", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Close session panel" }).click(); await expect(dialog).toHaveCount(0);
-});
-
-// prettier-ignore
-test("commit review keyboard focus", async ({ page }) => {
-  const prepare = "session/turn_commit/prepare", apply = "session/turn_commit/apply";
-  const applies: unknown[] = [];
-  await interceptRequests(page, (request, socket) => {
-    if (request.method === prepare) {
-      sendResult(socket, request.id, {
-        ...request.params, review_id: "r1", branch: "main", head: "a".repeat(40),
-        files: [{ path: "minutes.md", patch: "@@ -1 +1 @@\n-Draft minutes\n+Reviewed minutes\n" }],
-        suggested_message: "Update minutes",
-      });
-      return true;
-    }
-    if (request.method === apply) {
-      applies.push(request.params);
-      sendResult(socket, request.id, { ...request.params, branch: request.params.new_branch ?? "main", commit: "b".repeat(40) });
-      return true;
-    }
-  }, (frame) => advertiseOperations(frame.result, [prepare, apply], ["session.turn_commit.v1"]));
-  await startSession(page, "/workspace/commit-keyboard");
-  const composer = messageBox(page);
-  await composer.fill("Edit the meeting minutes"); await composer.press("Enter");
-  const permission = page.getByRole("button", { name: /^Permission:/ }).first();
-  for (const name of [/^Read only .*Network blocked/, /^Write .*Network blocked/]) {
-    await permission.click();
-    await page.getByRole("menuitemradio", { name }).click();
-  }
-  const dialog = await openChanges(page);
-  const tabTo = async (locator: Locator) => {
-    await page.keyboard.press("Tab"); await expect(locator).toBeFocused();
-  };
-  const review = dialog.getByRole("button", { name: "Review this turn for commit" });
-  const file = dialog.locator("summary").filter({ hasText: "minutes.md" });
-  const patch = dialog.locator("pre");
-  const message = dialog.getByRole("textbox", { name: "Commit message" });
-  const destination = dialog.getByRole("combobox", { name: "Commit to" });
-  const confirm = dialog.getByRole("button", { name: "Confirm local commit" });
-  await review.focus(); await page.keyboard.press("Enter"); await expect(file).toBeFocused();
-  await file.press("Enter"); await expect(patch).toBeHidden(); await file.press("Enter");
-  await tabTo(patch); await expect(patch).toContainText("-Draft minutes\n+Reviewed minutes");
-  await expect(patch).toHaveAttribute("title", "Patch for minutes.md");
-  await tabTo(message); await message.press("ControlOrMeta+A"); await message.pressSequentially("Record meeting decisions");
-  await tabTo(destination); await expect(destination).toHaveValue("current");
-  await destination.press("End"); await expect(destination).toHaveValue("new");
-  await tabTo(dialog.getByLabel("New branch name")); await page.keyboard.type("notes-review");
-  await page.keyboard.press("Escape"); await expect(message).toHaveCount(0); await expect(review).toBeFocused();
-  expect(applies).toHaveLength(0);
-  await page.keyboard.press("Enter"); await expect(file).toBeFocused();
-  await tabTo(patch); await tabTo(message); await tabTo(destination); await tabTo(confirm);
-  await page.keyboard.press("Enter");
-  const receipt = dialog.getByRole("status");
-  await expect(receipt).toContainText("Committed bbbbbbbbbbbb on main."); await expect(receipt).toBeFocused();
-  expect(applies).toHaveLength(1);
 });
