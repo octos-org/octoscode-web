@@ -955,12 +955,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId>("general");
-  useAdminBookmark(
+  const migratedAdminBookmark = useAdminBookmark(
     admin.status,
     settingsOpen,
     settingsSection,
     setSettingsOpen,
     setSettingsSection,
+    setSettingsFocus,
   );
   // T-0924: from a "profile has no model" launch failure straight into the
   // fix — the picker keeps its folder underneath.
@@ -10005,6 +10006,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           onContinue={() => setSettingsOpen(false)}
                           onTokenReplaced={replaceConnectionToken}
                           tokenReplaced={adminTokenReplaced}
+                          migratedBookmark={migratedAdminBookmark}
                         />
                       </Suspense>
                     ),

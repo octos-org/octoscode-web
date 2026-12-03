@@ -4,6 +4,7 @@ import { DesktopFrame } from "./features/desktop/DesktopFrame.tsx";
 import { ConnectionGate } from "./app/ConnectionGate.tsx";
 import { FatalErrorBoundary } from "./features/error/FatalErrorBoundary.tsx";
 import { PreferencesProvider } from "./features/preferences/preferences.tsx";
+import { stripLegacyAdminCredentials } from "./features/admin/use-admin-bookmark.ts";
 import { consumePairingLink } from "./features/connection/pairing.ts";
 import { consumeOAuthCallback } from "./features/connectors/connector-oauth.ts";
 import { OAuthCallbackPage } from "./features/connectors/OAuthCallbackPage.tsx";
@@ -11,6 +12,9 @@ import { installTouchPress } from "./app/touch-press.ts";
 import { noteWhatsNewAtStartup } from "./features/whats-new/whats-new-seen.ts";
 import "./app/theme.css";
 import "./app/base.css";
+
+// Discard legacy URL credentials before processing pairing and sign-in links.
+stripLegacyAdminCredentials();
 
 // WEB-PAIRING-CONTRACT-5100 §Client step 3: read `octos`/`pair` and rewrite the
 // address before the first render. The HTML referrer policy also protects
