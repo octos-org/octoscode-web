@@ -62,7 +62,3 @@ export function turnActivity(
     }
   }
 }
-
-export function activityLabel(activity: TurnActivityState): string {
-  return activity?.label ?? "";
-}

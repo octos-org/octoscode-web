@@ -49,7 +49,7 @@ export interface AutonomyRuntimeState {
   activity: string | null;
 }
 
-export const EMPTY_AUTONOMY: AutonomyRuntimeState = {
+const EMPTY_AUTONOMY: AutonomyRuntimeState = {
   sessionId: null,
   capabilities: {
     goalGet: false,

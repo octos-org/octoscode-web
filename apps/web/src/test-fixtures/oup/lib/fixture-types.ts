@@ -33,7 +33,7 @@ export type TurnId = string;
 type ClientMessageId = string;
 
 /** Session identity. */
-export type SessionKey = string;
+type SessionKey = string;
 
 // ── SSE / UI Protocol event payloads ─────────────────────────────────────
 //
@@ -68,7 +68,7 @@ interface UserSentEvent extends SseEventBase {
 }
 
 /** Server confirms a turn has started. Mirrors `TurnStartedEvent`. */
-export interface TurnStartedEvent extends SseEventBase {
+interface TurnStartedEvent extends SseEventBase {
   type: 'turn_started';
   session_id: SessionKey;
   turn_id: TurnId;

@@ -728,7 +728,7 @@ function peerControlAcquireParams(
  * session is unbound. Anything short of a KNOWN inventory (or an empty driver
  * id) is NULL — fail-closed, no acquire is attempted at all.
  */
-export function peerControlAcquireInput(input: {
+function peerControlAcquireInput(input: {
   readonly driverId: string;
   readonly driverInventory: DriverInventoryState;
 }): PeerControlAcquireInput | null {
@@ -778,7 +778,7 @@ function peerControlFenceStaleIn(state: PeerControlPanelState): boolean {
  * per call by the caller. A missing pending operation or a non-UUID turn
  * yields NULL: targetless control is never dispatched.
  */
-export function peerControlTargetFor(input: {
+function peerControlTargetFor(input: {
   readonly acquire: DriverAcquireView | null;
   readonly turnId: string | null;
   readonly newOperationId: () => string;
@@ -1155,7 +1155,7 @@ interface PeerStagingSinkManager {
  * Raw server copy never escapes: a typed `ExternalDriverRefusalError` keeps its
  * allowlisted kind, anything else degrades to `unknown`.
  */
-export async function performStagedDispatch(input: {
+async function performStagedDispatch(input: {
   readonly manager: PeerStagingSinkManager | null;
   readonly laneKey: string;
   readonly brief: string;
@@ -1349,7 +1349,7 @@ type PeerControllerRowActionSink = (
  * (null), so an unread profile can never present a fabricated option. Every
  * other fact is passed through verbatim; nothing is minted here.
  */
-export function derivePeerControllerConsole(
+function derivePeerControllerConsole(
   sources: PeerControllerConsoleSources,
 ): (PeerControllerPanelProps & { readiness: SessionControlReadiness }) | null {
   // An unread/unadmitted lane source (null) leaves the picker DISABLED: no key,

@@ -19,7 +19,7 @@ import type { DriverScopedGoalView } from "./external-driver.ts";
  * The live client keeps `operations` unsupported until backend grant.
  */
 
-export const DRIVER_OPERATIONS_LIMITS = Object.freeze({
+const DRIVER_OPERATIONS_LIMITS = Object.freeze({
   defaultLimit: 50,
   minLimit: 1,
   maxLimit: 100,
@@ -42,7 +42,7 @@ const DRIVER_OPERATIONS_ERRORS = Object.freeze({
   PAGE_TOO_LARGE: "driver_operations_view_too_large",
 });
 
-export class DriverOperationsError extends Error {
+class DriverOperationsError extends Error {
   constructor(code: string) {
     super(code);
     this.name = "DriverOperationsError";
