@@ -13,6 +13,7 @@ const BANNER_TEXT =
 test("a second tab sees the lock, takes over, and the first tab sees the loss", async ({
   page,
 }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await startSession(page, "/workspace/tab-lock");
 
   const settings = await openSettings(page, "General");
@@ -23,14 +24,8 @@ test("a second tab sees the lock, takes over, and the first tab sees the loss", 
   await expect(copy).toBeFocused();
   await copy.press("Enter");
 
-  let link: string | null = null;
-  const fallback = settings.getByLabel("Conversation link");
-  try {
-    await expect(fallback).toBeVisible({ timeout: 5_000 });
-    link = await fallback.inputValue();
-  } catch {
-    link = await page.evaluate(() => navigator.clipboard.readText());
-  }
+  await expect(settings.getByText("Conversation link copied.")).toBeAttached();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(link).toContain("?s=");
   await page.keyboard.press("Escape");
 
@@ -39,7 +34,7 @@ test("a second tab sees the lock, takes over, and the first tab sees the loss", 
   // offers the conversation.
   const tabB = await page.context().newPage();
   const tabBStarts = observeSent(tabB, "turn/start");
-  await openLink(tabB, link!);
+  await openLink(tabB, link);
   const firstBanner = page.getByRole("status").filter({ hasText: BANNER_TEXT });
   const secondBanner = tabB
     .getByRole("status")
@@ -64,6 +59,4 @@ test("a second tab sees the lock, takes over, and the first tab sees the loss", 
   await page.getByRole("button", { name: "Take over here" }).click();
   await expect(firstBanner).toHaveCount(0, { timeout: 10_000 });
   await expect(secondBanner).toBeVisible();
-
-  await tabB.close();
 });
