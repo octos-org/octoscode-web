@@ -54,13 +54,11 @@ function existingSchedule(job: CronJob): ScheduleDraft {
 
 export function ScheduledJobEditor({
   job,
-  allowFolder,
   blocked,
   onSave,
   onClose,
 }: {
   job: CronJob;
-  allowFolder: boolean;
   blocked: boolean;
   onSave: (revision: string, patch: CronPatch) => Promise<void>;
   onClose: () => void;
@@ -163,7 +161,7 @@ export function ScheduledJobEditor({
               draft={draft}
               disabled={!!draft.cron.trim()}
               onChange={(patch) => setDraft((v) => ({ ...v, ...patch }))}
-              allowFolder={allowFolder}
+              allowFolder={false}
             />
             {draft.repeat !== "folder" ? (
               <label className={styles.field}>

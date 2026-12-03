@@ -421,7 +421,6 @@ export function ScheduledTasksPage({
             capabilities={capabilities}
             job={selected}
             sessionId={sessionId}
-            allowFolder={state?.folderTriggerSupported === true}
             blocked={writesBlocked}
             onOpenTurn={(id) => void openRun(selected, id)}
             onUpdated={(updated) => {
