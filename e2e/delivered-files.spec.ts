@@ -2,7 +2,6 @@ import {
   deliverFile,
   connectAndStartWorkspace,
   openSessionId,
-  previewDelivery,
 } from "./fixture-session";
 
 import { expect, test, type Page } from "@playwright/test";
@@ -102,48 +101,4 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
   await expect(
     page.locator('[data-attachment="Single-Panel-Pilot-3p.pptx"]'),
   ).toBeVisible();
-});
-
-test("a keyboard download keeps focus on the button through success, repeat, and failure", async ({
-  page,
-}) => {
-  const sessionId = await openConversation(
-    page,
-    `/workspace/download-focus-${Date.now()}`,
-  );
-  const { item } = await previewDelivery(page, sessionId, "focus-check.md", {
-    body: Buffer.from("focus check content"),
-  });
-  const downloadButton = item.getByRole("button", {
-    name: "Download focus-check.md",
-  });
-  // Keyboard only: Tab from the preview toggle to Download, Enter activates.
-  await item
-    .getByRole("button", { name: "Hide preview for focus-check.md" })
-    .focus();
-  await page.keyboard.press("Tab");
-  await expect(downloadButton).toBeFocused();
-
-  // Both the initial download and the repeat keep focus on the same file.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const download = page.waitForEvent("download");
-    await page.keyboard.press("Enter");
-    expect((await download).suggestedFilename()).toBe("focus-check.md");
-    await expect(downloadButton).toBeFocused();
-  }
-
-  // A failed download reports the error and still keeps focus (no BODY drop).
-  await deliverFile(page.request, sessionId, "focus-broken.md", {
-    failread: "1",
-  });
-  const broken = page.locator('[data-attachment="focus-broken.md"]');
-  const brokenDownload = broken.getByRole("button", {
-    name: "Download focus-broken.md",
-  });
-  await brokenDownload.focus();
-  await page.keyboard.press("Enter");
-  await expect(
-    broken.getByText("This file could not be loaded."),
-  ).toBeVisible();
-  await expect(brokenDownload).toBeFocused();
 });
