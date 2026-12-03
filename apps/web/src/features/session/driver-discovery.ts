@@ -21,16 +21,16 @@ export const DRIVER_DISCOVERY_LIMITS = Object.freeze({
 });
 
 /** Allowlisted typed refusal kinds (Core ui_protocol.rs ~638/666/671). */
-export const DRIVER_DISCOVERY_REFUSAL_KINDS = Object.freeze([
+const DRIVER_DISCOVERY_REFUSAL_KINDS = Object.freeze([
   "driver_operations_cursor_reset",
   "driver_operations_view_too_large",
   "driver_scope_mismatch",
 ] as const);
 
-export type DriverDiscoveryRefusalKind =
+type DriverDiscoveryRefusalKind =
   (typeof DRIVER_DISCOVERY_REFUSAL_KINDS)[number];
 
-export type DriverInventoryRow = Readonly<{
+type DriverInventoryRow = Readonly<{
   operationId: string;
   slug: string;
   lifecycle: string;
@@ -102,7 +102,7 @@ export type DriverInventoryState =
     };
 
 /** UTF-8 BYTE order (JS `<` is UTF-16 code-unit order — differs for some). */
-export function utf8ByteOrderLess(a: string, b: string): boolean {
+function utf8ByteOrderLess(a: string, b: string): boolean {
   const ea = new TextEncoder().encode(a);
   const eb = new TextEncoder().encode(b);
   const n = Math.min(ea.length, eb.length);

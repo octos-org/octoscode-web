@@ -29,7 +29,7 @@ export const DRIVER_OPERATIONS_LIMITS = Object.freeze({
 });
 
 /** Stable diagnostic codes — never payload content (bounded, constant). */
-export const DRIVER_OPERATIONS_ERRORS = Object.freeze({
+const DRIVER_OPERATIONS_ERRORS = Object.freeze({
   LIMIT_OUT_OF_RANGE: "driver_operations_limit_out_of_range",
   CURSOR_EMPTY: "driver_operations_cursor_empty",
   CURSOR_TOO_LARGE: "driver_operations_cursor_too_large",
@@ -70,10 +70,10 @@ export interface DriverOperationsCapturedScope {
   readonly masterSessionId: string;
 }
 
-export type DriverOperationLifecycle =
+type DriverOperationLifecycle =
   "accepted" | "admitted" | "started" | "terminal" | "recovery_required";
 
-export interface DriverOperationAcceptanceView {
+interface DriverOperationAcceptanceView {
   readonly model: string;
   readonly modelLane: string;
   readonly workspaceRoot: string;
@@ -85,7 +85,7 @@ export interface DriverOperationAcceptanceView {
   readonly payloadDigest: string;
 }
 
-export interface OperationRecoveryRow {
+interface OperationRecoveryRow {
   readonly operationId: string;
   readonly kind: "peer_dispatch";
   readonly acceptance: DriverOperationAcceptanceView;
@@ -289,7 +289,7 @@ function parseRow(
 }
 
 /** Canonical decimal-string u64: `0` or nonzero-leading ASCII digits. */
-export function parseObservedRevision(value: string): bigint | null {
+function parseObservedRevision(value: string): bigint | null {
   // Bound the digit run BEFORE any BigInt allocation: canonical u64 is at
   // most 20 ASCII digits, so a longer run can never be in range.
   if (value.length === 0 || value.length > 20) return null;

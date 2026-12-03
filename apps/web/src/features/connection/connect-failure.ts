@@ -5,7 +5,7 @@
  * null so the panel never substitutes a false diagnosis for the raw reason.
  */
 
-export type ConnectFailureKind =
+type ConnectFailureKind =
   "unreachable" | "rejected-token" | "origin-not-allowed";
 
 export interface ConnectFailure {

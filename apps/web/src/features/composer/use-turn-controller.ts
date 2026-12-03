@@ -100,7 +100,7 @@ export interface TurnControllerDependencies {
   onTurnNotSentRestore?: (turn: PromptTurn, sessionId: string) => void;
 }
 
-export interface NativeSteerRequest {
+interface NativeSteerRequest {
   readonly client: OctosUiClient;
   readonly sessionId: string;
   readonly expectedTurnId: string;
@@ -109,7 +109,7 @@ export interface NativeSteerRequest {
   markSent(): void;
 }
 
-export interface NativeReviewStartRequest {
+interface NativeReviewStartRequest {
   readonly client: OctosUiClient;
   readonly sessionId: string;
   readonly turnId: string;

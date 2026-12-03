@@ -1,4 +1,4 @@
-export const WAITING_FEEDBACK_THRESHOLD_MS = 15_000;
+const WAITING_FEEDBACK_THRESHOLD_MS = 15_000;
 
 export interface WaitingFeedback {
   readonly phase: string;

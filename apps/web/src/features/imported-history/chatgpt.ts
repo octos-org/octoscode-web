@@ -1,4 +1,4 @@
-export interface ImportedMessage {
+interface ImportedMessage {
   role: "user" | "assistant";
   text: string;
   attachment: boolean;

@@ -7,7 +7,7 @@ import type {
  * A live frame older than this threshold without a fresher update is surfaced
  * as delayed/stale rather than pretending to be real-time (ADR 0023 / N112).
  */
-export const BROWSER_STALE_THRESHOLD_MS = 5000;
+const BROWSER_STALE_THRESHOLD_MS = 5000;
 
 export interface BrowserFreshness {
   ageSeconds: number;

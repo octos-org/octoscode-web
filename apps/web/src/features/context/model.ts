@@ -1,11 +1,6 @@
 import type {
   ContextSnapshot,
   TokenCostUpdate,
-  UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
-import {
-  APPUI_CONTEXT_METHODS,
-  supportsMethod,
 } from "@octos-org/octoscode-client/protocol";
 
 /** Billing input counts are cumulative provider usage, not context occupancy. */
@@ -38,14 +33,4 @@ export function contextUsage(
         ? Math.min(100, Math.round((tokens / window) * 100))
         : null,
   };
-}
-
-/**
- * Context compaction is offered only when the connected server advertises its
- * AppUI method. No capability means no control (W/AGENTS fail-closed rule).
- */
-export function compactAvailable(
-  capabilities: UiProtocolCapabilities | undefined,
-): boolean {
-  return supportsMethod(capabilities, APPUI_CONTEXT_METHODS.COMPACT);
 }

@@ -40,13 +40,6 @@ import {
 import styles from "./SettingsDialog.module.css";
 import shell from "../../ui/SettingsSurface.module.css";
 
-export interface SettingsTriggerProps {
-  label: string;
-  open: boolean;
-  compact?: boolean;
-  onOpen: () => void;
-}
-
 export interface SettingsDialogProps {
   open: boolean;
   activeSection: SettingsSectionId;
@@ -58,30 +51,6 @@ export interface SettingsDialogProps {
   focusRequest?: { section: SettingsSectionId; id: string } | null;
   onSectionChange: (section: SettingsSectionId, entered?: () => void) => void;
   onClose: () => void;
-}
-
-/** Sidebar-footer trigger; deliberately separate from the controlled dialog. */
-export function SettingsTrigger({
-  label,
-  open,
-  compact = false,
-  onOpen,
-}: SettingsTriggerProps) {
-  return (
-    <button
-      type="button"
-      className={
-        compact ? `${styles.trigger} ${styles.compact}` : styles.trigger
-      }
-      aria-label={compact ? label : undefined}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      onClick={onOpen}
-    >
-      <GearIcon size={compact ? 14 : 16} />
-      {compact ? null : <span className={styles.triggerLabel}>{label}</span>}
-    </button>
-  );
 }
 
 /**

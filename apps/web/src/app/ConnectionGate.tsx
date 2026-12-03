@@ -96,7 +96,7 @@ export interface ConnectionGateBridge {
  * every one of them; the shell adds only the three that need a live session
  * (`status`, `error`, and the classified-failure flags).
  */
-export interface ConnectionPanelOwnedProps {
+interface ConnectionPanelOwnedProps {
   readonly value: ConnectionDraft;
   readonly pairing: boolean;
   readonly pairingError: string | null;

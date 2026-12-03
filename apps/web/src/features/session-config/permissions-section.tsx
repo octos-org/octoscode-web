@@ -11,10 +11,10 @@ import {
 } from "../product-controls/SessionControlBar.tsx";
 import styles from "./SessionConfig.module.css";
 
-export type PermissionSaveState =
+type PermissionSaveState =
   { kind: "saving" } | { kind: "saved" } | { kind: "failed"; message: string };
 
-export type ApprovalPolicyValue = "on-request" | "never";
+type ApprovalPolicyValue = "on-request" | "never";
 
 export interface PermissionsSectionProps {
   permission: PermissionControlProps | null;

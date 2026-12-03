@@ -9,23 +9,10 @@
  * chord an IME or a dialog owns is never shadowed.
  */
 
-/** The two §8 suppression facts. */
-export interface ShortcutSuppressionFacts {
-  /** Focus is inside a text-entry control (input/textarea/contenteditable). */
-  readonly targetIsTextInput: boolean;
-  /** Focus is inside an open dialog ([role="dialog"]). */
-  readonly inDialog: boolean;
-}
-
-/** True when a parity shortcut must NOT fire (either fact alone suffices). */
-export function shortcutSuppressed(facts: ShortcutSuppressionFacts): boolean {
-  return facts.targetIsTextInput || facts.inDialog;
-}
-
 /** Structural selectors the DOM classifier reads (§8; exported for tests). */
-export const TEXT_INPUT_SUPPRESSION_SELECTOR =
+const TEXT_INPUT_SUPPRESSION_SELECTOR =
   "input, textarea, select, [contenteditable='true'], [contenteditable='plaintext-only'], [contenteditable='']";
-export const DIALOG_SUPPRESSION_SELECTOR = '[role="dialog"]';
+const DIALOG_SUPPRESSION_SELECTOR = '[role="dialog"]';
 
 /**
  * Classify ONE event target (the focused element) against the §8 rule. Pure

@@ -20,7 +20,7 @@ export function resolvePanelFile(
   return { change, reference, found: Boolean(change || reference) };
 }
 
-export function readPanelSelection(
+function readPanelSelection(
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null,
   scope: string,
 ): string | null {

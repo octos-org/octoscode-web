@@ -16,7 +16,7 @@ export const USAGE_RANGES: readonly {
   { value: "all", label: "All time" },
 ];
 
-export const SESSIONS_PER_PAGE = 8;
+const SESSIONS_PER_PAGE = 8;
 
 /**
  * UTC calendar days anchored on the SERVER's clock (T-0432): the ledger

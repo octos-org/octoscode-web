@@ -17,7 +17,7 @@ import {
 
 const REQUIRED_METHODS = Object.values(APPUI_ONBOARDING_METHODS);
 
-export type OnboardingPhase =
+type OnboardingPhase =
   | "idle"
   | "loading_catalog"
   | "ready"

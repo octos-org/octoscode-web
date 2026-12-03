@@ -152,7 +152,7 @@ function rowKey(row: { sessionId: string; profileId: string }): string {
   return `${row.profileId}\n${row.sessionId}`;
 }
 
-export interface WorkspaceSessionCatalog {
+interface WorkspaceSessionCatalog {
   subscribe(listener: () => void): () => void;
   getSnapshot(): WorkspaceSessionCatalogSnapshot;
   /** Reload the given workspaces; ones no longer listed are dropped. */
@@ -175,7 +175,7 @@ export function catalogListing(state: WorkspaceCatalogState): boolean {
   return state === LISTING;
 }
 
-export function createWorkspaceSessionCatalog(deps: {
+function createWorkspaceSessionCatalog(deps: {
   client: OctosUiClient;
   profileId: string;
 }): WorkspaceSessionCatalog {

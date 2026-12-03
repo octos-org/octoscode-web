@@ -25,7 +25,7 @@ import type { SessionConnectionInput } from "./connection-lifecycle.ts";
 import { matchesSessionScope } from "./scope.ts";
 
 type InteractionScope = Pick<SessionConnectionInput, "endpoint" | "sessionId">;
-export type SessionInteractionKind = "approval" | "question";
+type SessionInteractionKind = "approval" | "question";
 
 export interface SessionInteractionRecord {
   kind: SessionInteractionKind;

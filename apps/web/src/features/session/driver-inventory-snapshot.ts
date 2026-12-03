@@ -57,7 +57,7 @@ export const UNAVAILABLE_DRIVER_INVENTORY: DriverInventoryState = Object.freeze(
  * the hook wires them with no casts and the contract test can build narrow
  * fixtures with no casts either.
  */
-export interface DriverInventorySnapshotAuthority {
+interface DriverInventorySnapshotAuthority {
   readonly generation: number;
   readonly capabilities: UiProtocolCapabilities | undefined;
   readonly sessionId: string;
@@ -68,7 +68,7 @@ export interface DriverInventorySnapshotAuthority {
   readonly client: { readonly externalDriverCommands?: unknown };
 }
 
-export interface DriverInventorySnapshotScope {
+interface DriverInventorySnapshotScope {
   readonly endpoint: string;
   readonly workspaceRoot: string;
   readonly profileId: string;
@@ -76,7 +76,7 @@ export interface DriverInventorySnapshotScope {
   readonly authorityEpoch: number;
 }
 
-export interface DriverInventorySnapshotRuntime {
+interface DriverInventorySnapshotRuntime {
   currentAuthority(): DriverInventorySnapshotAuthority | null;
   isCurrent(authority: DriverInventorySnapshotAuthority): boolean;
   getSnapshot(): {
@@ -86,7 +86,7 @@ export interface DriverInventorySnapshotRuntime {
   };
 }
 
-export interface DriverInventorySnapshotRecord {
+interface DriverInventorySnapshotRecord {
   readonly closed: boolean;
   readonly scope: DriverInventorySnapshotScope;
   readonly runtime: DriverInventorySnapshotRuntime;
@@ -94,7 +94,7 @@ export interface DriverInventorySnapshotRecord {
 }
 
 /** Read-only slice of the selected-record manager the adapter depends on. */
-export interface DriverInventorySnapshotManager {
+interface DriverInventorySnapshotManager {
   selected(): DriverInventorySnapshotRecord | null;
   get(
     scope: DriverInventorySnapshotScope,

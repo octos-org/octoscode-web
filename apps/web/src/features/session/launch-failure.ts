@@ -1,6 +1,6 @@
 import { errorMessage } from "../../shared/errors.ts";
 
-export const PROFILE_ACCESS_DENIED_MESSAGE =
+const PROFILE_ACCESS_DENIED_MESSAGE =
   "This account can't open the Profile for this folder. Choose another folder, or ask the server admin for access and try again.";
 
 /**

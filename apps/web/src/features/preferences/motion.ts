@@ -6,7 +6,7 @@ type MediaQueryTarget = {
 type RootAttributeReader = Pick<Element, "getAttribute">;
 
 /** Reads the operating system / browser reduced-motion preference safely. */
-export function systemPrefersReducedMotion(
+function systemPrefersReducedMotion(
   target: MediaQueryTarget | null = typeof window === "undefined"
     ? null
     : window,

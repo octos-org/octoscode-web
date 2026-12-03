@@ -36,7 +36,7 @@ export type FleetStatusWord =
  * unknown are the terminal tail of the "finished" rank family, so they
  * collapse into the Finished (n) bucket too.
  */
-export const FLEET_STATUS_ORDER: readonly FleetStatusWord[] = Object.freeze([
+const FLEET_STATUS_ORDER: readonly FleetStatusWord[] = Object.freeze([
   "Waiting for your approval",
   "Waiting for your answer",
   "Working",
@@ -71,7 +71,7 @@ export const FLEET_TERMINAL_STATUSES: readonly FleetStatusWord[] =
   Object.freeze(["Finished", "Stopped", "Failed", "Outcome unknown"]);
 
 /** §4.3: "Still starting" fires once Starting exceeds 15 s. */
-export const FLEET_SLOW_START_MS = 15_000;
+const FLEET_SLOW_START_MS = 15_000;
 
 /** One peer row the Fleet view renders. Every id is server-reported. */
 export interface FleetRosterPeer {
@@ -120,19 +120,6 @@ export type FleetPhase =
 /** The waiting kind when the phase is `awaiting`. */
 export type FleetAwaitKind = "approval" | "question";
 
-/** The row ACTIVITY vocabulary the existing controller roster carries. */
-export type FleetControllerActivity =
-  "staged" | "live" | "blocked" | "done" | "reaped";
-
-/** One controller roster row (PeerControllerRosterRow), re-typed locally. */
-export interface FleetControllerRow {
-  readonly slug: string;
-  readonly operationId: string;
-  readonly turnId: string;
-  readonly activity: FleetControllerActivity;
-  readonly control?: unknown;
-}
-
 /** Project the design's status word for one peer phase (§4.3). */
 export function fleetStatusWord(
   input: {
@@ -165,30 +152,6 @@ export function fleetStatusWord(
       return "Failed";
     case "unknown-outcome":
       return "Outcome unknown";
-  }
-}
-
-/**
- * Map the existing controller roster's ACTIVITY axis onto the fleet phase
- * vocabulary (a projection — never a second tracker):
- *   staged → Starting (dispatch accepted, no turn running yet)
- *   live → Working
- *   blocked → Waiting (kind decided by the row's own pending request)
- *   done / reaped → Finished
- */
-export function fleetPhaseFromActivity(
-  activity: FleetControllerActivity,
-): FleetPhase {
-  switch (activity) {
-    case "staged":
-      return "starting";
-    case "live":
-      return "working";
-    case "blocked":
-      return "awaiting";
-    case "done":
-    case "reaped":
-      return "finished";
   }
 }
 
@@ -257,18 +220,6 @@ export function fleetGroupPeers(
   });
 }
 
-/** §4.3: the row title is the brief's first line, capped at 60 characters. */
-export const FLEET_TITLE_MAX = 60;
-
-export function fleetRowTitle(brief: string): string {
-  const firstLine = brief.split("\n", 1)[0] ?? "";
-  const trimmed = firstLine.trim();
-  if (trimmed === "") return "Peer started";
-  return trimmed.length > FLEET_TITLE_MAX
-    ? trimmed.slice(0, FLEET_TITLE_MAX)
-    : trimmed;
-}
-
 /**
  * Round 4 §C (4200d 08.png): the row's TITLE when no brief title exists. The
  * old placeholder "Peer started" contradicted a status line that said Working
@@ -283,33 +234,6 @@ export function fleetRowFallbackTitle(
   return `${peerName} — ${statusWord}`;
 }
 
-/** The lane picker state the Start form reuses (peer-lane-source.ts). */
-export type FleetLanePickerState =
-  | { readonly kind: "disabled" }
-  | { readonly kind: "ready"; readonly keys: readonly string[] };
-
-/**
- * §4.3 Start gate: the ONLY implicit acquisition. Admitted only when the
- * model picker is ready with an advertised lane, the chosen lane is exactly
- * one advertised key, the brief is non-blank, and the server supports remote
- * control at all. The seat does NOT need to be pre-held: Start is itself the
- * implicit acquisition (§4.3) — it acquires control of the selected session
- * and then dispatches once. Fixes 4210: the pre-held requirement was a
- * product defect (walkthrough 4200 step 8; mock run 20's 8 peer-controller
- * reds all failed on Start staying disabled).
- */
-export function fleetStartAdmitted(input: {
-  readonly lanePicker: FleetLanePickerState;
-  readonly lane: string;
-  readonly brief: string;
-  readonly controlSupported: boolean;
-}): boolean {
-  if (!input.controlSupported) return false;
-  if (input.lanePicker.kind !== "ready") return false;
-  if (!input.lanePicker.keys.includes(input.lane)) return false;
-  return input.brief.trim() !== "";
-}
-
 /**
  * The display name for ONE advertised lane key (§4.3, Fixes 4210): "shows the
  * model name", never the lane key. The caller supplies the server-reported
@@ -317,7 +241,7 @@ export function fleetStartAdmitted(input: {
  * map); otherwise the key itself IS the model name except for the compacted
  * two-digit convention ('glm-53' → 'glm-5.3'), which the picker unfolds.
  */
-export function fleetModelName(
+function fleetModelName(
   laneKey: string,
   modelNames?: Readonly<Record<string, string>>,
 ): string {
@@ -391,59 +315,6 @@ export function fleetActionAvailability(input: {
 }
 
 /**
- * Project the existing controller roster into fleet rows (§4.3). Rows are
- * numbered by roster order ("Peer N"); the accepted facts (model, title,
- * session name, goal id, elapsed, tokens) come from the caller's per-slug
- * acceptance map, never rebuilt from a slug. A reaped row (no accepted
- * operation id) keeps its display but offers no control.
- */
-export function fleetRosterFromController(input: {
-  readonly roster: readonly FleetControllerRow[];
-  readonly facts?: Readonly<
-    Record<
-      string,
-      {
-        readonly number: number;
-        readonly model: string | null;
-        readonly title: string;
-        readonly sessionName: string;
-        readonly goalId: string | null;
-        readonly elapsedMs: number;
-        readonly tokens: number;
-      }
-    >
-  >;
-  /** The master session id rows link back to (defaults shown in tests). */
-  readonly masterSessionId?: string;
-}): FleetRosterPeer[] {
-  const master = input.masterSessionId ?? "coding:local:tui";
-  return input.roster.map((row, index) => {
-    const facts = input.facts?.[row.slug];
-    const number = facts?.number ?? index + 1;
-    const model = facts?.model ?? null;
-    const label =
-      model && model !== "" ? `Peer ${number} · ${model}` : `Peer ${number}`;
-    const phase = fleetPhaseFromActivity(row.activity);
-    const statusWord = fleetStatusWord({
-      phase,
-      ...(phase === "awaiting" ? { kind: "approval" as const } : {}),
-    });
-    return {
-      slug: row.slug,
-      label,
-      title: facts?.title ?? "Peer started",
-      statusWord,
-      sessionId: `${master}#${row.slug}`,
-      sessionName: facts?.sessionName ?? "",
-      goalId: facts?.goalId ?? null,
-      elapsedMs: facts?.elapsedMs ?? null,
-      tokens: facts?.tokens ?? null,
-      controlSupported: row.operationId !== "",
-    };
-  });
-}
-
-/**
  * §8 live region: announce a peer that starts waiting for you, and a peer's
  * terminal outcome. Returns null when nothing the design asks to announce
  * changed between the previous and current rows.
@@ -477,27 +348,4 @@ export function fleetAnnouncement(
       return text("{value0} failed", { value0: peer.label });
   }
   return null;
-}
-
-/**
- * §8 Alt+D: navigate to Fleet and focus the Brief field; never fires while
- * focus is inside a text input (INPUT/TEXTAREA) or a dialog. The physical
- * `code` is matched first (layout-stable), with `key` as the fallback.
- */
-export function fleetAltDActivates(event: {
-  readonly altKey: boolean;
-  readonly key: string;
-  readonly code?: string;
-  readonly target?: {
-    readonly tagName?: string;
-    readonly insideDialog?: boolean;
-  } | null;
-}): boolean {
-  if (!event.altKey) return false;
-  const isD = event.code === "KeyD" || event.key === "d" || event.key === "D";
-  if (!isD) return false;
-  const tag = event.target?.tagName ?? "";
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return false;
-  if (event.target?.insideDialog === true) return false;
-  return true;
 }

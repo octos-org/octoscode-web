@@ -10,8 +10,6 @@ import { isRecord } from "../../shared/guards.ts";
  * value into a screenshot or a referrer.
  */
 
-/** Crockford base32 — the printed alphabet, with no I/L/O/U. */
-const PAIRING_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const MAX_CODE_LENGTH = 64;
 const MAX_ORIGIN_LENGTH = 2_048;
 const MAX_TOKEN_LENGTH = 16_384;
@@ -39,7 +37,7 @@ const WIRE_ERROR_KINDS = new Set<string>([
  * Bounded copy per kind, each naming a next step. English source text: the
  * panel passes it through the UI catalog, so every entry has a zh.ts key.
  */
-export const PAIRING_ERROR_COPY: Readonly<Record<PairingErrorKind, string>> = {
+const PAIRING_ERROR_COPY: Readonly<Record<PairingErrorKind, string>> = {
   pair_code_unknown:
     "That link was already used. Start the server again for a fresh link.",
   pair_code_expired:
@@ -83,7 +81,7 @@ export function readPairingLink(search: string): PairingLink | null {
 }
 
 /** The same address with `octos` and `pair` gone, every other parameter kept. */
-export function strippedPairingUrl(href: string): string {
+function strippedPairingUrl(href: string): string {
   const url = new URL(href);
   url.searchParams.delete("octos");
   url.searchParams.delete("pair");
@@ -123,12 +121,6 @@ export function consumePairingLink(): PairingLink | null {
   return capturedLink;
 }
 
-/** Tests only: forget that this document was already read. */
-export function resetConsumedPairingLink(): void {
-  linkConsumed = false;
-  capturedLink = null;
-}
-
 /**
  * Canonicalize an `octos` value, or null when it is not an http(s) origin on
  * loopback. Any path, query, or fragment is discarded — only the origin is
@@ -162,7 +154,7 @@ function wellFormedCode(code: string): string | null {
   return canonical;
 }
 
-export interface PairingClaim {
+interface PairingClaim {
   readonly token: string;
   readonly serverOrigin: string;
 }
@@ -237,7 +229,7 @@ ${link.code}`;
   return claim;
 }
 
-export interface PairingInfo {
+interface PairingInfo {
   readonly product: string;
   readonly version: string;
   readonly pairingRequired: boolean;
@@ -334,6 +326,3 @@ function readInfo(body: unknown, origin: string): PairingInfo | null {
     serverOrigin: echoed ?? origin,
   };
 }
-
-/** The printed alphabet, exported so a fixture can mint the same shape. */
-export { PAIRING_CODE_ALPHABET };

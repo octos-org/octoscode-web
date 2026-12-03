@@ -29,13 +29,9 @@ import type {
 } from "@octos-org/octoscode-client/external-driver-meta";
 
 /** §6 row 1: the ExternalMasterHeld refusal rendered as task words. */
-export const EXTERNAL_CONTROL_MESSAGE = "External control is enabled";
-/** §5.2 case 3: the affordance that runs acquire → release(internal) → send. */
-export const RESUME_CHAT_LABEL = "Resume chat";
+const EXTERNAL_CONTROL_MESSAGE = "External control is enabled";
 /** §5.2 case 2 strip status while the release is in flight. */
 export const HANDING_BACK_CONTROL_STATUS = "Handing back control…";
-/** §5.2 case 3 strip status while Resume chat is running. */
-export const RESUMING_CHAT_STATUS = "Resuming chat…";
 /** §6 row 8: release refused — the draft was kept, nothing was sent. */
 export const RELEASE_FAILED_MESSAGE =
   "Couldn't hand back control — your message wasn't sent";
@@ -44,14 +40,14 @@ export const RELEASE_FAILED_MESSAGE =
  * the human message but names the disclosed expiry, so the operator knows
  * when a Resume chat can succeed (`{time}` is the formatted lease expiry).
  */
-export const FOREIGN_LEASE_BUSY_TEMPLATE =
+const FOREIGN_LEASE_BUSY_TEMPLATE =
   "Another app is using this session — try again when it finishes or after {time}";
 
 /** The Core's own admission-refusal token for an external-held session. */
 const EXTERNAL_MASTER_HELD = "ExternalMasterHeld";
 
 /** Does this raw send failure mean a foreign controller holds the session? */
-export function isExternalMasterHeldRefusal(message: string): boolean {
+function isExternalMasterHeldRefusal(message: string): boolean {
   return message.includes(EXTERNAL_MASTER_HELD);
 }
 
@@ -94,13 +90,13 @@ export interface ComposerSeatHandoverInput {
 }
 
 /** Plan 1: one release(next:internal), awaited, then one send. */
-export interface ComposerReleaseThenSendPlan {
+interface ComposerReleaseThenSendPlan {
   readonly kind: "release-then-send";
   readonly releaseParams: DriverReleaseParams;
 }
 
 /** Plan 2: acquire → release(internal) → send once (Resume chat). */
-export interface ComposerResumeChatPlan {
+interface ComposerResumeChatPlan {
   readonly kind: "resume-chat";
   readonly acquireDriverId: string;
   readonly expectedRevision: number;
@@ -109,13 +105,13 @@ export interface ComposerResumeChatPlan {
 }
 
 /** Plan 3: wait for the disclosed expiry; no frame may be sent meanwhile. */
-export interface ComposerWaitForExpiryPlan {
+interface ComposerWaitForExpiryPlan {
   readonly kind: "wait-for-expiry";
   readonly leaseExpiresAtMs: number;
 }
 
 /** The ordinary chat case: internal mode, no seat, no frames. */
-export interface ComposerSendPlan {
+interface ComposerSendPlan {
   readonly kind: "send";
 }
 

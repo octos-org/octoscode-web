@@ -261,12 +261,12 @@ export function newTeamTag(uuid: () => string): string {
  * Core derives a member's handle from the ASCII in its name and refuses two
  * members with the same handle, so each name carries `<tag>-<n>`.
  */
-export function expertMemberName(label: string, tag: string, index: number) {
+function expertMemberName(label: string, tag: string, index: number) {
   return `${label} · ${tag}-${index + 1}`;
 }
 
 /** `orders.csv` → `orders.cleaned-7f3a.csv`; a name without an extension gets it at the end. */
-export function teamCopyName(original: string, suffix: string, tag: string) {
+function teamCopyName(original: string, suffix: string, tag: string) {
   const marker = `.${suffix}-${tag}`;
   const dot = original.lastIndexOf(".");
   return dot > 0
@@ -389,7 +389,7 @@ function memberLine(
     : t("- {name}: {focus}", { name, focus });
 }
 
-export interface RecordedFocus {
+interface RecordedFocus {
   /** The angle as the server's copy of the brief has it. */
   readonly text: string;
   /** It differs from the template's, as this page words the template. */
@@ -402,7 +402,7 @@ export interface RecordedFocus {
  * truncated brief may have lost it, which `expertTeams` says rather than
  * showing the template's angle in its place.
  */
-export function recordedFocus(
+function recordedFocus(
   t: UiText,
   brief: string,
   name: string,
@@ -437,7 +437,7 @@ export function recordedFocus(
   return { text: line.replace(/^- [^:：]*[:：]\s*/u, ""), adjusted: false };
 }
 
-export interface ParsedTeamBrief {
+interface ParsedTeamBrief {
   readonly templateId: string;
   readonly tag: string;
   readonly startedAt: number | null;
@@ -446,7 +446,7 @@ export interface ParsedTeamBrief {
 }
 
 /** Reads back what `composeExpertTeam` wrote; any other brief is not a team. */
-export function parseTeamBrief(brief: string): ParsedTeamBrief | null {
+function parseTeamBrief(brief: string): ParsedTeamBrief | null {
   const lines = brief.split("\n");
   const header = HEADER_LINE.exec(lines[0] ?? "");
   if (!header || lines.length < 4) return null;
@@ -514,7 +514,7 @@ export interface ExpertMemberView {
   readonly files: readonly MemberFileChange[] | null;
 }
 
-export interface MemberFileChange {
+interface MemberFileChange {
   /** Relative to the team's workspace when it lies inside it. */
   readonly path: string;
   /** Its name carries this team's marker, so it is the team's new copy. */
@@ -533,7 +533,7 @@ export function teamWrites(template: ExpertTeamTemplate | null) {
  * no file had before the team started. Anything else is a change to a file
  * the team was told to leave alone.
  */
-export function memberFileChanges(
+function memberFileChanges(
   mutations: readonly HydratedFileMutation[],
   template: ExpertTeamTemplate | null,
   tag: string,
@@ -573,7 +573,7 @@ export function lastMemberTurn(
 }
 
 /** Still running by the member's own account; `interrupting` is already being stopped. */
-export function memberTurnRunning(read: MemberTurnRead | null | undefined) {
+function memberTurnRunning(read: MemberTurnRead | null | undefined) {
   return (
     !!read &&
     read !== "none" &&
@@ -600,7 +600,7 @@ const DURABLE_STATE: Readonly<
   rate_limited: "rate-limited",
 };
 
-export function expertMemberState(
+function expertMemberState(
   row: PeerGatherEntry | null,
   entry: PeerRosterEntry | null,
   turn: MemberTurnRead | null = null,

@@ -206,18 +206,12 @@ import {
 import type { ModelSettingsClient } from "../models/model-settings.ts";
 import { errorMessage } from "../../shared/errors.ts";
 
-export type {
-  DiffReviewRuntimeState,
-  PermissionRuntimeState,
-} from "../review/use-coding-safety.ts";
 import type { SessionFileChange } from "../side-panel/session-changes.ts";
 
 const TURN_RECOVERY_NAVIGATION_MESSAGE =
   "Check the current turn status before switching Sessions, or disconnect in Settings.";
 
-export type { SessionConnectionInput } from "./connection-lifecycle.ts";
-
-export interface WorkspaceSessionOpenInput {
+interface WorkspaceSessionOpenInput {
   sessionId: string;
   cwd: string;
   profileId?: string;
@@ -227,7 +221,7 @@ export interface WorkspaceSessionOpenInput {
   preferExisting?: boolean;
 }
 
-export interface PendingWorkspaceNavigation {
+interface PendingWorkspaceNavigation {
   kind: "new-session" | "session";
   cwd: string;
   phase: "starting" | "restoring";
@@ -609,7 +603,7 @@ const subscribeNone = () => () => undefined;
 // ---------------------------------------------------------------------------
 
 /** The CAS input for ONE control acquire, as disclosed by the binding. */
-export interface PeerControlAcquireInput {
+interface PeerControlAcquireInput {
   readonly driverId: string;
   readonly revision: number;
 }
@@ -620,7 +614,7 @@ export interface PeerControlAcquireInput {
  * dispatch + several controls without a re-acquire, short enough that an
  * abandoned tab hands the seat back promptly.
  */
-export const PEER_CONTROL_LEASE_SECONDS = 120;
+const PEER_CONTROL_LEASE_SECONDS = 120;
 
 /**
  * Renewal cadence. MUST sit well INSIDE the lease (contract 2800 §1: the proof
@@ -628,7 +622,7 @@ export const PEER_CONTROL_LEASE_SECONDS = 120;
  * 45s puts THREE ticks inside one 120s lease, so a single missed tick — a
  * throttled background tab, one slow round trip — can never let it lapse.
  */
-export const PEER_CONTROL_RENEW_INTERVAL_MS = 45_000;
+const PEER_CONTROL_RENEW_INTERVAL_MS = 45_000;
 
 /**
  * The seat's driver identity is STABLE PER BROWSER PROFILE (grant 2930): the
@@ -637,8 +631,8 @@ export const PEER_CONTROL_RENEW_INTERVAL_MS = 45_000;
  * foreign driver fighting for the seat. It is a LOCAL identifier only — never a
  * proof, never a token, never sent anywhere but as the acquire/renew driver id.
  */
-export const PEER_DRIVER_ID_PREFIX = "octoscode-web:";
-export const PEER_DRIVER_ID_STORAGE_KEY = "octoscode-web.driver-id";
+const PEER_DRIVER_ID_PREFIX = "octoscode-web:";
+const PEER_DRIVER_ID_STORAGE_KEY = "octoscode-web.driver-id";
 
 /** The narrow storage surface the stable id needs (a `Storage`, or a stub). */
 export interface PeerDriverIdStorage {
@@ -652,9 +646,9 @@ export interface PeerDriverIdStorage {
  * fail the Core's identity validation and permanently wedge the seat.
  */
 /** Background overviews open at most this many sessions per watch. */
-export const MAX_WATCHED_SESSIONS = 8;
+const MAX_WATCHED_SESSIONS = 8;
 
-export function backgroundWaitingFor(
+function backgroundWaitingFor(
   record: SessionInteractionRecord | null,
 ): BackgroundWaitingFor | null {
   if (!record) return null;
@@ -715,7 +709,7 @@ function peerDriverIdStorage(): PeerDriverIdStorage | null {
 }
 
 /** CAS params for `session/driver/acquire` from the observed disclosure. */
-export function peerControlAcquireParams(
+function peerControlAcquireParams(
   input: PeerControlAcquireInput,
 ): DriverAcquireParams {
   return {
@@ -752,7 +746,7 @@ export function peerControlAcquireInput(input: {
  * (`reveal()` — its single read) plus the same bounded lease. No fence held ⇒
  * NULL ⇒ no frame at all.
  */
-export function peerControlRenewParams(
+function peerControlRenewParams(
   acquire: DriverAcquireView | null,
 ): DriverRenewParams | null {
   if (acquire === null) return null;
@@ -771,7 +765,7 @@ export function peerControlRenewParams(
  * bounded label, after which the console re-offers Acquire. Any other refusal
  * keeps the seat (its fence is still live).
  */
-export function peerControlFenceStaleIn(state: PeerControlPanelState): boolean {
+function peerControlFenceStaleIn(state: PeerControlPanelState): boolean {
   return state.kind === "refused" && state.refusalKind === "driver_fence_stale";
 }
 
@@ -801,13 +795,13 @@ export function peerControlTargetFor(input: {
 }
 
 /** The roster facts one approval row action needs; absent ids fail closed. */
-export interface PeerApprovalSeed {
+interface PeerApprovalSeed {
   readonly operationId?: string | null | undefined;
   readonly requestId?: string | null | undefined;
   readonly turnId: string;
 }
 
-export interface PeerApprovalActivation {
+interface PeerApprovalActivation {
   readonly target: PeerControlTarget;
   readonly command: PeerControlCommand;
 }
@@ -821,7 +815,7 @@ export interface PeerApprovalActivation {
  * a missing/blank one is NULL, so the caller disables the action rather than
  * minting a frame the encoder would reject offline.
  */
-export function buildPeerApprovalActivation(input: {
+function buildPeerApprovalActivation(input: {
   readonly entry: PeerApprovalSeed;
   readonly decision: ApprovalDecision;
   readonly newOperationId: () => string;
@@ -851,7 +845,7 @@ export function buildPeerApprovalActivation(input: {
  * the SAME bounded presentation state the control panel uses, so the caller
  * can render the typed kind without a try/catch.
  */
-export async function performPeerApproval(input: {
+async function performPeerApproval(input: {
   readonly leaf: PeerControlLeaf | null;
   readonly acquire: DriverAcquireView;
   readonly entry: PeerApprovalSeed;
@@ -868,7 +862,7 @@ export async function performPeerApproval(input: {
   });
 }
 
-export interface PeerControlSeatSources {
+interface PeerControlSeatSources {
   readonly capabilities: UiProtocolCapabilities | undefined;
   readonly driverInventory: DriverInventoryState;
   readonly acquire: DriverAcquireView | null;
@@ -886,7 +880,7 @@ export interface PeerControlSeatSources {
  * authority, protocol refusal) resolves NULL. The seat is fail-closed, so a
  * failed acquire is "no seat", never a stale or foreign fence.
  */
-export async function acquirePeerControlFence(input: {
+async function acquirePeerControlFence(input: {
   readonly commands: Pick<ExternalDriverCommands, "driverAcquire">;
   readonly acquire: PeerControlAcquireInput;
   isCurrent(): boolean;
@@ -908,9 +902,7 @@ export async function acquirePeerControlFence(input: {
  * seat derivation and the activation sink must present the SAME fence, or the
  * seat would disclose one token while dispatching another.
  */
-export function peerControlFenceFor(
-  acquire: DriverAcquireView,
-): PeerControlFence {
+function peerControlFenceFor(acquire: DriverAcquireView): PeerControlFence {
   return {
     driverId: acquire.capability.driverId,
     epoch: acquire.capability.epoch,
@@ -928,11 +920,11 @@ export function peerControlFenceFor(
  * BEFORE any staging (`driver_model_unavailable`), and a missing control fence
  * refuses as `driver_fence_stale` — the same kind a revoked lease returns.
  */
-export type PeerDispatchRefusalKind =
+type PeerDispatchRefusalKind =
   "driver_model_unavailable" | "driver_fence_stale";
 
 /** The supplier's per-frame decision: exactly ONE way to reach the wire. */
-export type PeerDispatchPlan =
+type PeerDispatchPlan =
   | { readonly kind: "dispatch"; readonly params: PeerDispatchParams }
   | { readonly kind: "refused"; readonly refusalKind: PeerDispatchRefusalKind };
 
@@ -942,7 +934,7 @@ export type PeerDispatchPlan =
  * literal, never a fallback — and a missing fence refuses typed. A refused plan
  * carries NO params, so the caller sends nothing at all.
  */
-export function planPeerDispatch(input: {
+function planPeerDispatch(input: {
   readonly acquire: DriverAcquireView | null;
   readonly laneKeys: readonly string[] | null;
   readonly laneKey: string;
@@ -966,7 +958,7 @@ export function planPeerDispatch(input: {
 }
 
 /** The receipt facts ONE adoption installs; ids come from the SERVER receipt. */
-export interface PeerAdoptReceipt {
+interface PeerAdoptReceipt {
   readonly adoptedSessionId: string;
   readonly adoptedTurnId: string;
   readonly scope: SessionRuntimeScope;
@@ -979,7 +971,7 @@ export interface PeerAdoptReceipt {
  * server-adopted identity. Wiring is by name, so the real method binds the
  * moment it appears, with no second edit here.
  */
-export interface PeerAdoptRecordManager<Record> {
+interface PeerAdoptRecordManager<Record> {
   adoptOnRecord?(input: PeerAdoptReceipt): Promise<Record>;
 }
 
@@ -990,7 +982,7 @@ export interface PeerAdoptRecordManager<Record> {
  * typecheck. When `adoptOnRecord` lands, this binds the real method with no
  * second edit — and until then it is NULL, never a fabricated record.
  */
-export function peerAdoptSeam<Record = unknown>(
+function peerAdoptSeam<Record = unknown>(
   manager: object,
 ): ((input: PeerAdoptReceipt) => Promise<Record>) | null {
   const adopt = (manager as PeerAdoptRecordManager<Record>).adoptOnRecord;
@@ -1017,7 +1009,7 @@ export function peerAdoptSeam<Record = unknown>(
  * record the facade genuinely no longer retains — a truly FOREIGN record, which
  * must still never be adopted (never fabricate a record).
  */
-export async function peerAdoptSeamForRecord<Record = unknown, Scope = unknown>(
+async function peerAdoptSeamForRecord<Record = unknown, Scope = unknown>(
   manager: {
     engineFor(record: Scope): object | null;
     ensureEngineFor?(record: Scope): Promise<object | null>;
@@ -1037,7 +1029,7 @@ export async function peerAdoptSeamForRecord<Record = unknown, Scope = unknown>(
  * running; the next owner takes over only via an explicit acquire). No fence
  * held ⇒ NULL ⇒ no frame at all.
  */
-export function planPeerSeatRelease(
+function planPeerSeatRelease(
   acquire: DriverAcquireView | null,
 ): DriverReleaseParams | null {
   if (acquire === null) return null;
@@ -1051,7 +1043,7 @@ export function planPeerSeatRelease(
 }
 
 /** The bounded outcome of ONE supplier dispatch; raw server copy never escapes. */
-export type PeerDispatchOutcome<Record> =
+type PeerDispatchOutcome<Record> =
   | {
       readonly kind: "accepted";
       readonly receipt: PeerDispatchReceiptView;
@@ -1073,7 +1065,7 @@ export type PeerDispatchOutcome<Record> =
  * way to install a record would stage a peer nothing can observe, so nothing is
  * sent at all (fail closed; never a fabricated record).
  */
-export async function performPeerDispatch<Record>(input: {
+async function performPeerDispatch<Record>(input: {
   readonly commands: Pick<ExternalDriverCommands, "peerDispatch"> | null;
   readonly acquire: DriverAcquireView | null;
   readonly laneKeys: readonly string[] | null;
@@ -1118,7 +1110,7 @@ export async function performPeerDispatch<Record>(input: {
  * purpose: `LazyPeerManager.kickoff` already answers `Promise<… | null>`, so the
  * sink must read a `null` settle as an outcome rather than a void.
  */
-export interface PeerStagingSinkManager {
+interface PeerStagingSinkManager {
   kickoff(params: {
     readonly brief: string;
     readonly title?: string;
@@ -1239,7 +1231,7 @@ export async function performStagedDispatch(input: {
  * target. The proof is passed through `reveal()` — never minted here, never
  * rendered — and every missing input yields NULL (no seat ⇒ no frames).
  */
-export function derivePeerControlSeat(
+function derivePeerControlSeat(
   sources: PeerControlSeatSources,
 ): PeerControlSeat | null {
   const { capabilities, driverInventory, acquire, commands, target } = sources;
@@ -1262,7 +1254,7 @@ export function derivePeerControlSeat(
  * COLD acquire (P2i, grant 3050) has NEITHER — the Core omits `pending_work`
  * for an empty vector — so `target` is NULL and the seat is STILL held; the
  * target is required at the per-action site, never to hold the lease. */
-export interface PeerControlHeld {
+interface PeerControlHeld {
   readonly view: DriverAcquireView;
   readonly commands: ExternalDriverCommands;
   readonly target: PeerControlTarget | null;
@@ -1276,7 +1268,7 @@ export interface PeerControlHeld {
  * when the caller CAN carry one and is otherwise NULL — a targetless seat is
  * held, but can dispatch nothing until an action site supplies its own target.
  */
-export function peerControlSeatFromAcquire(input: {
+function peerControlSeatFromAcquire(input: {
   readonly view: DriverAcquireView | null;
   readonly commands: ExternalDriverCommands | null;
   readonly turnId: string | null;
@@ -1301,7 +1293,7 @@ export function peerControlSeatFromAcquire(input: {
  * renders the real driver/epoch/revision. Only with no seat held does this fall
  * back to the OBSERVED disclosure; with neither, NULL (never a fabrication).
  */
-export function peerControlBindingFor(input: {
+function peerControlBindingFor(input: {
   readonly seat: PeerControlHeld | null;
   readonly driverInventory: DriverInventoryState;
 }): DriverInventoryDisclosureBinding | null {
@@ -1320,7 +1312,7 @@ export function peerControlBindingFor(input: {
 }
 
 /** The caller-supplied facts ONE peer CONTROLLER console is derived from. */
-export interface PeerControllerConsoleSources {
+interface PeerControllerConsoleSources {
   readonly readiness: SessionControlReadiness;
   readonly capabilities: UiProtocolCapabilities | undefined;
   /** The advertised lane keys, or null while the read is unadmitted/unread. */
@@ -1339,11 +1331,11 @@ export interface PeerControllerConsoleSources {
 }
 
 /** The console's ONE staging sink: the operator's own typed/chosen values. */
-export type PeerControllerStagingSubmitSink = (
+type PeerControllerStagingSubmitSink = (
   submit: PeerControllerStagingSubmit,
 ) => void;
 
-export type PeerControllerRowActionSink = (
+type PeerControllerRowActionSink = (
   row: PeerControllerRosterRow,
   command: PeerControlCommand,
 ) => void;
@@ -4565,7 +4557,7 @@ function assertCodingSessionContract(
  * record the user is currently on (`selectedSessionId`) is fatal. Every other
  * failure is a NON-FATAL notice listing the affected Sessions.
  */
-export interface RecoverySurfacing {
+interface RecoverySurfacing {
   /** Fatal workspace error, or null when the live Session survived. */
   fatal: string | null;
   /** Non-fatal, dismissible notice, or null when nothing failed. */
@@ -4577,14 +4569,14 @@ export interface RecoverySurfacing {
  * navigation block the recovered turn may have just resolved. Anything else in
  * `state.error` (a failed launch) still stands.
  */
-export function recoveryMayClearError(
+function recoveryMayClearError(
   error: string,
   ownFatal: string | null,
 ): boolean {
   return error === ownFatal || error === TURN_RECOVERY_NAVIGATION_MESSAGE;
 }
 
-export function planRecoverySurfacing(
+function planRecoverySurfacing(
   results: ReadonlyArray<SessionRecordRecoveryResult>,
   selectedSessionId: string | null,
 ): RecoverySurfacing {

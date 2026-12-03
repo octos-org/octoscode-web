@@ -184,5 +184,3 @@ export function PreferencesDialog({
     </ModalSurface>
   );
 }
-
-export default PreferencesDialog;

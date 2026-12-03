@@ -18,7 +18,7 @@ import { errorMessage } from "../../shared/errors.ts";
  * `launch/resolve` (folder-sticky, then the server default) — the same profile
  * a desktop opening that folder would use.
  */
-export interface RemoteFolderState {
+interface RemoteFolderState {
   readonly status: "loading" | "loaded" | "error";
   readonly profileId: string | null;
   readonly sessions: readonly WorkspaceCatalogSession[];
@@ -34,7 +34,7 @@ export interface RemoteCatalogClient {
   resolveLaunch(params: LaunchResolveParams): Promise<LaunchResolveResult>;
 }
 
-export interface RemoteCatalog {
+interface RemoteCatalog {
   subscribe(listener: () => void): () => void;
   getSnapshot(): RemoteCatalogSnapshot;
   /**
@@ -52,9 +52,7 @@ export interface RemoteCatalog {
   dispose(): void;
 }
 
-export function createRemoteCatalog(
-  deps: { now?: () => number } = {},
-): RemoteCatalog {
+function createRemoteCatalog(deps: { now?: () => number } = {}): RemoteCatalog {
   const now = deps.now ?? Date.now;
   const listeners = new Set<() => void>();
   const resolved = new Map<string, string>();

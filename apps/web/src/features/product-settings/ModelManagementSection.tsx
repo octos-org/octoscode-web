@@ -44,7 +44,7 @@ export interface ModelCatalogSuggestion {
   route?: ModelProviderRoute;
 }
 
-export type ModelCredentialRequirement = "required" | "optional" | "none";
+type ModelCredentialRequirement = "required" | "optional" | "none";
 
 export interface ModelProviderFamilyOption {
   id: string;
@@ -163,13 +163,11 @@ const GLM_FLASH_GUIDE_URL =
   "https://docs.bigmodel.cn/cn/guide/models/vlm/glm-5.3-flash";
 
 /** Exact, case-sensitive phrase required before destructive removal. */
-export function providerDeleteConfirmation(
-  provider: ConfiguredModelProvider,
-): string {
+function providerDeleteConfirmation(provider: ConfiguredModelProvider): string {
   return "DELETE " + provider.familyId + "/" + provider.modelId;
 }
 
-export function createModelProviderDraft(
+function createModelProviderDraft(
   families: readonly ModelProviderFamilyOption[],
   apiProtocols: readonly ModelApiProtocolOption[],
   configuredProviders: readonly ConfiguredModelProvider[] = [],
@@ -206,7 +204,7 @@ export function createModelProviderDraft(
   };
 }
 
-export function configuredProviderDraft(
+function configuredProviderDraft(
   provider: ConfiguredModelProvider,
 ): ModelProviderDraft {
   return {
@@ -222,7 +220,7 @@ export function configuredProviderDraft(
   };
 }
 
-export function validateModelProviderDraft(
+function validateModelProviderDraft(
   draft: ModelProviderDraft,
   options: {
     credentialConfigured: boolean;

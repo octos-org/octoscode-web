@@ -11,7 +11,7 @@ export type RemoteLink =
   | { kind: "reconnecting"; attempt: number }
   | { kind: "offline"; attempt: number };
 
-export const OFFLINE_AFTER_ATTEMPTS = 3;
+const OFFLINE_AFTER_ATTEMPTS = 3;
 
 export function remoteLink(
   server: Pick<ActiveSessionRuntimeSnapshot, "phase" | "status" | "recovery">,

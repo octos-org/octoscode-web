@@ -22,7 +22,7 @@ export interface DeliveryVersion {
  * Every delivery event for `path`, in timeline order (the session's real
  * delivery order). Repeated folds of the same entry dedupe by entry id.
  */
-export function deliveryVersions(
+function deliveryVersions(
   timeline: readonly TimelineEntry[],
   path: string,
 ): DeliveryVersion[] {

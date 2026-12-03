@@ -16,7 +16,7 @@ import {
   type SessionRuntimeScope,
 } from "../session/session-scope.ts";
 
-export function nativeReviewSupported(
+function nativeReviewSupported(
   capabilities: UiProtocolCapabilities | undefined,
 ): boolean {
   return (
@@ -31,7 +31,7 @@ export function nativeReviewSupported(
  * reason identity and a test can pin an exact state -> reason mapping. The
  * values live in one exported const map, so no caller has to match prose.
  */
-export const NATIVE_REVIEW_BLOCK_REASONS = {
+const NATIVE_REVIEW_BLOCK_REASONS = {
   /** The Session's confirmed RPC authority was replaced, closed, or evicted. */
   authorityChanged: "Review Session authority changed. Reopen native review.",
   /** The connected server does not advertise the review method AND feature. */
@@ -47,7 +47,7 @@ export const NATIVE_REVIEW_BLOCK_REASONS = {
     "Wait for this Session's pending questions and approvals to settle before starting review.",
 } as const;
 
-export type NativeReviewBlockReason =
+type NativeReviewBlockReason =
   (typeof NATIVE_REVIEW_BLOCK_REASONS)[keyof typeof NATIVE_REVIEW_BLOCK_REASONS];
 
 export interface NativeReviewBinding {

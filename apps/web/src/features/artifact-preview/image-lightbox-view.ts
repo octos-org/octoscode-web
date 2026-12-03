@@ -2,7 +2,7 @@ import { sanitizeSandboxMarkup } from "./sandbox-markup.ts";
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 5;
-export const ZOOM_STEP = 1.25;
+const ZOOM_STEP = 1.25;
 export const DOUBLE_TAP_ZOOM = 2.5;
 export const KEYBOARD_PAN_STEP = 80;
 export const DRAG_THRESHOLD_PX = 6;
@@ -31,7 +31,7 @@ export const DEFAULT_LIGHTBOX_VIEW: LightboxView = {
   y: 0,
 };
 
-export function clampZoom(scale: number): number {
+function clampZoom(scale: number): number {
   if (!Number.isFinite(scale)) return MIN_ZOOM;
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
 }

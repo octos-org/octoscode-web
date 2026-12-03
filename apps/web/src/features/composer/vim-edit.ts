@@ -36,37 +36,6 @@ export function clearVimPending(state: VimModeState): VimModeState {
   return { mode: state.mode, pending: null };
 }
 
-/**
- * The pinned TUI's exact, closed Normal-mode operation set (21 operations):
- * ten motions (`h l j k 0 $ w b e G`), four two-key operators (`gg dd dw cc`),
- * one edit (`x`), and the six Insert entries (`i a A I o O`). `cc` clears the
- * line, drops the caret on it, then enters Insert — exactly as the TUI does.
- * Anything outside this set is a Normal-mode no-op that never inserts text.
- */
-export const VIM_NORMAL_OPERATIONS: readonly string[] = [
-  "h",
-  "l",
-  "j",
-  "k",
-  "0",
-  "$",
-  "w",
-  "b",
-  "e",
-  "G",
-  "x",
-  "gg",
-  "dd",
-  "dw",
-  "cc",
-  "i",
-  "a",
-  "A",
-  "I",
-  "o",
-  "O",
-];
-
 export function reduceVimEdit(
   snapshot: VimEditSnapshot,
   key: VimKey,

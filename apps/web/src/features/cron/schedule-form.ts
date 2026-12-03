@@ -37,7 +37,7 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const MAX_INTERVAL = 10_000;
 
-export function browserTimezone(): string {
+function browserTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
 }
 

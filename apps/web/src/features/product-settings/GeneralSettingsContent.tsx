@@ -12,7 +12,7 @@ import styles from "./ProductSettings.module.css";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 
-export type ProductConnectionStatus =
+type ProductConnectionStatus =
   "idle" | "connecting" | "connected" | "disconnected" | "error";
 
 export interface GeneralSettingsContentProps {

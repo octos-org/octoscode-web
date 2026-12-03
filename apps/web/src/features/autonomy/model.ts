@@ -128,7 +128,7 @@ export function formatGoalBudget(goal: AutonomyGoalRecord): string | null {
   return `${formatTokens(goal.tokens_used)} / ${formatTokens(goal.token_budget)} tokens`;
 }
 
-export function formatTokens(value: number): string {
+function formatTokens(value: number): string {
   if (value >= 1_000_000) return `${trim(value / 1_000_000)}M`;
   if (value >= 1_000) return `${trim(value / 1_000)}k`;
   return String(value);

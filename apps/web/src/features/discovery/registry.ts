@@ -25,7 +25,7 @@ function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export function readEntries(rows: unknown): DiscoveryEntry[] {
+function readEntries(rows: unknown): DiscoveryEntry[] {
   if (!Array.isArray(rows)) throw new Error("Invalid registry");
   const entries: DiscoveryEntry[] = [];
   for (const row of rows) {

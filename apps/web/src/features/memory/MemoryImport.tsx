@@ -28,7 +28,7 @@ export interface ImportOutcome {
   stop?: ImportStop | undefined;
 }
 
-export interface ImportStop {
+interface ImportStop {
   /** 1-based, as the page counts batches. */
   batch: number;
   size: number;
@@ -57,7 +57,7 @@ function list(values: readonly string[]): string {
     : values.join(", ");
 }
 
-export function importProblemText(problem: ImportProblem, t: UiText): string {
+function importProblemText(problem: ImportProblem, t: UiText): string {
   const at = "index" in problem ? { n: problem.index + 1 } : {};
   switch (problem.code) {
     case "too_large":

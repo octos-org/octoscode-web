@@ -22,7 +22,7 @@ import {
 export type PeerControlLeaf = Pick<ExternalDriverCommands, "peerControl">;
 
 /** The leaf's own parameter view (camelCase; wire casing is the leaf's job). */
-export type PeerControlRequest = Parameters<PeerControlLeaf["peerControl"]>[0];
+type PeerControlRequest = Parameters<PeerControlLeaf["peerControl"]>[0];
 export type PeerControlCommand = PeerControlRequest["command"];
 export type PeerControlCommandKind = PeerControlCommand["kind"];
 export type PeerControlReceipt = Awaited<
@@ -118,7 +118,7 @@ export function peerControlAdmitted(
 }
 
 /** Build the exact leaf argument for ONE command (pure; no I/O). */
-export function buildPeerControlParams(
+function buildPeerControlParams(
   fence: PeerControlFence,
   target: PeerControlTarget,
   command: PeerControlCommand,

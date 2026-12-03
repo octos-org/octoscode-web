@@ -9,7 +9,7 @@
  */
 
 /** §2: "1..=255 bytes". */
-export const WORKSPACE_FOLDER_NAME_MAX_BYTES = 255;
+const WORKSPACE_FOLDER_NAME_MAX_BYTES = 255;
 /** A typed path is walked up at most this far looking for a listable ancestor. */
 export const WORKSPACE_BROWSE_MAX_ASCENT = 32;
 
@@ -196,7 +196,7 @@ export function workspaceBrowseOpenPath(typedPath: string): string | null {
  * hint for finding a listable ancestor — a listing's own `parent_path` is
  * authoritative for the Up affordance.
  */
-export function parentWorkspacePath(path: string): string | null {
+function parentWorkspacePath(path: string): string | null {
   const trimmed = path.trim();
   if (!trimmed || trimmed === "/" || trimmed === "~") return null;
   const normalized = trimmed.replace(/\/+$/u, "");
@@ -205,12 +205,6 @@ export function parentWorkspacePath(path: string): string | null {
   if (cut < 0) return null;
   if (cut === 0) return "/";
   return normalized.slice(0, cut);
-}
-
-/** Join a listing's canonical path with one validated child component. */
-export function joinWorkspacePath(parent: string, name: string): string {
-  const base = parent.replace(/\/+$/u, "");
-  return base ? `${base}/${name}` : `/${name}`;
 }
 
 const RESOLVABLE_ON_OPEN: ReadonlySet<WorkspaceBrowseFailure> = new Set([

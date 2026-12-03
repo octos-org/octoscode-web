@@ -5,7 +5,7 @@
  * when the icon is the only content of a control.
  */
 import { svgProps, type IconProps } from "./svg-props.ts";
-export { RefreshIcon, CloseIcon, MenuIcon, DiffIcon } from "./ShellIcons.tsx";
+export { RefreshIcon, CloseIcon } from "./ShellIcons.tsx";
 
 export function GearIcon({ size = 16, className }: IconProps) {
   return (

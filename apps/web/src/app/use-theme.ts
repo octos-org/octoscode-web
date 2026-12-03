@@ -16,7 +16,7 @@ export function readThemePreference(
   }
 }
 
-export function saveThemePreference(
+function saveThemePreference(
   theme: ThemePreference,
   browser: ThemeBrowser = window,
 ): void {

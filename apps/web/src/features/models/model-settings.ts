@@ -44,7 +44,7 @@ export interface ModelSettingsCapabilities {
   fetchModels: boolean;
 }
 
-export interface ModelRouteDraft {
+interface ModelRouteDraft {
   routeId: string;
   label?: string;
   baseUrl?: string;
@@ -87,23 +87,8 @@ export interface ModelSettingsSaveResult {
   mutation: ModelSettingsMutationResult;
 }
 
-export type {
-  DispositionMessageInput,
-  DispositionNoticeOutcome,
-  ModelNoticeBoard,
-  ModelNoticeEvent,
-  ModelRuntimeDisposition,
-  ModelSelectionIdentity,
-  ModelSettingsPhase,
-  NoticeTranslator,
-  RuntimeDispositionResult,
-} from "./model-notices.ts";
-export {
-  noticeMessage,
-  nextModelNoticeBoard,
-  parseRuntimeDisposition,
-} from "./model-notices.ts";
 import type { ModelSettingsPhase } from "./model-notices.ts";
+export type { ModelSettingsPhase } from "./model-notices.ts";
 
 export interface ModelSettingsState {
   capabilities: ModelSettingsCapabilities;
@@ -153,7 +138,7 @@ export function emptyModelSettingsState(): ModelSettingsState {
   };
 }
 
-export function modelSettingsCapabilities(
+function modelSettingsCapabilities(
   capabilities: UiProtocolCapabilities | undefined,
 ): ModelSettingsCapabilities {
   return {
@@ -500,7 +485,7 @@ export class ModelSettingsController {
   }
 }
 
-export function selectionFromModelSettingsDraft(
+function selectionFromModelSettingsDraft(
   draft: ModelSettingsDraft,
 ): LlmSelection {
   if (draft.editBlocked)

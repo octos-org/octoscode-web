@@ -126,7 +126,7 @@ export function buildDiagnosticsReport(input: DiagnosticsReportInput): string {
 }
 
 /** Without the app shell: versions, browser and the one failure. */
-export function buildFailureReport(failure: FailureFacts): string {
+function buildFailureReport(failure: FailureFacts): string {
   return redactSecrets(
     JSON.stringify(
       {

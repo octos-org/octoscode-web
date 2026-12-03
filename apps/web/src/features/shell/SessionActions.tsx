@@ -17,7 +17,7 @@ import {
 import styles from "./SessionActions.module.css";
 
 /** The server rejects longer titles (`SESSION_TITLE_SET_MAX_CHARS`). */
-export const SESSION_TITLE_MAX_CHARS = 200;
+const SESSION_TITLE_MAX_CHARS = 200;
 
 /**
  * What a sidebar row may do. Delete names why it is unavailable instead of

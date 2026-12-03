@@ -23,10 +23,6 @@ export interface FleetStartSubmit {
   readonly title: string;
 }
 
-export type FleetStartCalls =
-  | { readonly kind: "acquire" }
-  | { readonly kind: "dispatch"; readonly submit: FleetStartSubmit };
-
 export interface FleetStartSink {
   onAcquireSeat: () => void;
   onDispatch: (submit: FleetStartSubmit) => void;

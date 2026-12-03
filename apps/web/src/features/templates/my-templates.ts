@@ -10,8 +10,8 @@ import type { TaskTemplate } from "./task-templates.ts";
 const PREFIX = "octoscode-web.my-templates.v1:";
 export const MY_TEMPLATE_LIMIT = 24;
 export const MY_TEMPLATE_TEXT_LIMIT = 4_000;
-export const MY_TEMPLATE_NAME_LIMIT = 120;
-export const MY_TEMPLATE_ID_LIMIT = 120;
+const MY_TEMPLATE_NAME_LIMIT = 120;
+const MY_TEMPLATE_ID_LIMIT = 120;
 
 const MY_TEMPLATE_KEYS = new Set([
   "id",

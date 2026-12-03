@@ -73,7 +73,7 @@ export interface PeerCoordinatorRecord<Client extends PeerCoordinatorClient> {
  * the accepted receipt echoed back. Identity is matched on the SERVER-adopted
  * `adoptedSessionId`, but `binding.opened` is keyed by the STAGING request
  * session id (the key the manager closes with), so the two deliberately differ. */
-export interface PeerDispatchStart<Record> {
+interface PeerDispatchStart<Record> {
   readonly record: Record;
   readonly operationId: string;
   readonly adoptedSessionId: string;
@@ -158,7 +158,7 @@ interface Binding<
  * the one place the activity axis (audit 0550 row 5) can be produced. Unknown
  * sessions, closed peers and non-Session frames yield null and fall through.
  */
-export function peerSessionEventFor(
+function peerSessionEventFor(
   notification: Notification,
   opened: ReadonlyMap<
     string,

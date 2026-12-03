@@ -46,22 +46,7 @@ import type { UiProtocolCapabilities } from "@octos-org/octoscode-client/protoco
 import type { DriverInventoryDisclosureBinding } from "../session/driver-discovery.ts";
 import styles from "./PeerControllerPanel.module.css";
 import { buildRowControlCommand } from "./peer-row-command.ts";
-export { buildRowControlCommand } from "./peer-row-command.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
-
-export {
-  EMPTY_PEER_CONTROLLER_STAGING,
-  peerControllerDispatchAdmitted,
-  peerControllerRosterRows,
-  peerControllerStagedLane,
-  peerControllerStagingSubmit,
-} from "./peer-controller-staging.ts";
-export type {
-  PeerControllerDispatchGate,
-  PeerControllerStaging,
-  PeerControllerStagingEdit,
-  PeerControllerStagingSubmit,
-} from "./peer-controller-staging.ts";
 
 /**
  * P2p (task 3530 §2): the row's ACTIVITY axis, driven by the adopted peer
@@ -131,7 +116,7 @@ const ROW_ACTIVITY_LABEL: Readonly<Record<PeerControllerRowActivity, string>> =
   };
 
 /** Which half of the console an outcome came from (drives the label table). */
-export type PeerControllerSource = "dispatch" | "control";
+type PeerControllerSource = "dispatch" | "control";
 
 /** The console's observable state. All copies are presentation-only. */
 export type PeerControllerPanelState =
@@ -182,8 +167,7 @@ export type PeerControllerPanelState =
     };
 
 /** The four per-row affordances, in product order. */
-export type PeerControllerRowAction =
-  "approve" | "deny" | "steer" | "interrupt";
+type PeerControllerRowAction = "approve" | "deny" | "steer" | "interrupt";
 
 /**
  * The row affordances each SEAT command kind yields. `question_respond` yields
@@ -199,7 +183,7 @@ const ROW_ACTIONS_FOR_KIND: Readonly<
   interrupt: ["interrupt"],
 };
 
-export const PEER_CONTROLLER_ROW_ACTIONS: readonly PeerControllerRowAction[] =
+const PEER_CONTROLLER_ROW_ACTIONS: readonly PeerControllerRowAction[] =
   Object.freeze(
     PEER_CONTROL_COMMAND_KINDS.flatMap(
       (kind) => ROW_ACTIONS_FOR_KIND[kind] ?? [],

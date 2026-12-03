@@ -37,7 +37,7 @@ export interface KnownSessionRef {
  * Missing scope proof fails closed: older servers that omit profile or
  * workspace identity remain current-session-only.
  */
-export function knownSessionFromOpened(
+function knownSessionFromOpened(
   opened: SessionOpened,
   now = Date.now(),
 ): KnownSessionRef | null {

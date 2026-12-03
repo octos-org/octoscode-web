@@ -425,10 +425,7 @@ function clampBytes(text: string, max: number): string {
  * The fingerprint decides when both sides carry one; without Web Crypto none
  * was sent, so the stored text is compared with this record as Core keeps it.
  */
-export function storedAsSent(
-  sent: ImportRecord,
-  stored: MemoryRecord,
-): boolean {
+function storedAsSent(sent: ImportRecord, stored: MemoryRecord): boolean {
   if (sent.fingerprint && stored.fingerprint)
     return sent.fingerprint === stored.fingerprint;
   const body = sent.body.trim() ? clampBytes(sent.body, CORE_CAPS.body) : "";

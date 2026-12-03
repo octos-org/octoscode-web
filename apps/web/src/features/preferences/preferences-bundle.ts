@@ -39,10 +39,10 @@ import {
 } from "./model.ts";
 
 export const PREFERENCES_BUNDLE_SCHEMA = "octoscode.web.preferences-bundle.v1";
-export const PREFERENCES_BUNDLE_VERSION = 1;
+const PREFERENCES_BUNDLE_VERSION = 1;
 export const PREFERENCES_IMPORT_MAX_BYTES = 512 * 1024;
-export const PREFERENCES_MAX_WORKSPACES = 64;
-export const PREFERENCES_MAX_FAVORITE_TEMPLATES = 64;
+const PREFERENCES_MAX_WORKSPACES = 64;
+const PREFERENCES_MAX_FAVORITE_TEMPLATES = 64;
 const MAX_WORKSPACE_KEY_LENGTH = 512;
 const MAX_ENTRY_KEY_LENGTH = 512;
 const THEME_STORAGE_KEY = "dsw-theme";
@@ -52,7 +52,7 @@ export type PreferencesImportMode = "merge" | "replace";
 export type PreferencesPreviewStatus =
   "add" | "overwrite" | "conflict" | "unchanged" | "skipped";
 
-export interface PreferencesBundleScope {
+interface PreferencesBundleScope {
   readonly kind: "browser" | "account";
   readonly serverOrigin?: string;
   readonly workspaceCount: number;
@@ -92,7 +92,7 @@ export type ParsePreferencesBundleResult =
   | { readonly ok: true; readonly bundle: PreferencesBundleV1 }
   | { readonly ok: false; readonly problem: PreferencesImportProblem };
 
-export interface PreferencesPreviewItem {
+interface PreferencesPreviewItem {
   readonly id: string;
   readonly category:
     "appearance" | "display" | "shortcuts" | "templates" | "organization";
@@ -208,7 +208,7 @@ function resolveStorage(
   }
 }
 
-export function safeServerOrigin(endpoint: string): string {
+function safeServerOrigin(endpoint: string): string {
   const url = new URL(endpoint);
   if (url.protocol === "ws:") url.protocol = "http:";
   if (url.protocol === "wss:") url.protocol = "https:";

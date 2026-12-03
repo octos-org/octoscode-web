@@ -23,7 +23,7 @@ import {
 export const OAUTH_CALLBACK_PATH = "/oauth/mcp/callback";
 const CHANNEL_NAME = "octoscode.mcp-oauth.v1";
 /** How long the sign-in window waits for a page to take its address. */
-export const CALLBACK_CLAIM_TIMEOUT_MS = 4_000;
+const CALLBACK_CLAIM_TIMEOUT_MS = 4_000;
 
 /** Core refuses a return address on this web origin; it then takes a pasted one. */
 const REDIRECT_REFUSED =
@@ -32,7 +32,7 @@ const REDIRECT_REFUSED =
 const SIGN_IN_NEEDED =
   /Auth required|no stored OAuth tokens|\b401\b|Unauthorized|invalid_token/i;
 
-export type OAuthTakesEffect = "now" | "restart" | "unknown";
+type OAuthTakesEffect = "now" | "restart" | "unknown";
 export type OAuthFailure =
   | "https_required"
   | "no_oauth"
@@ -107,7 +107,7 @@ export function needsSignIn(error: string | undefined): boolean {
   return Boolean(error && SIGN_IN_NEEDED.test(error));
 }
 
-export function oauthFailure(message: string): OAuthFailure {
+function oauthFailure(message: string): OAuthFailure {
   if (/must use https|requires an HTTP connector/i.test(message))
     return "https_required";
   if (/No authorization support detected|metadata discovery/i.test(message))
@@ -120,7 +120,7 @@ export function oauthFailure(message: string): OAuthFailure {
   return "other";
 }
 
-export function takesEffect(
+function takesEffect(
   runtime: McpConnectorRuntime | undefined,
 ): OAuthTakesEffect {
   if (runtime?.restartRequired) return "restart";
@@ -128,7 +128,7 @@ export function takesEffect(
 }
 
 /** The `state` the provider will echo back, which tells the sign-ins apart. */
-export function signInState(authorizationUrl: string): string | null {
+function signInState(authorizationUrl: string): string | null {
   try {
     return new URL(authorizationUrl).searchParams.get("state");
   } catch {
@@ -137,7 +137,7 @@ export function signInState(authorizationUrl: string): string | null {
 }
 
 /** A return address this page may hand to Core: this origin, the callback path. */
-export function callbackOnOrigin(value: unknown, origin: string): URL | null {
+function callbackOnOrigin(value: unknown, origin: string): URL | null {
   if (typeof value !== "string" || value.length > 8_192) return null;
   let url: URL;
   try {

@@ -33,8 +33,7 @@ import type { ResearchLane } from "@octos-org/octoscode-client/research";
  * to the Core's own kind (design 2800 §1; contract §1 `driver_model_unavailable`),
  * so a locally-refused lane and a server-refused lane render the same copy.
  */
-export const PEER_LANE_UNAVAILABLE_REFUSAL =
-  "driver_model_unavailable" as const;
+const PEER_LANE_UNAVAILABLE_REFUSAL = "driver_model_unavailable" as const;
 
 const isName = (value: string): boolean => value.trim().length > 0;
 
@@ -81,7 +80,7 @@ export function peerLanePickerState(
 }
 
 /** The decision for ONE candidate lane key: admitted verbatim, or typed refusal. */
-export type PeerLaneRefusalKind = typeof PEER_LANE_UNAVAILABLE_REFUSAL;
+type PeerLaneRefusalKind = typeof PEER_LANE_UNAVAILABLE_REFUSAL;
 export type PeerLaneChoice =
   | { readonly kind: "admitted"; readonly laneKey: string }
   | { readonly kind: "refused"; readonly refusalKind: PeerLaneRefusalKind };

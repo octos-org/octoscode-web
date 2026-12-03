@@ -13,7 +13,7 @@ export interface MarkdownHeading {
  * Minimum length when a reply has only two headings, so short two-line answers
  * stay uncluttered while genuine multi-section or long replies get a TOC.
  */
-export const REPLY_TOC_MIN_CHARS_FOR_TWO_HEADINGS = 600;
+const REPLY_TOC_MIN_CHARS_FOR_TWO_HEADINGS = 600;
 
 export function shouldShowReplyToc(
   markdown: string,
@@ -27,7 +27,7 @@ export function shouldShowReplyToc(
 }
 
 /** Deterministic, Unicode-safe anchor slug for a heading's visible text. */
-export function slugifyHeading(text: string): string {
+function slugifyHeading(text: string): string {
   const normalized = text
     .normalize("NFKC")
     .toLowerCase()
@@ -39,9 +39,7 @@ export function slugifyHeading(text: string): string {
   return normalized || "section";
 }
 
-export function createHeadingIdAllocator(
-  scopeId: string,
-): (text: string) => string {
+function createHeadingIdAllocator(scopeId: string): (text: string) => string {
   const safeScope = scopeId.replace(/[^a-zA-Z0-9_-]/g, "-") || "reply";
   const counts = new Map<string, number>();
   return (text: string) => {

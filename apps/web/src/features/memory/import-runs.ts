@@ -63,7 +63,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function importRunView(scope: string): ImportRunView | null {
+function importRunView(scope: string): ImportRunView | null {
   return views.get(scope) ?? null;
 }
 

@@ -223,7 +223,7 @@ export type ActiveSessionRuntimePhase =
   | "error"
   | "disconnected";
 
-export interface ActiveSessionRuntimeSessionSnapshot {
+interface ActiveSessionRuntimeSessionSnapshot {
   opened: SessionOpened;
   sessionId: string;
   profileId: string;
@@ -359,7 +359,7 @@ export interface AdoptCandidateOptions<Client extends ActiveSessionClient> {
   authorizeCommit?: () => boolean;
 }
 
-export class StaleSessionAuthorityError extends Error {
+class StaleSessionAuthorityError extends Error {
   constructor() {
     super("The active server connection changed before Session commit");
     this.name = "StaleSessionAuthorityError";
@@ -371,7 +371,7 @@ export class StaleSessionAuthorityError extends Error {
  * a server routing fault. Inherently fatal: retrying would loop forever and
  * the mismatch must reach the user (issue #13 / audit M2).
  */
-export class HydrateSessionMismatchError extends Error {
+class HydrateSessionMismatchError extends Error {
   constructor(returnedSessionId: string, expectedSessionId: string) {
     super(
       `session/hydrate returned session ${returnedSessionId}, expected ${expectedSessionId}`,

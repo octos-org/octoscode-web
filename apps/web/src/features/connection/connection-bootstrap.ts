@@ -8,7 +8,7 @@
  */
 import type { ConnectionDraft } from "./ConnectionPanel.tsx";
 
-export function defaultEndpoint(): string {
+function defaultEndpoint(): string {
   const configured = import.meta.env.VITE_OCTOS_DEFAULT_ENDPOINT?.trim();
   if (configured) return configured;
   return window.location.origin;

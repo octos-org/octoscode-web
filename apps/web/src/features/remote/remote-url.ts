@@ -3,8 +3,8 @@
  * (or, later, a QR code) carries only the HTTPS address, never a credential.
  * Session deep links (`?s=`) keep working alongside it.
  */
-export const REMOTE_VIEW_PARAM = "view";
-export const REMOTE_VIEW_VALUE = "remote";
+const REMOTE_VIEW_PARAM = "view";
+const REMOTE_VIEW_VALUE = "remote";
 
 export function isRemoteViewUrl(href: string): boolean {
   try {

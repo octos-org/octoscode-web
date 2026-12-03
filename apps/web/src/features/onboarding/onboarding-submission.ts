@@ -148,7 +148,7 @@ export async function submitOnboarding({
   await onConfigured(createdProfileId, client);
 }
 
-export function selectionFromCatalog(
+function selectionFromCatalog(
   catalog: LlmCatalogResult,
   selection: Pick<
     OnboardingSubmission,

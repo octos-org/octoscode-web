@@ -1,5 +1,3 @@
-/** TUI autonomy.rs parse_interval + dispatch_loop_command; pinned Core loop policy. */
-export type LoopCreationMode = "maintenance" | "self_paced" | "fixed_interval";
 export type LoopCreationInput =
   | { mode: "maintenance" | "self_paced"; prompt: string }
   | { mode: "fixed_interval"; prompt: string; interval_seconds: number };
@@ -16,9 +14,9 @@ export type LoopInterval =
 
 // Core agent_orchestrator.rs:92/93/124. These are acceptance limits, not a
 // browser scheduler; the server still decides admission, timing and expiry.
-export const LOOP_CREATION_MIN_SECONDS = 60;
-export const LOOP_CREATION_MAX_SECONDS = 86_400;
-export const LOOP_CREATION_MAX_PROMPT_BYTES = 8_192;
+const LOOP_CREATION_MIN_SECONDS = 60;
+const LOOP_CREATION_MAX_SECONDS = 86_400;
+const LOOP_CREATION_MAX_PROMPT_BYTES = 8_192;
 const U64_MAX = 18_446_744_073_709_551_615n;
 const durationUnits: Readonly<Record<string, bigint>> = {
   s: 1n,

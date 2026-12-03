@@ -19,7 +19,7 @@ import {
  * Otherwise the newer generation wins, and at the same generation the
  * notification, since it came later.
  */
-export function pickContext(
+function pickContext(
   opened: ContextSnapshot | null | undefined,
   live: ContextSnapshot | null,
   sessionId: string | null | undefined,
@@ -38,7 +38,7 @@ export function pickContext(
 }
 
 /** What the server has said about one session since this page connected. */
-export interface SessionContextFacts {
+interface SessionContextFacts {
   readonly context: ContextSnapshot | null;
   /** The model's context window from the session's last usage report. */
   readonly window: number | null;
@@ -47,13 +47,13 @@ export interface SessionContextFacts {
 const NO_FACTS: SessionContextFacts = { context: null, window: null };
 
 /** Enough for every session a person switches between; the oldest goes first. */
-export const REMEMBERED_SESSIONS = 32;
+const REMEMBERED_SESSIONS = 32;
 
 /**
  * Folds one notification into the per-session record. Unrelated events return
  * the same map, so they cause no render. Memory only: nothing here is stored.
  */
-export function rememberContext(
+function rememberContext(
   known: ReadonlyMap<string, SessionContextFacts>,
   event: RpcNotification,
 ): ReadonlyMap<string, SessionContextFacts> {

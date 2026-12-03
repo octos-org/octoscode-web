@@ -12,7 +12,7 @@
  */
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
-export function closeOpenFence(text: string): string {
+function closeOpenFence(text: string): string {
   let open: string | null = null;
   for (const line of text.split("\n")) {
     const match = FENCE.exec(line);

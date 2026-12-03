@@ -77,7 +77,7 @@ export function loadChineseCatalog(): Promise<UiCatalog> {
 }
 
 /** Cancelled language/provider ownership cannot publish a late catalog. */
-export function requestUiCatalog(
+function requestUiCatalog(
   load: () => Promise<UiCatalog>,
   receive: (catalog: UiCatalog) => void,
 ): () => void {

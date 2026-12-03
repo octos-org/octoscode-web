@@ -8,7 +8,7 @@ import {
 import { useUiText } from "../preferences/ui-text.tsx";
 
 /** Core's guide for replacing an older server with the current release. */
-export const CORE_UPGRADE_GUIDE_URL =
+const CORE_UPGRADE_GUIDE_URL =
   "https://github.com/octos-org/octos/blob/main/docs/UPGRADE-v2.1.0.md";
 
 /**
