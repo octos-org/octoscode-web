@@ -28,12 +28,15 @@
 /** Server protocol identity. UUIDv7 string in production. */
 export type TurnId = string;
 
+/** Render grouping (which DOM bubble). Currently equals the originating
+ *  user message's turn_id; PR J makes this explicit. */
+export type ThreadId = string;
 
 /** Client optimism + idempotency token. Web client mints. UUIDv7 in prod. */
-type ClientMessageId = string;
+export type ClientMessageId = string;
 
 /** Session identity. */
-type SessionKey = string;
+export type SessionKey = string;
 
 // ── SSE / UI Protocol event payloads ─────────────────────────────────────
 //
@@ -59,7 +62,7 @@ interface SseEventBase {
  *  client generated and the turn_id the server later confirms via
  *  `turn/started`. In live capture, cmid arrives first; turn_id is filled
  *  in when the server responds. For fixtures, both are pre-stamped. */
-interface UserSentEvent extends SseEventBase {
+export interface UserSentEvent extends SseEventBase {
   type: 'user_sent';
   session_id: SessionKey;
   turn_id: TurnId;
@@ -68,14 +71,14 @@ interface UserSentEvent extends SseEventBase {
 }
 
 /** Server confirms a turn has started. Mirrors `TurnStartedEvent`. */
-interface TurnStartedEvent extends SseEventBase {
+export interface TurnStartedEvent extends SseEventBase {
   type: 'turn_started';
   session_id: SessionKey;
   turn_id: TurnId;
 }
 
 /** Streaming assistant text. Mirrors `MessageDeltaEvent`. */
-interface MessageDeltaEvent extends SseEventBase {
+export interface MessageDeltaEvent extends SseEventBase {
   type: 'message_delta';
   session_id: SessionKey;
   turn_id: TurnId;
@@ -83,14 +86,14 @@ interface MessageDeltaEvent extends SseEventBase {
 }
 
 /** Server confirms a turn has completed. Mirrors `TurnCompletedEvent`. */
-interface TurnCompletedEvent extends SseEventBase {
+export interface TurnCompletedEvent extends SseEventBase {
   type: 'turn_completed';
   session_id: SessionKey;
   turn_id: TurnId;
 }
 
 /** Server reports a turn errored. Mirrors `TurnErrorEvent`. */
-interface TurnErrorEvent extends SseEventBase {
+export interface TurnErrorEvent extends SseEventBase {
   type: 'turn_error';
   session_id: SessionKey;
   turn_id: TurnId;
@@ -99,7 +102,7 @@ interface TurnErrorEvent extends SseEventBase {
 }
 
 /** Tool invocation begun. Mirrors `ToolStartedEvent`. */
-interface ToolStartedEvent extends SseEventBase {
+export interface ToolStartedEvent extends SseEventBase {
   type: 'tool_started';
   session_id: SessionKey;
   turn_id: TurnId;
@@ -108,7 +111,7 @@ interface ToolStartedEvent extends SseEventBase {
 }
 
 /** Tool progress update. Mirrors `ToolProgressEvent`. */
-interface ToolProgressEvent extends SseEventBase {
+export interface ToolProgressEvent extends SseEventBase {
   type: 'tool_progress';
   session_id: SessionKey;
   turn_id: TurnId;
@@ -122,7 +125,7 @@ interface ToolProgressEvent extends SseEventBase {
  *  bound to the SAME `turn_id`. Issue #680 / "tool retry collapse" was
  *  the bug where the retry's output bound to whatever turn was sticky
  *  by the time the retry fired. */
-interface ToolCompletedEvent extends SseEventBase {
+export interface ToolCompletedEvent extends SseEventBase {
   type: 'tool_completed';
   session_id: SessionKey;
   turn_id: TurnId;
@@ -135,7 +138,7 @@ interface ToolCompletedEvent extends SseEventBase {
 /** Background spawn-only result delivery. Carries the originating turn_id
  *  so the result lands in the right bubble even when the live sticky map
  *  has rotated forward. Issue #738. */
-interface BackgroundResultEvent extends SseEventBase {
+export interface BackgroundResultEvent extends SseEventBase {
   type: 'background_result';
   session_id: SessionKey;
   turn_id: TurnId;
@@ -147,7 +150,7 @@ interface BackgroundResultEvent extends SseEventBase {
 /** Recovery-turn fired after a child failure. Mirrors M8.9 recovery flow.
  *  The result MUST inherit the originating turn_id, NOT the recovery's
  *  fresh turn_id. */
-interface RecoveryTurnEvent extends SseEventBase {
+export interface RecoveryTurnEvent extends SseEventBase {
   type: 'recovery_turn';
   session_id: SessionKey;
   /** The new turn_id the server allocated for the recovery turn. */
@@ -159,13 +162,13 @@ interface RecoveryTurnEvent extends SseEventBase {
 
 /** Connection drop / reconnect signal. Used by the reload-replay fixture
  *  to assert that the post-reconnect graph equals the pre-disconnect graph. */
-interface ConnectionDropEvent extends SseEventBase {
+export interface ConnectionDropEvent extends SseEventBase {
   type: 'connection_drop';
 }
 
 /** Reconnect; the engine resumes feeding events after this marker. The
  *  reducer is preserved across the gap; only the transport reset. */
-interface ConnectionResumeEvent extends SseEventBase {
+export interface ConnectionResumeEvent extends SseEventBase {
   type: 'connection_resume';
   /** Cursor the server replays from. */
   cursor?: string;
@@ -189,7 +192,7 @@ export type SseEvent =
 // ── Assertions (declarative, JSON-serializable) ──────────────────────────
 
 /** A tool call rendered inside a thread bubble. */
-interface ToolCallRecord {
+export interface ToolCallRecord {
   tool_call_id: string;
   tool_name: string;
   /** Final outcome — undefined while still in flight. */
@@ -198,7 +201,7 @@ interface ToolCallRecord {
 }
 
 /** Error state attached to a thread bubble (set by `turn_error`). */
-interface ThreadError {
+export interface ThreadError {
   code: string;
   message: string;
 }
