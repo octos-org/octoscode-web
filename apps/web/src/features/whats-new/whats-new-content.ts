@@ -24,7 +24,7 @@ interface Copy {
   zh: string;
 }
 
-export interface WhatsNewItem {
+interface WhatsNewItem {
   id: string;
   title: Copy;
   body: Copy;

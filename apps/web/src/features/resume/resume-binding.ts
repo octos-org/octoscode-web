@@ -29,7 +29,7 @@ export interface ResumeCandidate {
    */
   readonly activeTurn?: boolean;
 }
-export interface ResumeConfirmation {
+interface ResumeConfirmation {
   readonly sessionId: string;
   readonly workspaceRoot: string;
   readonly profileId: string;

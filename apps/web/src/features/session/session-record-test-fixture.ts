@@ -155,7 +155,7 @@ export class PooledClient extends SessionTransport {
   }
 }
 
-export function config(sessionId: string): SessionConnectionInput {
+function config(sessionId: string): SessionConnectionInput {
   return {
     endpoint: "ws://server.test/ui",
     token: "",

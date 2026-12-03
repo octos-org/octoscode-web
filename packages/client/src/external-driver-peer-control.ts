@@ -108,13 +108,13 @@ function hasOnlyKeys(
 }
 
 /** Ordered native `InputItem::Text` — the sole forward-representable kind. */
-export interface PeerTextInput {
+interface PeerTextInput {
   readonly kind: "text";
   readonly text: string;
 }
 
 /** Tagged dispatch target, mirroring `PeerDispatchTarget`. */
-export type PeerDispatchTargetInput =
+type PeerDispatchTargetInput =
   | {
       readonly kind: "new_brief";
       readonly brief: string;
@@ -171,7 +171,7 @@ export interface PeerDispatchParams extends PeerControlFence {
 }
 
 /** Caller args for `peerControl`. */
-export interface PeerControlParams extends PeerControlFence {
+interface PeerControlParams extends PeerControlFence {
   readonly operationId: string;
   readonly targetOperationId: string;
   readonly expectedTurnId: string;
@@ -205,7 +205,7 @@ export interface PeerDispatchReceiptView {
  * dispatch-shaped model/workspace/allocated-worker field (`PeerControlResult`
  * is `deny_unknown_fields`).
  */
-export interface PeerControlReceiptView {
+interface PeerControlReceiptView {
   readonly operationId: string;
   readonly state: "accepted";
   readonly targetOperationId: string;

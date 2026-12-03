@@ -7,8 +7,7 @@ import { normalizeWorkspacePath } from "../templates/my-templates.ts";
  * N94 preference export/import.
  */
 
-export const SESSION_ORGANIZATION_PREFIX =
-  "octoscode-web.session-organization.v1:";
+const SESSION_ORGANIZATION_PREFIX = "octoscode-web.session-organization.v1:";
 export const SESSION_ORGANIZATION_SCHEMA =
   "octoscode.web.session-organization.v1" as const;
 export const SESSION_ORGANIZATION_VERSION = 1 as const;

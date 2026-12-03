@@ -70,7 +70,7 @@ export function parseRuntimeDisposition(
 }
 
 /** The saved/running selection identity the notice board compares (§4.2). */
-export interface ModelSelectionIdentity {
+interface ModelSelectionIdentity {
   model: string;
   provider: string;
   route?: string | undefined;
@@ -129,7 +129,7 @@ export function noticeMessage(
 }
 
 /** One sticky notice on the session record, with its time (§4.2). */
-export interface DispositionNoticeOutcome {
+interface DispositionNoticeOutcome {
   kind: ModelRuntimeDisposition;
   model?: ModelSelectionIdentity | undefined;
   message: string;

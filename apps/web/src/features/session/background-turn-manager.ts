@@ -13,7 +13,7 @@ import { notificationMatchesSessionScope } from "./scope.ts";
 // Session scope. Keep a small, honest live-transport budget. Exact Session
 // reclaim makes ordinary A↔B navigation an exchange instead of consuming
 // another slot; reaching this bound requires explicit user cleanup.
-export const MAX_BACKGROUND_TURN_TRANSPORTS = 8;
+const MAX_BACKGROUND_TURN_TRANSPORTS = 8;
 
 /**
  * Upper bound on retained terminal records of handoffs lost to a dead
@@ -88,7 +88,7 @@ export interface PreparedBackgroundTurnReclaim<
   rollback(): void;
 }
 
-export class BackgroundTurnLimitError extends Error {
+class BackgroundTurnLimitError extends Error {
   constructor() {
     super(
       `Octos is already preserving ${MAX_BACKGROUND_TURN_TRANSPORTS} background Session connections so their server-side cleanup is not interrupted. Reopen an existing Session, or explicitly Disconnect and reconnect before opening a new Session.`,
@@ -509,9 +509,7 @@ function duplicateHandoff(
   };
 }
 
-export function backgroundTurnIdentityKey(
-  identity: BackgroundTurnIdentity,
-): string {
+function backgroundTurnIdentityKey(identity: BackgroundTurnIdentity): string {
   return JSON.stringify([
     identity.workspaceRoot,
     identity.profileId,
@@ -520,7 +518,7 @@ export function backgroundTurnIdentityKey(
   ]);
 }
 
-export function backgroundTurnSessionScopeKey(
+function backgroundTurnSessionScopeKey(
   scope: BackgroundTurnSessionScope,
 ): string {
   return JSON.stringify([

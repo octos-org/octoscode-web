@@ -11,7 +11,7 @@
  * Plain absences (no history view) still yield null: disconnects and real
  * navigations keep their original semantics.
  */
-export function workspaceSessionKey(
+function workspaceSessionKey(
   workspacePath: string,
   profileId: string,
   sessionId: string,

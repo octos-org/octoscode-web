@@ -8,7 +8,7 @@
 
 export const SEAT_HOLDER_SELF = "self" as const;
 export const SEAT_HOLDER_FOREIGN = "foreign" as const;
-export const SEAT_HOLDER_NONE = "none" as const;
+const SEAT_HOLDER_NONE = "none" as const;
 
 export type SeatHolderKind =
   | typeof SEAT_HOLDER_SELF
@@ -29,19 +29,4 @@ export function seatHolderKind(input: {
   return input.bindingDriverId === input.ownDriverId
     ? SEAT_HOLDER_SELF
     : SEAT_HOLDER_FOREIGN;
-}
-
-/**
- * The English source words for each hold kind (the strip's third segment).
- * SELF renders the peers fact, never the other-app copy.
- */
-export function stripSeatWords(kind: SeatHolderKind): string {
-  switch (kind) {
-    case SEAT_HOLDER_SELF:
-      return "Peers running";
-    case SEAT_HOLDER_FOREIGN:
-      return "Another app is using this session";
-    case SEAT_HOLDER_NONE:
-      return "";
-  }
 }

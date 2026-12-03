@@ -190,7 +190,7 @@ export default defineConfig({
                 // decoders.
                 name: "protocol-values",
                 test: (id: string) =>
-                  /[\\/]packages[\\/]client[\\/]src[\\/](supervision-values|turn-state-values|projection|workspace-events|generated[\\/]core-contract)\.ts$/.test(
+                  /[\\/]packages[\\/]client[\\/]src[\\/](turn-state-values|projection|workspace-events|generated[\\/]core-contract)\.ts$/.test(
                     id,
                   ),
                 includeDependenciesRecursively: false,

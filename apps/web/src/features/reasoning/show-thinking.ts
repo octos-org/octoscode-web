@@ -4,7 +4,7 @@
  * default ON — thinking renders folded, never silently hidden.
  */
 export const SHOW_THINKING_KEY = "octoscode.web.show-thinking.v1";
-export const DEFAULT_SHOW_THINKING = true;
+const DEFAULT_SHOW_THINKING = true;
 
 /** Strict boolean parse; anything malformed fails closed to ON. */
 export function parseShowThinking(raw: string | null): boolean {

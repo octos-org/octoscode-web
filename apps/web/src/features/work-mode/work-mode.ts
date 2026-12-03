@@ -14,7 +14,7 @@ import type { SessionDefaults } from "../session-config/session-defaults.ts";
  * proposal T-A and T-B). Until then one browser opts in by setting this key to
  * "on"; even then Chat only opens on a server that negotiates both features.
  */
-export const TWO_MODES_FLAG_KEY = "octoscode-web.two-modes";
+const TWO_MODES_FLAG_KEY = "octoscode-web.two-modes";
 
 export function twoModesFlagOn(): boolean {
   try {

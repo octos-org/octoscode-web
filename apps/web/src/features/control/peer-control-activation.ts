@@ -28,7 +28,7 @@ import {
  * `ExternalDriverProtocolError`, a transport failure — has NO kind and
  * degrades to the generic refusal copy. Raw server copy is never read.
  */
-export function peerControlRefusalKindOf(error: unknown): string | null {
+function peerControlRefusalKindOf(error: unknown): string | null {
   if (error === null || typeof error !== "object") return null;
   const kind = (error as { refusalKind?: unknown }).refusalKind;
   if (typeof kind !== "string" || kind.length === 0) return null;

@@ -87,8 +87,3 @@ export const FLEET_ZH_COPY: Readonly<Record<string, string>> = Object.freeze({
   "No peer results yet": "还没有可汇总的协作者结果",
   "Gather could not be queued": "汇总请求未能加入会话",
 });
-
-/** The bounded key list, so coverage tests never drift from the catalog. */
-export function fleetCopyKeys(): string[] {
-  return Object.keys(FLEET_ZH_COPY);
-}

@@ -10,10 +10,10 @@ export const DISPLAY_THEMES = [
   "solarized",
 ] as const;
 export type DisplayTheme = (typeof DISPLAY_THEMES)[number];
-export const TEXT_SIZES = ["small", "medium", "large", "extra-large"] as const;
+const TEXT_SIZES = ["small", "medium", "large", "extra-large"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export type InterfaceDensity = "comfortable" | "compact";
-export const MOTION_PREFERENCES = ["system", "reduce"] as const;
+const MOTION_PREFERENCES = ["system", "reduce"] as const;
 export type MotionPreference = (typeof MOTION_PREFERENCES)[number];
 export type UiLanguage = "en" | "zh";
 
@@ -46,8 +46,8 @@ export interface PreferencesSnapshot extends DisplayPreferences {
 }
 
 export type DisplayStorage = Pick<Storage, "getItem" | "setItem">;
-export const SAVE_ERROR = "Browser preferences could not be saved.";
-export const TEMPLATES_SAVE_ERROR =
+const SAVE_ERROR = "Browser preferences could not be saved.";
+const TEMPLATES_SAVE_ERROR =
   "Favorites and recent templates could not be saved in this browser. They will reset when the page reloads.";
 export const RECENT_TEMPLATE_LIMIT = 6;
 const NO_SHORTCUTS: TemplateShortcuts = Object.freeze({
@@ -142,7 +142,7 @@ function knownTemplateIds(value: unknown, limit: number): readonly string[] {
  * Removed templates and unknown IDs are dropped, so the home falls back to
  * its default layout. Anything else in the record is not a shortcut.
  */
-export function parseTemplateShortcuts(raw: string | null): TemplateShortcuts {
+function parseTemplateShortcuts(raw: string | null): TemplateShortcuts {
   if (!parseDisplayPreferences(raw)) return NO_SHORTCUTS;
   const templates = parseRecord(raw)?.templates;
   if (!templates || typeof templates !== "object" || Array.isArray(templates))
@@ -401,7 +401,7 @@ export class DisplayPreferencesStore {
   };
 }
 
-export type ReducedMotionMediaQuery = {
+type ReducedMotionMediaQuery = {
   readonly matches: boolean;
   addEventListener?: (type: "change", listener: () => void) => void;
   removeEventListener?: (type: "change", listener: () => void) => void;

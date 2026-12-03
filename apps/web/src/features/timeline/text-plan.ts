@@ -11,7 +11,7 @@ import type { TimelineEntry } from "./entry-model.ts";
  * checklist that never ticks while the panel says there is no plan. Parsing it
  * once here gives the transcript and the panel the same source.
  */
-export interface TextPlanItem {
+interface TextPlanItem {
   title: string;
   done: boolean;
 }

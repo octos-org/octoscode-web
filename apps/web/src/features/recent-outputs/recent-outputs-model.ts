@@ -11,7 +11,7 @@ import {
 } from "../artifact-preview/artifact-kind.ts";
 import { attachmentName } from "../timeline/attachments.ts";
 
-export type RecentOutputCategory =
+type RecentOutputCategory =
   "document" | "code" | "data" | "image" | "media" | "other";
 
 export type RecentOutputFilter = "all" | RecentOutputCategory;
@@ -58,9 +58,7 @@ export interface RecentOutputHydrateClient {
   hydrateSession(params: SessionHydrateParams): Promise<SessionHydrateResult>;
 }
 
-export function categoryOfArtifactKind(
-  kind: ArtifactKind,
-): RecentOutputCategory {
+function categoryOfArtifactKind(kind: ArtifactKind): RecentOutputCategory {
   switch (kind) {
     case "markdown":
     case "pdf":
@@ -157,7 +155,7 @@ function parseTimestampMs(raw: string | undefined): number | null {
  * Extracts delivered files strictly from existing assistant delivery messages
  * returned by `session/hydrate`. Never scans workspace files or invents entries.
  */
-export function extractSessionDeliveries(
+function extractSessionDeliveries(
   session: RecentOutputSession,
   hydrated: SessionHydrateResult,
 ): RecentOutputRecord[] {

@@ -48,7 +48,7 @@ export type MemoryExportScope =
     };
 
 /** A text as the overview sent it, cut or whole. */
-export interface MemoryText {
+interface MemoryText {
   text: string;
   truncated: boolean;
   totalBytes: number;

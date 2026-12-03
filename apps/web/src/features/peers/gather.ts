@@ -13,7 +13,7 @@ const encoder = new TextEncoder();
 const note = "\n[…result truncated to fit the gather prompt cap]";
 
 /** Pinned TUI store.rs compose_gather_prompt: equal UTF-8 result budgets. */
-export function composeGatherPrompt(result: PeerGatherResult): string {
+function composeGatherPrompt(result: PeerGatherResult): string {
   const build = (budget?: number) => {
     let output = gatherHeading + "\n";
     for (const peer of result.peers) {
@@ -54,7 +54,7 @@ export function composeGatherPrompt(result: PeerGatherResult): string {
 }
 
 type Record = SessionRecord<OctosUiClient>;
-export interface GatherRecord {
+interface GatherRecord {
   readonly scope: Record["scope"];
   readonly closed: boolean;
   readonly runtime: {

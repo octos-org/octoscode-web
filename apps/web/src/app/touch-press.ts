@@ -18,7 +18,7 @@ type PressTarget = Pick<
 >;
 
 /** The control a press on `origin` belongs to, or null when it is inert. */
-export function pressableFor(origin: unknown): PressTarget | null {
+function pressableFor(origin: unknown): PressTarget | null {
   if (!isElement(origin)) return null;
   const control: PressTarget | null = origin.closest(PRESSABLE);
   if (!control) return null;

@@ -3,7 +3,7 @@
 // handles quoting. Beyond the cell cap the caller shows size/time only.
 import Papa from "papaparse";
 
-export interface CsvCellChange {
+interface CsvCellChange {
   row: number;
   col: number;
   before: string;
@@ -18,7 +18,7 @@ export interface CsvDiff {
 
 const MAX_DIFF_CELLS = 200_000;
 
-export function parseCsv(text: string): string[][] {
+function parseCsv(text: string): string[][] {
   const parsed = Papa.parse<string[]>(text.trim(), { skipEmptyLines: true });
   return parsed.data;
 }

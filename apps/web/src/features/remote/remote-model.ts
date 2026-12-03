@@ -13,8 +13,7 @@ import { workspaceName } from "../workspace/workspace-recents.ts";
  * and the open session) add what a running session is waiting on and how a
  * turn ended. A row is never promoted past what that evidence says.
  */
-export type RemoteRowState =
-  "waiting" | "running" | "completed" | "failed" | "idle";
+type RemoteRowState = "waiting" | "running" | "completed" | "failed" | "idle";
 
 export interface RemoteRow {
   key: string;
@@ -47,7 +46,7 @@ export type LiveSessionSnapshot = Pick<
   | "firstPrompt"
 >;
 
-export const RECENT_LIMIT = 6;
+const RECENT_LIMIT = 6;
 
 export function remoteKey(ref: {
   workspaceRoot: string;

@@ -43,11 +43,3 @@ export function MoreIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
-
-export function DiffIcon({ size = 16, className }: IconProps) {
-  return (
-    <svg {...svgProps(size, "0 0 16 16", className)}>
-      <path d="M9 1.5H3v13h10V5.5L9 1.5Zm0 0v4h4M5.5 8h5M5.5 11h5M8 6v4" />
-    </svg>
-  );
-}

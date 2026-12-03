@@ -88,10 +88,9 @@ export function driverCaps(
 }
 
 /** Every external-driver method plus `external_driver_v1`. */
-export const FULL_DRIVER_CAPS = driverCaps(
-  Object.values(EXTERNAL_DRIVER_METHODS),
-  [EXTERNAL_DRIVER_V1_FEATURE],
-);
+const FULL_DRIVER_CAPS = driverCaps(Object.values(EXTERNAL_DRIVER_METHODS), [
+  EXTERNAL_DRIVER_V1_FEATURE,
+]);
 
 /** The real `createExternalDriverCommands` over an RPC that records each call
  * and answers with `reply()`. */

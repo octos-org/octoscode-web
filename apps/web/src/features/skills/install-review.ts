@@ -123,7 +123,7 @@ export function receiptMatchesPlan(
 }
 
 /** Stable refusal kinds the UI renders as their own honest state. */
-export const REVIEWED_INSTALL_ERROR_KINDS = new Set([
+const REVIEWED_INSTALL_ERROR_KINDS = new Set([
   "reviewed_install_invalid_params",
   "reviewed_install_registry_mismatch",
   "reviewed_install_verification_failed",
@@ -150,7 +150,7 @@ export function reviewedInstallErrorKind(cause: unknown): string | null {
 }
 
 /** Core resolves these on its own disk, so no registry entry describes them. */
-export function isServerPath(repo: string): boolean {
+function isServerPath(repo: string): boolean {
   return /^(\/|~|\.{1,2}[/\\]|\\\\|[A-Za-z]:[\\/])|^\.{1,2}$/.test(repo);
 }
 
@@ -158,7 +158,7 @@ export function isServerPath(repo: string): boolean {
  * A source matches one registry entry exactly or none. Several entries sharing
  * a repo can't speak for it, because Core installs the whole repo.
  */
-export function findPackage(
+function findPackage(
   packages: readonly SkillPackage[],
   source: InstallSource,
 ): SkillPackage | null {

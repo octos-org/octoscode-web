@@ -7,7 +7,7 @@
 import { ExecutionEnvironmentSection } from "./execution-environment-section.tsx";
 import type { ExecutionEnvironmentState } from "./use-execution-environment.ts";
 
-export interface SandboxEffectiveFields {
+interface SandboxEffectiveFields {
   enabled: boolean;
   /** null when the server did not report the field. */
   networkAccess: boolean | null;

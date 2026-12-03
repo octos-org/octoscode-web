@@ -25,11 +25,7 @@ export {
   terminalTurnId,
   timelineActivity,
 } from "./entry-model.ts";
-export type {
-  TimelineEntry,
-  TimelineKind,
-  TimelineStatus,
-} from "./entry-model.ts";
+export type { TimelineEntry } from "./entry-model.ts";
 
 export interface HydratedAssistantIdentity {
   messageId: string;

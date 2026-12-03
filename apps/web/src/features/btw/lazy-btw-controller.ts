@@ -9,7 +9,7 @@ import type { SessionRuntimeScope } from "../session/session-scope.ts";
 
 type Authority = ActiveSessionAuthority<OctosUiClient>;
 
-export interface BtwRecord {
+interface BtwRecord {
   readonly scope: SessionRuntimeScope;
   readonly closed: boolean;
   readonly runtime: {

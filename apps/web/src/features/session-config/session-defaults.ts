@@ -8,7 +8,7 @@ import type { StorageLike } from "../connection/preferences.ts";
  * session NEVER re-applies them.
  */
 
-export const DEFAULTS_PREFERENCES_KEY = "octoscode-web.session-defaults.v1";
+const DEFAULTS_PREFERENCES_KEY = "octoscode-web.session-defaults.v1";
 
 const MAX_READ_ALLOW_PATHS = 16;
 const MAX_PATH_LENGTH = 4_096;
@@ -19,7 +19,7 @@ export type DefaultsPermissionMode =
 export type DefaultsNetworkPolicy = "deny" | "allow";
 
 /** The `session/open` sandbox params (feature session.sandbox.v1), narrowed. */
-export interface DefaultsSandbox {
+interface DefaultsSandbox {
   enabled: boolean;
   networkAccess: boolean;
   readAllowPaths: string[];

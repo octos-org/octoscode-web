@@ -13,7 +13,7 @@ import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./MemorySettings.module.css";
 
 /** Just the commands this list uses, so the page's commands fit unchanged. */
-export interface MemoryEntryCommands {
+interface MemoryEntryCommands {
   entries(): Promise<MemoryEntryList>;
   edit(entry: MemoryEntry, content: string): Promise<MemoryEntryReceipt>;
   delete(entry: MemoryEntry): Promise<MemoryEntryReceipt>;

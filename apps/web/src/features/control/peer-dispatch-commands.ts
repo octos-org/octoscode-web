@@ -24,7 +24,7 @@ import type { PeerControlFence } from "./peer-control-commands.ts";
 export type { PeerControlFence };
 
 /** The minimal leaf this surface needs: the single `peerDispatch` method. */
-export type PeerDispatchLeaf = Pick<ExternalDriverCommands, "peerDispatch">;
+type PeerDispatchLeaf = Pick<ExternalDriverCommands, "peerDispatch">;
 
 /** The leaf's own parameter view (camelCase; wire casing is the leaf's job). */
 export type PeerDispatchParams = Parameters<

@@ -35,7 +35,7 @@ export async function loadTranscript(
   };
 }
 
-export function markdownLabel(label: string) {
+function markdownLabel(label: string) {
   return label.replace(/[\r\n]+/g, " ").replace(/[\\`*_[\]<>#!|~]/g, "\\$&");
 }
 

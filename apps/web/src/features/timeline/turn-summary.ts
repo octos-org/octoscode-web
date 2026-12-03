@@ -67,7 +67,7 @@ const READ_ONLY_TOOLS = new Set([
  * deleted while untracked. The count is a floor, and its zero proves nothing.
  * Outside a git project, or past a long output's cut, there is no receipt.
  */
-export function commandReceipt(
+function commandReceipt(
   output: string,
 ): { count: number; paths: string[] } | null {
   const last = [
@@ -168,7 +168,7 @@ function legacyUsage(body: string | undefined) {
 /** Only consecutive attempts with the same complete arguments can establish
  * recovery. An intervening edit, for example, separates a red test from a
  * verification run after the fix. */
-export function recoveredFailures(turn: readonly TimelineEntry[]): Set<string> {
+function recoveredFailures(turn: readonly TimelineEntry[]): Set<string> {
   const recovered = new Set<string>();
   let nextSuccess: TimelineEntry | undefined;
   for (let i = turn.length - 1; i >= 0; i--) {

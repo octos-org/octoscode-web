@@ -6,7 +6,7 @@ export type CatalogFamily = LlmCatalogResult["families"][number];
 // N16/T-0776: each family names where its key comes from (official page,
 // verified 2026-11-29), the default address the server already uses, and a
 // <=3-step guide. Local servers are keyless by nature.
-export type KeySteps = "plan" | "console" | "account";
+type KeySteps = "plan" | "console" | "account";
 const PROVIDERS: readonly {
   aliases: readonly string[];
   name: string;

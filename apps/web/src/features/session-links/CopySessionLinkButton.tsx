@@ -114,7 +114,7 @@ export function CopySessionLinkButton({
   );
 }
 
-export function shouldPublishCopyConfirmation(
+function shouldPublishCopyConfirmation(
   requestGeneration: number,
   currentGeneration: number,
 ): boolean {

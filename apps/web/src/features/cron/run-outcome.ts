@@ -49,7 +49,7 @@ export type RunOutcome =
 export type LinkedOutcome = Extract<RunOutcome, { turnId: string }>;
 
 /** A turn can start just before the service stamps the delivery it came from. */
-export const START_TOLERANCE_MS = 1_000;
+const START_TOLERANCE_MS = 1_000;
 /**
  * A delivered run starts its turn within seconds on an idle Session: Core
  * b95e756f admitted it 0.9 to 1.7 s after the run in the T-0369 walks (its

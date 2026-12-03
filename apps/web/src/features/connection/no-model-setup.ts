@@ -13,7 +13,7 @@
  * post-connect surface until a real list says otherwise.
  */
 
-export interface NoModelSetupModel {
+interface NoModelSetupModel {
   readonly model: string;
   readonly provider: string;
   readonly title: string;

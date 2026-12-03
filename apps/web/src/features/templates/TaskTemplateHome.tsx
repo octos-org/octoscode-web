@@ -235,7 +235,7 @@ const RELATIVE_STEPS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 /** "3 hours ago" / "3 小时前"; older than a week reads as a date. */
-export function formatOpenedAt(
+function formatOpenedAt(
   timestamp: number,
   language: UiLanguage,
   now = Date.now(),
@@ -358,7 +358,7 @@ export function templateMatches(
 }
 
 /** A browsing view only: nothing about the templates themselves changes. */
-export function browseTemplates(
+function browseTemplates(
   catalog: readonly TaskTemplate[],
   scene: SceneFilter,
   query: string,
@@ -373,7 +373,7 @@ export function browseTemplates(
 export type TemplateUseSource = "pointer" | "keyboard";
 
 /** Recent rows leave out favorites, which already sit right above them. */
-export const RECENT_TEMPLATES_SHOWN = 3;
+const RECENT_TEMPLATES_SHOWN = 3;
 
 function catalogTemplates(
   catalog: readonly TaskTemplate[],

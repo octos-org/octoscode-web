@@ -36,7 +36,7 @@ export class FatalErrorBoundary extends Component<
   }
 }
 
-export function FatalCrashScreen({ report }: { report: string }) {
+function FatalCrashScreen({ report }: { report: string }) {
   const t = useUiText();
   return (
     <main className="fatal-shell" role="alert">

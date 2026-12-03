@@ -64,7 +64,7 @@ let bulkBarModule: typeof import("./SessionBulkBar.tsx") | undefined;
 const loadBulkBar = () =>
   import("./SessionBulkBar.tsx").then((module) => (bulkBarModule = module));
 
-export type ProductSessionStatus =
+type ProductSessionStatus =
   "idle" | "running" | "waiting" | "completed" | "attention" | "failed";
 
 export type ProductSidebarViewMode = "grouped" | "flat";
@@ -246,7 +246,7 @@ const LIST_PAGE = 50;
 const PINNED_FILTER = "__pinned__";
 const MAX_VISIBLE_ROW_TAGS = 2;
 
-export interface ProductSidebarViewOptionsMenuProps {
+interface ProductSidebarViewOptionsMenuProps {
   viewMode: ProductSidebarViewMode;
   orderMode: ProductSidebarOrderMode;
   onViewModeChange: (viewMode: ProductSidebarViewMode) => void;
@@ -2111,7 +2111,7 @@ function CatalogProgress({
   );
 }
 
-export function ProductSidebarViewOptionsMenu(
+function ProductSidebarViewOptionsMenu(
   props: ProductSidebarViewOptionsMenuProps,
 ) {
   const t = useUiText();

@@ -46,7 +46,7 @@ export interface PermissionChannel {
   close(): void;
 }
 
-export const PERMISSION_CHANNEL = "octoscode-web.permission-sets";
+const PERMISSION_CHANNEL = "octoscode-web.permission-sets";
 
 export function openPermissionChannel(): PermissionChannel | null {
   return typeof BroadcastChannel === "function"

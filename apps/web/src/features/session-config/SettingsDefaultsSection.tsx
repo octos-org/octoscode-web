@@ -11,7 +11,7 @@ import { useUiText } from "../preferences/ui-text.tsx";
 import type { SessionDefaults } from "./session-defaults.ts";
 import styles from "./SessionConfig.module.css";
 
-export interface DefaultsModelListState {
+interface DefaultsModelListState {
   /** The projected ModelControlProps from use-model-selection, rendered as-is. */
   control: ReactNode;
 }

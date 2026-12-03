@@ -81,7 +81,6 @@ const LEGACY_PROJECTION_METHODS = new Set<string>([
  * failed walk — projects `unavailable`; nothing here grants authority by
  * default, and acquiring it still requires the CAS in `peerControlAcquireInput`.
  */
-export { deriveControlReadiness } from "./control-readiness.ts";
 export type { SessionControlReadiness } from "./control-readiness.ts";
 import {
   deriveControlReadiness,
@@ -94,7 +93,7 @@ import {
  * seat pairs this with `observedDriverRevision` so an unbound session CASes
  * `expected_revision = 0` instead of never acquiring at all.
  */
-export function observedDriverBinding(
+function observedDriverBinding(
   inventory: DriverInventoryState,
 ): DriverInventoryDisclosureBinding | null {
   if (inventory.kind !== "complete") return null;

@@ -21,84 +21,14 @@ import {
   type PermissionControlProps,
 } from "../product-controls/SessionControlBar.tsx";
 
-/** The `profile/llm/select` result, mapped one-to-one (§4.2 Model). */
-export type ModelSelectDisposition =
-  | "reloaded"
-  | "deferred"
-  | "restart_required"
-  | "persisted_but_not_live"
-  | "unchanged"
-  | "refused";
-
-export interface SessionModelResult {
-  /** The saved selection's human label, for result messages. */
-  selection: string;
-}
-
-export interface DispositionNoticeInput {
-  disposition: ModelSelectDisposition;
-  saved?: SessionModelResult | undefined;
-  /** `deferred` condition, when the server returned one. */
-  condition?: string | undefined;
-  /** The model the boot snapshot keeps serving (`restart_required`). */
-  running?: string | undefined;
-  /** `persisted_but_not_live` runtime_error. */
-  runtimeError?: string | undefined;
-  /** A refused save's server reason. */
-  reason?: string | undefined;
-}
-
-/** Pure mapping of a select result to its exact user-facing message. */
-export function dispositionNotice(
-  input: DispositionNoticeInput,
-  t: (source: string, params?: Record<string, string | number>) => string = (
-    source,
-    params,
-  ) =>
-    params
-      ? source.replace(/\{([^{}]+)\}/g, (token, name: string) =>
-          Object.prototype.hasOwnProperty.call(params, name)
-            ? String(params[name])
-            : token,
-        )
-      : source,
-): string {
-  switch (input.disposition) {
-    case "reloaded":
-      return t("Saved. Your next message uses {value0}", {
-        value0: input.saved?.selection ?? t("the new model"),
-      });
-    case "deferred":
-      return input.condition
-        ? t("Saved. The model is not active yet ({value0})", {
-            value0: input.condition,
-          })
-        : t("Saved. The model is not active yet");
-    case "restart_required":
-      return t("Saved. The server keeps running {value0} until it restarts", {
-        value0: input.running ?? t("the previous model"),
-      });
-    case "persisted_but_not_live":
-      return t("Saved, but not usable right now: {value0}", {
-        value0: input.runtimeError ?? t("the runtime could not start"),
-      });
-    case "unchanged":
-      return t("Already selected");
-    case "refused":
-      return t("Couldn't save: {value0}", {
-        value0: input.reason ?? t("the server refused the change"),
-      });
-  }
-}
-
-export interface SessionSandboxProjection {
+interface SessionSandboxProjection {
   /** Feature `session.sandbox.v1` advertised. */
   supported: boolean;
   /** Effective values summary; null when unsupported or unknown. */
   summary: string | null;
 }
 
-export interface SessionAdvancedProjection {
+interface SessionAdvancedProjection {
   present: boolean;
   /** Who controls this session, in words. */
   controller?: string | undefined;

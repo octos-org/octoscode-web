@@ -11,7 +11,6 @@ import type {
 } from "./client-contract.ts";
 import {
   applyAutonomyNotification,
-  EMPTY_AUTONOMY,
   OperationTracker,
   resetAutonomyForSession,
   type AutonomyRuntimeState,
@@ -961,8 +960,6 @@ function upsertMonitor(
   next[index] = record;
   return next;
 }
-
-export { EMPTY_AUTONOMY };
 
 function goalCanTransition(status: string): boolean {
   return ["active", "paused", "budget_limited", "blocked"].includes(status);

@@ -42,17 +42,7 @@ import {
   peerRowLabel,
 } from "./peer-row-view.ts";
 
-export {
-  formatElapsed,
-  formatPeerDockPill,
-  formatPeerTokens,
-  peerAnswerRequest,
-  peerElapsed,
-  peerRowActions,
-  peerRowAttention,
-  peerRowLabel,
-} from "./peer-row-view.ts";
-export type { PeerAnswerRequest } from "./peer-row-view.ts";
+export { formatElapsed, formatPeerTokens } from "./peer-row-view.ts";
 import styles from "./PeerDock.module.css";
 import {
   toControlAnswers,

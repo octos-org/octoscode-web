@@ -13,7 +13,7 @@ import {
 export const OCTOSCODE_INTERACTION_SOURCE_REVISION =
   "0a174d95ddec2b123adb3498432e29eb13affb81";
 
-export type CommandCategory = "Runtime" | "Session" | "Settings" | "Help";
+type CommandCategory = "Runtime" | "Session" | "Settings" | "Help";
 export type CommandIntent =
   | "process-status"
   | "interrupt"
@@ -49,7 +49,7 @@ export type CommandIntent =
   | "fork"
   | "native-review";
 
-export interface CommandRequirement {
+interface CommandRequirement {
   methodsAll?: readonly string[];
   methodsAny?: readonly string[];
   featuresAll?: readonly string[];
@@ -84,7 +84,7 @@ export interface CommandInvocation {
 
 // This is deliberately the implemented Web slice, in octoscode registry order.
 // It must not become a handwritten copy of the complete Rust registry.
-export const WEB_COMMANDS: readonly WebCommandSpec[] = [
+const WEB_COMMANDS: readonly WebCommandSpec[] = [
   {
     name: "theme",
     aliases: [],
@@ -609,7 +609,7 @@ export type KeyboardParityKey = Pick<
   "code" | "key" | "altKey" | "ctrlKey" | "metaKey"
 >;
 
-export const KEYBOARD_PARITY_SHORTCUTS: readonly KeyboardParityShortcut[] = [
+const KEYBOARD_PARITY_SHORTCUTS: readonly KeyboardParityShortcut[] = [
   { id: "show-approval", code: "KeyA", alt: true },
   // Reference TUI event_loop.rs:1544-1551 binds Alt+P / Ctrl+L to toggle
   // `peer_dock_collapsed`. The web keeps ONLY Alt+P: Ctrl+L focuses the
@@ -645,7 +645,7 @@ export function matchKeyboardParityShortcut(
   );
 }
 
-export function looksLikeSlashCommand(input: string): boolean {
+function looksLikeSlashCommand(input: string): boolean {
   const rest = input.trimStart().startsWith("/")
     ? input.trimStart().slice(1)
     : null;

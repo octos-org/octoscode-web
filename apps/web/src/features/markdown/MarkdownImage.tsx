@@ -19,7 +19,7 @@ const ImageLightbox = lazy(() =>
 const MAX_WORKSPACE_IMAGE_BYTES = 32 * 1024 * 1024;
 const MAX_WORKSPACE_SVG_BYTES = 10 * 1024 * 1024;
 
-export function workspaceImagePath(rawSrc: string | undefined): string | null {
+function workspaceImagePath(rawSrc: string | undefined): string | null {
   if (!rawSrc || rawSrc.startsWith("#") || rawSrc.startsWith("?")) return null;
   try {
     let path = rawSrc.split(/[?#]/, 1)[0]!;

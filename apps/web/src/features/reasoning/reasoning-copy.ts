@@ -1,5 +1,3 @@
-import type { UiLanguage } from "../preferences/model.ts";
-
 /**
  * Copy for the Show-thinking option and folded thinking blocks. NEW file —
  * the cold zh catalog (zh.ts) stays untouched.
@@ -47,21 +45,3 @@ export const REASONING_ZH_COPY: Readonly<Record<string, string>> =
       "思考 · {seconds} 秒 · {words} 个词",
     "Thinking · {words} words": "思考 · {words} 个词",
   });
-
-export type ReasoningCopyKey = keyof (typeof REASONING_COPY)["en"];
-
-export function reasoningCopyFor(
-  language: UiLanguage,
-): (key: ReasoningCopyKey, params?: Record<string, string | number>) => string {
-  return (key, params) => {
-    const table = language === "zh" ? REASONING_COPY.zh : REASONING_COPY.en;
-    const text = table[key];
-    return params
-      ? text.replace(/\{([^{}]+)\}/g, (token, name: string) =>
-          Object.prototype.hasOwnProperty.call(params, name)
-            ? String(params[name])
-            : token,
-        )
-      : text;
-  };
-}

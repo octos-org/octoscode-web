@@ -17,7 +17,7 @@ export type TaskTemplateCategory = "code" | "office" | "general";
 /** `draft`: the answer is written in the conversation; no file, no SET. */
 export type TaskTemplateAccess = "read" | "write" | "draft";
 
-export interface TaskTemplateCopy {
+interface TaskTemplateCopy {
   title: string;
   summary: string;
   materials: string;

@@ -62,12 +62,3 @@ export function turnActivity(
     }
   }
 }
-
-export function activityLabel(activity: TurnActivityState): string {
-  return activity?.label ?? "";
-}
-
-/** The glyph kind the animated CSS component renders ("spinner" | ""). */
-export function activityGlyph(activity: TurnActivityState): string {
-  return activity ? "spinner" : "";
-}

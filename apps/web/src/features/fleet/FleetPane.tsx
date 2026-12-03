@@ -77,8 +77,6 @@ export function FleetPane({
   gatherState,
   onceOnly = false,
 }: FleetPaneProps) {
-  // Fleet rows: the SAME roster the controller value carries, projected
-  // through ux-fleet-02's fleetRosterFromController (goal 3 mount).
   // Round 3 item 5 (judge #3): rows come from data-05's FleetFacts UNION —
   // inventory acceptance facts (model, elapsed from accepted_at_ms, goal)
   // ∪ the manager's live roster axis — keyed by the EXACT adopted session

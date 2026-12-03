@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 /** Project outbound frames as they arrive; callers choose which fields to retain. */
-export function onSent(
+function onSent(
   page: Page,
   observe: (frame: Pick<WireFrame, "method" | "params">) => void,
 ) {

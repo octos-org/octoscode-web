@@ -5,8 +5,8 @@ import {
   type TurnMedia,
 } from "@octos-org/octoscode-client/media";
 
-export const MAX_TURN_FILES = 10;
-export const MAX_TURN_IMAGES = 4;
+const MAX_TURN_FILES = 10;
+const MAX_TURN_IMAGES = 4;
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const IMAGE_MIME: Readonly<Record<string, string>> = {

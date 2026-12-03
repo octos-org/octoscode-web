@@ -24,9 +24,6 @@ export interface AutonomyDependencies {
   isCurrent?: () => boolean;
 }
 
-export type { MonitorInput };
-export type { LoopAction, MonitorAction } from "./store.ts";
-
 export interface AutonomyController {
   state: AutonomyRuntimeState;
   capabilities: AutonomyCapabilities;

@@ -39,7 +39,7 @@ import {
  * Core kind, but a bounded marker that degrades to the generic dispatch copy
  * through `peerDispatchRefusalLabel`. Raw server copy is never rendered.
  */
-export const PEER_DISPATCH_REFUSED_REFUSAL = "peer_dispatch_refused" as const;
+const PEER_DISPATCH_REFUSED_REFUSAL = "peer_dispatch_refused" as const;
 
 /**
  * P2L (grant 3220 §1): the CLOSED, bounded set of reasons ONE not-confirmed
@@ -54,7 +54,7 @@ export const PEER_DISPATCH_REFUSED_REFUSAL = "peer_dispatch_refused" as const;
  * fence failure is a TYPED refusal (`refused`), never `unknown`, so it is
  * deliberately absent here.
  */
-export const PEER_DISPATCH_UNKNOWN_REASONS = [
+const PEER_DISPATCH_UNKNOWN_REASONS = [
   /** The console resolved NO peer manager for the record at all. */
   "no-manager",
   /** The adopt seam could not reach the record engine (a truly foreign record). */
@@ -136,7 +136,7 @@ export type PeerDispatchSinkState =
  * `sending` state is set by the caller's activation, not inferred from a seat
  * command kind.
  */
-export function peerControllerStateFrom(
+function peerControllerStateFrom(
   seatState: PeerControlPanelState,
 ): PeerControllerPanelState {
   if (seatState.kind === "receipt")
@@ -381,7 +381,7 @@ export function peerControllerRosterRows(
  * turn running yet) and `reaped` (the row is closed, so its affordances are
  * gone) are the two ROW-only states; every other value passes straight through.
  */
-export function peerControllerRowActivity(entry: {
+function peerControllerRowActivity(entry: {
   readonly status: PeerRosterEntry["status"];
   readonly activity: PeerRosterEntry["activity"];
 }): PeerControllerRowActivity {

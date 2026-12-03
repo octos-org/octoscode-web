@@ -67,7 +67,7 @@ export const FLEET_START_IDLE: FleetStartState = Object.freeze({
 }) as FleetStartState;
 
 /** A minted operation id. Test seams inject a deterministic id. */
-export function fleetStartOperationId(
+function fleetStartOperationId(
   newOperationId: () => string = () => randomUUID(),
 ): string {
   const id = newOperationId();

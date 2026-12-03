@@ -18,7 +18,7 @@ export const PANEL_MIN_WIDTH = 300;
 export const PANEL_MAX_WIDTH = 720;
 export const PANEL_DEFAULT_WIDTH = 380;
 /** The conversation keeps at least this much room beside the panel. */
-export const CONVERSATION_MIN_WIDTH = 380;
+const CONVERSATION_MIN_WIDTH = 380;
 
 export interface SessionPanelLayout {
   open: boolean;
@@ -26,7 +26,7 @@ export interface SessionPanelLayout {
   width: number;
 }
 
-export const DEFAULT_PANEL_LAYOUT: SessionPanelLayout = {
+const DEFAULT_PANEL_LAYOUT: SessionPanelLayout = {
   open: false,
   tab: "overview",
   width: PANEL_DEFAULT_WIDTH,

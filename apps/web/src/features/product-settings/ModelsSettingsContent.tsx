@@ -12,7 +12,7 @@ import styles from "./ProductSettings.module.css";
 import { CheckIcon, RefreshIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 
-export type ModelsCapabilityState = ControlState;
+type ModelsCapabilityState = ControlState;
 
 export interface ModelsSettingsContentProps {
   state: ModelsCapabilityState;

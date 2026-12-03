@@ -28,7 +28,7 @@ const ACK_RESULT_MALFORMED = "wake ack result malformed";
  * proof (`controlToken`) is never read from a token store, ambient lease or
  * global — there is no implicit acquire / retry / fallback.
  */
-export interface ExternalDriverWakeClaimParams {
+interface ExternalDriverWakeClaimParams {
   readonly driverId: string;
   readonly epoch: number;
   readonly controlToken: string;
@@ -39,7 +39,7 @@ export interface ExternalDriverWakeClaimParams {
 }
 
 /** One retained occurrence (ui_protocol.rs `WakeOccurrenceView` ~8208). */
-export interface ExternalDriverWakeOccurrenceView {
+interface ExternalDriverWakeOccurrenceView {
   readonly sequence: number;
   readonly reasonKind: string;
   readonly dedupeKey: string;
@@ -61,7 +61,7 @@ export interface ExternalDriverWakeClaimView {
  * Caller-supplied ack input. `claimToken`/`sequences`/`operationIds` are the
  * claim's OWN ids, preserved in caller order and copied BEFORE any await.
  */
-export interface ExternalDriverWakeAckParams {
+interface ExternalDriverWakeAckParams {
   readonly driverId: string;
   readonly epoch: number;
   readonly controlToken: string;
@@ -72,7 +72,7 @@ export interface ExternalDriverWakeAckParams {
 
 /** Result of `session/wake/ack` (~8324): durably recorded DECISION, not a
  * delivery receipt, turn completion or goal completion. */
-export interface ExternalDriverWakeAckView {
+interface ExternalDriverWakeAckView {
   readonly acknowledged: readonly number[];
 }
 
@@ -237,7 +237,7 @@ export function parseExternalDriverWakeClaimResult(
   });
 }
 
-export function parseExternalDriverWakeAckResult(
+function parseExternalDriverWakeAckResult(
   reply: unknown,
 ): ExternalDriverWakeAckView {
   if (!isRecord(reply)) throw ackFailure();

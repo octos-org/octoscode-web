@@ -5,10 +5,9 @@ import type {
   TokenCostUpdate,
 } from "@octos-org/octoscode-client/protocol";
 
-export type SessionActivityStatus =
-  "idle" | "running" | "failed" | "done" | "unknown";
+type SessionActivityStatus = "idle" | "running" | "failed" | "done" | "unknown";
 
-export interface SessionActivitySummary {
+interface SessionActivitySummary {
   status: SessionActivityStatus;
   taskCount: number;
   runningCount: number;
@@ -75,13 +74,13 @@ export function mergeTokenCost(
   } as TokenCostUpdate;
 }
 
-export function sessionLabel(session: SessionListEntry): string {
+function sessionLabel(session: SessionListEntry): string {
   return session.title?.trim() || session.last_prompt?.trim() || session.id;
 }
 
 export type ActivityFilter = "all" | "running" | "failed" | "done";
 
-export interface WorkspaceActivityRow {
+interface WorkspaceActivityRow {
   sessionId: string;
   sessionTitle: string;
   taskId: string;

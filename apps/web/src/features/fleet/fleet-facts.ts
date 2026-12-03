@@ -29,15 +29,15 @@ import type {
 
 /** §4.3 row words: "Restoring…" until hydrated; a failed hydrate keeps the
  * acceptance fields visible with Retry. */
-export const FLEET_FACTS_RESTORING = "restoring" as const;
-export const FLEET_FACTS_RESTORE_FAILED = "failed" as const;
+const FLEET_FACTS_RESTORING = "restoring" as const;
+const FLEET_FACTS_RESTORE_FAILED = "failed" as const;
 
 export type FleetFactRestoration =
   | { readonly state: typeof FLEET_FACTS_RESTORING }
   | { readonly state: typeof FLEET_FACTS_RESTORE_FAILED };
 
 /** The typed facts ONE fleet row renders (every §4.3 acceptance field). */
-export interface FleetOperationFact {
+interface FleetOperationFact {
   /** The server's operation id — the row's identity key, never the slug. */
   readonly operationId: string;
   /** The acceptance's own slug (display name derivation only). */
@@ -131,22 +131,11 @@ export function aggregateFleetFacts(
 }
 
 /**
- * Fail-closed read of ONE operation's facts: null when no inventoried session
- * reported it (fleet-02 renders the restoration copy, never a fabricated row).
- */
-export function fleetFactsForOperation(
-  facts: FleetFacts,
-  operationId: string,
-): FleetOperationFact | null {
-  return facts.operations.get(operationId) ?? null;
-}
-
-/**
  * Union 4240: the LIVE axis of one roster peer — a structural slice of
  * `PeerRosterEntry` (peer-manager.ts) so the hook can thread the real manager
  * snapshot with no casts. Optional fields stay optional for fixtures.
  */
-export interface FleetRosterPeerInput {
+interface FleetRosterPeerInput {
   /** The manager's row key: `<profile>:local:tui#peer-<slug>`. */
   readonly identity: string;
   readonly slug: string;
@@ -173,7 +162,7 @@ export interface FleetRosterSessionInput {
  * never re-derived): outcome when present, else lifecycle status, else the
  * live activity. `started` stays "started" — a running row is not terminal.
  */
-export type FleetUnionStatus =
+type FleetUnionStatus =
   | "opening"
   | "started"
   | "failed"

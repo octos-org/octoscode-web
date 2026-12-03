@@ -60,11 +60,11 @@ export interface FleetSessionOption {
   readonly name: string;
 }
 
-export type FleetGatherState =
+type FleetGatherState =
   "idle" | "busy" | "queued" | "empty" | "blocked" | "stale" | "failed";
 
 /** What a Fleet row can ask of its peer. */
-export type FleetRowAction = "approve" | "deny" | "answer" | "steer" | "stop";
+type FleetRowAction = "approve" | "deny" | "answer" | "steer" | "stop";
 
 export interface FleetViewProps {
   /**
@@ -76,8 +76,7 @@ export interface FleetViewProps {
     | (PeerControllerPanelProps & {
         readonly readiness: "unavailable" | "ready";
         /**
-         * The fleet rows: the SAME roster the controller value carries,
-         * projected through `fleetRosterFromController` by the caller. Carried
+         * The fleet rows projected by the caller. Carried
          * beside the console props so the seam stays ONE value (the strip
          * owner threads the derived object through unchanged).
          */
@@ -853,5 +852,3 @@ const ROW_ACTION_LABEL: Readonly<Record<FleetRowAction, string>> = {
   steer: "Steer {value0}",
   stop: "Stop",
 };
-
-export default FleetView;

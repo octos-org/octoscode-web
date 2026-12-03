@@ -17,8 +17,6 @@ export function profileDefaultNeedsRestart(
   );
 }
 
-export { formatRelativeTime } from "./relative-time.ts";
-
 export {
   permissionControlState,
   permissionOptionId,
@@ -28,6 +26,5 @@ export {
   findModel,
   modelControlState,
   modelGroups,
-  modelOptionId,
   selectedModel,
 } from "./model-projection.ts";

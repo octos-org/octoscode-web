@@ -20,7 +20,7 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
 /** What `next_in` says is left, and how much it may have rounded away. */
-export function parseNextIn(
+function parseNextIn(
   nextIn: string | null | undefined,
 ): { left: number; rounding: number } | "overdue" | null {
   const text = nextIn?.trim() ?? "";
