@@ -433,3 +433,28 @@
   color: var(--dsw-alias-label-primary);
   resize: vertical;
 }
+
+.backgroundRuns {
+  display: grid;
+  gap: var(--dsw-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backgroundRun {
+  display: grid;
+  gap: var(--dsw-space-2);
+  min-width: 0;
+  padding: var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 9px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.backgroundRun code {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.75rem;
+}

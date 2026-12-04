@@ -416,6 +416,7 @@ import {
 } from "../features/side-panel/panel-layout.ts";
 import { usePanelSelection } from "../features/side-panel/panel-selection.ts";
 import { SessionPanelHost } from "../features/side-panel/SessionPanelHost.tsx";
+import { BackgroundRuns } from "../features/side-panel/BackgroundRuns.tsx";
 import { ConversationActionsMenu } from "../features/shell/ConversationActionsMenu.tsx";
 import { contextUsage } from "../features/context/model.ts";
 import { ProfileMutationLeases } from "../features/product-settings/profile-mutation-leases.ts";
@@ -4140,6 +4141,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     conversation.timeline.findLast((entry) => entry.turnId !== undefined)
       ?.turnId ?? null;
   const turnUndone = useSessionTurnUndone(turnUndoScope, latestTurnId);
+  const runsClient = protocol.client;
+  const runsSession = session.opened;
   const sessionPanel = (presentation: "column" | "drawer") => (
     <SessionPanelHost
       key={`${protocol.authorityKey}:${session.opened?.session_id ?? ""}`}
@@ -4149,6 +4152,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
+      renderBackgroundRuns={
+        session.connected && runsSession && runsClient
+          ? (emptyOutputs) => (
+              <BackgroundRuns
+                key={JSON.stringify([
+                  protocol.authorityKey,
+                  runsSession.session_ref,
+                ])}
+                capabilities={runsSession.capabilities}
+                sessionRef={runsSession.session_ref}
+                client={runsClient}
+                access={attachmentAccess}
+                mayResume={!readOnlyPeer}
+                emptyOutputs={emptyOutputs}
+              />
+            )
+          : undefined
+      }
       serverVersion={serverVersion}
       onCompose={
         !offlineHold && interactions.approval
@@ -10344,11 +10365,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           key={JSON.stringify([
                             protocol.authorityKey,
                             skillsProfileId,
+                            session.opened.session_id,
+                            session.opened.session_ref,
                           ])}
                           client={protocol.client}
                           profileId={skillsProfileId}
                           sessionId={session.opened.session_id}
+                          sessionRef={session.opened.session_ref}
                           capabilities={session.opened.capabilities!}
+                          onOpenBackgroundRuns={() => {
+                            setSettingsOpen(false);
+                            panelSelection.select(null);
+                            showPanel("outputs");
+                          }}
                           onManage={() => {
                             setSettingsOpen(false);
                             setProfileExtensionsMode("skills");
