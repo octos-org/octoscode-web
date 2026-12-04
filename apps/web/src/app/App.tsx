@@ -3821,8 +3821,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const browserAdvertised = Boolean(
     session.opened && supportsSessionBrowserView(session.opened.capabilities),
   );
+  const browserProbeScopeKey = session.opened
+    ? JSON.stringify([
+        connection.endpoint,
+        session.opened.active_profile_id ?? "",
+        session.opened.session_id,
+        session.opened.workspace_root ?? "",
+        session.opened.session_ref ?? "",
+      ])
+    : null;
   const [browserProbe, setBrowserProbe] = useState<{
-    sessionId: string;
+    scopeKey: string;
     sessionRef: string;
     state: SessionBrowserState;
     authorized: boolean;
@@ -3831,8 +3840,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   useEffect(() => {
     const opened = session.opened;
     const client = protocol.client;
-    if (!session.connected || !opened || !client || !browserAdvertised) return;
+    if (
+      !session.connected ||
+      !opened ||
+      !client ||
+      !browserAdvertised ||
+      !browserProbeScopeKey
+    )
+      return;
     const controller = new AbortController();
+    const targetScopeKey = browserProbeScopeKey;
     const targetSessionId = opened.session_id;
     void client
       .resolveSessionBrowserRef(
@@ -3849,14 +3866,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         if (controller.signal.aborted) return;
         if (!sessionRef) {
           setBrowserProbe((current) =>
-            current?.sessionId === targetSessionId ? current : null,
+            current?.scopeKey === targetScopeKey ? current : null,
           );
           return;
         }
         return client.readSessionBrowser(sessionRef).then((state) => {
           if (controller.signal.aborted) return;
           setBrowserProbe({
-            sessionId: targetSessionId,
+            scopeKey: targetScopeKey,
             sessionRef,
             state,
             authorized: true,
@@ -3867,7 +3884,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       .catch(() => {
         if (controller.signal.aborted) return;
         setBrowserProbe((current) =>
-          current?.sessionId === targetSessionId
+          current?.scopeKey === targetScopeKey
             ? { ...current, authorized: false }
             : null,
         );
@@ -3877,13 +3894,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     };
   }, [
     browserAdvertised,
+    browserProbeScopeKey,
     protocol.authorityKey,
     protocol.client,
     session.connected,
     session.opened,
   ]);
   const currentBrowserProbe =
-    session.opened && browserProbe?.sessionId === session.opened.session_id
+    browserProbeScopeKey && browserProbe?.scopeKey === browserProbeScopeKey
       ? browserProbe
       : null;
   const [chatPanelTab, setChatPanelTab] = useState<

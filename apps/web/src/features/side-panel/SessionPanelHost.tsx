@@ -304,7 +304,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       ) : null}
       {props.tab === "browser" && props.browser ? (
         <Suspense fallback={null}>
-          <BrowserTab {...props.browser} />
+          <BrowserTab key={props.browser.sessionRef} {...props.browser} />
         </Suspense>
       ) : props.tab === "instructions" && props.instructions ? (
         <Suspense fallback={null}>

@@ -16,6 +16,7 @@ import {
   parseSessionBrowserFrame,
   parseSessionBrowserUpdatedEvent,
   parseSessionBrowserWatchEndedEvent,
+  readSessionBrowserUnavailableReason,
   SESSION_BROWSER_FRAME_NOTIFICATION,
   SESSION_BROWSER_UPDATED_NOTIFICATION,
   SESSION_BROWSER_WATCH_ENDED_NOTIFICATION,
@@ -380,6 +381,23 @@ export default function BrowserTab({
         if (kind === "denied" || kind === "unknown_session") {
           setEndedReason("denied");
           onAccessEndedRef.current?.("denied");
+        } else if (kind === "unavailable") {
+          const reason = readSessionBrowserUnavailableReason(error);
+          setBrowserState((current) => {
+            const next: SessionBrowserState = {
+              sessionRef,
+              state: "unavailable",
+              reason,
+              browserGeneration: null,
+              pageGeneration: null,
+              origin: null,
+              viewport: null,
+              updatedAt: current?.updatedAt ?? null,
+              limits: current?.limits ?? null,
+            };
+            onStateChangeRef.current?.(next);
+            return next;
+          });
         } else if (kind === "viewer_limit") {
           setWatchError("viewer_limit");
         } else {
