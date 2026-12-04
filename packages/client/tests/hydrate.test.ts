@@ -109,20 +109,15 @@ describe("session hydrate contract", () => {
   });
 });
 
-function canonicalEvent() {
-  return {
-    thread_id: "t",
-    turn_id: "turn",
-    seq: 5,
-    payload: { type: "turn_terminal", data: { outcome: "interrupted" } },
-  };
-}
-
-function canonicalHydrate(): Record<string, unknown> {
-  return {
-    session_id: "s",
-    cursor: { stream: "s", seq: 10 },
-    replayed_projection_envelopes: [canonicalEvent()],
-    projection_thread_sequences: { t: 5, compacted: 12 },
-  };
-}
+const canonicalEvent = () => ({
+  thread_id: "t",
+  turn_id: "turn",
+  seq: 5,
+  payload: { type: "turn_terminal", data: { outcome: "interrupted" } },
+});
+const canonicalHydrate = (): Record<string, unknown> => ({
+  session_id: "s",
+  cursor: { stream: "s", seq: 10 },
+  replayed_projection_envelopes: [canonicalEvent()],
+  projection_thread_sequences: { t: 5, compacted: 12 },
+});

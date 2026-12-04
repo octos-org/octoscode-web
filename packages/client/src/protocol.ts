@@ -36,6 +36,7 @@ export {
   parseSessionBrowserUpdatedEvent,
   parseSessionBrowserWatchEndedEvent,
   parseSessionBrowserWatchResult,
+  readSessionBrowserUnavailableReason,
   resolveSessionBrowserRef,
   sanitizeBrowserOrigin,
   supportsSessionBrowserView,

@@ -106,7 +106,7 @@ export interface SessionBrowserWatchEndedEvent {
 }
 
 export type SessionBrowserRpcErrorKind =
-  "denied" | "unknown_session" | "viewer_limit" | "other";
+  "denied" | "unknown_session" | "unavailable" | "viewer_limit" | "other";
 
 const VALID_STATES = new Set<string>(["idle", "running", "unavailable"]);
 
@@ -542,6 +542,16 @@ export function parseSessionBrowserWatchEndedEvent(
   };
 }
 
+export function readSessionBrowserUnavailableReason(
+  error: unknown,
+): SessionBrowserUnavailableReason | null {
+  if (!isRecord(error) || !isRecord(error.data)) return null;
+  const kind = error.data.kind;
+  return typeof kind === "string" && VALID_UNAVAILABLE_REASONS.has(kind)
+    ? (kind as SessionBrowserUnavailableReason)
+    : null;
+}
+
 export function classifySessionBrowserRpcError(
   error: unknown,
 ): SessionBrowserRpcErrorKind {
@@ -550,7 +560,8 @@ export function classifySessionBrowserRpcError(
   const kind = typeof data?.kind === "string" ? data.kind : null;
   if (error.code === -32120 || kind === "browser_view_denied") return "denied";
   if (error.code === -32100) return "unknown_session";
-  if (error.code === -32171 || kind === "browser_viewer_limit") {
+  if (kind && VALID_UNAVAILABLE_REASONS.has(kind)) return "unavailable";
+  if (kind === "browser_viewer_limit" || error.code === -32171) {
     return "viewer_limit";
   }
   return "other";
