@@ -39,6 +39,8 @@ interface SkillsSettingsContentProps {
   client: OctosUiClient;
   profileId: string;
   sessionId: string;
+  sessionRef: string | undefined;
+  onOpenBackgroundRuns: () => void;
   capabilities: UiProtocolCapabilities;
   /** Opens the surface where a skill source can be reviewed. */
   onManage: () => void;
@@ -50,6 +52,8 @@ export function SkillsSettingsContent({
   client,
   profileId,
   sessionId,
+  sessionRef,
+  onOpenBackgroundRuns,
   capabilities,
   onManage,
   serverVersion,
@@ -198,6 +202,7 @@ export function SkillsSettingsContent({
         profileId,
         sessionId,
         capabilities,
+        sessionRef,
       );
       const result = await commands.invoke(
         `${action.skillId}/${action.id}`,
@@ -346,6 +351,14 @@ export function SkillsSettingsContent({
             })}
           </div>
         </section>
+      ) : null}
+      {invocation?.run ? (
+        <p role="status">
+          {t("Background run accepted.")}{" "}
+          <button type="button" onClick={onOpenBackgroundRuns}>
+            {t("View background runs")}
+          </button>
+        </p>
       ) : null}
       {invocation?.execution === "sync" ? (
         <section aria-labelledby="invocation-result-heading">

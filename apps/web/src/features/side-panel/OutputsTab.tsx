@@ -48,6 +48,8 @@ export interface OutputsTabProps {
   onOpenTask?: ((taskId: string) => void) | undefined;
   /** Chat's file-outputs permission entry (T-E); absent in Code. */
   headerNote?: React.ReactNode | undefined;
+  renderBackgroundRuns?:
+    ((emptyOutputs?: React.ReactNode) => React.ReactNode) | undefined;
   onCompose: (() => void) | null;
   /** A chat's folder is "this folder", never a workspace. */
   chat?: boolean | undefined;
@@ -199,28 +201,33 @@ export function OutputsTab(props: OutputsTabProps) {
     !props.delivered.length &&
     !taskOutputs.length &&
     !folderInputs.length
-  )
+  ) {
+    const empty = (
+      <div className={styles.empty}>
+        <p>
+          {t(
+            "Nothing yet. Files Octos writes or sends in this session show here.",
+          )}
+        </p>
+        {props.onCompose ? (
+          <button type="button" onClick={props.onCompose}>
+            {t("Write a request")}
+          </button>
+        ) : null}
+      </div>
+    );
     return (
       <div className={styles.stack}>
         {props.headerNote}
-        <div className={styles.empty}>
-          <p>
-            {t(
-              "Nothing yet. Files Octos writes or sends in this session show here.",
-            )}
-          </p>
-          {props.onCompose ? (
-            <button type="button" onClick={props.onCompose}>
-              {t("Write a request")}
-            </button>
-          ) : null}
-        </div>
+        {props.renderBackgroundRuns ? props.renderBackgroundRuns(empty) : empty}
       </div>
     );
+  }
 
   return (
     <div className={styles.stack}>
       {props.headerNote}
+      {props.renderBackgroundRuns?.()}
       {written.length ? (
         <section className={styles.section} aria-labelledby="outputs-written">
           <div className={styles.sectionTitle}>

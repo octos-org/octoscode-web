@@ -630,7 +630,6 @@ const catalog: Readonly<Record<string, string>> = {
   "unknown trigger ({value0})": "未知触发方式（{value0}）",
   "Complete the required provider fields to save.":
     "填写提供商的必填字段后即可保存。",
-  Completed: "已完成",
   "Completed task": "已完成任务",
   "Configuration changes are paused while known Profile work is running.":
     "此配置档案有已知任务运行时，暂停更改配置。",
@@ -875,6 +874,22 @@ const catalog: Readonly<Record<string, string>> = {
   "Loading sessions…": "正在加载会话…",
   "Loading the server snapshot…": "正在加载服务器快照…",
   "Loading workspaces": "正在加载工作区",
+  "Background runs": "后台运行",
+  "Background runs are unavailable for this session on the connected server.":
+    "当前服务器无法为此会话恢复后台运行。",
+  "Background run accepted.": "后台运行已受理。",
+  "View background runs": "查看后台运行",
+  "Ready to resume": "可继续",
+  Completed: "已完成",
+  "Refresh runs": "刷新运行记录",
+  "Run ID": "运行标识",
+  "No background runs for this session.": "此会话没有后台运行。",
+  "Could not load background runs.": "无法加载后台运行。",
+  "Core did not confirm the resume request. Refresh before trying again.":
+    "服务器未确认接续请求。请先刷新，再重试。",
+  "Could not download this delivery.": "无法下载此交付物。",
+  "Resume run": "继续运行",
+  "Failure code: {code}": "失败代码：{code}",
   "Loading…": "正在加载…",
   "Loop cadence": "循环节奏",
   "Loop created. Its current schedule appears in the server's loop list.":

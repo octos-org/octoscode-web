@@ -1,3 +1,12 @@
+import {
+  BACKGROUND_RUNS_FEATURE,
+  BACKGROUND_RUN_LIST,
+  BACKGROUND_RUN_RESUME,
+  parseBackgroundRun,
+  parseBackgroundRunPage,
+  supportsBackgroundRuns,
+} from "./background-runs.ts";
+import { supportsMethod } from "./interaction.ts";
 import { RULES_FEATURE } from "./approval-rules.ts";
 import {
   SESSION_HISTORY_SEARCH,
@@ -206,6 +215,7 @@ export const DEFAULT_UI_FEATURES = [
   MCP_CONNECTOR_MANAGE_V1,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   "workspace.session_refs.v1",
+  BACKGROUND_RUNS_FEATURE,
   SESSION_BROWSER_VIEW_FEATURE,
   STORAGE_USAGE_FEATURE,
   STORAGE_CLEANUP_FEATURE,
@@ -390,6 +400,7 @@ export class OctosUiClient {
     profileId: string,
     sessionId: string,
     capabilities: UiProtocolCapabilities,
+    sessionRef?: string,
   ) {
     const { createSkillActionCommands } = await import("./skill-actions.ts");
     return createSkillActionCommands(
@@ -397,6 +408,7 @@ export class OctosUiClient {
       profileId,
       sessionId,
       capabilities,
+      sessionRef,
     );
   }
 
@@ -993,6 +1005,48 @@ export class OctosUiClient {
         return { version: version || null };
       },
     ).then((result) => result.version);
+  }
+
+  listBackgroundRuns(
+    capabilities: UiProtocolCapabilities,
+    sessionRef: string,
+    cursor?: string,
+  ) {
+    if (!supportsBackgroundRuns(capabilities) || !sessionRef)
+      throw new Error("Background runs are unavailable for this session");
+    return this.validatedRequest(
+      BACKGROUND_RUN_LIST,
+      { session_ref: sessionRef, ...(cursor ? { cursor } : {}) },
+      (value) => parseBackgroundRunPage(value, sessionRef),
+    );
+  }
+
+  resumeBackgroundRun(
+    capabilities: UiProtocolCapabilities,
+    sessionRef: string,
+    runId: string,
+    revision: number,
+    requestId: string,
+  ) {
+    if (
+      !supportsBackgroundRuns(capabilities) ||
+      !sessionRef ||
+      !supportsMethod(capabilities, BACKGROUND_RUN_RESUME)
+    )
+      throw new Error("Background run resume is unavailable for this session");
+    return this.validatedRequest(
+      BACKGROUND_RUN_RESUME,
+      {
+        session_ref: sessionRef,
+        run_id: runId,
+        expected_revision: revision,
+        request_id: requestId,
+      },
+      (value) => {
+        const run = parseBackgroundRun(value, sessionRef);
+        return run?.id === runId ? run : null;
+      },
+    );
   }
 
   readSessionInstructions(sessionId: string) {

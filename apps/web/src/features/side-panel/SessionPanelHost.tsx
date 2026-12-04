@@ -62,6 +62,8 @@ export interface SessionPanelHostProps {
   only?: readonly SessionPanelTab[] | undefined;
   /** Chat's file-outputs permission entry (T-E), shown above Outputs. */
   headerNote?: React.ReactNode | undefined;
+  renderBackgroundRuns?:
+    ((emptyOutputs?: React.ReactNode) => React.ReactNode) | undefined;
   onCompose: (() => void) | null;
   /** The open Session is a chat on screen. */
   chat?: boolean | undefined;
@@ -369,6 +371,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       ) : (
         <OutputsTab
           headerNote={props.headerNote}
+          renderBackgroundRuns={props.renderBackgroundRuns}
           onCompose={props.onCompose}
           chat={props.chat}
           changes={props.changes}

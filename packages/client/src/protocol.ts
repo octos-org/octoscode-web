@@ -1,4 +1,9 @@
 export {
+  BACKGROUND_RUN_RESUME,
+  supportsBackgroundRuns,
+  type BackgroundRun,
+} from "./background-runs.ts";
+export {
   SESSION_HISTORY_SEARCH,
   type HistoryHit,
   type SearchScope,
