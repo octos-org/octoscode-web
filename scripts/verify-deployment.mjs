@@ -80,6 +80,16 @@ assert(
     viewer.includes("location / { return 404; }"),
   "the viewer must bound anonymous reads, strip credentials and deny other routes",
 );
+assert(
+  effectiveNginx.includes(
+    "limit_req_zone $binary_remote_addr zone=share_reads:1m rate=120r/m;",
+  ) &&
+    viewer.includes("set_real_ip_from 127.0.0.1;") &&
+    viewer.includes("real_ip_header X-Real-IP;") &&
+    viewer.includes("limit_req zone=share_reads burst=119 nodelay;") &&
+    viewer.includes("limit_req_status 429;"),
+  "the viewer must limit reads by a client address from its local edge",
+);
 const bodyLimits = [
   ...application.matchAll(/client_max_body_size\s+([^;]+);/g),
 ].map((match) => match[1].trim());

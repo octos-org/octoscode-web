@@ -106,6 +106,15 @@ upstream ports for your installation. Keep the application hostname on
 port 8080. The viewer serves no application entry point, service worker or
 management endpoints.
 
+On the public HTTPS edge, overwrite `X-Real-IP` with the edge's validated client
+address (for nginx, `proxy_set_header X-Real-IP $remote_addr;`). The viewer
+listener trusts this header only from the local proxy. Keep that listener
+private, and only trust the exact forwarding peer if it runs on another host.
+The viewer proxy limits `/api/shared/read` per client address at 120 requests
+per minute, with an initial burst up to 120. Core independently limits the whole
+installation to 600 reads per minute. Custom ingress must preserve both limits
+and must never use an address header supplied by a client.
+
 The reference enables compression, hides the nginx version, bounds request
 bodies, and uses a CSP with no inline script/style allowance. Settled code
 highlighting is converted from Shiki's closed inline-style vocabulary to static
