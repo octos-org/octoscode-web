@@ -23,6 +23,7 @@ interface ModeHomeProps {
   activity?: ReactNode;
   /** N83: Code's recent workspaces, one click from their newest session. */
   recents?: ReactNode;
+  sample?: ReactNode;
 }
 
 /**
@@ -42,6 +43,7 @@ export function ModeHome({
   templates,
   activity,
   recents,
+  sample,
 }: ModeHomeProps) {
   const t = useUiText();
   const title = WORK_MODE_NAMES[useUiLanguage()][mode];
@@ -86,6 +88,7 @@ export function ModeHome({
         ) : null}
         {recents}
         {activity}
+        {sample}
         {templates}
       </section>
     </div>

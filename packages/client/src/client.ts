@@ -117,6 +117,11 @@ import type {
   UiProtocolCapabilities,
 } from "./types.ts";
 import { buildUiProtocolUrl } from "./url.ts";
+import {
+  SAMPLE_WORKSPACE_PREPARE,
+  sampleWorkspaceReceipt,
+  type SampleWorkspaceParams,
+} from "./sample-workspace.ts";
 import { CHAT_CREATE_METHOD } from "./work-mode.ts";
 import { APPUI_SERVER_METHODS } from "./server-methods.ts";
 import {
@@ -1289,6 +1294,12 @@ export class OctosUiClient {
   async createChat(params: ChatCreateParams): Promise<ChatCreateResult> {
     return this.validatedRequest(CHAT_CREATE_METHOD, params, async (value) =>
       (await loadWorkspaceResults()).parseChatCreateResult(value),
+    );
+  }
+
+  async prepareSampleWorkspace(params: SampleWorkspaceParams) {
+    return this.validatedRequest(SAMPLE_WORKSPACE_PREPARE, params, (value) =>
+      sampleWorkspaceReceipt(value, params),
     );
   }
 

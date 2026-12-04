@@ -1,0 +1,7 @@
+SAMPLE INVOICE / 示例发票
+Invoice / 编号: S-1042
+Vendor / 供应商: Juniper Paper
+Date / 日期: 2026-04-02
+Notebooks / 笔记本: 12 × USD 4.00 = USD 48.00
+Delivery / 运费: USD 6.00
+Total / 合计: USD 54.00

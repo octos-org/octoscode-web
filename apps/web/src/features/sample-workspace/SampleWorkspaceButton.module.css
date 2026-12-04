@@ -1,0 +1,32 @@
+.sample {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-3);
+  margin-block: var(--dsw-space-3);
+  padding: var(--dsw-space-4);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 12px;
+  text-align: start;
+}
+.sample > div {
+  flex: 1 1 16rem;
+}
+.sample p {
+  margin: 0.35rem 0 0;
+  color: var(--dsw-alias-label-secondary);
+}
+.sample p[role="alert"] {
+  flex-basis: 100%;
+  color: var(--dsw-alias-label-primary);
+}
+.sample button {
+  min-height: 40px;
+  padding-inline: 0.85rem;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  font: inherit;
+  background: var(--dsw-alias-button-elevated-fill);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}

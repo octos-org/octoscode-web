@@ -43,6 +43,7 @@ interface HomeCopy {
   use: string;
   resume: string;
   applied: string;
+  sampleApplied: string;
   appliedReadOnly: string;
   undo: string;
   pending: string;
@@ -113,6 +114,7 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     resume: "Continue where you left off",
     applied:
       "“{title}” is in the message box. Fill in the bracketed parts, then send.",
+    sampleApplied: "The draft uses {file}. Review it, then send.",
     appliedReadOnly:
       "“{title}” is in the message box, and this session is now read only. Fill in the bracketed parts, then send.",
     undo: "Undo",
@@ -174,6 +176,7 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     use: "使用模板",
     resume: "继续上次的会话",
     applied: "已把「{title}」填进输入框，改好【】里的内容再发送。",
+    sampleApplied: "草稿里已填入 {file}，可以编辑后发送。",
     appliedReadOnly:
       "已把「{title}」填进输入框，这个会话现在是只读。改好【】里的内容再发送。",
     undo: "撤销",
@@ -216,6 +219,7 @@ function fill(text: string, values: Record<string, string>): string {
 export interface TemplateNotice {
   kind: "applied" | "pending";
   templateId: string;
+  sampleFile?: string | undefined;
   /** Applied only, and only while the message box still holds the template. */
   onUndo?: (() => void) | undefined;
   /** Pending only: drop the selection before a folder is chosen. */
@@ -521,10 +525,12 @@ export function TaskTemplateHome({
                   ? variant === "workspace"
                     ? copy.workspacePending
                     : copy.pending
-                  : noticeTemplate.access === "read" && !readAccess?.error
-                    ? copy.appliedReadOnly
-                    : copy.applied,
-                { title: noticeTitle },
+                  : notice.sampleFile
+                    ? copy.sampleApplied
+                    : noticeTemplate.access === "read" && !readAccess?.error
+                      ? copy.appliedReadOnly
+                      : copy.applied,
+                { title: noticeTitle, file: notice.sampleFile ?? "" },
               )}
             </span>
             {notice.kind === "applied" && notice.onUndo ? (
