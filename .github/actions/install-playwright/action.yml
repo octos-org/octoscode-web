@@ -21,11 +21,33 @@ runs:
           playwright-${{ runner.os }}-${{ runner.arch }}-${{ inputs.browsers
           }}-${{ steps.playwright.outputs.version }}
 
+    - name: Install browser binaries
+      shell: bash
+      env:
+        PLAYWRIGHT_BROWSERS: ${{ inputs.browsers }}
+      run: |
+        read -r -a browsers <<< "$PLAYWRIGHT_BROWSERS"
+        if ! timeout 3m pnpm exec playwright install "${browsers[@]}"; then
+          echo "::warning::Browser binary install failed. Retrying in 10 seconds."
+          sleep 10
+          timeout 3m pnpm exec playwright install "${browsers[@]}"
+        fi
+
     - name: Install browser system dependencies
       shell: bash
       env:
         PLAYWRIGHT_BROWSERS: ${{ inputs.browsers }}
       run: |
+        # The Chromium shards use the bundled headless browser.
+        if [[ "$PLAYWRIGHT_BROWSERS" == chromium ]] && pnpm exec node --input-type=module -e '
+          import { chromium } from "@playwright/test";
+          const browser = await chromium.launch({ timeout: 10_000 });
+          await browser.close();
+        '; then
+          echo "Headless Chromium launched with the runner's system dependencies."
+          exit 0
+        fi
+
         # install-deps invokes apt through sudo on the ephemeral runner.
         sudo tee /etc/apt/apt.conf.d/99-playwright-network >/dev/null <<'APT'
         Acquire::Retries "5";
@@ -46,16 +68,4 @@ runs:
           echo "::warning::Browser system dependency install failed. Retrying in 10 seconds."
           sleep 10
           install_deps
-        fi
-
-    - name: Install browser binaries
-      shell: bash
-      env:
-        PLAYWRIGHT_BROWSERS: ${{ inputs.browsers }}
-      run: |
-        read -r -a browsers <<< "$PLAYWRIGHT_BROWSERS"
-        if ! timeout 3m pnpm exec playwright install "${browsers[@]}"; then
-          echo "::warning::Browser binary install failed. Retrying in 10 seconds."
-          sleep 10
-          timeout 3m pnpm exec playwright install "${browsers[@]}"
         fi
