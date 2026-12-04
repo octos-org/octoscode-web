@@ -3215,6 +3215,25 @@ const catalog: Readonly<Record<string, string>> = {
   "No recorded runs.": "还没有运行记录。",
   "Manual run": "手动运行",
   "Scheduled run": "按计划运行",
+  "Event-triggered run": "由事件触发",
+  "When a webhook arrives": "收到 Webhook 时",
+  "Waiting for a webhook": "等待 Webhook",
+  "When new email arrives": "收到新邮件时",
+  "Waiting for new email": "等待新邮件",
+  "New email in {folder}": "{folder} 文件夹收到新邮件",
+  "Mailbox account alias": "邮箱账号别名",
+  "Mailbox folder": "邮箱文件夹",
+  "Enter an account alias and a mailbox folder.":
+    "请输入账号别名和邮箱文件夹。",
+  "Set OCTOS_IMAP_ACCOUNT_<PROFILE>__<ALIAS> on the server for a dedicated inbox.":
+    "在服务器上为专用收件箱设置 OCTOS_IMAP_ACCOUNT_<PROFILE>__<ALIAS>。",
+  "Sending email always requires your approval.": "每次发信都需要你的批准。",
+  "Webhook endpoint": "Webhook 地址",
+  "Webhook key alias": "Webhook 密钥别名",
+  "Enter a key alias of up to 48 uppercase letters or digits.":
+    "请输入由大写英文字母或数字组成的密钥别名，最多 48 个字符。",
+  "Set OCTOS_WEBHOOK_KEY_<PROFILE>__<ALIAS> on the server. Use uppercase for the profile and replace hyphens with underscores.":
+    "在服务器上设置 OCTOS_WEBHOOK_KEY_<PROFILE>__<ALIAS>。档案 ID 使用大写，连字符替换为下划线。",
   "Finished at {time}": "结束于 {time}",
   "Run cost: {amount}": "本次花费：{amount}",
   "Run files: {files}": "本次产物：{files}",
@@ -3231,8 +3250,10 @@ const catalog: Readonly<Record<string, string>> = {
   "Weekdays at {time}": "周一至周五 {time}",
   "Day {day} of each month at {time}": "每月 {day} 日 {time}",
   "New scheduled task": "新建定时任务",
-  "Octos does these on schedule, even with this page closed, and posts each result to the conversation it was created in.":
-    "到点后 Octos 会自动做这些事，关掉这个页面也一样。结果发回创建它的会话。",
+  "Tasks run when their schedule or trigger fires, even with this page closed. Results go to the original conversation.":
+    "到达计划时间或收到触发事件时任务会自动运行，关掉此页面也一样。结果发回原会话。",
+  "Could not read the selected mailbox. Check the account and folder on the server.":
+    "无法读取选定的邮箱文件夹。请检查服务器上的账号和文件夹配置。",
   "Every day": "每天",
   "Every week": "每周",
   "At an interval": "每隔一段时间",

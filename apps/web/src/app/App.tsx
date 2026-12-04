@@ -9352,6 +9352,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       session.opened?.session_id,
                     ])}
                     profileId={settingsProfileId}
+                    serverOrigin={connection.endpoint}
                     client={protocol.client}
                     capabilities={session.capabilities!}
                     sessionId={session.opened!.session_id}

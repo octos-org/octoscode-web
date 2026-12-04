@@ -24,11 +24,14 @@ import {
 import { errorMessage } from "../../shared/errors.ts";
 import { CheckIcon, CloseIcon, CronIcon } from "../../ui/Icon.tsx";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
-import type { RunOutcome } from "./run-outcome.ts";
+import { runStatusText, type RunOutcome } from "./run-outcome.ts";
 import {
   TASK_TEMPLATES,
   describeSchedule,
   isFolderSchedule,
+  isEventSchedule,
+  isEmailSchedule,
+  isWebhookSchedule,
   draftSchedule,
   formatDateTime,
   initialDraft,
@@ -57,6 +60,7 @@ import styles from "./ScheduledTasksPage.module.css";
 
 interface ScheduledTasksPageProps {
   profileId?: string;
+  serverOrigin: string;
   client: OctosUiClient;
   capabilities: UiProtocolCapabilities;
   sessionId: string;
@@ -74,6 +78,7 @@ const CREATED_NOTICE_MS = 6_000;
 
 export function ScheduledTasksPage({
   profileId,
+  serverOrigin,
   client,
   capabilities,
   sessionId,
@@ -252,11 +257,17 @@ export function ScheduledTasksPage({
     }
   };
 
-  const folderSelected = draft.repeat === "folder";
-  const folderUnavailable = folderSelected && !state?.folderTriggerSupported;
+  const eventSelected =
+    draft.repeat === "folder" ||
+    draft.repeat === "webhook" ||
+    draft.repeat === "email";
+  const eventUnavailable =
+    (draft.repeat === "folder" && !state?.folderTriggerSupported) ||
+    (draft.repeat === "webhook" && !state?.webhookTriggerSupported) ||
+    (draft.repeat === "email" && !state?.emailTriggerSupported);
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    if (writesBlocked || !canCreate || folderUnavailable) return;
+    if (writesBlocked || !canCreate || eventUnavailable) return;
     const params = createParams(draft, message, sessionId);
     if (typeof params === "string") {
       listFailed.current = false;
@@ -264,7 +275,7 @@ export function ScheduledTasksPage({
       setErrorDetail(null);
       return;
     }
-    if (validWindow) {
+    if (validWindow && !eventSelected) {
       const bounds = validityPatch(windowBounds);
       if (typeof bounds === "string") {
         setError(t(bounds));
@@ -363,7 +374,10 @@ export function ScheduledTasksPage({
   const selected = state?.jobs.find((job) => job.id === selectedId);
   if (selected) {
     const outcome = outcomes.get(selected.id) ?? { kind: "never" };
-    const hasHistory = validWindow && supportsMethod(capabilities, CRON_RUNS);
+    const hasHistory =
+      validWindow &&
+      (!isEventSchedule(selected.schedule) || selected.eventHistory) &&
+      supportsMethod(capabilities, CRON_RUNS);
     const activeGeneration = mutationGeneration.current;
     const turn = !hasHistory && "turnId" in outcome ? outcome.turnId : null;
     const reason = outcomeReason(outcome, reasons, t);
@@ -382,6 +396,20 @@ export function ScheduledTasksPage({
           <dl className={styles.taskFacts}>
             <dt>{t("Task prompt preview")}</dt>
             <dd>{selected.message}</dd>
+            {isWebhookSchedule(selected.schedule) && (
+              <>
+                <dt>{t("Webhook endpoint")}</dt>
+                <dd>
+                  <code>
+                    {serverOrigin.replace(/\/$/, "") + selected.schedule.path}
+                  </code>
+                </dd>
+                <dt>{t("Webhook key alias")}</dt>
+                <dd>
+                  <code>{selected.schedule.key_env}</code>
+                </dd>
+              </>
+            )}
             <dt>{t("Next run")}</dt>
             <dd>
               {selected.enabled && selected.nextRun != null
@@ -451,7 +479,7 @@ export function ScheduledTasksPage({
             <h2>{t("Scheduled tasks")}</h2>
             <p>
               {t(
-                "Octos does these on schedule, even with this page closed, and posts each result to the conversation it was created in.",
+                "Tasks run when their schedule or trigger fires, even with this page closed. Results go to the original conversation.",
               )}
             </p>
           </div>
@@ -490,6 +518,8 @@ export function ScheduledTasksPage({
                   disabled={customCron}
                   onChange={patchDraft}
                   allowFolder={state?.folderTriggerSupported === true}
+                  allowWebhook={state?.webhookTriggerSupported === true}
+                  allowEmail={state?.emailTriggerSupported === true}
                 />
               </fieldset>
               <fieldset className={styles.group} disabled={writesBlocked}>
@@ -528,7 +558,7 @@ export function ScheduledTasksPage({
                   {t("The first line becomes the task's name.")}
                 </p>
               </fieldset>
-              <details className={styles.advanced} hidden={folderSelected}>
+              <details className={styles.advanced} hidden={eventSelected}>
                 <summary>{t("Advanced options")}</summary>
                 <div className={styles.fields}>
                   <label className={styles.field}>
@@ -561,7 +591,7 @@ export function ScheduledTasksPage({
                   )}
                 </p>
               </details>
-              {validWindow && (
+              {validWindow && !eventSelected && (
                 <fieldset className={styles.group} disabled={writesBlocked}>
                   <legend>{t("Validity window")}</legend>
                   <ValidityFields
@@ -573,7 +603,7 @@ export function ScheduledTasksPage({
               <div className={styles.submit}>
                 <button
                   type="submit"
-                  disabled={writesBlocked || folderUnavailable}
+                  disabled={writesBlocked || eventUnavailable}
                 >
                   {creating ? t("Creating…") : t("Create scheduled task")}
                 </button>
@@ -790,9 +820,7 @@ function JobRow({
           {reason}
         </p>
       ) : null}
-      {job.enabled &&
-      job.nextRun === null &&
-      !isFolderSchedule(job.schedule) ? (
+      {job.enabled && job.nextRun === null && !isEventSchedule(job.schedule) ? (
         <p className={styles.reason} role="alert">
           {t(
             "This enabled task has no next run and is not scheduled. Check its schedule and server version.",
@@ -869,6 +897,12 @@ function OutcomeIcon({ outcome }: { outcome: RunOutcome }) {
 
 function toneOf(outcome: RunOutcome): string {
   switch (outcome.kind) {
+    case "event":
+      if (outcome.status === "succeeded") return "success";
+      if (outcome.status === "failed") return "error";
+      return outcome.status === "queued" || outcome.status === "running"
+        ? "active"
+        : "neutral";
     case "succeeded":
       return "success";
     case "failed":
@@ -887,8 +921,13 @@ function outcomeReason(
   reasons: ReadonlyMap<string, string | null>,
   t: UiText,
 ) {
+  if (outcome.kind === "event") return outcome.reason;
   if (outcome.kind === "failed") return reasons.get(outcome.turnId);
   if (outcome.kind !== "undelivered") return null;
+  if (outcome.reason === "mailbox_unavailable")
+    return t(
+      "Could not read the selected mailbox. Check the account and folder on the server.",
+    );
   if (outcome.reason !== "session_open_required") return outcome.reason;
   return outcome.stopped
     ? t("Open the original conversation, then turn this task back on.")
@@ -903,6 +942,8 @@ function outcomeText(
   const when = "at" in outcome && outcome.at ? agoText(outcome.at, now, t) : "";
   const withTime = (label: string) => (when ? `${label} · ${when}` : label);
   switch (outcome.kind) {
+    case "event":
+      return withTime(t(runStatusText[outcome.status]));
     case "never":
       return t("Has not run yet");
     case "pending":
@@ -938,6 +979,8 @@ function outcomeText(
 function nextRunText(job: CronJob, now: number | null, t: UiText): string {
   if (!job.enabled) return t("Turned off");
   if (isFolderSchedule(job.schedule)) return t("Waiting for new files");
+  if (isWebhookSchedule(job.schedule)) return t("Waiting for a webhook");
+  if (isEmailSchedule(job.schedule)) return t("Waiting for new email");
   const next = job.nextRun;
   if (next === undefined || next === null) {
     return job.nextIn ?? t("Not scheduled");

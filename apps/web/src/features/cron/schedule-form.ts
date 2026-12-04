@@ -5,7 +5,15 @@ import type {
 import type { UiText } from "../preferences/ui-text.tsx";
 
 export type RepeatKind =
-  "daily" | "weekdays" | "monthly" | "weekly" | "interval" | "once" | "folder";
+  | "daily"
+  | "weekdays"
+  | "monthly"
+  | "weekly"
+  | "interval"
+  | "once"
+  | "folder"
+  | "webhook"
+  | "email";
 export type IntervalUnit = "minutes" | "hours";
 
 export const WEEKDAYS = [
@@ -22,6 +30,9 @@ export type Weekday = (typeof WEEKDAYS)[number]["value"];
 export interface ScheduleDraft {
   repeat: RepeatKind;
   folder: string;
+  webhookAlias: string;
+  mailboxAlias: string;
+  mailboxFolder: string;
   time: string;
   weekday: Weekday;
   monthDay: string;
@@ -45,6 +56,9 @@ export function initialDraft(timezone = browserTimezone()): ScheduleDraft {
   return {
     repeat: "daily",
     folder: "",
+    webhookAlias: "",
+    mailboxAlias: "",
+    mailboxFolder: "INBOX",
     time: "09:00",
     weekday: "MON",
     monthDay: "1",
@@ -66,6 +80,19 @@ export function draftSchedule(
   draft: ScheduleDraft,
   now = Date.now(),
 ): DraftSchedule | string {
+  if (draft.repeat === "email") {
+    const account_env = draft.mailboxAlias.trim();
+    const folder = draft.mailboxFolder.trim();
+    return /^[A-Z0-9]{1,48}$/.test(account_env) && /^[ -~]{1,128}$/.test(folder)
+      ? { schedule: { kind: "Email", account_env, folder } }
+      : "Enter an account alias and a mailbox folder.";
+  }
+  if (draft.repeat === "webhook") {
+    const key_env = draft.webhookAlias.trim();
+    return /^[A-Z0-9]{1,48}$/.test(key_env)
+      ? { schedule: { kind: "Webhook", key_env } }
+      : "Enter a key alias of up to 48 uppercase letters or digits.";
+  }
   if (draft.repeat === "folder") {
     const path = draft.folder;
     if (
@@ -147,6 +174,44 @@ export function isFolderSchedule(
   );
 }
 
+export function isWebhookSchedule(
+  schedule: unknown,
+): schedule is { kind: "Webhook"; key_env: string; path: string } {
+  return (
+    typeof schedule === "object" &&
+    schedule !== null &&
+    "kind" in schedule &&
+    schedule.kind === "Webhook" &&
+    "key_env" in schedule &&
+    typeof schedule.key_env === "string" &&
+    "path" in schedule &&
+    typeof schedule.path === "string"
+  );
+}
+
+export function isEventSchedule(schedule: unknown): boolean {
+  return (
+    isFolderSchedule(schedule) ||
+    isWebhookSchedule(schedule) ||
+    isEmailSchedule(schedule)
+  );
+}
+
+export function isEmailSchedule(
+  schedule: unknown,
+): schedule is { kind: "Email"; account_env: string; folder: string } {
+  return (
+    typeof schedule === "object" &&
+    schedule !== null &&
+    "kind" in schedule &&
+    schedule.kind === "Email" &&
+    "account_env" in schedule &&
+    typeof schedule.account_env === "string" &&
+    "folder" in schedule &&
+    typeof schedule.folder === "string"
+  );
+}
+
 export function calendarPreset(expr: string) {
   const fields = /^0 (\d{1,2}) (\d{1,2}) (\*|\d{1,2}) \* (\*|[A-Z,-]+)$/.exec(
     expr,
@@ -179,6 +244,9 @@ export function describeSchedule(
     timezone && timezone !== browserTimezone() ? ` (${timezone})` : "";
   if (isFolderSchedule(schedule))
     return t("New files in {folder}", { folder: schedule.path });
+  if (isWebhookSchedule(schedule)) return t("When a webhook arrives");
+  if (isEmailSchedule(schedule))
+    return t("New email in {folder}", { folder: schedule.folder });
   if (!schedule || typeof schedule !== "object") return "";
   const value = schedule as {
     every_ms?: unknown;
