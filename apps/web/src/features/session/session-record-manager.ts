@@ -113,6 +113,8 @@ export interface SessionRecord<Client extends ActiveSessionClient> {
   readonly controller: QueueBackedTurnController;
   /** Per-record blocking approvals/questions; resolution re-checks generation. */
   readonly interactions: SessionInteractionLedger;
+  /** Keep closed or seen connector handles retired when the user revisits a live turn. */
+  connectorRequests?: { turnId: string; ids: Set<string> };
   /** Selected-record marker; the pool/registry never resets the record. */
   selected: boolean;
   unread: boolean;

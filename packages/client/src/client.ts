@@ -6,6 +6,11 @@ import {
   parseBackgroundRunPage,
   supportsBackgroundRuns,
 } from "./background-runs.ts";
+import {
+  CONNECTOR_FORM_FEATURE,
+  CONNECTOR_FORM_RESPOND,
+  type ConnectorResponse,
+} from "./connector-elicitation.ts";
 import { supportsMethod } from "./interaction.ts";
 import { RULES_FEATURE } from "./approval-rules.ts";
 import {
@@ -183,6 +188,7 @@ export const EXTERNAL_DRIVER_V1_UI_FEATURE = "external_driver_v1";
 export const DEFAULT_UI_FEATURES = [
   RULES_FEATURE,
   "spend.limits.v1",
+  CONNECTOR_FORM_FEATURE,
   "catalog.bootstrap.v1",
   DELIVERED_TEXT_EDIT_FEATURE,
   DELIVERED_HTML_FEATURE,
@@ -811,6 +817,17 @@ export class OctosUiClient {
       async (value) =>
         (await loadInteractionResponses()).parseApprovalRespondResult(value),
     );
+  }
+
+  async respondConnectorField(params: ConnectorResponse): Promise<void> {
+    const reply = await this.request(CONNECTOR_FORM_RESPOND, params);
+    if (
+      !isRecord(reply) ||
+      reply.request_id !== params.request_id ||
+      reply.status !== (params.action === "accept" ? "submitted" : "cancelled")
+    ) {
+      throw new Error("Unrecognized connector response receipt");
+    }
   }
 
   respondUserQuestion(

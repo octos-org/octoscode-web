@@ -1,3 +1,4 @@
+import { ConnectorFieldPrompt } from "../features/connectors/ConnectorFieldPrompt.tsx";
 import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
 import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
 import { useAppBadge } from "../features/desktop/app-badge.ts";
@@ -133,6 +134,7 @@ import {
   branchAtSessionOpen,
   CORE_UI_METHODS,
   supportsFeature,
+  supportsConnectorForm,
   supportsMethod,
   supportsStorageUsage,
   supportsSessionBrowserView,
@@ -8343,6 +8345,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       {t("Dismiss")}
                     </button>
                   }
+                />
+              ) : null}
+              {session.connected &&
+              protocol.client &&
+              session.opened?.active_profile_id &&
+              !navigationPending &&
+              !openingSession &&
+              !readOnlyPeer &&
+              tabLock.state.kind !== "held-elsewhere" &&
+              supportsConnectorForm(session.capabilities) ? (
+                <ConnectorFieldPrompt
+                  key={protocol.authorityKey}
+                  client={protocol.client}
+                  profileId={session.opened.active_profile_id}
+                  sessionId={session.opened.session_id}
+                  activeTurnId={activeTurnId}
+                  currentTurnId={protocol.currentTurnId}
+                  claimRequest={protocol.claimConnectorRequest}
+                  composerRef={composerRef}
                 />
               ) : null}
               {!offlineHold && interactions.approval ? (

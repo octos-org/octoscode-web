@@ -583,6 +583,11 @@ const catalog: Readonly<Record<string, string>> = {
     "此配置档案中协作会话的简报与结果。",
   Budget: "预算",
   "Cache epoch": "缓存代次",
+  "{connector} needs a response": "{connector} 需要你填写信息",
+  "The connector could not accept this value. Edit it or cancel.":
+    "连接器未接受这个值。请修改或取消。",
+  "The connector response could not be confirmed.":
+    "未能确认连接器是否收到回应。",
   Cancel: "取消",
   "Cancel lane change": "取消通道更改",
   "Cancel skill change": "取消技能更改",

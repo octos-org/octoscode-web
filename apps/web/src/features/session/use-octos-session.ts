@@ -563,6 +563,8 @@ export interface OctosSessionRuntime {
     sessionId: string;
     profileId: string;
     isCurrent(): boolean;
+    currentTurnId(): string | null;
+    claimConnectorRequest(turnId: string, id: string): boolean;
     historyBinding(
       applyPrefill?: HistoryBindingOptions["applyPrefill"],
       onForkOpened?: HistoryBindingOptions["onForkOpened"],
@@ -4386,6 +4388,25 @@ export function useOctosSession({
       sessionId: currentSessionId(),
       profileId: activeProfileId(),
       isCurrent: isViewCurrent,
+      currentTurnId: () =>
+        isViewCurrent()
+          ? (viewRecord?.controller.queueSnapshot().active?.turnId ?? null)
+          : null,
+      claimConnectorRequest: (turnId, id) => {
+        if (
+          !viewRecord ||
+          !isViewCurrent() ||
+          viewRecord.controller.queueSnapshot().active?.turnId !== turnId
+        )
+          return false;
+        if (viewRecord.connectorRequests?.turnId !== turnId) {
+          viewRecord.connectorRequests = { turnId, ids: new Set() };
+        }
+        const ids = viewRecord.connectorRequests.ids;
+        if (ids.has(id)) return false;
+        ids.add(id);
+        return true;
+      },
       spawnAgents: (text) =>
         admitAgentSpawn(viewRecord, isViewCurrent, text, viewDraft?.effort),
       selectResumed: (record) => {
