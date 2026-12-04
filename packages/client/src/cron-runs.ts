@@ -25,7 +25,7 @@ const statuses = [
 type Status = (typeof statuses)[number];
 export interface CronRun {
   run_id: string;
-  trigger: "scheduled" | "manual";
+  trigger: "scheduled" | "manual" | "event";
   at_ms: number;
   status: Status;
   ended_at_ms?: number;
@@ -45,7 +45,9 @@ function isRun(x: unknown): x is CronRun {
     isRecord(x) &&
     typeof x.run_id === "string" &&
     !!x.run_id &&
-    (x.trigger === "scheduled" || x.trigger === "manual") &&
+    (x.trigger === "scheduled" ||
+      x.trigger === "manual" ||
+      x.trigger === "event") &&
     isInstant(x.at_ms) &&
     statuses.some((status) => status === x.status) &&
     (x.ended_at_ms === undefined || isInstant(x.ended_at_ms)) &&

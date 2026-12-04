@@ -29,6 +29,8 @@ export const CRON_DELETE = "cron/delete";
 
 export type CronCreateSchedule =
   | { kind: "Folder"; path: string }
+  | { kind: "Webhook"; key_env: string }
+  | { kind: "Email"; account_env: string; folder: string }
   | { kind: "At"; at_ms: number }
   | { kind: "Every"; every_ms: number }
   | { kind: "Cron"; expr: string };
@@ -53,6 +55,7 @@ export interface CronJob {
   schedule: unknown;
   message: string;
   channel?: string | null | undefined;
+  eventHistory?: boolean;
   lastRun?: string | null | undefined;
   lastStatus?: string | null | undefined;
   lastError?: string | null | undefined;
@@ -67,6 +70,8 @@ export interface CronJob {
 }
 export interface CronListResult {
   folderTriggerSupported?: boolean;
+  webhookTriggerSupported?: boolean;
+  emailTriggerSupported?: boolean;
   jobs: CronJob[];
   count: number;
   gatewayRunning: boolean;
@@ -110,6 +115,7 @@ export function parseCronJob(value: unknown): CronJob | null {
     enabled: value.enabled,
     schedule: value.schedule,
     message: value.message,
+    ...(value.event_history === true ? { eventHistory: true } : {}),
     channel: value.channel as string | null | undefined,
     lastRun: value.last_run as string | null | undefined,
     lastStatus: value.last_status as string | null | undefined,
@@ -139,6 +145,12 @@ export function parseCronList(value: unknown): CronListResult | null {
     : {
         ...(value.folder_trigger_supported === true
           ? { folderTriggerSupported: true }
+          : {}),
+        ...(value.webhook_trigger_supported === true
+          ? { webhookTriggerSupported: true }
+          : {}),
+        ...(value.email_trigger_supported === true
+          ? { emailTriggerSupported: true }
           : {}),
         jobs: jobs as CronJob[],
         count: value.count,

@@ -16,6 +16,8 @@ const REPEATS: readonly { value: RepeatKind; label: string }[] = [
   { value: "interval", label: "At an interval" },
   { value: "once", label: "Once" },
   { value: "folder", label: "When new files arrive" },
+  { value: "webhook", label: "When a webhook arrives" },
+  { value: "email", label: "When new email arrives" },
 ];
 
 export function ScheduleChoices({
@@ -23,20 +25,28 @@ export function ScheduleChoices({
   disabled,
   onChange,
   allowFolder,
+  allowWebhook = false,
+  allowEmail = false,
 }: {
   draft: ScheduleDraft;
   disabled: boolean;
   onChange: (patch: Partial<ScheduleDraft>) => void;
   allowFolder: boolean;
+  allowWebhook?: boolean;
+  allowEmail?: boolean;
 }) {
   const t = useUiText();
   const name = useId();
+  const offered = REPEATS.filter(
+    ({ value }) =>
+      (value !== "folder" || allowFolder) &&
+      (value !== "webhook" || allowWebhook) &&
+      (value !== "email" || allowEmail),
+  );
   return (
     <>
       <div className={styles.choices}>
-        {REPEATS.filter(
-          (repeat) => repeat.value !== "folder" || allowFolder,
-        ).map((repeat) => (
+        {offered.map((repeat) => (
           <label key={repeat.value} className={styles.choice}>
             <input
               type="radio"
@@ -49,7 +59,7 @@ export function ScheduleChoices({
           </label>
         ))}
       </div>
-      {(draft.repeat !== "folder" || allowFolder) && (
+      {offered.some(({ value }) => value === draft.repeat) && (
         <RepeatFields draft={draft} disabled={disabled} onChange={onChange} />
       )}
     </>
@@ -65,6 +75,55 @@ function RepeatFields({
   onChange: (patch: Partial<ScheduleDraft>) => void;
 }) {
   const t = useUiText();
+  if (draft.repeat === "email") {
+    return (
+      <>
+        <label className={styles.field}>
+          {t("Mailbox account alias")}
+          <input
+            value={draft.mailboxAlias}
+            disabled={disabled}
+            onChange={(event) => onChange({ mailboxAlias: event.target.value })}
+          />
+          <small>
+            {t(
+              "Set OCTOS_IMAP_ACCOUNT_<PROFILE>__<ALIAS> on the server for a dedicated inbox.",
+            )}
+          </small>
+        </label>
+        <label className={styles.field}>
+          {t("Mailbox folder")}
+          <input
+            value={draft.mailboxFolder}
+            disabled={disabled}
+            onChange={(event) =>
+              onChange({ mailboxFolder: event.target.value })
+            }
+          />
+        </label>
+        <p className={styles.hint}>
+          {t("Sending email always requires your approval.")}
+        </p>
+      </>
+    );
+  }
+  if (draft.repeat === "webhook") {
+    return (
+      <label className={styles.field}>
+        {t("Webhook key alias")}
+        <input
+          value={draft.webhookAlias}
+          disabled={disabled}
+          onChange={(event) => onChange({ webhookAlias: event.target.value })}
+        />
+        <small>
+          {t(
+            "Set OCTOS_WEBHOOK_KEY_<PROFILE>__<ALIAS> on the server. Use uppercase for the profile and replace hyphens with underscores.",
+          )}
+        </small>
+      </label>
+    );
+  }
   if (draft.repeat === "folder") {
     return (
       <>

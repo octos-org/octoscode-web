@@ -17,17 +17,14 @@ import { useUiText } from "../preferences/ui-text.tsx";
 import { errorMessage } from "../../shared/errors.ts";
 import { randomUUID } from "../../shared/uuid.ts";
 import { ScheduledJobEditor } from "./ScheduledJobEditor.tsx";
-import { formatDateTime, isFolderSchedule } from "./schedule-form.ts";
+import { formatDateTime, isEventSchedule } from "./schedule-form.ts";
 import styles from "./ScheduledTasksPage.module.css";
-
-const statusText = {
-  queued: "Queued",
-  running: "Running",
-  succeeded: "Succeeded",
-  failed: "Failed",
-  interrupted: "Interrupted",
-  unknown: "Unknown",
-};
+import { runStatusText } from "./run-outcome.ts";
+const triggerText = {
+  scheduled: "Scheduled run",
+  manual: "Manual run",
+  event: "Event-triggered run",
+} as const;
 interface Props {
   client: OctosUiClient;
   capabilities: UiProtocolCapabilities;
@@ -47,10 +44,11 @@ export function ScheduledJobManagement({
   onOpenTurn,
 }: Props) {
   const t = useUiText();
-  const feature =
-    !isFolderSchedule(job.schedule) &&
-    supportsFeature(capabilities, CRON_MANAGEMENT);
-  const canRead = feature && supportsMethod(capabilities, CRON_RUNS);
+  const management = supportsFeature(capabilities, CRON_MANAGEMENT);
+  const feature = management && !isEventSchedule(job.schedule);
+  const canRead =
+    (feature || (management && job.eventHistory)) &&
+    supportsMethod(capabilities, CRON_RUNS);
   const canEdit =
     feature &&
     supportsMethod(capabilities, CRON_UPDATE) &&
@@ -197,11 +195,8 @@ export function ScheduledJobManagement({
             <ol>
               {history.runs.map((run) => (
                 <li key={run.run_id}>
-                  <strong>{t(statusText[run.status])}</strong> ·{" "}
-                  {formatDateTime(run.at_ms)} ·{" "}
-                  {run.trigger === "manual"
-                    ? t("Manual run")
-                    : t("Scheduled run")}
+                  <strong>{t(runStatusText[run.status])}</strong> ·{" "}
+                  {formatDateTime(run.at_ms)} · {t(triggerText[run.trigger])}
                   {run.ended_at_ms !== undefined && (
                     <p>
                       {t("Finished at {time}", {

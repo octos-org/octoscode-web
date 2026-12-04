@@ -5,6 +5,20 @@ import type {
   ProjectionEnvelopeV2,
 } from "@octos-org/octoscode-client/protocol";
 
+export const runStatusText = {
+  queued: "Queued",
+  running: "Running",
+  succeeded: "Succeeded",
+  failed: "Failed",
+  interrupted: "Interrupted",
+  unknown: "Unknown",
+} as const;
+type EventStatus = keyof typeof runStatusText;
+
+function isEventStatus(value: string | null | undefined): value is EventStatus {
+  return typeof value === "string" && Object.hasOwn(runStatusText, value);
+}
+
 /**
  * How a job's last run went.
  *
@@ -21,6 +35,7 @@ import type {
  */
 export type RunOutcome =
   | { kind: "never" }
+  | { kind: "event"; status: EventStatus; at: number; reason: string | null }
   | {
       kind: "undelivered";
       at: number | null;
@@ -174,6 +189,17 @@ export function runOutcomes(
       });
     } else if (at !== null && job.lastStatus === "reserved") {
       outcomes.set(job.id, { kind: "reserved", at });
+    } else if (
+      job.eventHistory &&
+      at !== null &&
+      isEventStatus(job.lastStatus)
+    ) {
+      outcomes.set(job.id, {
+        kind: "event",
+        status: job.lastStatus,
+        at,
+        reason: job.lastError ?? null,
+      });
     } else if (at === null) {
       outcomes.set(job.id, { kind: "never" });
     } else {
