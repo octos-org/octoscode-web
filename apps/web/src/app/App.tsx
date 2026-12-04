@@ -1342,6 +1342,50 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     const key = url.searchParams.get("s");
     return key ? { key, reference: parseSavedSessionReference(key) } : null;
   });
+  const [groupLink, setGroupLink] = useState(() => {
+    const url = new URL(window.location.href);
+    return url.searchParams.has("s") || swarmLocation(url) !== null
+      ? null
+      : url.searchParams.get("session_ref");
+  });
+  useEffect(() => {
+    const client = protocol.client;
+    if (
+      !groupLink ||
+      !client ||
+      !session.authenticated ||
+      !session.capabilities
+    )
+      return;
+    const controller = new AbortController();
+    const resolve = supportsMethod(session.capabilities, "catalog/bootstrap")
+      ? client.resolveSessionCatalogReference(groupLink, controller.signal)
+      : Promise.resolve(null);
+    void resolve
+      .catch(() => null)
+      .then((target) => {
+        if (controller.signal.aborted) return;
+        const reference = target
+          ? parseSavedSessionReference(JSON.stringify(target))
+          : null;
+        const key = reference
+          ? JSON.stringify([
+              reference.workspaceRoot,
+              reference.profileId,
+              reference.sessionId,
+            ])
+          : groupLink;
+        setSavedLink({ key, reference });
+        setGroupLink(null);
+        if (reference) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("session_ref");
+          url.searchParams.set("s", key);
+          window.history.replaceState(window.history.state, "", url);
+        }
+      });
+    return () => controller.abort();
+  }, [groupLink, protocol.client, session.authenticated, session.capabilities]);
   const [savedLinkOpening, setSavedLinkOpening] = useState(false);
   const [savedLinkError, setSavedLinkError] = useState<
     "draft" | "busy" | "gone" | "failed" | null
@@ -5199,6 +5243,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setSavedLink(null);
     setSavedLinkError(null);
     const url = new URL(window.location.href);
+    url.searchParams.delete("session_ref");
     if (activeSessionKey) url.searchParams.set("s", activeSessionKey);
     else url.searchParams.delete("s");
     window.history.replaceState(null, "", url);

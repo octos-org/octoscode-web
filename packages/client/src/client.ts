@@ -1027,6 +1027,31 @@ export class OctosUiClient {
     );
   }
 
+  async resolveSessionCatalogReference(reference: string, signal: AbortSignal) {
+    if (!reference || reference.length > 256) return null;
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      signal.throwIfAborted();
+      const page = await this.request("catalog/bootstrap", {
+        limit: 100,
+        cursor,
+      });
+      if (!isRecord(page) || !Array.isArray(page.sessions)) return null;
+      const row = page.sessions.find(
+        (item: unknown) => isRecord(item) && item.session_ref === reference,
+      );
+      if (isRecord(row) && isRecord(row.workspace)) {
+        return [row.workspace.canonical_path, row.profile_id, row.session_id];
+      }
+      if (typeof page.next_cursor !== "string" || seen.has(page.next_cursor))
+        return null;
+      cursor = page.next_cursor;
+      seen.add(cursor);
+    } while (cursor);
+    return null;
+  }
+
   readSessionBrowser(sessionRef: string) {
     return this.validatedRequest(
       SESSION_BROWSER_READ,

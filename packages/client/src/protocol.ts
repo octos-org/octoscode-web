@@ -161,7 +161,7 @@ export type {
 export { parseProjectionEnvelope } from "./projection.ts";
 export { parseSessionOpenResult } from "./session.ts";
 export { parseReplayLossyEvent } from "./replay-events.ts";
-export { parseSessionHydrateResult } from "./hydrate.ts";
+export { parseImGroupSender, parseSessionHydrateResult } from "./hydrate.ts";
 export {
   isPreviewId,
   parseDiffPreviewGetResult,
