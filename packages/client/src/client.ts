@@ -682,6 +682,19 @@ export class OctosUiClient {
     );
   }
 
+  async snapshotShares(
+    sessionId: string,
+    capabilities: UiProtocolCapabilities,
+  ) {
+    const { snapshotShareCommands } = await import("./snapshot-shares.ts");
+    return snapshotShareCommands(
+      this.invoke,
+      sessionId,
+      capabilities,
+      this.options.endpoint,
+    );
+  }
+
   /** Authenticated blob transfer stays separate from the WebSocket RPC wire. */
   async mediaCommands(
     sessionId: string,

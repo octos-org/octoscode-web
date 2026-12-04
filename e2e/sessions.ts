@@ -1,6 +1,14 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { COMPOSER_PLACEHOLDER } from "./fixture-session";
 
+export function warnsOnLeave(page: Page) {
+  return page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+}
+
 /**
  * The product sidebar, addressed by CSS so it still resolves while an
  * approval or question dialog hides it from role queries.

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "mock:server": "node scripts/mock-ui-server.mjs",
-    "build": "vite build",
+    "build": "vite build && vite build --config vite.share.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },
