@@ -10,6 +10,7 @@ import {
   isRecord,
   parseProjectionEnvelope,
   parseFileMutationNotice,
+  parseImGroupSender,
   type SessionHydrateResult,
   type SessionOpened,
   type UiProtocolCapabilities,
@@ -134,6 +135,7 @@ export interface SessionRecord<Client extends ActiveSessionClient> {
    * selected record's timeline. A background A2 must never mutate B's view.
    */
   timeline: TimelineEntry[];
+  groupSender?: { turnId: string; title: string };
   /** Retained file changes, including mutations received while in the background. */
   changes: SessionFileChange[];
   /** Only notices carrying both the turn and path can identify its historical diff. */
@@ -1215,8 +1217,18 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
       notification.method === CORE_UI_METHODS.TURN_STARTED &&
       isRecord(notification.params) &&
       notification.params.session_id === record.scope.sessionId
-    )
+    ) {
       record.serverResuming = false;
+      const sender = parseImGroupSender(notification.params.im_sender);
+      if (sender && typeof notification.params.turn_id === "string") {
+        record.groupSender = {
+          turnId: notification.params.turn_id,
+          title: sender.display_label ?? sender.sender_id,
+        };
+      } else {
+        delete record.groupSender;
+      }
+    }
     record.controller.observeSteerDropped(notification);
     if (
       supportsFeature(
@@ -1255,6 +1267,16 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
       );
     }
     record.timeline = foldNotification(record.timeline, notification);
+    const groupSender = record.groupSender;
+    if (groupSender) {
+      record.timeline = record.timeline.map((entry) =>
+        entry.kind === "user" &&
+        entry.turnId === groupSender.turnId &&
+        entry.title !== groupSender.title
+          ? { ...entry, title: groupSender.title }
+          : entry,
+      );
+    }
     if (notification.method === CORE_UI_METHODS.PROJECTION_ENVELOPE) {
       const envelope = parseProjectionEnvelope(notification.params);
       const data = envelope?.payload.data;

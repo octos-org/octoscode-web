@@ -131,6 +131,38 @@ const catalog: Readonly<Record<string, string>> = {
     "服务器未提供此工作区中能唯一标识该会话的通知引用。",
   "Delivery status updated {time}": "投递状态更新于 {time}",
   "Conversation IM notifications": "会话 IM 通知",
+  "Workspace group bindings": "工作区群绑定",
+  "Could not load workspace group bindings.": "无法读取工作区群绑定。",
+  "Group binding saved.": "群绑定已保存。",
+  "Group binding revoked.": "群绑定已解除。",
+  "Group bindings changed. Review the server roster before saving again.":
+    "群绑定有变更。请核对服务器上的成员名单后再保存。",
+  "Could not reload group bindings.": "无法重新读取群绑定。",
+  "The private approval destination is unavailable.": "私聊审批去向不可用。",
+  "Group pairing expired. Start a new pairing.": "群配对已过期。请重新配对。",
+  "Could not confirm the group binding change. Refresh or retry.":
+    "无法确认群绑定变更。请刷新或重试。",
+  "Everyone in the group can read its replies. Approvals go to the owner's private chat.":
+    "群内所有人都能看到回复。审批请求仅发给主人私聊。",
+  "No groups are bound to this workspace.": "此工作区尚未绑定群。",
+  "Pending group pairing": "待确认的群配对",
+  "Private approval destination": "私聊审批去向",
+  "A verified private Telegram or Feishu destination is required to pair a group.":
+    "配对群前需要已验证的 Telegram 或飞书私聊去向。",
+  "Pair a group": "配对群",
+  "Refresh group bindings": "刷新群绑定",
+  "In the group, mention the selected bot and include this command. Then refresh group bindings.":
+    "在群内 @ 所选机器人并附上此命令，然后刷新群绑定。",
+  "Pairing expires at {time}": "配对于 {time} 过期",
+  "Current server roster": "服务器当前成员名单",
+  "View only": "只读",
+  "No members yet.": "尚无成员。",
+  "Member ID": "成员 ID",
+  "Remove member": "移除成员",
+  "Add member": "添加成员",
+  "Save group binding": "保存群绑定",
+  "Confirm group removal": "确认解除群绑定",
+  "Remove group binding": "解除群绑定",
   "Scheduled task IM notifications": "定时任务 IM 通知",
   "This server does not provide IM notification settings.":
     "此服务器不支持 IM 通知设置。",
