@@ -565,6 +565,7 @@ export interface OctosSessionRuntime {
     isCurrent(): boolean;
     currentTurnId(): string | null;
     claimConnectorRequest(turnId: string, id: string): boolean;
+    refreshCapabilities(): Promise<void>;
     historyBinding(
       applyPrefill?: HistoryBindingOptions["applyPrefill"],
       onForkOpened?: HistoryBindingOptions["onForkOpened"],
@@ -4388,6 +4389,14 @@ export function useOctosSession({
       sessionId: currentSessionId(),
       profileId: activeProfileId(),
       isCurrent: isViewCurrent,
+      refreshCapabilities: async () => {
+        const authority = currentAuthority();
+        if (viewRecord && authority && isViewCurrent())
+          await viewRecord.runtime.refreshSessionCapabilities(
+            authority.client,
+            authority.sessionId,
+          );
+      },
       currentTurnId: () =>
         isViewCurrent()
           ? (viewRecord?.controller.queueSnapshot().active?.turnId ?? null)

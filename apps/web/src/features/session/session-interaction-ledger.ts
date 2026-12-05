@@ -55,6 +55,7 @@ export interface SessionInteractionResolution {
 }
 export interface SessionInteractionClient {
   respondApproval(params: {
+    session_ref?: string;
     rule_commit?: RuleCommit;
     session_id: string;
     approval_id: string;
@@ -75,6 +76,7 @@ export interface SessionInteractionLedgerOptions {
     client: SessionInteractionClient;
     sessionId: string;
     capabilities?: UiProtocolCapabilities | undefined;
+    sessionRef?: string | undefined;
     ready?: boolean;
   } | null;
 }
@@ -471,7 +473,12 @@ export class SessionInteractionLedger {
           throw new Error("This approval requires one confirmed manifest");
         result = await authority.client.respondApproval({
           ...(resolution.ruleCommit
-            ? { rule_commit: resolution.ruleCommit }
+            ? {
+                rule_commit: resolution.ruleCommit,
+                ...(authority.sessionRef
+                  ? { session_ref: authority.sessionRef }
+                  : {}),
+              }
             : {}),
           // Split-wire requests carry the topic separately. Response RPCs do
           // not: use this exact, generation-checked owning SessionKey.

@@ -370,6 +370,7 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
           client: authority.client as unknown as SessionInteractionClient,
           sessionId: authority.sessionId,
           capabilities: authority.capabilities,
+          sessionRef: authority.opened?.session_ref,
           ready:
             runtime.getSnapshot().phase === "ready" &&
             runtime.getSnapshot().status === "connected",

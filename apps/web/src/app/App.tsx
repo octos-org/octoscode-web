@@ -60,7 +60,10 @@ import { ServerSpendingLimits } from "../features/usage/ServerSpendingLimits.tsx
 import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
 import { useSpendingLimits } from "../features/usage/spending-limits.ts";
 import { swarmLocation, writeSwarmLocation } from "../features/swarm/route.ts";
-import { canListRules } from "@octos-org/octoscode-client/approval-rules";
+import {
+  canListRules,
+  canReadRuleMode,
+} from "@octos-org/octoscode-client/approval-rules";
 import { sessionUsage } from "../features/composer-bar/session-usage.ts";
 import { draftEstimate } from "../features/composer-bar/draft-estimate.ts";
 import { useLiveContext } from "../features/context/live-context.ts";
@@ -6944,11 +6947,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     protocol.client &&
     session.opened &&
     session.capabilities &&
-    canListRules(session.capabilities)
+    (canListRules(session.capabilities) ||
+      canReadRuleMode(session.capabilities))
       ? {
           client: protocol.client,
           caps: session.capabilities,
           sessionId: session.opened.session_id,
+          sessionRef: session.opened.session_ref,
           writable:
             !remote &&
             !readOnlyPeer &&
@@ -6959,6 +6964,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const ruleContextKey = JSON.stringify([
     protocol.authorityKey,
     session.opened?.session_id,
+    session.opened?.session_ref,
     activeWorkspacePath,
     ruleContext?.writable,
   ]);
@@ -10115,6 +10121,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <ApprovalRules
                           key={ruleContextKey}
                           context={ruleContext}
+                          refreshCapabilities={protocol.refreshCapabilities}
                           {...(viewRememberedApprovals
                             ? {
                                 onRemembered: () => {
@@ -10342,7 +10349,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     {session.authenticated &&
                       session.opened &&
                       session.capabilities &&
-                      !canListRules(session.capabilities) && (
+                      !ruleContext && (
                         <p>
                           {t(
                             "This server does not offer workspace approval rules.",

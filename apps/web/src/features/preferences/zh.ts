@@ -4725,6 +4725,14 @@ const catalog: Readonly<Record<string, string>> = {
   "You can view approval rules for this workspace.":
     "当前可查看此工作区的审批规则。",
   "Approval rules": "审批规则",
+  "Managed approvals are on.": "受管审批已启用。",
+  "Managed approvals are off.": "受管审批已关闭。",
+  "Managed approvals use tools whose targets Core can verify. Turning them off keeps saved rules inactive.":
+    "受管审批只使用 Core 能核验目标的工具。关闭后，已保存的规则会保留并暂停生效。",
+  "Enable managed approvals": "启用受管审批",
+  "Disable managed approvals": "关闭受管审批",
+  "Could not confirm the approval mode change. Review the current mode and retry.":
+    "无法确认审批模式变更，请核对当前模式后重试。",
   "Core confirmed revision {revision}.": "Core 已确认修订 {revision}。",
   "Could not load approval rules.": "无法加载审批规则。",
   "Permission to change rules was refused.": "服务器拒绝了修改规则的请求。",
