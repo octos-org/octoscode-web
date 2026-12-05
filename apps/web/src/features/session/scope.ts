@@ -2,6 +2,7 @@ import {
   CORE_UI_METHODS,
   isRecord,
   type RpcNotification,
+  type SessionOpened,
 } from "@octos-org/octoscode-client/protocol";
 
 export function matchesSessionScope(
@@ -49,6 +50,35 @@ export function notificationMatchesSessionScope(
       ? notification.params.topic
       : undefined;
   return matchesSessionScope(expected, received, topic);
+}
+
+export function notificationMatchesOpenedSession(
+  notification: RpcNotification,
+  opened: SessionOpened,
+  ambiguous: boolean,
+): boolean {
+  if (!notificationMatchesSessionScope(notification, opened.session_id))
+    return false;
+  const params = notification.params;
+  if (!isRecord(params) || params.session_id === undefined) return true;
+  if (
+    params.session_ref !== undefined &&
+    params.session_ref !== opened.session_ref
+  )
+    return false;
+  const cursor = params.cursor ?? params.last_durable_cursor;
+  if (
+    (opened.session_ref || ambiguous) &&
+    opened.cursor &&
+    isRecord(cursor) &&
+    typeof cursor.stream === "string"
+  ) {
+    return cursor.stream === opened.cursor.stream;
+  }
+  return (
+    !ambiguous ||
+    (!!opened.session_ref && params.session_ref === opened.session_ref)
+  );
 }
 
 function normalizedTopic(topic: string | undefined): string | undefined {

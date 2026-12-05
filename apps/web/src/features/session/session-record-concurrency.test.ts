@@ -10,6 +10,7 @@ import {
   hydrate,
   open,
   rows,
+  expectStarts,
   starts,
   startsFor,
   terminal,
@@ -33,11 +34,7 @@ describe("SessionRecordManager three-record concurrency", () => {
       enqueue(b, "B2");
       enqueue(c, "C1");
       enqueue(c, "C2");
-      expect(starts(h.client)).toEqual([
-        ["A", "A1"],
-        ["B", "B1"],
-        ["C", "C1"],
-      ]);
+      expectStarts(h.client, "A/A1", "B/B1", "C/C1");
       // A's active turn hits a REAL approval; only A's ledger is waiting.
       h.client.emit(approvalRequested("A", "A1", "ap-A1"));
       expect(a.interactions.getSnapshot().approval?.body).toBe("body-ap-A1");
@@ -72,13 +69,7 @@ describe("SessionRecordManager three-record concurrency", () => {
       expect(starts(h.client)).toContainEqual(["C", "C2"]);
       h.client.emit(terminal("C", "C2", 3));
       await flush();
-      expect(starts(h.client)).toEqual([
-        ["A", "A1"],
-        ["B", "B1"],
-        ["C", "C1"],
-        ["B", "B2"],
-        ["C", "C2"],
-      ]);
+      expectStarts(h.client, "A/A1", "B/B1", "C/C1", "B/B2", "C/C2");
       // A's second turn NEVER started while blocked.
       expect(startsFor(h.client, "A")).toEqual(["A1"]);
       // FOREIGN resolution: B-scoped decision for A's approval id must NOT
@@ -127,14 +118,7 @@ describe("SessionRecordManager three-record concurrency", () => {
       await a2Entered;
       h.client.emit(terminal("A", "A2", 12));
       await flush();
-      expect(starts(h.client)).toEqual([
-        ["A", "A1"],
-        ["B", "B1"],
-        ["C", "C1"],
-        ["B", "B2"],
-        ["C", "C2"],
-        ["A", "A2"],
-      ]);
+      expectStarts(h.client, "A/A1", "B/B1", "C/C1", "B/B2", "C/C2", "A/A2");
       // Exact OWNING timelines; no cross-session contamination.
       for (const [record, first, second, reply] of [
         [a, "A1", "A2", "a1"],
@@ -205,10 +189,7 @@ describe("SessionRecordManager three-record concurrency", () => {
       await boundedWait("reconnect A2 start", a2Entered);
       h.client.emit(terminal("A", "A2", 7));
       await flush();
-      expect(starts(h.client)).toEqual([
-        ["A", "A1"],
-        ["A", "A2"],
-      ]);
+      expectStarts(h.client, "A/A1", "A/A2");
       expect(h.client.status).toBe("connected");
     } finally {
       h.manager.suspendRecords();

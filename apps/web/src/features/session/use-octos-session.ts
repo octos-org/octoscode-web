@@ -4539,6 +4539,7 @@ function isFatalSessionContractError(message: string): boolean {
     // Hydrate landed on a different session than the one we opened —
     // retrying would loop forever on a routing fault (see issue #13).
     message === "session/hydrate returned another session" ||
+    message === "session/hydrate returned another workspace stream" ||
     message.startsWith("session/hydrate returned session ")
   );
 }
