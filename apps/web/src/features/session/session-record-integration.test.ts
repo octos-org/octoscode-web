@@ -14,7 +14,7 @@ import {
   hydrate,
   open,
   rows,
-  starts,
+  expectStarts,
   terminal,
 } from "./session-record-test-fixture.ts";
 
@@ -25,16 +25,40 @@ import {
 // folding, background FIFO drain, loss freeze without ambiguous replay, and
 // recovery superseded by epoch/client/evict/abort or a scope mismatch.
 describe("SessionRecordManager real record/controller/runtime integration", () => {
-  it("admits caller UUID once and folds optimistic, canonical echo, and legacy twins exactly once", async () => {
+  it("isolates workspaces sharing an ID and folds the owning turn exactly once", async () => {
     const h = harness({ presentation: true });
-    const a = await open(h, "A");
+    const defaults = h.client.openedFor;
+    h.client.openedFor = (id, cwd = "") => ({
+      ...defaults(id),
+      workspace_root: cwd,
+      session_ref: cwd,
+      cursor: { stream: cwd, seq: 1 },
+    });
+    h.client.hydratedFor = (id, ref = "") =>
+      hydrate(id, { cursor: { stream: ref, seq: 1 } });
+    const a = await open(h, "A", "/A");
+    const b = await open(h, "A", "/B");
+    h.manager.select(a.scope);
+    h.client.emit(turnNotification(CORE_UI_METHODS.TURN_STARTED, "A", "B1"));
+    h.client.emit(envelope("A", "B1", 1, "user_message", { text: "B1" }, "/B"));
+    expect(h.view.timeline).toEqual([]);
+    expect(a.controller.activeTurnOwnership()).toBe("none");
+    h.manager.select(b.scope);
+    expect(rows(b)).toEqual([["user:B1", "B1"]]);
     h.manager.select(a.scope);
     enqueue(a, "A1");
     expect(a.controller.enqueueTurn({ turnId: "A1", text: "duplicate" })).toBe(
       false,
     );
-    h.client.emit(envelope("A", "A1", 1, "user_message", { text: "A1" }));
-    const delta = envelope("A", "A1", 2, "assistant_delta", { text: "hello" });
+    h.client.emit(envelope("A", "A1", 1, "user_message", { text: "A1" }, "/A"));
+    const delta = envelope(
+      "A",
+      "A1",
+      2,
+      "assistant_delta",
+      { text: "hello" },
+      "/A",
+    );
     h.client.emit(delta);
     h.client.emit(delta);
     h.client.emit(
@@ -42,10 +66,12 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
         text: "hello",
       }),
     );
-    h.client.emit(terminal("A", "A1", 3));
+    h.client.emit(
+      envelope("A", "A1", 3, "turn_terminal", { outcome: "completed" }, "/A"),
+    );
     h.client.emit(turnNotification(CORE_UI_METHODS.TURN_COMPLETED, "A", "A1"));
     await flush();
-    expect(starts(h.client)).toEqual([["A", "A1"]]);
+    expectStarts(h.client, "A/A1");
     expect(rows(a)).toEqual([
       ["user:A1", "A1"],
       ["assistant:A1:default", "hello"],
@@ -84,7 +110,7 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
     h.client.setStatus("connected");
     const recovered = h.manager.recoverRecords(new AbortController().signal);
     await flush();
-    expect(starts(h.client)).toEqual([["A", "A1"]]);
+    expectStarts(h.client, "A/A1");
     expect(b.runtime.currentAuthority()).toBeNull();
     recovery.resolve(
       hydrate("A", {
@@ -106,27 +132,19 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
       "rehydrated",
       "rehydrated",
     ]);
-    expect(starts(h.client)).toEqual([
-      ["A", "A1"],
-      ["A", "A2"],
-    ]);
+    expectStarts(h.client, "A/A1", "A/A2");
     // Upstream v0.10.0 renders the hydrated interrupted A1 as a stopped row.
-    expect(rows(a)).toEqual([
+    const resumedRows = [
       ["user:A1", "A1"],
       ["terminal:A1", "This turn was stopped before it completed."],
       ["user:A2", "A2"],
-    ]);
+    ];
+    expect(rows(a)).toEqual(resumedRows);
     h.client.emit(terminal("A", "A2", 10));
     await flush();
-    expect(starts(h.client)).toEqual([
-      ["A", "A1"],
-      ["A", "A2"],
-      ["A", "A3"],
-    ]);
+    expectStarts(h.client, "A/A1", "A/A2", "A/A3");
     expect(rows(a)).toEqual([
-      ["user:A1", "A1"],
-      ["terminal:A1", "This turn was stopped before it completed."],
-      ["user:A2", "A2"],
+      ...resumedRows,
       ["terminal:A2", ""],
       ["user:A3", "A3"],
     ]);

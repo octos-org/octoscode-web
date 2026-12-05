@@ -572,6 +572,7 @@ export interface SessionOpenResult {
 
 export interface SessionHydrateParams {
   session_id: string;
+  session_ref?: string;
   after?: UiCursor;
   include?: Array<
     "messages" | "complete_messages" | "threads" | "turns" | "pending_approvals"

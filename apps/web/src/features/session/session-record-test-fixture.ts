@@ -69,7 +69,9 @@ export class PooledClient extends SessionTransport {
   private readonly startEntered: Array<() => void> = [];
   startGate: ((params: TurnStartParams) => Promise<unknown>) | null = null;
   checkStart: (params: TurnStartParams) => void = () => undefined;
-  openedFor: (sessionId: string) => SessionOpened = (sessionId) => ({
+  openedFor: (sessionId: string, cwd?: string) => SessionOpened = (
+    sessionId,
+  ) => ({
     session_id: sessionId,
     active_profile_id: "coding",
     workspace_root: "/srv/project",
@@ -77,7 +79,9 @@ export class PooledClient extends SessionTransport {
   });
   hydratedFor: (
     sessionId: string,
-  ) => SessionHydrateResult | Promise<SessionHydrateResult> = hydrate;
+    sessionRef?: string,
+  ) => SessionHydrateResult | Promise<SessionHydrateResult> = (sessionId) =>
+    hydrate(sessionId);
 
   constructor() {
     super();
@@ -94,14 +98,14 @@ export class PooledClient extends SessionTransport {
 
   async openSession(params: SessionOpenParams): Promise<SessionOpenResult> {
     this.opens.push(params);
-    return { opened: this.openedFor(params.session_id) };
+    return { opened: this.openedFor(params.session_id, params.cwd) };
   }
 
   async hydrateSession(
     params: SessionHydrateParams,
   ): Promise<SessionHydrateResult> {
     this.hydrates.push(params);
-    return this.hydratedFor(params.session_id);
+    return this.hydratedFor(params.session_id, params.session_ref);
   }
 
   /** Subscribe before the terminal that advances the FIFO. */
@@ -276,9 +280,13 @@ export function harness(
 
 export type Harness = ReturnType<typeof harness>;
 
-export async function open(h: Harness, sessionId: string) {
+export async function open(
+  h: Harness,
+  sessionId: string,
+  cwd = "/srv/project",
+) {
   return h.manager.openOnRecord(
-    config(sessionId),
+    { ...config(sessionId), cwd },
     h.pool.client,
     new AbortController().signal,
   );
@@ -294,6 +302,7 @@ export function envelope(
   seq: number,
   type: string,
   data: unknown,
+  stream = sessionId,
 ): RpcNotification {
   return {
     jsonrpc: "2.0",
@@ -303,7 +312,7 @@ export function envelope(
       thread_id: sessionId,
       turn_id: turnId,
       seq,
-      cursor: { stream: sessionId, seq: seq + 1 },
+      cursor: { stream, seq: seq + 1 },
       payload: { type, data },
     },
   };
@@ -360,6 +369,12 @@ export async function flush(rounds = 20) {
 
 export function starts(client: PooledClient) {
   return client.starts.map(({ session_id, turn_id }) => [session_id, turn_id]);
+}
+
+export function expectStarts(client: PooledClient, ...expected: string[]) {
+  expect(
+    starts(client).map(([sessionId, turnId]) => `${sessionId}/${turnId}`),
+  ).toEqual(expected);
 }
 
 export function startsFor(client: PooledClient, sessionId: string) {

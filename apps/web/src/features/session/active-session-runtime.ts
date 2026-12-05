@@ -22,7 +22,10 @@ import {
   DurableSessionProjection,
   type SessionRecoverySnapshot,
 } from "./durable-session.ts";
-import { notificationMatchesSessionScope } from "./scope.ts";
+import {
+  notificationMatchesOpenedSession,
+  notificationMatchesSessionScope,
+} from "./scope.ts";
 import type { HydratedAssistantIdentity } from "../timeline/model.ts";
 import { errorMessage } from "../../shared/errors.ts";
 
@@ -66,6 +69,93 @@ export interface PrepareRetainedCandidateSessionOptions<
   prepareHydrate?: (hydrated: SessionHydrateResult) => Promise<void>;
 }
 
+type WorkspaceBinding = Pick<SessionOpened, "session_id" | "workspace_root">;
+
+// The server keeps each successful binding until the pooled socket closes,
+// including when the UI evicts a record. Include pending opens while replay
+// can arrive before the open result has been decoded.
+const openBindings = new WeakMap<
+  CandidateSessionClient,
+  Set<WorkspaceBinding>
+>();
+
+function hasOtherWorkspace(
+  client: CandidateSessionClient,
+  current: WorkspaceBinding,
+): boolean {
+  for (const binding of openBindings.get(client) ?? []) {
+    if (
+      binding.session_id === current.session_id &&
+      binding.workspace_root &&
+      current.workspace_root &&
+      binding.workspace_root !== current.workspace_root
+    )
+      return true;
+  }
+  return false;
+}
+
+async function openBoundSession(
+  client: CandidateSessionClient,
+  config: Readonly<SessionConnectionInput>,
+  after?: UiCursor | null,
+): Promise<SessionOpened> {
+  const bindings = openBindings.get(client) ?? new Set<WorkspaceBinding>();
+  openBindings.set(client, bindings);
+  const pending = { session_id: config.sessionId, workspace_root: config.cwd };
+  bindings.add(pending);
+  try {
+    const { opened } = await client.openSession({
+      session_id: config.sessionId,
+      ...(config.profileId ? { profile_id: config.profileId } : {}),
+      ...(config.cwd ? { cwd: config.cwd } : {}),
+      ...(after ? { after } : {}),
+    });
+    if (
+      opened.workspace_root &&
+      ![...bindings].some(
+        (binding) =>
+          binding !== pending &&
+          binding.session_id === opened.session_id &&
+          binding.workspace_root === opened.workspace_root,
+      )
+    ) {
+      bindings.add({
+        session_id: opened.session_id,
+        workspace_root: opened.workspace_root,
+      });
+    }
+    return opened;
+  } finally {
+    bindings.delete(pending);
+  }
+}
+
+function matchesOpenedNotification(
+  notification: RpcNotification,
+  client: CandidateSessionClient,
+  opened: SessionOpened,
+): boolean {
+  return notificationMatchesOpenedSession(
+    notification,
+    opened,
+    hasOtherWorkspace(client, opened),
+  );
+}
+
+function validateHydrateStream(
+  opened: SessionOpened,
+  hydrated: SessionHydrateResult,
+): void {
+  if (
+    opened.session_ref &&
+    opened.cursor &&
+    opened.cursor.stream !== hydrated.cursor.stream
+  ) {
+    throw new Error("session/hydrate returned another workspace stream");
+  }
+}
+
 /**
  * Re-open and hydrate an already-connected parked owner without taking its
  * cleanup authority. Failure only removes the staging listener; the background
@@ -82,6 +172,7 @@ export async function prepareRetainedCandidateSession<
   let state: "preparing" | "prepared" | "released" | "disposed" = "preparing";
   let terminalError: Error | null = null;
   let unsubscribe: (() => void) | null = null;
+  let binding: SessionOpened | undefined;
 
   const detach = () => {
     const listener = unsubscribe;
@@ -142,7 +233,11 @@ export async function prepareRetainedCandidateSession<
       // Filter to THIS Session's scope BEFORE buffering: on a pooled transport
       // every Session's traffic flows past, so foreign events must never
       // consume this record's bound or be able to overflow it.
-      if (!notificationMatchesSessionScope(notification, config.sessionId)) {
+      if (
+        binding
+          ? !matchesOpenedNotification(notification, client, binding)
+          : !notificationMatchesSessionScope(notification, config.sessionId)
+      ) {
         return;
       }
       if (notifications.length >= RECOVERY_NOTIFICATION_LIMIT) {
@@ -156,27 +251,25 @@ export async function prepareRetainedCandidateSession<
       notifications.push(notification);
     });
     assertPreparing();
-    const result = await waitForStage(
-      client.openSession({
-        session_id: config.sessionId,
-        ...(config.profileId ? { profile_id: config.profileId } : {}),
-        ...(config.cwd ? { cwd: config.cwd } : {}),
-        ...(options.after ? { after: options.after } : {}),
-      }),
+    const opened = await waitForStage(
+      openBoundSession(client, config, options.after),
     );
     assertPreparing();
-    options.validateOpened(result.opened);
+    options.validateOpened(opened);
+    binding = opened;
     assertPreparing();
     const hydrated = await waitForStage(
       client.hydrateSession({
-        session_id: result.opened.session_id,
+        session_id: opened.session_id,
+        ...(opened.session_ref ? { session_ref: opened.session_ref } : {}),
         include: [...HYDRATE_INCLUDE],
       }),
     );
     assertPreparing();
-    if (hydrated.session_id !== result.opened.session_id) {
+    if (hydrated.session_id !== opened.session_id) {
       throw new Error("session/hydrate returned another session");
     }
+    validateHydrateStream(opened, hydrated);
     if (options.prepareHydrate) {
       await waitForStage(options.prepareHydrate(hydrated));
       assertPreparing();
@@ -194,9 +287,11 @@ export async function prepareRetainedCandidateSession<
         detach();
         return {
           client,
-          opened: result.opened,
+          opened,
           hydrated,
-          notifications: [...notifications],
+          notifications: notifications.filter((notification) =>
+            matchesOpenedNotification(notification, client, opened),
+          ),
         };
       },
       dispose() {
@@ -1085,34 +1180,30 @@ export class ActiveSessionRuntime<
     config: Readonly<SessionConnectionInput>,
     resumeCursor?: UiCursor | null,
   ): Promise<SessionOpened> {
-    const result = await authority.client.openSession({
-      session_id: config.sessionId,
-      ...(config.profileId ? { profile_id: config.profileId } : {}),
-      ...(config.cwd ? { cwd: config.cwd } : {}),
-      ...(resumeCursor ? { after: resumeCursor } : {}),
-    });
+    const opened = await openBoundSession(
+      authority.client,
+      config,
+      resumeCursor,
+    );
     assertConnected(authority.client);
-    if (result.opened.session_id !== config.sessionId) {
+    if (opened.session_id !== config.sessionId) {
       throw new Error(
-        `session/open returned ${result.opened.session_id}, expected ${config.sessionId}`,
+        `session/open returned ${opened.session_id}, expected ${config.sessionId}`,
       );
     }
-    if (
-      config.profileId &&
-      result.opened.active_profile_id !== config.profileId
-    ) {
+    if (config.profileId && opened.active_profile_id !== config.profileId) {
       throw new Error(
-        `session/open returned Profile ${result.opened.active_profile_id ?? "<missing>"}, expected ${config.profileId}`,
+        `session/open returned Profile ${opened.active_profile_id ?? "<missing>"}, expected ${config.profileId}`,
       );
     }
-    if (config.cwd && result.opened.workspace_root !== config.cwd) {
+    if (config.cwd && opened.workspace_root !== config.cwd) {
       throw new Error(
-        `session/open returned workspace ${result.opened.workspace_root ?? "<missing>"}, expected ${config.cwd}`,
+        `session/open returned workspace ${opened.workspace_root ?? "<missing>"}, expected ${config.cwd}`,
       );
     }
-    this.#options.validateServerCapabilities(result.opened.capabilities);
-    this.#options.validateSessionCapabilities(result.opened.capabilities);
-    return result.opened;
+    this.#options.validateServerCapabilities(opened.capabilities);
+    this.#options.validateSessionCapabilities(opened.capabilities);
+    return opened;
   }
 
   async #reconnect(target: RuntimeTarget): Promise<void> {
@@ -1197,6 +1288,9 @@ export class ActiveSessionRuntime<
     try {
       hydrated = await authority.client.hydrateSession({
         session_id: authority.sessionId,
+        ...(authority.opened?.session_ref
+          ? { session_ref: authority.opened.session_ref }
+          : {}),
         include: [...HYDRATE_INCLUDE],
       });
     } catch (reason) {
@@ -1214,6 +1308,7 @@ export class ActiveSessionRuntime<
         authority.sessionId,
       );
     }
+    if (authority.opened) validateHydrateStream(authority.opened, hydrated);
     if (this.#options.prepareHydrate) {
       try {
         await this.#options.prepareHydrate(hydrated);
@@ -1338,7 +1433,15 @@ export class ActiveSessionRuntime<
     // timeline. rc11 projection envelopes DO carry session_id (+ topic), so
     // they are scope-filtered too — a deferred-recovery flood of another
     // Session's envelopes cannot overflow this record.
-    if (!notificationMatchesSessionScope(notification, authority.sessionId)) {
+    if (
+      authority.opened
+        ? !matchesOpenedNotification(
+            notification,
+            authority.client,
+            authority.opened,
+          )
+        : !notificationMatchesSessionScope(notification, authority.sessionId)
+    ) {
       return "settled";
     }
     if (this.#recovering) {
