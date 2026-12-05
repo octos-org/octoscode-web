@@ -8,12 +8,15 @@ import { isRecord, supportsMethod } from "@octos-org/octoscode-client/protocol";
 import {
   approvalResource,
   canCommitApprovalRule,
+  canListRules,
+  canReadRuleMode,
   RULES,
   type DraftRule,
   type Preview,
   type Rule,
   type RuleCommit,
   type RuleIntent,
+  type RuleMode,
   type RulePage,
   type Selector,
 } from "@octos-org/octoscode-client/approval-rules";
@@ -25,6 +28,7 @@ export interface RuleContext {
   client: OctosUiClient;
   caps: UiProtocolCapabilities;
   sessionId: string;
+  sessionRef?: string | undefined;
   writable: boolean;
 }
 interface Card {
@@ -70,13 +74,17 @@ export function ApprovalRules({
   context,
   card,
   onRemembered,
+  refreshCapabilities,
 }: {
   context: RuleContext;
   card?: Card;
   onRemembered?: () => void;
+  refreshCapabilities?: () => Promise<void>;
 }) {
   const t = useUiText();
-  const { client, caps, sessionId, writable } = context;
+  const { client, caps, sessionId, sessionRef, writable } = context;
+  const modeAvailable = !card && canReadRuleMode(caps);
+  const [mode, setMode] = useState<RuleMode | null>(null);
   const resource = card && approvalResource(card.approval);
   const [scope, setScope] = useState(resource?.narrow ?? "");
   const [page, setPage] = useState<RulePage | null>(null);
@@ -104,18 +112,27 @@ export function ApprovalRules({
     locked.current = true;
     setBusy(true);
     setPage(null);
+    setMode(null);
     setTicket(null);
     void client
-      .approvalRuleCommands(sessionId, caps)
-      .then((c) => c.list())
-      .then((v) => {
+      .approvalRuleCommands(sessionId, caps, sessionRef)
+      .then(async (commands) => {
+        const mode = modeAvailable ? await commands.getMode() : null;
         if (epoch.current !== version) return;
-        if (workspace.current && workspace.current !== v.workspace_id) {
+        setMode(mode);
+        if (mode?.enabled === false || !canListRules(caps)) return;
+        const v = await commands.list();
+        if (epoch.current !== version) return;
+        if (
+          (workspace.current && workspace.current !== v.workspace_id) ||
+          (mode && mode.workspace_id !== v.workspace_id)
+        ) {
           setEditing(null);
           setDraft(fresh());
           setError(
             "The workspace changed. Review the current workspace before continuing.",
           );
+          if (mode && mode.workspace_id !== v.workspace_id) return;
         }
         workspace.current = v.workspace_id;
         setPage(v);
@@ -133,7 +150,7 @@ export function ApprovalRules({
     return () => {
       epoch.current++;
     };
-  }, [client, caps, sessionId, load]);
+  }, [client, caps, sessionId, sessionRef, modeAvailable, load]);
   function invalidate() {
     setTicket(null);
     setError("");
@@ -182,6 +199,41 @@ export function ApprovalRules({
       ? { action: "create", rule: draft }
       : { action: "update", rule_id: editing.target.id, rule: draft };
   }
+  async function changeMode() {
+    if (!mode || !writable || locked.current) return;
+    const version = epoch.current;
+    locked.current = true;
+    setBusy(true);
+    invalidate();
+    try {
+      const commands = await client.approvalRuleCommands(
+        sessionId,
+        caps,
+        sessionRef,
+      );
+      if (epoch.current !== version || !current.current.writable) return;
+      const receipt = await commands.setMode(mode, !mode.enabled);
+      if (epoch.current !== version) return;
+      setMode(receipt);
+      setPage(null);
+      setEditing(null);
+      setSaved(
+        t("Core confirmed revision {revision}.", {
+          revision: receipt.revision,
+        }),
+      );
+    } catch {
+      if (epoch.current !== version) return;
+      setError(
+        "Could not confirm the approval mode change. Review the current mode and retry.",
+      );
+    } finally {
+      if (epoch.current === version) {
+        await refreshCapabilities?.();
+        if (epoch.current === version) setLoad((v) => v + 1);
+      }
+    }
+  }
   async function act(action: "preview" | "save" | "more") {
     if (!page || locked.current || (action !== "more" && !editable)) return;
     const version = epoch.current;
@@ -194,7 +246,11 @@ export function ApprovalRules({
     setError("");
     setSaved("");
     try {
-      const commands = await client.approvalRuleCommands(sessionId, caps);
+      const commands = await client.approvalRuleCommands(
+        sessionId,
+        caps,
+        sessionRef,
+      );
       if (!valid() || (action !== "more" && !current.current.writable)) return;
       if (action === "more" && page.next_cursor) {
         const next = await commands.list(page.next_cursor, page);
@@ -274,6 +330,8 @@ export function ApprovalRules({
     }
   }
   const s = draft.selector;
+  const ruleSummary = (id: string) =>
+    page?.rules.find((rule) => rule.id === id)?.summary ?? id;
   return (
     <section
       className={styles.rules}
@@ -288,7 +346,37 @@ export function ApprovalRules({
       )}
       {error && <p role="alert">{t(error)}</p>}
       {saved && <p role="status">{saved}</p>}
+      {mode && (
+        <div>
+          <p>
+            {t(
+              mode.enabled
+                ? "Managed approvals are on."
+                : "Managed approvals are off.",
+            )}
+          </p>
+          <p>
+            {t(
+              "Managed approvals use tools whose targets Core can verify. Turning them off keeps saved rules inactive.",
+            )}
+          </p>
+          {writable && supportsMethod(caps, RULES.setMode) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void changeMode()}
+            >
+              {t(
+                mode.enabled
+                  ? "Disable managed approvals"
+                  : "Enable managed approvals",
+              )}
+            </button>
+          )}
+        </div>
+      )}
       {!page &&
+        mode?.enabled !== false &&
         (busy ? (
           <p role="status">{t("Loading approval rules…")}</p>
         ) : (
@@ -296,6 +384,7 @@ export function ApprovalRules({
             type="button"
             onClick={() => {
               setError("");
+              void refreshCapabilities?.();
               setLoad((v) => v + 1);
             }}
           >
@@ -313,7 +402,7 @@ export function ApprovalRules({
                 <strong>{r.summary}</strong> · {t(names[r.decision]!)}
                 <p>
                   {r.source} · {r.effective ? t("Effective") : t("Restricted")}{" "}
-                  {r.reason}
+                  {r.reason.replace(/\b[0-9a-f-]{36}\b/gi, ruleSummary)}
                 </p>
                 {editable && (
                   <div>
@@ -511,12 +600,14 @@ export function ApprovalRules({
               </p>
               {ticket.preview.shadowed_by.length > 0 && (
                 <p>
-                  {t("Shadowed by")}: {ticket.preview.shadowed_by.join(", ")}
+                  {t("Shadowed by")}:{" "}
+                  {ticket.preview.shadowed_by.map(ruleSummary).join(", ")}
                 </p>
               )}
               {ticket.preview.overlaps.length > 0 && (
                 <p>
-                  {t("Overlapping rules")}: {ticket.preview.overlaps.join(", ")}
+                  {t("Overlapping rules")}:{" "}
+                  {ticket.preview.overlaps.map(ruleSummary).join(", ")}
                 </p>
               )}
               {ticket.preview.conditions.map((c, i) => (

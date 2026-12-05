@@ -40,6 +40,7 @@ export interface ApprovalRequested {
 }
 
 export interface ApprovalRespondParams {
+  session_ref?: string;
   rule_commit?: import("./approval-rules.ts").RuleCommit;
   session_id: string;
   approval_id: string;

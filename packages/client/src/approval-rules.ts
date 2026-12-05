@@ -3,13 +3,18 @@ import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { isRecord } from "./rpc.ts";
 import type { ApprovalRequested, UiProtocolCapabilities } from "./types.ts";
 
-// Candidate N115 contract. Every method is opt-in on the negotiated connection.
+// Rule methods are advertised for the opened workspace in managed mode.
 export const RULES_FEATURE = "approval.resource_rules.v1";
 export const RULES = {
+  getMode: "workspace/approval_mode/get",
+  setMode: "workspace/approval_mode/set",
   list: "approval/rules/list",
   preview: "approval/rules/preview",
   apply: "approval/rules/apply",
 } as const;
+export const canReadRuleMode = (caps: UiProtocolCapabilities | undefined) =>
+  supportsMethod(caps, RULES.getMode);
+
 export function canListRules(caps: UiProtocolCapabilities | undefined) {
   return (
     supportsFeature(caps, RULES_FEATURE) && supportsMethod(caps, RULES.list)
@@ -151,23 +156,67 @@ export function matchingReceipt(
     v.idempotency_key === commit.idempotency_key
   );
 }
+export interface RuleMode {
+  workspace_id: string;
+  revision: string;
+  enabled: boolean;
+}
+
+function mode(v: unknown): v is RuleMode {
+  return (
+    isRecord(v) &&
+    text(v.workspace_id) &&
+    text(v.revision) &&
+    typeof v.enabled === "boolean"
+  );
+}
+
 export function createRuleCommands(
   client: { request(method: string, params: unknown): Promise<unknown> },
   sessionId: string,
   caps: UiProtocolCapabilities,
+  sessionRef?: string,
 ) {
+  const scope = {
+    session_id: sessionId,
+    ...(sessionRef ? { session_ref: sessionRef } : {}),
+  };
   const requireMethod = (method: string) => {
     if (!canListRules(caps) || !supportsMethod(caps, method))
       throw new Error("Approval rules unavailable");
   };
   return {
+    async getMode() {
+      if (!canReadRuleMode(caps)) throw new Error("Approval mode unavailable");
+      const v = await client.request(RULES.getMode, scope);
+      if (!mode(v)) throw new Error("Invalid approval mode");
+      return v;
+    },
+    async setMode(current: RuleMode, enabled: boolean) {
+      if (!supportsMethod(caps, RULES.setMode))
+        throw new Error("Approval mode cannot be changed");
+      const v = await client.request(RULES.setMode, {
+        ...scope,
+        workspace_id: current.workspace_id,
+        expected_revision: current.revision,
+        enabled,
+      });
+      if (
+        !mode(v) ||
+        v.workspace_id !== current.workspace_id ||
+        v.enabled !== enabled ||
+        v.revision === current.revision
+      )
+        throw new Error("Unconfirmed approval mode change");
+      return v;
+    },
     async list(
       cursor?: string,
       snapshot?: Pick<RulePage, "workspace_id" | "revision">,
     ) {
       requireMethod(RULES.list);
       const v = await client.request(RULES.list, {
-        session_id: sessionId,
+        ...scope,
         ...(cursor && snapshot
           ? {
               cursor,
@@ -188,7 +237,7 @@ export function createRuleCommands(
     async preview(workspace_id: string, revision: string, intent: RuleIntent) {
       requireMethod(RULES.preview);
       const v = await client.request(RULES.preview, {
-        session_id: sessionId,
+        ...scope,
         workspace_id,
         expected_revision: revision,
         intent,
@@ -207,7 +256,7 @@ export function createRuleCommands(
     ) {
       requireMethod(RULES.apply);
       const v = await client.request(RULES.apply, {
-        session_id: sessionId,
+        ...scope,
         ...commit,
       });
       if (

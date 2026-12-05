@@ -434,9 +434,10 @@ export class OctosUiClient {
   async approvalRuleCommands(
     sessionId: string,
     capabilities: UiProtocolCapabilities,
+    sessionRef?: string,
   ) {
     const { createRuleCommands } = await import("./approval-rules.ts");
-    return createRuleCommands(this.invoke, sessionId, capabilities);
+    return createRuleCommands(this.invoke, sessionId, capabilities, sessionRef);
   }
 
   readImStatus() {
