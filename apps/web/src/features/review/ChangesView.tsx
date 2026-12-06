@@ -191,16 +191,46 @@ export function ChangesView({
           </p>
         )
       ) : (
-        <p className={styles.plainNotice}>
-          {t(
-            "Includes staged, unstaged and untracked files. Changes may come from other sessions.",
-          )}
-        </p>
+        <>
+          <p className={styles.plainNotice}>
+            {t(
+              "Includes staged, unstaged and untracked files. Changes may come from other sessions.",
+            )}
+          </p>
+          {state.result?.git ? (
+            <p className={styles.plainNotice}>
+              {t(
+                "Git: {branch} · {staged} staged · {unstaged} unstaged · {untracked} untracked",
+                {
+                  branch: state.result.git.branch
+                    ? state.result.git.branch
+                    : state.result.git.detached
+                      ? t("detached HEAD")
+                      : t("unborn branch"),
+                  staged: state.result.git.staged_count,
+                  unstaged: state.result.git.unstaged_count,
+                  untracked: state.result.git.untracked_count,
+                },
+              )}
+              {state.result.git.truncated
+                ? ` · ${t("Diff truncated to server size limit.")}`
+                : ""}
+            </p>
+          ) : null}
+        </>
       )}
       <section className={styles.preview} aria-labelledby={titleId}>
         <header className={styles.previewHeader}>
           <h3 id={titleId} title={preview?.title}>
-            {preview?.title ?? t("Review changes")}
+            {state.scope === "workspace" && state.result?.git
+              ? state.result.git.branch
+                ? t("Uncommitted changes ({branch})", {
+                    branch: state.result.git.branch,
+                  })
+                : state.result.git.detached
+                  ? t("Uncommitted changes (detached HEAD)")
+                  : t("Uncommitted changes")
+              : (preview?.title ?? t("Review changes"))}
           </h3>
           {state.result ? (
             <span className="diff-totals">
@@ -221,6 +251,16 @@ export function ChangesView({
           <div className="review-empty" role="status">
             {t("Loading the server snapshot…")}
           </div>
+        ) : state.scope === "workspace" &&
+          state.errorKind === "not_git_repository" ? (
+          <div className="review-empty" role="status">
+            {t("This workspace is not a Git repository.")}
+          </div>
+        ) : state.scope === "workspace" &&
+          state.errorKind === "git_unavailable" ? (
+          <div className="review-empty" role="status">
+            {t("Git is not available on this server.")}
+          </div>
         ) : state.error ? (
           <div className="review-empty review-error" role="alert">
             <strong>{t("Preview unavailable")}</strong>
@@ -229,16 +269,18 @@ export function ChangesView({
         ) : !preview?.files.length ? (
           <div className="review-empty">
             {t(
-              !preview && state.scope === "turn"
-                ? state.workspaceAvailable
-                  ? "No session change preview yet. You can also inspect uncommitted Git changes."
-                  : !changes.length
-                    ? "No session change preview yet."
-                    : state.available &&
-                        changes.some((change) => change.previewId)
-                      ? "No session change preview is available. Select a changed file above, or check the files in your workspace."
-                      : "No session change preview is available. Check the files in your workspace."
-                : "The preview is ready, but it contains no changed files.",
+              state.scope === "workspace"
+                ? "Working tree has no uncommitted Git changes."
+                : !preview
+                  ? state.workspaceAvailable
+                    ? "No session change preview yet. You can also inspect uncommitted Git changes."
+                    : !changes.length
+                      ? "No session change preview yet."
+                      : state.available &&
+                          changes.some((change) => change.previewId)
+                        ? "No session change preview is available. Select a changed file above, or check the files in your workspace."
+                        : "No session change preview is available. Check the files in your workspace."
+                  : "The preview is ready, but it contains no changed files.",
             )}
           </div>
         ) : (

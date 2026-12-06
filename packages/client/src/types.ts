@@ -166,10 +166,20 @@ export interface DiffPreview {
   files: DiffPreviewFile[];
 }
 
+export interface WorkspaceGitDiffMeta {
+  branch: string | null;
+  detached: boolean;
+  staged_count: number;
+  unstaged_count: number;
+  untracked_count: number;
+  truncated: boolean;
+}
+
 export interface DiffPreviewGetResult {
   status: string;
   source: string;
   preview: DiffPreview;
+  git?: WorkspaceGitDiffMeta;
 }
 
 export type TaskRuntimeState =

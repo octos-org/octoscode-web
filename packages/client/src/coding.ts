@@ -12,6 +12,7 @@ import type {
   PermissionProfileMode,
   PermissionProfileSelection,
   PermissionProfileSetResult,
+  WorkspaceGitDiffMeta,
 } from "./types.ts";
 
 export function parsePermissionProfileListResult(
@@ -59,9 +60,43 @@ export function parseDiffPreviewGetResult(
     return null;
   }
   const preview = parseDiffPreview(value.preview);
-  return preview
-    ? { status: value.status, source: value.source, preview }
-    : null;
+  if (!preview) return null;
+  const git =
+    value.git === undefined ? undefined : parseWorkspaceGitDiffMeta(value.git);
+  if (value.git !== undefined && !git) return null;
+  return {
+    status: value.status,
+    source: value.source,
+    preview,
+    ...(git ? { git } : {}),
+  };
+}
+
+function parseWorkspaceGitDiffMeta(
+  value: unknown,
+): WorkspaceGitDiffMeta | null {
+  if (
+    !isRecord(value) ||
+    (value.branch !== null && typeof value.branch !== "string") ||
+    typeof value.detached !== "boolean" ||
+    !isOptionalU32(value.staged_count) ||
+    typeof value.staged_count !== "number" ||
+    !isOptionalU32(value.unstaged_count) ||
+    typeof value.unstaged_count !== "number" ||
+    !isOptionalU32(value.untracked_count) ||
+    typeof value.untracked_count !== "number" ||
+    typeof value.truncated !== "boolean"
+  ) {
+    return null;
+  }
+  return {
+    branch: value.branch,
+    detached: value.detached,
+    staged_count: value.staged_count,
+    unstaged_count: value.unstaged_count,
+    untracked_count: value.untracked_count,
+    truncated: value.truncated,
+  };
 }
 
 function parsePermissionProfileSelection(
