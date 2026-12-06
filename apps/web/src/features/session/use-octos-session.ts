@@ -2989,6 +2989,9 @@ export function useOctosSession({
   const codingSafetyController = useCodingSafety({
     client: currentClient,
     sessionId: activeReadSessionId,
+    sessionRef: () =>
+      currentAuthority()?.opened?.session_ref ||
+      connectionSnapshot.session?.opened.session_ref,
     profileId: () => activeProfileId(),
     capabilities: currentCapabilities,
     onPermissionApplied: (client, sessionId) => {

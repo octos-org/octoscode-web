@@ -1312,6 +1312,18 @@ const catalog: Readonly<Record<string, string>> = {
     "包含暂存、未暂存和未跟踪文件，也可能包含其他会话的改动。",
   "This server does not support uncommitted Git changes.":
     "此服务器不支持查看 Git 未提交改动。",
+  "This workspace is not a Git repository.": "当前工作区不是 Git 仓库。",
+  "Git is not available on this server.": "此服务器未安装可用的 Git。",
+  "Working tree has no uncommitted Git changes.":
+    "当前工作区没有未提交的 Git 改动。",
+  "Git: {branch} · {staged} staged · {unstaged} unstaged · {untracked} untracked":
+    "Git：{branch} · 已暂存 {staged} · 未暂存 {unstaged} · 未跟踪 {untracked}",
+  "detached HEAD": "分离头指针",
+  "unborn branch": "尚无提交",
+  "Diff truncated to server size limit.": "差异已按服务器大小上限截断。",
+  "Uncommitted changes": "未提交的改动",
+  "Uncommitted changes ({branch})": "未提交的改动（{branch}）",
+  "Uncommitted changes (detached HEAD)": "未提交的改动（分离头指针）",
   "No session change preview yet. You can also inspect uncommitted Git changes.":
     "暂无会话改动预览，也可以查看 Git 未提交改动。",
   "No session change preview yet.": "暂无会话改动预览。",

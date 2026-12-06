@@ -50,6 +50,7 @@ export interface DiffReviewRuntimeState {
   loading: boolean;
   result: DiffPreviewGetResult | null;
   error: string | null;
+  errorKind?: string | null;
 }
 
 const EMPTY_PERMISSION: PermissionReadState = {
@@ -70,11 +71,13 @@ const EMPTY_DIFF_REVIEW: DiffReviewRuntimeState = {
   loading: false,
   result: null,
   error: null,
+  errorKind: null,
 };
 
 interface CodingSafetyDependencies {
   client: () => OctosUiClient | null;
   sessionId: () => string;
+  sessionRef?: () => string | undefined;
   profileId: () => string;
   capabilities: () => UiProtocolCapabilities | undefined;
   onPermissionApplied: (client: OctosUiClient, sessionId: string) => void;
@@ -404,12 +407,15 @@ export function useCodingSafety(dependencies: CodingSafetyDependencies) {
       loading: true,
       result: null,
       error: null,
+      errorKind: null,
     }));
     try {
+      const sessionRef = currentDependencies.sessionRef?.()?.trim();
       const result =
         scope === "workspace"
           ? await client.getWorkspaceDiff({
               session_id: sessionId,
+              ...(sessionRef ? { session_ref: sessionRef } : {}),
               ...(currentDependencies.profileId()
                 ? { profile_id: currentDependencies.profileId() }
                 : {}),
@@ -429,6 +435,7 @@ export function useCodingSafety(dependencies: CodingSafetyDependencies) {
         ...current,
         loading: false,
         result,
+        errorKind: null,
       }));
     } catch (reason) {
       if (!requestIsCurrent()) return;
@@ -436,6 +443,7 @@ export function useCodingSafety(dependencies: CodingSafetyDependencies) {
         ...current,
         loading: false,
         error: errorMessage(reason),
+        errorKind: rpcErrorKind(reason),
       }));
     } finally {
       if (diffRequestsRef.current.finish(request)) {
@@ -463,6 +471,7 @@ export function useCodingSafety(dependencies: CodingSafetyDependencies) {
       loading: false,
       result: null,
       error: null,
+      errorKind: null,
     }));
   };
 
@@ -480,6 +489,7 @@ export function useCodingSafety(dependencies: CodingSafetyDependencies) {
       loading: false,
       result: null,
       error: null,
+      errorKind: null,
     }));
   };
 
@@ -523,4 +533,12 @@ export function useCodingSafety(dependencies: CodingSafetyDependencies) {
     observeNotification,
     restoreChanges,
   };
+}
+
+function rpcErrorKind(reason: unknown): string | null {
+  if (!reason || typeof reason !== "object") return null;
+  const data = (reason as { data?: unknown }).data;
+  if (!data || typeof data !== "object") return null;
+  const kind = (data as { kind?: unknown }).kind;
+  return typeof kind === "string" && kind ? kind : null;
 }
