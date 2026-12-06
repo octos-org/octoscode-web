@@ -794,3 +794,17 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.worktreeBranchLabel {
+  display: inline-block;
+  max-width: 8.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .worktreeBranchLabel {
+    max-width: 6.5rem;
+  }
+}

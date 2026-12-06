@@ -4792,6 +4792,54 @@ const catalog: Readonly<Record<string, string>> = {
   "The complete deletion manifest is unavailable.": "无法读取完整删除清单。",
   "Always allow this kind…": "以后这一类都允许…",
   "Approve this deletion once": "仅批准这次删除",
+
+  // Isolated per-session Git worktree (N179).
+  "Isolated Git worktree": "独立 Git 工作树",
+  "Isolated Git worktree: {branch}": "独立 Git 工作树：{branch}",
+  "Start in isolated Git worktree": "在独立 Git 工作树中启动",
+  "Fork into isolated Git worktree": "分叉到独立 Git 工作树",
+  "Copy the conversation into a new session with its own isolated Git worktree branch.":
+    "将对话复制到新会话，并在独立的 Git 工作树分支中运行。",
+  "Run in isolated Git worktree": "在独立 Git 工作树中运行",
+  "Could not create an isolated Git worktree for this task.":
+    "无法为此任务创建独立 Git 工作树。",
+  "Isolate in Git worktree": "启用独立 Git 工作树",
+  "Creating worktree…": "正在创建工作树…",
+  "Previous worktree cleaned (branch {branch}).":
+    "此前的工作树已清理（分支 {branch}）。",
+  "Isolate edits on a separate Git branch so parallel sessions do not overwrite each other.":
+    "将改动隔离到单独的 Git 分支，避免并行会话互相覆盖。",
+  "Isolated worktree ready on branch {branch}.":
+    "独立工作树已就绪，当前分支 {branch}。",
+  "Merged branch {branch} into the main workspace.":
+    "已将分支 {branch} 合回主工作区。",
+  "Saved changes on branch {branch}. Merge it in the main workspace when ready.":
+    "已将改动保存在分支 {branch}，准备好后可在主工作区合并。",
+  "Cleaned up isolated worktree ({branch}).": "已清理独立工作树（{branch}）。",
+  "Create an initial commit before using an isolated Git worktree.":
+    "请先创建至少一条 Git 提交，再启用独立工作树。",
+  "Main workspace has uncommitted changes. Your work was preserved on branch {branch} — commit or stash main, then run git merge {branch}.":
+    "主工作区有未提交改动。本会话改动已保留在分支 {branch}——请先提交或暂存主工作区，再运行 git merge {branch}。",
+  "Merge conflicted with the main workspace. Main was left untouched and branch {branch} was preserved — resolve manually with git merge {branch}.":
+    "合回主工作区时发生冲突。主工作区保持原样，分支 {branch} 已保留——请手动运行 git merge {branch} 解决冲突。",
+  "Wait for the current turn to finish before changing the worktree.":
+    "请等这一轮完成后再操作独立工作树。",
+  "Worktree has uncommitted or un-handed-back changes. Hand back first, or force discard.":
+    "工作树中还有未提交或未交还的改动。请先交还，或强制放弃并清理。",
+  "Force discard worktree": "强制放弃并清理",
+  "From {branch}": "基于 {branch}",
+  "Detached base": "分离基线",
+  "No changes yet": "尚无改动",
+  "{count} commits ahead": "领先 {count} 个提交",
+  "{count} staged": "{count} 个已暂存",
+  "{count} unstaged": "{count} 个未暂存",
+  "{count} untracked": "{count} 个未跟踪",
+  "Handoff commit message (optional)": "交还提交说明（可选）",
+  "Octos worktree handoff": "Octos 工作树交还",
+  "Clean up worktree after handoff": "交还后清理工作树",
+  "Merge to main": "合回主工作区",
+  "Keep on branch": "留在分支上",
+  "Clean up": "清理工作树",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

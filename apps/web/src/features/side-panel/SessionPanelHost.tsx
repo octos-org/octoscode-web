@@ -17,6 +17,7 @@ import type {
   UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
+import type { SessionWorktreeState } from "../review/use-session-worktree.ts";
 import type { SupervisedTask } from "../supervision/model.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
@@ -83,6 +84,8 @@ export interface SessionPanelHostProps {
   changesUndone?: boolean;
   branchAtOpen?: string | null;
   turnCommit?: TurnCommitCommands | null;
+  worktree?: SessionWorktreeState | null;
+  turnActive?: boolean;
   diffReview: DiffReviewRuntimeState;
   onOpenPreview: (previewId: string) => void;
   onRefreshChanges: () => void;
@@ -347,6 +350,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           <ChangesView
             branchAtOpen={props.branchAtOpen ?? null}
             turnCommit={props.turnCommit ?? null}
+            worktree={props.worktree ?? null}
+            turnActive={props.turnActive ?? false}
             state={
               props.selectedPath &&
               !selectedPreviewId &&

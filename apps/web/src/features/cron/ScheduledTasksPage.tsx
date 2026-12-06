@@ -70,6 +70,15 @@ interface ScheduledTasksPageProps {
   onOpenRun: (sessionId: string, turnId: string | null) => Promise<boolean>;
   /** The connected Core's version: undefined until known, null when unreported. */
   serverVersion?: string | null | undefined;
+  /** True when the server supports isolated Git worktrees for Code sessions. */
+  worktreeSupported?: boolean;
+  /** Creates a dedicated Code session backed by a fresh isolated Git worktree. */
+  onCreateWorktreeSession?:
+    | (() => Promise<{
+        sessionId: string;
+        branch: string;
+      } | null>)
+    | undefined;
 }
 
 /** The list has no change event, so an open page reads it again on this beat. */
@@ -85,6 +94,8 @@ export function ScheduledTasksPage({
   sessionTitle,
   onOpenRun,
   serverVersion,
+  worktreeSupported = false,
+  onCreateWorktreeSession,
 }: ScheduledTasksPageProps) {
   const t = useUiText();
   const canToggle = supportsMethod(capabilities, CORE_UI_METHODS.CRON_TOGGLE);
@@ -109,6 +120,7 @@ export function ScheduledTasksPage({
   const [draft, setDraft] = useState<ScheduleDraft>(() => initialDraft());
   const [template, setTemplate] = useState<TaskTemplateId>("custom");
   const [message, setMessage] = useState("");
+  const [useWorktree, setUseWorktree] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [windowBounds, setWindowBounds] = useState({ start: "", end: "" });
   const validWindow = supportsFeature(capabilities, CRON_MANAGEMENT);
@@ -294,8 +306,25 @@ export function ScheduledTasksPage({
     setError(null);
     setErrorDetail(null);
     try {
+      let targetSessionId = sessionId;
+      let createdBranch: string | null = null;
+      if (worktreeSupported && useWorktree && onCreateWorktreeSession) {
+        const wtSession = await onCreateWorktreeSession();
+        if (generation !== mutationGeneration.current) return;
+        if (!wtSession) {
+          setError(
+            t("Could not create an isolated Git worktree for this task."),
+          );
+          return;
+        }
+        targetSessionId = wtSession.sessionId;
+        createdBranch = wtSession.branch;
+      }
       const commands = await client.cronCommands(capabilities);
-      const job = await commands.create(params);
+      const job = await commands.create({
+        ...params,
+        session_id: targetSessionId,
+      });
       if (generation !== mutationGeneration.current) return;
       setState((current) => {
         if (!current) return current;
@@ -310,8 +339,11 @@ export function ScheduledTasksPage({
       setWindowBounds({ start: "", end: "" });
       setTemplate("custom");
       setMessage("");
+      setUseWorktree(false);
       setFormOpen(false);
-      setCreated(jobTitle(job));
+      setCreated(
+        createdBranch ? `${jobTitle(job)} (${createdBranch})` : jobTitle(job),
+      );
       setRefreshToken((current) => current + 1);
     } catch (reason) {
       if (generation === mutationGeneration.current) {
@@ -557,6 +589,17 @@ export function ScheduledTasksPage({
                 <p className={styles.hint}>
                   {t("The first line becomes the task's name.")}
                 </p>
+                {worktreeSupported && onCreateWorktreeSession ? (
+                  <label className={styles.choice}>
+                    <input
+                      type="checkbox"
+                      checked={useWorktree}
+                      disabled={writesBlocked}
+                      onChange={(event) => setUseWorktree(event.target.checked)}
+                    />
+                    <span>{t("Run in isolated Git worktree")}</span>
+                  </label>
+                ) : null}
               </fieldset>
               <details className={styles.advanced} hidden={eventSelected}>
                 <summary>{t("Advanced options")}</summary>
