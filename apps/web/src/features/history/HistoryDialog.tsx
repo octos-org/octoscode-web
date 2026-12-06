@@ -23,8 +23,9 @@ export interface HistoryDialogProps {
   onClose: () => void;
   editMessage?: EditMessage | undefined;
   editBlocked?: string | null;
+  worktreeSupported?: boolean;
   onEditReady?: (fork: string) => void;
-  onOpenFork?: (fork: string) => void;
+  onOpenFork?: (fork: string, options?: { worktree?: boolean }) => void;
 }
 
 /** Selection is presentation only; the binding owns every asynchronous result. */
@@ -43,6 +44,7 @@ function BoundHistoryDialog({
   onClose,
   editMessage,
   editBlocked,
+  worktreeSupported = false,
   onEditReady,
   onOpenFork,
 }: HistoryDialogProps) {
@@ -65,6 +67,7 @@ function BoundHistoryDialog({
     ? (checkpoints[0] ?? null)
     : pickedCheckpoint;
   const [branchName, setBranchName] = useState("");
+  const [forkInWorktree, setForkInWorktree] = useState(false);
   const locked =
     Boolean(state.blockedReason || editBlocked) ||
     loading ||
@@ -156,9 +159,13 @@ function BoundHistoryDialog({
               ? t(
                   "Remove the selected user-rooted thread and all later user turns, then edit and resend its initial prompt. Workspace files and unthreaded system messages are not restored or removed.",
                 )
-              : t(
-                  "Copy the conversation into a new session in the same workspace. This does not create a Git worktree or a workspace copy.",
-                )}
+              : forkInWorktree
+                ? t(
+                    "Copy the conversation into a new session with its own isolated Git worktree branch.",
+                  )
+                : t(
+                    "Copy the conversation into a new session in the same workspace. This does not create a Git worktree or a workspace copy.",
+                  )}
       </p>
       {loading ? <p role="status">{t("Loading server history…")}</p> : null}
       {state.blockedReason || editBlocked ? (
@@ -226,6 +233,17 @@ function BoundHistoryDialog({
               "Up to 50 UTF-8 bytes. No #, :, /, control characters, or the reserved name “default”.",
             )}
           </p>
+          {worktreeSupported ? (
+            <label>
+              <input
+                type="checkbox"
+                checked={forkInWorktree}
+                disabled={locked}
+                onChange={(event) => setForkInWorktree(event.target.checked)}
+              />{" "}
+              {t("Fork into isolated Git worktree")}
+            </label>
+          ) : null}
           <button
             type="button"
             disabled={locked || !validForkChatId(branchName)}
@@ -311,7 +329,11 @@ function BoundHistoryDialog({
       {canOpenFork ? (
         <button
           type="button"
-          onClick={() => onOpenFork?.(state.forkedSessionId!)}
+          onClick={() =>
+            onOpenFork?.(state.forkedSessionId!, {
+              worktree: worktreeSupported && forkInWorktree,
+            })
+          }
         >
           {t("Open fork")}
         </button>

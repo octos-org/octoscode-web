@@ -37,6 +37,7 @@ export interface ServerWorkingDirectoryEntry {
 
 export interface WorkspaceCreateRequest {
   workspacePath: string;
+  worktree?: boolean;
 }
 
 export type WorkspacePickerPresentation = "dialog" | "hero";
@@ -73,6 +74,7 @@ export interface NewSessionWorkspacePickerProps {
    * the feature — fail closed, structurally.
    */
   browse?: WorkspaceBrowseAdapter | null;
+  worktreeSupported?: boolean;
   onRetry?: () => void;
   onCancel: () => void;
   onCreate: (request: WorkspaceCreateRequest) => void;
@@ -99,6 +101,8 @@ interface PickerBodyProps extends NewSessionWorkspacePickerProps {
   onServerPathChange: (path: string) => void;
   onServerPathSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onBrowseChoose: (path: string) => void;
+  useWorktree: boolean;
+  onUseWorktreeChange: (value: boolean) => void;
 }
 
 function PickerBody({
@@ -119,6 +123,7 @@ function PickerBody({
   cancelLabel = "Cancel",
   serverPathError = null,
   browse = null,
+  worktreeSupported = false,
   serverPath,
   validationError,
   cancelRef,
@@ -131,6 +136,8 @@ function PickerBody({
   onServerPathChange,
   onServerPathSubmit,
   onBrowseChoose,
+  useWorktree,
+  onUseWorktreeChange,
 }: PickerBodyProps) {
   const t = useUiText();
   const hasWorkspaces = workspaces.length > 0;
@@ -179,6 +186,18 @@ function PickerBody({
           </p>
         </div>
       </header>
+
+      {worktreeSupported ? (
+        <label className={styles.worktreeToggle}>
+          <input
+            type="checkbox"
+            checked={useWorktree}
+            disabled={creating}
+            onChange={(event) => onUseWorktreeChange(event.target.checked)}
+          />
+          <span>{t("Start in isolated Git worktree")}</span>
+        </label>
+      ) : null}
 
       {view === "choose" ? (
         <div className={styles.body}>
@@ -242,7 +261,13 @@ function PickerBody({
                     disabled={creating || serverWorkingDirectory.path === null}
                     onClick={() => {
                       const path = serverWorkingDirectory.path;
-                      if (path) onCreate({ workspacePath: path });
+                      if (path)
+                        onCreate({
+                          workspacePath: path,
+                          ...(worktreeSupported && useWorktree
+                            ? { worktree: true }
+                            : {}),
+                        });
                     }}
                   >
                     <span className={styles.folder} aria-hidden="true">
@@ -271,7 +296,13 @@ function PickerBody({
                 firstRef={firstWorkspaceRef}
                 onStart={(path) => {
                   const request = workspaceCreateRequest(path);
-                  if (request) onCreate(request);
+                  if (request)
+                    onCreate({
+                      ...request,
+                      ...(worktreeSupported && useWorktree
+                        ? { worktree: true }
+                        : {}),
+                    });
                 }}
                 onOpen={onOpen}
                 onRemove={onRemove}
@@ -494,6 +525,7 @@ export function NewSessionWorkspacePicker({
   const [view, setView] = useState<WorkspacePickerView>(initialView);
   const [serverPath, setServerPath] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [useWorktree, setUseWorktree] = useState(false);
   // A fresh browser has no paths to choose from. Open the useful step directly
   // — unless the §5.1 "Server's working directory" row is there to choose
   // (including its disabled "(path not reported)" variant, which must stay
@@ -517,6 +549,7 @@ export function NewSessionWorkspacePicker({
     setView(initialView);
     setServerPath("");
     setValidationError(null);
+    setUseWorktree(false);
   }, [initialView, open]);
 
   useEffect(() => {
@@ -540,7 +573,10 @@ export function NewSessionWorkspacePicker({
   const chooseBrowsedFolder = (path: string) => {
     setServerPath(path);
     setValidationError(null);
-    props.onCreate({ workspacePath: path });
+    props.onCreate({
+      workspacePath: path,
+      ...(props.worktreeSupported && useWorktree ? { worktree: true } : {}),
+    });
   };
 
   const submitServerPath = (event: FormEvent<HTMLFormElement>) => {
@@ -551,7 +587,10 @@ export function NewSessionWorkspacePicker({
       setValidationError("Enter a workspace path on the Octos server.");
       return;
     }
-    props.onCreate(request);
+    props.onCreate({
+      ...request,
+      ...(props.worktreeSupported && useWorktree ? { worktree: true } : {}),
+    });
   };
 
   const body = (
@@ -572,6 +611,8 @@ export function NewSessionWorkspacePicker({
       onServerPathChange={changeServerPath}
       onServerPathSubmit={submitServerPath}
       onBrowseChoose={chooseBrowsedFolder}
+      useWorktree={useWorktree}
+      onUseWorktreeChange={setUseWorktree}
     />
   );
 

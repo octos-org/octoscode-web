@@ -876,6 +876,52 @@ export class OctosUiClient {
     );
   }
 
+  async createSessionWorktree(params: {
+    session_id: string;
+    session_ref?: string;
+    branch?: string;
+  }) {
+    const wt = await import("./worktree.ts");
+    return this.validatedRequest(wt.SESSION_WORKTREE_CREATE, params, (value) =>
+      wt.parseSessionWorktreeStatusResult(value),
+    );
+  }
+
+  async getSessionWorktreeStatus(params: {
+    session_id: string;
+    session_ref?: string;
+  }) {
+    const wt = await import("./worktree.ts");
+    return this.validatedRequest(wt.SESSION_WORKTREE_STATUS, params, (value) =>
+      wt.parseSessionWorktreeStatusResult(value),
+    );
+  }
+
+  async handoffSessionWorktree(params: {
+    session_id: string;
+    session_ref?: string;
+    mode: "merge" | "keep_branch";
+    commit_message?: string;
+    cleanup?: boolean;
+  }) {
+    const wt = await import("./worktree.ts");
+    return this.validatedRequest(wt.SESSION_WORKTREE_HANDOFF, params, (value) =>
+      wt.parseSessionWorktreeHandoffResult(value),
+    );
+  }
+
+  async cleanupSessionWorktree(params: {
+    session_id: string;
+    session_ref?: string;
+    force?: boolean;
+    delete_branch?: boolean;
+  }) {
+    const wt = await import("./worktree.ts");
+    return this.validatedRequest(wt.SESSION_WORKTREE_CLEANUP, params, (value) =>
+      wt.parseSessionWorktreeCleanupResult(value),
+    );
+  }
+
   async getDiffPreview(
     params: DiffPreviewGetParams,
   ): Promise<DiffPreviewGetResult> {

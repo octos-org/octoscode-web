@@ -673,3 +673,13 @@
 .newFolder .footer {
   border-top: none;
 }
+
+.worktreeToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 1.25rem 0;
+  font-size: 0.8125rem;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}

@@ -31,7 +31,8 @@
     "./external-driver-meta": "./src/external-driver-meta.ts",
     "./onboarding": "./src/onboarding.ts",
     "./workspace-browse": "./src/workspace-browse.ts",
-    "./session-files": "./src/session-files.ts"
+    "./session-files": "./src/session-files.ts",
+    "./worktree": "./src/worktree.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

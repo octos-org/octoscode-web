@@ -100,6 +100,8 @@ import {
   supportsChatConnectorConsent,
   supportsMcpConnectorManagement,
 } from "@octos-org/octoscode-client/inventory";
+import { supportsSessionWorktree } from "@octos-org/octoscode-client/worktree";
+import { useSessionWorktree } from "../features/review/use-session-worktree.ts";
 import type { DiscoveryTarget } from "../features/discovery/registry.ts";
 import { AttachmentTray } from "../features/media/AttachmentTray.tsx";
 import { attachmentRejectionNotice } from "../features/media/rejection-notice.ts";
@@ -4168,6 +4170,32 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const turnUndone = useSessionTurnUndone(turnUndoScope, latestTurnId);
   const runsClient = protocol.client;
   const runsSession = session.opened;
+  const sessionWorktreeSupported =
+    !chatOnScreen && supportsSessionWorktree(session.capabilities);
+  const sessionWorktree = useSessionWorktree({
+    client: protocol.client,
+    capabilities: session.capabilities,
+    sessionId: !chatOnScreen ? (session.opened?.session_id ?? null) : null,
+    sessionRef: !chatOnScreen ? (session.opened?.session_ref ?? null) : null,
+    refreshToken: safety.changes.length + conversation.timeline.length,
+    onMutated: () => {
+      if (safety.diffReview.scope === "workspace") {
+        void safety.openDiffReview(undefined, "workspace");
+      }
+    },
+  });
+  const pendingWorktreeCreateRef = useRef<string | null>(null);
+  useEffect(() => {
+    const pending = pendingWorktreeCreateRef.current;
+    if (!pending || !session.opened || !sessionWorktree.supported) return;
+    if (
+      session.opened.session_id === pending ||
+      session.opened.session_id.endsWith(`:${pending}`)
+    ) {
+      pendingWorktreeCreateRef.current = null;
+      void sessionWorktree.create();
+    }
+  }, [session.opened, sessionWorktree.supported, sessionWorktree.create]);
   const sessionPanel = (presentation: "column" | "drawer") => (
     <SessionPanelHost
       key={`${protocol.authorityKey}:${session.opened?.session_id ?? ""}`}
@@ -4258,6 +4286,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           : null
       }
       diffReview={safety.diffReview}
+      worktree={sessionWorktree}
+      turnActive={Boolean(activeTurnId)}
       onOpenPreview={(previewId) => void safety.openDiffReview(previewId)}
       onRefreshChanges={() => void safety.openDiffReview()}
       onChangesScope={(scope) => void safety.openDiffReview(undefined, scope)}
@@ -5392,7 +5422,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const createSessionInWorkspace = async (
     workspacePath: string,
     template?: TaskTemplate,
-    options?: { preferExisting?: boolean },
+    options?: { preferExisting?: boolean; worktree?: boolean },
   ): Promise<WorkspaceOpenOutcome | null> => {
     if (
       !codingCapabilities.sessionCreationAvailable ||
@@ -5467,12 +5497,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         setRemoteTemplateDraft(null);
         setTemplateNotice(null);
       }
+      if (options?.worktree) {
+        pendingWorktreeCreateRef.current = attempt.id;
+      }
       const outcome = await openSessionWithDefaults(
         attempt.id,
         path,
         preferExisting,
       );
-      if (outcome !== "opened" && outcome !== "awaiting_choice") return outcome;
+      if (outcome !== "opened" && outcome !== "awaiting_choice") {
+        if (pendingWorktreeCreateRef.current === attempt.id) {
+          pendingWorktreeCreateRef.current = null;
+        }
+        return outcome;
+      }
       if (template)
         setTemplateNotice({
           kind: "pending",
@@ -7603,6 +7641,31 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     {t("What's new")}
                   </button>
                 ) : null}
+                {!chatOnScreen && sessionWorktree.info?.active ? (
+                  <button
+                    type="button"
+                    className={
+                      compact
+                        ? (productStyles.compactReview ?? "")
+                        : (productStyles.headerAction ?? "")
+                    }
+                    data-worktree-branch={sessionWorktree.info.branch}
+                    aria-label={t("Isolated Git worktree: {branch}", {
+                      branch: sessionWorktree.info.branch,
+                    })}
+                    title={t("Isolated Git worktree: {branch}", {
+                      branch: sessionWorktree.info.branch,
+                    })}
+                    onClick={() => {
+                      showPanel("changes");
+                      setPanelFocusRequest((count) => count + 1);
+                    }}
+                  >
+                    <span className={productStyles.worktreeBranchLabel}>
+                      {sessionWorktree.info.branch}
+                    </span>
+                  </button>
+                ) : null}
                 {/* N15: a visible Help entry beside the panel, on the home and
                     inside a session — `?` stays, the sidebar keeps its own. */}
                 <button
@@ -7857,12 +7920,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 session.status === "connecting" ||
                                 workspaceProduct.transitioning
                               }
+                              worktreeSupported={sessionWorktreeSupported}
                               onCancel={disconnect}
-                              onCreate={({ workspacePath }) =>
+                              onCreate={({ workspacePath, worktree }) =>
                                 createSessionInWorkspace(
                                   workspacePath,
                                   undefined,
-                                  { preferExisting: true },
+                                  {
+                                    preferExisting: !worktree,
+                                    ...(worktree ? { worktree: true } : {}),
+                                  },
                                 )
                               }
                             />
@@ -9508,6 +9575,39 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     }}
                     onOpenRun={openScheduledRun}
                     serverVersion={serverVersion}
+                    worktreeSupported={
+                      sessionWorktreeSupported && Boolean(activeWorkspacePath)
+                    }
+                    onCreateWorktreeSession={
+                      sessionWorktreeSupported &&
+                      activeWorkspacePath &&
+                      protocol.client
+                        ? async () => {
+                            const client = protocol.client;
+                            if (!client || !activeWorkspacePath) return null;
+                            const profileId =
+                              session.opened?.active_profile_id ??
+                              settingsProfileId;
+                            const id = freshWebSessionId();
+                            const opened = await client.openSession({
+                              session_id: id,
+                              ...(profileId ? { profile_id: profileId } : {}),
+                              cwd: activeWorkspacePath,
+                            });
+                            const created = await client.createSessionWorktree({
+                              session_id: opened.opened.session_id,
+                              ...(opened.session_ref
+                                ? { session_ref: opened.session_ref }
+                                : {}),
+                            });
+                            if (!created.worktree) return null;
+                            return {
+                              sessionId: opened.opened.session_id,
+                              branch: created.worktree.branch,
+                            };
+                          }
+                        : undefined
+                    }
                   />
                 </Suspense>
               ) : null}
@@ -9972,17 +10072,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             creating={
               session.status === "connecting" || workspaceProduct.transitioning
             }
+            worktreeSupported={sessionWorktreeSupported}
             onCancel={() => {
               carryDraftRef.current = null;
               setWorkspacePicker((current) => ({ ...current, open: false }));
             }}
-            onCreate={({ workspacePath }) =>
+            onCreate={({ workspacePath, worktree }) =>
               createSessionInWorkspace(workspacePath, undefined, {
                 preferExisting:
+                  !worktree &&
                   workspacePicker.view !== "choose" &&
                   !recentWorkspaces.some(
                     (workspace) => workspace.path === workspacePath.trim(),
                   ),
+                ...(worktree ? { worktree: true } : {}),
               })
             }
           />
@@ -10757,6 +10860,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             mode={historyView.mode}
             binding={historyView.binding}
             editMessage={historyView.editMessage}
+            worktreeSupported={sessionWorktreeSupported}
             editBlocked={
               historyView.editMessage &&
               (readOnlyPeer || tabLock.state.kind === "held-elsewhere")
@@ -10774,14 +10878,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 }
               });
             }}
-            onOpenFork={(fork) => {
+            onOpenFork={(fork, options) => {
               const { workspaceRoot, profileId } = historyView.binding.scope;
+              if (options?.worktree) {
+                pendingWorktreeCreateRef.current = fork;
+              }
               void moveToProductSession(
                 workspaceSessionKey(workspaceRoot, profileId, fork),
               ).then((moved) => {
                 if (moved) {
                   setHistoryView(null);
                   requestAnimationFrame(() => composerRef.current?.focus());
+                } else if (pendingWorktreeCreateRef.current === fork) {
+                  pendingWorktreeCreateRef.current = null;
                 }
               });
             }}
