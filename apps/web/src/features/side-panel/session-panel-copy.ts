@@ -82,6 +82,8 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     "Resume task": "继续任务",
     "Forget browser data": "清除浏览器数据",
     "Confirm origin": "确认来源",
+    "Waiting for the current site before continuing.":
+      "正在等待当前站点，确认来源后可继续。",
     "Confirm page origin before entering private sign-in: {origin}":
       "进入私密登录前请确认页面来源：{origin}",
     "Confirm page origin before returning to the task: {origin}":

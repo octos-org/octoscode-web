@@ -14,6 +14,7 @@ export interface BrowserControlBarProps {
   control: SessionBrowserControlState;
   displayOrigin: string | null;
   busy: boolean;
+  canSendInput: boolean;
   awaitingFreshFrame: boolean;
   errorMessage: string | null;
   onTake: (opts: { private: boolean; confirmedOrigin: string | null }) => void;
@@ -28,6 +29,7 @@ export function BrowserControlBar({
   control,
   displayOrigin,
   busy,
+  canSendInput,
   awaitingFreshFrame,
   errorMessage,
   onTake,
@@ -38,23 +40,26 @@ export function BrowserControlBar({
   onForget,
 }: BrowserControlBarProps) {
   const t = useUiText();
-  const [confirmKind, setConfirmKind] = useState<
-    "private_enter" | "return_resume" | "resume" | null
-  >(null);
+  const [confirmation, setConfirmation] = useState<{
+    kind: "private_enter" | "return_resume" | "resume";
+    origin: string;
+  } | null>(null);
   const [textValue, setTextValue] = useState("");
   const composingRef = useRef(false);
+  const inputDisabled = busy || !canSendInput;
 
   const isHeldByOther =
     (control.mode === "human" || control.mode === "private") && !control.isSelf;
 
   const commitText = (raw: string) => {
     if (!raw) return;
-    onInput({ kind: "text", text: raw });
     setTextValue("");
+    if (!inputDisabled) onInput({ kind: "text", text: raw });
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (composingRef.current || event.nativeEvent.isComposing) return;
+    if (inputDisabled || composingRef.current || event.nativeEvent.isComposing)
+      return;
     if (
       event.key === "Enter" ||
       event.key === "Backspace" ||
@@ -69,10 +74,14 @@ export function BrowserControlBar({
     }
   };
 
+  const openConfirmation = (kind: NonNullable<typeof confirmation>["kind"]) => {
+    if (displayOrigin) setConfirmation({ kind, origin: displayOrigin });
+  };
+
   const confirmAndRun = () => {
-    const origin = displayOrigin;
-    const kind = confirmKind;
-    setConfirmKind(null);
+    setConfirmation(null);
+    if (busy || !confirmation || confirmation.origin !== displayOrigin) return;
+    const { kind, origin } = confirmation;
     if (kind === "private_enter") {
       onTake({ private: true, confirmedOrigin: origin });
     } else if (kind === "return_resume") {
@@ -99,9 +108,9 @@ export function BrowserControlBar({
             <button
               type="button"
               className={styles.toolButton}
-              disabled={busy}
+              disabled={busy || !displayOrigin}
               data-testid="browser-sign-in-privately"
-              onClick={() => setConfirmKind("private_enter")}
+              onClick={() => openConfirmation("private_enter")}
             >
               {t("Sign in privately")}
             </button>
@@ -111,11 +120,11 @@ export function BrowserControlBar({
             <button
               type="button"
               className={styles.primaryButton}
-              disabled={busy}
+              disabled={busy || !displayOrigin}
               data-testid="browser-return-to-task"
               onClick={() => {
                 if (control.private || control.resumeRequiresOriginConfirm) {
-                  setConfirmKind("return_resume");
+                  openConfirmation("return_resume");
                 } else {
                   onReturn({ resume: true, confirmedOrigin: displayOrigin });
                 }
@@ -138,11 +147,11 @@ export function BrowserControlBar({
             <button
               type="button"
               className={styles.primaryButton}
-              disabled={busy}
+              disabled={busy || !displayOrigin}
               data-testid="browser-resume-task"
               onClick={() => {
                 if (control.resumeRequiresOriginConfirm) {
-                  setConfirmKind("resume");
+                  openConfirmation("resume");
                 } else {
                   onResume(displayOrigin);
                 }
@@ -162,9 +171,9 @@ export function BrowserControlBar({
             <button
               type="button"
               className={styles.toolButton}
-              disabled={busy}
+              disabled={busy || !displayOrigin}
               data-testid="browser-sign-in-privately"
-              onClick={() => setConfirmKind("private_enter")}
+              onClick={() => openConfirmation("private_enter")}
             >
               {t("Sign in privately")}
             </button>
@@ -192,24 +201,30 @@ export function BrowserControlBar({
         </button>
       </div>
 
-      {confirmKind ? (
+      {!displayOrigin && !isHeldByOther ? (
+        <p className={styles.handoffHint} role="status">
+          {t("Waiting for the current site before continuing.")}
+        </p>
+      ) : null}
+
+      {confirmation?.origin === displayOrigin ? (
         <div
           className={styles.confirmBox}
           role="region"
           data-testid="browser-origin-confirm"
         >
           <p className={styles.confirmText}>
-            {confirmKind === "private_enter"
+            {confirmation.kind === "private_enter"
               ? t(
                   "Confirm page origin before entering private sign-in: {origin}",
                   {
-                    origin: displayOrigin ?? "about:blank",
+                    origin: confirmation.origin,
                   },
                 )
               : t(
                   "Confirm page origin before returning to the task: {origin}",
                   {
-                    origin: displayOrigin ?? "about:blank",
+                    origin: confirmation.origin,
                   },
                 )}
           </p>
@@ -226,7 +241,7 @@ export function BrowserControlBar({
             <button
               type="button"
               className={styles.toolButton}
-              onClick={() => setConfirmKind(null)}
+              onClick={() => setConfirmation(null)}
             >
               {t("Cancel")}
             </button>
@@ -249,7 +264,7 @@ export function BrowserControlBar({
             autoComplete="off"
             spellCheck={false}
             value={textValue}
-            disabled={busy || awaitingFreshFrame}
+            disabled={inputDisabled}
             onCompositionStart={() => {
               composingRef.current = true;
             }}
@@ -258,6 +273,7 @@ export function BrowserControlBar({
               commitText(event.currentTarget.value);
             }}
             onChange={(event) => {
+              if (inputDisabled) return;
               const next = event.currentTarget.value;
               setTextValue(next);
               if (!composingRef.current && next) {
@@ -269,7 +285,7 @@ export function BrowserControlBar({
           <button
             type="button"
             className={styles.toolButton}
-            disabled={busy || awaitingFreshFrame}
+            disabled={inputDisabled}
             data-testid="browser-key-enter"
             onClick={() =>
               onInput({ kind: "key", key: "Enter", code: "Enter" })
@@ -280,7 +296,7 @@ export function BrowserControlBar({
           <button
             type="button"
             className={styles.toolButton}
-            disabled={busy || awaitingFreshFrame}
+            disabled={inputDisabled}
             data-testid="browser-key-backspace"
             onClick={() =>
               onInput({ kind: "key", key: "Backspace", code: "Backspace" })
