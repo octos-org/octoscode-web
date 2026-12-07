@@ -71,8 +71,12 @@ import type { AttentionSettings } from "../features/attention/desktop-notificati
 import { SurfaceBoundary } from "../features/error/SurfaceBoundary.tsx";
 import { consumeInviteLink } from "../features/team/invite-link.ts";
 import {
+  sharedWorkspaceLink,
+  useSharedWorkspaces,
+} from "../features/team/shared-workspaces.ts";
+import {
+  canReadSharedWorkspaces,
   seatOfOpened,
-  type InvitationAcceptance,
 } from "@octos-org/octoscode-client/team";
 import {
   addSystemMessage,
@@ -471,6 +475,10 @@ const ComposerInput = lazyNamed(
   () => import("../features/composer/ComposerInput.tsx"),
   (module) => module.ComposerInput,
 );
+const SharedWorkspaces = lazyNamed(
+  () => import("../features/team/SharedWorkspaces.tsx"),
+  (module) => module.SharedWorkspaces,
+);
 const TeamInviteDialog = lazyNamed(
   () => import("../features/team/TeamInviteDialog.tsx"),
   (module) => module.TeamInviteDialog,
@@ -787,6 +795,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // N175: a team invitation link captured at startup; the token never
   // re-enters storage or the address bar after consumeInviteLink stripped it.
   const [inviteToken, setInviteToken] = useState(() => consumeInviteLink());
+  const [sharedSelection, setSharedSelection] = useState(sharedWorkspaceLink);
+  const [membershipRevision, setMembershipRevision] = useState(0);
   // Chat / Code (two-modes flag, read once per page load). The connection
   // asks for Chat's features only under the flag; Chat needs the server's
   // durable work mode and a workspace per chat, and without them the switch
@@ -803,6 +813,30 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     work,
     workspaceProduct,
   } = useOctosSession({ twoModes });
+  const teamSeat = seatOfOpened(session.opened);
+  const teamReviewer = teamSeat === "reviewer";
+  const teamClient = session.authenticated ? protocol.client : null;
+  const teamCommands = useMemo(
+    () => teamClient?.teamCommands() ?? null,
+    [teamClient],
+  );
+  const sharedCommands = canReadSharedWorkspaces(session.capabilities)
+    ? teamCommands
+    : null;
+  const sharedWorkspaces = useSharedWorkspaces(
+    sharedCommands,
+    membershipRevision,
+  );
+  const closeSharedWorkspace = () => {
+    setSharedSelection(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("teamWorkspace")) {
+      url.searchParams.delete("teamWorkspace");
+      url.searchParams.delete("report");
+    }
+    if (url.href !== window.location.href)
+      window.history.replaceState(window.history.state, "", url);
+  };
   const draftRef = useRef("");
   const previousActiveSessionKeyRef = useRef<string | null>(null);
   const restoreAttemptedRef = useRef(false);
@@ -1489,6 +1523,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     Boolean(protocol.client && session.opened) &&
     supportsMethod(session.capabilities, APPUI_INVENTORY_METHODS.MCP);
   const scheduledTasksAvailable =
+    !teamReviewer &&
     Boolean(protocol.client && session.opened) &&
     supportsFeature(
       session.capabilities,
@@ -2846,6 +2881,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     spendingChecked = false,
     expectedSteerTurn?: string,
   ): Promise<void> => {
+    if (teamReviewer) return;
     const held =
       typeof override === "object" && "held" in override ? override.held : null;
     const recovery =
@@ -4282,7 +4318,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 sessionRef={runsSession.session_ref}
                 client={runsClient}
                 access={attachmentAccess}
-                mayResume={!readOnlyPeer}
+                mayResume={!readOnlyPeer && !teamReviewer}
                 emptyOutputs={emptyOutputs}
               />
             )
@@ -4337,6 +4373,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         session.opened.work_mode !== "chat" &&
         !conversation.interruptible &&
         !turnUndone &&
+        !teamReviewer &&
         !safety.permission.transition &&
         safety.permission.result?.session_id === session.opened.session_id &&
         latestTurnId &&
@@ -4351,7 +4388,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           : null
       }
       diffReview={safety.diffReview}
-      worktree={sessionWorktree}
+      worktree={teamReviewer ? null : sessionWorktree}
       turnActive={Boolean(activeTurnId)}
       onOpenPreview={(previewId) => void safety.openDiffReview(previewId)}
       onRefreshChanges={() => void safety.openDiffReview()}
@@ -4422,6 +4459,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   INSTRUCTIONS_UPDATE,
                 ) &&
                 !readOnlyPeer &&
+                !teamReviewer &&
                 !safety.permission.loading &&
                 !safety.permission.busy &&
                 !safety.permission.transition &&
@@ -4435,6 +4473,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         protocol.client &&
         session.opened &&
         session.opened.capabilities &&
+        !teamReviewer &&
         autonomyAvailable
           ? {
               client: protocol.client,
@@ -6330,6 +6369,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   ]);
   const mayEditDeliveredText = Boolean(
     editSession &&
+    !teamReviewer &&
     !remote &&
     !readOnlyPeer &&
     tabLock.state.kind !== "held-elsewhere" &&
@@ -6348,13 +6388,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // read-only session shows this reason instead of an inviting composer.
   // N175: a reviewer seat reads and downloads but never sends work; the
   // composer explains instead of inviting a prompt the server would deny.
-  const teamSeat = seatOfOpened(session.opened);
-  const reviewerBlockedReason =
-    teamSeat === "reviewer"
-      ? t(
-          "You have a read-only reviewer seat in this workspace. Ask an editor to make changes.",
-        )
-      : null;
+  const reviewerBlockedReason = teamReviewer
+    ? t(
+        "You have a read-only reviewer seat in this workspace. Ask an editor to make changes.",
+      )
+    : null;
   const phoneSendBlockedReason = remote
     ? !codingCapabilities.turnStartAvailable
       ? t("This server cannot start coding turns")
@@ -6365,6 +6403,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         : null
     : null;
   const canRecoverTurn =
+    !teamReviewer &&
     session.connected &&
     codingCapabilities.turnStartAvailable &&
     !activeTurnId &&
@@ -7353,6 +7392,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 if (compact) setSidebarCollapsed(true);
               }}
               scheduledAvailable={scheduledTasksAvailable}
+              onSharedWorkspaces={
+                sharedWorkspaces.status === "ready" &&
+                sharedWorkspaces.workspaces.length
+                  ? () => setSharedSelection({})
+                  : undefined
+              }
               scheduledActive={scheduledRouteActive}
               onScheduled={() => {
                 if (compact) setSidebarCollapsed(true);
@@ -8126,7 +8171,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             ) : null
                           }
                           chat={chatOnScreen}
-                          approval={interactions.approval}
+                          approval={teamReviewer ? null : interactions.approval}
 
                           revealEntryId={revealUserEntry?.id ?? null}
                           highlightedEntryId={highlightedUserEntryId}
@@ -8432,7 +8477,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   )}
                 </p>
               ) : null}
-              {interactions.approval ||
+              {(!teamReviewer && interactions.approval) ||
               interactions.question ||
               (peerAnswerRow && peerAnswerRequest(peerAnswerRow))
                 ? null
@@ -8508,6 +8553,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               {session.connected &&
               protocol.client &&
               session.opened?.active_profile_id &&
+              !teamReviewer &&
               !navigationPending &&
               !openingSession &&
               !readOnlyPeer &&
@@ -8524,7 +8570,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   composerRef={composerRef}
                 />
               ) : null}
-              {!offlineHold && interactions.approval ? (
+              {!teamReviewer && !offlineHold && interactions.approval ? (
                 <SurfaceBoundary
                   key={`approval:${interactions.approval.approvalId}`}
                   name="Approval"
@@ -10283,16 +10329,46 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       {inviteToken &&
       session.authenticated &&
       session.capabilities &&
-      protocol.client ? (
+      teamCommands ? (
         <Suspense fallback={null}>
           <TeamInviteDialog
             token={inviteToken}
-            commands={protocol.client.teamCommands()}
+            commands={teamCommands}
             caps={session.capabilities}
-            onAccepted={(_acceptance: InvitationAcceptance) =>
-              setInviteToken(null)
-            }
+            onAccepted={(acceptance) => {
+              setInviteToken(null);
+              if (!sharedCommands) return;
+              setMembershipRevision((revision) => revision + 1);
+              setSharedSelection({ workspaceId: acceptance.workspace_id });
+            }}
             onDismiss={() => setInviteToken(null)}
+          />
+        </Suspense>
+      ) : null}
+      {sharedSelection && session.authenticated && !inviteToken ? (
+        <Suspense fallback={null}>
+          <SharedWorkspaces
+            list={sharedWorkspaces}
+            selection={sharedSelection}
+            commands={sharedCommands}
+            endpoint={connection.endpoint}
+            onPick={setSharedSelection}
+            onClose={closeSharedWorkspace}
+            {...(codingCapabilities.sessionCreationAvailable
+              ? {
+                  onEdit: async (workspace) => {
+                    const outcome = await createSessionInWorkspace(
+                      workspace.root,
+                      undefined,
+                      { preferExisting: true },
+                    );
+                    if (outcome !== "opened" && outcome !== "awaiting_choice")
+                      return false;
+                    closeSharedWorkspace();
+                    return true;
+                  },
+                }
+              : {})}
           />
         </Suspense>
       ) : null}
