@@ -229,9 +229,133 @@
   line-height: 1.125rem;
 }
 
+.handoffPanel {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-elevated, var(--dsw-specific-selector));
+}
+
+.handoffRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.primaryButton {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--dsw-alias-state-business-primary);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-on-accent);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.primaryButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dangerButton {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--dsw-alias-state-error-primary);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--dsw-alias-state-error-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.dangerButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.confirmBox {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--dsw-alias-state-warn-primary);
+  border-radius: 8px;
+}
+
+.confirmText {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.inputRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.imeInput {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-canvas, transparent);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.rememberLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.controllerNote {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.8125rem;
+}
+
+.handoffHint {
+  margin: 0;
+  color: var(--dsw-alias-state-warn-text);
+  font-size: 0.75rem;
+}
+
+.handoffError {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 0.8125rem;
+}
+
+.stage[data-interactive="true"] {
+  cursor: pointer;
+}
+
 @media (max-width: 640px) {
-  .toolButton {
-    min-width: 40px;
+  .toolButton,
+  .primaryButton,
+  .dangerButton,
+  .imeInput {
     min-height: 40px;
   }
 }
