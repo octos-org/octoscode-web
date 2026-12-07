@@ -26,6 +26,7 @@ import {
   parseInstructionSource,
   parseInstructionSources,
 } from "./session-instructions.ts";
+import * as bh from "./session-browser-handoff.ts";
 import {
   SESSION_BROWSER_READ,
   SESSION_BROWSER_UNWATCH,
@@ -229,6 +230,7 @@ export const DEFAULT_UI_FEATURES = [
   "workspace.session_refs.v1",
   BACKGROUND_RUNS_FEATURE,
   SESSION_BROWSER_VIEW_FEATURE,
+  bh.SESSION_BROWSER_HANDOFF_FEATURE,
   STORAGE_USAGE_FEATURE,
   STORAGE_CLEANUP_FEATURE,
   "snapshot.toggle.v1",
@@ -1235,6 +1237,93 @@ export class OctosUiClient {
       SESSION_BROWSER_UNWATCH,
       { watch_id: watchId },
       (value) => parseSessionBrowserUnwatchResult(value, watchId),
+    );
+  }
+
+  takeSessionBrowserControl(
+    sessionRef: string,
+    opts?: { private?: boolean; confirmedOrigin?: string | null },
+  ) {
+    return this.validatedRequest(
+      bh.SESSION_BROWSER_CONTROL_TAKE,
+      {
+        session_ref: sessionRef,
+        ...(opts?.private !== undefined ? { private: opts.private } : {}),
+        ...(opts?.confirmedOrigin
+          ? { confirmed_origin: opts.confirmedOrigin }
+          : {}),
+      },
+      (v) => bh.parseSessionBrowserTakeResult(v, sessionRef),
+    );
+  }
+
+  heartbeatSessionBrowserControl(sessionRef: string, leaseId: string) {
+    return this.validatedRequest(
+      bh.SESSION_BROWSER_CONTROL_HEARTBEAT,
+      { session_ref: sessionRef, lease_id: leaseId },
+      (v) => bh.parseSessionBrowserHeartbeatResult(v),
+    );
+  }
+
+  returnSessionBrowserControl(
+    sessionRef: string,
+    leaseId: string,
+    opts?: { resume?: boolean; confirmedOrigin?: string | null },
+  ) {
+    return this.validatedRequest(
+      bh.SESSION_BROWSER_CONTROL_RETURN,
+      {
+        session_ref: sessionRef,
+        lease_id: leaseId,
+        ...(opts?.resume !== undefined ? { resume: opts.resume } : {}),
+        ...(opts?.confirmedOrigin
+          ? { confirmed_origin: opts.confirmedOrigin }
+          : {}),
+      },
+      (v) => bh.parseSessionBrowserReturnResult(v, sessionRef),
+    );
+  }
+
+  resumeSessionBrowserControl(
+    sessionRef: string,
+    opts?: { confirmedOrigin?: string | null },
+  ) {
+    return this.validatedRequest(
+      bh.SESSION_BROWSER_CONTROL_RESUME,
+      {
+        session_ref: sessionRef,
+        ...(opts?.confirmedOrigin
+          ? { confirmed_origin: opts.confirmedOrigin }
+          : {}),
+      },
+      (v) => bh.parseSessionBrowserResumeResult(v, sessionRef),
+    );
+  }
+
+  sendSessionBrowserInput(p: bh.SessionBrowserInputParams) {
+    return this.request(bh.SESSION_BROWSER_INPUT, {
+      session_ref: p.sessionRef,
+      lease_id: p.leaseId,
+      browser_generation: p.browserGeneration,
+      page_generation: p.pageGeneration,
+      viewport: p.viewport,
+      event: p.event,
+    });
+  }
+
+  setSessionBrowserRememberLogin(sessionRef: string, remember: boolean) {
+    return this.validatedRequest(
+      bh.SESSION_BROWSER_LOGIN_SET,
+      { session_ref: sessionRef, remember },
+      (v) => bh.parseSessionBrowserLoginResult(v, sessionRef),
+    );
+  }
+
+  forgetSessionBrowser(sessionRef: string) {
+    return this.validatedRequest(
+      bh.SESSION_BROWSER_FORGET,
+      { session_ref: sessionRef },
+      (v) => bh.parseSessionBrowserForgetResult(v, sessionRef),
     );
   }
 
