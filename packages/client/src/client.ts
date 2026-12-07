@@ -230,6 +230,7 @@ export const DEFAULT_UI_FEATURES = [
   SESSION_BROWSER_VIEW_FEATURE,
   STORAGE_USAGE_FEATURE,
   STORAGE_CLEANUP_FEATURE,
+  "snapshot.toggle.v1",
 ] as const;
 
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -919,6 +920,38 @@ export class OctosUiClient {
     const wt = await import("./worktree.ts");
     return this.validatedRequest(wt.SESSION_WORKTREE_CLEANUP, params, (value) =>
       wt.parseSessionWorktreeCleanupResult(value),
+    );
+  }
+
+  async estimateSnapshot(params: { session_id: string; session_ref?: string }) {
+    const mod = await import("./snapshot-toggle.ts");
+    return this.validatedRequest(
+      mod.SNAPSHOT_ESTIMATE_METHOD,
+      params,
+      (value) => mod.parseSnapshotEstimateResult(value),
+    );
+  }
+
+  async configureSnapshot(params: {
+    session_id: string;
+    session_ref?: string;
+    enabled: boolean;
+    take_initial?: boolean;
+    max_bytes?: number;
+  }) {
+    const mod = await import("./snapshot-toggle.ts");
+    return this.validatedRequest(
+      mod.SNAPSHOT_CONFIGURE_METHOD,
+      params,
+      (value) => mod.parseSnapshotConfigureResult(value),
+      120_000,
+    );
+  }
+
+  async cancelSnapshot(params: { session_id: string; session_ref?: string }) {
+    const mod = await import("./snapshot-toggle.ts");
+    return this.validatedRequest(mod.SNAPSHOT_CANCEL_METHOD, params, (value) =>
+      mod.parseSnapshotCancelResult(value),
     );
   }
 

@@ -2595,6 +2595,24 @@ const catalog: Readonly<Record<string, string>> = {
   "This turn's file changes have no undo point: automatic snapshots are off.":
     "这一轮改动没有撤销点：自动快照未开启。",
   "How to turn them on": "如何开启",
+  "(~{size}, {time}, {files} files)": "（约 {size}，{time}，{files} 个文件）",
+  "(estimating…)": "（正在预估…）",
+  "Creating initial snapshot…": "正在创建初始快照…",
+  "Cancelling…": "正在取消…",
+  "Turn on for this workspace": "为当前工作区开启",
+  "Workspace exceeds the {limit} snapshot disk limit; add a .gitignore before enabling.":
+    "工作区超过了 {limit} 快照空间上限；请先添加 .gitignore 再开启。",
+  "No .gitignore detected; build artifacts or dependencies may be included.":
+    "未检测到 .gitignore；构建产物或依赖目录可能会被纳入快照。",
+  "Workspace exceeds the {limit} snapshot disk limit; automatic snapshots stayed off.":
+    "工作区超过了 {limit} 快照空间上限；自动快照保持关闭。",
+  "Initial snapshot cancelled; automatic snapshots stayed off.":
+    "已取消初始快照；自动快照保持关闭。",
+  "Wait for the current turn to finish before enabling snapshots.":
+    "请等当前一轮结束后再开启自动快照。",
+  "Could not enable automatic snapshots.": "无法开启自动快照。",
+  "Automatic snapshots are now on for this workspace. Future turns will record undo points.":
+    "已为当前工作区开启自动快照，后续每一轮都会记录撤销点。",
   "Where to get the key": "去哪里拿密钥",
   "1. Open the plan page and subscribe · 2. Generate a key on the plan page · 3. Paste it below.":
     "① 打开套餐页并订阅；② 在套餐页生成密钥；③ 粘贴到下方。",

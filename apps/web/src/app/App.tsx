@@ -101,6 +101,7 @@ import {
   supportsMcpConnectorManagement,
 } from "@octos-org/octoscode-client/inventory";
 import { supportsSessionWorktree } from "@octos-org/octoscode-client/worktree";
+import { SnapshotToggleNotice } from "../features/review/SnapshotToggleNotice.tsx";
 import { useSessionWorktree } from "../features/review/use-session-worktree.ts";
 import type { DiscoveryTarget } from "../features/discovery/registry.ts";
 import { AttachmentTray } from "../features/media/AttachmentTray.tsx";
@@ -869,9 +870,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [exportRequest, setExportRequest] = useState(0);
   // N12/T-0763: one honest, dismissible note per session when snapshots are
   // off but available, so a Code change starts without a hidden surprise.
-  const [snapshotNotice, setSnapshotNotice] = useState<"hidden" | "show">(
-    "hidden",
-  );
+  const [snapshotNotice, setSnapshotNotice] = useState<
+    "hidden" | "show" | "enabled"
+  >("hidden");
+  const handleSnapshotEnabled = useCallback(() => {
+    setSnapshotNotice("enabled");
+  }, []);
   // Boolean (not the object) so effect deps stay stable across hydrates.
   const sessionOpenForShortcuts = Boolean(session.opened);
   const compact = useCompactLayout();
@@ -8532,32 +8536,42 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               ) : conversationTab === "trajectory" ? null : (
                 <>
                   {commandError ? <p role="alert">{commandError}</p> : null}
-                  {snapshotNotice === "show" &&
-                  !chatOnScreen &&
-                  currentPermission &&
-                  currentPermission.mode !== "read_only" ? (
-                    <p className="field-note" role="status">
+                  <SnapshotToggleNotice
+                    client={protocol.client}
+                    sessionId={session.opened?.session_id ?? null}
+                    sessionRef={session.opened?.session_ref}
+                    capabilities={session.capabilities}
+                    activeSessionKey={activeSessionKey}
+                    visible={Boolean(
+                      snapshotNotice === "show" &&
+                      !chatOnScreen &&
+                      currentPermission &&
+                      currentPermission.mode !== "read_only",
+                    )}
+                    onOpenHelp={() => setShortcutHelpOpen(true)}
+                    onDismiss={() => {
+                      setSnapshotNotice("hidden");
+                      if (activeSessionKey)
+                        sessionStorage.setItem(
+                          `snapshot-notice:${activeSessionKey}`,
+                          "1",
+                        );
+                    }}
+                    onEnabled={handleSnapshotEnabled}
+                  />
+                  {snapshotNotice === "enabled" && !chatOnScreen ? (
+                    <p
+                      className="field-note"
+                      role="status"
+                      data-snapshot-toggle-enabled="true"
+                    >
                       {t(
-                        "This turn's file changes have no undo point: automatic snapshots are off.",
+                        "Automatic snapshots are now on for this workspace. Future turns will record undo points.",
                       )}{" "}
                       <button
                         type="button"
                         className="field-note-action"
-                        onClick={() => setShortcutHelpOpen(true)}
-                      >
-                        {t("How to turn them on")}
-                      </button>{" "}
-                      <button
-                        type="button"
-                        className="field-note-action"
-                        onClick={() => {
-                          setSnapshotNotice("hidden");
-                          if (activeSessionKey)
-                            sessionStorage.setItem(
-                              `snapshot-notice:${activeSessionKey}`,
-                              "1",
-                            );
-                        }}
+                        onClick={() => setSnapshotNotice("hidden")}
                       >
                         {t("Dismiss")}
                       </button>

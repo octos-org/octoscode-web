@@ -32,7 +32,8 @@
     "./onboarding": "./src/onboarding.ts",
     "./workspace-browse": "./src/workspace-browse.ts",
     "./session-files": "./src/session-files.ts",
-    "./worktree": "./src/worktree.ts"
+    "./worktree": "./src/worktree.ts",
+    "./snapshot-toggle": "./src/snapshot-toggle.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
