@@ -208,7 +208,7 @@ function SharedFiles({
       {workspace.seat === "reviewer" ? (
         <p role="status">
           {t(
-            "Read-only reviewer seat: you can preview and download shared reports. Editing requires an editor seat.",
+            "Read-only access: you can preview and download shared reports. Ask an editor to make changes.",
           )}
         </p>
       ) : null}

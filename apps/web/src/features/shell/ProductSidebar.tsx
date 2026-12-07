@@ -1585,7 +1585,7 @@ export function ProductSidebar({
                                   : undefined;
                                 return seat ? (
                                   <span
-                                    className="team-seat-chip"
+                                    className="sidebar-team-seat"
                                     data-seat={seat}
                                   >
                                     {seat === "reviewer"

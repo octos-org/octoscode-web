@@ -321,7 +321,8 @@ label > span {
   margin-top: var(--dsw-space-4);
 }
 
-.team-seat-chip {
+.team-seat-chip,
+.sidebar-team-seat {
   align-self: center;
   margin-left: var(--dsw-space-2);
   padding: 1px var(--dsw-space-3);
