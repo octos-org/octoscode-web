@@ -73,6 +73,8 @@ export function TeamManagementSettings({
   const workspace = (id: string) =>
     roster?.workspaces.find((item) => item.id === id)?.label ?? "";
   const selectedWorkspace = workspace(workspaceId) ? workspaceId : "";
+  const scopedGrant = (label: string, value: TeamSeat) =>
+    [label, seatLabel(value)].join(" · ");
   const seatLabel = (value: TeamSeat) =>
     value === "editor" ? t("Editor seat") : t("Reviewer seat");
   const expiry = (date: string) =>
@@ -85,8 +87,6 @@ export function TeamManagementSettings({
         },
       ),
     });
-  const scopedSeat = (id: string, value: TeamSeat) =>
-    [workspace(id), seatLabel(value)].join(" · ");
 
   const link = issued ? new URL(window.location.origin) : null;
   if (link && issued) {
@@ -117,9 +117,27 @@ export function TeamManagementSettings({
     if (!roster || busy) return;
     beginRequest();
     try {
-      const receipt = await commands.mutate(action, roster.revision);
+      const receipt = await commands.mutate(action);
       setRoster(receipt.roster);
       if (receipt.status === "conflict") {
+        // Keep the operator's input; only the revisions are refreshed.
+        if (action.kind === "setSeat") {
+          const member = receipt.roster.members.find(
+            (m) => m.membership_id === action.membership_id,
+          );
+          const grant = member?.grants.find(
+            (g) => g.workspace_id === action.workspace_id,
+          );
+          setDraft(
+            member && grant
+              ? {
+                  ...action,
+                  member_revision: member.revision,
+                  grant_revision: grant.revision,
+                }
+              : undefined,
+          );
+        }
         setAlert(
           "The team changed. Review the updated roster before trying again.",
         );
@@ -273,8 +291,8 @@ export function TeamManagementSettings({
               <h3>{t("Invitation ready to share")}</h3>
               <p>
                 {issued.invitation.email} ·{" "}
-                {scopedSeat(
-                  issued.invitation.workspace_id,
+                {scopedGrant(
+                  issued.invitation.workspace_label,
                   issued.invitation.seat,
                 )}
               </p>
@@ -302,13 +320,13 @@ export function TeamManagementSettings({
             ) : (
               <ul>
                 {roster.invitations.map((invitation) => (
-                  <li key={invitation.id}>
+                  <li key={invitation.invitation_id}>
                     <div className={styles.row}>
                       <strong>{invitation.email}</strong>
                       <span>{t(invitationStates[invitation.state])}</span>
                     </div>
                     <p>
-                      {scopedSeat(invitation.workspace_id, invitation.seat)}
+                      {scopedGrant(invitation.workspace_label, invitation.seat)}
                     </p>
                     {invitation.state !== "revoked" && (
                       <p>{expiry(invitation.expires_at)}</p>
@@ -320,7 +338,7 @@ export function TeamManagementSettings({
                           () =>
                             void mutate({
                               kind: "revoke",
-                              invitation_id: invitation.id,
+                              invitation_id: invitation.invitation_id,
                             }),
                         )}
                       {button(
@@ -328,7 +346,7 @@ export function TeamManagementSettings({
                         () =>
                           void mutate({
                             kind: "resend",
-                            invitation_id: invitation.id,
+                            invitation_id: invitation.invitation_id,
                           }),
                       )}
                     </div>
@@ -345,15 +363,18 @@ export function TeamManagementSettings({
             ) : (
               <ul>
                 {roster.members.map((member) => (
-                  <li key={member.id}>
+                  <li key={member.membership_id}>
                     <strong>{member.email}</strong>
+                    {member.is_owner && <span>{t("Owner")}</span>}
                     {member.grants.map((grant) => {
                       const editing =
-                        draft?.membership_id === member.id &&
+                        draft?.membership_id === member.membership_id &&
                         draft.workspace_id === grant.workspace_id;
                       return (
                         <div className={styles.grant} key={grant.workspace_id}>
-                          <p>{scopedSeat(grant.workspace_id, grant.seat)}</p>
+                          <p>
+                            {scopedGrant(grant.workspace_label, grant.seat)}
+                          </p>
                           {editing ? (
                             <div className={styles.actions}>
                               {seatPicker(
@@ -368,32 +389,37 @@ export function TeamManagementSettings({
                               )}
                               {button("Cancel", () => setDraft(undefined))}
                             </div>
-                          ) : (
+                          ) : member.is_owner ? null : (
                             button("Change seat", () =>
                               setDraft({
                                 kind: "setSeat",
-                                membership_id: member.id,
-                                ...grant,
+                                membership_id: member.membership_id,
+                                workspace_id: grant.workspace_id,
+                                seat: grant.seat,
+                                member_revision: member.revision,
+                                grant_revision: grant.revision,
                               }),
                             )
                           )}
                         </div>
                       );
                     })}
-                    {button("Remove member", () => {
-                      if (
-                        window.confirm(
-                          t("Remove {member} from all team workspaces?", {
-                            member: member.email,
-                          }),
-                        )
-                      ) {
-                        void mutate({
-                          kind: "remove",
-                          membership_id: member.id,
-                        });
-                      }
-                    })}
+                    {!member.is_owner &&
+                      button("Remove member", () => {
+                        if (
+                          window.confirm(
+                            t("Remove {member} from all team workspaces?", {
+                              member: member.email,
+                            }),
+                          )
+                        ) {
+                          void mutate({
+                            kind: "remove",
+                            membership_id: member.membership_id,
+                            member_revision: member.revision,
+                          });
+                        }
+                      })}
                   </li>
                 ))}
               </ul>

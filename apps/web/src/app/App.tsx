@@ -25,7 +25,10 @@ import {
   NotificationSettings,
   WhatsNewSettings,
 } from "../features/product-settings/GeneralSettingsContent.tsx";
-import { canManageTeam } from "@octos-org/octoscode-client/team-management";
+import {
+  canManageTeam,
+  probeTeamOwner,
+} from "@octos-org/octoscode-client/team-management";
 import { SettingsDialog } from "../features/product-controls/SettingsDialog.tsx";
 import { AppearanceSettings } from "../features/product-settings/AppearanceSettings.tsx";
 import { BrowserPreferencesSettings } from "../features/product-settings/BrowserPreferencesSettings.tsx";
@@ -7151,12 +7154,27 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     canManageTeam(session.capabilities)
       ? protocol.client
       : null;
+  // The owner-only roster must not flicker open for members: probe the
+  // account's seat list once per connection and gate the entry on an owner
+  // seat.
+  const [teamOwner, setTeamOwner] = useState(false);
+  useEffect(() => {
+    setTeamOwner(false);
+    if (!teamManagementClient) return;
+    let current = true;
+    void probeTeamOwner(teamManagementClient).then((owner) => {
+      if (current) setTeamOwner(owner);
+    });
+    return () => {
+      current = false;
+    };
+  }, [teamManagementClient, protocol.authorityKey]);
   const settingsShown: Record<SettingsSectionId, boolean> = {
     general: true,
     connectors: connectorsSettingsAvailable,
     rules: Boolean(ruleContext),
     storage: storageSettingsAvailable,
-    team: Boolean(teamManagementClient),
+    team: Boolean(teamManagementClient) && teamOwner,
     models: showModelsSettings,
     skills: skillsSettingsAvailable,
     memory: memorySettingsAvailable,
@@ -10414,7 +10432,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             labels={translateLabels(SETTINGS_LABELS, t)}
             available={settingsAvailable}
             slots={{
-              ...(teamManagementClient
+              ...(teamManagementClient && teamOwner
                 ? {
                     team: (
                       <Suspense fallback={<DeferredSurface label="Loading…" />}>
