@@ -55,9 +55,7 @@ export async function teamRoute(page: Page, opts: TeamOptions = {}) {
         [SHARED[1]!]: () => ({
           workspace_id: "w1",
           seat,
-          entries: [
-            { path: "report.md", kind: "file", size_bytes: paper.length },
-          ],
+          entries: [{ path: "report.md", kind: "file", size: paper.length }],
         }),
         [SHARED[2]!]: () => ({
           preview_url: "/api/team/preview/paper",
