@@ -76,11 +76,15 @@ import { SurfaceBoundary } from "../features/error/SurfaceBoundary.tsx";
 import { consumeInviteLink } from "../features/team/invite-link.ts";
 import {
   sharedWorkspaceLink,
+  sharedWorkspaceSeatMap,
   useSharedWorkspaces,
+  useTeamGrantRevocations,
+  workspaceMatchesRevocation,
 } from "../features/team/shared-workspaces.ts";
 import {
   canReadSharedWorkspaces,
   seatOfOpened,
+  type TeamSeat,
 } from "@octos-org/octoscode-client/team";
 import {
   addSystemMessage,
@@ -806,6 +810,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [inviteToken, setInviteToken] = useState(() => consumeInviteLink());
   const [sharedSelection, setSharedSelection] = useState(sharedWorkspaceLink);
   const [membershipRevision, setMembershipRevision] = useState(0);
+  const [liveSeatOverride, setLiveSeatOverride] = useState<{
+    sessionId: string;
+    workspaceRoot: string;
+    seat: TeamSeat;
+  } | null>(null);
+  const [revokedSession, setRevokedSession] = useState<{
+    sessionId: string;
+    workspaceRoot: string;
+  } | null>(null);
+  const [teamRevocationNotice, setTeamRevocationNotice] = useState<
+    "downgraded" | "revoked" | null
+  >(null);
   // Chat / Code (two-modes flag, read once per page load). The connection
   // asks for Chat's features only under the flag; Chat needs the server's
   // durable work mode and a workspace per chat, and without them the switch
@@ -822,8 +838,23 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     work,
     workspaceProduct,
   } = useOctosSession({ twoModes });
-  const teamSeat = seatOfOpened(session.opened);
-  const teamReviewer = teamSeat === "reviewer";
+  const teamOpenedWorkspaceRoot = session.opened?.workspace_root ?? "";
+  const teamOpenedSessionId = session.opened?.session_id ?? "";
+  const revokedActiveSession = Boolean(
+    revokedSession &&
+    teamOpenedSessionId &&
+    revokedSession.sessionId === teamOpenedSessionId &&
+    revokedSession.workspaceRoot === teamOpenedWorkspaceRoot,
+  );
+  const teamSeat: TeamSeat | undefined = revokedActiveSession
+    ? undefined
+    : liveSeatOverride &&
+        teamOpenedSessionId &&
+        liveSeatOverride.sessionId === teamOpenedSessionId &&
+        liveSeatOverride.workspaceRoot === teamOpenedWorkspaceRoot
+      ? liveSeatOverride.seat
+      : seatOfOpened(session.opened);
+  const teamReviewer = teamSeat === "reviewer" || revokedActiveSession;
   const teamClient = session.authenticated ? protocol.client : null;
   const teamCommands = useMemo(
     () => teamClient?.teamCommands() ?? null,
@@ -836,6 +867,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     sharedCommands,
     membershipRevision,
   );
+  const sharedSeatsByRoot = useMemo(
+    () => sharedWorkspaceSeatMap(sharedWorkspaces),
+    [sharedWorkspaces],
+  );
+  useEffect(() => {
+    setLiveSeatOverride(null);
+    setRevokedSession(null);
+    if (session.authenticated) setMembershipRevision((r) => r + 1);
+  }, [session.authenticated, protocol.authorityKey]);
+  useEffect(() => {
+    setTeamRevocationNotice(null);
+  }, [teamOpenedSessionId, teamOpenedWorkspaceRoot]);
   const closeSharedWorkspace = () => {
     setSharedSelection(null);
     const url = new URL(window.location.href);
@@ -5821,6 +5864,48 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     changeRecents((storage, namespace) =>
       forgetWorkspace(storage, namespace, workspace.path),
     );
+  useTeamGrantRevocations(teamClient, (event) => {
+    setMembershipRevision((revision) => revision + 1);
+    const known =
+      sharedWorkspaces.status === "ready" ? sharedWorkspaces.workspaces : [];
+    const activeMatched =
+      Boolean(teamOpenedSessionId) &&
+      (workspaceMatchesRevocation(teamOpenedWorkspaceRoot, known, event) ||
+        ((!event.workspace_id || known.length === 0) &&
+          Boolean(seatOfOpened(session.opened))));
+    if (!event.new_seat) {
+      for (const ws of known) {
+        if (!event.workspace_id || ws.id === event.workspace_id) {
+          removeRecentWorkspace({ id: ws.id, name: ws.label, path: ws.root });
+        }
+      }
+      if (activeMatched) {
+        for (const item of conversation.queue.pending) {
+          conversation.cancelQueuedPrompt(item.turnId);
+        }
+        conversation.setTimeline(() => []);
+        setDraft("");
+        setLiveSeatOverride(null);
+        setRevokedSession({
+          sessionId: teamOpenedSessionId,
+          workspaceRoot: teamOpenedWorkspaceRoot,
+        });
+        setTeamRevocationNotice("revoked");
+      }
+      return;
+    }
+    if (activeMatched && event.new_seat === "reviewer") {
+      for (const item of conversation.queue.pending) {
+        conversation.cancelQueuedPrompt(item.turnId);
+      }
+      setLiveSeatOverride({
+        sessionId: teamOpenedSessionId,
+        workspaceRoot: teamOpenedWorkspaceRoot,
+        seat: "reviewer",
+      });
+      setTeamRevocationNotice("downgraded");
+    }
+  });
   const switchWorkMode = (next: WorkMode) => {
     if (next === mode) return;
     setWorkMode(next);
@@ -7432,6 +7517,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   ? () => setSharedSelection({})
                   : undefined
               }
+              sharedSeatsByRoot={sharedSeatsByRoot}
               scheduledActive={scheduledRouteActive}
               onScheduled={() => {
                 if (compact) setSidebarCollapsed(true);
@@ -7711,7 +7797,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   ) : (
                     <div className="workspace-title">
                       <span>
-                        {workspaceName(activeWorkspacePath || t("Workspace"))}
+                        {revokedActiveSession
+                          ? t("Workspace")
+                          : workspaceName(
+                              activeWorkspacePath || t("Workspace"),
+                            )}
                       </span>
                       {teamSeat ? (
                         <span className="team-seat-chip" data-seat={teamSeat}>
@@ -7721,7 +7811,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         </span>
                       ) : null}
                       <small>
-                        {activeWorkspacePath || t("Choose a workspace")}
+                        {revokedActiveSession
+                          ? ""
+                          : activeWorkspacePath || t("Choose a workspace")}
                       </small>
                     </div>
                   )}
@@ -7748,6 +7840,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     />
                   )}
                   {!compact &&
+                  !revokedActiveSession &&
                   session.opened?.active_profile_id &&
                   session.opened.workspace_root ? (
                     <CopySessionLinkButton
@@ -8181,179 +8274,231 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       <AttachmentAccessContext.Provider
                         value={attachmentAccess}
                       >
-                        {tabLock.state.kind === "held-elsewhere" ? (
-                          <TabLockBanner
-                            onTakeOver={() => {
-                              tabLock.takeOver();
-                              // The banner unmounts on the flip; hand
-                              // focus back to the composer instead of
-                              // dropping it on <body>.
-                              requestAnimationFrame(() =>
-                                composerRef.current?.focus(),
-                              );
-                            }}
-                          />
-                        ) : null}
-                        <Timeline
-                          key={activeSessionKey ?? undefined}
-                          collaboratorResults={
-                            !readOnlyPeer && peers.manager ? (
-                              <PeerResults
-                                manager={peers.manager}
-                                onOpen={openPeerResult}
-                              />
-                            ) : null
-                          }
-                          chat={chatOnScreen}
-                          approval={teamReviewer ? null : interactions.approval}
-
-                          revealEntryId={revealUserEntry?.id ?? null}
-                          highlightedEntryId={highlightedUserEntryId}
-                          fileOutputRecovery={
-                            recoverFileOutput
-                              ? renderChatFileOutputs(true)
-                              : null
-                          }
-                          onContinueTask={
-                            canRecoverTurn
-                              ? (prompt) => void submit(prompt)
-                              : undefined
-                          }
-                          viewState={conversationViewState}
-                          onSaveViewState={syncConversationFollow}
-                          entries={
-                            conversation.showReasoning
-                              ? conversation.timeline
-                              : conversation.timeline.filter(
-                                  (entry) => entry.kind !== "reasoning",
-                                )
-                          }
-                          connected={session.connected}
-                          workspaceFileReadAvailable={supportsMethod(
-                            session.capabilities,
-                            CORE_UI_METHODS.SESSION_FILES_READ,
-                          )}
-                          workspaceRoot={attachmentWorkspaceRoot}
-                          turnChanges={safety.turnChanges}
-                          receiptSource={receiptSource}
-                          onEditMessage={
-                            editHistoryAvailable &&
-                            !readOnlyPeer &&
-                            tabLock.state.kind !== "held-elsewhere"
-                              ? editUserMessage
-                              : undefined
-                          }
-                          onSaveTemplate={saveEntryAsTemplate}
-                          deliveryVersions={versionsByPath}
-                          onCompareVersions={setComparePath}
-                          searchQuery={
-                            searchOpen ? conversationSearch.query : undefined
-                          }
-                          editUnavailable={
-                            session.connected && !editHistoryAvailable
-                              ? t(
-                                  managedChat
-                                    ? "This server cannot open a branch of a managed Chat. Editing sent messages is unavailable here."
-                                    : "Editing sent messages requires conversation rewind and branching on this server.",
-                                )
-                              : undefined
-                          }
-                          turnUndo={
-                            turnUndoAvailable ? renderTurnUndo : undefined
-                          }
-                          showThinking={conversation.showReasoning}
-                          folds={timelineFolds}
-                          onToggleFold={(id) =>
-                            setTimelineFolds(toggleFold(timelineFolds, id))
-                          }
-                          onSetFold={(id, open) =>
-                            setTimelineFolds(setFold(timelineFolds, id, open))
-                          }
-                          // A chat keeps its steps folded (T-D): no bar.
-                          onExpandAll={
-                            chatOnScreen
-                              ? undefined
-                              : () =>
-                                  setTimelineFolds(
-                                    expandAll(timelineFolds, [
-                                      ...conversation.timeline
-                                        .filter(
-                                          (entry) =>
-                                            entry.kind === "reasoning" ||
-                                            entry.kind === "tool",
-                                        )
-                                        .map((entry) => entry.id),
-                                      ...stepGroupIds(conversation.timeline),
-                                      ...conversation.timeline.flatMap(
-                                        (entry) =>
-                                          entry.kind === "assistant" &&
-                                          parseTextPlan(entry.body)
-                                            ? [`plan:${entry.id}`]
-                                            : [],
-                                      ),
-                                    ]),
+                        {teamRevocationNotice && !revokedActiveSession ? (
+                          <div
+                            className="team-revocation-banner"
+                            data-testid="team-revocation-banner"
+                            role="alert"
+                          >
+                            <span>
+                              {teamRevocationNotice === "revoked"
+                                ? t(
+                                    "Access to this shared workspace has ended.",
                                   )
-                          }
-                          onCollapseAll={
-                            chatOnScreen
-                              ? undefined
-                              : () =>
-                                  setTimelineFolds(collapseAll(timelineFolds))
-                          }
-                          emptyState={
-                            conversation.timeline.length === 0 &&
-                            !openingSession &&
-                            session.recovery.phase === "healthy" ? (
-                              <TaskTemplateHome
-                                variant="session"
-                                activity={activity}
-                                language={preferences.language}
-                                workspaceName={workspaceName(
-                                  activeWorkspacePath,
-                                )}
-                                resume={chatOnScreen ? null : resumeTarget}
-                                chat={chatOnScreen}
-                                catalog={templateCatalog}
-                                notice={templateHomeNotice}
-                                mine={{
-                                  templates: myTemplates,
-                                  ...myTemplateHandlers,
+                                : t(
+                                    "Your seat in this shared workspace changed to read-only reviewer.",
+                                  )}
+                            </span>
+                            <button
+                              type="button"
+                              className="button button-sm"
+                              onClick={() => setTeamRevocationNotice(null)}
+                            >
+                              {t("Dismiss")}
+                            </button>
+                          </div>
+                        ) : null}
+                        {revokedActiveSession ? (
+                          <div
+                            className="team-revoked-state"
+                            data-testid="team-revoked-state"
+                            role="status"
+                          >
+                            <p>
+                              {t("Access to this shared workspace has ended.")}
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            {tabLock.state.kind === "held-elsewhere" ? (
+                              <TabLockBanner
+                                onTakeOver={() => {
+                                  tabLock.takeOver();
+                                  // The banner unmounts on the flip; hand
+                                  // focus back to the composer instead of
+                                  // dropping it on <body>.
+                                  requestAnimationFrame(() =>
+                                    composerRef.current?.focus(),
+                                  );
                                 }}
-                                writeAccess={
-                                  templateWriteProfile
-                                    ? {
-                                        busy:
-                                          safety.permission.busy ||
-                                          Boolean(permissionTransition) ||
-                                          runtimeMutationBlocked,
-                                        onAllow: () =>
-                                          void safety.updatePermission(
-                                            templateWriteProfile,
-                                          ),
-                                      }
-                                    : null
-                                }
-                                readAccess={
-                                  appliedTemplate &&
-                                  templatePermission?.sessionKey ===
-                                    activeSessionKey
-                                    ? {
-                                        action: templatePermission.action,
-                                        busy: templatePermission.busy,
-                                        error: templatePermission.error,
-                                      }
-                                    : null
-                                }
-                                templatesDisabled={
-                                  templatePermission?.sessionKey ===
-                                    activeSessionKey && templatePermission.busy
-                                }
-                                {...templateShortcuts}
-                                onUse={chooseTemplate}
                               />
-                            ) : undefined
-                          }
-                        />
+                            ) : null}
+                            <Timeline
+                              key={activeSessionKey ?? undefined}
+                              collaboratorResults={
+                                !readOnlyPeer && peers.manager ? (
+                                  <PeerResults
+                                    manager={peers.manager}
+                                    onOpen={openPeerResult}
+                                  />
+                                ) : null
+                              }
+                              chat={chatOnScreen}
+                              approval={
+                                teamReviewer ? null : interactions.approval
+                              }
+
+                              revealEntryId={revealUserEntry?.id ?? null}
+                              highlightedEntryId={highlightedUserEntryId}
+                              fileOutputRecovery={
+                                recoverFileOutput
+                                  ? renderChatFileOutputs(true)
+                                  : null
+                              }
+                              onContinueTask={
+                                canRecoverTurn
+                                  ? (prompt) => void submit(prompt)
+                                  : undefined
+                              }
+                              viewState={conversationViewState}
+                              onSaveViewState={syncConversationFollow}
+                              entries={
+                                conversation.showReasoning
+                                  ? conversation.timeline
+                                  : conversation.timeline.filter(
+                                      (entry) => entry.kind !== "reasoning",
+                                    )
+                              }
+                              connected={session.connected}
+                              workspaceFileReadAvailable={supportsMethod(
+                                session.capabilities,
+                                CORE_UI_METHODS.SESSION_FILES_READ,
+                              )}
+                              workspaceRoot={attachmentWorkspaceRoot}
+                              turnChanges={safety.turnChanges}
+                              receiptSource={receiptSource}
+                              onEditMessage={
+                                editHistoryAvailable &&
+                                !teamReviewer &&
+                                !readOnlyPeer &&
+                                tabLock.state.kind !== "held-elsewhere"
+                                  ? editUserMessage
+                                  : undefined
+                              }
+                              onSaveTemplate={saveEntryAsTemplate}
+                              deliveryVersions={versionsByPath}
+                              onCompareVersions={setComparePath}
+                              searchQuery={
+                                searchOpen
+                                  ? conversationSearch.query
+                                  : undefined
+                              }
+                              editUnavailable={
+                                session.connected && !editHistoryAvailable
+                                  ? t(
+                                      managedChat
+                                        ? "This server cannot open a branch of a managed Chat. Editing sent messages is unavailable here."
+                                        : "Editing sent messages requires conversation rewind and branching on this server.",
+                                    )
+                                  : undefined
+                              }
+                              turnUndo={
+                                turnUndoAvailable && !teamReviewer
+                                  ? renderTurnUndo
+                                  : undefined
+                              }
+                              showThinking={conversation.showReasoning}
+                              folds={timelineFolds}
+                              onToggleFold={(id) =>
+                                setTimelineFolds(toggleFold(timelineFolds, id))
+                              }
+                              onSetFold={(id, open) =>
+                                setTimelineFolds(
+                                  setFold(timelineFolds, id, open),
+                                )
+                              }
+                              // A chat keeps its steps folded (T-D): no bar.
+                              onExpandAll={
+                                chatOnScreen
+                                  ? undefined
+                                  : () =>
+                                      setTimelineFolds(
+                                        expandAll(timelineFolds, [
+                                          ...conversation.timeline
+                                            .filter(
+                                              (entry) =>
+                                                entry.kind === "reasoning" ||
+                                                entry.kind === "tool",
+                                            )
+                                            .map((entry) => entry.id),
+                                          ...stepGroupIds(
+                                            conversation.timeline,
+                                          ),
+                                          ...conversation.timeline.flatMap(
+                                            (entry) =>
+                                              entry.kind === "assistant" &&
+                                              parseTextPlan(entry.body)
+                                                ? [`plan:${entry.id}`]
+                                                : [],
+                                          ),
+                                        ]),
+                                      )
+                              }
+                              onCollapseAll={
+                                chatOnScreen
+                                  ? undefined
+                                  : () =>
+                                      setTimelineFolds(
+                                        collapseAll(timelineFolds),
+                                      )
+                              }
+                              emptyState={
+                                conversation.timeline.length === 0 &&
+                                !openingSession &&
+                                session.recovery.phase === "healthy" ? (
+                                  <TaskTemplateHome
+                                    variant="session"
+                                    activity={activity}
+                                    language={preferences.language}
+                                    workspaceName={workspaceName(
+                                      activeWorkspacePath,
+                                    )}
+                                    resume={chatOnScreen ? null : resumeTarget}
+                                    chat={chatOnScreen}
+                                    catalog={templateCatalog}
+                                    notice={templateHomeNotice}
+                                    mine={{
+                                      templates: myTemplates,
+                                      ...myTemplateHandlers,
+                                    }}
+                                    writeAccess={
+                                      templateWriteProfile
+                                        ? {
+                                            busy:
+                                              safety.permission.busy ||
+                                              Boolean(permissionTransition) ||
+                                              runtimeMutationBlocked,
+                                            onAllow: () =>
+                                              void safety.updatePermission(
+                                                templateWriteProfile,
+                                              ),
+                                          }
+                                        : null
+                                    }
+                                    readAccess={
+                                      appliedTemplate &&
+                                      templatePermission?.sessionKey ===
+                                        activeSessionKey
+                                        ? {
+                                            action: templatePermission.action,
+                                            busy: templatePermission.busy,
+                                            error: templatePermission.error,
+                                          }
+                                        : null
+                                    }
+                                    templatesDisabled={
+                                      templatePermission?.sessionKey ===
+                                        activeSessionKey &&
+                                      templatePermission.busy
+                                    }
+                                    {...templateShortcuts}
+                                    onUse={chooseTemplate}
+                                  />
+                                ) : undefined
+                              }
+                            />
+                          </>
+                        )}
                       </AttachmentAccessContext.Provider>
                     </SurfaceBoundary>
                     {conversation.turnRecovery ? (
@@ -8414,7 +8559,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               </div>
             </div>
             <div
-              className={`composer-wrap${!session.opened || workspaceProduct.launch.decision || (conversationTab === "trajectory" && !navigationPending && !openingSession) ? " is-hidden" : ""}`}
+              className={`composer-wrap${revokedActiveSession || !session.opened || workspaceProduct.launch.decision || (conversationTab === "trajectory" && !navigationPending && !openingSession) ? " is-hidden" : ""}`}
             >
               {showJumpLatest || userNavState.total >= 2 ? (
                 <div className={productStyles.composerFloatingDock}>
@@ -10386,6 +10531,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             selection={sharedSelection}
             commands={sharedCommands}
             endpoint={connection.endpoint}
+            revision={membershipRevision}
             onPick={setSharedSelection}
             onClose={closeSharedWorkspace}
             {...(codingCapabilities.sessionCreationAvailable
