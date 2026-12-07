@@ -18,8 +18,10 @@ import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import {
   approvalImpactDetails,
+  browserActionApproval,
   connectorApproval,
   ESCALATION_DENY_ONLY_NOTE,
+  formatApprovalBytes,
   isSandboxEscalation,
 } from "./approval-presentation.ts";
 
@@ -62,8 +64,13 @@ export function ApprovalPanel({
   const escalation = onceOnly && isSandboxEscalation(approval);
   const connector = connectorApproval(approval);
   const isConnector = connector !== undefined;
+  const browserAction = isConnector
+    ? undefined
+    : browserActionApproval(approval);
+  const isBrowserAction = browserAction !== undefined;
   const canApproveConnector = chatConnectorConsent && Boolean(connector);
-  const resource = isConnector ? null : approvalResource(approval);
+  const resource =
+    isConnector || isBrowserAction ? null : approvalResource(approval);
   const [editing, setEditing] = useState(false);
   const [manifestOpen, setManifestOpen] = useState(false);
   const [boundApproval, setBoundApproval] = useState(approval);
@@ -74,6 +81,7 @@ export function ApprovalPanel({
   }
   const canOffer =
     !onceOnly &&
+    !isBrowserAction &&
     !isSandboxEscalation(approval) &&
     resource?.persist &&
     ruleContext?.writable &&
@@ -85,13 +93,15 @@ export function ApprovalPanel({
     ) &&
     canCommitApprovalRule(ruleContext.caps);
   const ruleEditor = Boolean(canOffer && editing);
-  const allowSession = !isConnector && !onceOnly && !resource?.once;
+  const allowSession =
+    !isConnector && !isBrowserAction && !onceOnly && !resource?.once;
   const allowOnce =
     (!isConnector || canApproveConnector) &&
+    (!isBrowserAction || Boolean(browserAction)) &&
     !escalation &&
     (!resource?.bulk || (resource.complete && manifestOpen));
   const command = isConnector ? null : approvalCommand(approval.typedDetails);
-  const body = approvalBody(approval.body, command, t);
+  const body = isBrowserAction ? null : approvalBody(approval.body, command, t);
   const previewId = isConnector ? null : approvalDiffPreviewId(approval);
   const impact = approvalImpactDetails(approval);
   const risk = approval.risk?.toLowerCase();
@@ -207,7 +217,15 @@ export function ApprovalPanel({
           tabIndex={-1}
           aria-describedby={describedBy}
         >
-          {t(approval.title)}
+          {browserAction
+            ? browserAction.action === "download"
+              ? t("Approve file download on {origin}", {
+                  origin: browserAction.origin,
+                })
+              : t("Approve form submission on {origin}", {
+                  origin: browserAction.origin,
+                })
+            : t(approval.title)}
         </h2>
         {isConnector ? (
           <div id="approval-impact" className="approval-impact">
@@ -221,6 +239,75 @@ export function ApprovalPanel({
             {!canApproveConnector && (
               <p role="alert">
                 {t("This connector request cannot be approved here.")}
+              </p>
+            )}
+          </div>
+        ) : isBrowserAction ? (
+          <div
+            id="approval-impact"
+            className="approval-impact"
+            data-testid="approval-browser-action"
+          >
+            {browserAction ? (
+              <>
+                <p>
+                  {t("Page origin: {origin}", { origin: browserAction.origin })}
+                </p>
+                <p>
+                  {t("Destination: {origin}", {
+                    origin: browserAction.destinationOrigin,
+                  })}
+                </p>
+                <p>{browserAction.summary}</p>
+                {browserAction.action === "download" ? (
+                  <>
+                    {browserAction.suggestedFilename ? (
+                      <p>
+                        {t("File: {name}", {
+                          name: browserAction.suggestedFilename,
+                        })}
+                      </p>
+                    ) : null}
+                    <p>
+                      {browserAction.advertisedBytes != null
+                        ? t("Size: {size}", {
+                            size: formatApprovalBytes(
+                              browserAction.advertisedBytes,
+                            ),
+                          })
+                        : t("Size unknown")}
+                      {browserAction.maxBytes != null
+                        ? ` · ${t("Max {limit}", {
+                            limit: formatApprovalBytes(browserAction.maxBytes),
+                          })}`
+                        : ""}
+                    </p>
+                    {browserAction.workspaceDestination ? (
+                      <p>
+                        {t("Save folder: {dir}", {
+                          dir: browserAction.workspaceDestination,
+                        })}
+                      </p>
+                    ) : null}
+                    <p role="note">
+                      {t(
+                        "Saved inside the workspace only. Nothing opens or runs automatically.",
+                      )}
+                    </p>
+                  </>
+                ) : (
+                  <p role="note">
+                    {t(
+                      "Approving allows only this single form submission on the current page.",
+                    )}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p role="alert">
+                {t(
+                  "This browser action request is incomplete and cannot be approved.",
+                )}
               </p>
             )}
           </div>
@@ -344,7 +431,11 @@ export function ApprovalPanel({
                 ? t("Sending…")
                 : resource?.bulk
                   ? t("Approve this deletion once")
-                  : t("Allow once")}{" "}
+                  : browserAction?.action === "submit"
+                    ? t("Submit once")
+                    : browserAction?.action === "download"
+                      ? t("Download once")
+                      : t("Allow once")}{" "}
               <kbd>Y</kbd>
             </button>
           ) : null}

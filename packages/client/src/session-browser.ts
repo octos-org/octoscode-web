@@ -2,7 +2,9 @@ import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { isRecord } from "./rpc.ts";
 import {
   parseSessionBrowserControl,
+  parseSessionBrowserEffect,
   type SessionBrowserControlState,
+  type SessionBrowserEffectState,
 } from "./session-browser-handoff.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
@@ -75,6 +77,7 @@ export interface SessionBrowserState {
   updatedAt: string | null;
   limits: SessionBrowserLimits | null;
   control?: SessionBrowserControlState | null;
+  effect?: SessionBrowserEffectState | null;
 }
 
 export interface SessionBrowserFrame {
@@ -425,6 +428,10 @@ export function parseSessionBrowserState(
     value.control === undefined || value.control === null
       ? undefined
       : parseSessionBrowserControl(value.control);
+  const effect =
+    value.effect === undefined || value.effect === null
+      ? undefined
+      : parseSessionBrowserEffect(value.effect);
 
   return {
     sessionRef: value.session_ref,
@@ -437,6 +444,7 @@ export function parseSessionBrowserState(
     updatedAt,
     limits,
     ...(control ? { control } : {}),
+    ...(effect ? { effect } : {}),
   };
 }
 

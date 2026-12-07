@@ -233,6 +233,7 @@ export const DEFAULT_UI_FEATURES = [
   BACKGROUND_RUNS_FEATURE,
   SESSION_BROWSER_VIEW_FEATURE,
   bh.SESSION_BROWSER_HANDOFF_FEATURE,
+  bh.SESSION_BROWSER_EFFECTS_FEATURE,
   STORAGE_USAGE_FEATURE,
   STORAGE_CLEANUP_FEATURE,
   "snapshot.toggle.v1",
@@ -1330,6 +1331,14 @@ export class OctosUiClient {
       bh.SESSION_BROWSER_FORGET,
       { session_ref: sessionRef },
       (v) => bh.parseSessionBrowserForgetResult(v, sessionRef),
+    );
+  }
+
+  checkSessionBrowserEffect(sessionRef: string) {
+    return this.validatedRequest(
+      bh.SESSION_BROWSER_EFFECT_CHECK,
+      { session_ref: sessionRef },
+      (v) => bh.parseSessionBrowserEffectCheckResult(v, sessionRef),
     );
   }
 
