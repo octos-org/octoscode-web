@@ -23,14 +23,12 @@ test("rejects invalid auth before the product shell is ever mounted", async ({
 
   await submitConnection(page, "fixture-invalid-auth-token");
 
-  await expect(page.locator('[role="alert"]')).toContainText(
-    "Could not connect",
-  );
+  // prettier-ignore
+  await expect(page.locator('[role="alert"]')).toContainText("Could not connect",);
   await expect(page.locator("#connection-title")).toBeVisible();
   await expect(page.locator("aside")).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: /Choose a workspace|Add workspace/ }),
-  ).toHaveCount(0);
+  // prettier-ignore
+  await expect(page.getByRole("region", { name: /Choose a workspace|Add workspace/ }),).toHaveCount(0);
   const shellWasSeen = await page.evaluate(
     () =>
       (

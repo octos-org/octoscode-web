@@ -46,9 +46,8 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   const linkBox = handoff.getByRole("textbox", { name: "Phone link" });
   await linkBox.focus();
   await linkBox.press("ArrowDown");
-  await expect(
-    desktop.getByRole("menu", { name: "Conversation actions" }),
-  ).toHaveCount(0);
+  // prettier-ignore
+  await expect(desktop.getByRole("menu", { name: "Conversation actions" }),).toHaveCount(0);
   await expect(linkBox).toBeFocused();
   expect(link).not.toContain(TOKEN);
   expect(link).not.toContain("session_id");
@@ -61,9 +60,8 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   await phone.goto(link);
   // This fixture hosts web and Core on different ports. Cross-origin links
   // cannot choose the credential destination; the user enters it manually.
-  await expect(phone.getByLabel("Server origin")).toHaveValue(
-    new URL(link).origin,
-  );
+  // prettier-ignore
+  await expect(phone.getByLabel("Server origin")).toHaveValue(new URL(link).origin,);
   await expect(phone.getByRole("alert")).toContainText("not filled in");
   await phone.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
   const tokenField = phone.getByLabel("Access token", { exact: true });
@@ -78,12 +76,10 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   const phoneApproval = phone.getByRole("dialog", {
     name: "Run product checks?",
   });
-  await expect(phoneApproval).toContainText(
-    "From the phone you can allow this one request.",
-  );
-  await expect(
-    phoneApproval.getByRole("button", { name: /Allow for this session/ }),
-  ).toHaveCount(0);
+  // prettier-ignore
+  await expect(phoneApproval).toContainText("From the phone you can allow this one request.",);
+  // prettier-ignore
+  await expect(phoneApproval.getByRole("button", { name: /Allow for this session/ }),).toHaveCount(0);
   await phoneApproval.getByRole("button", { name: /Allow once/ }).tap();
   await expect.poll(decisions).toEqual([
     expect.objectContaining({
@@ -95,9 +91,8 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   await expect(approval).toHaveCount(0);
   await expect(desktop.getByText("Turn complete").first()).toBeVisible();
   await phone.reload();
-  await expect(
-    phone.getByRole("region", { name: "Watched folders" }),
-  ).toContainText(folder);
+  // prettier-ignore
+  await expect(phone.getByRole("region", { name: "Watched folders" }),).toContainText(folder);
 });
 
 test("a forged handoff never auto-connects, imports nothing, and cannot choose where a pasted token is sent", async ({

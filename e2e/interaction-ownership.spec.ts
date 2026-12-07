@@ -40,9 +40,8 @@ async function injectScopeProbe(
 ) {
   const query = new URLSearchParams({ session_id: sessionId, event });
   await fixtureCommand(request, `scope/inject?${query}`);
-  await expect(
-    page.getByText(`Scope ownership barrier: ${event}`, { exact: true }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page.getByText(`Scope ownership barrier: ${event}`, { exact: true }),).toBeVisible();
 }
 
 interface PendingQuestion {
@@ -102,12 +101,10 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   await sendPrompt(page, "Continue after the genuine owner interaction");
   await expect(promptQueue(page).locator("strong")).toHaveText("1 queued");
   const hydrationCount = probe.calls("session/hydrate").length;
-  const ownerDialog = page.getByRole("dialog", {
-    name: APPROVAL_TITLE,
-  });
-  const foreignDialog = page.getByRole("dialog", {
-    name: "Foreign-topic approval must stay hidden",
-  });
+  // prettier-ignore
+  const ownerDialog = page.getByRole("dialog", { name: APPROVAL_TITLE });
+  // prettier-ignore
+  const foreignDialog = page.getByRole("dialog", { name: "Foreign-topic approval must stay hidden" });
 
   await injectScopeProbe(request, page, sessionId, "foreign-request");
   await expect(foreignDialog).toHaveCount(0);
@@ -121,9 +118,8 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   await expect(ownerDialog).toBeVisible();
   await injectScopeProbe(request, page, sessionId, "foreign-cursor");
   expect(probe.calls("session/hydrate")).toHaveLength(hydrationCount);
-  await expect(
-    page.getByText("FOREIGN_TOPIC_OUTPUT_MUST_NOT_APPEAR", { exact: true }),
-  ).toHaveCount(0);
+  // prettier-ignore
+  await expect(page.getByText("FOREIGN_TOPIC_OUTPUT_MUST_NOT_APPEAR", { exact: true })).toHaveCount(0);
   await expect(ownerDialog).toBeVisible();
   await injectScopeProbe(request, page, sessionId, "foreign-terminal");
   await expect(ownerDialog).toBeVisible();
@@ -215,10 +211,8 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
   expect(responds(frames)).toHaveLength(0);
   expect(frames.calls("turn/interrupt")).toHaveLength(0);
 
-  const answerQuestion = async (
-    title: string,
-    expected: PendingQuestion,
-  ): Promise<void> => {
+  // prettier-ignore
+  const answerQuestion = async (title: string, expected: PendingQuestion,): Promise<void> => {
     await selectSession(sidebar, title);
     await expect(questionDialog).toBeVisible({ timeout: 10_000 });
     await questionDialog.getByLabel(/Full/).check();

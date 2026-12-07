@@ -4787,6 +4787,32 @@ const catalog: Readonly<Record<string, string>> = {
   "You can view approval rules for this workspace.":
     "当前可查看此工作区的审批规则。",
   "Approval rules": "审批规则",
+  "Team invitation": "团队邀请",
+  "This server does not support team workspaces.": "此服务器不支持团队空间。",
+  "Loading invitation…": "正在读取邀请…",
+  "Join {workspace} as {seat}?": "以{seat}身份加入 {workspace}？",
+  "read-only reviewer": "只读评审",
+  editor: "编辑",
+  "This invitation expires {when}.": "此邀请将于 {when} 过期。",
+  Decline: "拒绝",
+  "Accept invitation": "接受邀请",
+  "Joining…": "正在加入…",
+  "You already belong to this team workspace.": "你已经是该团队工作区的成员。",
+  "This invitation has expired. Ask the owner to send a new one.":
+    "此邀请已过期，请联系团队所有者重新发送。",
+  "This invitation was revoked by the owner.": "此邀请已被所有者收回。",
+  "This invitation was sent to a different account. Sign in with the invited address.":
+    "此邀请发给了另一个账号，请用受邀邮箱登录。",
+  "The server returned an unrecognized invitation.":
+    "服务器返回了无法识别的邀请。",
+  "The server returned an unrecognized acceptance.":
+    "服务器返回了无法识别的接受回执。",
+  "Could not load this invitation.": "无法读取此邀请。",
+  "The invitation could not be accepted.": "无法接受此邀请。",
+  "You have a read-only reviewer seat in this workspace. Ask an editor to make changes.":
+    "你在此工作区是只读评审席位，可查看和下载；如需改动请联系编辑。",
+  "Reviewer seat": "评审席位",
+  "Editor seat": "编辑席位",
   "Managed approvals are on.": "受管审批已启用。",
   "Managed approvals are off.": "受管审批已关闭。",
   "Managed approvals use tools whose targets Core can verify. Turning them off keeps saved rules inactive.":

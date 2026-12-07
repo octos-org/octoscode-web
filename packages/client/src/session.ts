@@ -67,6 +67,9 @@ function parseSessionOpened(value: unknown): SessionOpened | null {
     ...(value.work_mode === "chat" || value.work_mode === "code"
       ? { work_mode: value.work_mode }
       : {}),
+    ...(value.seat === "editor" || value.seat === "reviewer"
+      ? { seat: value.seat }
+      : {}),
   };
 }
 

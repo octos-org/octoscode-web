@@ -6,6 +6,7 @@ import { FatalErrorBoundary } from "./features/error/FatalErrorBoundary.tsx";
 import { PreferencesProvider } from "./features/preferences/preferences.tsx";
 import { stripLegacyAdminCredentials } from "./features/admin/use-admin-bookmark.ts";
 import { consumePairingLink } from "./features/connection/pairing.ts";
+import { consumeInviteLink } from "./features/team/invite-link.ts";
 import { consumeOAuthCallback } from "./features/connectors/connector-oauth.ts";
 import { OAuthCallbackPage } from "./features/connectors/OAuthCallbackPage.tsx";
 import { installTouchPress } from "./app/touch-press.ts";
@@ -20,6 +21,7 @@ stripLegacyAdminCredentials();
 // address before the first render. The HTML referrer policy also protects
 // the resource requests made before this module runs.
 consumePairingLink();
+consumeInviteLink();
 installTouchPress();
 // N74: whether this browser used the app before, read before connecting
 // writes anything, so a first visit is not told about "new" features.

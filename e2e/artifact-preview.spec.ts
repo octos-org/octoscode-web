@@ -18,14 +18,12 @@ test("keeps HTML and SVG scripts and network access inert", async ({
 
   const html = await previewDelivery(page, sessionId, "index.html");
   const htmlFrame = html.preview.frameLocator("iframe");
-  await expect(
-    htmlFrame.getByRole("heading", { name: "Safe HTML artifact" }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(htmlFrame.getByRole("heading", { name: "Safe HTML artifact" }),).toBeVisible();
   // The fixtures' scripts mark the document if they ever run.
   await expect(htmlFrame.locator("[data-script-executed]")).toHaveCount(0);
-  await expect(
-    htmlFrame.locator("body").locator("a, form, meta, link, base"),
-  ).toHaveCount(0);
+  // prettier-ignore
+  await expect(htmlFrame.locator("body").locator("a, form, meta, link, base"),).toHaveCount(0);
   await htmlFrame.getByText("Inert artifact link").click();
   await expect(page).toHaveURL(/\?s=/);
 

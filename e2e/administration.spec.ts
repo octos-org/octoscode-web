@@ -70,15 +70,13 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
   await settings.getByLabel("New admin token").fill("rotated-e2e-token");
   await settings.getByLabel("Type it again").fill("rotated-e2e-token");
   await settings.getByRole("button", { name: "Replace admin token" }).click();
-  await expect(
-    settings.getByText(/This browser now connects with the new one/),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(settings.getByText(/This browser now connects with the new one/),).toBeVisible();
   await settings.getByRole("button", { name: "Close settings" }).click();
   await page.reload();
   await expect(messageBox(page)).toBeEnabled();
-  await expect(
-    (await openSettings(page)).getByRole("button", { name: "Users" }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect((await openSettings(page)).getByRole("button", { name: "Users" }),).toBeVisible();
 
   await settings.getByRole("button", { name: "Server setup" }).click();
   await settings.getByRole("button", { name: "Mark setup done" }).click();
@@ -94,7 +92,6 @@ test("an administrator manages accounts, reads the audit log and replaces the ad
   await page.reload();
   const setup = await openSettings(page, "Server setup");
   await setup.getByText("Existing profiles", { exact: true }).click();
-  await expect(
-    setup.getByRole("listitem").filter({ hasText: "office-bot" }),
-  ).toContainText("Office bot");
+  // prettier-ignore
+  await expect(setup.getByRole("listitem").filter({ hasText: "office-bot" }),).toContainText("Office bot");
 });

@@ -55,11 +55,8 @@ test("public HTML share isolation", async ({ page, context, baseURL }) => {
     });
   });
   await page.goto("/share/#" + token);
-  await expect(
-    page
-      .frameLocator("iframe")
-      .getByRole("heading", { name: "Quarterly report" }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page .frameLocator("iframe") .getByRole("heading", { name: "Quarterly report" }),).toBeVisible();
   await expect(page.locator("iframe")).toHaveAttribute("sandbox", "");
   expect(new URL(page.url()).hash).toBe("");
   revoked = true;

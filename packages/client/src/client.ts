@@ -13,6 +13,7 @@ import {
 } from "./connector-elicitation.ts";
 import { supportsMethod } from "./interaction.ts";
 import { RULES_FEATURE } from "./approval-rules.ts";
+import { teamCommands as teamCommandsRef } from "./team.ts";
 import {
   SESSION_HISTORY_SEARCH,
   parseHistoryPage,
@@ -430,6 +431,10 @@ export class OctosUiClient {
   ) {
     const { createMemoryCommands } = await import("./memory.ts");
     return createMemoryCommands(this.invoke, capabilities, sessionId);
+  }
+
+  teamCommands() {
+    return teamCommandsRef(this.invoke);
   }
 
   async approvalRuleCommands(

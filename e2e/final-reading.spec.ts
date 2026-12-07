@@ -67,22 +67,9 @@ test("360-message history stays readable while new output streams and unsafe Mar
           persisted_at: "2026-09-15T00:00:00Z",
           media: [],
           content:
+            // prettier-ignore
             index === 359
-              ? [
-                  "## Final history entry",
-                  "",
-                  `[safe link](https://example.com/) [unsafe link](javascript:alert(1))`,
-                  "![inert remote image](https://example.invalid/leak.png)",
-                  "<script>window.readingAuditExecuted = true</script>",
-                  "",
-                  "| Header | Header | Header | Header |",
-                  "| --- | --- | --- | --- |",
-                  `| ${wideText} | next | third | last |`,
-                  "",
-                  "```text",
-                  wideText,
-                  "```",
-                ].join("\n")
+              ? ["## Final history entry", "", `[safe link](https://example.com/) [unsafe link](javascript:alert(1))`, "![inert remote image](https://example.invalid/leak.png)", "<script>window.readingAuditExecuted = true</script>", "", "| Header | Header | Header | Header |", "| --- | --- | --- | --- |", `| ${wideText} | next | third | last |`, "", "```text", wideText, "```"].join("\n")
               : `History ${index + 1}: ${"A stable paragraph for sustained reading. ".repeat(4)}`,
         }));
         response.result.turns = Array.from({ length: 180 }, (_, index) => ({
@@ -105,18 +92,11 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await expect(rows).toHaveCount(40);
   const navigation = productNavigation(page);
   const sessionA = await selectedSessionId(navigation);
-  const region = page.getByRole("region", {
-    name: "Conversation",
-    exact: true,
-  });
+  // prettier-ignore
+  const region = page.getByRole("region", { name: "Conversation", exact: true });
+  // prettier-ignore
   const expectAtEnd = () =>
-    expect
-      .poll(() =>
-        region.evaluate(
-          (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
-        ),
-      )
-      .toBeLessThan(4);
+    expect.poll(() => region.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(4);
   await earlier100.scrollIntoViewIfNeeded();
   const anchorText = await rows.first().locator("pre").textContent();
   const anchor = page.getByText(anchorText!, { exact: true });
@@ -133,12 +113,10 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await readingA.scrollIntoViewIfNeeded();
   await expect(backToLatest).toBeVisible();
   const readingATop = await stablePosition(() => topOf(readingA));
-  await page
-    .getByRole("button", { name: "final-reading", exact: true })
-    .hover();
-  await page
-    .getByRole("button", { name: "New session in final-reading", exact: true })
-    .click();
+  // prettier-ignore
+  await page.getByRole("button", { name: "final-reading", exact: true }).hover();
+  // prettier-ignore
+  await page.getByRole("button", { name: "New session in final-reading", exact: true }).click();
   // Reused hydrate entry IDs must not borrow A's expansion or reading position.
   await expect(rows).toHaveCount(40);
   const sessionB = await selectedSessionId(navigation);
@@ -161,19 +139,15 @@ test("360-message history stays readable while new output streams and unsafe Mar
   }
   await selectSession(navigation, sessionA);
   await backToLatest.click();
-  await expect(
-    page.getByRole("heading", { name: "Final history entry" }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page.getByRole("heading", { name: "Final history entry" })).toBeVisible();
   expect(unwanted).toEqual([]);
-  expect(await page.evaluate(() => "readingAuditExecuted" in window)).toBe(
-    false,
-  );
-  await expect(
-    page.getByRole("link", { name: "unsafe link", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "safe link", exact: true }),
-  ).toHaveAccessibleDescription("(example.com)");
+  // prettier-ignore
+  expect(await page.evaluate(() => "readingAuditExecuted" in window)).toBe(false);
+  // prettier-ignore
+  await expect(page.getByRole("link", { name: "unsafe link", exact: true })).toHaveCount(0);
+  // prettier-ignore
+  await expect(page.getByRole("link", { name: "safe link", exact: true })).toHaveAccessibleDescription("(example.com)");
   const composer = messageBox(page);
   await submitWithEnter(composer, "Continue from history");
   await expect.poll(() => Boolean(emit)).toBe(true);
@@ -193,9 +167,8 @@ test("360-message history stays readable while new output streams and unsafe Mar
   for (let index = 0; index < 25; index++)
     emit!("assistant_delta", { text: `Stream chunk ${index}. ` });
   await selectSession(navigation, sessionA);
-  await expect(
-    page.getByText("Stream chunk 24.", { exact: false }),
-  ).toBeAttached();
+  // prettier-ignore
+  await expect(page.getByText("Stream chunk 24.", { exact: false }),).toBeAttached();
   await expectPosition(table, tableTop);
   const summaries = page.getByRole("region", {
     name: "Turn summary",
@@ -208,9 +181,8 @@ test("360-message history stays readable while new output streams and unsafe Mar
   // Wait for this output and its terminal to render, then hold the reader
   // still across the next ten frames (the ResizeObserver pass and anything
   // deferred after it), not just on the first read.
-  await expect(
-    page.getByText("Foreground continuation.", { exact: false }),
-  ).toBeAttached();
+  // prettier-ignore
+  await expect(page.getByText("Foreground continuation.", { exact: false })).toBeAttached();
   await expect(summaries).toHaveCount(summariesBefore + 1);
   const tops = await region.evaluate(async (el) => {
     const out: number[] = [];
@@ -230,46 +202,39 @@ test("360-message history stays readable while new output streams and unsafe Mar
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
   const code = page.locator(".md-code-block pre");
-  await code.evaluate((el) => {
-    el.scrollLeft = el.scrollWidth;
-  });
+  // prettier-ignore
+  await code.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
   expect(await code.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await table.scrollIntoViewIfNeeded();
   await table.focus();
   await table.press("End");
   const tableBounds = await table.boundingBox();
   expect(tableBounds!.x + tableBounds!.width).toBeLessThanOrEqual(320);
-  expect(await table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
-    true,
-  );
+  // prettier-ignore
+  expect(await table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await selectSession(navigation, sessionB);
   await backToLatest.click();
   const previousEmit = emit;
-  await submitWithEnter(
-    composer,
-    "Keep following while this Session is in the background",
-  );
+  // prettier-ignore
+  await submitWithEnter(composer, "Keep following while this Session is in the background");
   await expect.poll(() => emit !== previousEmit).toBe(true);
   await selectSession(navigation, sessionA);
   for (let index = 0; index < 25; index++)
     emit!("assistant_delta", { text: `Background paragraph ${index}.\n\n` });
   emit!("turn_terminal", { outcome: "completed" });
   await selectSession(navigation, sessionB);
-  await expect(
-    page.getByText("Background paragraph 24.", { exact: true }),
-  ).toBeInViewport();
+  // prettier-ignore
+  await expect(page.getByText("Background paragraph 24.", { exact: true })).toBeInViewport();
   await expectAtEnd();
   await expect(backToLatest).toBeHidden();
 
   // Reading memory ends with the authenticated scope, even for the same IDs.
   const settings = await openSettings(page);
-  await settings
-    .getByRole("button", { name: "Disconnect", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Connect to Octos" }),
-  ).toBeVisible();
+  // prettier-ignore
+  await settings.getByRole("button", { name: "Disconnect", exact: true }).click();
+  // prettier-ignore
+  await expect(page.getByRole("heading", { name: "Connect to Octos" })).toBeVisible();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await selectSession(navigation, sessionA);
   await expect(rows).toHaveCount(40);

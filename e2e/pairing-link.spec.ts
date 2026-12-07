@@ -59,9 +59,8 @@ test("the paired token survives only this tab until Forget", async ({
   await settings
     .getByRole("button", { name: "Forget server", exact: true })
     .click();
-  await expect(
-    page.getByRole("heading", { name: "Connect to Octos" }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page.getByRole("heading", { name: "Connect to Octos" }),).toBeVisible();
   await expect(tokenBox(page)).toHaveValue("");
   await page.reload();
   await expect(tokenBox(page)).toBeVisible();
