@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  classifySessionBrowserHandoffError,
   classifySessionBrowserRpcError,
   compareBrowserFrameOrder,
   decodeBrowserFrameBytes,
@@ -22,6 +23,7 @@ import {
   SESSION_BROWSER_WATCH_ENDED_NOTIFICATION,
   type OctosUiClient,
   type SessionBrowserFrame,
+  type SessionBrowserInputEvent,
   type SessionBrowserState,
   type SessionBrowserUnavailableReason,
   type SessionBrowserWatchEndReason,
@@ -40,7 +42,9 @@ import {
   type Point,
 } from "../artifact-preview/image-lightbox-view.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { BrowserControlBar } from "./BrowserControlBar.tsx";
 import {
+  browserHandoffErrorMessageKey,
   browserUnavailableMessageKey,
   browserWatchEndMessageKey,
   computeBrowserFreshness,
@@ -51,11 +55,25 @@ export interface BrowserTabProps {
   client: Pick<
     OctosUiClient,
     "watchSessionBrowser" | "unwatchSessionBrowser" | "subscribeNotifications"
-  >;
+  > &
+    Partial<
+      Pick<
+        OctosUiClient,
+        | "readSessionBrowser"
+        | "takeSessionBrowserControl"
+        | "heartbeatSessionBrowserControl"
+        | "returnSessionBrowserControl"
+        | "resumeSessionBrowserControl"
+        | "sendSessionBrowserInput"
+        | "setSessionBrowserRememberLogin"
+        | "forgetSessionBrowser"
+      >
+    >;
   sessionRef: string;
   connected: boolean;
   authorityKey: string;
   initialState: SessionBrowserState | null;
+  handoffSupported?: boolean | undefined;
   onStateChange?: ((state: SessionBrowserState) => void) | undefined;
   onAccessEnded?:
     ((reason: SessionBrowserWatchEndReason | "denied") => void) | undefined;
@@ -77,6 +95,7 @@ export default function BrowserTab({
   connected,
   authorityKey,
   initialState,
+  handoffSupported = false,
   onStateChange,
   onAccessEnded,
 }: BrowserTabProps) {
@@ -102,8 +121,15 @@ export default function BrowserTab({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [view, setView] = useState<LightboxView>(DEFAULT_LIGHTBOX_VIEW);
   const [dragging, setDragging] = useState(false);
+  const [handoffBusy, setHandoffBusy] = useState(false);
+  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [awaitingFreshFrame, setAwaitingFreshFrame] = useState(false);
 
   const watchIdRef = useRef<string | null>(null);
+  const leaseIdRef = useRef<string | null>(null);
+  const awaitingSeqRef = useRef<number | null>(null);
+  const tapOriginRef = useRef<Point | null>(null);
+  const lastStageSizeRef = useRef<{ w: number; h: number } | null>(null);
   const activeUrlRef = useRef<string | null>(null);
   const displayedMetaRef = useRef<Pick<
     SessionBrowserFrame,
@@ -245,6 +271,14 @@ export default function BrowserTab({
             capturedAt: incoming.capturedAt,
             origin: incoming.origin,
           });
+          if (
+            awaitingSeqRef.current !== null &&
+            (incoming.sequence > awaitingSeqRef.current ||
+              stillCurrent === "new_generation")
+          ) {
+            awaitingSeqRef.current = null;
+            setAwaitingFreshFrame(false);
+          }
           setNowMs(Date.now());
           revokeUrl(prevUrl);
         }
@@ -275,6 +309,10 @@ export default function BrowserTab({
     const bindingKey = `${authorityKey}:${sessionRef}:${attempt}`;
     mountedBindingRef.current = bindingKey;
     watchIdRef.current = null;
+    leaseIdRef.current = null;
+    awaitingSeqRef.current = null;
+    setAwaitingFreshFrame(false);
+    setHandoffError(null);
     setDroppedCount(0);
     setWatchError(null);
     setEndedReason(null);
@@ -311,6 +349,9 @@ export default function BrowserTab({
           viewport: parsed.viewport,
           updatedAt: parsed.capturedAt,
           limits: current?.limits ?? null,
+          ...(current?.control !== undefined
+            ? { control: current.control }
+            : {}),
         }));
         decodeAndDisplay(parsed, bindingKey);
       } else if (event.method === SESSION_BROWSER_UPDATED_NOTIFICATION) {
@@ -325,10 +366,18 @@ export default function BrowserTab({
         if (parsed.state.limits?.maxFrameBytes) {
           maxFrameBytesRef.current = parsed.state.limits.maxFrameBytes;
         }
+        if (!parsed.state.control?.isSelf) {
+          leaseIdRef.current = null;
+        }
         setDecodeFailed(false);
         setBrowserState(parsed.state);
         onStateChangeRef.current?.(parsed.state);
-        if (parsed.state.state !== "running") {
+        const hidePrivate =
+          (parsed.state.control?.mode === "private" &&
+            !parsed.state.control.isSelf) ||
+          (parsed.state.control?.mode === "paused" &&
+            parsed.state.control.resumeRequiresOriginConfirm);
+        if (parsed.state.state !== "running" || hidePrivate) {
           clearPicture();
         } else if (
           displayedMetaRef.current &&
@@ -509,12 +558,216 @@ export default function BrowserTab({
         : t("Updated {seconds}s ago", { seconds: freshness.ageSeconds })
     : null;
 
+  const control = handoffSupported ? (browserState?.control ?? null) : null;
+  const isController = Boolean(control?.isSelf && leaseIdRef.current);
+  const hideForPrivacy = Boolean(
+    control &&
+    ((control.mode === "private" && !control.isSelf) ||
+      (control.mode === "paused" && control.resumeRequiresOriginConfirm)),
+  );
+
+  // Lease heartbeat while this client holds active browser control.
+  useEffect(() => {
+    if (!connected || !control?.isSelf || !leaseIdRef.current) return;
+    if (!client.heartbeatSessionBrowserControl) return;
+    const intervalMs = Math.max(
+      2000,
+      Math.floor((control.controlLeaseSeconds * 1000) / 3),
+    );
+    const timer = window.setInterval(() => {
+      const leaseId = leaseIdRef.current;
+      if (!leaseId || !client.heartbeatSessionBrowserControl) return;
+      void client
+        .heartbeatSessionBrowserControl(sessionRef, leaseId)
+        .catch(() => {
+          leaseIdRef.current = null;
+        });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [
+    client,
+    connected,
+    control?.controlLeaseSeconds,
+    control?.isSelf,
+    sessionRef,
+  ]);
+
+  const requestFreshFrameBeforeInput = useCallback(() => {
+    if (!control?.isSelf) return;
+    awaitingSeqRef.current = displayedMetaRef.current?.sequence ?? -1;
+    setAwaitingFreshFrame(true);
+    if (client.readSessionBrowser) {
+      void client.readSessionBrowser(sessionRef).then(
+        (next) => {
+          setBrowserState(next);
+          onStateChangeRef.current?.(next);
+        },
+        () => {},
+      );
+    }
+  }, [client, control?.isSelf, sessionRef]);
+
+  // ADR 0023 §2: on mobile rotation/resize, wait for a fresh frame before accepting taps.
+  useEffect(() => {
+    if (!control?.isSelf) return;
+    const onOrient = () => requestFreshFrameBeforeInput();
+    window.addEventListener("orientationchange", onOrient);
+    const stage = stageRef.current;
+    let ro: ResizeObserver | null = null;
+    if (stage && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver((entries) => {
+        const rect = entries[0]?.contentRect;
+        if (!rect) return;
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
+        const prev = lastStageSizeRef.current;
+        lastStageSizeRef.current = { w, h };
+        if (prev && (Math.abs(prev.w - w) > 8 || Math.abs(prev.h - h) > 8)) {
+          requestFreshFrameBeforeInput();
+        }
+      });
+      ro.observe(stage);
+    }
+    return () => {
+      window.removeEventListener("orientationchange", onOrient);
+      ro?.disconnect();
+    };
+  }, [control?.isSelf, requestFreshFrameBeforeInput]);
+
+  const handleHandoffError = useCallback(
+    (error: unknown) => {
+      const { kind } = classifySessionBrowserHandoffError(error);
+      if (kind === "stale_frame") {
+        requestFreshFrameBeforeInput();
+      } else if (kind === "control_not_held") {
+        leaseIdRef.current = null;
+      }
+      setHandoffError(t(browserHandoffErrorMessageKey(kind)));
+    },
+    [requestFreshFrameBeforeInput, t],
+  );
+
+  const handleTakeControl = useCallback(
+    (opts: { private: boolean; confirmedOrigin: string | null }) => {
+      if (!client.takeSessionBrowserControl) return;
+      setHandoffBusy(true);
+      setHandoffError(null);
+      void client
+        .takeSessionBrowserControl(sessionRef, opts)
+        .then((res) => {
+          leaseIdRef.current = res.leaseId;
+          setBrowserState(res.state);
+          onStateChangeRef.current?.(res.state);
+        })
+        .catch(handleHandoffError)
+        .finally(() => setHandoffBusy(false));
+    },
+    [client, handleHandoffError, sessionRef],
+  );
+
+  const handleReturnControl = useCallback(
+    (opts: { resume: boolean; confirmedOrigin: string | null }) => {
+      const leaseId = leaseIdRef.current;
+      if (!leaseId || !client.returnSessionBrowserControl) return;
+      setHandoffBusy(true);
+      setHandoffError(null);
+      void client
+        .returnSessionBrowserControl(sessionRef, leaseId, opts)
+        .then((res) => {
+          leaseIdRef.current = null;
+          setBrowserState(res.state);
+          onStateChangeRef.current?.(res.state);
+        })
+        .catch(handleHandoffError)
+        .finally(() => setHandoffBusy(false));
+    },
+    [client, handleHandoffError, sessionRef],
+  );
+
+  const handleResumeControl = useCallback(
+    (confirmedOrigin: string | null) => {
+      if (!client.resumeSessionBrowserControl) return;
+      setHandoffBusy(true);
+      setHandoffError(null);
+      void client
+        .resumeSessionBrowserControl(sessionRef, { confirmedOrigin })
+        .then((res) => {
+          setBrowserState(res.state);
+          onStateChangeRef.current?.(res.state);
+        })
+        .catch(handleHandoffError)
+        .finally(() => setHandoffBusy(false));
+    },
+    [client, handleHandoffError, sessionRef],
+  );
+
+  const handleSendInput = useCallback(
+    (event: SessionBrowserInputEvent) => {
+      const leaseId = leaseIdRef.current;
+      if (
+        !leaseId ||
+        !frame ||
+        awaitingFreshFrame ||
+        !client.sendSessionBrowserInput
+      ) {
+        return;
+      }
+      setHandoffError(null);
+      void client
+        .sendSessionBrowserInput({
+          sessionRef,
+          leaseId,
+          browserGeneration: frame.browserGeneration,
+          pageGeneration: frame.pageGeneration,
+          viewport: frame.viewport,
+          event,
+        })
+        .catch(handleHandoffError);
+    },
+    [awaitingFreshFrame, client, frame, handleHandoffError, sessionRef],
+  );
+
+  const handleToggleRemember = useCallback(
+    (remember: boolean) => {
+      if (!client.setSessionBrowserRememberLogin) return;
+      setHandoffBusy(true);
+      setHandoffError(null);
+      void client
+        .setSessionBrowserRememberLogin(sessionRef, remember)
+        .then((res) => {
+          setBrowserState(res.state);
+          onStateChangeRef.current?.(res.state);
+        })
+        .catch(handleHandoffError)
+        .finally(() => setHandoffBusy(false));
+    },
+    [client, handleHandoffError, sessionRef],
+  );
+
+  const handleForget = useCallback(() => {
+    if (!client.forgetSessionBrowser) return;
+    setHandoffBusy(true);
+    setHandoffError(null);
+    void client
+      .forgetSessionBrowser(sessionRef)
+      .then((res) => {
+        leaseIdRef.current = null;
+        clearPicture();
+        setBrowserState(res.state);
+        onStateChangeRef.current?.(res.state);
+      })
+      .catch(handleHandoffError)
+      .finally(() => setHandoffBusy(false));
+  }, [clearPicture, client, handleHandoffError, sessionRef]);
+
   const handleZoom = (direction: "in" | "out") => {
     setView((current) => stepLightboxZoom(current, direction, readBounds()));
+    requestFreshFrameBeforeInput();
   };
 
   const handleResetView = () => {
     setView(DEFAULT_LIGHTBOX_VIEW);
+    requestFreshFrameBeforeInput();
   };
 
   const handleStageKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -554,6 +807,11 @@ export default function BrowserTab({
       x: event.clientX,
       y: event.clientY,
     });
+    if (pointersRef.current.size === 1) {
+      tapOriginRef.current = { x: event.clientX, y: event.clientY };
+    } else {
+      tapOriginRef.current = null;
+    }
     if (pointersRef.current.size === 1 && view.scale > MIN_ZOOM + 0.001) {
       event.currentTarget.setPointerCapture(event.pointerId);
       dragOriginRef.current = { x: event.clientX, y: event.clientY };
@@ -597,7 +855,38 @@ export default function BrowserTab({
   };
 
   const handlePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const startTap = tapOriginRef.current;
+    tapOriginRef.current = null;
     pointersRef.current.delete(event.pointerId);
+    if (
+      event.type === "pointerup" &&
+      startTap &&
+      isController &&
+      frame &&
+      !awaitingFreshFrame &&
+      !dragging &&
+      Math.hypot(event.clientX - startTap.x, event.clientY - startTap.y) < 10
+    ) {
+      const rect = imageRef.current?.getBoundingClientRect();
+      if (rect && rect.width > 0 && rect.height > 0) {
+        const x =
+          ((event.clientX - rect.left) / rect.width) * frame.viewport.width;
+        const y =
+          ((event.clientY - rect.top) / rect.height) * frame.viewport.height;
+        if (
+          x >= 0 &&
+          y >= 0 &&
+          x <= frame.viewport.width &&
+          y <= frame.viewport.height
+        ) {
+          handleSendInput({
+            kind: "click",
+            x: Math.round(x),
+            y: Math.round(y),
+          });
+        }
+      }
+    }
     if (pointersRef.current.size === 0) {
       dragOriginRef.current = null;
       setDragging(false);
@@ -624,7 +913,19 @@ export default function BrowserTab({
             />
             <span className={styles.statusLabel}>{statusHeadline}</span>
           </div>
-          <span className={styles.readOnlyTag}>{t("Read-only")}</span>
+          <span className={styles.readOnlyTag} data-testid="browser-mode-tag">
+            {control?.available
+              ? control.isSelf
+                ? control.private
+                  ? t("Private sign-in")
+                  : t("You have control")
+                : control.mode === "paused"
+                  ? t("Paused")
+                  : control.mode === "private"
+                    ? t("Private sign-in")
+                    : t("Read-only")
+              : t("Read-only")}
+          </span>
         </div>
         {effectiveState === "running" && displayOrigin ? (
           <p className={styles.origin} data-testid="browser-origin">
@@ -632,6 +933,22 @@ export default function BrowserTab({
           </p>
         ) : null}
       </div>
+
+      {effectiveState === "running" && control?.available ? (
+        <BrowserControlBar
+          control={control}
+          displayOrigin={displayOrigin}
+          busy={handoffBusy}
+          awaitingFreshFrame={awaitingFreshFrame}
+          errorMessage={handoffError}
+          onTake={handleTakeControl}
+          onReturn={handleReturnControl}
+          onResume={handleResumeControl}
+          onInput={handleSendInput}
+          onToggleRemember={handleToggleRemember}
+          onForget={handleForget}
+        />
+      ) : null}
 
       {effectiveState === "disconnected" ? (
         <div className={styles.notice} data-tone="error" role="status">
@@ -706,6 +1023,20 @@ export default function BrowserTab({
             )}
           </p>
         </div>
+      ) : effectiveState === "running" && hideForPrivacy ? (
+        <div
+          className={styles.notice}
+          role="status"
+          data-testid="browser-privacy-shield"
+        >
+          <p className={styles.noticeTitle}>
+            {control?.mode === "paused"
+              ? t("Task paused — take control or explicitly resume when ready.")
+              : t(
+                  "Private sign-in in progress — frames are hidden from other viewers.",
+                )}
+          </p>
+        </div>
       ) : frame ? (
         <figure className={styles.figure}>
           <div
@@ -716,6 +1047,9 @@ export default function BrowserTab({
             aria-label={t("Browser viewport (local zoom and pan only)")}
             data-zoomed={view.scale > MIN_ZOOM + 0.001 ? "true" : "false"}
             data-dragging={dragging ? "true" : "false"}
+            data-interactive={
+              isController && !awaitingFreshFrame ? "true" : "false"
+            }
             onKeyDown={handleStageKeyDown}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -819,7 +1153,9 @@ export default function BrowserTab({
             ) : null}
           </figcaption>
           <p className={styles.subnote}>
-            {t("Read-only view. Zoom and pan affect only this screen.")}
+            {isController
+              ? t("Interactive view. Tap or type to control the browser.")
+              : t("Read-only view. Zoom and pan affect only this screen.")}
           </p>
         </figure>
       ) : (
