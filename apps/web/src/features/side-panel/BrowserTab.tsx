@@ -89,6 +89,11 @@ interface DisplayedFrame {
   origin: string | null;
 }
 
+type FramePosition = Pick<
+  SessionBrowserFrame,
+  "browserGeneration" | "pageGeneration" | "sequence"
+>;
+
 export default function BrowserTab({
   client,
   sessionRef,
@@ -124,6 +129,12 @@ export default function BrowserTab({
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const [awaitingFreshFrame, setAwaitingFreshFrame] = useState(false);
+  const [refreshAfter, setRefreshAfter] = useState<{
+    binding: string;
+    watchId: string;
+    state: SessionBrowserState | null;
+    frame: FramePosition | null;
+  } | null>(null);
 
   const watchIdRef = useRef<string | null>(null);
   const leaseIdRef = useRef<string | null>(null);
@@ -131,18 +142,15 @@ export default function BrowserTab({
   const tapOriginRef = useRef<Point | null>(null);
   const lastStageSizeRef = useRef<{ w: number; h: number } | null>(null);
   const activeUrlRef = useRef<string | null>(null);
-  const displayedMetaRef = useRef<Pick<
-    SessionBrowserFrame,
-    "browserGeneration" | "pageGeneration" | "sequence"
-  > | null>(null);
-  const lastSeqRef = useRef<{
-    browserGeneration: number;
-    sequence: number;
-  } | null>(null);
+  const displayedMetaRef = useRef<FramePosition | null>(null);
+  const lastSeqRef = useRef<FramePosition | null>(null);
   const decodingRef = useRef(false);
   const pendingFrameRef = useRef<SessionBrowserFrame | null>(null);
   const maxFrameBytesRef = useRef(DEFAULT_MAX_BROWSER_FRAME_BYTES);
-  const mountedBindingRef = useRef(`${authorityKey}:${sessionRef}`);
+  const sessionBinding = `${authorityKey}:${sessionRef}`;
+  const bindingKey = `${sessionBinding}:${attempt}`;
+  const mountedBindingRef = useRef(bindingKey);
+  const latestStateRef = useRef(browserState);
   const onStateChangeRef = useRef(onStateChange);
   onStateChangeRef.current = onStateChange;
   const onAccessEndedRef = useRef(onAccessEnded);
@@ -150,6 +158,12 @@ export default function BrowserTab({
 
   const pointersRef = useRef<Map<number, Point>>(new Map());
   const dragOriginRef = useRef<Point | null>(null);
+
+  const applyBrowserState = useCallback((next: SessionBrowserState) => {
+    latestStateRef.current = next;
+    setBrowserState(next);
+    onStateChangeRef.current?.(next);
+  }, []);
 
   const revokeUrl = (url: string | null) => {
     if (url) URL.revokeObjectURL(url);
@@ -204,10 +218,10 @@ export default function BrowserTab({
         const gap = incoming.sequence - prevSeq.sequence - 1;
         setDroppedCount((count) => count + gap);
       }
-      lastSeqRef.current = {
-        browserGeneration: incoming.browserGeneration,
-        sequence: incoming.sequence,
-      };
+      if (compareBrowserFrameOrder(incoming, prevSeq) !== "older") {
+        const { browserGeneration, pageGeneration, sequence } = incoming;
+        lastSeqRef.current = { browserGeneration, pageGeneration, sequence };
+      }
 
       if (order === "new_generation" && displayedMetaRef.current !== null) {
         revokeUrl(activeUrlRef.current);
@@ -306,12 +320,14 @@ export default function BrowserTab({
   // Immediately clear live canvas & buffered frames on disconnect, session
   // switch, or authority change; re-watch cleanly when connected.
   useEffect(() => {
-    const bindingKey = `${authorityKey}:${sessionRef}:${attempt}`;
     mountedBindingRef.current = bindingKey;
     watchIdRef.current = null;
     leaseIdRef.current = null;
     awaitingSeqRef.current = null;
     setAwaitingFreshFrame(false);
+    setRefreshAfter((refresh) =>
+      refresh?.binding === sessionBinding ? refresh : null,
+    );
     setHandoffError(null);
     setDroppedCount(0);
     setWatchError(null);
@@ -339,20 +355,6 @@ export default function BrowserTab({
           currentWatchId,
         );
         if (!parsed) return;
-        setBrowserState((current) => ({
-          sessionRef,
-          state: "running",
-          reason: null,
-          browserGeneration: parsed.browserGeneration,
-          pageGeneration: parsed.pageGeneration,
-          origin: parsed.origin ?? current?.origin ?? null,
-          viewport: parsed.viewport,
-          updatedAt: parsed.capturedAt,
-          limits: current?.limits ?? null,
-          ...(current?.control !== undefined
-            ? { control: current.control }
-            : {}),
-        }));
         decodeAndDisplay(parsed, bindingKey);
       } else if (event.method === SESSION_BROWSER_UPDATED_NOTIFICATION) {
         const currentWatchId = watchIdRef.current;
@@ -370,8 +372,7 @@ export default function BrowserTab({
           leaseIdRef.current = null;
         }
         setDecodeFailed(false);
-        setBrowserState(parsed.state);
-        onStateChangeRef.current?.(parsed.state);
+        applyBrowserState(parsed.state);
         const hidePrivate =
           (parsed.state.control?.mode === "private" &&
             !parsed.state.control.isSelf) ||
@@ -415,8 +416,7 @@ export default function BrowserTab({
         watchIdRef.current = result.watchId;
         maxFrameBytesRef.current =
           result.state.limits?.maxFrameBytes ?? DEFAULT_MAX_BROWSER_FRAME_BYTES;
-        setBrowserState(result.state);
-        onStateChangeRef.current?.(result.state);
+        applyBrowserState(result.state);
         setWatching(false);
         if (result.state.state !== "running") {
           clearPicture();
@@ -432,20 +432,16 @@ export default function BrowserTab({
           onAccessEndedRef.current?.("denied");
         } else if (kind === "unavailable") {
           const reason = readSessionBrowserUnavailableReason(error);
-          setBrowserState((current) => {
-            const next: SessionBrowserState = {
-              sessionRef,
-              state: "unavailable",
-              reason,
-              browserGeneration: null,
-              pageGeneration: null,
-              origin: null,
-              viewport: null,
-              updatedAt: current?.updatedAt ?? null,
-              limits: current?.limits ?? null,
-            };
-            onStateChangeRef.current?.(next);
-            return next;
+          applyBrowserState({
+            sessionRef,
+            state: "unavailable",
+            reason,
+            browserGeneration: null,
+            pageGeneration: null,
+            origin: null,
+            viewport: null,
+            updatedAt: latestStateRef.current?.updatedAt ?? null,
+            limits: latestStateRef.current?.limits ?? null,
           });
         } else if (kind === "viewer_limit") {
           setWatchError("viewer_limit");
@@ -466,12 +462,13 @@ export default function BrowserTab({
       }
     };
   }, [
-    attempt,
-    authorityKey,
+    applyBrowserState,
+    bindingKey,
     clearPicture,
     client,
     connected,
     decodeAndDisplay,
+    sessionBinding,
     sessionRef,
   ]);
 
@@ -501,7 +498,45 @@ export default function BrowserTab({
       : null;
 
   const isStale = Boolean(freshness?.stale);
-  const displayOrigin = frame?.origin ?? browserState?.origin ?? null;
+  // State carries the current site even when Core hides paused frames. A
+  // displayed frame can corroborate it, but cannot replace an unknown site.
+  const stateOrigin = browserState?.origin ?? null;
+  const frameMatchesState =
+    frame !== null &&
+    frame.browserGeneration === browserState?.browserGeneration &&
+    frame.pageGeneration === browserState.pageGeneration &&
+    frame.origin === stateOrigin;
+  const displayOrigin = !frame || frameMatchesState ? stateOrigin : null;
+  const currentWatchId =
+    connected && mountedBindingRef.current === bindingKey
+      ? watchIdRef.current
+      : null;
+  const confirmableOrigin =
+    currentWatchId && !isStale && !refreshAfter ? displayOrigin : null;
+  useLayoutEffect(() => {
+    if (
+      refreshAfter &&
+      currentWatchId &&
+      browserState !== refreshAfter.state &&
+      frame &&
+      frameMatchesState &&
+      displayOrigin &&
+      !isStale &&
+      (currentWatchId !== refreshAfter.watchId ||
+        compareBrowserFrameOrder(frame, refreshAfter.frame) !== "older")
+    ) {
+      setRefreshAfter(null);
+      setHandoffError(null);
+    }
+  }, [
+    browserState,
+    currentWatchId,
+    displayOrigin,
+    frame,
+    frameMatchesState,
+    isStale,
+    refreshAfter,
+  ]);
   const viewport = frame?.viewport ?? browserState?.viewport ?? null;
   const zoomPercent = Math.round(view.scale * 100);
 
@@ -560,6 +595,15 @@ export default function BrowserTab({
 
   const control = handoffSupported ? (browserState?.control ?? null) : null;
   const isController = Boolean(control?.isSelf && leaseIdRef.current);
+  const canSendInput =
+    isController &&
+    Boolean(currentWatchId) &&
+    frameMatchesState &&
+    !isStale &&
+    !awaitingFreshFrame &&
+    !refreshAfter &&
+    (!(control?.private || control?.resumeRequiresOriginConfirm) ||
+      Boolean(confirmableOrigin));
   const hideForPrivacy = Boolean(
     control &&
     ((control.mode === "private" && !control.isSelf) ||
@@ -592,20 +636,31 @@ export default function BrowserTab({
     sessionRef,
   ]);
 
+  const readCurrentBrowserState = useCallback(() => {
+    const watchId = watchIdRef.current;
+    if (!watchId || !client.readSessionBrowser) return;
+    const previous = latestStateRef.current;
+    void client.readSessionBrowser(sessionRef).then(
+      (next) => {
+        if (
+          watchIdRef.current === watchId &&
+          latestStateRef.current === previous
+        ) {
+          applyBrowserState(next);
+        }
+      },
+      () => {
+        // Keep waiting for the watch's next state when the read fails.
+      },
+    );
+  }, [applyBrowserState, client, sessionRef]);
+
   const requestFreshFrameBeforeInput = useCallback(() => {
     if (!control?.isSelf) return;
     awaitingSeqRef.current = displayedMetaRef.current?.sequence ?? -1;
     setAwaitingFreshFrame(true);
-    if (client.readSessionBrowser) {
-      void client.readSessionBrowser(sessionRef).then(
-        (next) => {
-          setBrowserState(next);
-          onStateChangeRef.current?.(next);
-        },
-        () => {},
-      );
-    }
-  }, [client, control?.isSelf, sessionRef]);
+    readCurrentBrowserState();
+  }, [control?.isSelf, readCurrentBrowserState]);
 
   // ADR 0023 §2: on mobile rotation/resize, wait for a fresh frame before accepting taps.
   useEffect(() => {
@@ -636,69 +691,106 @@ export default function BrowserTab({
 
   const handleHandoffError = useCallback(
     (error: unknown) => {
+      if (mountedBindingRef.current !== bindingKey || !watchIdRef.current)
+        return;
       const { kind } = classifySessionBrowserHandoffError(error);
-      if (kind === "stale_frame") {
-        requestFreshFrameBeforeInput();
+      if (kind === "stale_frame" || kind === "origin_mismatch") {
+        tapOriginRef.current = null;
+        setRefreshAfter({
+          binding: sessionBinding,
+          watchId: watchIdRef.current,
+          state: latestStateRef.current,
+          frame: lastSeqRef.current,
+        });
+        readCurrentBrowserState();
       } else if (kind === "control_not_held") {
         leaseIdRef.current = null;
       }
       setHandoffError(t(browserHandoffErrorMessageKey(kind)));
     },
-    [requestFreshFrameBeforeInput, t],
+    [bindingKey, readCurrentBrowserState, sessionBinding, t],
   );
 
   const handleTakeControl = useCallback(
     (opts: { private: boolean; confirmedOrigin: string | null }) => {
       if (!client.takeSessionBrowserControl) return;
+      if (
+        opts.private &&
+        (!confirmableOrigin || opts.confirmedOrigin !== confirmableOrigin)
+      )
+        return;
       setHandoffBusy(true);
       setHandoffError(null);
       void client
         .takeSessionBrowserControl(sessionRef, opts)
         .then((res) => {
           leaseIdRef.current = res.leaseId;
-          setBrowserState(res.state);
-          onStateChangeRef.current?.(res.state);
+          applyBrowserState(res.state);
         })
         .catch(handleHandoffError)
         .finally(() => setHandoffBusy(false));
     },
-    [client, handleHandoffError, sessionRef],
+    [
+      applyBrowserState,
+      client,
+      confirmableOrigin,
+      handleHandoffError,
+      sessionRef,
+    ],
   );
 
   const handleReturnControl = useCallback(
     (opts: { resume: boolean; confirmedOrigin: string | null }) => {
       const leaseId = leaseIdRef.current;
       if (!leaseId || !client.returnSessionBrowserControl) return;
+      if (
+        opts.resume &&
+        (!confirmableOrigin || opts.confirmedOrigin !== confirmableOrigin)
+      )
+        return;
       setHandoffBusy(true);
       setHandoffError(null);
       void client
         .returnSessionBrowserControl(sessionRef, leaseId, opts)
         .then((res) => {
           leaseIdRef.current = null;
-          setBrowserState(res.state);
-          onStateChangeRef.current?.(res.state);
+          applyBrowserState(res.state);
         })
         .catch(handleHandoffError)
         .finally(() => setHandoffBusy(false));
     },
-    [client, handleHandoffError, sessionRef],
+    [
+      applyBrowserState,
+      client,
+      confirmableOrigin,
+      handleHandoffError,
+      sessionRef,
+    ],
   );
 
   const handleResumeControl = useCallback(
     (confirmedOrigin: string | null) => {
-      if (!client.resumeSessionBrowserControl) return;
+      if (
+        !client.resumeSessionBrowserControl ||
+        !confirmableOrigin ||
+        confirmedOrigin !== confirmableOrigin
+      )
+        return;
       setHandoffBusy(true);
       setHandoffError(null);
       void client
         .resumeSessionBrowserControl(sessionRef, { confirmedOrigin })
-        .then((res) => {
-          setBrowserState(res.state);
-          onStateChangeRef.current?.(res.state);
-        })
+        .then((res) => applyBrowserState(res.state))
         .catch(handleHandoffError)
         .finally(() => setHandoffBusy(false));
     },
-    [client, handleHandoffError, sessionRef],
+    [
+      applyBrowserState,
+      client,
+      confirmableOrigin,
+      handleHandoffError,
+      sessionRef,
+    ],
   );
 
   const handleSendInput = useCallback(
@@ -707,7 +799,7 @@ export default function BrowserTab({
       if (
         !leaseId ||
         !frame ||
-        awaitingFreshFrame ||
+        !canSendInput ||
         !client.sendSessionBrowserInput
       ) {
         return;
@@ -724,7 +816,7 @@ export default function BrowserTab({
         })
         .catch(handleHandoffError);
     },
-    [awaitingFreshFrame, client, frame, handleHandoffError, sessionRef],
+    [canSendInput, client, frame, handleHandoffError, sessionRef],
   );
 
   const handleToggleRemember = useCallback(
@@ -734,14 +826,11 @@ export default function BrowserTab({
       setHandoffError(null);
       void client
         .setSessionBrowserRememberLogin(sessionRef, remember)
-        .then((res) => {
-          setBrowserState(res.state);
-          onStateChangeRef.current?.(res.state);
-        })
+        .then((res) => applyBrowserState(res.state))
         .catch(handleHandoffError)
         .finally(() => setHandoffBusy(false));
     },
-    [client, handleHandoffError, sessionRef],
+    [applyBrowserState, client, handleHandoffError, sessionRef],
   );
 
   const handleForget = useCallback(() => {
@@ -753,12 +842,11 @@ export default function BrowserTab({
       .then((res) => {
         leaseIdRef.current = null;
         clearPicture();
-        setBrowserState(res.state);
-        onStateChangeRef.current?.(res.state);
+        applyBrowserState(res.state);
       })
       .catch(handleHandoffError)
       .finally(() => setHandoffBusy(false));
-  }, [clearPicture, client, handleHandoffError, sessionRef]);
+  }, [applyBrowserState, clearPicture, client, handleHandoffError, sessionRef]);
 
   const handleZoom = (direction: "in" | "out") => {
     setView((current) => stepLightboxZoom(current, direction, readBounds()));
@@ -807,7 +895,7 @@ export default function BrowserTab({
       x: event.clientX,
       y: event.clientY,
     });
-    if (pointersRef.current.size === 1) {
+    if (canSendInput && pointersRef.current.size === 1) {
       tapOriginRef.current = { x: event.clientX, y: event.clientY };
     } else {
       tapOriginRef.current = null;
@@ -861,9 +949,8 @@ export default function BrowserTab({
     if (
       event.type === "pointerup" &&
       startTap &&
-      isController &&
+      canSendInput &&
       frame &&
-      !awaitingFreshFrame &&
       !dragging &&
       Math.hypot(event.clientX - startTap.x, event.clientY - startTap.y) < 10
     ) {
@@ -901,6 +988,17 @@ export default function BrowserTab({
   const canRetryEnded =
     endedReason === "replaced" || endedReason === "server_stopping";
 
+  // A site, lease or error change discards the open confirmation and IME draft.
+  const controlBarKey = JSON.stringify([
+    bindingKey,
+    browserState?.browserGeneration,
+    browserState?.pageGeneration,
+    confirmableOrigin,
+    Boolean(refreshAfter),
+    control?.mode,
+    control?.isSelf,
+  ]);
+
   return (
     <div className={styles.root}>
       <div className={styles.summary}>
@@ -936,9 +1034,11 @@ export default function BrowserTab({
 
       {effectiveState === "running" && control?.available ? (
         <BrowserControlBar
+          key={controlBarKey}
           control={control}
-          displayOrigin={displayOrigin}
+          displayOrigin={confirmableOrigin}
           busy={handoffBusy}
+          canSendInput={canSendInput}
           awaitingFreshFrame={awaitingFreshFrame}
           errorMessage={handoffError}
           onTake={handleTakeControl}
@@ -1047,9 +1147,7 @@ export default function BrowserTab({
             aria-label={t("Browser viewport (local zoom and pan only)")}
             data-zoomed={view.scale > MIN_ZOOM + 0.001 ? "true" : "false"}
             data-dragging={dragging ? "true" : "false"}
-            data-interactive={
-              isController && !awaitingFreshFrame ? "true" : "false"
-            }
+            data-interactive={canSendInput ? "true" : "false"}
             onKeyDown={handleStageKeyDown}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
