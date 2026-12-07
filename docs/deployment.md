@@ -166,64 +166,14 @@ rewrite in custom ingress configurations, pointing it at the Web bundle's
 Core removes its embedded dashboard. Bookmarks must use the Web ingress origin;
 a separately exposed Core origin continues to serve its own routes.
 
-### Retaining legacy `/app/` bookmarks
+### Conversation bookmarks
 
-Keep the full Core distribution that serves the bundled `/app/` while
-transitioning to octoscode-web. Configure redirects on the old ingress only when
-the new public Web URL and its connection to the same Core are ready. If the old
-origin depends on a catch-all route for the bundled app, leave that route in
-place so its login, assets and unmapped bookmarks still work.
-
-Start with the two exact home paths shown below. To migrate a specific
-conversation bookmark, open it in the old app and locate the same conversation
-under the correct Workspace and Profile in octoscode-web. Copy its URL using
-**Copy conversation link** beside the conversation title. In a fresh tab,
-confirm that signing in and selecting **Open conversation** opens the same
-history. Only then add an exact match for the old pathname. The example Studio
-bookmark maps its conversation. Keep bookmarks that depend on the old Studio
-tools on the old app.
-
-On Core v2.0.3, a legacy conversation created without a Workspace binding can
-live in the profile's global history while Web looks in the project history. An
-existing `appui.default_session_cwd` may have bound the old conversation to a
-project at creation time. Changing that setting later leaves the prior history
-in its original store. Use the fresh-tab check above to decide which bookmarks
-to map.
-
-```nginx
-# Add to the old origin's server block. Replace the example destinations.
-location = /app {
-  add_header Cache-Control "no-store" always;
-  add_header Referrer-Policy "no-referrer" always;
-  return 302 https://code.example.com/;
-}
-
-location = /app/ {
-  add_header Cache-Control "no-store" always;
-  add_header Referrer-Policy "no-referrer" always;
-  return 302 https://code.example.com/;
-}
-
-location = /app/studio/web-example {
-  add_header Cache-Control "no-store" always;
-  add_header Referrer-Policy "no-referrer" always;
-  return 302 "https://code.example.com/?s=%5B%22%2Fsrv%2Fworkspace%22%2C%22_main%22%2C%22web-example%22%5D";
-}
-```
-
-Use the fixed URL from the authorized Web tab for each verified bookmark. The
-redirect omits the original query string. The browser still authenticates
-against Core and requests the saved conversation under the confirmed scope. The
-`Location` header exposes the Workspace, Profile and Session identifiers to
-anyone who can reach that redirect. Add a conversation mapping only where those
-identifiers may be disclosed to that ingress's audience. Leave other bookmarks
-on Core, including links that need their original query.
-
-Rehearse with the old Core distribution before rollout. Open the old home and
-each migrated bookmark in a fresh browser, complete the Web connection, and
-refresh the destination. Check an unmapped bookmark using the old UI. To roll
-back, restore the previous ingress configuration and reload it. The original
-bookmarks then reach the bundled app again.
+Open Octoscode Web at the [Web ingress URL](#hosting-requirements) and open the
+conversation under its Workspace and Profile. In **Settings** → **General**,
+choose **Copy conversation link** under **Conversation link**. Save the copied
+URL as the bookmark. To verify it, open the link in a fresh browser tab, sign in
+if prompted, and select **Open conversation**. Core checks access before Web
+shows the saved history.
 
 ## Octos runtime boundary
 
