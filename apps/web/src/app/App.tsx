@@ -148,6 +148,7 @@ import {
   supportsConnectorForm,
   supportsMethod,
   supportsStorageUsage,
+  supportsSessionBrowserHandoff,
   supportsSessionBrowserView,
   LOCAL_MODELS_METHOD,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
@@ -4383,6 +4384,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               connected: session.connected,
               authorityKey: protocol.authorityKey,
               initialState: currentBrowserProbe.state,
+              handoffSupported: supportsSessionBrowserHandoff(
+                session.opened?.capabilities,
+              ),
               onStateChange: (nextState) =>
                 setBrowserProbe((current) =>
                   current && current.sessionRef === nextState.sessionRef
