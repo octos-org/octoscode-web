@@ -1,5 +1,9 @@
 import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { isRecord } from "./rpc.ts";
+import {
+  parseSessionBrowserControl,
+  type SessionBrowserControlState,
+} from "./session-browser-handoff.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
 /**
@@ -38,7 +42,8 @@ export type SessionBrowserWatchEndReason =
   | "access_revoked"
   | "session_deleted"
   | "disabled"
-  | "server_stopping";
+  | "server_stopping"
+  | "forgotten";
 
 export type SessionBrowserMimeType = "image/jpeg";
 
@@ -69,6 +74,7 @@ export interface SessionBrowserState {
   viewport: SessionBrowserViewport | null;
   updatedAt: string | null;
   limits: SessionBrowserLimits | null;
+  control?: SessionBrowserControlState | null;
 }
 
 export interface SessionBrowserFrame {
@@ -126,6 +132,7 @@ const VALID_WATCH_END_REASONS = new Set<string>([
   "session_deleted",
   "disabled",
   "server_stopping",
+  "forgotten",
 ]);
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -414,6 +421,10 @@ export function parseSessionBrowserState(
       : sanitizeBrowserOrigin(value.origin);
 
   const limits = parseLimits(value.limits);
+  const control =
+    value.control === undefined || value.control === null
+      ? undefined
+      : parseSessionBrowserControl(value.control);
 
   return {
     sessionRef: value.session_ref,
@@ -425,6 +436,7 @@ export function parseSessionBrowserState(
     viewport,
     updatedAt,
     limits,
+    ...(control ? { control } : {}),
   };
 }
 

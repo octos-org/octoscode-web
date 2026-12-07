@@ -78,7 +78,30 @@ export function browserWatchEndMessageKey(
       return "Live viewing moved to a newer browser watch in this connection.";
     case "server_stopping":
       return "The server is stopping. Live view cleared.";
+    case "forgotten":
+      return "Browser data was forgotten and the browser stopped.";
     case "denied":
       return "You do not have permission to view this session's live browser.";
+  }
+}
+
+export function browserHandoffErrorMessageKey(kind: string): string {
+  switch (kind) {
+    case "control_held":
+      return "Another client currently controls this browser.";
+    case "control_not_held":
+      return "Your control lease ended. Take control again to type or click.";
+    case "stale_frame":
+      return "The page changed. Waiting for a fresh frame before accepting input.";
+    case "origin_mismatch":
+      return "The page origin changed. Confirm the current origin before continuing.";
+    case "browser_not_running":
+      return "No browser is running in this session.";
+    case "handoff_disabled":
+      return "Browser control is disabled on this server.";
+    case "remember_login_unavailable":
+      return "Persistent login storage is unavailable on this server.";
+    default:
+      return "Browser control request failed.";
   }
 }

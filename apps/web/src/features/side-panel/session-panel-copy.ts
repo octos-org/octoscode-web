@@ -75,6 +75,54 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
       "会话浏览器因达到存储上限而停止。",
     "The live browser view is currently unavailable.":
       "实时浏览器画面当前不可用。",
+    "Take control": "接手控制",
+    "Sign in privately": "私密登录",
+    "Return to task": "交还任务",
+    Pause: "暂停",
+    "Resume task": "继续任务",
+    "Forget browser data": "清除浏览器数据",
+    "Confirm origin": "确认来源",
+    "Confirm page origin before entering private sign-in: {origin}":
+      "进入私密登录前请确认页面来源：{origin}",
+    "Confirm page origin before returning to the task: {origin}":
+      "交还任务前请确认当前页面来源：{origin}",
+    "Type into browser page": "向浏览器页面输入内容",
+    "Type password or code (private, not logged)…":
+      "输入密码或验证码（私密通道，不记录日志）…",
+    "Type text into the focused field…": "向当前焦点输入框输入文字…",
+    Enter: "回车",
+    Backspace: "退格",
+    "Remember login for this session": "为此会话记住登录状态",
+    "Private sign-in in progress": "正在进行私密登录",
+    "Private sign-in in progress — frames are hidden from other viewers.":
+      "正在私密登录 — 其他查看者的画面已隐藏。",
+    "Controlled by {controller}": "由 {controller} 控制中",
+    "another viewer": "其他查看者",
+    "You have control": "你正在控制",
+    "Private sign-in": "私密登录中",
+    Paused: "已暂停",
+    "Task paused — take control or explicitly resume when ready.":
+      "任务已暂停 — 可重新接手或确认来源后继续任务。",
+    "Updating viewport — waiting for a fresh frame before accepting taps.":
+      "视口已变化 — 正在等待新画面后再接受点击。",
+    "Browser data was forgotten and the browser stopped.":
+      "已清除浏览器数据并停止浏览器。",
+    "Another client currently controls this browser.":
+      "另一个客户端正在控制此浏览器。",
+    "Your control lease ended. Take control again to type or click.":
+      "控制租约已结束，请重新接手后再输入或点击。",
+    "The page changed. Waiting for a fresh frame before accepting input.":
+      "页面已变化，正在等待新画面后再接受输入。",
+    "The page origin changed. Confirm the current origin before continuing.":
+      "页面来源已变化，请确认当前来源后再继续。",
+    "No browser is running in this session.": "此会话没有运行中的浏览器。",
+    "Browser control is disabled on this server.":
+      "此服务器未开启浏览器接手控制。",
+    "Persistent login storage is unavailable on this server.":
+      "此服务器不支持持久化保存登录状态。",
+    "Browser control request failed.": "浏览器控制请求失败。",
+    "Interactive view. Tap or type to control the browser.":
+      "交互模式。点击画面或使用输入框即可控制浏览器。",
     "Workspace instructions ({file})": "工作区说明（{file}）",
     "Instructions for this chat ({file})": "当前对话的说明（{file}）",
     "The file changed before saving. Read the saved version to compare.":
