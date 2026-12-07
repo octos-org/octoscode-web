@@ -27,7 +27,10 @@ import {
 } from "../features/product-settings/GeneralSettingsContent.tsx";
 import {
   canManageTeam,
+  canReadTeamAudit,
+  canTransferOwnership,
   probeTeamOwner,
+  type TeamOwnershipTransfer,
 } from "@octos-org/octoscode-client/team-management";
 import { SettingsDialog } from "../features/product-controls/SettingsDialog.tsx";
 import { AppearanceSettings } from "../features/product-settings/AppearanceSettings.tsx";
@@ -754,6 +757,10 @@ const NotificationDestination = lazyNamed(
 const TeamManagementSettings = lazyNamed(
   () => import("../features/team/TeamManagementSettings.tsx"),
   (module) => module.TeamManagementSettings,
+);
+const IncomingOwnershipTransferCard = lazyNamed(
+  () => import("../features/team/TeamOwnershipSection.tsx"),
+  (module) => module.IncomingOwnershipTransferCard,
 );
 const WorkspaceGroupBindings = lazyNamed(
   () => import("../features/im-notifications/WorkspaceGroupBindings.tsx"),
@@ -7362,14 +7369,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   };
   const teamManagementClient =
     session.authenticated &&
-    session.connected &&
+    session.status === "connected" &&
     canManageTeam(session.capabilities)
       ? protocol.client
       : null;
+  const teamTransferEnabled = Boolean(
+    teamManagementClient && canTransferOwnership(session.capabilities),
+  );
+  const teamAuditEnabled = Boolean(
+    teamManagementClient && canReadTeamAudit(session.capabilities),
+  );
   // The owner-only roster must not flicker open for members: probe the
   // account's seat list once per connection and gate the entry on an owner
-  // seat.
+  // seat. Re-probe on membershipRevision so ownership transfers take effect live.
   const [teamOwner, setTeamOwner] = useState(false);
+  const [incomingTransfer, setIncomingTransfer] =
+    useState<TeamOwnershipTransfer | null>(null);
   useEffect(() => {
     setTeamOwner(false);
     if (!teamManagementClient) return;
@@ -7380,13 +7395,43 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return () => {
       current = false;
     };
-  }, [teamManagementClient, protocol.authorityKey]);
+  }, [teamManagementClient, protocol.authorityKey, membershipRevision]);
+  useEffect(() => {
+    setIncomingTransfer(null);
+    if (!teamManagementClient || !teamTransferEnabled) return;
+    let current = true;
+    void teamManagementClient
+      .teamManagementCommands()
+      .pendingTransfer()
+      .then(
+        (pending) => {
+          if (current) {
+            setIncomingTransfer(pending?.role === "recipient" ? pending : null);
+          }
+        },
+        () => {
+          if (current) setIncomingTransfer(null);
+        },
+      );
+    return () => {
+      current = false;
+    };
+  }, [
+    teamManagementClient,
+    teamTransferEnabled,
+    protocol.authorityKey,
+    membershipRevision,
+  ]);
+  const refreshTeamAuthority = useCallback(() => {
+    setMembershipRevision((n) => n + 1);
+  }, []);
   const settingsShown: Record<SettingsSectionId, boolean> = {
     general: true,
     connectors: connectorsSettingsAvailable,
     rules: Boolean(ruleContext),
     storage: storageSettingsAvailable,
-    team: Boolean(teamManagementClient) && teamOwner,
+    team:
+      Boolean(teamManagementClient) && (teamOwner || incomingTransfer !== null),
     models: showModelsSettings,
     skills: skillsSettingsAvailable,
     memory: memorySettingsAvailable,
@@ -10655,6 +10700,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             commands={sharedCommands}
             endpoint={connection.endpoint}
             revision={membershipRevision}
+            incomingTransfer={incomingTransfer}
+            managementCommands={
+              teamManagementClient && teamTransferEnabled
+                ? teamManagementClient.teamManagementCommands()
+                : null
+            }
+            onOwnershipChanged={refreshTeamAuthority}
             onPick={setSharedSelection}
             onClose={closeSharedWorkspace}
             {...(codingCapabilities.sessionCreationAvailable
@@ -10705,14 +10757,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             labels={translateLabels(SETTINGS_LABELS, t)}
             available={settingsAvailable}
             slots={{
-              ...(teamManagementClient && teamOwner
+              ...(teamManagementClient && (teamOwner || incomingTransfer)
                 ? {
                     team: (
                       <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                        <TeamManagementSettings
-                          key={protocol.authorityKey}
-                          client={teamManagementClient}
-                        />
+                        {teamOwner ? (
+                          <TeamManagementSettings
+                            key={protocol.authorityKey}
+                            client={teamManagementClient}
+                            transferEnabled={teamTransferEnabled}
+                            auditEnabled={teamAuditEnabled}
+                          />
+                        ) : incomingTransfer ? (
+                          <IncomingOwnershipTransferCard
+                            commands={teamManagementClient.teamManagementCommands()}
+                            transfer={incomingTransfer}
+                            onResolved={refreshTeamAuthority}
+                          />
+                        ) : null}
                       </Suspense>
                     ),
                   }

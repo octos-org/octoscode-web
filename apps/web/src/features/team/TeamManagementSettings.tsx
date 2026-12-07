@@ -6,6 +6,8 @@ import type {
 } from "@octos-org/octoscode-client/team-management";
 import type { TeamSeat } from "@octos-org/octoscode-client/team";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { TeamAuditSection } from "./TeamAuditSection.tsx";
+import { TeamOwnershipTransferCard } from "./TeamOwnershipSection.tsx";
 import styles from "./TeamManagementSettings.module.css";
 
 type SeatDraft = Extract<TeamMutation, { kind: "setSeat" }>;
@@ -30,8 +32,12 @@ const invitationStates = {
 
 export function TeamManagementSettings({
   client,
+  transferEnabled = false,
+  auditEnabled = false,
 }: {
   client: { teamManagementCommands(): TeamManagementCommands };
+  transferEnabled?: boolean;
+  auditEnabled?: boolean;
 }) {
   const t = useUiText();
   const commands = useMemo(() => client.teamManagementCommands(), [client]);
@@ -44,6 +50,7 @@ export function TeamManagementSettings({
   const [seat, setSeat] = useState<TeamSeat>("reviewer");
   const [draft, setDraft] = useState<SeatDraft>();
   const [issued, setIssued] = useState<Issued>(null);
+  const [auditRefreshKey, setAuditRefreshKey] = useState(0);
   const linkInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let current = true;
@@ -147,6 +154,7 @@ export function TeamManagementSettings({
       if (action.kind === "invite") setEmail("");
       if (action.kind === "setSeat") setDraft(undefined);
       setNotice(appliedNotice[action.kind]);
+      setAuditRefreshKey((n) => n + 1);
     } catch {
       setRoster(undefined);
       setAlert(
@@ -425,6 +433,22 @@ export function TeamManagementSettings({
               </ul>
             )}
           </section>
+
+          {transferEnabled && (
+            <TeamOwnershipTransferCard
+              commands={commands}
+              roster={roster}
+              onChanged={() => setAuditRefreshKey((n) => n + 1)}
+            />
+          )}
+
+          {auditEnabled && (
+            <TeamAuditSection
+              commands={commands}
+              workspaces={roster.workspaces}
+              refreshKey={auditRefreshKey}
+            />
+          )}
         </>
       )}
     </section>
