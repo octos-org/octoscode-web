@@ -243,6 +243,13 @@ const settings: readonly Setting[] = [
     label: "Connectors",
     keywords: "mcp integrations servers tools OAuth 连接器 集成 工具 授权",
   },
+  {
+    id: "team",
+    section: "team",
+    label: "Team management",
+    keywords:
+      "team members roster invitation workspace seats 团队 成员 名册 邀请 工作区 席位",
+  },
   // Administration: listed only when the section is (a server administrator).
   {
     id: "admin-token",

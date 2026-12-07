@@ -25,6 +25,7 @@ import {
   NotificationSettings,
   WhatsNewSettings,
 } from "../features/product-settings/GeneralSettingsContent.tsx";
+import { canManageTeam } from "@octos-org/octoscode-client/team-management";
 import { SettingsDialog } from "../features/product-controls/SettingsDialog.tsx";
 import { AppearanceSettings } from "../features/product-settings/AppearanceSettings.tsx";
 import { BrowserPreferencesSettings } from "../features/product-settings/BrowserPreferencesSettings.tsx";
@@ -727,6 +728,10 @@ const ArchivedSessionsDialog = lazyNamed(
 const NotificationDestination = lazyNamed(
   () => import("../features/im-notifications/NotificationDestination.tsx"),
   (module) => module.NotificationDestination,
+);
+const TeamManagementSettings = lazyNamed(
+  () => import("../features/team/TeamManagementSettings.tsx"),
+  (module) => module.TeamManagementSettings,
 );
 const WorkspaceGroupBindings = lazyNamed(
   () => import("../features/im-notifications/WorkspaceGroupBindings.tsx"),
@@ -7101,11 +7106,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     defaults: models.state.available,
     providers: models.management.available,
   };
+  const teamManagementClient =
+    session.authenticated &&
+    session.connected &&
+    canManageTeam(session.capabilities)
+      ? protocol.client
+      : null;
   const settingsShown: Record<SettingsSectionId, boolean> = {
     general: true,
     connectors: connectorsSettingsAvailable,
     rules: Boolean(ruleContext),
     storage: storageSettingsAvailable,
+    team: Boolean(teamManagementClient),
     models: showModelsSettings,
     skills: skillsSettingsAvailable,
     memory: memorySettingsAvailable,
@@ -10326,6 +10338,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             labels={translateLabels(SETTINGS_LABELS, t)}
             available={settingsAvailable}
             slots={{
+              ...(teamManagementClient
+                ? {
+                    team: (
+                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
+                        <TeamManagementSettings
+                          key={protocol.authorityKey}
+                          client={teamManagementClient}
+                        />
+                      </Suspense>
+                    ),
+                  }
+                : {}),
               ...(ruleContext
                 ? {
                     rules: (
@@ -11256,6 +11280,7 @@ const SETTINGS_LABELS = {
   connectors: "Connectors",
   rules: "Approval rules",
   storage: "Storage",
+  team: "Team management",
   setup: "Server setup",
   users: "Users",
   audit: "Audit log",
