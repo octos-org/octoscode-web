@@ -4,9 +4,14 @@ import type {
   SharedWorkspace,
   TeamCommands,
 } from "@octos-org/octoscode-client/team";
+import type {
+  TeamManagementCommands,
+  TeamOwnershipTransfer,
+} from "@octos-org/octoscode-client/team-management";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ArtifactPreview } from "../artifact-preview/ArtifactPreview.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { IncomingOwnershipTransferCard } from "./TeamOwnershipSection.tsx";
 import styles from "./SharedWorkspaces.module.css";
 
 import type {
@@ -20,6 +25,9 @@ export function SharedWorkspaces({
   commands,
   endpoint,
   revision = 0,
+  incomingTransfer = null,
+  managementCommands = null,
+  onOwnershipChanged,
   onPick,
   onClose,
   onEdit,
@@ -29,6 +37,9 @@ export function SharedWorkspaces({
   commands: TeamCommands | null;
   endpoint: string;
   revision?: number;
+  incomingTransfer?: TeamOwnershipTransfer | null;
+  managementCommands?: TeamManagementCommands | null;
+  onOwnershipChanged?: () => void;
   onPick: (selection: SharedWorkspaceSelection) => void;
   onClose: () => void;
   onEdit?: (workspace: SharedWorkspace) => Promise<boolean>;
@@ -51,6 +62,13 @@ export function SharedWorkspaces({
           {t("Close")}
         </button>
       </header>
+      {incomingTransfer && managementCommands ? (
+        <IncomingOwnershipTransferCard
+          commands={managementCommands}
+          transfer={incomingTransfer}
+          onResolved={() => onOwnershipChanged?.()}
+        />
+      ) : null}
       {!commands || list.status === "error" ? (
         <p role="alert">
           {t("This shared workspace is unavailable or you don’t have access.")}

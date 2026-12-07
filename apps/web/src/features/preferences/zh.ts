@@ -4993,6 +4993,55 @@ const catalog: Readonly<Record<string, string>> = {
   "No shared files in this folder.": "此文件夹中没有共享文件。",
   "Approve form submission on {origin}": "批准在 {origin} 上提交表单",
   "Approve file download on {origin}": "批准从 {origin} 下载文件",
+  "Ownership transfer": "所有权移交",
+  "Transfer team ownership to an active member. Ownership changes only after the successor accepts.":
+    "将团队所有权移交给一名活跃成员。只有在继任者接受后，所有权才会生效变更。",
+  "Select an active member to receive ownership.":
+    "请选择接收所有权的活跃成员。",
+  "Start ownership transfer to {member}? You stay the owner until they accept.":
+    "确认向 {member} 发起所有权移交？在对方接受前，你仍为团队所有者。",
+  "Ownership transfer initiated.": "已发起所有权移交。",
+  "Could not start ownership transfer. Reload and try again.":
+    "无法发起所有权移交，请刷新后重试。",
+  "Ownership transfer cancelled.": "已取消所有权移交。",
+  "Could not cancel ownership transfer.": "无法取消所有权移交。",
+  "Pending transfer to {member}": "待移交给 {member}",
+  "Expires {when}.": "有效期至 {when}。",
+  "Cancel transfer": "取消移交",
+  "Invite and wait for an active member to join before transferring ownership.":
+    "请先邀请并等待一名活跃成员加入后，再移交所有权。",
+  "Successor member": "继任成员",
+  "Choose an active member": "选择一名活跃成员",
+  "Transfer ownership": "移交所有权",
+  "Incoming ownership transfer": "待接收的所有权移交",
+  "Ownership transfer pending": "待接收所有权移交",
+  "{owner} invited you to become the team owner. Accepting gives you full team management and audit access.":
+    "{owner} 邀请你成为团队所有者。接受后你将获得完整的团队管理与审计权限。",
+  "Accept ownership": "接受所有权",
+  "Decline transfer": "拒绝移交",
+  "Could not accept ownership transfer.": "无法接受所有权移交。",
+  "Could not decline ownership transfer.": "无法拒绝所有权移交。",
+  "Team audit": "团队审计",
+  "Privilege changes, workspace access, and denied attempts for this team. No tokens or file contents are stored.":
+    "记录本团队的权限变更、工作区访问与被拒尝试，不存储任何令牌或文件内容。",
+  "Retention: {days} days · Total: {total}":
+    "保留期：{days} 天 · 共 {total} 条记录",
+  Actor: "操作者",
+  "User or member ID": "用户或成员 ID",
+  "All actions": "全部操作",
+  "All workspaces": "全部工作区",
+  Outcome: "结果",
+  "All outcomes": "全部结果",
+  "From date": "开始日期",
+  "To date": "结束日期",
+  "Apply filters": "应用筛选",
+  Reset: "重置",
+  "Loading audit log…": "正在加载审计日志…",
+  "Could not load the team audit log.": "无法加载团队审计日志。",
+  "No audit events match the current filters.":
+    "没有符合当前筛选条件的审计记录。",
+  "Reason: {reason}": "原因：{reason}",
+  Previous: "上一页",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

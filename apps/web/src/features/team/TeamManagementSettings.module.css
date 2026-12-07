@@ -95,3 +95,32 @@
   max-width: 100%;
   white-space: normal;
 }
+
+.auditFilters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--dsw-space-2);
+  min-width: 0;
+}
+
+.outcomeAllowed,
+.outcomeDenied {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+}
+
+.outcomeAllowed {
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+
+.outcomeDenied {
+  color: var(--dsw-alias-danger-label, inherit);
+  border: 1px solid currentColor;
+}
+
+.auditMeta {
+  font-size: 0.8rem;
+  font-family: var(--dsw-font-mono, monospace);
+}
