@@ -180,10 +180,10 @@ export function teamCommands(client: {
         return {
           path: entry.path,
           kind: entry.kind,
-          ...(typeof entry.size_bytes === "number" &&
-          Number.isSafeInteger(entry.size_bytes) &&
-          entry.size_bytes >= 0
-            ? { sizeBytes: entry.size_bytes }
+          ...(typeof entry.size === "number" &&
+          Number.isSafeInteger(entry.size) &&
+          entry.size >= 0
+            ? { sizeBytes: entry.size }
             : {}),
         };
       });
