@@ -130,6 +130,8 @@ export interface ProductSidebarProps {
   recentOutputsActive?: boolean;
   onRecentOutputs?: (() => void) | undefined;
   onSharedWorkspaces?: (() => void) | undefined;
+  sharedSeatsByRoot?:
+    ReadonlyMap<string, "owner" | "editor" | "reviewer"> | undefined;
   /** N86: opens the search palette, the Ctrl+K of a phone. */
   onSearchEverything?: (() => void) | undefined;
   /** Expert teams need peer staging, gather, session open and turn start. */
@@ -279,6 +281,7 @@ export function ProductSidebar({
   recentOutputsActive = false,
   onRecentOutputs,
   onSharedWorkspaces,
+  sharedSeatsByRoot,
   onSearchEverything,
   expertsAvailable = false,
   expertsActive = false,
@@ -1574,8 +1577,32 @@ export function ProductSidebar({
                               <span className={styles.workspaceLabel}>
                                 {workspace.label}
                               </span>
+                              {(() => {
+                                const seat = workspace.path
+                                  ? sharedSeatsByRoot?.get(
+                                      workspace.path.replace(/\/+$/, ""),
+                                    )
+                                  : undefined;
+                                return seat ? (
+                                  <span
+                                    className="sidebar-team-seat"
+                                    data-seat={seat}
+                                  >
+                                    {seat === "reviewer"
+                                      ? t("Reviewer seat")
+                                      : seat === "editor"
+                                        ? t("Editor seat")
+                                        : t("Owner")}
+                                  </span>
+                                ) : null;
+                              })()}
                             </button>
-                            {sessionCreationAvailable ? (
+                            {sessionCreationAvailable &&
+                            (workspace.path
+                              ? sharedSeatsByRoot?.get(
+                                  workspace.path.replace(/\/+$/, ""),
+                                ) !== "reviewer"
+                              : true) ? (
                               <button
                                 type="button"
                                 className={styles.workspaceNewSession}

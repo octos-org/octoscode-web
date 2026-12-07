@@ -4864,6 +4864,12 @@ const catalog: Readonly<Record<string, string>> = {
   "The invitation could not be accepted.": "无法接受此邀请。",
   "You have a read-only reviewer seat in this workspace. Ask an editor to make changes.":
     "你在此工作区是只读评审席位，可查看和下载；如需改动请联系编辑。",
+  "Read-only access: you can preview and download shared reports. Ask an editor to make changes.":
+    "只读访问：你可以预览并下载共享报告；如需改动请联系编辑。",
+  "Access to this shared workspace has ended.":
+    "你对此共享工作区的访问权限已结束。",
+  "Your seat in this shared workspace changed to read-only reviewer.":
+    "你在此共享工作区的席位已变更为只读评审。",
   "Reviewer seat": "评审席位",
   "Editor seat": "编辑席位",
   "Managed approvals are on.": "受管审批已启用。",

@@ -5,6 +5,7 @@ import { supportsFeature, supportsMethod } from "./protocol.ts";
 import { isRecord } from "./rpc.ts";
 
 export const TEAM_FEATURE = "team.workspaces.v1";
+export const TEAM_GRANT_REVOKED = "team/grant/revoked";
 export const TEAM = {
   invitationPreview: "team/invitation/preview",
   invitationAccept: "team/invitation/accept",
@@ -15,6 +16,14 @@ export const TEAM = {
 
 export type TeamSeat = "editor" | "reviewer";
 type WorkspaceSeat = TeamSeat | "owner";
+
+export interface TeamGrantRevokedEvent {
+  workspace_id?: string | undefined;
+  new_seat?: TeamSeat | null | undefined;
+  reason: string;
+  member_revision?: number | undefined;
+  grant_revision?: number | undefined;
+}
 
 export interface SharedWorkspace {
   id: string;
@@ -85,6 +94,24 @@ export function parseInvitationAcceptance(
     workspace_label: v.workspace_label,
     seat: seatOf(v.seat)!,
   };
+}
+
+export function parseTeamGrantRevoked(
+  v: unknown,
+): TeamGrantRevokedEvent | null {
+  if (!isRecord(v) || !text(v.reason)) return null;
+  const event: TeamGrantRevokedEvent = { reason: v.reason };
+  if (text(v.workspace_id)) event.workspace_id = v.workspace_id;
+  if (v.new_seat === null) event.new_seat = null;
+  else {
+    const seat = seatOf(v.new_seat);
+    if (seat) event.new_seat = seat;
+  }
+  if (typeof v.member_revision === "number")
+    event.member_revision = v.member_revision;
+  if (typeof v.grant_revision === "number")
+    event.grant_revision = v.grant_revision;
+  return event;
 }
 
 export function canUseTeam(caps: UiProtocolCapabilities | undefined) {
@@ -164,7 +191,7 @@ export function teamCommands(client: {
       if (
         !isRecord(result) ||
         result.workspace_id !== workspace.id ||
-        result.seat !== workspace.seat ||
+        !workspaceSeat(result.seat) ||
         !Array.isArray(result.entries)
       ) {
         throw new Error("Invalid shared file list");

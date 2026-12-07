@@ -321,7 +321,8 @@ label > span {
   margin-top: var(--dsw-space-4);
 }
 
-.team-seat-chip {
+.team-seat-chip,
+.sidebar-team-seat {
   align-self: center;
   margin-left: var(--dsw-space-2);
   padding: 1px var(--dsw-space-3);
@@ -329,6 +330,31 @@ label > span {
   font-size: 11px;
   background: var(--dsw-alias-interactive-bg-hover-solid);
   color: var(--dsw-alias-label-primary);
+  flex-shrink: 0;
+}
+
+.team-revocation-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dsw-space-3);
+  margin: var(--dsw-space-3) var(--dsw-space-4) 0;
+  padding: var(--dsw-space-3) var(--dsw-space-4);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-m);
+  background: var(--dsw-alias-surface-elevated);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-small);
+}
+
+.team-revoked-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding: var(--dsw-space-6);
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
 }
 
 .workspace-title span,

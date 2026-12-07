@@ -19,6 +19,7 @@ export function SharedWorkspaces({
   selection,
   commands,
   endpoint,
+  revision = 0,
   onPick,
   onClose,
   onEdit,
@@ -27,6 +28,7 @@ export function SharedWorkspaces({
   selection: SharedWorkspaceSelection;
   commands: TeamCommands | null;
   endpoint: string;
+  revision?: number;
   onPick: (selection: SharedWorkspaceSelection) => void;
   onClose: () => void;
   onEdit?: (workspace: SharedWorkspace) => Promise<boolean>;
@@ -57,7 +59,7 @@ export function SharedWorkspaces({
         <p role="status">{t("Loading shared workspaces…")}</p>
       ) : workspace ? (
         <SharedFiles
-          key={workspace.id}
+          key={`${workspace.id}:${workspace.seat}:${revision}`}
           workspace={workspace}
           commands={commands}
           endpoint={endpoint}
@@ -203,6 +205,13 @@ function SharedFiles({
         <h3>{workspace.label}</h3>
         <Seat seat={workspace.seat} />
       </div>
+      {workspace.seat === "reviewer" ? (
+        <p role="status">
+          {t(
+            "Read-only access: you can preview and download shared reports. Ask an editor to make changes.",
+          )}
+        </p>
+      ) : null}
       {onEdit && workspace.seat !== "reviewer" ? (
         <button
           type="button"
