@@ -21,6 +21,36 @@ export const SESSION_BROWSER_CONTROL_RESUME = "session/browser/control/resume";
 export const SESSION_BROWSER_INPUT = "session/browser/input";
 export const SESSION_BROWSER_LOGIN_SET = "session/browser/login/set";
 export const SESSION_BROWSER_FORGET = "session/browser/forget";
+export const SESSION_BROWSER_EFFECTS_FEATURE = "session.browser_effects.v1";
+export const SESSION_BROWSER_EFFECT_CHECK = "session/browser/effect/check";
+
+export type SessionBrowserEffectOutcome =
+  | "idle"
+  | "pending"
+  | "completed"
+  | "denied"
+  | "cancelled"
+  | "failed"
+  | "unknown";
+
+export interface SessionBrowserEffectState {
+  available: boolean;
+  pendingActionId: string | null;
+  pendingKind: "submit" | "download" | null;
+  downloading: boolean;
+  downloadFilename: string | null;
+  downloadReceivedBytes: number;
+  downloadTotalBytes: number | null;
+  outcome: SessionBrowserEffectOutcome;
+  outcomeDetail: string | null;
+  unknownOutcomeOrigin: string | null;
+  unknownOutcomeSummary: string | null;
+}
+
+export interface SessionBrowserEffectCheckResult {
+  cleared: boolean;
+  state: SessionBrowserState;
+}
 
 export type SessionBrowserControlMode =
   "agent" | "human" | "private" | "paused";
@@ -123,6 +153,76 @@ export function supportsSessionBrowserHandoff(
     supportsMethod(caps, SESSION_BROWSER_INPUT) &&
     supportsMethod(caps, SESSION_BROWSER_FORGET)
   );
+}
+
+const VALID_EFFECT_OUTCOMES = new Set<string>([
+  "idle",
+  "pending",
+  "completed",
+  "denied",
+  "cancelled",
+  "failed",
+  "unknown",
+]);
+
+export function supportsSessionBrowserEffects(
+  capabilities: UiProtocolCapabilities | null | undefined,
+): boolean {
+  const caps = capabilities ?? undefined;
+  return (
+    supportsSessionBrowserHandoff(caps) &&
+    supportsFeature(caps, SESSION_BROWSER_EFFECTS_FEATURE) &&
+    supportsMethod(caps, SESSION_BROWSER_EFFECT_CHECK)
+  );
+}
+
+export function parseSessionBrowserEffect(
+  value: unknown,
+): SessionBrowserEffectState | null {
+  if (!isRecord(value)) return null;
+  const outcome =
+    typeof value.outcome === "string" &&
+    VALID_EFFECT_OUTCOMES.has(value.outcome)
+      ? (value.outcome as SessionBrowserEffectOutcome)
+      : "idle";
+  const pendingKind =
+    value.pending_kind === "submit" || value.pending_kind === "download"
+      ? value.pending_kind
+      : null;
+  const received =
+    typeof value.download_received_bytes === "number" &&
+    Number.isFinite(value.download_received_bytes) &&
+    value.download_received_bytes >= 0
+      ? value.download_received_bytes
+      : 0;
+  const total =
+    typeof value.download_total_bytes === "number" &&
+    Number.isFinite(value.download_total_bytes) &&
+    value.download_total_bytes >= 0
+      ? value.download_total_bytes
+      : null;
+  return {
+    available: Boolean(value.available),
+    pendingActionId: optStr(value.pending_action_id),
+    pendingKind,
+    downloading: Boolean(value.downloading),
+    downloadFilename: optStr(value.download_filename),
+    downloadReceivedBytes: received,
+    downloadTotalBytes: total,
+    outcome,
+    outcomeDetail: optStr(value.outcome_detail),
+    unknownOutcomeOrigin: sanitizeBrowserOrigin(value.unknown_outcome_origin),
+    unknownOutcomeSummary: optStr(value.unknown_outcome_summary),
+  };
+}
+
+export function parseSessionBrowserEffectCheckResult(
+  value: unknown,
+  expectedRef: string,
+): SessionBrowserEffectCheckResult | null {
+  if (!isRecord(value) || typeof value.cleared !== "boolean") return null;
+  const state = parseSessionBrowserState(value.state, expectedRef);
+  return state ? { cleared: value.cleared, state } : null;
 }
 
 export function parseSessionBrowserControl(

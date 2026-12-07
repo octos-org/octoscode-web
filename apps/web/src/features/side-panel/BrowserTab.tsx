@@ -67,6 +67,7 @@ export interface BrowserTabProps {
         | "sendSessionBrowserInput"
         | "setSessionBrowserRememberLogin"
         | "forgetSessionBrowser"
+        | "checkSessionBrowserEffect"
       >
     >;
   sessionRef: string;
@@ -74,6 +75,7 @@ export interface BrowserTabProps {
   authorityKey: string;
   initialState: SessionBrowserState | null;
   handoffSupported?: boolean | undefined;
+  effectsSupported?: boolean | undefined;
   onStateChange?: ((state: SessionBrowserState) => void) | undefined;
   onAccessEnded?:
     ((reason: SessionBrowserWatchEndReason | "denied") => void) | undefined;
@@ -101,6 +103,7 @@ export default function BrowserTab({
   authorityKey,
   initialState,
   handoffSupported = false,
+  effectsSupported = false,
   onStateChange,
   onAccessEnded,
 }: BrowserTabProps) {
@@ -848,6 +851,17 @@ export default function BrowserTab({
       .finally(() => setHandoffBusy(false));
   }, [applyBrowserState, clearPicture, client, handleHandoffError, sessionRef]);
 
+  const handleCheckEffect = useCallback(() => {
+    if (!client.checkSessionBrowserEffect) return;
+    setHandoffBusy(true);
+    setHandoffError(null);
+    void client
+      .checkSessionBrowserEffect(sessionRef)
+      .then((res) => applyBrowserState(res.state))
+      .catch(handleHandoffError)
+      .finally(() => setHandoffBusy(false));
+  }, [applyBrowserState, client, handleHandoffError, sessionRef]);
+
   const handleZoom = (direction: "in" | "out") => {
     setView((current) => stepLightboxZoom(current, direction, readBounds()));
     requestFreshFrameBeforeInput();
@@ -1048,6 +1062,69 @@ export default function BrowserTab({
           onToggleRemember={handleToggleRemember}
           onForget={handleForget}
         />
+      ) : null}
+
+      {effectsSupported && browserState?.effect?.available ? (
+        browserState.effect.outcome === "unknown" ? (
+          <div
+            className={styles.notice}
+            data-tone="error"
+            role="alert"
+            data-testid="browser-effect-unknown"
+          >
+            <p className={styles.noticeTitle}>{t("Outcome unknown")}</p>
+            <p>
+              {browserState.effect.unknownOutcomeSummary
+                ? t(
+                    "The previous browser action may have been sent ({summary}). Check the page before retrying.",
+                    { summary: browserState.effect.unknownOutcomeSummary },
+                  )
+                : t(
+                    "The previous browser action may have been sent. Check the page before retrying.",
+                  )}
+            </p>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              disabled={handoffBusy}
+              data-testid="browser-effect-check-btn"
+              onClick={handleCheckEffect}
+            >
+              {t("Check page state")}
+            </button>
+          </div>
+        ) : browserState.effect.downloading ? (
+          <div
+            className={styles.notice}
+            role="status"
+            data-testid="browser-effect-downloading"
+          >
+            <p className={styles.noticeTitle}>
+              {browserState.effect.downloadFilename
+                ? t("Downloading {name}…", {
+                    name: browserState.effect.downloadFilename,
+                  })
+                : t("Downloading file…")}
+            </p>
+            <p className={styles.meta}>
+              {browserState.effect.downloadTotalBytes != null
+                ? `${browserState.effect.downloadReceivedBytes} / ${browserState.effect.downloadTotalBytes} B`
+                : `${browserState.effect.downloadReceivedBytes} B`}
+            </p>
+          </div>
+        ) : browserState.effect.pendingKind ? (
+          <div
+            className={styles.notice}
+            role="status"
+            data-testid="browser-effect-pending"
+          >
+            <p className={styles.noticeTitle}>
+              {browserState.effect.pendingKind === "download"
+                ? t("Awaiting approval for file download")
+                : t("Awaiting approval for form submission")}
+            </p>
+          </div>
+        ) : null
       ) : null}
 
       {effectiveState === "disconnected" ? (

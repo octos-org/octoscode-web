@@ -153,6 +153,7 @@ import {
   supportsConnectorForm,
   supportsMethod,
   supportsStorageUsage,
+  supportsSessionBrowserEffects,
   supportsSessionBrowserHandoff,
   supportsSessionBrowserView,
   LOCAL_MODELS_METHOD,
@@ -4427,6 +4428,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               authorityKey: protocol.authorityKey,
               initialState: currentBrowserProbe.state,
               handoffSupported: supportsSessionBrowserHandoff(
+                session.opened?.capabilities,
+              ),
+              effectsSupported: supportsSessionBrowserEffects(
                 session.opened?.capabilities,
               ),
               onStateChange: (nextState) =>

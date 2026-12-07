@@ -3548,6 +3548,22 @@ const catalog: Readonly<Record<string, string>> = {
   "No deletion indicated": "未要求删除",
   "Allow for this session": "本会话都允许",
   "Allow once": "允许一次",
+  "Submit once": "仅提交这一次",
+  "Download once": "仅下载这一次",
+  browser_submit: "浏览器提交",
+  browser_download: "浏览器下载",
+  "Page origin: {origin}": "当前页面来源：{origin}",
+  "Destination: {origin}": "目标来源：{origin}",
+  "File: {name}": "文件：{name}",
+  "Size: {size}": "大小：{size}",
+  "Max {limit}": "上限 {limit}",
+  "Save folder: {dir}": "保存目录：{dir}",
+  "Saved inside the workspace only. Nothing opens or runs automatically.":
+    "仅保存到当前工作区内，不会自动打开或执行任何文件。",
+  "Approving allows only this single form submission on the current page.":
+    "批准仅允许当前页面的这一次表单提交。",
+  "This browser action request is incomplete and cannot be approved.":
+    "此浏览器操作请求缺少必要信息，无法批准。",
   "Attached files": "已附加的文件",
   ", ": "、",
   "Attach files to this Session’s next prompt": "为此会话的下一条消息附加文件",
@@ -4968,6 +4984,8 @@ const catalog: Readonly<Record<string, string>> = {
     "此共享报告不存在，或你没有访问权限。",
   "Shared files": "共享文件",
   "No shared files in this folder.": "此文件夹中没有共享文件。",
+  "Approve form submission on {origin}": "批准在 {origin} 上提交表单",
+  "Approve file download on {origin}": "批准从 {origin} 下载文件",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

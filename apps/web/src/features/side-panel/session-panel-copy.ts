@@ -125,6 +125,16 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     "Browser control request failed.": "浏览器控制请求失败。",
     "Interactive view. Tap or type to control the browser.":
       "交互模式。点击画面或使用输入框即可控制浏览器。",
+    "Outcome unknown": "操作结果未知",
+    "The previous browser action may have been sent ({summary}). Check the page before retrying.":
+      "上一次浏览器操作可能已提交（{summary}）。请先检查页面状态后再决定是否重试。",
+    "The previous browser action may have been sent. Check the page before retrying.":
+      "上一次浏览器操作可能已提交。请先检查页面状态后再决定是否重试。",
+    "Check page state": "检查页面状态",
+    "Downloading {name}…": "正在下载 {name}…",
+    "Downloading file…": "正在下载文件…",
+    "Awaiting approval for file download": "等待批准文件下载",
+    "Awaiting approval for form submission": "等待批准表单提交",
     "Workspace instructions ({file})": "工作区说明（{file}）",
     "Instructions for this chat ({file})": "当前对话的说明（{file}）",
     "The file changed before saving. Read the saved version to compare.":

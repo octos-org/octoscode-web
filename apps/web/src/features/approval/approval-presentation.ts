@@ -1,7 +1,105 @@
 import {
   isRecord,
+  sanitizeBrowserOrigin,
   type ApprovalRequested,
 } from "@octos-org/octoscode-client/protocol";
+
+export interface BrowserActionApprovalDetails {
+  action: "submit" | "download";
+  actionId: string;
+  origin: string;
+  destinationOrigin: string;
+  summary: string;
+  httpMethod?: string | undefined;
+  fieldCount?: number | undefined;
+  buttonLabel?: string | undefined;
+  suggestedFilename?: string | undefined;
+  advertisedBytes?: number | undefined;
+  maxBytes?: number | undefined;
+  workspaceDestination?: string | undefined;
+}
+
+/**
+ * Undefined for non-browser approvals; null when a browser submit/download
+ * approval is malformed (fail closed: disallow approval).
+ */
+export function browserActionApproval(
+  approval: ApprovalRequested,
+): BrowserActionApprovalDetails | null | undefined {
+  const details = isRecord(approval.typedDetails)
+    ? approval.typedDetails
+    : undefined;
+  const kind =
+    typeof details?.kind === "string" ? details.kind : approval.approvalKind;
+  if (kind !== "browser_submit" && kind !== "browser_download") {
+    return undefined;
+  }
+  const ba = details?.browser_action;
+  if (!isRecord(ba)) return null;
+  const action =
+    ba.action === "submit" || ba.action === "download" ? ba.action : null;
+  const actionId =
+    typeof ba.action_id === "string" && ba.action_id.trim()
+      ? ba.action_id.trim()
+      : null;
+  const origin = sanitizeBrowserOrigin(ba.origin);
+  const destinationOrigin = sanitizeBrowserOrigin(ba.destination_origin);
+  const summary =
+    typeof ba.summary === "string" && ba.summary.trim()
+      ? ba.summary.trim()
+      : null;
+  if (!action || !actionId || !origin || !destinationOrigin || !summary) {
+    return null;
+  }
+  return {
+    action,
+    actionId,
+    origin,
+    destinationOrigin,
+    summary,
+    httpMethod:
+      typeof ba.http_method === "string" && ba.http_method.trim()
+        ? ba.http_method.trim()
+        : undefined,
+    fieldCount:
+      typeof ba.field_count === "number" &&
+      Number.isSafeInteger(ba.field_count) &&
+      ba.field_count >= 0
+        ? ba.field_count
+        : undefined,
+    buttonLabel:
+      typeof ba.button_label === "string" && ba.button_label.trim()
+        ? ba.button_label.trim()
+        : undefined,
+    suggestedFilename:
+      typeof ba.suggested_filename === "string" && ba.suggested_filename.trim()
+        ? ba.suggested_filename.trim()
+        : undefined,
+    advertisedBytes:
+      typeof ba.advertised_bytes === "number" &&
+      Number.isFinite(ba.advertised_bytes) &&
+      ba.advertised_bytes >= 0
+        ? ba.advertised_bytes
+        : undefined,
+    maxBytes:
+      typeof ba.max_bytes === "number" &&
+      Number.isFinite(ba.max_bytes) &&
+      ba.max_bytes > 0
+        ? ba.max_bytes
+        : undefined,
+    workspaceDestination:
+      typeof ba.workspace_destination === "string" &&
+      ba.workspace_destination.trim()
+        ? ba.workspace_destination.trim()
+        : undefined,
+  };
+}
+
+export function formatApprovalBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export interface ApprovalImpactDetails {
   directory?: string | undefined;
