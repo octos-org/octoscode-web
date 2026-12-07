@@ -129,6 +129,7 @@ export interface ProductSidebarProps {
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
   onRecentOutputs?: (() => void) | undefined;
+  onSharedWorkspaces?: (() => void) | undefined;
   /** N86: opens the search palette, the Ctrl+K of a phone. */
   onSearchEverything?: (() => void) | undefined;
   /** Expert teams need peer staging, gather, session open and turn start. */
@@ -277,6 +278,7 @@ export function ProductSidebar({
   recentOutputsAvailable = false,
   recentOutputsActive = false,
   onRecentOutputs,
+  onSharedWorkspaces,
   onSearchEverything,
   expertsAvailable = false,
   expertsActive = false,
@@ -1968,6 +1970,18 @@ export function ProductSidebar({
           >
             <UsageIcon />
             {!collapsed ? <span>{t("Usage")}</span> : null}
+          </button>
+        ) : null}
+        {onSharedWorkspaces ? (
+          <button
+            type="button"
+            className={styles.settings}
+            aria-label={t("Shared workspaces")}
+            title={collapsed ? t("Shared workspaces") : undefined}
+            onClick={onSharedWorkspaces}
+          >
+            <FileIcon />
+            {!collapsed ? <span>{t("Shared workspaces")}</span> : null}
           </button>
         ) : null}
         {recentOutputsAvailable && onRecentOutputs ? (

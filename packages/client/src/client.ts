@@ -14,7 +14,7 @@ import {
 } from "./connector-elicitation.ts";
 import { supportsMethod } from "./interaction.ts";
 import { RULES_FEATURE } from "./approval-rules.ts";
-import { teamCommands as teamCommandsRef } from "./team.ts";
+import { TEAM_FEATURE, teamCommands as teamCommandsRef } from "./team.ts";
 import {
   SESSION_HISTORY_SEARCH,
   parseHistoryPage,
@@ -189,6 +189,7 @@ const loadInteractionResponses = () => import("./interaction-responses.ts");
 export const EXTERNAL_DRIVER_V1_UI_FEATURE = "external_driver_v1";
 
 export const DEFAULT_UI_FEATURES = [
+  TEAM_FEATURE,
   RULES_FEATURE,
   "spend.limits.v1",
   CONNECTOR_FORM_FEATURE,

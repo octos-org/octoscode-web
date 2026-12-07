@@ -327,7 +327,7 @@ label > span {
   padding: 1px var(--dsw-space-3);
   border-radius: 999px;
   font-size: 11px;
-  background: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover-solid);
   color: var(--dsw-alias-label-primary);
 }
 

@@ -4953,6 +4953,21 @@ const catalog: Readonly<Record<string, string>> = {
   "Merge to main": "合回主工作区",
   "Keep on branch": "留在分支上",
   "Clean up": "清理工作树",
+  "Shared workspaces": "共享工作区",
+  "This shared workspace is unavailable or you don’t have access.":
+    "此共享工作区不存在，或你没有访问权限。",
+  "Loading shared workspaces…": "正在加载共享工作区…",
+  "All shared workspaces": "所有共享工作区",
+  Owner: "所有者",
+  "Open in Code": "在编程模式中打开",
+  "Could not open this workspace in Code.": "无法在编程模式中打开此工作区。",
+  "Back to shared files": "返回共享文件",
+  "Parent folder": "上一级文件夹",
+  "Loading shared files…": "正在加载共享文件…",
+  "This shared report is unavailable or you don’t have access.":
+    "此共享报告不存在，或你没有访问权限。",
+  "Shared files": "共享文件",
+  "No shared files in this folder.": "此文件夹中没有共享文件。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };

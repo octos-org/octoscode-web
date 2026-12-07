@@ -1,49 +1,27 @@
 import { expect, test, type Page } from "@playwright/test";
 import { authenticate, messageBox, startSession } from "./fixture-session";
-// N175: team invitation acceptance, seat chip and reviewer read-only gating
-// against the candidate wire contract. Core implementation: T-1147.
-const METHODS = ["team/invitation/preview", "team/invitation/accept"];
-const FEATURE = "team.workspaces.v1";
-// prettier-ignore
-function teamRoute(page: Page, opts: { preview?: object; seat?: string; advertise?: boolean } = {}) {
-  return page.routeWebSocket(/\/api\/ui-protocol\/ws/, (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => {
-      const frame = JSON.parse(String(message));
-      const answer = frame.method === METHODS[0]
-        ? (opts.preview ?? { state: "open", workspace_label: "Reports", seat: "editor", expires_at: "2027-01-01T00:00:00Z" })
-        : frame.method === METHODS[1]
-          ? { membership_id: "m1", workspace_id: "w1", workspace_label: "Reports", seat: "editor" }
-          : undefined;
-      if (answer) return socket.send(JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: answer }));
-      server.send(message);
-    });
-    server.onMessage((message) => {
-      const frame = JSON.parse(String(message));
-      const caps = frame.result?.capabilities?.supported_methods ? frame.result.capabilities
-        : frame.result?.opened?.capabilities?.supported_methods ? frame.result.opened.capabilities
-        : frame.result?.supported_methods ? frame.result : null;
-      if (opts.advertise !== false && caps) {
-        caps.supported_methods = [...new Set([...caps.supported_methods, ...METHODS])];
-        caps.supported_features = [...new Set([...(caps.supported_features ?? []), FEATURE])];
-      }
-      if (opts.seat && frame.result?.opened) frame.result.opened.seat = opts.seat;
-      socket.send(JSON.stringify(frame));
-    });
-  });
-}
+import { paper, teamRoute } from "./team-fixture";
+
 // prettier-ignore
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Team invitation" });
 // prettier-ignore
-test("invitation link is stripped, previewed, and accepted", async ({ page }) => {
-  await teamRoute(page, {});
+test("an accepted reviewer can preview and download the shared report", async ({ page }) => {
+  await teamRoute(page, { reports: true, seat: "reviewer" });
   await page.goto("/?invite=tk-secret-1");
   await expect(page).not.toHaveURL(/invite=/);
   await authenticate(page);
-  await expect(dialog(page)).toContainText("Join Reports as editor?");
+  await expect(dialog(page)).toContainText("Join Reports as read-only reviewer?");
   await expect(dialog(page)).toContainText("expires");
   await dialog(page).getByRole("button", { name: "Accept invitation" }).click();
   await expect(dialog(page)).not.toBeVisible();
+  const shared = page.getByRole("dialog", { name: "Shared workspaces" });
+  await expect(shared.getByText("Reviewer seat")).toBeVisible();
+  await expect(shared.getByRole("button", { name: "Open in Code" })).toHaveCount(0);
+  await shared.getByRole("button", { name: "report.md" }).press("Enter");
+  await expect(shared.getByText(paper)).toBeVisible();
+  const download = page.waitForEvent("download");
+  await shared.getByRole("button", { name: "Download", exact: true }).press("Enter");
+  expect((await download).suggestedFilename()).toBe("report.md");
 });
 // prettier-ignore
 test("forwarded, expired, revoked and used invitations cannot be accepted", async ({ page }) => {
@@ -61,12 +39,22 @@ test("forwarded, expired, revoked and used invitations cannot be accepted", asyn
   }
 });
 // prettier-ignore
-test("a server without the team feature shows no team surface", async ({ page }) => {
+test("old Core and an ungranted account show no shared content", async ({ page }) => {
   await teamRoute(page, { advertise: false });
   await page.goto("/?invite=tk-old");
   await authenticate(page);
   await expect(dialog(page)).toContainText("does not support team workspaces");
   await expect(dialog(page).getByRole("button", { name: "Accept invitation" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Shared workspaces" })).toHaveCount(0);
+  const other = await page.context().newPage();
+  const requests = await teamRoute(other, { reports: "missing" });
+  await other.goto("/?teamWorkspace=w1&report=report.md");
+  await authenticate(other, "forget-me-token");
+  await expect(other.getByRole("dialog", { name: "Shared workspaces" }).getByRole("alert")).toContainText("don’t have access");
+  await expect(other.getByText("report.md")).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await other.close();
 });
 // prettier-ignore
 test("reviewer seat: chip, read-only composer; editor seat keeps it live", async ({ page }) => {
