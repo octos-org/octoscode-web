@@ -75,15 +75,21 @@ import type { AttentionSettings } from "../features/attention/desktop-notificati
 import { SurfaceBoundary } from "../features/error/SurfaceBoundary.tsx";
 import { consumeInviteLink } from "../features/team/invite-link.ts";
 import {
+  findWorkspaceForRoot,
+  pathMatchesRoot,
+  reconcileWorkspacesSnapshot,
+  resolveRevocationEvent,
   sharedWorkspaceLink,
   sharedWorkspaceSeatMap,
   useSharedWorkspaces,
   useTeamGrantRevocations,
-  workspaceMatchesRevocation,
+  type RecentTarget,
 } from "../features/team/shared-workspaces.ts";
 import {
   canReadSharedWorkspaces,
   seatOfOpened,
+  type SharedWorkspace,
+  type TeamGrantRevokedEvent,
   type TeamSeat,
 } from "@octos-org/octoscode-client/team";
 import {
@@ -822,6 +828,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [teamRevocationNotice, setTeamRevocationNotice] = useState<
     "downgraded" | "revoked" | null
   >(null);
+  const knownTeamWorkspacesRef = useRef<Map<string, SharedWorkspace>>(
+    new Map(),
+  );
+  const [knownTeamWorkspaces, setKnownTeamWorkspaces] = useState<
+    ReadonlyMap<string, SharedWorkspace>
+  >(() => new Map());
+  const [sharedSeatsByRoot, setSharedSeatsByRoot] = useState<
+    ReadonlyMap<string, SharedWorkspace["seat"]>
+  >(() => new Map());
+  const pendingTeamRevocationsRef = useRef<TeamGrantRevokedEvent[]>([]);
+  const [pendingTeamRevocations, setPendingTeamRevocations] = useState<
+    readonly TeamGrantRevokedEvent[]
+  >([]);
   // Chat / Code (two-modes flag, read once per page load). The connection
   // asks for Chat's features only under the flag; Chat needs the server's
   // durable work mode and a workspace per chat, and without them the switch
@@ -854,7 +873,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         liveSeatOverride.workspaceRoot === teamOpenedWorkspaceRoot
       ? liveSeatOverride.seat
       : seatOfOpened(session.opened);
-  const teamReviewer = teamSeat === "reviewer" || revokedActiveSession;
+  const teamSeatIsReviewer = teamSeat === "reviewer" || revokedActiveSession;
+  const teamPendingLock = Boolean(
+    pendingTeamRevocations.length > 0 &&
+    teamOpenedSessionId &&
+    Boolean(seatOfOpened(session.opened)) &&
+    !findWorkspaceForRoot(
+      teamOpenedWorkspaceRoot,
+      knownTeamWorkspaces.values(),
+    ),
+  );
+  const teamReviewer = teamSeatIsReviewer || teamPendingLock;
   const teamClient = session.authenticated ? protocol.client : null;
   const teamCommands = useMemo(
     () => teamClient?.teamCommands() ?? null,
@@ -867,13 +896,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     sharedCommands,
     membershipRevision,
   );
-  const sharedSeatsByRoot = useMemo(
-    () => sharedWorkspaceSeatMap(sharedWorkspaces),
-    [sharedWorkspaces],
-  );
   useEffect(() => {
     setLiveSeatOverride(null);
     setRevokedSession(null);
+    knownTeamWorkspacesRef.current = new Map();
+    setKnownTeamWorkspaces(new Map());
+    setSharedSeatsByRoot(new Map());
+    pendingTeamRevocationsRef.current = [];
+    setPendingTeamRevocations([]);
     if (session.authenticated) setMembershipRevision((r) => r + 1);
   }, [session.authenticated, protocol.authorityKey]);
   useEffect(() => {
@@ -5864,37 +5894,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     changeRecents((storage, namespace) =>
       forgetWorkspace(storage, namespace, workspace.path),
     );
-  useTeamGrantRevocations(teamClient, (event) => {
-    setMembershipRevision((revision) => revision + 1);
-    const known =
-      sharedWorkspaces.status === "ready" ? sharedWorkspaces.workspaces : [];
-    const activeMatched =
-      Boolean(teamOpenedSessionId) &&
-      (workspaceMatchesRevocation(teamOpenedWorkspaceRoot, known, event) ||
-        ((!event.workspace_id || known.length === 0) &&
-          Boolean(seatOfOpened(session.opened))));
-    if (!event.new_seat) {
-      for (const ws of known) {
-        if (!event.workspace_id || ws.id === event.workspace_id) {
-          removeRecentWorkspace({ id: ws.id, name: ws.label, path: ws.root });
-        }
+  const applyActiveTeamEffect = (
+    effect: "none" | "downgrade" | "revoke" | "restore_editor",
+  ) => {
+    if (effect === "revoke") {
+      for (const item of conversation.queue.pending) {
+        conversation.cancelQueuedPrompt(item.turnId);
       }
-      if (activeMatched) {
-        for (const item of conversation.queue.pending) {
-          conversation.cancelQueuedPrompt(item.turnId);
-        }
-        conversation.setTimeline(() => []);
-        setDraft("");
-        setLiveSeatOverride(null);
-        setRevokedSession({
-          sessionId: teamOpenedSessionId,
-          workspaceRoot: teamOpenedWorkspaceRoot,
-        });
-        setTeamRevocationNotice("revoked");
-      }
-      return;
-    }
-    if (activeMatched && event.new_seat === "reviewer") {
+      conversation.setTimeline(() => []);
+      setDraft("");
+      setLiveSeatOverride(null);
+      setRevokedSession({
+        sessionId: teamOpenedSessionId,
+        workspaceRoot: teamOpenedWorkspaceRoot,
+      });
+      setTeamRevocationNotice("revoked");
+    } else if (effect === "downgrade") {
       for (const item of conversation.queue.pending) {
         conversation.cancelQueuedPrompt(item.turnId);
       }
@@ -5904,7 +5919,113 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         seat: "reviewer",
       });
       setTeamRevocationNotice("downgraded");
+    } else if (effect === "restore_editor") {
+      setLiveSeatOverride(null);
+      setRevokedSession(null);
     }
+  };
+  const forgetRevokedWorkspace = (target: RecentTarget) => {
+    removeRecentWorkspace(target);
+    const matching = knownSessions.filter((ref) =>
+      pathMatchesRoot(ref.workspaceRoot, target.path),
+    );
+    for (const ref of matching) {
+      if (ref.sessionId !== teamOpenedSessionId) {
+        workspaceProduct.evictSession(ref.sessionId);
+      }
+      setKnownSessions(
+        forgetKnownSession(
+          browserStorage("sessionStorage"),
+          connection,
+          ref.sessionId,
+        ),
+      );
+    }
+  };
+  const teamReconcileRef = useRef({
+    applyActiveTeamEffect,
+    forgetRevokedWorkspace,
+    recentWorkspaces,
+    teamOpenedSessionId,
+    teamOpenedWorkspaceRoot,
+    openedHasTeamSeat: Boolean(seatOfOpened(session.opened)),
+    teamSeat,
+  });
+  teamReconcileRef.current = {
+    applyActiveTeamEffect,
+    forgetRevokedWorkspace,
+    recentWorkspaces,
+    teamOpenedSessionId,
+    teamOpenedWorkspaceRoot,
+    openedHasTeamSeat: Boolean(seatOfOpened(session.opened)),
+    teamSeat,
+  };
+  useEffect(() => {
+    if (sharedWorkspaces.status !== "ready") return;
+    const ctx = teamReconcileRef.current;
+    const reconciled = reconcileWorkspacesSnapshot({
+      previousKnownById: knownTeamWorkspacesRef.current,
+      workspaces: sharedWorkspaces.workspaces,
+      pendingEvents: pendingTeamRevocationsRef.current,
+      recentWorkspaces: ctx.recentWorkspaces,
+      openedSessionId: ctx.teamOpenedSessionId,
+      openedWorkspaceRoot: ctx.teamOpenedWorkspaceRoot,
+      openedHasTeamSeat: ctx.openedHasTeamSeat,
+      currentSeat: ctx.teamSeat,
+    });
+    knownTeamWorkspacesRef.current = reconciled.nextKnownById;
+    setKnownTeamWorkspaces(new Map(reconciled.nextKnownById));
+    setSharedSeatsByRoot(reconciled.activeSeatsByRoot);
+    if (pendingTeamRevocationsRef.current.length > 0) {
+      pendingTeamRevocationsRef.current = [];
+      setPendingTeamRevocations([]);
+    }
+    for (const target of reconciled.removeRecents) {
+      ctx.forgetRevokedWorkspace(target);
+    }
+    ctx.applyActiveTeamEffect(reconciled.activeEffect);
+  }, [sharedWorkspaces]);
+  useTeamGrantRevocations(teamClient, (event) => {
+    setMembershipRevision((revision) => revision + 1);
+    const resolution = resolveRevocationEvent({
+      event,
+      knownById: knownTeamWorkspacesRef.current,
+      recentWorkspaces,
+      openedSessionId: teamOpenedSessionId,
+      openedWorkspaceRoot: teamOpenedWorkspaceRoot,
+      openedHasTeamSeat: Boolean(seatOfOpened(session.opened)),
+    });
+    for (const target of resolution.removeRecents) {
+      forgetRevokedWorkspace(target);
+    }
+    if (
+      event.workspace_id &&
+      knownTeamWorkspacesRef.current.has(event.workspace_id)
+    ) {
+      const updated = new Map(knownTeamWorkspacesRef.current);
+      const current = updated.get(event.workspace_id)!;
+      if (!event.new_seat) {
+        updated.delete(event.workspace_id);
+      } else {
+        updated.set(event.workspace_id, { ...current, seat: event.new_seat });
+      }
+      knownTeamWorkspacesRef.current = updated;
+      setKnownTeamWorkspaces(new Map(updated));
+      setSharedSeatsByRoot(sharedWorkspaceSeatMap(updated.values()));
+    } else if (!event.workspace_id && !event.new_seat) {
+      knownTeamWorkspacesRef.current = new Map();
+      setKnownTeamWorkspaces(new Map());
+      setSharedSeatsByRoot(new Map());
+    }
+    if (resolution.deferEvent) {
+      const nextPending = [
+        ...pendingTeamRevocationsRef.current,
+        resolution.deferEvent,
+      ];
+      pendingTeamRevocationsRef.current = nextPending;
+      setPendingTeamRevocations(nextPending);
+    }
+    applyActiveTeamEffect(resolution.activeEffect);
   });
   const switchWorkMode = (next: WorkMode) => {
     if (next === mode) return;
@@ -6485,11 +6606,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // read-only session shows this reason instead of an inviting composer.
   // N175: a reviewer seat reads and downloads but never sends work; the
   // composer explains instead of inviting a prompt the server would deny.
-  const reviewerBlockedReason = teamReviewer
+  const reviewerBlockedReason = teamSeatIsReviewer
     ? t(
         "You have a read-only reviewer seat in this workspace. Ask an editor to make changes.",
       )
-    : null;
+    : teamPendingLock
+      ? t("Checking workspace access…")
+      : null;
   const phoneSendBlockedReason = remote
     ? !codingCapabilities.turnStartAvailable
       ? t("This server cannot start coding turns")
