@@ -14,10 +14,8 @@ const DEFAULT_WORKSPACE = "/workspace/octoscode-web";
 
 async function openFirstRunSetup(page: Page) {
   await connect(page);
-  await submitWithEnter(
-    page.getByLabel("Server workspace path"),
-    "/srv/work/no-profile",
-  );
+  // prettier-ignore
+  await submitWithEnter(page.getByLabel("Server workspace path"), "/srv/work/no-profile",);
   return page.getByRole("dialog", { name: "Set up your coding assistant" });
 }
 
@@ -32,9 +30,8 @@ test("recovers the durable session after disconnect and lossy replay", async ({
   const prompt =
     "Persist this exact fixture turn across disconnect and lossy replay";
   await sendPrompt(page, prompt);
-  const transcript = page.getByText(
-    "Completed with pnpm check and all tests passing.",
-  );
+  // prettier-ignore
+  const transcript = page.getByText("Completed with pnpm check and all tests passing.",);
   const shownOnce = async () => {
     await expect(transcript).toHaveCount(1);
     await expect(
@@ -80,22 +77,15 @@ test("onboards an empty solo server from workspace creation", async ({
   await page.emulateMedia({ colorScheme: "light" });
   const onboarding = await openFirstRunSetup(page);
   await expect(onboarding).toBeVisible();
-  await expect(
-    onboarding.getByRole("radio", { name: /DeepSeek 深度求索/ }),
-  ).toBeChecked();
-  await expect(onboarding.locator('select[name="model"]')).toHaveValue(
-    "deepseek-chat",
-  );
+  // prettier-ignore
+  await expect(onboarding.getByRole("radio", { name: /DeepSeek 深度求索/ }),).toBeChecked();
+  // prettier-ignore
+  await expect(onboarding.locator('select[name="model"]')).toHaveValue("deepseek-chat",);
   await expect(onboarding.getByLabel("Profile ID")).toBeHidden();
   await expect(onboarding.getByText("Route", { exact: true })).toHaveCount(0);
   await onboarding.getByRole("button", { name: "Continue" }).click();
-  expect(
-    await axeViolations(page, 'section[role="dialog"]', [
-      "wcag2a",
-      "wcag2aa",
-      "wcag22aa",
-    ]),
-  ).toEqual([]);
+  // prettier-ignore
+  expect(await axeViolations(page, 'section[role="dialog"]', [ "wcag2a", "wcag2aa", "wcag22aa", ]),).toEqual([]);
 
   // N16/T-0776: step 2 tells a first-time user where the key comes from
   // (official page, <=3 steps) and which address is used without editing.
@@ -105,12 +95,10 @@ test("onboards an empty solo server from workspace creation", async ({
       name: "platform.deepseek.com/api_keys",
     }),
   ).toHaveAttribute("href", "https://platform.deepseek.com/api_keys");
-  await expect(
-    onboarding.getByText(/Open the key page and sign in.*Paste it below/),
-  ).toBeVisible();
-  await expect(
-    onboarding.getByText(/Default address: https:\/\/api\.deepseek\.com\/v1/),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(onboarding.getByText(/Open the key page and sign in.*Paste it below/),).toBeVisible();
+  // prettier-ignore
+  await expect(onboarding.getByText(/Default address: https:\/\/api\.deepseek\.com\/v1/),).toBeVisible();
   const apiKey = onboarding.getByLabel("API key");
 
   const save = onboarding.getByRole("button", { name: "Test, save & open" });
@@ -133,9 +121,8 @@ test("onboards an empty solo server from workspace creation", async ({
   // An unmatched rejection stays raw — no invented guidance (fail-open).
   await save.click();
   const providerError = onboarding.locator('[role="alert"]');
-  await expect(providerError).toContainText(
-    "Provider rejected the supplied credential",
-  );
+  // prettier-ignore
+  await expect(providerError).toContainText("Provider rejected the supplied credential",);
   await expect(providerError).not.toContainText("sk-rejected-secret");
   await expect(onboarding).toContainText("saved as profile");
   await expect(onboarding).not.toContainText("exists. A retry");
@@ -158,9 +145,8 @@ test("onboards an empty solo server from workspace creation", async ({
   // Ultra-conservative recognition: a distinctive prefix hints without
   // auto-selecting; a generic sk-… stays silent.
   await apiKey.fill("sk-ant-example1234567890");
-  await expect(
-    onboarding.getByText(/looks like a key from Anthropic/),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(onboarding.getByText(/looks like a key from Anthropic/),).toBeVisible();
   await expect(
     onboarding.getByRole("radio", { name: /DeepSeek 深度求索/ }),
   ).toHaveCount(0); // step 2: provider unchanged, hint only
@@ -178,19 +164,16 @@ test("onboards an empty solo server from workspace creation", async ({
     .fill("http://127.0.0.1:11434/v1");
   await expect(onboarding.getByLabel("API key (optional)")).toHaveValue("");
   await save.click();
-  await expect(
-    page.getByText("/srv/work/no-profile", { exact: true }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page.getByText("/srv/work/no-profile", { exact: true }),).toBeVisible();
   await expect(onboarding).toBeHidden();
   // A newly created Session must not inherit the static demo transcript.
   await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled();
-  await expect(
-    productNavigation(page).locator('[role="treeitem"][data-session-id]'),
-  ).toHaveCount(1);
+  // prettier-ignore
+  await expect(productNavigation(page).locator('[role="treeitem"][data-session-id]'),).toHaveCount(1);
   expect(openedSessions()).toHaveLength(1);
-  expect(openedSessions()[0]!.session_id).toMatch(
-    /^coding-2:api:web-[0-9a-f-]{36}$/i,
-  );
+  // prettier-ignore
+  expect(openedSessions()[0]!.session_id).toMatch(/^coding-2:api:web-[0-9a-f-]{36}$/i,);
   expect(providerTests().at(-1)).toMatchObject({
     api_key: "octoscode-web-keyless-probe",
     selection: {
@@ -200,10 +183,6 @@ test("onboards an empty solo server from workspace creation", async ({
       },
     },
   });
-  await expect(
-    page.getByRole("heading", {
-      name: "What can Octos help with?",
-      exact: true,
-    }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page.getByRole("heading", { name: "What can Octos help with?", exact: true, }),).toBeVisible();
 });

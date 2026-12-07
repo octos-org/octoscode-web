@@ -574,6 +574,8 @@ export interface SessionOpened {
   reasoning_effort?: string | null;
   /** Durable Chat / Code mode (provisional, T-A); absent reads as Code. */
   work_mode?: "chat" | "code";
+  /** N175: the seat this session was granted in a team workspace. */
+  seat?: "editor" | "reviewer";
 }
 
 export interface SessionOpenResult {

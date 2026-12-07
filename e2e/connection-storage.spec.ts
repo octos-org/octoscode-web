@@ -48,9 +48,8 @@ test("closed-tab drafts restore only for the authenticated principal and Forget 
   await settings
     .getByRole("button", { name: "Disconnect", exact: true })
     .click();
-  await expect(
-    restored.getByRole("heading", { name: "Connect to Octos" }),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(restored.getByRole("heading", { name: "Connect to Octos" }),).toBeVisible();
   await restored.reload();
   await restored
     .getByRole("button", { name: "Forget saved connection", exact: true })

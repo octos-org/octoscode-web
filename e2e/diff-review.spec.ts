@@ -24,9 +24,8 @@ async function openReview(page: Page, lines: PreviewLine[]) {
   const composer = messageBox(page);
   await composer.fill("Review syntax fixture");
   await composer.press("Enter");
-  await expect(sessionPanelToggle(page)).toHaveAccessibleName(
-    "Session panel, 1 changed",
-  );
+  // prettier-ignore
+  await expect(sessionPanelToggle(page)).toHaveAccessibleName("Session panel, 1 changed",);
   return openChanges(page);
 }
 /** Opens the session panel on its Changes tab: the diff sits beside the chat. */

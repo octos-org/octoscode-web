@@ -69,6 +69,11 @@ import { draftEstimate } from "../features/composer-bar/draft-estimate.ts";
 import { useLiveContext } from "../features/context/live-context.ts";
 import type { AttentionSettings } from "../features/attention/desktop-notifications.ts";
 import { SurfaceBoundary } from "../features/error/SurfaceBoundary.tsx";
+import { consumeInviteLink } from "../features/team/invite-link.ts";
+import {
+  seatOfOpened,
+  type InvitationAcceptance,
+} from "@octos-org/octoscode-client/team";
 import {
   addSystemMessage,
   timelineActivity,
@@ -465,6 +470,10 @@ const ComposerInput = lazyNamed(
   () => import("../features/composer/ComposerInput.tsx"),
   (module) => module.ComposerInput,
 );
+const TeamInviteDialog = lazyNamed(
+  () => import("../features/team/TeamInviteDialog.tsx"),
+  (module) => module.TeamInviteDialog,
+);
 const ResumeDialog = lazyNamed(
   () => import("../features/resume/ResumeDialog.tsx"),
   (module) => module.ResumeDialog,
@@ -774,6 +783,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     disconnect,
     forgetConnection,
   } = gate;
+  // N175: a team invitation link captured at startup; the token never
+  // re-enters storage or the address bar after consumeInviteLink stripped it.
+  const [inviteToken, setInviteToken] = useState(() => consumeInviteLink());
   // Chat / Code (two-modes flag, read once per page load). The connection
   // asks for Chat's features only under the flag; Chat needs the server's
   // durable work mode and a workspace per chat, and without them the switch
@@ -6330,6 +6342,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // the server must be able to start turns and the session must be writable.
   // The phone may never widen access (the permission filter below), so a
   // read-only session shows this reason instead of an inviting composer.
+  // N175: a reviewer seat reads and downloads but never sends work; the
+  // composer explains instead of inviting a prompt the server would deny.
+  const teamSeat = seatOfOpened(session.opened);
+  const reviewerBlockedReason =
+    teamSeat === "reviewer"
+      ? t(
+          "You have a read-only reviewer seat in this workspace. Ask an editor to make changes.",
+        )
+      : null;
   const phoneSendBlockedReason = remote
     ? !codingCapabilities.turnStartAvailable
       ? t("This server cannot start coding turns")
@@ -7609,6 +7630,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       <span>
                         {workspaceName(activeWorkspacePath || t("Workspace"))}
                       </span>
+                      {teamSeat ? (
+                        <span className="team-seat-chip" data-seat={teamSeat}>
+                          {teamSeat === "reviewer"
+                            ? t("Reviewer seat")
+                            : t("Editor seat")}
+                        </span>
+                      ) : null}
                       <small>
                         {activeWorkspacePath || t("Choose a workspace")}
                       </small>
@@ -8901,7 +8929,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               }
                             : undefined
                         }
-                        sendBlockedReason={phoneSendBlockedReason}
+                        sendBlockedReason={
+                          phoneSendBlockedReason ?? reviewerBlockedReason
+                        }
                         value={draft}
                         onChange={(value) => {
                           draftRef.current = value;
@@ -10245,6 +10275,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           onSave={saveTemplateFromDialog}
           onClose={() => setSaveTemplateEntry(null)}
         />
+      ) : null}
+      {inviteToken &&
+      session.authenticated &&
+      session.capabilities &&
+      protocol.client ? (
+        <Suspense fallback={null}>
+          <TeamInviteDialog
+            token={inviteToken}
+            commands={protocol.client.teamCommands()}
+            caps={session.capabilities}
+            onAccepted={(_acceptance: InvitationAcceptance) =>
+              setInviteToken(null)
+            }
+            onDismiss={() => setInviteToken(null)}
+          />
+        </Suspense>
       ) : null}
       {whatsNewOpen ? (
         <WhatsNewDialog

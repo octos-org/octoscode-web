@@ -17,6 +17,7 @@
     "./skill-actions": "./src/skill-actions.ts",
     "./research": "./src/research.ts",
     "./approval-rules": "./src/approval-rules.ts",
+    "./team": "./src/team.ts",
     "./notification-subscriptions": "./src/notification-subscriptions.ts",
     "./im-group-bindings": "./src/im-group-bindings.ts",
     "./cron": "./src/cron.ts",

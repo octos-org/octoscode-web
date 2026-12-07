@@ -40,11 +40,8 @@ test("nothing starts while a chat's permission change is unconfirmed, from Enter
 
   await receipt.holdNext(() => allow.click());
   await tryToSend("Chat draft fixture as a file");
-  await expect(
-    page.getByText(
-      "Changing the permission. Sending waits until the server confirms it.",
-    ),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page.getByText("Changing the permission. Sending waits until the server confirms it.",),).toBeVisible();
   receipt.release();
   await expect(revoke).toBeEnabled();
   expect(receipt.starts()).toBe(0);

@@ -11,9 +11,8 @@ import { interceptRequests, sendError } from "./wire";
 async function openConversation(page: Page, cwd: string): Promise<string> {
   await connectAndStartWorkspace(page, cwd);
   await sendPrompt(page, "Show the Markdown transcript surface");
-  await expect(
-    page.locator(".markdown-body").getByText("Raw HTML stays inert:"),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page.locator(".markdown-body").getByText("Raw HTML stays inert:"),).toBeVisible();
   return openSessionId(page);
 }
 
@@ -21,10 +20,8 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
   page,
   request,
 }) => {
-  const sessionId = await openConversation(
-    page,
-    `/workspace/delivered-files-${Date.now()}`,
-  );
+  // prettier-ignore
+  const sessionId = await openConversation(page, `/workspace/delivered-files-${Date.now()}`,);
 
   // A caption-less image delivery (most `send_file` calls) still shows up.
   await deliverFile(request, sessionId, "p20-art.png", { caption: "" });
@@ -51,9 +48,8 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
   expect(download.suggestedFilename()).toBe("Single-Panel-Pilot-3p.pptx");
   const saved = await download.path();
   const { readFile } = await import("node:fs/promises");
-  expect(await readFile(saved!, "utf8")).toBe(
-    "fixture Single-Panel-Pilot-3p.pptx",
-  );
+  // prettier-ignore
+  expect(await readFile(saved!, "utf8")).toBe("fixture Single-Panel-Pilot-3p.pptx",);
   // The server path is never shown as message text.
   await expect(page.getByText("Attachment:")).toHaveCount(0);
 
@@ -90,15 +86,13 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
   await reloaded
     .getByRole("button", { name: "Preview p20-art.png", exact: true })
     .click();
-  await expect(
-    reloaded.locator('[data-artifact-kind="image"] img'),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(reloaded.locator('[data-artifact-kind="image"] img'),).toBeVisible();
   expect(deliveredReads).toContainEqual(
     expect.stringMatching(
       /^\.artifacts\/delivered\/[0-9a-f]{32}\/p20-art\.png$/,
     ),
   );
-  await expect(
-    page.locator('[data-attachment="Single-Panel-Pilot-3p.pptx"]'),
-  ).toBeVisible();
+  // prettier-ignore
+  await expect(page.locator('[data-attachment="Single-Panel-Pilot-3p.pptx"]'),).toBeVisible();
 });
