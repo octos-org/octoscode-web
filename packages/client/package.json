@@ -18,6 +18,7 @@
     "./research": "./src/research.ts",
     "./approval-rules": "./src/approval-rules.ts",
     "./notification-subscriptions": "./src/notification-subscriptions.ts",
+    "./im-group-bindings": "./src/im-group-bindings.ts",
     "./cron": "./src/cron.ts",
     "./media": "./src/media.ts",
     "./server-url": "./src/server-url.ts",

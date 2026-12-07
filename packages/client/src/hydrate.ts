@@ -6,6 +6,7 @@ import type {
   HydratedFileMutation,
   HydratedMessage,
   HydratedTurn,
+  ImGroupSender,
   ProjectionEnvelopeV2,
   SessionHydrateResult,
 } from "./types.ts";
@@ -200,6 +201,23 @@ function parseHydratedMessage(value: unknown): HydratedMessage | null {
   };
 }
 
+export function parseImGroupSender(value: unknown): ImGroupSender | null {
+  if (
+    !isRecord(value) ||
+    (value.platform !== "telegram" && value.platform !== "feishu") ||
+    typeof value.sender_id !== "string" ||
+    !value.sender_id.trim()
+  )
+    return null;
+  return {
+    platform: value.platform,
+    sender_id: value.sender_id,
+    ...(typeof value.display_label === "string" && value.display_label.trim()
+      ? { display_label: value.display_label }
+      : {}),
+  };
+}
+
 function parseHydratedTurn(value: unknown): HydratedTurn | null {
   if (
     !isRecord(value) ||
@@ -218,11 +236,13 @@ function parseHydratedTurn(value: unknown): HydratedTurn | null {
   ) {
     return null;
   }
+  const sender = parseImGroupSender(value.im_sender);
   return {
     turn_id: value.turn_id,
     state: value.state,
     ...copyOptionalStrings(value, optionalStrings),
     ...(typeof durable === "boolean" ? { completed_at_durable: durable } : {}),
+    ...(sender ? { im_sender: sender } : {}),
   };
 }
 

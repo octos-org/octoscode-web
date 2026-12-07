@@ -454,6 +454,9 @@ export function withHydratedTurnTiming(
         : NaN;
     return {
       ...entry,
+      ...(entry.kind === "user" && turn.im_sender
+        ? { title: turn.im_sender.display_label ?? turn.im_sender.sender_id }
+        : {}),
       ...(Number.isFinite(startedAtMs) ? { turnStartedAtMs: startedAtMs } : {}),
       ...(Number.isFinite(endedAtMs) ? { turnEndedAtMs: endedAtMs } : {}),
     };

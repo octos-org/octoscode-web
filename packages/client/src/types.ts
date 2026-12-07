@@ -630,6 +630,12 @@ export interface TurnStateGetResult extends TurnStateGetParams {
   completed_at_durable?: boolean;
 }
 
+export interface ImGroupSender {
+  platform: "telegram" | "feishu";
+  sender_id: string;
+  display_label?: string;
+}
+
 export interface HydratedTurn {
   turn_id: string;
   state:
@@ -645,6 +651,7 @@ export interface HydratedTurn {
   /** True only when completed_at came from the durable terminal record. */
   completed_at_durable?: boolean;
   thread_id?: string;
+  im_sender?: ImGroupSender;
 }
 
 /** Actual retained tool mutations, oldest first through the hydrate cursor. */
