@@ -1,7 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { authenticate, messageBox, startSession } from "./fixture-session";
-import { paper, teamRoute } from "./team-fixture";
-
+import {
+  openWorkspacePath,
+  paper,
+  teamRoute,
+  verifyScopedTeamRevocation,
+} from "./team-fixture";
 // prettier-ignore
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Team invitation" });
 // prettier-ignore
@@ -25,10 +29,7 @@ test("an accepted reviewer can preview and download the shared report", async ({
 });
 // prettier-ignore
 test("forwarded, expired, revoked and used invitations cannot be accepted", async ({ page }) => {
-  for (const [state, message] of [
-    ["wrong_account", "sent to a different account"], ["expired", "has expired"],
-    ["revoked", "revoked by the owner"], ["accepted", "already belong"],
-  ] as const) {
+  for (const [state, message] of [["wrong_account", "sent to a different account"], ["expired", "has expired"], ["revoked", "revoked by the owner"], ["accepted", "already belong"]] as const) {
     const other = await page.context().newPage();
     await teamRoute(other, { preview: { state } });
     await other.goto("/?invite=tk-x");
@@ -59,14 +60,7 @@ test("old Core and an ungranted account show no shared content", async ({ page }
 // prettier-ignore
 test("reviewer seat: chip, read-only composer; editor seat keeps it live", async ({ page }) => {
   await teamRoute(page, { seat: "reviewer" });
-  await page.goto("/");
-  await authenticate(page);
-  const manual = page.getByRole("button", { name: "Enter path manually" });
-  const path = page.getByLabel("Server workspace path");
-  await expect(manual.or(path).first()).toBeVisible();
-  if (await manual.isVisible()) await manual.click();
-  await path.fill("/workspace/reports");
-  await path.press("Enter");
+  await openWorkspacePath(page, "/workspace/reports");
   await expect(page.locator(".team-seat-chip")).toHaveText("Reviewer seat");
   await expect(page.getByText("read-only reviewer seat in this workspace")).toBeVisible();
   await expect(messageBox(page)).toHaveCount(0);
@@ -77,4 +71,8 @@ test("reviewer seat: chip, read-only composer; editor seat keeps it live", async
   await expect(editor.locator(".team-seat-chip")).toHaveText("Editor seat");
   await expect(messageBox(editor)).toBeEnabled();
   await other.close();
+});
+// prettier-ignore
+test("scoped team revocation never bleeds across workspaces during loading/error or consecutive events", async ({ page }) => {
+  await verifyScopedTeamRevocation(page);
 });

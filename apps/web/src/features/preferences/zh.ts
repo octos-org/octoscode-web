@@ -4870,6 +4870,7 @@ const catalog: Readonly<Record<string, string>> = {
     "你对此共享工作区的访问权限已结束。",
   "Your seat in this shared workspace changed to read-only reviewer.":
     "你在此共享工作区的席位已变更为只读评审。",
+  "Checking workspace access…": "正在核验工作区权限…",
   "Reviewer seat": "评审席位",
   "Editor seat": "编辑席位",
   "Managed approvals are on.": "受管审批已启用。",
