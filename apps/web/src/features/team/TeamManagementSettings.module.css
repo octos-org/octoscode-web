@@ -1,0 +1,97 @@
+.team,
+.card,
+.list,
+.list ul,
+.list li,
+.fields,
+.grant,
+.team label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--dsw-space-2);
+  min-width: 0;
+}
+
+.team {
+  gap: var(--dsw-space-4);
+  overflow-wrap: anywhere;
+}
+
+.team :is(h2, h3, p) {
+  margin: 0;
+}
+
+.team h3 {
+  font-size: 1rem;
+}
+
+.team p {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.feedback {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding-block: var(--dsw-space-2);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.team [role="alert"] {
+  color: var(--dsw-alias-danger-label, inherit);
+}
+
+.card,
+.list li {
+  padding: var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+}
+
+.fields,
+.list ul {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+
+.grant {
+  border-block-start: 1px solid var(--dsw-alias-border-l2);
+  padding-block-start: var(--dsw-space-2);
+}
+
+.row,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dsw-space-2);
+}
+
+.row {
+  justify-content: space-between;
+}
+
+.actions {
+  align-items: end;
+}
+
+.team :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  color: inherit;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--dsw-alias-button-elevated-fill);
+  font: inherit;
+}
+
+.team button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}

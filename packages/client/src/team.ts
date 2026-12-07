@@ -36,7 +36,7 @@ const STATES: readonly InvitationState[] = [
   "wrong_account",
 ];
 const text = (v: unknown): v is string => typeof v === "string" && v.length > 0;
-const seatOf = (v: unknown): TeamSeat | undefined =>
+export const seatOf = (v: unknown): TeamSeat | undefined =>
   v === "editor" || v === "reviewer" ? v : undefined;
 
 export function parseInvitationPreview(v: unknown): InvitationPreview | null {

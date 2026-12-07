@@ -1,3 +1,4 @@
+import { teamManagementCommands } from "./team-management.ts";
 import {
   BACKGROUND_RUNS_FEATURE,
   BACKGROUND_RUN_LIST,
@@ -433,6 +434,10 @@ export class OctosUiClient {
   ) {
     const { createMemoryCommands } = await import("./memory.ts");
     return createMemoryCommands(this.invoke, capabilities, sessionId);
+  }
+
+  teamManagementCommands() {
+    return teamManagementCommands(this.invoke);
   }
 
   teamCommands() {

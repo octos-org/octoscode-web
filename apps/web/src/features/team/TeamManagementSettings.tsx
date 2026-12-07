@@ -1,0 +1,410 @@
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
+import type {
+  TeamManagementCommands,
+  TeamMutation,
+  TeamRoster,
+} from "@octos-org/octoscode-client/team-management";
+import type { TeamSeat } from "@octos-org/octoscode-client/team";
+import { useUiText } from "../preferences/ui-text.tsx";
+import styles from "./TeamManagementSettings.module.css";
+
+type SeatDraft = Extract<TeamMutation, { kind: "setSeat" }>;
+type Issued = Extract<
+  Awaited<ReturnType<TeamManagementCommands["mutate"]>>,
+  { status: "applied" }
+>["issued"];
+
+const appliedNotice = {
+  invite: "",
+  resend: "The previous invitation can no longer be used.",
+  revoke: "Invitation revoked.",
+  setSeat: "Seat updated.",
+  remove: "Member removed.",
+} as const;
+
+const invitationStates = {
+  pending: "Invitation pending",
+  expired: "Expired",
+  revoked: "Revoked",
+} as const;
+
+export function TeamManagementSettings({
+  client,
+}: {
+  client: { teamManagementCommands(): TeamManagementCommands };
+}) {
+  const t = useUiText();
+  const commands = useMemo(() => client.teamManagementCommands(), [client]);
+  const [roster, setRoster] = useState<TeamRoster>();
+  const [busy, setBusy] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [alert, setAlert] = useState("");
+  const [email, setEmail] = useState("");
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [seat, setSeat] = useState<TeamSeat>("reviewer");
+  const [draft, setDraft] = useState<SeatDraft>();
+  const [issued, setIssued] = useState<Issued>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let current = true;
+    void commands.roster().then(
+      (snapshot) => {
+        if (current) {
+          setRoster(snapshot);
+          setBusy(false);
+        }
+      },
+      () => {
+        if (current) {
+          setAlert("Could not load the team roster.");
+          setBusy(false);
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [commands]);
+
+  useEffect(() => {
+    if (issued) linkInput.current?.focus();
+  }, [issued]);
+
+  const workspace = (id: string) =>
+    roster?.workspaces.find((item) => item.id === id)?.label ?? "";
+  const selectedWorkspace = workspace(workspaceId) ? workspaceId : "";
+  const seatLabel = (value: TeamSeat) =>
+    value === "editor" ? t("Editor seat") : t("Reviewer seat");
+  const expiry = (date: string) =>
+    t("This invitation expires {when}.", {
+      when: new Date(date).toLocaleString(
+        document.documentElement.lang || undefined,
+        {
+          dateStyle: "medium",
+          timeStyle: "short",
+        },
+      ),
+    });
+  const scopedSeat = (id: string, value: TeamSeat) =>
+    [workspace(id), seatLabel(value)].join(" · ");
+
+  const link = issued ? new URL(window.location.origin) : null;
+  if (link && issued) {
+    link.pathname = window.location.pathname;
+    link.searchParams.set("invite", issued.token);
+  }
+
+  function beginRequest() {
+    setBusy(true);
+    setAlert("");
+    setNotice("");
+    setIssued(null);
+  }
+
+  async function reload() {
+    beginRequest();
+    try {
+      setRoster(await commands.roster());
+    } catch {
+      setRoster(undefined);
+      setAlert("Could not load the team roster.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function mutate(action: TeamMutation) {
+    if (!roster || busy) return;
+    beginRequest();
+    try {
+      const receipt = await commands.mutate(action, roster.revision);
+      setRoster(receipt.roster);
+      if (receipt.status === "conflict") {
+        setAlert(
+          "The team changed. Review the updated roster before trying again.",
+        );
+        return;
+      }
+      setIssued(receipt.issued);
+      if (action.kind === "invite") setEmail("");
+      if (action.kind === "setSeat") setDraft(undefined);
+      setNotice(appliedNotice[action.kind]);
+    } catch {
+      setRoster(undefined);
+      setAlert(
+        "The server did not confirm the change. Refresh the roster before trying again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyLink() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.href);
+      setNotice("Invitation link copied.");
+      setAlert("");
+    } catch {
+      linkInput.current?.focus();
+      linkInput.current?.select();
+      setAlert("Could not copy automatically. Copy the selected link.");
+    }
+  }
+
+  function button(label: string, run: () => void, disabled = false) {
+    return (
+      <button
+        type="button"
+        className="button"
+        disabled={busy || disabled}
+        onClick={run}
+      >
+        {t(label)}
+      </button>
+    );
+  }
+
+  function seatPicker(
+    value: TeamSeat,
+    onChange: (seat: TeamSeat) => void,
+    ref?: Ref<HTMLSelectElement>,
+  ) {
+    return (
+      <label>
+        {t("Workspace seat")}
+        <select
+          ref={ref}
+          disabled={busy}
+          value={value}
+          onChange={(event) =>
+            onChange(
+              event.currentTarget.value === "editor" ? "editor" : "reviewer",
+            )
+          }
+        >
+          {(["reviewer", "editor"] as const).map((seat) => (
+            <option key={seat} value={seat}>
+              {seatLabel(seat)}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  return (
+    <section className={styles.team} data-settings-group="">
+      <header className={styles.row}>
+        <h2>{t("Team management")}</h2>
+        {button("Refresh roster", () => void reload())}
+      </header>
+      {(busy || notice || alert) && (
+        <div className={styles.feedback}>
+          {busy && (
+            <p role="status">
+              {t(roster ? "Updating team roster…" : "Reading team roster…")}
+            </p>
+          )}
+          {notice && <p role="status">{t(notice)}</p>}
+          {alert && <p role="alert">{t(alert)}</p>}
+        </div>
+      )}
+      {roster && (
+        <>
+          <form
+            className={styles.card}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (selectedWorkspace) {
+                void mutate({
+                  kind: "invite",
+                  email: email.trim(),
+                  workspace_id: selectedWorkspace,
+                  seat,
+                });
+              }
+            }}
+          >
+            <h3>{t("Invite to a workspace")}</h3>
+            {roster.workspaces.length === 0 ? (
+              <p>{t("There are no team workspaces to invite people to.")}</p>
+            ) : (
+              <fieldset disabled={busy} className={styles.fields}>
+                <label>
+                  {t("Email")}
+                  <input
+                    type="email"
+                    autoComplete="off"
+                    required
+                    value={email}
+                    onChange={(event) => setEmail(event.currentTarget.value)}
+                  />
+                </label>
+                <label>
+                  {t("Workspace")}
+                  <select
+                    required
+                    value={selectedWorkspace}
+                    onChange={(event) =>
+                      setWorkspaceId(event.currentTarget.value)
+                    }
+                  >
+                    <option value="" disabled>
+                      {t("Choose a workspace")}
+                    </option>
+                    {roster.workspaces.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {seatPicker(seat, setSeat)}
+                <button className="button button-primary" type="submit">
+                  {t("Create invitation")}
+                </button>
+              </fieldset>
+            )}
+          </form>
+
+          {issued && link && (
+            <div className={styles.card}>
+              <h3>{t("Invitation ready to share")}</h3>
+              <p>
+                {issued.invitation.email} ·{" "}
+                {scopedSeat(
+                  issued.invitation.workspace_id,
+                  issued.invitation.seat,
+                )}
+              </p>
+              <p>{expiry(issued.invitation.expires_at)}</p>
+              <label>
+                {t("One-time invitation link")}
+                <input
+                  ref={linkInput}
+                  readOnly
+                  spellCheck={false}
+                  value={link.href}
+                />
+              </label>
+              <div className={styles.actions}>
+                {button("Copy invitation link", () => void copyLink())}
+                {button("Hide invitation link", () => setIssued(null))}
+              </div>
+            </div>
+          )}
+
+          <section className={styles.list}>
+            <h3>{t("Invitations")}</h3>
+            {roster.invitations.length === 0 ? (
+              <p>{t("No invitations yet.")}</p>
+            ) : (
+              <ul>
+                {roster.invitations.map((invitation) => (
+                  <li key={invitation.id}>
+                    <div className={styles.row}>
+                      <strong>{invitation.email}</strong>
+                      <span>{t(invitationStates[invitation.state])}</span>
+                    </div>
+                    <p>
+                      {scopedSeat(invitation.workspace_id, invitation.seat)}
+                    </p>
+                    {invitation.state !== "revoked" && (
+                      <p>{expiry(invitation.expires_at)}</p>
+                    )}
+                    <div className={styles.actions}>
+                      {invitation.state === "pending" &&
+                        button(
+                          "Revoke invitation",
+                          () =>
+                            void mutate({
+                              kind: "revoke",
+                              invitation_id: invitation.id,
+                            }),
+                        )}
+                      {button(
+                        "Resend invitation",
+                        () =>
+                          void mutate({
+                            kind: "resend",
+                            invitation_id: invitation.id,
+                          }),
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className={styles.list}>
+            <h3>{t("Active members")}</h3>
+            {roster.members.length === 0 ? (
+              <p>{t("No members with workspace seats yet.")}</p>
+            ) : (
+              <ul>
+                {roster.members.map((member) => (
+                  <li key={member.id}>
+                    <strong>{member.email}</strong>
+                    {member.grants.map((grant) => {
+                      const editing =
+                        draft?.membership_id === member.id &&
+                        draft.workspace_id === grant.workspace_id;
+                      return (
+                        <div className={styles.grant} key={grant.workspace_id}>
+                          <p>{scopedSeat(grant.workspace_id, grant.seat)}</p>
+                          {editing ? (
+                            <div className={styles.actions}>
+                              {seatPicker(
+                                draft.seat,
+                                (seat) => setDraft({ ...draft, seat }),
+                                focus,
+                              )}
+                              {button(
+                                "Save seat",
+                                () => void mutate(draft),
+                                draft.seat === grant.seat,
+                              )}
+                              {button("Cancel", () => setDraft(undefined))}
+                            </div>
+                          ) : (
+                            button("Change seat", () =>
+                              setDraft({
+                                kind: "setSeat",
+                                membership_id: member.id,
+                                ...grant,
+                              }),
+                            )
+                          )}
+                        </div>
+                      );
+                    })}
+                    {button("Remove member", () => {
+                      if (
+                        window.confirm(
+                          t("Remove {member} from all team workspaces?", {
+                            member: member.email,
+                          }),
+                        )
+                      ) {
+                        void mutate({
+                          kind: "remove",
+                          membership_id: member.id,
+                        });
+                      }
+                    })}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </section>
+  );
+}
+
+function focus(control: HTMLElement | null) {
+  control?.focus();
+}

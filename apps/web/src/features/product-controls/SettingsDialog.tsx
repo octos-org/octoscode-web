@@ -86,7 +86,7 @@ export function SettingsDialog({
   const groups: { title: string; sections: SettingsSectionId[] }[] = [
     {
       title: t("Workspace"),
-      sections: ["general", "rules", "connectors", "storage"],
+      sections: ["general", "rules", "connectors", "storage", "team"],
     },
     { title: t("Assistant"), sections: ["models", "skills", "memory"] },
     {
@@ -112,6 +112,7 @@ export function SettingsDialog({
     connectors: ConnectorsIcon,
     rules: ShieldIcon,
     storage: FolderIcon,
+    team: ExpertsIcon,
     setup: ShieldIcon,
     users: ExpertsIcon,
     audit: FileIcon,
