@@ -202,6 +202,32 @@ Restart Octos before expecting new turns to use the default. A true
 Session-scoped override is tracked in
 [octos#2148](https://github.com/octos-org/octos/issues/2148).
 
+Core removed the legacy WiseModel defaults for `kimi-k2.5` in
+`instruction_strong` and `kimi-k2.6` in `fast_chat`. Lane preferences apply to
+matching Session topics when `config.adaptive_routing.enabled` is `true`. To
+keep either preference, keep the model in the Profile's chain and add its
+provider/model pair under `config.lane_routing.lane_models` in the server's
+Profile JSON. Use the configured provider family in each pair. For example, for
+Kimi models configured through a `custom` WiseModel route, merge this fragment
+into the existing Profile:
+
+```json
+{
+  "config": {
+    "lane_routing": {
+      "lane_models": {
+        "instruction_strong": [["custom", "kimi-k2.5"]],
+        "fast_chat": [["custom", "kimi-k2.6"]]
+      }
+    }
+  }
+}
+```
+
+Each nonempty list replaces that lane's defaults. Include any other candidates
+you want to keep in the same list. If none matches, Core uses the Profile's
+normal model chain. Restart Octos to load the change.
+
 Web and the pinned TUI have no inference-override editor. Core rc11 nevertheless
 supports typed per-model `temperature`, `top_p`, `context_window`, reasoning
 defaults, and compatibility hints; Web preserves those configured values while
