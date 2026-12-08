@@ -85,7 +85,8 @@ import {
   reconcileWorkspacesSnapshot,
   resolveRevocationEvent,
   sharedWorkspaceLink,
-  sharedWorkspaceSeatMap,
+  sharedWorkspaceFor,
+  sharedWorkspacesByRoot,
   useSharedWorkspaces,
   useTeamGrantRevocations,
   type RecentTarget,
@@ -846,8 +847,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [knownTeamWorkspaces, setKnownTeamWorkspaces] = useState<
     ReadonlyMap<string, SharedWorkspace>
   >(() => new Map());
-  const [sharedSeatsByRoot, setSharedSeatsByRoot] = useState<
-    ReadonlyMap<string, SharedWorkspace["seat"]>
+  const [sharedByRoot, setSharedByRoot] = useState<
+    ReadonlyMap<string, SharedWorkspace>
   >(() => new Map());
   const pendingTeamRevocationsRef = useRef<TeamGrantRevokedEvent[]>([]);
   const [pendingTeamRevocations, setPendingTeamRevocations] = useState<
@@ -913,7 +914,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setRevokedSession(null);
     knownTeamWorkspacesRef.current = new Map();
     setKnownTeamWorkspaces(new Map());
-    setSharedSeatsByRoot(new Map());
+    setSharedByRoot(new Map());
     pendingTeamRevocationsRef.current = [];
     setPendingTeamRevocations([]);
     if (session.authenticated) setMembershipRevision((r) => r + 1);
@@ -3611,6 +3612,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     session.opened?.workspace_root?.trim() ||
     workspaceProduct.launch.cwd?.trim() ||
     "";
+  // A team workspace shows its name; its folder on the server stays hidden.
+  const activeSharedWorkspace = sharedWorkspaceFor(
+    sharedByRoot,
+    activeWorkspacePath,
+  );
+  const activeWorkspaceName =
+    activeSharedWorkspace?.label ?? workspaceName(activeWorkspacePath);
   // 0555: during a history mutation (fork receipt) `session.opened` can be
   // transiently absent; the sidebar selection key must survive that window
   // ("Your selection was not changed") instead of unselecting every row.
@@ -5983,7 +5991,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     });
     knownTeamWorkspacesRef.current = reconciled.nextKnownById;
     setKnownTeamWorkspaces(new Map(reconciled.nextKnownById));
-    setSharedSeatsByRoot(reconciled.activeSeatsByRoot);
+    setSharedByRoot(reconciled.activeByRoot);
     if (pendingTeamRevocationsRef.current.length > 0) {
       pendingTeamRevocationsRef.current = [];
       setPendingTeamRevocations([]);
@@ -6019,11 +6027,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
       knownTeamWorkspacesRef.current = updated;
       setKnownTeamWorkspaces(new Map(updated));
-      setSharedSeatsByRoot(sharedWorkspaceSeatMap(updated.values()));
+      setSharedByRoot(sharedWorkspacesByRoot(updated.values()));
     } else if (!event.workspace_id && !event.new_seat) {
       knownTeamWorkspacesRef.current = new Map();
       setKnownTeamWorkspaces(new Map());
-      setSharedSeatsByRoot(new Map());
+      setSharedByRoot(new Map());
     }
     if (resolution.deferEvent) {
       const nextPending = [
@@ -7701,7 +7709,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   ? () => setSharedSelection({})
                   : undefined
               }
-              sharedSeatsByRoot={sharedSeatsByRoot}
+              sharedByRoot={sharedByRoot}
               scheduledActive={scheduledRouteActive}
               onScheduled={() => {
                 if (compact) setSidebarCollapsed(true);
@@ -7981,11 +7989,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   ) : (
                     <div className="workspace-title">
                       <span>
-                        {revokedActiveSession
+                        {revokedActiveSession || !activeWorkspacePath
                           ? t("Workspace")
-                          : workspaceName(
-                              activeWorkspacePath || t("Workspace"),
-                            )}
+                          : activeWorkspaceName}
                       </span>
                       {teamSeat ? (
                         <span className="team-seat-chip" data-seat={teamSeat}>
@@ -7995,7 +8001,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         </span>
                       ) : null}
                       <small>
-                        {revokedActiveSession
+                        {revokedActiveSession || activeSharedWorkspace
                           ? ""
                           : activeWorkspacePath || t("Choose a workspace")}
                       </small>
@@ -8197,7 +8203,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   exportTitle={
                     chatOnScreen
                       ? chatTitle
-                      : workspaceName(activeWorkspacePath || t("Conversation"))
+                      : activeWorkspacePath
+                        ? activeWorkspaceName
+                        : t("Conversation")
                   }
                   // The phone's visible Help entry: the desktop header has
                   // its own button, so the menu item stays compact-only.
@@ -8634,9 +8642,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                     variant="session"
                                     activity={activity}
                                     language={preferences.language}
-                                    workspaceName={workspaceName(
-                                      activeWorkspacePath,
-                                    )}
+                                    workspaceName={activeWorkspaceName}
                                     resume={chatOnScreen ? null : resumeTarget}
                                     chat={chatOnScreen}
                                     catalog={templateCatalog}
@@ -9438,8 +9444,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           <ComposerSettingsRow>
                             {chatOnScreen ? null : (
                               <FolderChip
-                                name={workspaceName(activeWorkspacePath)}
-                                path={activeWorkspacePath}
+                                name={activeWorkspaceName}
+                                path={
+                                  activeSharedWorkspace
+                                    ? activeWorkspaceName
+                                    : activeWorkspacePath
+                                }
                                 iconOnly={compact}
                                 disabled={
                                   navigationBlocked ||
@@ -9894,9 +9904,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     roster={peers.roster}
                     workspace={activeWorkspacePath}
                     sessionId={session.opened.session_id}
-                    workspaceLabel={workspaceName(
-                      activeWorkspacePath || t("Workspace"),
-                    )}
+                    workspaceLabel={
+                      activeWorkspacePath ? activeWorkspaceName : t("Workspace")
+                    }
                     profileId={
                       session.opened.active_profile_id?.trim() ||
                       protocol.profileId.trim()
@@ -11103,11 +11113,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       serverOrigin={connection.endpoint}
                       connectionStatus={session.status}
                       workspaceLabel={
-                        activeWorkspacePath
-                          ? workspaceName(activeWorkspacePath)
-                          : null
+                        activeWorkspacePath ? activeWorkspaceName : null
                       }
-                      workspacePath={activeWorkspacePath || null}
+                      workspacePath={
+                        activeSharedWorkspace
+                          ? null
+                          : activeWorkspacePath || null
+                      }
                       displayProfile={session.opened?.active_profile_id ?? null}
                       chat={openedMode === "chat"}
                       locked={

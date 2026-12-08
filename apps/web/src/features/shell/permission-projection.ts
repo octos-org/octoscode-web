@@ -74,6 +74,13 @@ function sameSelection(
   return selection.mode === other?.mode && selection.network === other.network;
 }
 
+/** A server permission mode as a word, or the raw value if it is unknown. */
+export function permissionModeName(mode: string): string {
+  return (MODES as readonly string[]).includes(mode)
+    ? permissionModeLabel(mode as PermissionProfileMode)
+    : mode;
+}
+
 function permissionModeLabel(mode: PermissionProfileMode): string {
   switch (mode) {
     case "read_only":

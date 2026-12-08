@@ -22,6 +22,7 @@ import {
 } from "@octos-org/octoscode-client/approval-rules";
 import { randomUUID } from "../../shared/uuid.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { permissionModeName } from "../shell/permission-projection.ts";
 import styles from "./ApprovalRules.module.css";
 
 export interface RuleContext {
@@ -341,7 +342,8 @@ export function ApprovalRules({
       {page && (
         <p>
           {page.workspace_label} · {t("Permission mode")}:{" "}
-          {page.permission_mode} · {t("Revision")} {page.revision}
+          {t(permissionModeName(page.permission_mode))} · {t("Revision")}{" "}
+          {page.revision}
         </p>
       )}
       {error && <p role="alert">{t(error)}</p>}

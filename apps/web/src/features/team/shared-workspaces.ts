@@ -59,12 +59,21 @@ export function findWorkspaceForRoot(
   return undefined;
 }
 
-export function sharedWorkspaceSeatMap(
+/** Shared workspaces by normalized root, for their seat and display name. */
+export function sharedWorkspacesByRoot(
   workspaces: Iterable<SharedWorkspace>,
-): ReadonlyMap<string, SharedWorkspace["seat"]> {
-  const seats = new Map<string, SharedWorkspace["seat"]>();
-  for (const ws of workspaces) seats.set(normalizePath(ws.root), ws.seat);
-  return seats;
+): ReadonlyMap<string, SharedWorkspace> {
+  const byRoot = new Map<string, SharedWorkspace>();
+  for (const ws of workspaces) byRoot.set(normalizePath(ws.root), ws);
+  return byRoot;
+}
+
+/** A team workspace shows its name, never its server-side folder. */
+export function sharedWorkspaceFor(
+  byRoot: ReadonlyMap<string, SharedWorkspace>,
+  path: string | null | undefined,
+): SharedWorkspace | undefined {
+  return path ? byRoot.get(normalizePath(path)) : undefined;
 }
 
 export interface RecentTarget {
@@ -176,7 +185,7 @@ export function resolveRevocationEvent({
 
 export interface ReconciledWorkspaces {
   nextKnownById: Map<string, SharedWorkspace>;
-  activeSeatsByRoot: ReadonlyMap<string, SharedWorkspace["seat"]>;
+  activeByRoot: ReadonlyMap<string, SharedWorkspace>;
   removeRecents: readonly RecentTarget[];
   activeEffect: ActiveRevocationEffect | "restore_editor";
 }
@@ -279,7 +288,7 @@ export function reconcileWorkspacesSnapshot({
   );
   return {
     nextKnownById,
-    activeSeatsByRoot: sharedWorkspaceSeatMap(activeWorkspaces),
+    activeByRoot: sharedWorkspacesByRoot(activeWorkspaces),
     removeRecents,
     activeEffect,
   };
