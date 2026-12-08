@@ -4,8 +4,10 @@ This document is the working guide for the boundary between octoscode-web and
 Octos Core. Core maintains the specification and Rust types for this protocol.
 
 - [Octos UI Protocol specification](https://github.com/octos-org/octos/blob/main/api/OCTOS_UI_PROTOCOL_V1_SPEC_2026-04-24.md)
-- [AppUI types (`app_ui.rs`)](https://github.com/octos-org/octos/blob/main/crates/octos-ui-protocol/src/app_ui.rs)
 - [Wire protocol types (`ui_protocol.rs`)](https://github.com/octos-org/octos/blob/main/crates/octos-ui-protocol/src/ui_protocol.rs)
+
+The former `app_ui.rs` contract module was retired (SLIM R9, octos#3954); the
+Web adapter must not reference it.
 
 The browser client must not become a second protocol authority.
 
