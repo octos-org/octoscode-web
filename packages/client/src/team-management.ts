@@ -129,6 +129,7 @@ function parseRoster(raw: unknown) {
       revision(v.revision)
         ? {
             membership_id: v.membership_id,
+            ...(text(v.user_id) ? { user_id: v.user_id } : {}),
             email: v.email,
             is_owner: v.is_owner === true,
             revision: v.revision,

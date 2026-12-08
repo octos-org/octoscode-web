@@ -130,6 +130,37 @@ const catalog: Readonly<Record<string, string>> = {
     "无法确认群绑定变更。请刷新或重试。",
   "Everyone in the group can read its replies. Approvals go to the owner's private chat.":
     "群内所有人都能看到回复。审批请求仅发给主人私聊。",
+  "Everyone in the group can read its replies. In a team workspace, each mapped member drives turns under their live team seat, approvals route to active owners and editors, and spend is billed to the member who drove the turn.":
+    "群内所有人都能看到回复。在团队工作区中，已映射成员按实时团队席位驱动任务，审批仅路由给在席所有者与编辑，费用计入实际驱动成员名下。",
+  "Your seat on this team workspace is Reviewer (read-only). Only owners and editors can change group bindings.":
+    "你在此团队工作区的席位为评审（只读）。仅所有者和编辑可以修改群绑定。",
+  "Your seat on this team workspace is read-only. Only owners and editors can change group bindings.":
+    "你在此团队工作区的席位为只读。仅所有者和编辑可以修改群绑定。",
+  "Your access to this team workspace was revoked.":
+    "你对此团队工作区的访问权限已被收回。",
+  "Only the team owner can load the team member list. Enter a team user ID directly or ask the team owner to map seats.":
+    "仅团队所有者可加载团队成员列表。可直接填写团队用户 ID，或联系所有者完成席位映射。",
+  "Manage team seats & spend": "管理团队席位与费用",
+  "Team seat": "团队席位",
+  "Team user ID": "团队用户 ID",
+  "Optional team user ID": "可选团队用户 ID",
+  "Unmapped (cannot drive)": "未映射（不可驱动）",
+  "No workspace seat": "无此工作区席位",
+  "Removed member ({id})": "已移出成员（{id}）",
+  "View only — cannot drive turns or approve.":
+    "仅查看 — 不可驱动任务，也不参与审批。",
+  "Unmapped — cannot drive turns in a team workspace.":
+    "未映射团队账号 — 在团队工作区中不可驱动任务。",
+  "Mapped team user ID — server verifies live seat, approval routing, and spend.":
+    "已映射团队用户 ID — 服务器会实时校验席位、审批路由与费用归属。",
+  "Removed from team — driving and approval access revoked.":
+    "已移出团队 — 群内驱动与审批权限已即刻收回。",
+  "Can drive turns · receives approvals · spend billed to this member.":
+    "可驱动任务 · 接收群审批 · 费用计入该成员。",
+  "Reviewer seat (read-only) — group messages and approvals denied.":
+    "评审席位（只读）— 群内驱动与审批均会被拒绝。",
+  "No seat on this workspace — cannot drive turns.":
+    "无此工作区席位 — 不可驱动任务。",
   "No groups are bound to this workspace.": "此工作区尚未绑定群。",
   "Pending group pairing": "待确认的群配对",
   "Private approval destination": "私聊审批去向",
