@@ -19,6 +19,7 @@
     "./approval-rules": "./src/approval-rules.ts",
     "./team": "./src/team.ts",
     "./team-management": "./src/team-management.ts",
+    "./team-spend": "./src/team-spend.ts",
     "./notification-subscriptions": "./src/notification-subscriptions.ts",
     "./im-group-bindings": "./src/im-group-bindings.ts",
     "./cron": "./src/cron.ts",

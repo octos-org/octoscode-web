@@ -1,4 +1,5 @@
 import { teamManagementCommands } from "./team-management.ts";
+import { createTeamSpendCommands } from "./team-spend.ts";
 import {
   BACKGROUND_RUNS_FEATURE,
   BACKGROUND_RUN_LIST,
@@ -440,6 +441,12 @@ export class OctosUiClient {
 
   teamManagementCommands() {
     return teamManagementCommands(this.invoke);
+  }
+
+  teamSpendCommands() {
+    return createTeamSpendCommands((method, params) =>
+      this.invoke.request(method, params),
+    );
   }
 
   teamCommands() {

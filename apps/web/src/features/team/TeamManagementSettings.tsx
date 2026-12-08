@@ -5,9 +5,11 @@ import type {
   TeamRoster,
 } from "@octos-org/octoscode-client/team-management";
 import type { TeamSeat } from "@octos-org/octoscode-client/team";
+import type { TeamSpendCommands } from "@octos-org/octoscode-client/team-spend";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { TeamAuditSection } from "./TeamAuditSection.tsx";
 import { TeamOwnershipTransferCard } from "./TeamOwnershipSection.tsx";
+import { TeamSpendSection } from "./TeamSpendSection.tsx";
 import styles from "./TeamManagementSettings.module.css";
 
 type SeatDraft = Extract<TeamMutation, { kind: "setSeat" }>;
@@ -34,10 +36,12 @@ export function TeamManagementSettings({
   client,
   transferEnabled = false,
   auditEnabled = false,
+  spendCommands = null,
 }: {
   client: { teamManagementCommands(): TeamManagementCommands };
   transferEnabled?: boolean;
   auditEnabled?: boolean;
+  spendCommands?: TeamSpendCommands | null;
 }) {
   const t = useUiText();
   const commands = useMemo(() => client.teamManagementCommands(), [client]);
@@ -439,6 +443,14 @@ export function TeamManagementSettings({
               commands={commands}
               roster={roster}
               onChanged={() => setAuditRefreshKey((n) => n + 1)}
+            />
+          )}
+
+          {spendCommands && (
+            <TeamSpendSection
+              commands={spendCommands}
+              onChanged={() => setAuditRefreshKey((n) => n + 1)}
+              refreshKey={auditRefreshKey}
             />
           )}
 

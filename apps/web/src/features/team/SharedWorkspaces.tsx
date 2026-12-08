@@ -8,10 +8,12 @@ import type {
   TeamManagementCommands,
   TeamOwnershipTransfer,
 } from "@octos-org/octoscode-client/team-management";
+import type { TeamSpendCommands } from "@octos-org/octoscode-client/team-spend";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ArtifactPreview } from "../artifact-preview/ArtifactPreview.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { IncomingOwnershipTransferCard } from "./TeamOwnershipSection.tsx";
+import { TeamMemberSpendCard } from "./TeamSpendSection.tsx";
 import styles from "./SharedWorkspaces.module.css";
 
 import type {
@@ -27,6 +29,7 @@ export function SharedWorkspaces({
   revision = 0,
   incomingTransfer = null,
   managementCommands = null,
+  spendCommands = null,
   onOwnershipChanged,
   onPick,
   onClose,
@@ -39,6 +42,7 @@ export function SharedWorkspaces({
   revision?: number;
   incomingTransfer?: TeamOwnershipTransfer | null;
   managementCommands?: TeamManagementCommands | null;
+  spendCommands?: TeamSpendCommands | null;
   onOwnershipChanged?: () => void;
   onPick: (selection: SharedWorkspaceSelection) => void;
   onClose: () => void;
@@ -89,20 +93,25 @@ export function SharedWorkspaces({
           {t("This shared workspace is unavailable or you don’t have access.")}
         </p>
       ) : list.status === "ready" ? (
-        <ul className={styles.rows}>
-          {list.workspaces.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                className="button"
-                onClick={() => onPick({ workspaceId: item.id })}
-              >
-                {item.label}
-              </button>
-              <Seat seat={item.seat} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className={styles.rows}>
+            {list.workspaces.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => onPick({ workspaceId: item.id })}
+                >
+                  {item.label}
+                </button>
+                <Seat seat={item.seat} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {spendCommands && list.status === "ready" ? (
+        <TeamMemberSpendCard commands={spendCommands} />
       ) : null}
       {workspace && list.status === "ready" && list.workspaces.length > 1 ? (
         <button

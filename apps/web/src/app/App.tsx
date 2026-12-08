@@ -32,6 +32,7 @@ import {
   probeTeamOwner,
   type TeamOwnershipTransfer,
 } from "@octos-org/octoscode-client/team-management";
+import { canUseTeamSpend } from "@octos-org/octoscode-client/team-spend";
 import { SettingsDialog } from "../features/product-controls/SettingsDialog.tsx";
 import { AppearanceSettings } from "../features/product-settings/AppearanceSettings.tsx";
 import { BrowserPreferencesSettings } from "../features/product-settings/BrowserPreferencesSettings.tsx";
@@ -7379,6 +7380,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const teamAuditEnabled = Boolean(
     teamManagementClient && canReadTeamAudit(session.capabilities),
   );
+  const teamSpendCommands = useMemo(
+    () =>
+      protocol.client &&
+      session.authenticated &&
+      session.status === "connected" &&
+      canUseTeamSpend(session.capabilities)
+        ? protocol.client.teamSpendCommands()
+        : null,
+    [
+      protocol.client,
+      session.authenticated,
+      session.capabilities,
+      session.status,
+    ],
+  );
   // The owner-only roster must not flicker open for members: probe the
   // account's seat list once per connection and gate the entry on an owner
   // seat. Re-probe on membershipRevision so ownership transfers take effect live.
@@ -10706,6 +10722,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 ? teamManagementClient.teamManagementCommands()
                 : null
             }
+            spendCommands={teamSpendCommands}
             onOwnershipChanged={refreshTeamAuthority}
             onPick={setSharedSelection}
             onClose={closeSharedWorkspace}
@@ -10767,6 +10784,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             client={teamManagementClient}
                             transferEnabled={teamTransferEnabled}
                             auditEnabled={teamAuditEnabled}
+                            spendCommands={teamSpendCommands}
                           />
                         ) : incomingTransfer ? (
                           <IncomingOwnershipTransferCard
