@@ -154,15 +154,8 @@ export function summarizeTurn(
     outputFiles: [...output],
     failedSteps,
     retriedSteps,
-    usage: terminal?.turnUsage ?? legacyUsage(terminal?.body),
+    usage: terminal?.turnUsage,
   };
-}
-
-function legacyUsage(body: string | undefined) {
-  const match = body?.match(/^(\d+) in · (\d+) out$/);
-  return match
-    ? { input: Number(match[1]), output: Number(match[2]) }
-    : undefined;
 }
 
 /** Only consecutive attempts with the same complete arguments can establish

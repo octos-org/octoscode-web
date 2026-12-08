@@ -18,7 +18,6 @@ export const COMPOSER_BAR_ZH_COPY: Readonly<Record<string, string>> =
     "No skills are installed in this Profile.": "这个配置档案还没有安装技能。",
     "{count} tool(s)": "{count} 个工具",
     "Manage skills…": "管理技能…",
-    "Use the {name} skill: ": "使用「{name}」技能：",
     Files: "文件",
     "Attach files": "附加文件",
     "Add skills or files": "添加技能或文件",

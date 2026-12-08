@@ -539,7 +539,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Across recent sessions": "最近会话汇总",
   Activity: "活动",
   "Activity status": "活动状态",
-  "Add & Start": "添加并启动",
   "Add a provider route to make a model available to Octos.":
     "添加提供商路由，让 Octos 可以使用该模型。",
   "Add model provider": "添加模型提供商",
@@ -764,7 +763,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Every chat has its own folder. Files you let Octos save in this chat go there.":
     "每个对话都有自己的文件夹。你允许 Octos 在本对话里保存的文件会放在这里。",
   "Folder path": "文件夹路径",
-  "Decision:": "决定：",
   Default: "默认",
   "This template needs write permission. Switch before sending.":
     "此模板需要写入权限，请先切换。",
@@ -789,7 +787,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Delete model provider?": "删除模型提供商？",
   "Delete monitor {value0}": "删除监视器 {value0}",
   "Delete provider": "删除提供商",
-  "Delete {value0}": "删除 {value0}",
   "Deleting…": "正在删除…",
   Deterministic: "确定性",
   Disconnect: "断开连接",
@@ -988,7 +985,6 @@ const catalog: Readonly<Record<string, string>> = {
     "此会话没有已记住的批准范围。",
   "No research lanes configured in this Profile.":
     "此配置档案尚未配置研究通道。",
-  "No sessions found.": "未找到会话。",
   "No task snapshots are available yet.": "暂无可用任务快照。",
   "Search loaded lines": "搜索已加载的行",
   "Search file text": "搜索文件内容",
@@ -3384,7 +3380,6 @@ const catalog: Readonly<Record<string, string>> = {
     "通过 Google Cloud Vertex AI 使用模型",
   "An OpenAI-compatible vLLM server": "OpenAI 兼容的 vLLM 服务",
   "Model service supplied by the server catalog": "服务器目录提供的模型服务",
-  "OpenAI-compatible provider": "OpenAI 兼容提供商",
   "An ID and name are generated automatically. Change them only if needed.":
     "ID 和名称已自动生成，仅在需要时修改。",
   "Use a custom OpenAI-compatible endpoint": "使用自定义 OpenAI 兼容地址",
