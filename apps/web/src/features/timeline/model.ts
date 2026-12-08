@@ -635,6 +635,22 @@ export function foldNotification(
           : entry,
       );
     }
+    case CORE_UI_METHODS.ROUTER_FAILOVER: {
+      // Core names no turn: the switch belongs to the turn now running. One
+      // row per turn; a later switch in the same turn updates it.
+      const failoverTurn = entries.findLast((entry) => entry.turnId)?.turnId;
+      const from = providerModel(stringOf(params.from_provider));
+      const to = providerModel(stringOf(params.to_provider));
+      if (!failoverTurn || !to) return entries.slice();
+      return upsert(entries, {
+        id: `failover:${failoverTurn}`,
+        kind: "system",
+        title: "Switched to the fallback model",
+        body: `${from || "?"} → ${to}: ${failoverReason(stringOf(params.reason))}`,
+        status: "info",
+        turnId: failoverTurn,
+      });
+    }
     case CORE_UI_METHODS.WARNING:
       return addSystemMessage(
         entries,
@@ -1369,6 +1385,19 @@ function pretty(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+/** `openai@host/model (…)` → `model`: the lane's model, not its endpoint. */
+function providerModel(provider: string): string {
+  const lane = provider.replace(/\s*\(.*$/, "");
+  return lane.slice(lane.lastIndexOf("/") + 1);
+}
+
+/** The cause in a few words: an HTTP status or timeout, else a short prefix. */
+function failoverReason(reason: string): string {
+  const cause = /HTTP \d{3}|timed out|timeout|connection \w+/i.exec(reason);
+  if (cause) return cause[0];
+  return reason.length > 80 ? `${reason.slice(0, 79)}…` : reason;
 }
 
 function legacyUsageParts(
