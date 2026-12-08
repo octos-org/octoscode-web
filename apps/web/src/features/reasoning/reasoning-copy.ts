@@ -41,7 +41,4 @@ export const REASONING_ZH_COPY: Readonly<Record<string, string>> =
     "Thinking…": "思考中…",
     "Writing…": "正在撰写…",
     "Running {value0}…": "正在运行 {value0}…",
-    "Thinking · {seconds} s · {words} words":
-      "思考 · {seconds} 秒 · {words} 个词",
-    "Thinking · {words} words": "思考 · {words} 个词",
   });
