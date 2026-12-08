@@ -74,6 +74,7 @@
   --dsw-font-size-button: 0.8125rem;
   --dsw-radius-sm: 6px;
   --dsw-radius-md: 10px;
+  --dsw-radius-lg: 14px;
   /* Control scale: one height per density, one corner for every control. */
   --dsw-control-h-sm: 28px;
   --dsw-control-h-md: 36px;
