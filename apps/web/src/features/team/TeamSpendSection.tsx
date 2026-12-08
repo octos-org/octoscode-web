@@ -490,9 +490,17 @@ export function TeamMemberSpendCard({
     };
   }, [commands, t]);
 
-  if (error || !usage) return null;
-  const own = usage.members[0];
+  if (error || !usage || usage.is_owner || limits?.is_owner) return null;
   const ownPolicy = limits?.members[0];
+  const ownMemberId =
+    ownPolicy?.target.kind === "member"
+      ? ownPolicy.target.membership_id
+      : undefined;
+  const own = ownMemberId
+    ? usage.members.find((m) => m.membership_id === ownMemberId)
+    : usage.members.length === 1
+      ? usage.members[0]
+      : undefined;
   return (
     <section className={styles.section} data-testid="team-member-spend-card">
       <h4>{t("My team spend")}</h4>
