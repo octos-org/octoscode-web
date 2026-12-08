@@ -133,6 +133,7 @@ import {
 } from "@octos-org/octoscode-client/inventory";
 import { supportsSessionWorktree } from "@octos-org/octoscode-client/worktree";
 import { supportsPendingInbox } from "@octos-org/octoscode-client/pending-inbox";
+import { SERVER_DOCTOR_RUN } from "@octos-org/octoscode-client/doctor";
 import { SnapshotToggleNotice } from "../features/review/SnapshotToggleNotice.tsx";
 import { useSessionWorktree } from "../features/review/use-session-worktree.ts";
 import { useSessionRemote } from "../features/review/use-session-remote.ts";
@@ -520,6 +521,10 @@ const AdminUsers = lazyNamed(
 const AdminAudit = lazyNamed(
   () => import("../features/admin/AdminAudit.tsx"),
   (module) => module.AdminAudit,
+);
+const ServerDoctor = lazyNamed(
+  () => import("../features/admin/ServerDoctor.tsx"),
+  (module) => module.ServerDoctor,
 );
 const AdminMetrics = lazyNamed(
   () => import("../features/admin/AdminMetrics.tsx"),
@@ -7538,6 +7543,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     users: admin.status === "admin",
     audit: admin.status === "admin",
     metrics: admin.status === "admin",
+    doctor:
+      admin.status === "admin" &&
+      supportsMethod(session.capabilities, SERVER_DOCTOR_RUN),
     "operator-tasks": admin.status === "admin",
   };
   // The palette searches the rows the sidebar lists for this mode, projected
@@ -11032,6 +11040,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         />
                       </Suspense>
                     ),
+                    doctor: protocol.client ? (
+                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
+                        <ServerDoctor
+                          key={protocol.authorityKey}
+                          client={protocol.client}
+                        />
+                      </Suspense>
+                    ) : null,
                     "operator-tasks": (
                       <Suspense fallback={<DeferredSurface label="Loading…" />}>
                         <AdminOperatorTasks
@@ -11889,6 +11905,7 @@ const SETTINGS_LABELS = {
   users: "Users",
   audit: "Audit log",
   metrics: "Server metrics",
+  doctor: "Server check",
   "operator-tasks": "Background tasks",
   close: "Close settings",
 } as const;
