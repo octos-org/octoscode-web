@@ -10,9 +10,6 @@ import {
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
 
-export const OCTOSCODE_INTERACTION_SOURCE_REVISION =
-  "0a174d95ddec2b123adb3498432e29eb13affb81";
-
 type CommandCategory = "Runtime" | "Session" | "Settings" | "Help";
 export type CommandIntent =
   | "process-status"
