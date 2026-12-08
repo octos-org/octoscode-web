@@ -1,11 +1,9 @@
 # Maintenance workflow
 
-This is the repository's execution workflow for the 0.20 readiness program. The
-maintainer owns implementation, contributor review, issue triage, verification,
-merge and deployment follow-through. The product serves individuals and trusted
-teams using their own Octos Core. The
-[readiness ledger](release-readiness-020.md) records the current evidence and
-outstanding release work.
+This is the repository's maintenance workflow. The maintainer owns
+implementation, contributor review, issue triage, verification, merge and
+deployment follow-through. The product serves individuals and trusted teams
+using their own Octos Core.
 
 ## Choose work from product evidence
 
@@ -114,14 +112,11 @@ then merge. Confirm the automatic deployment's revision and served artifact, and
 exercise the changed behavior at the actual service address. A local build or
 merged PR alone is not a verified deployment.
 
-Update the readiness ledger with findings, issue/PR links, accepted evidence and
-remaining work. Keep temporary traces, sanitized measurements and useful
-screenshots in a documented audit location; publish concise durable findings in
-`docs/reviews/`. Never retain tokens, credential-bearing WebSocket URLs or raw
-authentication traces in artifacts.
+Record what was verified, with the commands run and their results, in the PR's
+"How it was verified" section; do not commit evidence files. Never retain
+tokens, credential-bearing WebSocket URLs or raw authentication traces in
+artifacts.
 
 Improve this workflow when a real failure exposes a missing step or a repeated
 step wastes time. Keep the improvement small and evidence-based. Do not impose a
 new mandatory framework, scout, benchmark or unit test on every future change.
-The program finishes when its acceptance ledger is satisfied and no known
-release blocker remains; optional future enhancements may remain open.

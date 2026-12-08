@@ -1,10 +1,8 @@
 # TUI parity implementation and acceptance
 
-Current acceptance is tracked in the
-[0.20 maintainer audit](reviews/2026-09-18-020-maintainer-audit.md) and
-[readiness ledger](release-readiness-020.md). The checkpoints below are
-historical records of their named artifacts, not evidence for the current
-candidate. This is not a blanket parity or soak-pass claim.
+The checkpoints below are historical records of their named artifacts, not
+evidence for the current candidate. This is not a blanket parity or soak-pass
+claim.
 
 ## Pinned comparison
 
