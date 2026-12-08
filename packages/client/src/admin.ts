@@ -365,6 +365,15 @@ export function createAdminCommands(options: {
         parseUser(await call("PATCH", `admin/users/${path(id)}`, { role })),
       );
     },
+    /** A one-time login link token for this user; open it as `?login=<token>`. */
+    async loginLink(id: string): Promise<string> {
+      const value = await call("POST", "admin/users/login-link", {
+        user_id: id,
+      });
+      if (!isRecord(value) || typeof value.token !== "string" || !value.token)
+        throw new AdminRequestError("invalid", null);
+      return value.token;
+    },
     async deleteUser(id: string): Promise<void> {
       await call("DELETE", `admin/users/${path(id)}`);
     },

@@ -63,6 +63,37 @@ export async function verifySignInCode(
     : { ok: false, kind: "unreachable" };
 }
 
+/**
+ * Sign in with a one-time link: `login` is a login link an administrator or
+ * team owner made, `invite` a team invitation (it creates the invited
+ * account). The failure carries Core's own explanation when it gave one.
+ */
+export async function signInWithLink(
+  endpoint: string,
+  kind: "login" | "invite",
+  token: string,
+  options: Options = {},
+): Promise<{ readonly token: string } | { readonly problem: string }> {
+  const route = kind === "login" ? "auth/link" : "auth/invite";
+  const answer = await call(endpoint, route, { token }, options);
+  if (typeof answer === "string") return { problem: PROBLEM_TEXT[answer] };
+  if (answer.ok && typeof answer.token === "string" && answer.token)
+    return { token: answer.token };
+  return {
+    problem:
+      typeof answer.message === "string" && answer.message
+        ? answer.message
+        : "This link did not work. Ask for a new one.",
+  };
+}
+
+const PROBLEM_TEXT: Record<EmailSignInFailure, string> = {
+  unreachable: "Couldn’t reach the server. Check its address, then try again.",
+  unavailable: "This server does not support sign-in links.",
+  "no-mail": "This link did not work. Ask for a new one.",
+  "wrong-code": "This link did not work. Ask for a new one.",
+};
+
 /** Core's JSON object (with a boolean `ok` when sent a body), or why there is none. */
 async function call(
   endpoint: string,

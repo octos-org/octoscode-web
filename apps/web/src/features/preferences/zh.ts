@@ -4734,6 +4734,32 @@ const catalog: Readonly<Record<string, string>> = {
   "Invitation ready to share": "可以分享邀请了",
   "One-time invitation link": "一次性邀请链接",
   "Copy invitation link": "复制邀请链接",
+  "Copy login link": "复制登录链接",
+  "Copy this one-time login link": "复制这个一次性登录链接",
+  "Login link copied. It works once, within 24 hours.":
+    "登录链接已复制，24 小时内可用一次。",
+  "Could not create a login link.": "无法生成登录链接。",
+  "No login link was created": "没有生成登录链接",
+  "A one-time link that signs this person in, valid 24 hours":
+    "让此人直接登录的一次性链接，24 小时有效",
+  "Signing you in…": "正在登录…",
+  "That link did not sign you in": "这个链接没能让你登录",
+  "No access token? Ask your administrator or team owner for a login link.":
+    "没有访问令牌？找管理员或团队负责人要一个登录链接。",
+  "This login link is invalid, used, or expired. Ask your administrator for a new one.":
+    "这个登录链接无效、已用过或已过期，请找管理员重新要一个。",
+  "This invitation has expired. Ask the team owner to resend it.":
+    "邀请已过期，请让团队负责人重新发送。",
+  "This invitation was already used. Sign in to continue.":
+    "这个邀请已经用过，请登录后继续。",
+  "This invitation was revoked.": "这个邀请已被撤销。",
+  "This invitation link is not valid.": "这个邀请链接无效。",
+  "This email already has an account. Sign in first, then open the invitation link again.":
+    "这个邮箱已有账号，请先登录，再打开邀请链接。",
+  "Team workspaces are not enabled on this server.":
+    "这个服务器没有开启团队空间。",
+  "This server does not support sign-in links.": "这个服务器不支持登录链接。",
+  "This link did not work. Ask for a new one.": "这个链接无效，请重新要一个。",
   "Hide invitation link": "隐藏邀请链接",
   "No invitations yet.": "还没有邀请。",
   "Invitation pending": "等待接受",

@@ -3,6 +3,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { connectionEndpointError } from "./validation.ts";
 import { EmailSignInFields, useEmailSignIn } from "./EmailSignIn.tsx";
+import { signInWithLink } from "./email-sign-in.ts";
+import { consumeLoginLink } from "./login-link.ts";
+import { consumeInviteLink } from "../team/invite-link.ts";
 import styles from "./ConnectionPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
@@ -75,6 +78,35 @@ export function ConnectionPanel({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [showToken, setShowToken] = useState(false);
   const email = useEmailSignIn(value.endpoint, pairing || connected);
+  const [linkSignIn, setLinkSignIn] = useState<"working" | string | null>(null);
+  // A login link (or an invitation, for someone with no access token yet)
+  // signs in by itself: no email, no token to paste.
+  const linkStarted = useRef(false);
+  useEffect(() => {
+    if (linkStarted.current || connected || pairing) return;
+    linkStarted.current = true;
+    const login = consumeLoginLink();
+    const invite = login || value.token.trim() ? null : consumeInviteLink();
+    const link = login
+      ? ({ kind: "login", token: login } as const)
+      : invite
+        ? ({ kind: "invite", token: invite } as const)
+        : null;
+    if (!link || connectionEndpointError(value.endpoint)) return;
+    setLinkSignIn("working");
+    void signInWithLink(value.endpoint, link.kind, link.token).then(
+      (result) => {
+        if ("problem" in result) {
+          setLinkSignIn(result.problem);
+          return;
+        }
+        setLinkSignIn(null);
+        const next = { ...value, token: result.token };
+        onChange(next);
+        onConnect(next);
+      },
+    );
+  }, [connected, pairing, value, onChange, onConnect]);
   const pageOrigin =
     typeof window === "undefined" ? null : window.location.origin;
   const tokenInputRef = useRef<HTMLInputElement>(null);
@@ -128,7 +160,7 @@ export function ConnectionPanel({
 
   // §Client: while the link is being exchanged there is no token to paste, so
   // the operator is never shown a box asking for one.
-  if (pairing) {
+  if (pairing || linkSignIn === "working") {
     return (
       <main className={styles.gate}>
         <div className={styles.card} aria-labelledby="connection-title">
@@ -147,7 +179,7 @@ export function ConnectionPanel({
           <div className={styles.connecting}>
             <span role="status">
               <span className={styles.spinner} aria-hidden="true" />{" "}
-              {t("Opening your pairing link…")}
+              {pairing ? t("Opening your pairing link…") : t("Signing you in…")}
             </span>
             <button
               className={styles.cancel}
@@ -196,6 +228,12 @@ export function ConnectionPanel({
           <div className={styles.error} role="alert">
             <strong>{t("That pairing link did not work")}</strong>
             <span>{t(pairingError)}</span>
+          </div>
+        ) : null}
+        {linkSignIn ? (
+          <div className={styles.error} role="alert">
+            <strong>{t("That link did not sign you in")}</strong>
+            <span>{t(linkSignIn)}</span>
           </div>
         ) : null}
         {discoveredOrigin && onUseDiscovered ? (
@@ -328,7 +366,13 @@ export function ConnectionPanel({
                     {t("Sign in with a code sent to your email instead")}
                   </button>
                 </div>
-              ) : null}
+              ) : (
+                <small className={styles.fieldHelp}>
+                  {t(
+                    "No access token? Ask your administrator or team owner for a login link.",
+                  )}
+                </small>
+              )}
             </div>
           )}
         </div>

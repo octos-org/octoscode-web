@@ -32,6 +32,7 @@ import {
   canSetTeamOwner,
   canReadTeamAudit,
   canTransferOwnership,
+  canIssueMemberLoginLink,
   probeTeamManagement,
   type TeamOwnershipTransfer,
 } from "@octos-org/octoscode-client/team-management";
@@ -10933,6 +10934,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             key={protocol.authorityKey}
                             client={teamManagementClient}
                             transferEnabled={teamTransferEnabled}
+                            loginLinkEnabled={canIssueMemberLoginLink(
+                              session.capabilities,
+                            )}
                             auditEnabled={teamAuditEnabled}
                             spendCommands={teamSpendCommands}
                             onRosterChanged={() =>

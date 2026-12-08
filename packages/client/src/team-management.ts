@@ -35,6 +35,14 @@ const TRANSFER_METHODS = {
   cancel: "team/owner/transfer/cancel",
 } as const;
 const AUDIT_METHOD = "team/audit/list";
+const LOGIN_LINK_METHOD = "team/member/login_link";
+
+/** The owner can hand a member a one-time login link (no email needed). */
+export function canIssueMemberLoginLink(
+  caps: UiProtocolCapabilities | undefined,
+) {
+  return supportsMethod(caps, LOGIN_LINK_METHOD);
+}
 const OWNER_SET_METHOD = "team/owner/set";
 const CONFLICT_KIND = "team_revision_conflict";
 
@@ -341,6 +349,15 @@ export function teamManagementCommands(client: {
   request(method: string, params: unknown): Promise<unknown>;
 }) {
   return {
+    /** A one-time login link token for a member; open it as `?login=<token>`. */
+    async memberLoginLink(membershipId: string): Promise<string> {
+      const raw = await client.request(LOGIN_LINK_METHOD, {
+        membership_id: membershipId,
+      });
+      if (!isRecord(raw) || !text(raw.token))
+        throw new Error("Invalid login link");
+      return raw.token;
+    },
     async setOwner(userId: string): Promise<void> {
       await client.request(OWNER_SET_METHOD, { user_id: userId });
     },

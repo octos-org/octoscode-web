@@ -11,6 +11,7 @@ import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { adminNext, useAdminRead } from "./admin-access.ts";
 import { AccountRemoval, type RemovalTarget } from "./AccountRemoval.tsx";
+import { copyText } from "../team/TeamManagementSettings.tsx";
 import styles from "./Admin.module.css";
 
 /** Accounts and invitations, from the former /admin/users page. */
@@ -198,6 +199,20 @@ export function AdminUsers({
                 )
               }
               onDelete={() => review([user])}
+              onLoginLink={() =>
+                act(t("No login link was created"), async () => {
+                  const login = new URL(window.location.origin);
+                  login.pathname = window.location.pathname;
+                  login.searchParams.set(
+                    "login",
+                    await commands.loginLink(user.id),
+                  );
+                  await copyText(
+                    login.href,
+                    t("Copy this one-time login link"),
+                  );
+                })
+              }
               onExport={() =>
                 act(t("The member's data was not exported"), async () => {
                   const bundle = await commands.exportMember(user.id);
@@ -285,6 +300,7 @@ function UserRow({
   lastSignIn,
   onRole,
   onDelete,
+  onLoginLink,
   onExport,
   onMakeTeamOwner,
 }: {
@@ -296,6 +312,7 @@ function UserRow({
   lastSignIn: string;
   onRole: (role: UserRole) => Promise<unknown>;
   onDelete: () => void;
+  onLoginLink: () => Promise<unknown>;
   onExport: () => Promise<unknown>;
   onMakeTeamOwner?: () => Promise<boolean>;
 }) {
@@ -356,6 +373,14 @@ function UserRow({
             {t("Make team owner")}
           </button>
         ) : null}
+        <button
+          type="button"
+          disabled={busy}
+          title={t("A one-time link that signs this person in, valid 24 hours")}
+          onClick={() => run(onLoginLink())}
+        >
+          {t("Copy login link")}
+        </button>
         <button
           type="button"
           disabled={busy}

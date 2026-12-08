@@ -43,12 +43,14 @@ const invitationStates = {
 export function TeamManagementSettings({
   client,
   transferEnabled = false,
+  loginLinkEnabled = false,
   auditEnabled = false,
   spendCommands = null,
   onRosterChanged,
 }: {
   client: { teamManagementCommands(): TeamManagementCommands };
   transferEnabled?: boolean;
+  loginLinkEnabled?: boolean;
   auditEnabled?: boolean;
   spendCommands?: TeamSpendCommands | null;
   onRosterChanged?: () => void;
@@ -211,6 +213,23 @@ export function TeamManagementSettings({
       linkInput.current?.focus();
       linkInput.current?.select();
       setAlert("Could not copy automatically. Copy the selected link.");
+    }
+  }
+
+  async function copyLoginLink(membershipId: string) {
+    setAlert("");
+    setNotice("");
+    try {
+      const login = new URL(window.location.origin);
+      login.pathname = window.location.pathname;
+      login.searchParams.set(
+        "login",
+        await commands.memberLoginLink(membershipId),
+      );
+      await copyText(login.href, t("Copy this one-time login link"));
+      setNotice("Login link copied. It works once, within 24 hours.");
+    } catch {
+      setAlert("Could not create a login link.");
     }
   }
 
@@ -489,6 +508,12 @@ export function TeamManagementSettings({
                         </div>
                       );
                     })}
+                    {loginLinkEnabled &&
+                      !member.is_owner &&
+                      button(
+                        "Copy login link",
+                        () => void copyLoginLink(member.membership_id),
+                      )}
                     {!member.is_owner &&
                       button("Remove member", () => {
                         if (
@@ -538,6 +563,15 @@ export function TeamManagementSettings({
       )}
     </section>
   );
+}
+
+/** Copy, or show the text to copy by hand when the clipboard is denied. */
+export async function copyText(text: string, prompt: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    window.prompt(prompt, text);
+  }
 }
 
 function focus(control: HTMLElement | null) {
