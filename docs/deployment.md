@@ -175,6 +175,24 @@ URL as the bookmark. To verify it, open the link in a fresh browser tab, sign in
 if prompted, and select **Open conversation**. Core checks access before Web
 shows the saved history.
 
+## Docker Compose
+
+`deploy/compose/` starts Octos and this Web app on one origin from the published
+releases (both downloads are checked against their `.sha256`):
+
+```sh
+cd deploy/compose
+docker compose up -d
+docker compose exec octos cat /data/auth-token
+```
+
+Open `http://localhost:8044` and connect with that token. Octos is reachable
+only from the web container; data and the token live in the `octos-data` volume,
+so `down`/`up` and image rebuilds keep them. Set `OCTOSCODE_PORT` to publish
+another port, `OCTOSCODE_ORIGINS` to every address you open it from
+(comma-separated, e.g. `https://octos.example.com`), and `OCTOS_VERSION` /
+`WEB_VERSION` to pin other releases. Put HTTPS in front of it outside loopback.
+
 ## Octos runtime boundary
 
 Run a compatible `octos serve` separately: Octos v2.0.3 or newer for Code mode,
