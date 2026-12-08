@@ -15,12 +15,7 @@ import {
 } from "../session/known-session-registry.ts";
 
 const DURABLE_KEY = "octoscode-web.connection.v2";
-const LEGACY_DURABLE_KEY = "octoscode-web.connection.v1";
 const TAB_STATE_KEY = "octoscode-web.tab-connection.v3";
-const LEGACY_TAB_STATE_KEY = "octoscode-web.tab-connection.v2";
-const LEGACY_TAB_TOKEN_KEY = "octoscode-web.connection-token.v1";
-const LEGACY_TAB_AUTO_CONNECT_KEY = "octoscode-web.auto-connect.v1";
-const LEGACY_TAB_SESSION_KEY = "octoscode-web.active-session.v1";
 
 const LIMITS = {
   endpoint: 2_048,
@@ -141,9 +136,7 @@ export function saveConnectionPreferences(
     templateLaunch: sameIdentity ? previous.templateLaunch : undefined,
   };
   safely(() => durableStorage.setItem(DURABLE_KEY, JSON.stringify(durable)));
-  safely(() => durableStorage.removeItem(LEGACY_DURABLE_KEY));
   writeTabConnection(tabStorage, tab);
-  clearLegacyTabState(tabStorage);
 }
 
 /** Display provenance only: never restores a prompt, queue, or execution lease. */
@@ -211,17 +204,8 @@ export function clearConnectionPreferences(
   durableStorage: StorageLike,
   tabStorage: StorageLike,
 ): boolean {
-  const durableCleared = removeStoredKeys(durableStorage, [
-    DURABLE_KEY,
-    LEGACY_DURABLE_KEY,
-  ]);
-  const tabCleared = removeStoredKeys(tabStorage, [
-    TAB_STATE_KEY,
-    LEGACY_TAB_STATE_KEY,
-    LEGACY_TAB_TOKEN_KEY,
-    LEGACY_TAB_AUTO_CONNECT_KEY,
-    LEGACY_TAB_SESSION_KEY,
-  ]);
+  const durableCleared = removeStoredKeys(durableStorage, [DURABLE_KEY]);
+  const tabCleared = removeStoredKeys(tabStorage, [TAB_STATE_KEY]);
   return durableCleared && tabCleared;
 }
 
@@ -422,7 +406,6 @@ export function setAutoConnect(
   if (current) {
     writeTabConnection(tabStorage, { ...current, autoConnect: enabled });
   }
-  clearLegacyTabState(tabStorage);
 }
 
 function readDurable(
@@ -445,13 +428,11 @@ function readDurable(
 function readTabConnection(
   storage: StorageLike,
 ): TabConnectionPreferences | null {
-  const raw =
-    safely(() => storage.getItem(TAB_STATE_KEY)) ??
-    safely(() => storage.getItem(LEGACY_TAB_STATE_KEY));
+  const raw = safely(() => storage.getItem(TAB_STATE_KEY));
   if (!raw) return null;
   try {
     const value: unknown = JSON.parse(raw);
-    if (!isRecord(value) || (value.version !== 2 && value.version !== 3)) {
+    if (!isRecord(value) || value.version !== 3) {
       return null;
     }
     const endpoint = bounded(value.endpoint, LIMITS.endpoint);
@@ -478,10 +459,7 @@ function readTabConnection(
       profileId,
       cwd,
       autoConnect: value.autoConnect,
-      knownSessions:
-        value.version === 3
-          ? parseKnownSessionRegistry(value.knownSessions)
-          : [],
+      knownSessions: parseKnownSessionRegistry(value.knownSessions),
       composerDrafts: parseSessionDrafts(value.composerDrafts),
       sentTurns: parseTabTurns(value.sentTurns),
       draftPrincipal: bounded(value.draftPrincipal, 1_024) || undefined,
@@ -496,12 +474,7 @@ function writeTabConnection(
   storage: StorageLike,
   value: TabConnectionPreferences,
 ): void {
-  try {
-    storage.setItem(TAB_STATE_KEY, JSON.stringify(value));
-  } catch {
-    return;
-  }
-  safely(() => storage.removeItem(LEGACY_TAB_STATE_KEY));
+  safely(() => storage.setItem(TAB_STATE_KEY, JSON.stringify(value)));
 }
 
 function matchesIdentity(
@@ -517,12 +490,6 @@ function matchesIdentity(
   return (
     current.endpoint === identity.endpoint && current.token === identity.token
   );
-}
-
-function clearLegacyTabState(storage: StorageLike): void {
-  safely(() => storage.removeItem(LEGACY_TAB_TOKEN_KEY));
-  safely(() => storage.removeItem(LEGACY_TAB_AUTO_CONNECT_KEY));
-  safely(() => storage.removeItem(LEGACY_TAB_SESSION_KEY));
 }
 
 function bounded(value: unknown, limit: number): string | undefined {

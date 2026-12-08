@@ -3,7 +3,6 @@
  * connect screen's Forget does not load the list code.
  */
 const STORAGE_PREFIX = "octoscode.product.workspace-recents.v2";
-const LEGACY_STORAGE_PREFIX = "octoscode.product.workspace-recents.v1";
 
 export function recentsStorageKey(endpoint: string): string {
   return `${STORAGE_PREFIX}:${encodeURIComponent(endpoint.trim())}`;
@@ -21,18 +20,11 @@ export function clearRecentWorkspaces(
   storage: Pick<Storage, "getItem" | "removeItem">,
   endpoint: string,
 ): boolean {
-  let cleared = true;
-  for (const key of [recentsStorageKey(endpoint), legacyStorageKey(endpoint)]) {
-    try {
-      storage.removeItem(key);
-      if (storage.getItem(key) !== null) cleared = false;
-    } catch {
-      cleared = false;
-    }
+  const key = recentsStorageKey(endpoint);
+  try {
+    storage.removeItem(key);
+    return storage.getItem(key) === null;
+  } catch {
+    return false;
   }
-  return cleared;
-}
-
-function legacyStorageKey(endpoint: string): string {
-  return `${LEGACY_STORAGE_PREFIX}:${encodeURIComponent(endpoint.trim())}`;
 }
