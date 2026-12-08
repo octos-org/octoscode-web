@@ -37,6 +37,7 @@
     "./workspace-browse": "./src/workspace-browse.ts",
     "./session-files": "./src/session-files.ts",
     "./worktree": "./src/worktree.ts",
+    "./remote-pr": "./src/remote-pr.ts",
     "./snapshot-toggle": "./src/snapshot-toggle.ts"
   },
   "scripts": {

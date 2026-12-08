@@ -324,7 +324,8 @@ export class OctosUiClient {
    * never shared across clients.
    */
   private readonly invoke = {
-    request: (method: string, params: unknown) => this.request(method, params),
+    request: (method: string, params: unknown, timeoutMs?: number) =>
+      this.request(method, params, timeoutMs),
   };
 
   constructor(options: OctosUiClientOptions) {
@@ -480,6 +481,11 @@ export class OctosUiClient {
     const { createGroupBindingCommands } =
       await import("./im-group-bindings.ts");
     return createGroupBindingCommands(this.invoke, capabilities);
+  }
+
+  async sessionRemoteCommands(sessionId: string, sessionRef?: string) {
+    const { createSessionRemoteCommands } = await import("./remote-pr.ts");
+    return createSessionRemoteCommands(this.invoke, sessionId, sessionRef);
   }
 
   async cronCommands(capabilities: UiProtocolCapabilities) {
