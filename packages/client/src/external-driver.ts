@@ -14,6 +14,7 @@ import type { UiProtocolCapabilities } from "./types.ts";
 import { createExternalDriverPeerCommands } from "./external-driver-peer-control.ts";
 import { createExternalDriverWakeCommands } from "./external-driver-wake-control.ts";
 import type { ExternalDriverPeerCommands } from "./external-driver-peer-control.ts";
+export type { PeerDispatchReceiptView } from "./external-driver-peer-control.ts";
 import type { ExternalDriverWakeCommands } from "./external-driver-wake-control.ts";
 
 /**
@@ -37,7 +38,6 @@ import type { ExternalDriverWakeCommands } from "./external-driver-wake-control.
  */
 
 const DRIVER_GET = EXTERNAL_DRIVER_METHODS.SESSION_DRIVER_GET;
-const DISPATCH = EXTERNAL_DRIVER_METHODS.PEER_DISPATCH;
 const ACQUIRE = EXTERNAL_DRIVER_METHODS.SESSION_DRIVER_ACQUIRE;
 const RENEW = EXTERNAL_DRIVER_METHODS.SESSION_DRIVER_RENEW;
 const RELEASE = EXTERNAL_DRIVER_METHODS.SESSION_DRIVER_RELEASE;
@@ -100,15 +100,6 @@ function isValidProfileId(value: unknown): value is string {
     typeof value === "string" &&
     value.trim().length > 0 &&
     !/[:#\s]/u.test(value)
-  );
-}
-
-/** A full peer topic, e.g. `peer-abc`. */
-function isValidPeerTopic(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.startsWith("peer-") &&
-    peerSlugIsSafe(value.slice(5))
   );
 }
 
@@ -326,7 +317,6 @@ const INVALID_GET_OPTIONS = "invalid driver get options";
 const OPERATIONS_RESULT_MALFORMED = "operations result malformed";
 const INVALID_RESULT = "invalid result payload";
 const RPC_FAILED = "rpc rejected";
-const INVALID_EXPECTATION = "invalid receipt expectation";
 
 /**
  * FACTORY-PRIVATE control context shared with the peer/wake leaf modules.
@@ -1102,48 +1092,6 @@ export function masterWireBase(
   return base;
 }
 
-export interface PeerDispatchReceiptView {
-  readonly operationId: string;
-  readonly state: "accepted";
-  readonly model: string;
-  readonly modelLane: string;
-  readonly workspaceRoot: string;
-  readonly scopedGoal: DriverScopedGoalView | null;
-  readonly adoptedTurnId: string;
-  readonly adoptedSessionId: string;
-  readonly slug: string;
-  readonly duplicate: boolean;
-  readonly acceptedAtMs: number;
-  readonly payloadDigest: string;
-}
-
-/** Discriminated request target — an existing target cannot omit a fence. */
-export type DispatchTarget =
-  | { readonly kind: "new"; readonly topic?: string }
-  | {
-      readonly kind: "existing";
-      readonly slug: string;
-      readonly sessionId: string;
-    };
-
-/**
- * Request-derived fences confirmed on every receipt — an internally
- * self-consistent reply from the WRONG peer never passes. Optional fields
- * left undefined impose no fence; `null` scopedGoal is an EXPLICIT
- * absence expectation. Expected facts are NEVER inferred from the reply.
- */
-export interface DispatchReceiptExpectation {
-  readonly operationId: string;
-  readonly model: string;
-  readonly modelLane?: string;
-  readonly workspaceRoot: string;
-  readonly profileId: string;
-  /** Confirmed master wire session, captured BEFORE dispatch. Mandatory. */
-  readonly masterSessionId: string;
-  readonly scopedGoal?: DriverScopedGoalView | null;
-  readonly target: DispatchTarget;
-}
-
 export function parseScopedGoal(value: unknown): DriverScopedGoalView | null {
   if (isAbsentOrNull(value)) return null;
   if (!isRecord(value)) return null;
@@ -1161,208 +1109,6 @@ export function parseScopedGoal(value: unknown): DriverScopedGoalView | null {
   });
 }
 
-/** Caller bugs (malformed expectations) throw; they are never parsed. */
-function validateExpectationShape(
-  expectation: DispatchReceiptExpectation,
-): void {
-  const invalid = () =>
-    new ExternalDriverProtocolError(DISPATCH, INVALID_EXPECTATION);
-  if (!isNonEmptyString(expectation.operationId)) throw invalid();
-  if (!isNonEmptyString(expectation.model)) throw invalid();
-  const hasLane =
-    expectation.modelLane === undefined ||
-    isNonEmptyString(expectation.modelLane);
-  if (!hasLane) throw invalid();
-  if (!isNonEmptyString(expectation.workspaceRoot)) throw invalid();
-  if (!isValidProfileId(expectation.profileId)) throw invalid();
-  const masterBase = masterWireBase(
-    expectation.masterSessionId,
-    expectation.profileId,
-  );
-  if (masterBase === null) throw invalid();
-  const goal = expectation.scopedGoal;
-  if (goal !== undefined && goal !== null) {
-    if (!isNonEmptyString(goal.goalId)) throw invalid();
-    if (goal.taskId !== undefined && !isNonEmptyString(goal.taskId)) {
-      throw invalid();
-    }
-    if (goal.revision !== undefined && !isNonNegativeInteger(goal.revision)) {
-      throw invalid();
-    }
-  }
-  const target = expectation.target as { kind?: unknown };
-  if (target.kind === "existing") {
-    const existing = expectation.target as {
-      slug: string;
-      sessionId: string;
-    };
-    if (!peerSlugIsSafe(existing.slug)) throw invalid();
-    if (existing.sessionId !== `${masterBase}#peer-${existing.slug}`) {
-      throw invalid();
-    }
-  } else if (target.kind === "new") {
-    const fresh = expectation.target as { topic?: string };
-    if (fresh.topic !== undefined && !isValidPeerTopic(fresh.topic)) {
-      throw invalid();
-    }
-  } else {
-    throw invalid();
-  }
-}
-
-function scopedGoalFenceHolds(
-  expected: DriverScopedGoalView,
-  actual: DriverScopedGoalView,
-): boolean {
-  if (expected.goalId !== actual.goalId) return false;
-  if (expected.taskId !== undefined && expected.taskId !== actual.taskId) {
-    return false;
-  }
-  if (
-    expected.revision !== undefined &&
-    expected.revision !== actual.revision
-  ) {
-    return false;
-  }
-  return true;
-}
-
-/**
- * Validates an actual SUCCESSFUL receipt: state must be exactly "accepted"
- * (immutable acceptance — the frozen amendment supersedes any
- * admitted/started/terminal examples), the mandatory native identities must
- * be REAL (protocol UUID TurnId; canonical `profile:local:tui#peer-<slug>`
- * adopted session; bare slug) for BOTH first and duplicate results, and
- * every request-derived fence must hold. The returned view is frozen and
- * detached; lifecycle is disclosed elsewhere, never on this receipt.
- */
-export function parsePeerDispatchReceipt(
-  value: unknown,
-  expectation: DispatchReceiptExpectation,
-): PeerDispatchReceiptView | null {
-  validateExpectationShape(expectation);
-  if (!isRecord(value)) return null;
-  if (value.state !== "accepted") return null;
-  if (typeof value.duplicate !== "boolean") return null;
-  if (!isNonEmptyString(value.operation_id)) return null;
-  if (!isNonEmptyString(value.model)) return null;
-  if (!isNonEmptyString(value.model_lane)) return null;
-  if (!isNonEmptyString(value.workspace_root)) return null;
-  if (!isProtocolUuid(value.adopted_turn_id)) return null;
-  if (!isNonEmptyString(value.adopted_session_id)) return null;
-  if (!peerSlugIsSafe(value.slug)) return null;
-  if (!isNonNegativeInteger(value.accepted_at_ms)) return null;
-  if (!isNonEmptyString(value.payload_digest)) return null;
-  const scopedGoal = parseScopedGoal(value.scoped_goal);
-  if (scopedGoal === null && !isAbsentOrNull(value.scoped_goal)) return null;
-  // Request-derived fences — never inferred from the reply.
-  if (value.operation_id !== expectation.operationId) return null;
-  if (value.model !== expectation.model) return null;
-  const laneFenced =
-    expectation.modelLane !== undefined &&
-    value.model_lane !== expectation.modelLane;
-  if (laneFenced) return null;
-  if (value.workspace_root !== expectation.workspaceRoot) return null;
-  if (expectation.scopedGoal !== undefined) {
-    if (expectation.scopedGoal === null) {
-      if (scopedGoal !== null) return null;
-    } else if (
-      scopedGoal === null ||
-      !scopedGoalFenceHolds(expectation.scopedGoal, scopedGoal)
-    ) {
-      return null;
-    }
-  }
-  // Native identity: the trusted MASTER WIRE BASE + the peer topic —
-  // exactly what assign_external_identity preserves. A same-profile
-  // different-base or foreign-profile reply never passes.
-  const masterBase = masterWireBase(
-    expectation.masterSessionId,
-    expectation.profileId,
-  );
-  if (masterBase === null) {
-    return null;
-  }
-  if (
-    !workerSessionMatchesCapturedMaster(
-      expectation.masterSessionId,
-      expectation.profileId,
-      value.adopted_session_id,
-      value.slug,
-    )
-  ) {
-    return null;
-  }
-  const target = expectation.target as { kind?: unknown };
-  if (target.kind === "existing") {
-    const existing = expectation.target as {
-      slug: string;
-      sessionId: string;
-    };
-    if (value.slug !== existing.slug) return null;
-    if (value.adopted_session_id !== existing.sessionId) return null;
-  } else {
-    const fresh = expectation.target as { topic?: string };
-    const topicBindsSlug =
-      fresh.topic !== undefined && value.slug !== fresh.topic.slice(5);
-    if (topicBindsSlug) return null;
-  }
-  return Object.freeze({
-    operationId: value.operation_id,
-    state: "accepted" as const,
-    model: value.model,
-    modelLane: value.model_lane,
-    workspaceRoot: value.workspace_root,
-    scopedGoal,
-    adoptedTurnId: value.adopted_turn_id,
-    adoptedSessionId: value.adopted_session_id,
-    slug: value.slug,
-    duplicate: value.duplicate,
-    acceptedAtMs: value.accepted_at_ms,
-    payloadDigest: value.payload_digest,
-  });
-}
-
-export type DispatchRetryIdentityCheck =
-  { ok: true } | { ok: false; field: string };
-
-function sameScopedGoal(
-  a: DriverScopedGoalView | null,
-  b: DriverScopedGoalView | null,
-): boolean {
-  if (a === null || b === null) return a === b;
-  return (
-    a.goalId === b.goalId && a.taskId === b.taskId && a.revision === b.revision
-  );
-}
-
-/**
- * An equal retry may change ONLY `duplicate`. Every immutable acceptance
- * field of the previously confirmed identity is preserved; any conflict is
- * reported with a CONSTANT field name — the conflicting value (which may
- * carry a canary or secret) is never echoed.
- */
-export function checkDispatchRetryIdentity(
-  first: PeerDispatchReceiptView,
-  retry: PeerDispatchReceiptView,
-): DispatchRetryIdentityCheck {
-  const checks: Array<[string, boolean]> = [
-    ["operationId", retry.operationId === first.operationId],
-    ["model", retry.model === first.model],
-    ["modelLane", retry.modelLane === first.modelLane],
-    ["workspaceRoot", retry.workspaceRoot === first.workspaceRoot],
-    ["scopedGoal", sameScopedGoal(first.scopedGoal, retry.scopedGoal)],
-    ["adoptedTurnId", retry.adoptedTurnId === first.adoptedTurnId],
-    ["adoptedSessionId", retry.adoptedSessionId === first.adoptedSessionId],
-    ["slug", retry.slug === first.slug],
-    ["acceptedAtMs", retry.acceptedAtMs === first.acceptedAtMs],
-    ["payloadDigest", retry.payloadDigest === first.payloadDigest],
-  ];
-  for (const [field, equal] of checks) {
-    if (!equal) return { ok: false, field };
-  }
-  return { ok: true };
-}
 import {
   EXTERNAL_DRIVER_V1_FEATURE,
   EXTERNAL_DRIVER_METHODS,

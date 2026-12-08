@@ -144,22 +144,6 @@ export function parseAutonomyCapabilities(
 // Shared primitives
 // ---------------------------------------------------------------------------
 
-/**
- * Multi-session ownership check for RPC results: the result must name the
- * exact session that issued the request. The server additionally allows
- * base-key matches (session_controls_target); the browser client only ever
- * speaks with its own wire session id, so strict equality is the fail-closed
- * choice — a foreign session's result must never repaint the selection.
- */
-export function autonomySessionOwnsResult(
-  expectedSessionId: string,
-  resultSessionId: unknown,
-): boolean {
-  return (
-    typeof resultSessionId === "string" && resultSessionId === expectedSessionId
-  );
-}
-
 function isOptionalU64(value: unknown): value is number | undefined {
   return value === undefined || isU64(value);
 }
