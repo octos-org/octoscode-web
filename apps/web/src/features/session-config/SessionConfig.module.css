@@ -143,10 +143,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.session-config-notice {
-  margin: 8px 0 0;
-}
-
 /* Round 4 §D: native buttons follow the app's .button recipe (8px grid). */
 .session-config-button {
   width: auto;

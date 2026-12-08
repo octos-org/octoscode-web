@@ -138,8 +138,6 @@
     rgb(15 17 21 / 9%),
     rgb(255 255 255 / 10%)
   );
-  --dsw-alias-button-danger-fill: light-dark(#d11a1a, #e5484d);
-  --dsw-alias-button-danger-hover: light-dark(#b91515, #d13b40);
   --dsw-alias-interactive-bg-hover-danger: light-dark(
     rgb(236 19 19 / 5%),
     rgb(242 90 90 / 15%)
@@ -281,12 +279,6 @@
   --dsw-alias-interactive-bg-hover-solid: var(--display-frame);
   --dsw-alias-interactive-bg-hover-danger: var(--display-danger-bg);
   --dsw-alias-interactive-press-overlay: rgb(255 255 255 / 10%);
-  --dsw-alias-button-danger-fill: var(--display-danger);
-  --dsw-alias-button-danger-hover: color-mix(
-    in srgb,
-    var(--display-danger) 85%,
-    white
-  );
   --dsw-alias-highlight: var(--display-highlight);
   --dsw-alias-highlight-label: var(--display-surface);
   --dsw-alias-label-caption: var(--display-muted);

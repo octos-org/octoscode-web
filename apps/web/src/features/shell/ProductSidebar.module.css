@@ -456,12 +456,6 @@
   height: 16px;
 }
 
-.viewOptionsSeparator {
-  height: 1px;
-  margin: 4px 2px;
-  background: var(--dsw-alias-border-l1);
-}
-
 .treeBody {
   position: relative;
   flex: 1;
