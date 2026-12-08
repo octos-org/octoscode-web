@@ -11,12 +11,12 @@
  * Only the release id is stored: a display preference, never session content
  * or credentials.
  */
-export const WHATS_NEW_RELEASE = "1.0";
+const WHATS_NEW_RELEASE = "1.0";
 const KEY = "octoscode-web.whats-new.v1";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "key" | "length">;
 
-export function whatsNewHintDue(
+function whatsNewHintDue(
   stored: string | null,
   usedBefore: boolean,
   release = WHATS_NEW_RELEASE,

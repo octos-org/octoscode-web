@@ -40,7 +40,7 @@ export function timelineFromCanonicalHydrate(
  * Durable bodies win over bounded previews. Ambiguous identity never deletes
  * a transcript row, including repeated same-turn user inputs.
  */
-export function restoreCanonicalHydrate(
+function restoreCanonicalHydrate(
   result: SessionHydrateResult,
   durable: TimelineEntry[],
 ): TimelineEntry[] {

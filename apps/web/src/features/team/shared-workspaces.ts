@@ -40,7 +40,7 @@ export function pathMatchesRoot(workspaceRoot: string, root: string): boolean {
   );
 }
 
-export function pathMatchesWorkspaceId(
+function pathMatchesWorkspaceId(
   workspacePath: string,
   workspaceId: string,
 ): boolean {

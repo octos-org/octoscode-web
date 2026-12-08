@@ -11,10 +11,8 @@ export const endpoint = `http://127.0.0.1:${process.env.OCTOSCODE_LIVE_WEB_PORT 
 export const token = required("OCTOSCODE_LIVE_TOKEN");
 export const cwd = required("OCTOSCODE_LIVE_WORKSPACE");
 
-export const navigation = (page: Page) =>
+const navigation = (page: Page) =>
   page.getByRole("complementary", { name: "Product navigation" });
-export const timeline = (page: Page) =>
-  page.getByRole("log", { name: "Conversation timeline" });
 
 export async function openWorkspace(page: Page) {
   await connect(page, "/", token, endpoint);

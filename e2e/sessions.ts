@@ -16,13 +16,13 @@ export function warnsOnLeave(page: Page) {
 export const productNavigation = (page: Page): Locator => page.locator("aside");
 
 /** A Session row by Session id: rows carry the id as `data-session-id`. */
-export function sessionRow(navigation: Locator, sessionId: string): Locator {
+function sessionRow(navigation: Locator, sessionId: string): Locator {
   return navigation.locator(
     `[role="treeitem"][data-session-id=${JSON.stringify(sessionId)}]`,
   );
 }
 
-export const expectCurrentRow = (row: Locator) =>
+const expectCurrentRow = (row: Locator) =>
   expect(row).toHaveAttribute("aria-current", "page");
 
 /** The selected Session's id. */

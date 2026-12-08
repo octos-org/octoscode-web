@@ -22,7 +22,7 @@ export interface ChatCatalogState {
 
 const OFF: ChatCatalogState = { status: "off", sessions: [] };
 
-export function chatSessionsFromList(
+function chatSessionsFromList(
   profileId: string,
   result: SessionListResult,
 ): WorkspaceCatalogSession[] | null {

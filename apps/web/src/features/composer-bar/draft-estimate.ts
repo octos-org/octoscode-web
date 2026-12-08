@@ -10,7 +10,7 @@ import type {
  * the two numbers on the composer can be added without mixing scales. It is
  * not the provider's tokenizer.
  */
-export function estimateTextTokens(text: string): number {
+function estimateTextTokens(text: string): number {
   let ascii = 0;
   let other = 0;
   for (const char of text) {

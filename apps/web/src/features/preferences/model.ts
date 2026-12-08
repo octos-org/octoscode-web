@@ -88,7 +88,7 @@ function parseRecord(raw: string | null): Record<string, unknown> | null {
 }
 
 /** Reject extra fields, including accidentally supplied connection credentials. */
-export function parseDisplayPreferences(
+function parseDisplayPreferences(
   raw: string | null,
 ): DisplayPreferences | null {
   const row = parseRecord(raw);

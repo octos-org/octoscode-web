@@ -14,7 +14,7 @@ export type UiText = (
   params?: Record<string, string | number>,
 ) => string;
 
-export function createUiText(
+function createUiText(
   language: UiLanguage = "en",
   catalog?: UiCatalog,
 ): UiText {
@@ -41,7 +41,7 @@ const UiLanguageContext = createContext<UiLanguage>("en");
 let chineseCatalog: Promise<UiCatalog> | undefined;
 
 /** Every zh table merged, as the app loads it; exported for the coverage test. */
-export function loadChineseCatalog(): Promise<UiCatalog> {
+function loadChineseCatalog(): Promise<UiCatalog> {
   // Round 3 judge #8: generated labels and live-region announcements must be
   // translated too. The generated tables live beside their features (one
   // writer per file); they merge HERE so the loaded catalog carries every
