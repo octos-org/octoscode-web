@@ -54,148 +54,7 @@ function coreNextIn(leftMs) {
   return `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m`;
 }
 let nextCronJobId = 2;
-const MCP_CONNECTOR_FEATURE = "mcp.connector.manage.v1";
-const MCP_CONNECTOR_METHODS = [
-  "mcp/connector/create",
-  "mcp/connector/update",
-  "mcp/connector/delete",
-  "mcp/connector/set_enabled",
-  "mcp/connector/reconnect",
-];
-const MCP_OAUTH_METHODS = [
-  "mcp/oauth/start",
-  "mcp/oauth/complete",
-  "mcp/oauth/cancel",
-  "mcp/oauth/revoke",
-];
-// Connector sign-ins, as Core runs them: Core holds the flow and the tokens, the
-// browser only ever sees the provider's page and the address it returns to.
-const oauthFlows = new Map();
-const socketOrigins = new WeakMap();
-const connectorRowsByWorkspace = new Map();
-// A profile loaded at startup: Core saves a change but keeps serving its boot
-// snapshot, so mcp/status/list stays as it was until the server restarts.
-const connectorSavedByWorkspace = new Map();
 const fileReadCounts = new Map();
-function connectorSaved(workspaceRoot) {
-  if (!connectorSavedByWorkspace.has(workspaceRoot)) {
-    connectorSavedByWorkspace.set(workspaceRoot, []);
-  }
-  return connectorSavedByWorkspace.get(workspaceRoot);
-}
-function savedConnectorSummary(row) {
-  return {
-    id: row.id,
-    name: row.display_name,
-    transport: row.transport,
-    enabled: row.enabled,
-    url: row.url ?? null,
-    allowlist_entry_id: null,
-    oauth: false,
-    scopes: [],
-    concurrency_class: null,
-  };
-}
-function connectorRows(workspaceRoot) {
-  if (workspaceRoot.includes("connector-management-pinned")) {
-    if (!connectorRowsByWorkspace.has(workspaceRoot)) {
-      connectorRowsByWorkspace.set(workspaceRoot, []);
-    }
-    return connectorRowsByWorkspace.get(workspaceRoot);
-  }
-  if (!connectorRowsByWorkspace.has(workspaceRoot)) {
-    connectorRowsByWorkspace.set(workspaceRoot, [
-      {
-        id: "docs",
-        display_name: "Documentation MCP",
-        transport: "stdio",
-        enabled: true,
-        status: "connected",
-        tool_count: 2,
-        tools: ["search", "read"],
-      },
-      {
-        id: "legacy",
-        display_name: "Legacy HTTP",
-        transport: "http",
-        enabled: true,
-        status: "failed",
-        tool_count: 0,
-        tools: [],
-        error: "connection refused",
-        url: "https://legacy.example.test/mcp",
-      },
-      ...(workspaceRoot.includes("oauth")
-        ? [
-            {
-              id: "issues",
-              display_name: "Issue tracker",
-              transport: "http",
-              enabled: true,
-              oauth: true,
-              status: "failed",
-              tool_count: 0,
-              tools: [],
-              url: "https://issues.example.test/mcp",
-              // Core's words once a stored token expired and its refresh was
-              // refused (T-0430): nothing in them says "sign in".
-              error:
-                "stored oauth token for 'https://issues.example.test/mcp' expired and refresh failed: OAuth token refresh failed: Server returned error response: invalid_grant: refresh token revoked",
-            },
-          ]
-        : []),
-    ]);
-  }
-  return connectorRowsByWorkspace.get(workspaceRoot);
-}
-// T-0056 facts by workspace name: "-denied" plays an older core without them,
-// "-readonly" a session-only access, "-empty" a server with no stdio allowlist.
-const MOCK_STDIO_ALLOWLIST = [
-  {
-    entry_id: "local-fs",
-    display_name: "Shared files",
-    description: "Read-only access to the shared project folder",
-  },
-  { entry_id: "echo", display_name: "Echo tools" },
-];
-function connectorFacts(workspaceRoot) {
-  if (workspaceRoot.includes("connector-management-denied")) return {};
-  return {
-    can_manage: !workspaceRoot.includes("connector-management-readonly"),
-    ...(workspaceRoot.includes("connector-management-readonly")
-      ? { manage_unavailable_reason: "requires_profile_write" }
-      : {}),
-    stdio_allowlist: workspaceRoot.includes("connector-management-empty")
-      ? []
-      : MOCK_STDIO_ALLOWLIST,
-  };
-}
-function connectorPayload(sessionId, profileId, workspaceRoot) {
-  const rows = connectorRows(workspaceRoot);
-  return {
-    ...connectorFacts(workspaceRoot),
-    session_id: sessionId,
-    profile_id: profileId,
-    servers: rows.map((row) => ({
-      id: row.id,
-      display_name: row.display_name,
-      transport: row.transport,
-      enabled: row.enabled,
-      // Core #3145: every row says whether the connector signs in.
-      oauth: row.oauth === true,
-      status: row.status,
-      tool_count: row.tool_count,
-      tools: row.tools,
-      ...(row.error ? { error: row.error } : {}),
-    })),
-    summary: {
-      connected: rows.filter((row) => row.status === "connected").length,
-      connecting: rows.filter((row) => row.status === "connecting").length,
-      failed: rows.filter((row) => row.status === "failed").length,
-      disabled: rows.filter((row) => !row.enabled).length,
-    },
-  };
-}
 function sessionState(sessionId) {
   let state = sessionStateBySessionId.get(sessionId);
   if (!state) {
@@ -482,7 +341,6 @@ const heldTerminals = new Map(); // sessionId -> { emit, turnId }
 const stagedPeers = new Map(); // sessionId -> { slug, profileId, workspaceRoot, masterSessionId, brief }
 const admittedPeers = new Set(); // sessionId -> opened over a real owner WS
 const EXPERT_TEAM_HEADER = "Octoscode expert team:";
-let expertClashUsed = false;
 function isPeerSessionId(sessionId) {
   return stagedPeers.has(sessionId) || admittedPeers.has(sessionId);
 }
@@ -492,48 +350,6 @@ function peerNameSlug(name) {
     .replace(/[^A-Za-z0-9]+/gu, "-")
     .replace(/^-+|-+$/gu, "")
     .toLowerCase();
-}
-/**
- * Each session gets its own transcript estimate so a cross-session leak is
- * visible. Like Core, every message moves the generation on, so a read after
- * a reply is newer than the report sent before the model call.
- */
-function draftEstimateContext(sessionId) {
-  let hash = 0;
-  for (const char of sessionId) hash = (hash * 31 + char.charCodeAt(0)) % 9_000;
-  const items = sessionStateBySessionId.get(sessionId)?.messages.length ?? 0;
-  return {
-    session_id: sessionId,
-    generation: 1 + items,
-    token_estimate: 1_000 + hash,
-    item_count: items,
-    recovery_state: "exact",
-  };
-}
-/** `appui_context_status_value`: the session's state and its last compaction. */
-function contextLifecycle(sessionId, workspace) {
-  const unknown = workspace.includes("-unknown");
-  return {
-    schema: "octos.context.lifecycle.v1",
-    state: {
-      session_id: sessionId,
-      generation: 43,
-      token_estimate: 388_894,
-      item_count: 9,
-      recovery_state: unknown ? "replaying" : "exact",
-    },
-    compaction: {
-      count: 1,
-      last: {
-        status: unknown ? "deferred" : "installed",
-        trigger: "agent_loop:turn_start",
-        input_generation: 42,
-        output_generation: 43,
-        token_estimate_before: 767_323,
-        token_estimate_after: 388_832,
-      },
-    },
-  };
 }
 function stagePeers(
   count,
@@ -546,11 +362,7 @@ function stagePeers(
   const staged = [];
   for (let index = 0; index < count; index += 1) {
     const name = names?.[index];
-    const slug = name
-      ? peerNameSlug(name) || randomUUID()
-      : workspaceRoot.includes("peer-presentation")
-        ? `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`
-        : randomUUID();
+    const slug = name ? peerNameSlug(name) || randomUUID() : randomUUID();
     const sessionId = `${profileId}:local:tui#peer-${slug}`;
     stagedPeers.set(sessionId, {
       slug,
@@ -586,93 +398,6 @@ function stagePeers(
     }
   }
   return staged;
-}
-/**
- * Peer-session activity producers (audit 0550 row 5). A staged peer's OWN
- * Session frames — turn/started, approval/requested, approval/decided and
- * turn/completed — drive its dock row through live / blocked / done. The
- * fixture emits them on the SAME pooled owner socket that staged the peer,
- * exactly as the real Core routes a peer Session's notifications through the
- * shared transport; the browser's `SessionPeerCoordinator` attributes them by
- * the peer session id it recorded at `session/open` (session-peer-coordinator
- * .ts:134-176). An unknown slug is IGNORED: no frame, no synthetic row, no
- * crash. Triggered by composer text in the ROOT session, like
- * `Request approval fixture` below.
- */
-const PEER_ACTIVITY_TRIGGER =
-  /^Peer (turn|approval|resolve|complete) fixture (\S+)$/u;
-function peerSessionIdForSlug(slug) {
-  for (const [sessionId, peer] of stagedPeers)
-    if (peer.slug === slug && !peer.closed) return sessionId;
-  return null;
-}
-// Core `ApprovalTypedDetails` with `kind: "sandbox_escalation"`.
-const SANDBOX_ESCALATION_DETAILS = {
-  kind: "sandbox_escalation",
-  sandbox_escalation: {
-    requested_permissions: ["network"],
-    justification: "Fetch a dependency",
-  },
-};
-function peerApprovalId(slug) {
-  return `peer-approval-${slug}`;
-}
-function peerQuestionId(slug) {
-  return `peer-question-${slug}`;
-}
-function emitPeerActivityFrame(socket, kind, slug) {
-  const peerSessionId = peerSessionIdForSlug(slug);
-  if (peerSessionId === null) return false;
-  const send = (method, params) => notifyRpc(socket, method, params);
-  if (kind === "turn")
-    send("turn/started", {
-      session_id: peerSessionId,
-      turn_id: randomUUID(),
-      // Core `TurnStartedEvent` declares `timestamp` NON-Option (wire-parity
-      // finding 2360); the client never reads it, but a Core-strict
-      // deserializer would reject the frame without it.
-      timestamp: new Date().toISOString(),
-    });
-  else if (kind === "approval")
-    send("approval/requested", {
-      session_id: peerSessionId,
-      approval_id: peerApprovalId(slug),
-      turn_id: randomUUID(),
-      tool_name: "shell",
-      title: "Peer requests to run checks",
-      body: "A staged peer wants to run the repository checks.",
-      approval_kind: "command",
-      risk: "medium",
-    });
-  else if (kind === "approval-escalation")
-    send("approval/requested", {
-      session_id: peerSessionId,
-      approval_id: peerApprovalId(slug),
-      turn_id: randomUUID(),
-      tool_name: "shell",
-      title: "Peer asks to leave the sandbox",
-      body: "A staged peer wants more access than the sandbox grants.",
-      approval_kind: "sandbox_escalation",
-      risk: "high",
-      typed_details: SANDBOX_ESCALATION_DETAILS,
-    });
-  else if (kind === "question")
-    send("user_question/requested", {
-      ...questionRequest(peerSessionId, randomUUID()),
-      question_id: peerQuestionId(slug),
-    });
-  else if (kind === "resolve")
-    send("approval/decided", {
-      session_id: peerSessionId,
-      approval_id: peerApprovalId(slug),
-      decision: "approve",
-    });
-  else if (kind === "complete")
-    send("turn/completed", {
-      session_id: peerSessionId,
-      turn_id: randomUUID(),
-    });
-  return true;
 }
 // Turns cancelled by an explicit turn/interrupt: their pending completion
 // timer must never emit assistant_persisted/turn_terminal afterwards.
@@ -1432,35 +1157,6 @@ const http = createServer(async (request, response) => {
     holdNextTerminal += 1;
     return end(204);
   }
-  // The provider's sign-in page for a mock connector sign-in.
-  if (request.method === "GET" && pathname === "/__oauth__/authorize") {
-    const flow = oauthFlows.get(url.searchParams.get("flow"));
-    if (!flow) {
-      return end(404);
-    }
-    const back = (params) =>
-      `${flow.redirect}?${new URLSearchParams({ ...params, state: flow.state })}`;
-    const escape = (value) => value.replaceAll("&", "&amp;");
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(
-      `<!doctype html><html lang="en"><title>Mock provider</title><main><h1>Mock provider sign-in</h1>` +
-        `<a href="${escape(back({ code: `ok-${flow.id}` }))}">Allow</a> ` +
-        `<a href="${escape(back({ error: "access_denied", error_description: "The person said no" }))}">Deny</a> ` +
-        `<a href="${escape(back({ code: `bad-${flow.id}` }))}">Allow with a code the exchange refuses</a></main></html>`,
-    );
-    return;
-  }
-  if (request.method === "POST" && request.url === "/__test__/terminal/reset") {
-    holdNextTerminal = 0;
-    for (const state of sessionStateBySessionId.values()) {
-      if (state.activeTurn) state.activeTurn.holdTerminal = false;
-    }
-    for (const [, held] of heldTerminals) {
-      held.emit();
-    }
-    heldTerminals.clear();
-    return end(204);
-  }
   if (request.method === "GET" && request.url === "/__test__/terminal/state") {
     return json(200, {
       armed: holdNextTerminal,
@@ -1743,21 +1439,7 @@ const baseCapabilities = {
   ],
 };
 
-function capabilitiesFor(socket, state) {
-  const capabilities = baseCapabilitiesFor(socket, state);
-  const twoModes = twoModesFeaturesBySocket.get(socket) ?? [];
-  return twoModes.length
-    ? {
-        ...capabilities,
-        supported_methods: negotiatedTwoModes(socket, CHAT_WORKSPACE_FEATURE)
-          ? [...capabilities.supported_methods, "session/chat/create"]
-          : capabilities.supported_methods,
-        supported_features: [...capabilities.supported_features, ...twoModes],
-      }
-    : capabilities;
-}
-
-function baseCapabilitiesFor(socket, state) {
+function capabilitiesFor(socket) {
   const capabilities = workspaceBrowseSockets.has(socket)
     ? {
         ...baseCapabilities,
@@ -1772,53 +1454,19 @@ function baseCapabilitiesFor(socket, state) {
         ],
       }
     : baseCapabilities;
-  const workspaceRoot = state
-    ? state.workspaceRoot
-    : openedWorkspaceBySocket.get(socket);
-  if (workspaceRoot?.includes("connector-management")) {
-    return {
-      ...capabilities,
-      supported_methods: [
-        ...capabilities.supported_methods,
-        ...MCP_CONNECTOR_METHODS,
-        ...(workspaceRoot.includes("oauth") ? MCP_OAUTH_METHODS : []),
-      ],
-      supported_features: [
-        ...capabilities.supported_features,
-        MCP_CONNECTOR_FEATURE,
-      ],
-    };
-  }
-  // T-0755: /context needs session/compact; the mode select needs mode/set.
-  if (workspaceRoot?.includes("context-compaction")) {
-    return {
-      ...capabilities,
-      supported_methods: [
-        ...capabilities.supported_methods,
-        "session/compact",
-        "session/compact/mode/set",
-      ],
-    };
-  }
-  if (workspaceRoot?.includes("no-skill-actions")) {
-    return {
-      ...capabilities,
-      supported_methods: capabilities.supported_methods.filter(
-        (method) => !method.startsWith("skill/action/"),
-      ),
-      supported_features: capabilities.supported_features.filter(
-        (feature) => !feature.startsWith("skill.action"),
-      ),
-      supported_notifications: capabilities.supported_notifications.filter(
-        (notification) => notification !== "skill/action/job/updated",
-      ),
-    };
-  }
-  return capabilities;
+  const twoModes = twoModesFeaturesBySocket.get(socket) ?? [];
+  return twoModes.length
+    ? {
+        ...capabilities,
+        supported_methods: negotiatedTwoModes(socket, CHAT_WORKSPACE_FEATURE)
+          ? [...capabilities.supported_methods, "session/chat/create"]
+          : capabilities.supported_methods,
+        supported_features: [...capabilities.supported_features, ...twoModes],
+      }
+    : capabilities;
 }
 
 sockets.on("connection", (socket, request) => {
-  socketOrigins.set(socket, request.headers.origin ?? null);
   const connectionAuthToken = authTokenFromUpgradeRequest(request);
   if (connectionAuthToken === workspaceBrowseAuthToken) {
     workspaceBrowseSockets.add(socket);
@@ -1995,20 +1643,11 @@ sockets.on("connection", (socket, request) => {
     if (request.method === "launch/resolve") {
       const cwd = request.params?.cwd ?? "";
       const profile = request.params?.profile_id || "_main";
-      const result =
-        cwd === "/home/t0740-fresh" || cwd.endsWith("/no-profile")
-          ? createdProfileId
-            ? { decision: "activate", resolved_profile: createdProfileId }
-            : { decision: "no_profile" }
-          : cwd.endsWith("/cross")
-            ? {
-                decision: "cross_profile",
-                resolved_profile: profile,
-                existing_profiles: ["review"],
-              }
-            : cwd.endsWith("/new")
-              ? { decision: "activate", resolved_profile: profile }
-              : { decision: "resume", resolved_profile: profile };
+      const result = cwd.endsWith("/no-profile")
+        ? createdProfileId
+          ? { decision: "activate", resolved_profile: createdProfileId }
+          : { decision: "no_profile" }
+        : { decision: "resume", resolved_profile: profile };
       return respond(result);
     }
     if (
@@ -2297,7 +1936,6 @@ sockets.on("connection", (socket, request) => {
       const requestedCwd = request.params?.cwd ?? "";
       if (
         /^\/home\/[^/]+$/.test(requestedCwd) ||
-        requestedCwd === "/home/t0740-fresh" ||
         requestedCwd === "/tmp/t0875-home"
       ) {
         return rejectRequest(
@@ -2406,7 +2044,7 @@ sockets.on("connection", (socket, request) => {
             stream: sessionId,
             seq: state.log.seq,
           },
-          capabilities: capabilitiesFor(socket, state),
+          capabilities: capabilitiesFor(socket),
           ...(negotiatedTwoModes(socket, WORK_MODE_FEATURE)
             ? {
                 work_mode: chatWorkspaceBySession.has(sessionId)
@@ -2501,14 +2139,7 @@ sockets.on("connection", (socket, request) => {
         ],
         pending_approvals:
           parkedInteraction?.kind === "approval"
-            ? [
-                parkedInteraction.escalation
-                  ? sandboxEscalationRequest(
-                      sessionId,
-                      parkedInteraction.turnId,
-                    )
-                  : approvalRequest(sessionId, parkedInteraction.turnId),
-              ]
+            ? [approvalRequest(sessionId, parkedInteraction.turnId)]
             : [],
         pending_questions:
           parkedInteraction?.kind === "question"
@@ -2849,13 +2480,8 @@ sockets.on("connection", (socket, request) => {
         );
       }
       // Like Core: a name whose handle is already taken refuses the whole
-      // fleet and stages nothing. "[clash-once]" in a brief makes its first
-      // attempt clash, so the browser's retry with a fresh tag is exercised.
+      // fleet and stages nothing.
       const taken = new Set([...stagedPeers.values()].map((peer) => peer.slug));
-      const forcedClash =
-        names &&
-        request.params.brief.includes("[clash-once]") &&
-        !expertClashUsed;
       const clash = names?.find(
         (name, index) =>
           taken.has(peerNameSlug(name)) ||
@@ -2863,18 +2489,8 @@ sockets.on("connection", (socket, request) => {
             (other) => peerNameSlug(other) === peerNameSlug(name),
           ) !== index,
       );
-      if (request.params.brief.includes("[refuse-prepare]")) {
-        return rejectRequest(
-          -32602,
-          "no workspace root — pass cwd, or session_id of an open session",
-        );
-      }
-      if (forcedClash || clash) {
-        if (forcedClash) expertClashUsed = true;
-        return rejectRequest(
-          -32602,
-          `a peer named '${clash ?? names[0]}' already exists`,
-        );
+      if (clash) {
+        return rejectRequest(-32602, `a peer named '${clash}' already exists`);
       }
       const staged = stagePeers(
         count,
@@ -3185,16 +2801,6 @@ sockets.on("connection", (socket, request) => {
         runtime_mode: "solo",
         profile_id: profileId,
         workspace_root: statusWorkspace,
-        // T-0364: the transcript estimate a real Core returns with the
-        // lifecycle feature; distinct per session so a leak would show.
-        ...(statusWorkspace.includes("draft-estimate")
-          ? { context_state: draftEstimateContext(sessionId) }
-          : {}),
-        // T-0755: Core's lifecycle view after one compaction. A "-unknown"
-        // workspace sends values Core does not define (yet).
-        ...(statusWorkspace.includes("context-compaction")
-          ? { context: contextLifecycle(sessionId, statusWorkspace) }
-          : {}),
         model: { ...runtimeModel, selected: true },
         sandbox: permission.mode,
         network: permission.network === "allow" ? "allowed" : "blocked",
@@ -3603,333 +3209,7 @@ sockets.on("connection", (socket, request) => {
         content_base64: bytes.toString("base64"),
       });
     }
-    if (request.method.startsWith("mcp/oauth/")) {
-      const workspaceRoot = openedWorkspaceBySocket.get(socket) ?? "";
-      const rows = [
-        ...connectorRows(workspaceRoot),
-        ...connectorSaved(workspaceRoot),
-      ];
-      // "oauth-restart": the row stays listed but the server only reloads
-      // connectors at restart, so after sign-in it keeps reporting the OLD
-      // connection's failure until then (audit 2026-11-06).
-      const restartMode =
-        workspaceRoot.includes("pinned") ||
-        workspaceRoot.includes("oauth-restart");
-      const runtime = restartMode
-        ? {
-            runtime_disposition: "restart_required",
-            restart_required: true,
-            effective_from: "next_turn",
-          }
-        : {
-            runtime_disposition: "reloaded",
-            restart_required: false,
-            effective_from: "next_turn",
-          };
-      const summary = (row) => ({ ...savedConnectorSummary(row), oauth: true });
-      const status = (row) =>
-        connectorPayload(
-          sessionId,
-          defaultProfileId,
-          workspaceRoot,
-        ).servers.find((server) => server.id === row.id) ?? null;
-      if (request.method === "mcp/oauth/start") {
-        const row = rows.find(
-          (item) => item.id === request.params.connector_id,
-        );
-        if (!row) {
-          return rejectRequest(
-            -32170,
-            `mcp_connector not found: ${request.params.connector_id}`,
-            { kind: "not_found" },
-          );
-        }
-        if (!row.url?.startsWith("https://")) {
-          return rejectRequest(-32602, "OAuth MCP endpoints must use https");
-        }
-        let redirect = "http://127.0.0.1/oauth/mcp/callback";
-        let completion = "manual_callback_url";
-        if (request.params.redirect_uri) {
-          const asked = new URL(request.params.redirect_uri);
-          if (
-            asked.pathname !== "/oauth/mcp/callback" ||
-            asked.search ||
-            asked.hash
-          ) {
-            return rejectRequest(
-              -32602,
-              "redirect_uri must be the allowed web origin plus /oauth/mcp/callback",
-            );
-          }
-          if (
-            asked.origin !== socketOrigins.get(socket) ||
-            workspaceRoot.includes("oauth-manual")
-          ) {
-            return rejectRequest(
-              -32120,
-              "redirect_uri origin is not allowed for this connection",
-            );
-          }
-          redirect = request.params.redirect_uri;
-          completion = "web_origin";
-        }
-        const flow = {
-          id: randomUUID(),
-          state: randomUUID(),
-          redirect,
-          connectorId: row.id,
-          sessionId,
-        };
-        oauthFlows.set(flow.id, flow);
-        return respond({
-          flow_id: flow.id,
-          authorization_url: `http://127.0.0.1:${port}/__oauth__/authorize?${new URLSearchParams({ flow: flow.id, state: flow.state, client_id: "mock-client" })}`,
-          redirect_uri: redirect,
-          completion,
-          expires_at: new Date(Date.now() + 600_000).toISOString(),
-          token_storage: "keyring",
-        });
-      }
-      if (request.method === "mcp/oauth/cancel") {
-        oauthFlows.delete(request.params.flow_id);
-        return respond({ cancelled: true });
-      }
-      if (request.method === "mcp/oauth/complete") {
-        const flow = oauthFlows.get(request.params.flow_id);
-        oauthFlows.delete(request.params.flow_id);
-        if (!flow || flow.sessionId !== sessionId) {
-          return rejectRequest(
-            -32170,
-            `oauth_flow not found: ${request.params.flow_id}`,
-            { kind: "not_found" },
-          );
-        }
-        const callback = new URL(request.params.callback_url);
-        const expected = new URL(flow.redirect);
-        if (
-          callback.origin !== expected.origin ||
-          callback.pathname !== expected.pathname
-        ) {
-          return rejectRequest(
-            -32602,
-            "callback_url does not match the flow redirect_uri",
-          );
-        }
-        const code = callback.searchParams.get("code");
-        if (!code || callback.searchParams.get("state") !== flow.state) {
-          return rejectRequest(
-            -32602,
-            `OAuth callback exchange failed: OAuth authorization failed: ${code ? "state mismatch" : "Authorization callback missing code"}`,
-          );
-        }
-        if (code.startsWith("bad-")) {
-          return rejectRequest(
-            -32602,
-            "OAuth callback exchange failed: OAuth token exchange failed: Server returned error response: invalid_grant",
-          );
-        }
-        const row = rows.find((item) => item.id === flow.connectorId);
-        if (!restartMode) {
-          row.status = "connected";
-          row.tool_count = 1;
-          row.tools = ["lookup"];
-          delete row.error;
-        }
-        return respond({
-          status: restartMode ? null : status(row),
-          runtime,
-          connector: summary(row),
-          completed: true,
-          token_storage: "keyring",
-        });
-      }
-      if (request.method === "mcp/oauth/revoke") {
-        const row = rows.find(
-          (item) => item.id === request.params.connector_id,
-        );
-        if (!row) {
-          return rejectRequest(
-            -32170,
-            `mcp_connector not found: ${request.params.connector_id}`,
-            { kind: "not_found" },
-          );
-        }
-        if (!restartMode) {
-          row.status = "failed";
-          row.tool_count = 0;
-          row.tools = [];
-          row.error = `no stored OAuth tokens for MCP server '${row.url}'; run \`octos mcp login ${row.url}\` first`;
-        }
-        return respond({
-          status: restartMode ? null : status(row),
-          runtime,
-          connector: summary(row),
-          revoked: true,
-          token_storage: "keyring",
-        });
-      }
-    }
-    if (request.method.startsWith("mcp/connector/")) {
-      const workspaceRoot = openedWorkspaceBySocket.get(socket) ?? "";
-      if (
-        workspaceRoot.includes("connector-management-denied") ||
-        workspaceRoot.includes("connector-management-readonly")
-      ) {
-        return rejectRequest(
-          -32003,
-          "forbidden: session access cannot manage profile connectors",
-          { kind: "forbidden" },
-        );
-      }
-      const rows = connectorRows(workspaceRoot);
-      const connectorId = request.params.connector_id;
-      if (workspaceRoot.includes("connector-management-pinned")) {
-        const runtime = workspaceRoot.includes("deferred")
-          ? { runtime_disposition: "deferred", restart_required: false }
-          : { runtime_disposition: "restart_required", restart_required: true };
-        const saved = connectorSaved(workspaceRoot);
-        const known =
-          saved.find((item) => item.id === connectorId) ??
-          rows.find((item) => item.id === connectorId);
-        const result = {
-          status: null,
-          runtime: {
-            ...runtime,
-            config_revision: new Date().toISOString(),
-            effective_from: "next_turn",
-          },
-        };
-        if (request.method === "mcp/connector/create") {
-          const input = request.params.connector;
-          if (input.url?.includes("refused")) {
-            return rejectRequest(-32602, "url was refused", {
-              kind: "invalid_params",
-            });
-          }
-          const created = {
-            id: `mcp-${saved.length + rows.length + 1}`,
-            display_name: input.name,
-            transport: input.transport,
-            enabled: true,
-            url: input.url,
-          };
-          saved.push(created);
-          return respond({
-            ...result,
-            connector: savedConnectorSummary(created),
-            created: true,
-          });
-        }
-        if (request.method === "mcp/connector/delete") {
-          const index = saved.findIndex((item) => item.id === connectorId);
-          if (index >= 0) saved.splice(index, 1);
-          return respond({ ...result, deleted: true });
-        }
-        if (!known) {
-          return rejectRequest(
-            -32004,
-            `mcp_connector not found: ${connectorId}`,
-            {
-              kind: "not_found",
-            },
-          );
-        }
-        // A listed row keeps what it shows; only what is saved changes.
-        const target = saved.includes(known) ? known : { ...known };
-        if (request.method === "mcp/connector/set_enabled") {
-          target.enabled = request.params.enabled === true;
-        } else if (request.method === "mcp/connector/update") {
-          if (request.params.patch.name)
-            target.display_name = request.params.patch.name;
-          if (request.params.patch.url) target.url = request.params.patch.url;
-        }
-        return respond({
-          ...result,
-          connector: savedConnectorSummary(target),
-        });
-      }
-      let row = rows.find((item) => item.id === connectorId);
-      if (request.method === "mcp/connector/create") {
-        const input = request.params.connector;
-        if (input.transport === "stdio") {
-          const allowlist = connectorFacts(workspaceRoot).stdio_allowlist ?? [];
-          if (
-            "command" in input ||
-            !allowlist.some(
-              (entry) => entry.entry_id === input.allowlist_entry_id,
-            )
-          ) {
-            return rejectRequest(-32602, "stdio entry is not allowlisted", {
-              kind: "stdio_not_allowlisted",
-            });
-          }
-          row = {
-            id: `stdio-${rows.length + 1}`,
-            display_name: input.name,
-            transport: "stdio",
-            enabled: true,
-            status: "connected",
-            tool_count: 1,
-            tools: ["read"],
-          };
-        } else {
-          row = {
-            id: `http-${rows.length + 1}`,
-            display_name: input.name,
-            transport: "http",
-            enabled: true,
-            oauth: input.oauth === true,
-            status: "connected",
-            tool_count: 1,
-            tools: ["fetch"],
-            url: input.url,
-          };
-        }
-        rows.push(row);
-      } else if (request.method === "mcp/connector/delete") {
-        const index = rows.findIndex((item) => item.id === connectorId);
-        if (index >= 0) rows.splice(index, 1);
-      } else if (!row) {
-        return rejectRequest(-32004, "connector was not found", {
-          kind: "resource_not_found",
-        });
-      } else if (request.method === "mcp/connector/update") {
-        if (request.params.patch.name)
-          row.display_name = request.params.patch.name;
-        if (request.params.patch.url) row.url = request.params.patch.url;
-      } else if (request.method === "mcp/connector/set_enabled") {
-        row.enabled = request.params.enabled === true;
-        row.status = row.enabled ? "connected" : "disabled";
-        if (row.enabled) delete row.error;
-      } else if (request.method === "mcp/connector/reconnect") {
-        row.status = row.enabled ? "connected" : "disabled";
-        if (row.enabled) delete row.error;
-      }
-      const status = connectorPayload(
-        sessionId,
-        request.params.profile_id ??
-          profileIdFromSessionId(sessionId) ??
-          defaultProfileId,
-        workspaceRoot,
-      );
-      return respond({
-        connector: row ? savedConnectorSummary(row) : { id: connectorId },
-        status: status.servers.find((server) => server.id === row?.id) ?? null,
-        runtime: {
-          runtime_disposition: "reloaded",
-          restart_required: false,
-          effective_from: "next_turn",
-        },
-        ...(request.method === "mcp/connector/create" ? { created: true } : {}),
-      });
-    }
     if (request.method === "mcp/status/list") {
-      const workspaceRoot = openedWorkspaceBySocket.get(socket) ?? "";
-      if (workspaceRoot.includes("connector-management")) {
-        return respond(
-          connectorPayload(sessionId, request.params.profile_id, workspaceRoot),
-        );
-      }
       return respond({
         session_id: sessionId,
         profile_id: request.params.profile_id,
@@ -4509,63 +3789,10 @@ function streamTurn(socket, sessionId, params, nextCursor) {
   const emitProjection = (seq, type, data) =>
     notify(socket, sessionId, threadId, turnId, seq, nextCursor(), type, data);
   const text = params.input?.[0]?.text ?? "Fixture prompt";
-  const completionDelayMs = text.startsWith(
-    "Continue this turn while I open another Session",
-  )
-    ? 1_500
-    : 350;
-  // Peer-session activity producer (audit 0550 row 5, see
-  // `emitPeerActivityFrame`): a ROOT-composer trigger steers a staged peer's
-  // OWN Session frame onto its dock row. The root turn still streams and
-  // terminates normally — the peer frame rides the SAME shared owner socket,
-  // so nothing about the root Session is perturbed. `turn` -> live,
-  // `approval` -> blocked, `resolve` -> clears the block, `complete` -> done.
-  const peerTrigger = PEER_ACTIVITY_TRIGGER.exec(text);
-  if (peerTrigger)
-    emitPeerActivityFrame(socket, peerTrigger[1], peerTrigger[2]);
   emitProjection(1, "user_message", {
     text,
     files: [],
   });
-  // N92: a prompt like "[command-output exit=1] line1\nline2" runs a bash
-  // tool whose result carries the payload plus Core's exit-code trailer.
-  const commandOutput =
-    /^\[command-output(?: exit=(-?\d+))?\]\n?([\s\S]*)$/.exec(text);
-  if (commandOutput) {
-    const exit = commandOutput[1] ?? "0";
-    const output = `${commandOutput[2]}\n\nExit code: ${exit}`;
-    const callId = `cmd-${turnId}`;
-    const { messages } = sessionState(sessionId);
-    messages.push({
-      seq: messages.length,
-      thread_id: threadId,
-      tool_call_id: callId,
-      role: "tool",
-      content: output,
-      persisted_at: new Date().toISOString(),
-    });
-    emitProjection(2, "tool_start", {
-      tool_call_id: callId,
-      name: "exec_command",
-      arguments_preview: JSON.stringify({ cmd: "fixture" }),
-    });
-    emitProjection(3, "tool_end", {
-      tool_call_id: callId,
-      status: exit === "0" ? "complete" : "error",
-      output_preview: exit === "0" ? output : output.slice(0, 200) + "...",
-    });
-    emitProjection(4, "turn_terminal", {
-      outcome: "completed",
-    });
-    return null;
-  }
-  if (
-    text.startsWith(CHAT_PLAN_PROMPT) &&
-    chatWorkspaceBySession.has(sessionId)
-  ) {
-    streamChatPlan(socket, sessionId, turnId, nextCursor);
-    return null;
-  }
   if (
     text.startsWith(CHAT_DRAFT_PROMPT) &&
     chatWorkspaceBySession.has(sessionId)
@@ -4640,189 +3867,6 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     state.activeTurn = null;
     return null;
   }
-  if (text === "Slow first token fixture") {
-    // T-0345: the wait for the model's first byte is part of the turn. Emit
-    // the real turn/started stamp at admission, hold the first byte for 3s,
-    // then complete; the durable turn carries matching started_at/completed_at
-    // + completed_at_durable so a reload shows the identical duration.
-    const admittedAt = new Date();
-    notifyRpc(socket, "turn/started", {
-      session_id: sessionId,
-      turn_id: turnId,
-      timestamp: admittedAt.toISOString(),
-    });
-    setTimeout(() => {
-      if (socket.readyState !== WebSocket.OPEN || cancelledTurns.has(turnId))
-        return;
-      emitProjection(2, "assistant_delta", {
-        text: "Slow answer",
-        assistant_segment_id: "segment-1",
-      });
-      setTimeout(() => {
-        if (socket.readyState !== WebSocket.OPEN || cancelledTurns.has(turnId))
-          return;
-        emitProjection(3, "assistant_persisted", {
-          text: "Slow answer",
-          assistant_segment_id: "segment-1",
-          meta: {
-            message_id: `message-${turnId}`,
-            persisted_at: new Date().toISOString(),
-          },
-        });
-        emitProjection(4, "turn_terminal", {
-          outcome: "completed",
-          token_usage: { input_tokens: 12, output_tokens: 9 },
-        });
-        const settleState = sessionStateBySessionId.get(sessionId);
-        if (settleState?.activeTurn?.turnId === turnId)
-          settleState.activeTurn = null;
-        settleState?.completedTurns.push({
-          turn_id: turnId,
-          thread_id: threadId,
-          state: "completed",
-          started_at: admittedAt.toISOString(),
-          completed_at: new Date().toISOString(),
-          completed_at_durable: true,
-        });
-      }, 200);
-    }, 3_000);
-    return null;
-  }
-  // T-0613 (dogfood F-006): a step writes a file by its relative path, then
-  // the same turn sends it with `send_file` by its absolute path.
-  if (text === "Write and send an artifact fixture") {
-    const state = sessionState(sessionId);
-    const sent = `${state.workspaceRoot ?? "/workspace"}/weekly.md`;
-    deliveredFiles.set(deliveredFileKey(sessionId, sent), {
-      type: "text/markdown",
-      bytes: Buffer.from("# Weekly\n"),
-    });
-    emitProjection(2, "tool_start", {
-      tool_call_id: "write-weekly",
-      name: "write_file",
-      write_path: "weekly.md",
-    });
-    emitProjection(3, "tool_end", {
-      tool_call_id: "write-weekly",
-      status: "complete",
-      output_preview: "weekly.md written",
-    });
-    // Core reports the write as a file mutation, by the path the tool used.
-    notifyRpc(socket, "progress/updated", {
-      session_id: sessionId,
-      turn_id: turnId,
-      timestamp: new Date().toISOString(),
-      metadata: {
-        kind: "file_mutation",
-        file_mutation: { path: "weekly.md", operation: "create" },
-      },
-    });
-    const segment = `${turnId}:assistant:delivery`;
-    emitProjection(4, "assistant_persisted", {
-      text: "Weekly report",
-      assistant_segment_id: segment,
-      meta: {
-        message_id: `delivery-${turnId}`,
-        persisted_at: new Date().toISOString(),
-        media: [sent],
-      },
-    });
-    emitProjection(5, "turn_terminal", { outcome: "completed" });
-    state.completedTurns.push(
-      settledTurnRecord(state, turnId, turnId, "completed"),
-    );
-    state.activeTurn = null;
-    return null;
-  }
-  if (text === "Write an artifact fixture") {
-    const content =
-      "# Markdown artifact\n\n**Formatted safely** with [a link](https://example.com).\n";
-    deliveredFiles.set(deliveredFileKey(sessionId, "/workspace/report.md"), {
-      type: "text/markdown",
-      bytes: Buffer.from(content),
-    });
-    emitProjection(2, "tool_start", {
-      tool_call_id: "write-artifact",
-      name: "write_file",
-      write_path: "report.md",
-      arguments_preview: JSON.stringify({ content: "x".repeat(2_000) }),
-    });
-    emitProjection(3, "tool_end", {
-      tool_call_id: "write-artifact",
-      status: "complete",
-      output_preview: "report.md written",
-    });
-    emitProjection(4, "turn_terminal", { outcome: "completed" });
-    const state = sessionState(sessionId);
-    state.completedTurns.push(
-      settledTurnRecord(state, turnId, turnId, "completed"),
-    );
-    state.activeTurn = null;
-    return null;
-  }
-  const unconditionalWriteFailure =
-    text === "Fail a write fixture unconditionally";
-  // Read-only Core keeps going after a denied write: this one stays running,
-  // asking to work around the denial, until the operator stops it.
-  const workaroundWrite = text === "Fail a write and ask to work around it";
-  const diskFull = text === "Write to a full disk fixture";
-  if (
-    text === "Fail a write fixture" ||
-    unconditionalWriteFailure ||
-    diskFull ||
-    workaroundWrite
-  ) {
-    const permissionDenied =
-      sessionState(sessionId).permission.mode === "read_only";
-    const denied = permissionDenied || unconditionalWriteFailure || diskFull;
-    emitProjection(2, "tool_start", {
-      tool_call_id: unconditionalWriteFailure
-        ? "write-fail"
-        : "write-permission",
-      name: "write_file",
-      arguments_preview: JSON.stringify({ path: "report.md" }),
-    });
-    emitProjection(3, "tool_end", {
-      tool_call_id: unconditionalWriteFailure
-        ? "write-fail"
-        : "write-permission",
-      status: denied ? "error" : "complete",
-      ...(denied
-        ? {
-            error: diskFull
-              ? "No space left on device"
-              : permissionDenied
-                ? "write_file is not permitted by read-only filesystem access"
-                : "permission denied: read-only workspace",
-          }
-        : { output_preview: "report.md written" }),
-    });
-    if (workaroundWrite && denied) {
-      notifyRpc(
-        socket,
-        "approval/requested",
-        approvalRequest(sessionId, turnId),
-      );
-      return {
-        kind: "approval",
-        id: `approval-${turnId}`,
-        sessionId,
-        threadId,
-        turnId,
-        nextCursor,
-      };
-    }
-    emitProjection(4, "turn_terminal", {
-      outcome: "completed",
-      token_usage: { input_tokens: 12, output_tokens: 9 },
-    });
-    const state = sessionState(sessionId);
-    state.completedTurns.push(
-      settledTurnRecord(state, turnId, turnId, "completed"),
-    );
-    state.activeTurn = null;
-    return null;
-  }
   if (text === "Request approval fixture") {
     notifyRpc(socket, "approval/requested", approvalRequest(sessionId, turnId));
     return {
@@ -4834,28 +3878,8 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       nextCursor,
     };
   }
-  if (text === "Request sandbox escalation fixture") {
-    notifyRpc(
-      socket,
-      "approval/requested",
-      sandboxEscalationRequest(sessionId, turnId),
-    );
-    return {
-      kind: "approval",
-      escalation: true,
-      id: `approval-${turnId}`,
-      sessionId,
-      threadId,
-      turnId,
-      nextCursor,
-    };
-  }
-  if (
-    text === "Topic scope approval fixture" ||
-    text === "Topic scope question fixture"
-  ) {
-    const kind =
-      text === "Topic scope approval fixture" ? "approval" : "question";
+  if (text === "Topic scope approval fixture") {
+    const kind = "approval";
     // Admit and park the real owner interaction, but leave its notification
     // under the scoped fixture control so foreign traffic can arrive first.
     return {
@@ -4903,24 +3927,6 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       },
     },
   });
-  // T-0364: what a Core that negotiated context.state.v1 pushes before each
-  // model call: the prompt estimate and its compaction threshold.
-  const estimateWorkspace = sessionState(sessionId).workspaceRoot ?? "";
-  if (estimateWorkspace.includes("draft-estimate")) {
-    const full = estimateWorkspace.includes("draft-estimate-full");
-    notifyRpc(socket, "context/state_reported", {
-      session_id: sessionId,
-      context_state: {
-        ...draftEstimateContext(sessionId),
-        // Distinct per session too, so a switch back can't show another's.
-        token_estimate: full
-          ? 699_950
-          : 50_000 + draftEstimateContext(sessionId).token_estimate,
-      },
-      threshold_tokens: 700_000,
-      iteration: 0,
-    });
-  }
   setTimeout(() => {
     // Core rc.11 kills connection-owned turns when the owner disconnects. A
     // fixture turn must therefore NOT fabricate a recorded success after its
@@ -4977,14 +3983,13 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     // arms ONE future completion tail. When that single turn's tail fires it
     // parks in heldTerminals (keyed by session) until an explicit
     // per-Session release — never holding later turns, so a queued A2 can
-    // drain once A1's terminal is released. Release consumes the hold; a
-    // test that releases nothing can disarm with /__test__/terminal/reset.
+    // drain once A1's terminal is released. Release consumes the hold.
     if (sessionStateBySessionId.get(sessionId)?.activeTurn?.holdTerminal) {
       heldTerminals.set(sessionId, { turnId, emit: emitTail });
       return;
     }
     emitTail();
-  }, completionDelayMs);
+  }, 350);
   return null;
 }
 
@@ -4992,23 +3997,6 @@ function streamTurn(socket, sessionId, params, nextCursor) {
 // One read step, the draft streamed in pieces, then persisted whole so a
 // reload shows the same answer. Nothing is written to a file.
 const CHAT_DRAFT_PROMPT = "Chat draft fixture";
-// T-0695 (N4-F05): a chat turn whose plan keeps unticked items while the
-// deliverable lands and the turn ends — the card must not read "1 of 3".
-const CHAT_PLAN_PROMPT = "Chat plan fixture";
-
-function streamChatPlan(socket, sessionId, turnId, nextCursor) {
-  let seq = 1;
-  const send = (type, data) =>
-    notify(socket, sessionId, turnId, turnId, ++seq, nextCursor(), type, data);
-  send("assistant_delta", {
-    text: "Plan:\n- [x] Locate the CSV\n- [ ] Clean the rows\n- [ ] Save the cleaned file\n\nAll done — 清洗后客户台账.csv is saved.",
-  });
-  send("assistant_persisted", {
-    text: "Plan:\n- [x] Locate the CSV\n- [ ] Clean the rows\n- [ ] Save the cleaned file\n\nAll done — 清洗后客户台账.csv is saved.",
-    meta: { message_id: `${turnId}-plan` },
-  });
-  send("turn_terminal", { outcome: "completed" });
-}
 const CHAT_DRAFT_PARTS = [
   "# Week 43 report\n\n## Highlights\n\n",
   "- Revenue $184,300, up 12.4% on last week\n- 37 new customers, 9 of them online\n- Support backlog down to 14 tickets\n\n",
@@ -5120,20 +4108,6 @@ function approvalRequest(sessionId, turnId) {
     typed_details: {
       command: { command_line: "pnpm check" },
     },
-  };
-}
-
-function sandboxEscalationRequest(sessionId, turnId) {
-  return {
-    session_id: sessionId,
-    approval_id: `approval-${turnId}`,
-    turn_id: turnId,
-    tool_name: "shell",
-    title: "Leave the sandbox?",
-    body: "The agent wants more access than the sandbox grants.",
-    approval_kind: "sandbox_escalation",
-    risk: "high",
-    typed_details: SANDBOX_ESCALATION_DETAILS,
   };
 }
 
