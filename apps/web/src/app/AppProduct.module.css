@@ -306,10 +306,10 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 9px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-base);
+  background: transparent;
   cursor: pointer;
 }
 
@@ -320,10 +320,6 @@
 @media (max-width: 760px) {
   .conversationTabs {
     flex: none;
-  }
-
-  .conversationTabs button {
-    padding: 0 6px;
   }
 
   .sidebarFallback {
@@ -490,6 +486,11 @@
 
   .conversationTabs button {
     padding: 0 2px;
+  }
+
+  /* Narrower icon buttons (still 44px tall) so both tabs fit beside them. */
+  .compactReview {
+    width: 40px;
   }
 }
 
