@@ -152,6 +152,18 @@ export function RecentOutputsPage({
     }
   }, [loading, records.length, selectedId, visibleRecords]);
 
+  // Wide screens show the list and the preview side by side: open the newest
+  // output once, so the file just made is one click away, not two.
+  const pickedNewest = useRef(false);
+  useEffect(() => {
+    if (pickedNewest.current || loading || selectedId) return;
+    const newest = visibleRecords[0];
+    if (!newest) return;
+    pickedNewest.current = true;
+    if (window.matchMedia("(min-width: 960px)").matches)
+      setSelectedId(newest.id);
+  }, [loading, selectedId, visibleRecords]);
+
   useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
