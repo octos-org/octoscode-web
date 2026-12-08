@@ -252,6 +252,13 @@ function AttachmentItem({
     return null;
   }
 
+  const previewDisabled =
+    !access ||
+    !saveAvailable ||
+    (workspaceFile
+      ? access.previewAvailable === false
+      : access.deliveredPreviewAvailable === false);
+
   return (
     <li
       ref={itemRef}
@@ -279,13 +286,23 @@ function AttachmentItem({
         </button>
       ) : null}
       <div className={styles.row}>
-        <FileIcon className={styles.fileIcon} />
-        <span className={styles.name} translate="no" title={reference}>
-          <span className={styles.nameStem}>{nameParts.stem}</span>
-          {nameParts.extension ? (
-            <span className={styles.nameExtension}>{nameParts.extension}</span>
-          ) : null}
-        </span>
+        <button
+          type="button"
+          className={styles.nameButton}
+          disabled={previewDisabled}
+          title={reference}
+          onClick={() => setPreviewOpen((value) => !value)}
+        >
+          <FileIcon className={styles.fileIcon} />
+          <span className={styles.name} translate="no">
+            <span className={styles.nameStem}>{nameParts.stem}</span>
+            {nameParts.extension ? (
+              <span className={styles.nameExtension}>
+                {nameParts.extension}
+              </span>
+            ) : null}
+          </span>
+        </button>
         {size ? (
           <span
             className={styles.fileSize}
@@ -304,13 +321,7 @@ function AttachmentItem({
           <button
             type="button"
             className={styles.download}
-            disabled={
-              !access ||
-              !saveAvailable ||
-              (workspaceFile
-                ? access.previewAvailable === false
-                : access.deliveredPreviewAvailable === false)
-            }
+            disabled={previewDisabled}
             aria-expanded={previewOpen}
             aria-controls={previewId}
             aria-label={t(

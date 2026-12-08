@@ -1,4 +1,8 @@
-import type { ReactNode } from "react";
+import {
+  useState,
+  type DragEvent as ReactDragEvent,
+  type ReactNode,
+} from "react";
 import type { WorkMode } from "@octos-org/octoscode-client/protocol";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
 import { WORK_MODE_NAMES } from "./work-mode.ts";
@@ -15,6 +19,8 @@ interface ModeHomeProps {
   /** New session in Code, New chat in Chat. */
   newSessionAvailable: boolean;
   onNewSession: () => void;
+  /** Drop files onto the empty home surface to start a conversation with them. */
+  onDropFiles?: ((files: readonly File[]) => void) | undefined;
   /** Why starting one just failed. */
   notice?: string | null | undefined;
   navigationTriggerClassName: string;
@@ -38,6 +44,7 @@ export function ModeHome({
   onOpenSessions,
   newSessionAvailable,
   onNewSession,
+  onDropFiles,
   notice,
   navigationTriggerClassName,
   templates,
@@ -47,8 +54,36 @@ export function ModeHome({
 }: ModeHomeProps) {
   const t = useUiText();
   const title = WORK_MODE_NAMES[useUiLanguage()][mode];
+  const [dropping, setDropping] = useState(false);
   return (
-    <div className={`conversation ${styles.pane}`}>
+    <div
+      className={`conversation ${styles.pane}`}
+      data-dropping={dropping ? "true" : undefined}
+      {...(onDropFiles
+        ? {
+            onDragOver: (event: ReactDragEvent) => {
+              if (!event.dataTransfer.types.includes("Files")) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "copy";
+              setDropping(true);
+            },
+            onDragLeave: (event: ReactDragEvent) => {
+              if (
+                !event.currentTarget.contains(
+                  event.relatedTarget as Node | null,
+                )
+              )
+                setDropping(false);
+            },
+            onDrop: (event: ReactDragEvent) => {
+              setDropping(false);
+              if (!event.dataTransfer.files.length) return;
+              event.preventDefault();
+              onDropFiles([...event.dataTransfer.files]);
+            },
+          }
+        : {})}
+    >
       <header className="conversation-header">
         {compact ? (
           <button

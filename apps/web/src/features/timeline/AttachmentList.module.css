@@ -75,10 +75,39 @@
   white-space: nowrap;
 }
 
+.nameButton {
+  display: flex;
+  flex: 1 1 6em;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nameButton:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.nameButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.nameButton:disabled {
+  cursor: default;
+}
+
 .name {
   display: flex;
-  /* A narrow message bubble wraps the buttons rather than erase the name. */
-  flex: 1 1 6em;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);

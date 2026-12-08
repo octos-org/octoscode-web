@@ -3,6 +3,12 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+.pane[data-dropping="true"] {
+  outline: 2px dashed var(--dsw-alias-state-business-primary);
+  outline-offset: -8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 .body {
   display: grid;
   align-content: center;

@@ -5791,6 +5791,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       if (outcome === "opened" && compact) setSidebarCollapsed(true);
       setWorkspacePicker((current) => ({ ...current, open: false }));
       revealRemoteSession();
+      if (outcome === "opened") {
+        requestAnimationFrame(() => composerRef.current?.focus());
+      }
       return outcome;
     } finally {
       // A failed open can already exist on the server; retry that same ID.
@@ -6559,6 +6562,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           templateId: template.id,
           launchId,
         });
+      requestAnimationFrame(() => composerRef.current?.focus());
       return sessionId;
     } catch {
       fail(t("Could not start a new chat. Try again."));
@@ -6604,21 +6608,33 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     if (!codingCapabilities.sessionCreationAvailable || navigationBlocked)
       return;
     if (compact) setSidebarCollapsed(true);
-    // With a chat open, its folder is not where a Code session belongs.
-    const pick = forcePicker || (mode === "code" && openedMode === "chat");
+    // Default to the active or most recently used Code workspace so starting a
+    // session is one click instead of re-picking the same folder every time.
+    const rememberedPath =
+      (openedMode !== "chat" ? activeWorkspacePath : null) ||
+      recentWorkspaces[0]?.path ||
+      null;
     const workspace = workspaceId
       ? sessionWorkspaces.find((candidate) => candidate.id === workspaceId)
-      : pick
+      : forcePicker
         ? null
-        : sessionWorkspaces.length === 1
-          ? sessionWorkspaces[0]
-          : null;
+        : ((rememberedPath
+            ? sessionWorkspaces.find(
+                (candidate) => candidate.path === rememberedPath,
+              )
+            : null) ??
+          sessionWorkspaces[0] ??
+          null);
     if (workspace) {
       createSessionInWorkspace(workspace.path);
       return;
     }
     if (workspaceId && workspaceId === activeWorkspacePath) {
       createSessionInWorkspace(activeWorkspacePath);
+      return;
+    }
+    if (!forcePicker && rememberedPath) {
+      createSessionInWorkspace(rememberedPath);
       return;
     }
     setWorkspacePicker({ open: true, view: "choose" });
@@ -7212,6 +7228,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       noteAttachment(attachmentRejectionNotice(rejected, t), {
         officeName: rejected.find((file) => file.reason === "office")?.name,
       });
+      requestAnimationFrame(() => composerRef.current?.focus());
       await store.uploadSelected();
     } catch (reason) {
       noteAttachment(errorMessage(reason));
@@ -7998,6 +8015,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     if (!event.dataTransfer.files.length) return;
                     event.preventDefault();
                     void attachFiles([...event.dataTransfer.files]);
+                  },
+                  onPaste: (event: ReactClipboardEvent) => {
+                    if (
+                      event.defaultPrevented ||
+                      !event.clipboardData.files.length
+                    )
+                      return;
+                    event.preventDefault();
+                    void attachFiles(
+                      [...event.clipboardData.files],
+                      "clipboard",
+                    );
                   },
                 }
               : {})}
@@ -9241,18 +9270,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         ? `composer ${productStyles.composerDropping}`
                         : "composer"
                     }
-                    {...(attachmentsAvailable
-                      ? {
-                          onPaste: (event: ReactClipboardEvent) => {
-                            if (!event.clipboardData.files.length) return;
-                            event.preventDefault();
-                            void attachFiles(
-                              [...event.clipboardData.files],
-                              "clipboard",
-                            );
-                          },
-                        }
-                      : {})}
                   >
                     {conversation.steeringEnabled &&
                     ((!compact && steerDraft) || conversation.steerUnknown) ? (
@@ -9753,9 +9770,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   : codingCapabilities.sessionCreationAvailable
               }
               onNewSession={() =>
-                mode === "chat"
-                  ? void createChat()
-                  : requestNewSession(undefined, true)
+                mode === "chat" ? void createChat() : requestNewSession()
+              }
+              onDropFiles={
+                desktopCanStart && !chatCreating
+                  ? (files) => void openForDrop(files)
+                  : undefined
               }
               notice={
                 (mode === "chat" ? chatError : null) ??

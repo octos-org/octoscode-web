@@ -76,6 +76,7 @@ export function RecentOutputsPage({
   const [openingSource, setOpeningSource] = useState(false);
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
+  const autoSelectDismissedRef = useRef(false);
   const rowRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const orderedSessions = useMemo(
@@ -149,6 +150,18 @@ export function RecentOutputsPage({
     if (selectedId && !visibleRecords.some((item) => item.id === selectedId)) {
       setSelectedId(null);
       setJumpNotice(null);
+      return;
+    }
+    // On desktop split view, open the newest generated file immediately.
+    const newest = visibleRecords[0];
+    if (
+      !selectedId &&
+      !autoSelectDismissedRef.current &&
+      newest &&
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(min-width: 960px)").matches
+    ) {
+      setSelectedId(newest.id);
     }
   }, [loading, records.length, selectedId, visibleRecords]);
 
@@ -158,6 +171,7 @@ export function RecentOutputsPage({
       if (event.key !== "Escape") return;
       if (document.querySelector('[role="dialog"]')) return;
       const previousId = selected.id;
+      autoSelectDismissedRef.current = true;
       setSelectedId(null);
       setJumpNotice(null);
       queueMicrotask(() => rowRefs.current.get(previousId)?.focus());
@@ -415,6 +429,7 @@ export function RecentOutputsPage({
                         className={`${styles.button} ${styles.backButton}`}
                         onClick={() => {
                           const previousId = selected.id;
+                          autoSelectDismissedRef.current = true;
                           setSelectedId(null);
                           setJumpNotice(null);
                           queueMicrotask(() =>
