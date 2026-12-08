@@ -241,6 +241,7 @@ export const DEFAULT_UI_FEATURES = [
   STORAGE_CLEANUP_FEATURE,
   "snapshot.toggle.v1",
   "session.pending.v1",
+  "server.doctor.v1",
 ] as const;
 
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -482,6 +483,18 @@ export class OctosUiClient {
   async pendingSessions() {
     const { listPendingSessions } = await import("./pending-inbox.ts");
     return listPendingSessions(this.invoke);
+  }
+
+  /** `octos doctor --json` run by the server (admin only; can take ~2 min). */
+  async runDoctor() {
+    const { SERVER_DOCTOR_RUN, parseDoctorReport } =
+      await import("./doctor.ts");
+    return this.validatedRequest(
+      SERVER_DOCTOR_RUN,
+      {},
+      parseDoctorReport,
+      130_000,
+    );
   }
 
   async groupBindingCommands(capabilities: UiProtocolCapabilities) {

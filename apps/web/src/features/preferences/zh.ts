@@ -4563,6 +4563,19 @@ const catalog: Readonly<Record<string, string>> = {
   "Couldn’t read the inbox.": "无法读取收件箱。",
   "Nothing is waiting for you.": "没有等你处理的事。",
   "New files": "新产物",
+  "Server check": "服务器检查",
+  "Checking…": "正在检查…",
+  "Check again": "重新检查",
+  "The server checks its configuration, model providers and environment. A failed or warning item shows how to fix it.":
+    "服务器检查自己的配置、模型服务和运行环境。失败或警告的项会给出修法。",
+  "Couldn’t run the server check": "无法运行服务器检查",
+  "Checking the server. This can take up to two minutes.":
+    "正在检查服务器，最长可能要两分钟。",
+  "{pass} passed · {warn} warnings · {fail} failed":
+    "{pass} 项通过 · {warn} 项警告 · {fail} 项失败",
+  "Copy the fix for {name}": "复制 {name} 的修法",
+  Pass: "通过",
+  Warning: "警告",
   "The member's data was not exported": "没能导出该成员的数据",
   "Export the data of {email}": "导出 {email} 的数据",
   "Export data": "导出数据",

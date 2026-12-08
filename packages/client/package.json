@@ -39,6 +39,7 @@
     "./worktree": "./src/worktree.ts",
     "./remote-pr": "./src/remote-pr.ts",
     "./pending-inbox": "./src/pending-inbox.ts",
+    "./doctor": "./src/doctor.ts",
     "./snapshot-toggle": "./src/snapshot-toggle.ts"
   },
   "scripts": {

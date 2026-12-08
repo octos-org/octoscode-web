@@ -289,6 +289,13 @@ const settings: readonly Setting[] = [
       "cpu memory disk processes host health 指标 内存 磁盘 进程 主机 资源",
   },
   {
+    id: "doctor",
+    section: "doctor",
+    label: "Server check",
+    keywords:
+      "doctor diagnose check fix config provider health 检查 诊断 修复 配置 体检",
+  },
+  {
     id: "operator-tasks",
     section: "operator-tasks",
     label: "Background tasks",

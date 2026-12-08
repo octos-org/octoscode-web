@@ -91,7 +91,14 @@ export function SettingsDialog({
     { title: t("Assistant"), sections: ["models", "skills", "memory"] },
     {
       title: t("Administration"),
-      sections: ["setup", "users", "audit", "metrics", "operator-tasks"],
+      sections: [
+        "setup",
+        "users",
+        "audit",
+        "metrics",
+        "doctor",
+        "operator-tasks",
+      ],
     },
   ];
   const sections = groups.flatMap((group) =>
@@ -117,6 +124,7 @@ export function SettingsDialog({
     users: ExpertsIcon,
     audit: FileIcon,
     metrics: UsageIcon,
+    doctor: ShieldIcon,
     "operator-tasks": FileIcon,
   };
 

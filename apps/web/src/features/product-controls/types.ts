@@ -103,6 +103,7 @@ export type SettingsSectionId =
   | "users"
   | "audit"
   | "metrics"
+  | "doctor"
   | "operator-tasks";
 
 export interface SettingsLabels {
@@ -120,6 +121,7 @@ export interface SettingsLabels {
   users: string;
   audit: string;
   metrics: string;
+  doctor: string;
   "operator-tasks": string;
   close: string;
 }
@@ -137,5 +139,6 @@ export interface SettingsSlots {
   users?: ReactNode;
   audit?: ReactNode;
   metrics?: ReactNode;
+  doctor?: ReactNode;
   "operator-tasks"?: ReactNode;
 }
