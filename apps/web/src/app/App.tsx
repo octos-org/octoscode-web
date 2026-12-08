@@ -404,11 +404,7 @@ import {
 } from "../features/work-mode/file-outputs.ts";
 import { ChatFileOutputsControl } from "../features/work-mode/ChatFileOutputsControl.tsx";
 import { SessionActivity } from "../features/shell/SessionActivity.tsx";
-import {
-  CORE_RELEASES,
-  coreUpgrade,
-  useServerVersion,
-} from "../features/connection/core-requirements.tsx";
+import { useServerVersion } from "../features/connection/server-version.ts";
 // Not lazy: a phone's first drawer open waited for the chunk and React's
 // Suspense reveal throttle (about 300 ms more than later opens, N70).
 import {
@@ -1726,8 +1722,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const knownProfiles = new Set(
     knownSessions.map((ref) => ref.profileId).filter(Boolean),
   );
-  // N71: the Core's own version, so an entry it is too old for can say which
-  // release offers it.
+  // The Core's own version, for the diagnostics report.
   const serverVersion = useServerVersion(
     protocol.client,
     session.capabilities,
@@ -7360,16 +7355,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     available: executionEnvironmentAvailable,
     enabled: sessionConfigOpen,
   });
-  const executionEnvironmentUpgrade = coreUpgrade(
-    executionEnvironmentAvailable,
-    CORE_RELEASES.executionEnvironment,
-    serverVersion,
-  );
-  const executionEnvironment =
-    executionEnvironmentRead ??
-    (sessionConfigOpen && session.opened && executionEnvironmentUpgrade
-      ? { status: "upgrade" as const, upgrade: executionEnvironmentUpgrade }
-      : null);
+  const executionEnvironment = executionEnvironmentRead;
 
   // The settings dialog and the search palette (N86) find the same sections.
   const storageSettingsAvailable = Boolean(
@@ -10139,7 +10125,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       return null;
                     }}
                     onOpenRun={openScheduledRun}
-                    serverVersion={serverVersion}
                     worktreeSupported={
                       sessionWorktreeSupported && Boolean(activeWorkspacePath)
                     }
@@ -11271,7 +11256,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             setSettingsOpen(false);
                             setProfileExtensionsMode("skills");
                           }}
-                          serverVersion={serverVersion}
                         />
                       </Suspense>
                     ),
@@ -11290,7 +11274,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           authenticatedProfileId={authenticatedMemoryProfileId}
                           sessionProfileId={memoryProfileId}
                           capabilities={session.capabilities!}
-                          serverVersion={serverVersion}
                           onUnsavedEditChange={handleMemoryUnsavedEditChange}
                           leaveIntent={pendingMemoryLeave?.kind ?? null}
                           onCancelLeave={() => setPendingMemoryLeave(null)}
@@ -11336,7 +11319,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           profileId={settingsProfileId}
                           sessionId={session.opened.session_id}
                           capabilities={session.capabilities!}
-                          serverVersion={serverVersion}
                         />
                       </Suspense>
                     ),
