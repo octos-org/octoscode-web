@@ -533,7 +533,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Choose a session from the list, or start a new one.":
     "从列表里选一个会话，或者新建一个。",
   "% of": "% /",
-  "(+{value0} omitted)": "（另有 {value0} 项未显示）",
   "(attachment prompt)": "（附件请求）",
   "(empty)": "（空）",
   "(optional)": "（可选）",
@@ -781,14 +780,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Folder path": "文件夹路径",
   "Decision:": "决定：",
   Default: "默认",
-  "Read files without editing. Network allowed.": "只读文件，可联网。",
-  "Read files without editing. No network access.": "只读文件，禁止联网。",
-  "Edit workspace files. Network allowed.": "可修改工作区文件，可联网。",
-  "Edit workspace files. No network access.": "可修改工作区文件，禁止联网。",
-  "Edit any file without sandbox limits. Network allowed.":
-    "可修改任意文件，不受沙箱范围限制，可联网。",
-  "Edit any file without sandbox limits. No network access.":
-    "可修改任意文件，不受沙箱范围限制，禁止联网。",
   "This template needs write permission. Switch before sending.":
     "此模板需要写入权限，请先切换。",
   "Could not restore the permission from before this template.":
@@ -1578,8 +1569,6 @@ const catalog: Readonly<Record<string, string>> = {
   save: "保存",
   saved: "已保存",
   "server default": "服务器默认值",
-  "session/files.list is not advertised.":
-    "服务器未声明支持 session/files.list。",
   text: "文本",
   "thread(s) · Cursor": "个线程 · 游标",
   "to confirm": "以确认",
@@ -1592,7 +1581,6 @@ const catalog: Readonly<Record<string, string>> = {
   "watch-build": "watch-build",
   "workspace restore": "工作区恢复",
   "{value0} could not be loaded.": "无法加载 {value0}。",
-  "{value0} is not advertised by this server": "此服务器未声明支持 {value0}",
   "{value0} pending.": "{value0} 待处理。",
   "{value0} tokens": "{value0} token",
   "· Root sequence:": "· 根序号：",
@@ -1646,8 +1634,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Use Vim-style normal and insert modes in the composer.":
     "在输入框中使用 Vim 风格的普通模式和插入模式。",
   "Inspection unavailable": "检查器不可用",
-  "The Session authority changed. Reopen its thread or turn inspector.":
-    "会话授权已更改。请重新打开线程或轮次检查器。",
   "History browsing unavailable": "历史浏览不可用",
   "The Session authority changed. Reopen the history picker.":
     "会话授权已更改。请重新打开历史选择器。",
@@ -1724,8 +1710,6 @@ const catalog: Readonly<Record<string, string>> = {
     "请先勾选上方的复选框，才能启用此按钮。",
   "Network allowed": "允许联网",
   "Network blocked": "禁止联网",
-  "Thinking appears in this Session's transcript, collapsed by default.":
-    "思考内容会显示在此会话的记录中，默认折叠。",
   "Describe a change, investigate a bug, or ask how the code works.":
     "描述一项更改、排查一个缺陷，或询问代码的工作方式。",
   "Settings sections": "设置分类",
@@ -1991,7 +1975,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Browse server folders": "浏览服务器文件夹",
   "Pick a folder on the Octos server to open existing sessions or start a new one.":
     "选择 Octos 服务器上的文件夹，以加载已有会话或开始新会话。",
-  "Pick a folder on the Octos server.": "请选择 Octos 服务器上的文件夹。",
   "Back to the workspace path": "返回工作区路径",
   "Back to the path": "返回路径",
   "Go to the parent folder": "转到上一级文件夹",
@@ -2639,8 +2622,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Request memory": "请求记忆",
   "Promote to Knowledge": "提升为知识",
   "Add to memory": "添加记忆",
-  "Saves the title, summary and content as a reference document. Find it with Search memories. It can't be edited or deleted here.":
-    "把标题、摘要和内容存成一份参考资料。用「搜索记忆」找它，这里不能编辑或删除。",
   "Asks Octos to remember the memory content. It waits as a staging note until Octos files it into Long-term memory, where you can edit or delete it.":
     "请 Octos 记住「记忆内容」里的话。它先是一条暂存笔记，Octos 整理后会放进「长期记忆」，在那里可以编辑和删除。",
   "Hands Octos one unpromoted document saved here that has been opened at least once. What's worth keeping goes into Long-term memory.":
@@ -2895,7 +2876,6 @@ const catalog: Readonly<Record<string, string>> = {
   "The server stays remembered so you can reconnect later.":
     "服务器地址会保留，之后可以重新连接。",
   "The status check failed. You can try again.": "状态检查失败，可以再试一次。",
-  "Theme: {value0}": "主题：{value0}",
   "This also removes the saved server address and this tab’s sign-in details.":
     "同时会删除保存的服务器地址和这个标签页的登录信息。",
   "This conversation does not have a complete saved reference yet.":
@@ -2926,20 +2906,9 @@ const catalog: Readonly<Record<string, string>> = {
   on: "开启",
   "{action} — browser notifications": "{action} — 浏览器通知",
   "{name} unavailable": "{name}无法显示",
-  "{seconds} s · {words} words": "{seconds} 秒 · {words} 个词",
-  "{seconds} s · {words} characters": "{seconds} 秒 · {words} 字",
-  "{value0} — {value1}": "{value0} — {value1}",
   "{value0}. The browser cannot distinguish an unavailable server from a rejected access token. If these are correct, check allowed Web origins and WebSocket proxy forwarding.":
     "{value0}。浏览器无法区分服务器不可用和访问令牌被拒绝。如果这两项都没问题，请检查允许的网页来源和 WebSocket 代理转发。",
-  "{words} words": "{words} 个词",
-  "{words} characters": "{words} 字",
   Thinking: "思考中",
-  "Thinking · {words} words": "思考 · {words} 个词",
-  "Thinking · {words} characters": "思考 · {words} 字",
-  "Thinking · {seconds} s · {words} words":
-    "思考 · {seconds} 秒 · {words} 个词",
-  "Thinking · {seconds} s · {words} characters":
-    "思考 · {seconds} 秒 · {words} 字",
   "{seconds} s": "{seconds} 秒",
 
   now: "刚刚",
@@ -2995,7 +2964,6 @@ const catalog: Readonly<Record<string, string>> = {
   low: "低",
   medium: "中",
   high: "高",
-  "{level} risk": "{level}风险",
   command: "命令",
   "While this page is open in the background, notify me when a task finishes, fails, or needs input.":
     "此页面在后台保持打开时，接收任务完成、出错和待审批或待答复的通知。",
@@ -3530,7 +3498,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Deliver a file": "交付文件",
   "Deliver file {target}": "交付文件 {target}",
   "Turn summary": "本轮汇总",
-  "⚠ {count} steps failed": "⚠ {count} 步失败",
   "Duration {seconds}s": "用时 {seconds} 秒",
   "{count} files changed": "改动 {count} 个文件",
   "{count} files recorded; other changes not counted":
@@ -3651,7 +3618,6 @@ const catalog: Readonly<Record<string, string>> = {
   Unhealthy: "异常",
   "turn interrupted": "本轮已被中断",
   "turn interrupted by client": "本轮已由你停止",
-  "connection closed before turn completed": "连接在本轮完成前断开了",
   // Connector management (T-0051).
   "Manage MCP connectors for this profile.": "管理此配置档案的 MCP 连接器。",
   "This server provides read-only connector status. Management is unavailable.":

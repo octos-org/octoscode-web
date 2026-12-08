@@ -13,8 +13,6 @@ export const COMPOSER_BAR_ZH_COPY: Readonly<Record<string, string>> =
     "Sets this Profile’s default model for every session. The server may need a restart to switch.":
       "改的是这个配置档案的默认模型，所有会话都会用它；服务器可能要重启才会切换。",
     Skills: "技能",
-    "Adds a line asking Octos to use the skill. You can edit it.":
-      "会在输入框开头加一句「使用某个技能」，可以再改。",
     "Loading skills…": "正在加载技能…",
     "Couldn't load this Profile's skills.": "没能加载这个配置档案的技能。",
     "No skills are installed in this Profile.": "这个配置档案还没有安装技能。",
@@ -23,8 +21,6 @@ export const COMPOSER_BAR_ZH_COPY: Readonly<Record<string, string>> =
     "Use the {name} skill: ": "使用「{name}」技能：",
     Files: "文件",
     "Attach files": "附加文件",
-    "Attach CSV, Markdown, text, PDF or image files":
-      "附加 CSV、Markdown、文本、PDF 或图片",
     "Add skills or files": "添加技能或文件",
     Add: "添加",
     "{count} tokens": "{count} token",
