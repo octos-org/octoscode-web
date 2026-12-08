@@ -1,8 +1,17 @@
-import type {
-  BackgroundTurnSessionScope,
-  BackgroundTurnSnapshot,
-  BackgroundTurnState,
-} from "../session/background-turn-manager.ts";
+export type BackgroundTurnState =
+  "running" | "waiting" | "completed" | "failed";
+
+/** Full Session identity for attention tracking and turn notifications. */
+export interface BackgroundTurnSessionScope {
+  workspaceRoot: string;
+  profileId: string;
+  sessionId: string;
+}
+
+export interface BackgroundTurnSnapshot extends BackgroundTurnSessionScope {
+  turnId: string;
+  state: BackgroundTurnState;
+}
 
 export type AttentionState = Exclude<BackgroundTurnState, "running">;
 export interface AttentionNotice extends BackgroundTurnSnapshot {
