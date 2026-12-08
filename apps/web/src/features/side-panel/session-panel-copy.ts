@@ -20,6 +20,7 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     "Reset view": "复位视图",
     "Read-only": "只读",
     "Delayed frame": "画面延迟",
+    "Access denied": "访问被拒绝",
     "Access revoked": "权限已收回",
     "Session deleted": "会话已删除",
     "View ended": "查看已结束",
@@ -122,6 +123,8 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
       "此服务器未开启浏览器接手控制。",
     "Persistent login storage is unavailable on this server.":
       "此服务器不支持持久化保存登录状态。",
+    "You do not have permission to control this session's browser.":
+      "你没有控制此会话浏览器的权限。",
     "Browser control request failed.": "浏览器控制请求失败。",
     "Interactive view. Tap or type to control the browser.":
       "交互模式。点击画面或使用输入框即可控制浏览器。",

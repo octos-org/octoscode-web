@@ -49,6 +49,7 @@ import {
   browserUnavailableMessageKey,
   browserWatchEndMessageKey,
   computeBrowserFreshness,
+  readBrowserDeniedInfo,
 } from "./browser-viewer.ts";
 import styles from "./BrowserTab.module.css";
 
@@ -75,6 +76,8 @@ export interface BrowserTabProps {
   connected: boolean;
   authorityKey: string;
   initialState: SessionBrowserState | null;
+  initialDeniedReason?: "denied" | "access_revoked" | null | undefined;
+  initialDeniedDetail?: string | null | undefined;
   handoffSupported?: boolean | undefined;
   effectsSupported?: boolean | undefined;
   onStateChange?: ((state: SessionBrowserState) => void) | undefined;
@@ -103,6 +106,8 @@ export default function BrowserTab({
   connected,
   authorityKey,
   initialState,
+  initialDeniedReason = null,
+  initialDeniedDetail = null,
   handoffSupported = false,
   effectsSupported = false,
   onStateChange,
@@ -122,7 +127,10 @@ export default function BrowserTab({
   );
   const [endedReason, setEndedReason] = useState<
     SessionBrowserWatchEndReason | "denied" | null
-  >(null);
+  >(initialDeniedReason);
+  const [deniedDetail, setDeniedDetail] = useState<string | null>(
+    initialDeniedDetail,
+  );
   const [decodeFailed, setDecodeFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [frame, setFrame] = useState<DisplayedFrame | null>(null);
@@ -336,11 +344,20 @@ export default function BrowserTab({
     setDroppedCount(0);
     setWatchError(null);
     setEndedReason(null);
+    setDeniedDetail(null);
     setDecodeFailed(false);
 
     if (!connected) {
       clearPicture();
       setWatching(false);
+      return;
+    }
+
+    if (initialDeniedReason && attempt === 0) {
+      clearPicture();
+      setWatching(false);
+      setEndedReason(initialDeniedReason);
+      setDeniedDetail(initialDeniedDetail);
       return;
     }
 
@@ -432,8 +449,10 @@ export default function BrowserTab({
         clearPicture();
         const kind = classifySessionBrowserRpcError(error);
         if (kind === "denied" || kind === "unknown_session") {
-          setEndedReason("denied");
-          onAccessEndedRef.current?.("denied");
+          const denied = readBrowserDeniedInfo(error);
+          setEndedReason(denied.reason);
+          setDeniedDetail(denied.detail);
+          onAccessEndedRef.current?.(denied.reason);
         } else if (kind === "unavailable") {
           const reason = readSessionBrowserUnavailableReason(error);
           applyBrowserState({
@@ -467,11 +486,14 @@ export default function BrowserTab({
     };
   }, [
     applyBrowserState,
+    attempt,
     bindingKey,
     clearPicture,
     client,
     connected,
     decodeAndDisplay,
+    initialDeniedDetail,
+    initialDeniedReason,
     sessionBinding,
     sessionRef,
   ]);
@@ -582,9 +604,11 @@ export default function BrowserTab({
             : effectiveState === "ended"
               ? endedReason === "session_deleted"
                 ? t("Session deleted")
-                : endedReason === "access_revoked" || endedReason === "denied"
+                : endedReason === "access_revoked"
                   ? t("Access revoked")
-                  : t("View ended")
+                  : endedReason === "denied"
+                    ? t("Access denied")
+                    : t("View ended")
               : t("Unavailable");
 
   const freshnessLabel = freshness
@@ -1180,10 +1204,20 @@ export default function BrowserTab({
           </button>
         </div>
       ) : effectiveState === "ended" && endedReason ? (
-        <div className={styles.notice} data-tone="error" role="alert">
+        <div
+          className={styles.notice}
+          data-tone="error"
+          role="alert"
+          data-testid="browser-ended-notice"
+        >
           <p className={styles.noticeTitle}>
             {t(browserWatchEndMessageKey(endedReason))}
           </p>
+          {deniedDetail ? (
+            <p className={styles.meta} data-testid="browser-denied-detail">
+              {deniedDetail}
+            </p>
+          ) : null}
           {canRetryEnded ? (
             <button
               type="button"

@@ -1,3 +1,4 @@
+import { readBrowserDeniedInfo } from "../features/side-panel/browser-viewer.ts";
 import { ConnectorFieldPrompt } from "../features/connectors/ConnectorFieldPrompt.tsx";
 import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
 import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
@@ -168,6 +169,7 @@ import {
   SAMPLE_WORKSPACE_PREPARE,
   CORE_UI_FEATURES,
   branchAtSessionOpen,
+  classifySessionBrowserRpcError,
   CORE_UI_METHODS,
   supportsFeature,
   supportsConnectorForm,
@@ -4040,9 +4042,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [browserProbe, setBrowserProbe] = useState<{
     scopeKey: string;
     sessionRef: string;
-    state: SessionBrowserState;
+    state: SessionBrowserState | null;
     authorized: boolean;
     everAuthorized: boolean;
+    deniedReason: "denied" | "access_revoked" | null;
+    deniedDetail: string | null;
   } | null>(null);
   useEffect(() => {
     const opened = session.opened;
@@ -4077,16 +4081,44 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           );
           return;
         }
-        return client.readSessionBrowser(sessionRef).then((state) => {
-          if (controller.signal.aborted) return;
-          setBrowserProbe({
-            scopeKey: targetScopeKey,
-            sessionRef,
-            state,
-            authorized: true,
-            everAuthorized: true,
-          });
-        });
+        return client.readSessionBrowser(sessionRef).then(
+          (state) => {
+            if (controller.signal.aborted) return;
+            setBrowserProbe({
+              scopeKey: targetScopeKey,
+              sessionRef,
+              state,
+              authorized: true,
+              everAuthorized: true,
+              deniedReason: null,
+              deniedDetail: null,
+            });
+          },
+          (error: unknown) => {
+            if (controller.signal.aborted) return;
+            if (classifySessionBrowserRpcError(error) === "denied") {
+              const denied = readBrowserDeniedInfo(error);
+              setBrowserProbe((current) => ({
+                scopeKey: targetScopeKey,
+                sessionRef,
+                state: null,
+                authorized: false,
+                everAuthorized:
+                  current?.scopeKey === targetScopeKey
+                    ? current.everAuthorized
+                    : false,
+                deniedReason: denied.reason,
+                deniedDetail: denied.detail,
+              }));
+              return;
+            }
+            setBrowserProbe((current) =>
+              current?.scopeKey === targetScopeKey
+                ? { ...current, authorized: false }
+                : null,
+            );
+          },
+        );
       })
       .catch(() => {
         if (controller.signal.aborted) return;
@@ -4120,6 +4152,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     Boolean(
       currentBrowserProbe &&
       (currentBrowserProbe.authorized ||
+        currentBrowserProbe.deniedReason !== null ||
         (currentBrowserProbe.everAuthorized && selectedPanelTab === "browser")),
     );
   const activePanelTab =
@@ -4516,16 +4549,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               connected: session.connected,
               authorityKey: protocol.authorityKey,
               initialState: currentBrowserProbe.state,
-              handoffSupported: supportsSessionBrowserHandoff(
-                session.opened?.capabilities,
-              ),
-              effectsSupported: supportsSessionBrowserEffects(
-                session.opened?.capabilities,
-              ),
+              initialDeniedReason: currentBrowserProbe.deniedReason,
+              initialDeniedDetail: currentBrowserProbe.deniedDetail,
+              handoffSupported:
+                supportsSessionBrowserHandoff(session.opened?.capabilities) &&
+                !teamReviewer,
+              effectsSupported:
+                supportsSessionBrowserEffects(session.opened?.capabilities) &&
+                !teamReviewer,
               onStateChange: (nextState) =>
                 setBrowserProbe((current) =>
                   current && current.sessionRef === nextState.sessionRef
-                    ? { ...current, state: nextState }
+                    ? {
+                        ...current,
+                        state: nextState,
+                        authorized: true,
+                        everAuthorized: true,
+                        deniedReason: null,
+                        deniedDetail: null,
+                      }
                     : current,
                 ),
               onAccessEnded: (reason) => {
@@ -4537,7 +4579,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   setBrowserProbe((current) =>
                     current &&
                     current.sessionRef === currentBrowserProbe.sessionRef
-                      ? { ...current, authorized: false }
+                      ? {
+                          ...current,
+                          authorized: false,
+                          deniedReason:
+                            reason === "access_revoked"
+                              ? "access_revoked"
+                              : reason === "denied"
+                                ? "denied"
+                                : current.deniedReason,
+                        }
                       : current,
                   );
                 }
