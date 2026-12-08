@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
-import type {
-  TeamManagementCommands,
-  TeamMutation,
-  TeamRoster,
+import {
+  notTeamOwner,
+  type TeamManagementCommands,
+  type TeamMutation,
+  type TeamRoster,
 } from "@octos-org/octoscode-client/team-management";
 import type { TeamSeat } from "@octos-org/octoscode-client/team";
 import type { TeamSpendCommands } from "@octos-org/octoscode-client/team-spend";
@@ -25,6 +26,13 @@ const appliedNotice = {
   setSeat: "Seat updated.",
   remove: "Member removed.",
 } as const;
+
+// The roster is owner-only; anyone else reaches this page while they have no
+// team workspace yet (see probeTeamManagement).
+const rosterFailure = (error: unknown) =>
+  notTeamOwner(error)
+    ? "Only the team owner can manage the team. A deployment administrator chooses the owner."
+    : "Could not load the team roster.";
 
 const invitationStates = {
   pending: "Invitation pending",
@@ -49,6 +57,7 @@ export function TeamManagementSettings({
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
+  const [label, setLabel] = useState("");
   const [email, setEmail] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
   const [seat, setSeat] = useState<TeamSeat>("reviewer");
@@ -65,9 +74,9 @@ export function TeamManagementSettings({
           setBusy(false);
         }
       },
-      () => {
+      (error: unknown) => {
         if (current) {
-          setAlert("Could not load the team roster.");
+          setAlert(rosterFailure(error));
           setBusy(false);
         }
       },
@@ -116,9 +125,9 @@ export function TeamManagementSettings({
     beginRequest();
     try {
       setRoster(await commands.roster());
-    } catch {
+    } catch (error) {
       setRoster(undefined);
-      setAlert("Could not load the team roster.");
+      setAlert(rosterFailure(error));
     } finally {
       setBusy(false);
     }
@@ -158,6 +167,26 @@ export function TeamManagementSettings({
       if (action.kind === "invite") setEmail("");
       if (action.kind === "setSeat") setDraft(undefined);
       setNotice(appliedNotice[action.kind]);
+      setAuditRefreshKey((n) => n + 1);
+    } catch {
+      setRoster(undefined);
+      setAlert(
+        "The server did not confirm the change. Refresh the roster before trying again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createWorkspace() {
+    if (!roster || busy) return;
+    beginRequest();
+    try {
+      const created = await commands.createWorkspace(label.trim());
+      setRoster(created.roster);
+      setWorkspaceId(created.workspaceId);
+      setLabel("");
+      setNotice("Workspace created. Invite people to it.");
       setAuditRefreshKey((n) => n + 1);
     } catch {
       setRoster(undefined);
@@ -223,6 +252,46 @@ export function TeamManagementSettings({
     );
   }
 
+  const newWorkspace = roster && (
+    <form
+      className={styles.card}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void createWorkspace();
+      }}
+    >
+      <h3>{t("New team workspace")}</h3>
+      {roster.workspaces.length === 0 && (
+        <p>
+          {t(
+            "Start with a workspace. It holds the files your team shares, and everyone you invite gets a seat in it.",
+          )}
+        </p>
+      )}
+      <fieldset disabled={busy} className={styles.fields}>
+        <label>
+          {t("Workspace name")}
+          <input
+            required
+            maxLength={120}
+            autoComplete="off"
+            value={label}
+            onChange={(event) => setLabel(event.currentTarget.value)}
+          />
+        </label>
+        <button
+          className={
+            roster.workspaces.length ? "button" : "button button-primary"
+          }
+          type="submit"
+          disabled={!label.trim()}
+        >
+          {t("Create workspace")}
+        </button>
+      </fieldset>
+    </form>
+  );
+
   return (
     <section className={styles.team} data-settings-group="">
       <header className={styles.row}>
@@ -242,24 +311,23 @@ export function TeamManagementSettings({
       )}
       {roster && (
         <>
-          <form
-            className={styles.card}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (selectedWorkspace) {
-                void mutate({
-                  kind: "invite",
-                  email: email.trim(),
-                  workspace_id: selectedWorkspace,
-                  seat,
-                });
-              }
-            }}
-          >
-            <h3>{t("Invite to a workspace")}</h3>
-            {roster.workspaces.length === 0 ? (
-              <p>{t("There are no team workspaces to invite people to.")}</p>
-            ) : (
+          {!roster.workspaces.length && newWorkspace}
+          {roster.workspaces.length > 0 && (
+            <form
+              className={styles.card}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (selectedWorkspace) {
+                  void mutate({
+                    kind: "invite",
+                    email: email.trim(),
+                    workspace_id: selectedWorkspace,
+                    seat,
+                  });
+                }
+              }}
+            >
+              <h3>{t("Invite to a workspace")}</h3>
               <fieldset disabled={busy} className={styles.fields}>
                 <label>
                   {t("Email")}
@@ -295,8 +363,8 @@ export function TeamManagementSettings({
                   {t("Create invitation")}
                 </button>
               </fieldset>
-            )}
-          </form>
+            </form>
+          )}
 
           {issued && link && (
             <div className={styles.card}>
@@ -324,6 +392,8 @@ export function TeamManagementSettings({
               </div>
             </div>
           )}
+
+          {roster.workspaces.length > 0 && newWorkspace}
 
           <section className={styles.list}>
             <h3>{t("Invitations")}</h3>

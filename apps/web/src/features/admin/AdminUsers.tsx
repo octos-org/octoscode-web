@@ -17,9 +17,12 @@ import styles from "./Admin.module.css";
 export function AdminUsers({
   commands,
   access,
+  onMakeTeamOwner,
 }: {
   commands: AdminCommands;
   access: AdminAccess;
+  /** Present when the server runs team workspaces. */
+  onMakeTeamOwner?: ((userId: string) => Promise<unknown>) | undefined;
 }) {
   const t = useUiText();
   const { language } = usePreferences();
@@ -195,6 +198,14 @@ export function AdminUsers({
                 )
               }
               onDelete={() => review([user])}
+              {...(onMakeTeamOwner
+                ? {
+                    onMakeTeamOwner: () =>
+                      act(t("The team owner was not set"), () =>
+                        onMakeTeamOwner(user.id),
+                      ),
+                  }
+                : {})}
             />
           ))}
         </ul>
@@ -260,6 +271,7 @@ function UserRow({
   lastSignIn,
   onRole,
   onDelete,
+  onMakeTeamOwner,
 }: {
   user: AdminUser;
   self: boolean;
@@ -269,9 +281,11 @@ function UserRow({
   lastSignIn: string;
   onRole: (role: UserRole) => Promise<unknown>;
   onDelete: () => void;
+  onMakeTeamOwner?: () => Promise<boolean>;
 }) {
   const t = useUiText();
   const [busy, setBusy] = useState(false);
+  const [madeOwner, setMadeOwner] = useState(false);
   const run = (work: Promise<unknown>) => {
     setBusy(true);
     void work.finally(() => setBusy(false));
@@ -313,6 +327,19 @@ function UserRow({
             <option value="admin">{t("Administrator")}</option>
           </select>
         </label>
+        {madeOwner ? (
+          <span className={styles.muted}>{t("Team owner")}</span>
+        ) : onMakeTeamOwner ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              run(onMakeTeamOwner().then((done) => setMadeOwner(done)))
+            }
+          >
+            {t("Make team owner")}
+          </button>
+        ) : null}
         {self ? null : (
           <button type="button" disabled={busy} onClick={onDelete}>
             {t("Delete…")}
