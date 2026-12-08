@@ -1584,8 +1584,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ),
     [protocol.client, receiptSessionId, session.capabilities],
   );
-  // T-0417: the real workspace tree over session/files.list's tree fields;
-  // the Files tab probes it and falls back to browse+changes on older Cores.
+  // T-0417: the real workspace tree over session/files.list's tree fields.
   const workspaceTree = useMemo(() => {
     if (!protocol.client || !session.opened) return null;
     const client = protocol.client;
@@ -4417,7 +4416,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             )
           : undefined
       }
-      serverVersion={serverVersion}
       onCompose={
         !offlineHold && interactions.approval
           ? null
@@ -4451,7 +4449,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       workspaceRoot={activeWorkspacePath}
       selectedPath={panelSelection.path}
       onSelectPath={panelSelection.select}
-      browse={workspaceBrowse}
       tree={workspaceTree}
       changes={safety.changes}
       changesUndone={turnUndoAvailable && turnUndone}

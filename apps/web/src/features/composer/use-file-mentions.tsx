@@ -1,17 +1,16 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import type { WorkspaceTreeListResult } from "@octos-org/octoscode-client/session-files";
+import type { WorkspaceTreePage } from "@octos-org/octoscode-client/session-files";
 import { FileIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { mentionAtCaret } from "./file-mentions.ts";
 import styles from "./ComposerInput.module.css";
 
 export interface MentionTree {
-  list(prefix: string, cursor?: string): Promise<WorkspaceTreeListResult>;
+  list(prefix: string, cursor?: string): Promise<WorkspaceTreePage>;
 }
 
 const searchNotes = {
   loading: "Searching workspace files…",
-  unavailable: "Workspace file search is unavailable.",
   error: "Couldn’t list workspace files.",
   ready: "",
 };
@@ -45,22 +44,14 @@ function useFileSearch(tree: MentionTree | null) {
         for (let n = 0; n < 8 && folderIndex < folders.length; n++) {
           const result = await owner.list(folders[folderIndex]!, cursor);
           if (!active) return;
-          if (!result.supported) {
-            setPage({
-              owner,
-              paths: [],
-              state: "unavailable",
-            });
-            return;
-          }
-          for (const entry of result.page.entries) {
+          for (const entry of result.entries) {
             if (entry.kind === "file") files.add(entry.path);
             else if (!seen.has(entry.path)) {
               seen.add(entry.path);
               folders.push(entry.path);
             }
           }
-          cursor = result.page.nextCursor ?? undefined;
+          cursor = result.nextCursor ?? undefined;
           if (!cursor) folderIndex++;
           if (n === 0 && files.size)
             setPage({

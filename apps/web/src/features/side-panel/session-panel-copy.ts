@@ -220,17 +220,9 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     // Files
     "Workspace folder": "工作区",
     "Loading folders…": "正在加载文件夹…",
-    "More folders here than the server lists at once.":
-      "这里的文件夹比服务器一次能列出的多。",
-    "No folders here.": "这里没有文件夹。",
-    "Nothing changed here yet.": "这里还没有改动。",
     "Outside this folder": "工作区之外",
     "{count} changed": "{count} 个有改动",
     "Show the change to {name}": "查看 {name} 的改动",
-    "Shows folders and this session's changed files, not a complete workspace file tree.":
-      "这里显示文件夹和本会话里改过的文件，并非工作区的完整文件树。",
-    "Shows this session's changed files. This server cannot list workspace folders.":
-      "这里显示本会话里改过的文件。服务器不支持列出工作区文件夹。",
     // Changes
     "Uncommitted (Git)": "未提交（Git）",
     "The latest turn's file changes were undone. This list is what Octos recorded in this session; Uncommitted (Git) shows the files as they are now.":

@@ -17,8 +17,8 @@ const CORE_UPGRADE_GUIDE_URL =
  * - 2.0.4-rc.1 (and every later release): `cron/create` / `cron/delete`,
  *   `mcp/connector/*` and `mcp/oauth/*`, `memory.session_scope.v1`,
  *   `session/execution_environment/read`.
- * - 2.1.0: `memory/entries` / `edit` / `delete`,
- *   `profile/skills/install_reviewed`, and the `session/files.list` tree.
+ * - 2.1.0: `memory/entries` / `edit` / `delete` and
+ *   `profile/skills/install_reviewed`.
  */
 export const CORE_RELEASES = {
   scheduledTaskWrites: "2.0.4-rc.1",
@@ -27,7 +27,6 @@ export const CORE_RELEASES = {
   executionEnvironment: "2.0.4-rc.1",
   memoryEditing: "2.1.0",
   reviewedSkillInstall: "2.1.0",
-  workspaceTree: "2.1.0",
 } as const;
 
 export interface CoreUpgrade {
