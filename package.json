@@ -33,9 +33,9 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.65.1",
-    "oxlint": "1.95.0",
-    "prettier": "^3.10.1",
+    "@playwright/test": "1.65.2",
+    "oxlint": "1.96.0",
+    "prettier": "^3.10.2",
     "typescript": "~7.0.2",
     "vitest": "^5.1.2"
   }
