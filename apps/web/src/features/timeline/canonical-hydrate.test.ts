@@ -160,7 +160,7 @@ describe("canonical hydrate recovery", () => {
     const data = snapshot(events, {
       messages: [
         message(0, "user", "Question", { client_message_id: "question" }),
-        message(1, "tool", fullOutput),
+        message(1, "tool", fullOutput, { tool_call_id: "call" }),
         message(2, "user", "Also test it", { client_message_id: "steer1" }),
         message(3, "user", "Also test it", { client_message_id: "steer2" }),
         message(4, "assistant", "The answer", {

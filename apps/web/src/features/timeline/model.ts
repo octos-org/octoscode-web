@@ -1,4 +1,3 @@
-import { toolPreviewPrefix } from "./tool-preview.ts";
 import {
   CORE_UI_METHODS,
   isRecord,
@@ -102,7 +101,6 @@ export function timelineFromHydrate(
       .map((entry) => [entry.id, entry]),
   );
   const toolResultsByCall = new Map<string, number>();
-  const legacyToolRows = new Set<string>();
   for (const message of result.messages ?? []) {
     const turnId = messageTurnId(message);
     if (
@@ -163,7 +161,6 @@ export function timelineFromHydrate(
           ? callId
           : `hydrated:${stableId}`;
       const previous = id === callId ? previousTools.get(id) : undefined;
-      if (!message.tool_call_id) legacyToolRows.add(id);
       hydrateEntry({
         id,
         kind: "tool",
@@ -301,7 +298,7 @@ export function timelineFromHydrate(
       params: envelope,
     });
   }
-  entries = coalesceHydratedTools(entries, replayed, legacyToolRows);
+  entries = orderHydratedTools(entries, replayed);
   if (previousTools.size) {
     entries = entries.map((entry) => {
       const artifactPath = previousTools.get(entry.id)?.artifactPath;
@@ -1162,19 +1159,10 @@ function completeTool(
   });
 }
 
-function normalizedToolOutput(value: string): string {
-  return value.trim().replace(/^Error:\s*/, "");
-}
-
-function coalesceHydratedTools(
+function orderHydratedTools(
   entries: TimelineEntry[],
   replayed: NonNullable<SessionHydrateResult["replayed_envelopes"]>,
-  legacyToolRows: ReadonlySet<string>,
 ): TimelineEntry[] {
-  const cards = new Map<
-    string,
-    { card: TimelineEntry; candidates: TimelineEntry[] }
-  >();
   const starts = new Map<string, { thread: string; seq: number } | null>();
   for (const envelope of replayed) {
     const { type, data } = envelope.payload;
@@ -1194,61 +1182,8 @@ function coalesceHydratedTools(
           : null,
       );
     }
-    if (
-      !legacyToolRows.size ||
-      type !== "tool_end" ||
-      !isRecord(data) ||
-      typeof data.output_preview !== "string"
-    )
-      continue;
-    const preview = normalizedToolOutput(data.output_preview);
-    if (!preview) continue;
-    const truncatedPrefix = toolPreviewPrefix(data.output_preview);
-    const toolId = toolEntryId(envelope.turn_id, data.tool_call_id);
-    const card = entries.find((entry) => entry.id === toolId);
-    if (!card || card.durableToolOutput) continue;
-    const candidates = entries.filter(
-      (entry) =>
-        legacyToolRows.has(entry.id) &&
-        entry.turnId === envelope.turn_id &&
-        (entry.status === "info" || entry.status === card.status) &&
-        (entry.title === "Tool output" ||
-          card.title === "Tool output" ||
-          entry.title === card.title) &&
-        (normalizedToolOutput(entry.body) === preview ||
-          (preview.length >= 80 &&
-            normalizedToolOutput(entry.body).startsWith(preview)) ||
-          (truncatedPrefix !== null &&
-            normalizedToolOutput(entry.body).startsWith(truncatedPrefix))),
-    );
-    cards.set(toolId, { card, candidates });
   }
-  // Legacy rows have no tool_call_id. Require a one-to-one match in both
-  // directions before replacing a raw row; a greedy merge can erase ambiguity
-  // when two calls have the same output. Keep each matched row's full text.
-  const owners = new Map<string, number>();
-  for (const { candidates } of cards.values()) {
-    for (const candidate of candidates) {
-      owners.set(candidate.id, (owners.get(candidate.id) ?? 0) + 1);
-    }
-  }
-  const replacements = new Map<string, TimelineEntry>();
-  const merged = new Set<string>();
-  for (const { card, candidates } of cards.values()) {
-    const match = candidates[0];
-    if (candidates.length !== 1 || !match || owners.get(match.id) !== 1)
-      continue;
-    replacements.set(match.id, {
-      ...match,
-      ...card,
-      title: card.title === "Tool output" ? match.title : card.title,
-      body: match.body,
-    });
-    merged.add(card.id);
-  }
-  const next = entries
-    .filter((entry) => !merged.has(entry.id))
-    .map((entry) => replacements.get(entry.id) ?? entry);
+  const next = entries.slice();
   // Parallel tools can persist in completion order. Restore authoritative
   // start order only inside consecutive, fully identified tool groups.
   // Missing/conflicting starts, raw rows and other content remain boundaries.
