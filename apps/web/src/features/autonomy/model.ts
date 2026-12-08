@@ -1,4 +1,5 @@
 import { describeEvery } from "../cron/schedule-form.ts";
+import { formatCompactTokens } from "../peers/peer-row-view.ts";
 import type { UiText } from "../preferences/ui-text.tsx";
 import type {
   AgentArtifactListResult,
@@ -125,17 +126,7 @@ export function describeGoalStatus(status: string): string {
 
 export function formatGoalBudget(goal: AutonomyGoalRecord): string | null {
   if (goal.token_budget <= 0) return null;
-  return `${formatTokens(goal.tokens_used)} / ${formatTokens(goal.token_budget)} tokens`;
-}
-
-function formatTokens(value: number): string {
-  if (value >= 1_000_000) return `${trim(value / 1_000_000)}M`;
-  if (value >= 1_000) return `${trim(value / 1_000)}k`;
-  return String(value);
-}
-
-function trim(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return `${formatCompactTokens(goal.tokens_used)} / ${formatCompactTokens(goal.token_budget)} tokens`;
 }
 
 export function formatLoopCadence(loop: AutonomyLoopRecord, t: UiText): string {
@@ -346,7 +337,7 @@ export function applyAutonomyNotification(
   }
 }
 
-function upsertLoop(
+export function upsertLoop(
   loops: AutonomyLoopRecord[],
   record: AutonomyLoopRecord,
 ): AutonomyLoopRecord[] {
@@ -357,7 +348,7 @@ function upsertLoop(
   return next;
 }
 
-function upsertMonitor(
+export function upsertMonitor(
   monitors: AutonomyMonitorRecord[],
   record: AutonomyMonitorRecord,
 ): AutonomyMonitorRecord[] {

@@ -1,3 +1,5 @@
+import { assertNever } from "../../shared/guards.ts";
+
 export type ComposerIntent =
   | { kind: "prompt"; text: string }
   | { kind: "interrupt" }
@@ -220,10 +222,6 @@ function implementedIntent(intent: CommandIntent): ComposerIntent | null {
     case "steer":
       return null;
     default:
-      return assertNever(intent);
+      return assertNever(intent, "composer intent");
   }
-}
-
-function assertNever(value: never): never {
-  throw new Error(`Unhandled composer intent ${String(value)}`);
 }

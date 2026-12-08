@@ -1,3 +1,4 @@
+import { boundedErrorMessage } from "../../shared/errors.ts";
 import { randomUUID } from "../../shared/uuid.ts";
 import {
   OctosUiProtocolError,
@@ -141,7 +142,10 @@ export class HistoryCoordinator {
         }
       }
     } catch (cause) {
-      if (current()) this.#publish({ error: errorText(cause) });
+      if (current())
+        this.#publish({
+          error: boundedErrorMessage(cause, "History request failed"),
+        });
     } finally {
       if (ticket === this.#loadGeneration) this.#publish({ loading: false });
     }
@@ -294,11 +298,11 @@ export class HistoryCoordinator {
           if (this.#binding.isCurrent())
             this.#publish({
               uncertain: true,
-              error: `History request outcome is unknown. Inspect server history before trying again. ${errorText(cause)}`,
+              error: `History request outcome is unknown. Inspect server history before trying again. ${boundedErrorMessage(cause, "History request failed")}`,
             });
         } else {
           this.#publish({
-            error: errorText(cause),
+            error: boundedErrorMessage(cause, "History request failed"),
             uncertain: Boolean(
               this.#editMessage && this.#snapshot.forkedSessionId,
             ),
@@ -371,7 +375,7 @@ export class HistoryCoordinator {
       if (accepted.lease.isCurrent()) {
         this.#publish({
           canRetryRefresh: true,
-          error: `The server accepted the history change, but local reconciliation failed. Retry refresh without repeating the change. ${errorText(cause)}`,
+          error: `The server accepted the history change, but local reconciliation failed. Retry refresh without repeating the change. ${boundedErrorMessage(cause, "History request failed")}`,
         });
       } else {
         this.#releaseAccepted();
@@ -436,10 +440,4 @@ function sameTranscript(
       );
     }),
   );
-}
-
-function errorText(cause: unknown): string {
-  return (
-    cause instanceof Error ? cause.message : "History request failed"
-  ).slice(0, 512);
 }

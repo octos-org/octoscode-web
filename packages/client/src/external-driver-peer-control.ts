@@ -5,6 +5,7 @@ import {
   ExternalDriverProtocolError,
   ExternalDriverRefusalError,
   adoptedIdentityIsNativeShared,
+  parseScopedGoal,
   peerSlugIsSafe,
   requireExternalDriverControlCapability,
   requestExternalDriverControl,
@@ -280,26 +281,6 @@ function encodeDispatchTarget(value: unknown): Record<string, unknown> | null {
   return null;
 }
 
-function decodeScopedGoal(value: unknown): DriverScopedGoalView | null {
-  if (value === undefined || value === null) return null;
-  if (!isRecord(value)) return null;
-  if (!isNonEmptyString(value.goal_id)) return null;
-  const out: {
-    goalId: string;
-    taskId?: string;
-    revision?: number;
-  } = { goalId: value.goal_id };
-  if (value.task_id !== undefined) {
-    if (!isNonEmptyString(value.task_id)) return null;
-    out.taskId = value.task_id;
-  }
-  if (value.revision !== undefined) {
-    if (!isNonNegativeInteger(value.revision)) return null;
-    out.revision = value.revision;
-  }
-  return Object.freeze(out);
-}
-
 /**
  * Decode an accepted `peer/dispatch` receipt. Fences ONLY the caller-owned
  * request dimensions (operation id, the REQUESTED MODEL LANE, requested
@@ -331,7 +312,7 @@ function decodePeerDispatchReceipt(
   if (!peerSlugIsSafe(value.slug)) return null;
   if (!isNonNegativeInteger(value.accepted_at_ms)) return null;
   if (!isNonEmptyString(value.payload_digest)) return null;
-  const scopedGoal = decodeScopedGoal(value.scoped_goal);
+  const scopedGoal = parseScopedGoal(value.scoped_goal);
   if (
     scopedGoal === null &&
     value.scoped_goal !== undefined &&

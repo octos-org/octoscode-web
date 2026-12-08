@@ -8,6 +8,7 @@ import {
   type TeamSpendTarget,
   type TeamUsageSummary,
 } from "@octos-org/octoscode-client/team-spend";
+import { errorMessage } from "../../shared/errors.ts";
 import { formatApprovalUsd as formatUsd } from "../approval/approval-presentation.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./TeamManagementSettings.module.css";
@@ -87,9 +88,7 @@ export function TeamSpendSection({
       }
       setCapDrafts(nextCaps);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("Could not load team spend."),
-      );
+      setError(errorMessage(err, t("Could not load team spend.")));
     } finally {
       setLoading(false);
     }
@@ -478,9 +477,7 @@ export function TeamMemberSpendCard({
       })
       .catch((err) => {
         if (!active) return;
-        setError(
-          err instanceof Error ? err.message : t("Could not load team spend."),
-        );
+        setError(errorMessage(err, t("Could not load team spend.")));
       });
     return () => {
       active = false;

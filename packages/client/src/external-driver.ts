@@ -1,8 +1,6 @@
 import { isRecord } from "./rpc.ts";
 import { isNonEmptyString, isNonNegativeInteger } from "./wire-decoders.ts";
 import { isProtocolUuid } from "./protocol-id.ts";
-
-export { isProtocolUuid as isProtocolUuidReexported } from "./protocol-id.ts";
 import {
   buildDriverOperationsRequest,
   classifyDriverGetOperationsResult,
@@ -578,7 +576,7 @@ const RELEASE_ALLOWED = [
 ] as const;
 
 /** Reject any caller-supplied field outside the allowlist (fail closed). */
-function assertOnlyLeaseKeys(
+export function assertOnlyKeys(
   params: Record<string, unknown>,
   allowed: readonly string[],
   method: string,
@@ -592,7 +590,7 @@ function assertOnlyLeaseKeys(
 }
 
 /** Validate the REQUIRED proof fence; returns copied scalars (pre-await). */
-function copyLeaseFence(
+export function copyLeaseFence(
   params: Record<string, unknown>,
   method: string,
   reason: string,
@@ -735,7 +733,7 @@ async function runDriverAcquire(
   if (!isRecord(params)) {
     throw new ExternalDriverProtocolError(method, INVALID_ACQUIRE_ARGS);
   }
-  assertOnlyLeaseKeys(params, ACQUIRE_ALLOWED, method, INVALID_ACQUIRE_ARGS);
+  assertOnlyKeys(params, ACQUIRE_ALLOWED, method, INVALID_ACQUIRE_ARGS);
   const { driverId, expectedRevision, leaseSeconds } = params;
   if (!isNonEmptyString(driverId)) {
     throw new ExternalDriverProtocolError(method, INVALID_ACQUIRE_ARGS);
@@ -768,7 +766,7 @@ async function runDriverRenew(
   if (!isRecord(params)) {
     throw new ExternalDriverProtocolError(method, INVALID_RENEW_ARGS);
   }
-  assertOnlyLeaseKeys(params, RENEW_ALLOWED, method, INVALID_RENEW_ARGS);
+  assertOnlyKeys(params, RENEW_ALLOWED, method, INVALID_RENEW_ARGS);
   const fence = copyLeaseFence(params, method, INVALID_RENEW_ARGS);
   const leaseSeconds = params.leaseSeconds;
   if (!isNonNegativeInteger(leaseSeconds)) {
@@ -796,7 +794,7 @@ async function runDriverRelease(
   if (!isRecord(params)) {
     throw new ExternalDriverProtocolError(method, INVALID_RELEASE_ARGS);
   }
-  assertOnlyLeaseKeys(params, RELEASE_ALLOWED, method, INVALID_RELEASE_ARGS);
+  assertOnlyKeys(params, RELEASE_ALLOWED, method, INVALID_RELEASE_ARGS);
   const fence = copyLeaseFence(params, method, INVALID_RELEASE_ARGS);
   const expectedRevision = params.expectedRevision;
   if (!isNonNegativeInteger(expectedRevision)) {
@@ -1146,7 +1144,7 @@ export interface DispatchReceiptExpectation {
   readonly target: DispatchTarget;
 }
 
-function parseScopedGoal(value: unknown): DriverScopedGoalView | null {
+export function parseScopedGoal(value: unknown): DriverScopedGoalView | null {
   if (isAbsentOrNull(value)) return null;
   if (!isRecord(value)) return null;
   if (!isNonEmptyString(value.goal_id)) return null;

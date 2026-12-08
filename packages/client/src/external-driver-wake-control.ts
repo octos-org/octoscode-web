@@ -2,6 +2,8 @@ import { isRecord } from "./rpc.ts";
 import {
   EXTERNAL_DRIVER_METHODS,
   ExternalDriverProtocolError,
+  assertOnlyKeys,
+  copyLeaseFence,
   requireExternalDriverControlCapability,
   requestExternalDriverControl,
   type ExternalDriverControlContext,
@@ -262,37 +264,6 @@ export interface ExternalDriverWakeCommands {
 }
 
 /** Validate the REQUIRED proof fence; returns copied scalars (pre-await). */
-function copyFence(
-  params: unknown,
-  method: string,
-  reason: string,
-): { driverId: string; epoch: number; controlToken: string } {
-  if (!isRecord(params)) throw new ExternalDriverProtocolError(method, reason);
-  const { driverId, epoch, controlToken } = params;
-  if (!isNonEmptyString(driverId)) {
-    throw new ExternalDriverProtocolError(method, reason);
-  }
-  if (!isU64(epoch)) throw new ExternalDriverProtocolError(method, reason);
-  if (!isNonEmptyString(controlToken)) {
-    throw new ExternalDriverProtocolError(method, reason);
-  }
-  return { driverId, epoch, controlToken };
-}
-
-/** Reject any caller-supplied field outside the allowlist (fail closed). */
-function assertOnlyKeys(
-  params: Record<string, unknown>,
-  allowed: readonly string[],
-  method: string,
-  reason: string,
-): void {
-  for (const key of Object.keys(params)) {
-    if (!allowed.includes(key)) {
-      throw new ExternalDriverProtocolError(method, reason);
-    }
-  }
-}
-
 const CLAIM_ALLOWED = [
   "driverId",
   "epoch",
@@ -314,7 +285,7 @@ async function runWakeClaim(
     throw new ExternalDriverProtocolError(method, INVALID_CLAIM_PARAMS);
   }
   assertOnlyKeys(params, CLAIM_ALLOWED, method, INVALID_CLAIM_PARAMS);
-  const fence = copyFence(params, method, INVALID_CLAIM_PARAMS);
+  const fence = copyLeaseFence(params, method, INVALID_CLAIM_PARAMS);
   const { mailboxCursor, limit, ttlSeconds } = params;
   if (mailboxCursor !== undefined && !isNonEmptyString(mailboxCursor)) {
     throw new ExternalDriverProtocolError(method, INVALID_CLAIM_PARAMS);
@@ -360,7 +331,7 @@ async function runWakeAck(
     throw new ExternalDriverProtocolError(method, INVALID_ACK_PARAMS);
   }
   assertOnlyKeys(params, ACK_ALLOWED, method, INVALID_ACK_PARAMS);
-  const fence = copyFence(params, method, INVALID_ACK_PARAMS);
+  const fence = copyLeaseFence(params, method, INVALID_ACK_PARAMS);
   const { claimToken, sequences, operationIds } = params;
   if (!isNonEmptyString(claimToken)) {
     throw new ExternalDriverProtocolError(method, INVALID_ACK_PARAMS);

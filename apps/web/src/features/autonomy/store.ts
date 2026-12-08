@@ -13,6 +13,8 @@ import {
   applyAutonomyNotification,
   OperationTracker,
   resetAutonomyForSession,
+  upsertLoop,
+  upsertMonitor,
   type AutonomyRuntimeState,
 } from "./model.ts";
 import type { LoopCreationInput } from "./loop-creation.ts";
@@ -935,30 +937,6 @@ function notificationResource(notification: AutonomyNotification): Resource {
     case "agent_updated":
       return "agents";
   }
-}
-
-function upsertLoop(
-  loops: AutonomyRuntimeState["loops"],
-  record: AutonomyRuntimeState["loops"][number],
-): AutonomyRuntimeState["loops"] {
-  const index = loops.findIndex((entry) => entry.loop_id === record.loop_id);
-  if (index < 0) return [record, ...loops];
-  const next = loops.slice();
-  next[index] = record;
-  return next;
-}
-
-function upsertMonitor(
-  monitors: AutonomyRuntimeState["monitors"],
-  record: AutonomyRuntimeState["monitors"][number],
-): AutonomyRuntimeState["monitors"] {
-  const index = monitors.findIndex(
-    (entry) => entry.monitor_id === record.monitor_id,
-  );
-  if (index < 0) return [record, ...monitors];
-  const next = monitors.slice();
-  next[index] = record;
-  return next;
 }
 
 function goalCanTransition(status: string): boolean {

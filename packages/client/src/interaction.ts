@@ -250,9 +250,3 @@ function parseQuestion(value: unknown): UserQuestion | null {
     allowFreeText: value.allow_free_text === true,
   };
 }
-
-// Compatibility re-export: response decoders moved to interaction-responses.ts.
-export {
-  parseApprovalRespondResult,
-  parseUserQuestionRespondResult,
-} from "./interaction-responses.ts";

@@ -601,10 +601,7 @@ export class ActiveSessionRuntime<
     } catch (reason) {
       if (this.#authority !== authority || read !== this.#capabilityRead)
         return;
-      this.#logDiagnostic(
-        "failed",
-        reason instanceof Error ? reason.message : String(reason),
-      );
+      this.#logDiagnostic("failed", errorMessage(reason));
       this.#publish();
     }
   }

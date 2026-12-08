@@ -1,4 +1,5 @@
 import { errorMessage } from "../../shared/errors.ts";
+import { isRecord } from "../../shared/guards.ts";
 import { redactSecrets, type FailureFacts } from "./diagnostics.tsx";
 
 /**
@@ -28,10 +29,6 @@ export function failureFacts(
     else if (typeof value === "number") facts[key] = String(value);
   }
   return { ...facts, ...extra };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 /**
