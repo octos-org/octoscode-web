@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { boundedErrorMessage } from "../../shared/errors.ts";
 import {
   applyContextNotification,
   CORE_UI_METHODS,
@@ -78,7 +79,8 @@ export function ContextDialog({
       });
     });
     void refresh().catch((cause: unknown) => {
-      if (mounted.current) setError(errorText(cause));
+      if (mounted.current)
+        setError(boundedErrorMessage(cause, "Context request failed"));
     });
     return () => {
       mounted.current = false;
@@ -116,7 +118,8 @@ export function ContextDialog({
       }
       if (mounted.current) await refresh();
     } catch (cause) {
-      if (mounted.current) setError(errorText(cause));
+      if (mounted.current)
+        setError(boundedErrorMessage(cause, "Context request failed"));
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
@@ -186,10 +189,4 @@ export function ContextDialog({
       </details>
     </ModalSurface>
   );
-}
-
-function errorText(cause: unknown): string {
-  return (
-    cause instanceof Error ? cause.message : "Context request failed"
-  ).slice(0, 512);
 }

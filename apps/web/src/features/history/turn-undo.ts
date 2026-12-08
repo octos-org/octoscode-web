@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { boundedErrorMessage } from "../../shared/errors.ts";
 import type {
   SnapshotList,
   WorkspaceSnapshot,
@@ -172,7 +173,8 @@ class TurnUndoController {
       try {
         lease = binding.acquire("undo");
       } catch (cause) {
-        failure = { action, kind: "blocked", detail: errorText(cause) };
+        const detail = boundedErrorMessage(cause, "The request failed.");
+        failure = { action, kind: "blocked", detail };
         return;
       }
       const commands = await binding.commands();
@@ -238,17 +240,14 @@ class TurnUndoController {
       try {
         await lease.rehydrate();
       } catch (cause) {
-        failure = { action, kind: "refresh", detail: errorText(cause) };
+        const detail = boundedErrorMessage(cause, "The request failed.");
+        failure = { action, kind: "refresh", detail };
       }
     } catch (cause) {
-      if (!submitted)
-        failure = { action, kind: "unsent", detail: errorText(cause) };
+      const detail = boundedErrorMessage(cause, "The request failed.");
+      if (!submitted) failure = { action, kind: "unsent", detail };
       else if (cause instanceof OctosUiProtocolError) {
-        failure = {
-          action,
-          kind: refusalKind(cause),
-          detail: errorText(cause),
-        };
+        failure = { action, kind: refusalKind(cause), detail };
         // Core records the current state before it refuses a conflicting or
         // failing restore: that point is this tab's own (read, not a retry).
         if (fresh) await this.#adoptRefused(fresh);
@@ -256,7 +255,7 @@ class TurnUndoController {
         // Sent and unanswered: the files may or may not have changed. Never
         // replay; refresh what can be refreshed, read Core's list again (a
         // read, not a retry) and say so.
-        failure = { action, kind: "uncertain", detail: errorText(cause) };
+        failure = { action, kind: "uncertain", detail };
         try {
           if (lease?.isCurrent()) {
             await lease.rehydrate();
@@ -462,13 +461,6 @@ function writeRecords(
   } catch {
     // A full or denied store only costs the way back after a reload.
   }
-}
-
-function errorText(cause: unknown): string {
-  return (cause instanceof Error ? cause.message : "The request failed.").slice(
-    0,
-    512,
-  );
 }
 
 /**
