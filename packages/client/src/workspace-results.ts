@@ -1,5 +1,9 @@
 import { isRecord } from "./rpc.ts";
-import { isNonEmptyString, isNonNegativeInteger } from "./wire-decoders.ts";
+import {
+  isNonEmptyString,
+  isNonNegativeInteger,
+  optionalString,
+} from "./wire-decoders.ts";
 import type {
   LaunchResolveResult,
   SessionDeleteResult,
@@ -214,10 +218,4 @@ function optionalStringsValid(
   return keys.every(
     (key) => value[key] === undefined || typeof value[key] === "string",
   );
-}
-
-function optionalString<Key extends string>(value: unknown, key: Key) {
-  return typeof value === "string"
-    ? ({ [key]: value } as Record<Key, string>)
-    : {};
 }

@@ -1,16 +1,16 @@
 import { isRecord } from "./rpc.ts";
-import type {
-  PeerPrepareResult,
-  PeerGatherResult,
-  PeerFleetEntry,
-  PeerGatherEntry,
-  PeerExecution,
-  PeerTurnOutcomeRecord,
+import {
+  parsePeerFleetEntry,
+  type PeerPrepareResult,
+  type PeerGatherResult,
+  type PeerFleetEntry,
+  type PeerGatherEntry,
+  type PeerExecution,
+  type PeerTurnOutcomeRecord,
 } from "./peer-protocol.ts";
 // Keep receipt-only validation out of the background lifecycle subscription path.
 const text = (v: unknown): v is string =>
   typeof v === "string" && v.trim().length > 0;
-const profile = (v: unknown): v is string => text(v) && !/[:#\s]/u.test(v);
 const slug = (v: unknown): v is string =>
   typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(v);
 const uint = (v: unknown): v is number =>
@@ -31,28 +31,6 @@ const PEER_TURN_OUTCOMES: ReadonlySet<PeerTurnOutcomeRecord> = new Set([
   "interrupted",
   "rate_limited",
 ]);
-function parsePeerFleetEntry(value: unknown): PeerFleetEntry | null {
-  if (
-    !isRecord(value) ||
-    !slug(value.slug) ||
-    value.topic !== `peer-${value.slug}` ||
-    !profile(value.profile_id) ||
-    !text(value.cwd) ||
-    !text(value.brief_path) ||
-    !optionalText(value.worktree_branch)
-  )
-    return null;
-  return {
-    slug: value.slug,
-    topic: value.topic,
-    profile_id: value.profile_id,
-    cwd: value.cwd,
-    brief_path: value.brief_path,
-    ...(typeof value.worktree_branch === "string"
-      ? { worktree_branch: value.worktree_branch }
-      : {}),
-  };
-}
 
 export function parsePeerPrepareResult(
   value: unknown,

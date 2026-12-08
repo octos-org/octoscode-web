@@ -2,6 +2,7 @@ import { isRecord } from "./rpc.ts";
 import {
   isNonEmptyString,
   isNonNegativeInteger,
+  isString,
   isStringArray,
 } from "./wire-decoders.ts";
 
@@ -89,10 +90,6 @@ export function isProjectionPayloadData(type: string, data: unknown): boolean {
       // An unrecognized event can be skipped without creating a sequence gap.
       return true;
   }
-}
-
-function isString(value: unknown): value is string {
-  return typeof value === "string";
 }
 
 function optional(value: unknown, check: (value: unknown) => boolean): boolean {

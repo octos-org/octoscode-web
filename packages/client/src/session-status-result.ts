@@ -1,6 +1,11 @@
 import { isRecord } from "./rpc.ts";
 import type { SessionStatusReadResult, SessionUsageStatus } from "./types.ts";
 import { parseContextSnapshot } from "./context.ts";
+import {
+  copyOptionalStrings,
+  isNonNegativeInteger as isU64,
+  isString,
+} from "./wire-decoders.ts";
 
 export function parseSessionStatusReadResult(
   value: unknown,
@@ -169,25 +174,7 @@ function typeLabel(value: unknown): "undefined" | "null" | "string" | "other" {
   if (value === null) return "null";
   return typeof value === "string" ? "string" : "other";
 }
-function copyOptionalStrings<const Keys extends readonly string[]>(
-  value: Record<string, unknown>,
-  keys: Keys,
-): Partial<Record<Keys[number], string>> {
-  return Object.fromEntries(
-    keys.flatMap((key) =>
-      typeof value[key] === "string" ? [[key, value[key]]] : [],
-    ),
-  ) as Partial<Record<Keys[number], string>>;
-}
-
-function isString(value: unknown): value is string {
-  return typeof value === "string";
-}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
-}
-
-function isU64(value: unknown): value is number {
-  return Number.isSafeInteger(value) && Number(value) >= 0;
 }
