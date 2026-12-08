@@ -4769,6 +4769,46 @@ const catalog: Readonly<Record<string, string>> = {
   "Always allow this kind…": "以后这一类都允许…",
   "Approve this deletion once": "仅批准这次删除",
 
+  // N191: push the session's branch, open its pull request, follow its CI.
+  "Remote and pull request": "远端和合并请求",
+  "Push branch": "推送分支",
+  "Pushing…": "正在推送…",
+  "Pushed {branch} to {remote}.": "已把 {branch} 推送到 {remote}。",
+  "Waiting for approval. Approve or deny the request in the conversation.":
+    "等待审批。请在对话里批准或拒绝这个请求。",
+  "Pull request title": "合并请求标题",
+  "Description (optional)": "说明（可选）",
+  "Open as draft": "以草稿打开",
+  "Open pull request": "打开合并请求",
+  Draft: "草稿",
+  "Open for review": "待审查",
+  "CI passing ({passed} of {total})": "CI 通过（{passed}/{total}）",
+  "CI failing ({failed} of {total})": "CI 失败（{failed}/{total}）",
+  "CI running ({pending} of {total})": "CI 运行中（{pending}/{total}）",
+  "No CI checks": "没有 CI 检查",
+  "CI checks": "CI 检查",
+  Details: "详情",
+  "Ask Octos to fix the failing checks": "让 Octos 修复失败的检查",
+  "The branch has commits the pull request doesn't have yet. Push to update it.":
+    "分支上有合并请求还没有的提交。推送后即可更新。",
+  "CI is failing on pull request #{number} ({url}). Failing checks: {checks}. Find the cause, fix it and commit the fix. Don't push; I'll push from the session panel.":
+    "合并请求 #{number}（{url}）的 CI 失败了。失败的检查：{checks}。请找出原因、修好并提交，不要推送，我会在会话面板里推送。",
+  "This session is read-only: it can't push or open pull requests.":
+    "这个会话是只读的，不能推送，也不能打开合并请求。",
+  "The request was not approved, so nothing was sent.":
+    "请求没有获批，什么都没有发出。",
+  "This workspace's approval rules block it, so nothing was sent.":
+    "这个工作区的审批规则不允许这样做，什么都没有发出。",
+  "Opening a pull request needs a forge token configured on the server.":
+    "打开合并请求需要先在服务器上配置代码托管平台的令牌。",
+  "The server is not allowed to reach this forge. Allow its host on the server first.":
+    "服务器不允许访问这个代码托管平台，请先在服务器上放行它的主机。",
+  "This workspace has no Git remote named origin.":
+    "这个工作区没有名为 origin 的 Git 远端。",
+  "The Git remote origin is not a GitHub or Gitea address Octos can use.":
+    "Git 远端 origin 不是 Octos 能用的 GitHub 或 Gitea 地址。",
+  "Check out a branch before pushing.": "请先切到一个分支再推送。",
+
   // Isolated per-session Git worktree (N179).
   "Isolated Git worktree": "独立 Git 工作树",
   "Isolated Git worktree: {branch}": "独立 Git 工作树：{branch}",

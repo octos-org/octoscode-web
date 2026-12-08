@@ -134,6 +134,7 @@ import {
 import { supportsSessionWorktree } from "@octos-org/octoscode-client/worktree";
 import { SnapshotToggleNotice } from "../features/review/SnapshotToggleNotice.tsx";
 import { useSessionWorktree } from "../features/review/use-session-worktree.ts";
+import { useSessionRemote } from "../features/review/use-session-remote.ts";
 import type { DiscoveryTarget } from "../features/discovery/registry.ts";
 import { AttachmentTray } from "../features/media/AttachmentTray.tsx";
 import { attachmentRejectionNotice } from "../features/media/rejection-notice.ts";
@@ -4410,6 +4411,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
     },
   });
+  const sessionRemote = useSessionRemote({
+    client: protocol.client,
+    capabilities: session.capabilities,
+    sessionId:
+      !chatOnScreen && !teamReviewer
+        ? (session.opened?.session_id ?? null)
+        : null,
+    sessionRef: session.opened?.session_ref ?? null,
+    // Re-read once a turn settles (it may have committed) or the session's
+    // permission changes (it decides whether this session may push).
+    refreshKey: `${activeTurnId ? "" : latestTurnId}|${safety.permission.result?.current.mode ?? ""}`,
+  });
   const pendingWorktreeCreateRef = useRef<string | null>(null);
   useEffect(() => {
     const pending = pendingWorktreeCreateRef.current;
@@ -4512,6 +4525,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
       diffReview={safety.diffReview}
       worktree={teamReviewer ? null : sessionWorktree}
+      remote={sessionRemote}
+      onFixChecks={(prompt) => void submit(prompt)}
       turnActive={Boolean(activeTurnId)}
       onOpenPreview={(previewId) => void safety.openDiffReview(previewId)}
       onRefreshChanges={() => void safety.openDiffReview()}

@@ -14,6 +14,7 @@ import type {
 } from "@octos-org/octoscode-client/protocol";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
 import type { SessionWorktreeState } from "../review/use-session-worktree.ts";
+import type { SessionRemoteState } from "../review/use-session-remote.ts";
 import type { SupervisedTask } from "../supervision/model.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
@@ -77,6 +78,8 @@ export interface SessionPanelHostProps {
   branchAtOpen?: string | null;
   turnCommit?: TurnCommitCommands | null;
   worktree?: SessionWorktreeState | null;
+  remote?: SessionRemoteState | null;
+  onFixChecks?: ((prompt: string) => void) | null;
   turnActive?: boolean;
   diffReview: DiffReviewRuntimeState;
   onOpenPreview: (previewId: string) => void;
@@ -326,6 +329,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
             branchAtOpen={props.branchAtOpen ?? null}
             turnCommit={props.turnCommit ?? null}
             worktree={props.worktree ?? null}
+            remote={props.remote ?? null}
+            onFixChecks={props.onFixChecks ?? null}
             turnActive={props.turnActive ?? false}
             state={
               props.selectedPath &&

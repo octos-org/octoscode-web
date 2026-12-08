@@ -2,6 +2,8 @@ import { useId, useMemo, useSyncExternalStore } from "react";
 import { TurnCommit } from "./TurnCommit.tsx";
 import { SessionWorktreeCard } from "./SessionWorktreeCard.tsx";
 import type { SessionWorktreeState } from "./use-session-worktree.ts";
+import { SessionRemoteCard } from "./SessionRemoteCard.tsx";
+import type { SessionRemoteState } from "./use-session-remote.ts";
 import type {
   TurnCommitCommands,
   DiffPreviewLine,
@@ -26,6 +28,8 @@ interface ChangesViewProps {
   branchAtOpen?: string | null;
   turnCommit?: TurnCommitCommands | null;
   worktree?: SessionWorktreeState | null;
+  remote?: SessionRemoteState | null;
+  onFixChecks?: ((prompt: string) => void) | null;
   turnActive?: boolean;
   state: DiffReviewRuntimeState;
   /** Files this Session's tools touched, newest first. */
@@ -47,6 +51,8 @@ export function ChangesView({
   branchAtOpen,
   turnCommit,
   worktree,
+  remote,
+  onFixChecks = null,
   turnActive = false,
   state,
   changes,
@@ -132,6 +138,13 @@ export function ChangesView({
       </div>
       {worktree?.supported ? (
         <SessionWorktreeCard worktree={worktree} turnActive={turnActive} />
+      ) : null}
+      {remote?.supported ? (
+        <SessionRemoteCard
+          remote={remote}
+          turnActive={turnActive}
+          onFixChecks={onFixChecks}
+        />
       ) : null}
       {branchAtOpen && !commitCommands && !worktree?.info?.active && (
         <small>
