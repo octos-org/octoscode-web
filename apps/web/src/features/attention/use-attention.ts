@@ -12,13 +12,11 @@ import {
 } from "@octos-org/octoscode-client/protocol";
 import { matchesSessionScope } from "../session/scope.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
-import type {
-  BackgroundTurnSessionScope,
-  BackgroundTurnSnapshot,
-} from "../session/background-turn-manager.ts";
 import {
   AttentionTracker,
   type AttentionState,
+  type BackgroundTurnSessionScope,
+  type BackgroundTurnSnapshot,
   attentionTitle,
   foregroundAttentionTurns,
 } from "./model.ts";

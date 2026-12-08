@@ -35,8 +35,10 @@ import type {
   ActiveSessionRuntimeEvent,
   ActiveSessionRuntimeSnapshot,
 } from "./active-session-runtime.ts";
-import type { BackgroundTurnSnapshot } from "./background-turn-manager.ts";
-import { foregroundAttentionTurns } from "../attention/model.ts";
+import {
+  foregroundAttentionTurns,
+  type BackgroundTurnSnapshot,
+} from "../attention/model.ts";
 import type {
   SessionRecordManager,
   SessionRecord,

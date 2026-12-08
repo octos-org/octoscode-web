@@ -6,8 +6,7 @@ import type {
 } from "@octos-org/octoscode-client/protocol";
 import { serverTimeRange } from "../cron/server-clock.ts";
 import { useRunOutcomes } from "../cron/use-run-outcomes.ts";
-import type { BackgroundTurnSessionScope } from "../session/background-turn-manager.ts";
-import type { AttentionState } from "./model.ts";
+import type { AttentionState, BackgroundTurnSessionScope } from "./model.ts";
 
 interface Props {
   client: OctosUiClient;

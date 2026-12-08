@@ -412,7 +412,7 @@ import { backgroundSessionState } from "../features/session/background-session-s
 import { sessionTitleFromPrompt } from "../features/session/session-title.ts";
 import { SampleWorkspaceButton } from "../features/sample-workspace/SampleWorkspaceButton.tsx";
 import { ModeHome } from "../features/work-mode/ModeHome.tsx";
-import type { BackgroundTurnSessionScope } from "../features/session/background-turn-manager.ts";
+import type { BackgroundTurnSessionScope } from "../features/attention/model.ts";
 import { SaveMyTemplateDialog } from "../features/templates/SaveMyTemplateDialog.tsx";
 import {
   deleteMyTemplate,
