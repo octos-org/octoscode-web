@@ -677,6 +677,8 @@ export interface SessionHydrateResult {
   replayed_envelopes?: ProjectionEnvelopeV2[];
   replayed_tool_envelopes?: ProjectionEnvelopeV2[];
   file_mutations?: HydratedFileMutation[];
+  /** Retained `router/failover` events, oldest first (octos#4084). */
+  router_failovers?: unknown[];
   /** Optional bounded canonical replay and continuation checkpoints (Core #2296). */
   replayed_projection_envelopes?: ProjectionEnvelopeV2[];
   projection_thread_sequences?: Record<string, number>;

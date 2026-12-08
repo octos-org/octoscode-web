@@ -388,10 +388,44 @@ export function timelineFromHydrate(
         }
       : entry;
   });
+  for (const failover of result.router_failovers ?? [])
+    if (isRecord(failover)) entries = withFailover(entries, failover);
   return withHydratedTurnTiming(
     withoutHydratedTiming(withHydratedTurnOutcome(entries, result)),
     result,
   );
+}
+
+/**
+ * The model-switch line of a `router/failover` (live or from hydrate), right
+ * after its turn's input. One row per turn; a later switch updates it. An
+ * event without `turn_id` (older Core) belongs to the latest turn.
+ */
+function withFailover(
+  entries: readonly TimelineEntry[],
+  params: Record<string, unknown>,
+): TimelineEntry[] {
+  const turnId =
+    typeof params.turn_id === "string" && params.turn_id
+      ? params.turn_id
+      : entries.findLast((entry) => entry.turnId)?.turnId;
+  const from = providerModel(stringOf(params.from_provider));
+  const to = providerModel(stringOf(params.to_provider));
+  if (!turnId || !to) return entries.slice();
+  const row: TimelineEntry = {
+    id: `failover:${turnId}`,
+    kind: "system",
+    title: "Switched to the fallback model",
+    body: `${from || "?"} → ${to}: ${failoverReason(stringOf(params.reason))}`,
+    status: "info",
+    turnId,
+  };
+  if (entries.some((entry) => entry.id === row.id)) return upsert(entries, row);
+  const input = entries.findLastIndex(
+    (entry) => entry.turnId === turnId && entry.kind === "user",
+  );
+  if (input < 0) return [...entries, row];
+  return [...entries.slice(0, input + 1), row, ...entries.slice(input + 1)];
 }
 
 export function withHydratedTurnOutcome(
@@ -635,22 +669,8 @@ export function foldNotification(
           : entry,
       );
     }
-    case CORE_UI_METHODS.ROUTER_FAILOVER: {
-      // Core names no turn: the switch belongs to the turn now running. One
-      // row per turn; a later switch in the same turn updates it.
-      const failoverTurn = entries.findLast((entry) => entry.turnId)?.turnId;
-      const from = providerModel(stringOf(params.from_provider));
-      const to = providerModel(stringOf(params.to_provider));
-      if (!failoverTurn || !to) return entries.slice();
-      return upsert(entries, {
-        id: `failover:${failoverTurn}`,
-        kind: "system",
-        title: "Switched to the fallback model",
-        body: `${from || "?"} → ${to}: ${failoverReason(stringOf(params.reason))}`,
-        status: "info",
-        turnId: failoverTurn,
-      });
-    }
+    case CORE_UI_METHODS.ROUTER_FAILOVER:
+      return withFailover(entries, params);
     case CORE_UI_METHODS.WARNING:
       return addSystemMessage(
         entries,
