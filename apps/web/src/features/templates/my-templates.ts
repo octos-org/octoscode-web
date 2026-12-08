@@ -1,3 +1,4 @@
+import { serverOrigin } from "../connection/validation.ts";
 import type { TaskTemplate } from "./task-templates.ts";
 
 /**
@@ -23,13 +24,6 @@ const MY_TEMPLATE_KEYS = new Set([
   "mode",
   "createdAt",
 ]);
-
-function serverOrigin(endpoint: string): string {
-  const url = new URL(endpoint);
-  if (url.protocol === "ws:") url.protocol = "http:";
-  if (url.protocol === "wss:") url.protocol = "https:";
-  return url.origin;
-}
 
 export interface MyTemplate {
   id: string;

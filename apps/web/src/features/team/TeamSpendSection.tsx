@@ -8,12 +8,9 @@ import {
   type TeamSpendTarget,
   type TeamUsageSummary,
 } from "@octos-org/octoscode-client/team-spend";
+import { formatApprovalUsd as formatUsd } from "../approval/approval-presentation.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./TeamManagementSettings.module.css";
-
-function formatUsd(microusd: number): string {
-  return `$${(microusd / 1_000_000).toFixed(4)}`;
-}
 
 function parseUsdInput(raw: string): number | null | "invalid" {
   const trimmed = raw.trim();

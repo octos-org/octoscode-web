@@ -15,3 +15,11 @@ export function connectionEndpointError(endpoint: string): string | null {
   }
   return null;
 }
+
+/** HTTP(S) origin corresponding to a configured HTTP(S) or WS(S) server endpoint. */
+export function serverOrigin(endpoint: string): string {
+  const url = new URL(endpoint);
+  if (url.protocol === "ws:") url.protocol = "http:";
+  if (url.protocol === "wss:") url.protocol = "https:";
+  return url.origin;
+}

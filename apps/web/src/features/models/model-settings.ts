@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/errors.ts";
 import {
   APPUI_ONBOARDING_METHODS,
   supportsMethod,
@@ -219,12 +220,12 @@ export class ModelSettingsController {
         assertProfile(configurationResult.value.profile_id, profileId);
         configuration = configurationResult.value;
       } else if (configurationResult.status === "rejected") {
-        errors.push(errorText(configurationResult.reason));
+        errors.push(errorMessage(configurationResult.reason));
       }
       if (catalogResult.status === "fulfilled") {
         catalog = catalogResult.value;
       } else if (catalogResult.status === "rejected") {
-        errors.push(errorText(catalogResult.reason));
+        errors.push(errorMessage(catalogResult.reason));
       }
       this.#update({
         configuration,
@@ -509,7 +510,7 @@ export function redactModelSettingsError(
   reason: unknown,
   secret?: string,
 ): string {
-  let message = errorText(reason);
+  let message = errorMessage(reason);
   const candidates = [secret, secret?.trim()].filter(
     (candidate): candidate is string => Boolean(candidate),
   );
@@ -616,10 +617,6 @@ function optionalText(value: string | undefined): string | undefined {
 function normalizedSecret(value: string | undefined): string | undefined {
   const normalized = value?.trim();
   return normalized || undefined;
-}
-
-function errorText(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
 }
 
 type Settled<T> =

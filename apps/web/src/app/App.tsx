@@ -222,7 +222,10 @@ import {
   writeShowThinking,
   SHOW_THINKING_KEY,
 } from "../features/reasoning/show-thinking.ts";
-import { resolveActiveSessionKey } from "./active-session-key.ts";
+import {
+  resolveActiveSessionKey,
+  workspaceSessionKey,
+} from "./active-session-key.ts";
 import {
   ConnectionPanel,
   type ConnectionDraft,
@@ -3430,8 +3433,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               showLocalReport({
                 kind: "copy",
                 outcome: "failed",
-                reason:
-                  reason instanceof Error ? reason.message : String(reason),
+                reason: errorMessage(reason),
               }),
             );
         } catch {
@@ -3507,7 +3509,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     } catch (reason) {
       setReadOnlyNoticeError({
         key: noticeKey,
-        message: reason instanceof Error ? reason.message : String(reason),
+        message: errorMessage(reason),
       });
     } finally {
       setPermissionRetryBusyTurnId(null);
@@ -11752,14 +11754,6 @@ function browserLocalStorage(): Storage | null {
   } catch {
     return null;
   }
-}
-
-function workspaceSessionKey(
-  workspacePath: string,
-  profileId: string,
-  sessionId: string,
-): string {
-  return JSON.stringify([workspacePath, profileId, sessionId]);
 }
 
 /** Round 3 item 6: the row's stamped request → the panel's wire shape. */

@@ -1,4 +1,7 @@
-import { connectionEndpointError } from "../connection/validation.ts";
+import {
+  connectionEndpointError,
+  serverOrigin,
+} from "../connection/validation.ts";
 import {
   parseSessionDrafts,
   type SessionDraftRecord,
@@ -108,11 +111,4 @@ function storedKeys(storage: Storage, scope: string): string[] {
     if (key?.startsWith(scope)) keys.push(key);
   }
   return keys;
-}
-
-function serverOrigin(endpoint: string): string {
-  const url = new URL(endpoint);
-  if (url.protocol === "ws:") url.protocol = "http:";
-  if (url.protocol === "wss:") url.protocol = "https:";
-  return url.origin;
 }
