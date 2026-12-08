@@ -102,7 +102,7 @@ export function parseAnsi(line: string): AnsiToken[] {
  * reports its exact line count. A failed command (non-zero exit) instead
  * keeps the tail wide open from the stderr section so the error shows.
  */
-export const FOLD_LINES = 12;
+const FOLD_LINES = 12;
 
 export interface OutputFold {
   lines: string[];

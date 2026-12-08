@@ -107,7 +107,7 @@ export interface TeamWsEntry {
   revision: number;
 }
 
-export async function teamRevocationFixture(
+async function teamRevocationFixture(
   page: Page,
   initialWorkspaces: TeamWsEntry[],
   initialListMode: "ready" | "hold" | "error" = "ready",
@@ -230,7 +230,7 @@ export async function openWorkspacePath(page: Page, cwd: string) {
   await pathInput.press("Enter");
 }
 
-export async function openEditorAWithBetaRecent(page: Page) {
+async function openEditorAWithBetaRecent(page: Page) {
   await startSession(page, "/workspace/beta");
   const addBtn = page.getByRole("button", { name: "Add workspace" });
   await addBtn.click();
@@ -250,7 +250,7 @@ export async function openEditorAWithBetaRecent(page: Page) {
   await box.fill("Unsent draft on A");
 }
 
-export async function expectEditorAIntact(page: Page) {
+async function expectEditorAIntact(page: Page) {
   const conversation = page.getByRole("region", { name: "Conversation" });
   await expect(page.locator(".team-seat-chip")).toHaveText("Editor seat");
   await expect(page.getByTestId("team-revoked-state")).toHaveCount(0);

@@ -19,11 +19,7 @@ import { structuredWritePath, writtenArtifactPath } from "./artifact-tools.ts";
 
 // The entry shape and the shell-side reducers live in `entry-model.ts` so the
 // app shell can write a system notice without loading the transcript fold.
-export {
-  addSystemMessage,
-  terminalTurnId,
-  timelineActivity,
-} from "./entry-model.ts";
+export { addSystemMessage, terminalTurnId } from "./entry-model.ts";
 export type { TimelineEntry } from "./entry-model.ts";
 
 export interface HydratedAssistantIdentity {

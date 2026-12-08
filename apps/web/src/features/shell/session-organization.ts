@@ -95,7 +95,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
  * Strict versioned parser for localStorage and future N94 import validation.
  * Rejects unknown keys (including tokens, credentials, or transcripts).
  */
-export function parseSessionOrganization(
+function parseSessionOrganization(
   raw: string | null,
 ): SessionOrganizationV1 | null {
   if (!raw) return null;

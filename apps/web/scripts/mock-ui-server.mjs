@@ -322,14 +322,6 @@ function snapshotListing(state) {
   };
 }
 const turnStateBySession = new Map();
-// Controlled terminal-release barrier. Each /__test__/terminal/hold-next arms
-// exactly ONE future completion tail (browser or peer): when that tail fires
-// it parks in heldTerminals (keyed by session) until an explicit per-Session
-// release. A queued A2 therefore drains the moment A1's terminal is released
-// (it is never held), while a cohort barrier (12+3) arms as many tails as it
-// will start. reset disarms every remaining arm and flushes held terminals.
-let holdNextTerminal = 0;
-const heldTerminals = new Map(); // sessionId -> { emit, turnId }
 // Native-peer lifecycle, mirroring Core's exact contract. A peer is NOT a
 // fabricated active row: the master transport first sends `peer/prepare`
 // with the Core fleet parameter `n`; the fixture answers with that many
@@ -1150,32 +1142,6 @@ const http = createServer(async (request, response) => {
     }
     return end(204);
   }
-  if (
-    request.method === "POST" &&
-    request.url === "/__test__/terminal/hold-next"
-  ) {
-    holdNextTerminal += 1;
-    return end(204);
-  }
-  if (request.method === "GET" && request.url === "/__test__/terminal/state") {
-    return json(200, {
-      armed: holdNextTerminal,
-      held: [...heldTerminals.entries()].map(([sessionId, held]) => ({
-        session_id: sessionId,
-        turn_id: held.turnId,
-      })),
-    });
-  }
-  if (request.method === "POST" && pathname === "/__test__/terminal/release") {
-    const sessionId = url.searchParams.get("session_id");
-    const held = sessionId ? heldTerminals.get(sessionId) : undefined;
-    if (!held) {
-      return end(409, "There is no held terminal for this Session");
-    }
-    heldTerminals.delete(sessionId);
-    held.emit();
-    return end(204);
-  }
   end(404, "Octoscode AppUI fixture only");
 });
 sockets = new WebSocketServer({
@@ -1511,7 +1477,6 @@ sockets.on("connection", (socket, request) => {
           continue;
         }
         if (interruptedOwner && state.activeTurn) {
-          heldTerminals.delete(sessionId);
           // Core rc.11 kills connection-owned turns when the owner
           // disconnects. Persist an interrupted terminal so a later hydrate
           // reports the documented recovery instead of a fabricated success.
@@ -2434,10 +2399,8 @@ sockets.on("connection", (socket, request) => {
           ownerSocket: socket,
           ownerKind: "socket",
           emitSeq,
-          holdTerminal: holdNextTerminal > 0,
           admittedAt: new Date(),
         };
-        if (state.activeTurn.holdTerminal) holdNextTerminal -= 1;
         const interaction = streamTurn(
           socket,
           sessionId,
@@ -3979,15 +3942,6 @@ function streamTurn(socket, sessionId, params, nextCursor) {
         settleState.activeTurn = null;
       }
     };
-    // Controlled terminal-release barrier: each /__test__/terminal/hold-next
-    // arms ONE future completion tail. When that single turn's tail fires it
-    // parks in heldTerminals (keyed by session) until an explicit
-    // per-Session release — never holding later turns, so a queued A2 can
-    // drain once A1's terminal is released. Release consumes the hold.
-    if (sessionStateBySessionId.get(sessionId)?.activeTurn?.holdTerminal) {
-      heldTerminals.set(sessionId, { turnId, emit: emitTail });
-      return;
-    }
     emitTail();
   }, 350);
   return null;

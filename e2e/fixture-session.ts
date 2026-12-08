@@ -8,7 +8,6 @@ import {
 
 /** The mock fixture server the e2e project starts (apps/web/scripts/mock-ui-server.mjs). */
 export const FIXTURE_ORIGIN = `http://127.0.0.1:${process.env.OCTOSCODE_E2E_FIXTURE_PORT ?? "50080"}`;
-export const FIXTURE_PROTOCOL_SOCKET = `${FIXTURE_ORIGIN.replace("http:", "ws:")}/api/ui-protocol/ws**`;
 /** The tab-scoped token the fixture accepts; not a real credential. */
 export const FIXTURE_TOKEN = "tab-scoped-e2e-token";
 export const COMPOSER_PLACEHOLDER =
@@ -17,11 +16,6 @@ export const COMPOSER_PLACEHOLDER =
 /** The message box has the same accessible name in Chat and Code. */
 export const messageBox = (page: Page) =>
   page.getByRole("textbox", { name: "Message Octos" });
-
-/** Dispatch the keydown an IME owns while the candidate window is open. */
-export function composingKey(field: Locator, key: string, code = key) {
-  return field.dispatchEvent("keydown", { key, code, isComposing: true });
-}
 
 export async function submitWithEnter(field: Locator, text: string) {
   await field.fill(text);
@@ -89,24 +83,6 @@ export async function connect(
 ) {
   await page.goto(url);
   await submitConnection(page, token, origin);
-}
-
-/** Connect using the Chinese form, preserving its translated accessible names. */
-export async function connectZh(page: Page, token = FIXTURE_TOKEN, url = "/") {
-  await page.goto(url);
-  await page.getByLabel("服务器地址").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("访问令牌", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "连接", exact: true }).click();
-}
-
-export async function startChineseWorkspace(page: Page, cwd: string) {
-  await connectZh(page);
-  const path = page.getByLabel("服务器工作区路径");
-  await path.fill(cwd);
-  await path.press("Enter");
-  const composer = page.getByRole("textbox", { name: "给 Octos 发消息" });
-  await expect(composer).toBeVisible();
-  return composer;
 }
 
 /** Opens a saved conversation link: connect, then Open conversation. */
@@ -210,7 +186,7 @@ export async function previewDelivery(
   return openAttachmentPreview(page, name);
 }
 
-export async function openAttachmentPreview(page: Page, name: string) {
+async function openAttachmentPreview(page: Page, name: string) {
   const item = page.locator(`[data-attachment="${name}"]`);
   await expect(item).toBeVisible();
   await item

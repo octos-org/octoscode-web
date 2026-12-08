@@ -13,7 +13,7 @@ const PROFILE_ACCESS_DENIED_MESSAGE =
  * The error class lives in the lazily loaded transport; match its stable name
  * instead of importing it for instanceof.
  */
-export const CHAT_WORKSPACE_RESERVED_MESSAGE =
+const CHAT_WORKSPACE_RESERVED_MESSAGE =
   "This folder contains or belongs to a protected Chat workspace and cannot be used for coding. Choose a different folder — for example a project subfolder.";
 
 const RECORD = (value: unknown): value is Record<string, unknown> =>

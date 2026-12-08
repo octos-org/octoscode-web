@@ -81,7 +81,7 @@ export interface SessionInteractionLedgerOptions {
     ready?: boolean;
   } | null;
 }
-export class StaleInteractionGenerationError extends Error {
+class StaleInteractionGenerationError extends Error {
   constructor() {
     super(
       "This interaction no longer belongs to the current Session generation.",

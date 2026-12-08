@@ -324,7 +324,7 @@ function validateCapturedOperationsScope(
   }
 }
 
-export function parseDriverOperationsPageResult(
+function parseDriverOperationsPageResult(
   value: unknown,
   scope: DriverOperationsCapturedScope,
 ): DriverOperationsPageView | null {

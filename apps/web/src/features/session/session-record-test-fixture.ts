@@ -53,7 +53,7 @@ export function hydrate(
 
 export { deferred } from "../../test-fixtures/deferred.ts";
 
-export class PooledClient extends SessionTransport {
+class PooledClient extends SessionTransport {
   /** Proves records share ONE transport, never per-record sockets. */
   static constructed = 0;
   readonly starts: TurnStartParams[] = [];
