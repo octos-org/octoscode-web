@@ -85,8 +85,38 @@ export function browserWatchEndMessageKey(
   }
 }
 
+export interface BrowserDeniedInfo {
+  reason: "denied" | "access_revoked";
+  detail: string | null;
+}
+
+export function readBrowserDeniedInfo(error: unknown): BrowserDeniedInfo {
+  const data =
+    typeof error === "object" &&
+    error !== null &&
+    "data" in error &&
+    typeof (error as { data?: unknown }).data === "object" &&
+    (error as { data?: unknown }).data !== null
+      ? (error as { data: Record<string, unknown> }).data
+      : null;
+  const rawKind = typeof data?.kind === "string" ? data.kind : null;
+  const rawMessage =
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof (error as { message?: unknown }).message === "string"
+      ? (error as { message: string }).message.trim()
+      : "";
+  return {
+    reason: rawKind === "team_access_revoked" ? "access_revoked" : "denied",
+    detail: rawMessage || null,
+  };
+}
+
 export function browserHandoffErrorMessageKey(kind: string): string {
   switch (kind) {
+    case "denied":
+      return "You do not have permission to control this session's browser.";
     case "control_held":
       return "Another client currently controls this browser.";
     case "control_not_held":
