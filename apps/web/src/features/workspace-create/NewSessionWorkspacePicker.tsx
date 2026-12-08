@@ -558,6 +558,22 @@ export function NewSessionWorkspacePicker({
     return () => cancelAnimationFrame(frame);
   }, [open, activeView]);
 
+  // The page form of the chooser: the newest workspace takes focus, so Enter
+  // opens it. A modal does this through initialFocusRef.
+  const canFocusRecent =
+    open &&
+    presentation === "hero" &&
+    activeView === "choose" &&
+    props.workspaces.length > 0;
+  useEffect(() => {
+    if (!canFocusRecent) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        firstWorkspaceRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [canFocusRecent]);
+
   if (!open) return null;
 
   const changeView = (nextView: WorkspacePickerView) => {
