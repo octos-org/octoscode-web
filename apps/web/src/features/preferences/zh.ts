@@ -3601,6 +3601,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Native review outcome unknown": "代码审查结果未知",
   "Review requested for current project changes.": "已请求审查当前项目的改动。",
   "Steering accepted": "插话已被接受",
+  "Switched to the fallback model": "已切换到备用模型",
   "Steering queued": "插话已排队",
   "Steering returned to queue": "插话已退回队列",
   "Steering outcome unknown": "插话结果未知",
