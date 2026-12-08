@@ -41,21 +41,7 @@ const catalog: Readonly<Record<string, string>> = {
   "None reported": "无报告记录",
   "Last error": "最近错误",
   "Unrecognized server error": "未知服务器错误",
-  "Previous home settings": "旧首页设置",
   City: "城市",
-  "Clock format": "时钟格式",
-  "All original home settings": "查看完整的旧首页配置",
-  "Use this language in browser preferences": "在浏览器偏好中使用此语言",
-  "Save browser preferences to keep a language change on this browser. The original settings stay on the server.":
-    "点击“保存浏览器偏好设置”可在此浏览器记住语言。旧设置保留在服务器上。",
-  "Saved on the server for {profile}.": "服务器上保存的档案：{profile}。",
-  "No previous home settings for {profile}.": "档案 {profile} 没有旧首页设置。",
-  "This connection does not have access to the account’s previous home settings.":
-    "当前连接没有权限读取该账号的旧首页设置。",
-  "This server does not offer previous home settings.":
-    "此服务器不提供旧首页设置。",
-  "Could not load previous home settings. Close and reopen this section to retry.":
-    "无法读取旧首页设置。收起后重新展开即可重试。",
   "Build a website": "创建网站",
   "Website presets": "建站预设",
   "Website preset": "建站预设",
@@ -4669,8 +4655,6 @@ const catalog: Readonly<Record<string, string>> = {
     "服务器拒绝了这项更改。请检查填写的内容后重试。",
   Administration: "管理",
   "Server setup": "服务器设置",
-  "This old administration page has moved. Use Server setup or choose a section under Administration.":
-    "这个旧管理页面已迁移。你可以使用服务器设置，或在「管理」下选择其他页面。",
   "e.g. admin-token": "例如 admin-token",
   "e.g. user.delete": "例如 user.delete",
   "e.g. octos@example.com": "例如 octos@example.com",

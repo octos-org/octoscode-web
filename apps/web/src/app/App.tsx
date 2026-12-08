@@ -63,7 +63,6 @@ import {
 } from "../features/composer-bar/model-facts.ts";
 import { useModelFactSources } from "../features/composer-bar/use-model-fact-sources.ts";
 import { StorageSettings } from "../features/storage/StorageSettings.tsx";
-import { useAdminBookmark } from "../features/admin/use-admin-bookmark.ts";
 import { useAdminState } from "../features/admin/use-admin-state.ts";
 import { ServerSpendingLimits } from "../features/usage/ServerSpendingLimits.tsx";
 import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
@@ -490,10 +489,6 @@ function lazyNamed<TModule, TProps extends object>(
   return lazy(async () => ({ default: select(await load()) }));
 }
 
-const PreviousHomeSettings = lazyNamed(
-  () => import("../features/preferences/PreviousHomeSettings.tsx"),
-  (module) => module.PreviousHomeSettings,
-);
 const ComposerInput = lazyNamed(
   () => import("../features/composer/ComposerInput.tsx"),
   (module) => module.ComposerInput,
@@ -1117,14 +1112,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId>("general");
-  const migratedAdminBookmark = useAdminBookmark(
-    admin.status,
-    settingsOpen,
-    settingsSection,
-    setSettingsOpen,
-    setSettingsSection,
-    setSettingsFocus,
-  );
   // T-0924: from a "profile has no model" launch failure straight into the
   // fix — the picker keeps its folder underneath.
   const openModelsSettings = () => {
@@ -7352,7 +7339,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     ruleContext?.writable,
   ]);
   const settingsAvailable: SettingsAvailability = {
-    previousHome: Boolean(authenticatedMemoryProfileId && !remote),
     notifications: Boolean(attentionSettings),
     mute: Boolean(attentionSettings?.sessionMute),
     workspace: openedMode === "chat" || Boolean(activeWorkspacePath),
@@ -10852,7 +10838,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           onContinue={() => setSettingsOpen(false)}
                           onTokenReplaced={replaceConnectionToken}
                           tokenReplaced={adminTokenReplaced}
-                          migratedBookmark={migratedAdminBookmark}
                         />
                       </Suspense>
                     ),
@@ -10906,18 +10891,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         },
                       }}
                     />
-                    {settingsAvailable.previousHome && (
-                      <Suspense fallback={null}>
-                        <PreviousHomeSettings
-                          key={JSON.stringify([
-                            protocol.authorityKey,
-                            settingsProfileId,
-                          ])}
-                          endpoint={connection.endpoint}
-                          token={connection.token}
-                        />
-                      </Suspense>
-                    )}
                     {attentionSettings && (
                       <NotificationSettings
                         attentionSettings={attentionSettings}

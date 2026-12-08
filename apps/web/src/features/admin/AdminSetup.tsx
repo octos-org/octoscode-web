@@ -23,7 +23,6 @@ export function AdminSetup({
   onContinue,
   onTokenReplaced,
   tokenReplaced,
-  migratedBookmark,
 }: {
   commands: AdminCommands;
   access: AdminAccess;
@@ -32,7 +31,6 @@ export function AdminSetup({
   onTokenReplaced: (token: string) => void;
   /** This tab already replaced its token (and reconnected, remounting this). */
   tokenReplaced: boolean;
-  migratedBookmark: boolean;
 }) {
   const t = useUiText();
   const { language } = usePreferences();
@@ -63,13 +61,6 @@ export function AdminSetup({
     ) : null;
   return (
     <div className={styles.page}>
-      {migratedBookmark ? (
-        <p className={styles.note} role="status">
-          {t(
-            "This old administration page has moved. Use Server setup or choose a section under Administration.",
-          )}
-        </p>
-      ) : null}
       <section data-settings-group="">
         <h2 data-setting="admin-token">{t("Admin token")}</h2>
         {failed(
