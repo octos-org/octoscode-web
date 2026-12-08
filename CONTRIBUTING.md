@@ -43,9 +43,8 @@ checksummed pinned runtime gate described in
   numbers locally). Pay for every new test by deleting at least as many old test
   lines in the same pull request — there is no label bypass (see
   [Test growth ratchet](docs/testing.md#test-growth-ratchet)).
-- [`apps/web/TESTS-KEPT.md`](apps/web/TESTS-KEPT.md) lists the apps/web unit
-  tests that stay, each with its category and what it guards; apps/web unit
-  tests not on it are slated for deletion.
+- [`docs/keep_tests.md`](docs/keep_tests.md) lists the tests that stay and what
+  each guards; tests not on it are candidates for deletion.
 - Record a new architectural decision when a change introduces a durable
   boundary or rejects a plausible alternative.
 - Preserve third-party notices for copied or substantially adapted code.
