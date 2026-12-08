@@ -154,15 +154,21 @@ export function formatElapsed(ms: number): string {
 }
 
 /**
+ * Compact token count at 1k / 1M (`1.2k`, `2.5M`), keeping integer values free
+ * of a trailing `.0` and bare counts verbatim.
+ */
+export function formatCompactTokens(value: number): string {
+  if (value >= 1_000_000) return `${trimTokens(value / 1_000_000)}M`;
+  if (value >= 1_000) return `${trimTokens(value / 1_000)}k`;
+  return String(value);
+}
+
+/**
  * A row's output-token segment (web gap 4b, TUI app.rs:4838-4900 "↓ tokens").
- * Compacts at 1k / 1M exactly like `formatTokens` (autonomy/model.ts:129) so the
- * dock and the autonomy surfaces read the same; a bare count stays verbatim.
  * Undefined output is the caller's to omit — this never invents a value.
  */
 export function formatPeerTokens(value: number): string {
-  if (value >= 1_000_000) return `↓ ${trimTokens(value / 1_000_000)}M`;
-  if (value >= 1_000) return `↓ ${trimTokens(value / 1_000)}k`;
-  return `↓ ${value}`;
+  return `↓ ${formatCompactTokens(value)}`;
 }
 
 function trimTokens(value: number): string {

@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/errors.ts";
 import { randomUUID } from "../../shared/uuid.ts";
 import {
   CORE_UI_METHODS,
@@ -1070,9 +1071,7 @@ export function createQueueBackedTurnController(options: {
       accepted = requestIsCurrent();
     } catch (reason) {
       if (!requestIsCurrent()) return;
-      dependenciesRef.current.setConnectionError(
-        reason instanceof Error ? reason.message : String(reason),
-      );
+      dependenciesRef.current.setConnectionError(errorMessage(reason));
     } finally {
       const scopeIsCurrent = requestScopeIsCurrent();
       if (
@@ -1139,7 +1138,7 @@ export function createQueueBackedTurnController(options: {
       publishRecovery({
         turnId,
         phase: "error",
-        message: reason instanceof Error ? reason.message : String(reason),
+        message: errorMessage(reason),
       });
     } finally {
       recoveryRequests.finish(request);

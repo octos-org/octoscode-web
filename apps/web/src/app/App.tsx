@@ -9,6 +9,7 @@ import {
 import "./styles.css";
 import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
+import { assertNever } from "../shared/guards.ts";
 import { randomUUID } from "../shared/uuid.ts";
 import { DeliveryCompareDialog } from "../features/delivery-compare/DeliveryCompareDialog.tsx";
 import {
@@ -3446,7 +3447,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         showLocalReport(intent);
         return;
       default:
-        return assertNever(intent);
+        return assertNever(intent, "composer intent");
     }
   };
 
@@ -11664,10 +11665,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ) : null}
     </div>
   );
-}
-
-function assertNever(value: never): never {
-  throw new Error(`Unhandled composer intent: ${JSON.stringify(value)}`);
 }
 
 function DeferredSurface({ label, wide }: { label: string; wide?: boolean }) {

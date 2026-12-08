@@ -4,6 +4,7 @@ import type {
   WorkspaceSnapshot,
 } from "@octos-org/octoscode-client/history";
 import { OctosUiProtocolError } from "@octos-org/octoscode-client/protocol";
+import { boundedErrorMessage } from "../../shared/errors.ts";
 import { browserStorage, type StorageLike } from "../connection/preferences.ts";
 import type { HistoryBinding, HistoryMutation } from "./history-binding.ts";
 import { historySupported } from "./history-capabilities.ts";
@@ -172,7 +173,11 @@ class TurnUndoController {
       try {
         lease = binding.acquire("undo");
       } catch (cause) {
-        failure = { action, kind: "blocked", detail: errorText(cause) };
+        failure = {
+          action,
+          kind: "blocked",
+          detail: boundedErrorMessage(cause),
+        };
         return;
       }
       const commands = await binding.commands();
@@ -238,16 +243,24 @@ class TurnUndoController {
       try {
         await lease.rehydrate();
       } catch (cause) {
-        failure = { action, kind: "refresh", detail: errorText(cause) };
+        failure = {
+          action,
+          kind: "refresh",
+          detail: boundedErrorMessage(cause),
+        };
       }
     } catch (cause) {
       if (!submitted)
-        failure = { action, kind: "unsent", detail: errorText(cause) };
+        failure = {
+          action,
+          kind: "unsent",
+          detail: boundedErrorMessage(cause),
+        };
       else if (cause instanceof OctosUiProtocolError) {
         failure = {
           action,
           kind: refusalKind(cause),
-          detail: errorText(cause),
+          detail: boundedErrorMessage(cause),
         };
         // Core records the current state before it refuses a conflicting or
         // failing restore: that point is this tab's own (read, not a retry).
@@ -256,7 +269,11 @@ class TurnUndoController {
         // Sent and unanswered: the files may or may not have changed. Never
         // replay; refresh what can be refreshed, read Core's list again (a
         // read, not a retry) and say so.
-        failure = { action, kind: "uncertain", detail: errorText(cause) };
+        failure = {
+          action,
+          kind: "uncertain",
+          detail: boundedErrorMessage(cause),
+        };
         try {
           if (lease?.isCurrent()) {
             await lease.rehydrate();
@@ -462,13 +479,6 @@ function writeRecords(
   } catch {
     // A full or denied store only costs the way back after a reload.
   }
-}
-
-function errorText(cause: unknown): string {
-  return (cause instanceof Error ? cause.message : "The request failed.").slice(
-    0,
-    512,
-  );
 }
 
 /**

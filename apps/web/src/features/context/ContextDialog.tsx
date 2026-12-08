@@ -8,6 +8,7 @@ import {
   type TokenCostUpdate,
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
+import { boundedErrorMessage } from "../../shared/errors.ts";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ContextPanel } from "./ContextPanel.tsx";
 import styles from "./ContextPanel.module.css";
@@ -78,7 +79,8 @@ export function ContextDialog({
       });
     });
     void refresh().catch((cause: unknown) => {
-      if (mounted.current) setError(errorText(cause));
+      if (mounted.current)
+        setError(boundedErrorMessage(cause, "Context request failed"));
     });
     return () => {
       mounted.current = false;
@@ -116,7 +118,8 @@ export function ContextDialog({
       }
       if (mounted.current) await refresh();
     } catch (cause) {
-      if (mounted.current) setError(errorText(cause));
+      if (mounted.current)
+        setError(boundedErrorMessage(cause, "Context request failed"));
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
@@ -186,10 +189,4 @@ export function ContextDialog({
       </details>
     </ModalSurface>
   );
-}
-
-function errorText(cause: unknown): string {
-  return (
-    cause instanceof Error ? cause.message : "Context request failed"
-  ).slice(0, 512);
 }

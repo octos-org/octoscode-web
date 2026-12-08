@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/errors.ts";
 import {
   applyFileMutation,
   restoreSessionChanges,
@@ -1650,7 +1651,7 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
         results.push({
           sessionId: record.scope.sessionId,
           state: "failed",
-          error: reason instanceof Error ? reason.message : String(reason),
+          error: errorMessage(reason),
         });
       }
     }

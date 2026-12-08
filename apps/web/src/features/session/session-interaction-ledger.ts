@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/errors.ts";
 import {
   CORE_UI_FEATURES,
   CORE_UI_METHODS,
@@ -522,7 +523,7 @@ export class SessionInteractionLedger {
       this.#records.delete(key);
     } catch (reason) {
       if (!isCurrent()) return;
-      this.#error = reason instanceof Error ? reason.message : String(reason);
+      this.#error = errorMessage(reason);
       throw reason;
     } finally {
       if (this.#operation === operation) {

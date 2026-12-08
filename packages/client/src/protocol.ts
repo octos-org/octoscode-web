@@ -289,12 +289,14 @@ export {
   notificationDiffPreviewId,
   parseApprovalRequested,
   parseFileMutationNotice,
-  parseApprovalRespondResult,
   parseUserQuestionRequested,
-  parseUserQuestionRespondResult,
   supportsFeature,
   supportsMethod,
 } from "./interaction.ts";
+export {
+  parseApprovalRespondResult,
+  parseUserQuestionRespondResult,
+} from "./interaction-responses.ts";
 export type { FileMutationNotice } from "./interaction.ts";
 export type {
   ApprovalDecision,

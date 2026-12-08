@@ -3,6 +3,7 @@ import type {
   MemoryLoadResult,
   MemoryRecord,
 } from "@octos-org/octoscode-client/memory";
+import { isRecord } from "../../shared/guards.ts";
 import { MEMORY_EXPORT_FORMAT } from "./memory-export.ts";
 
 /** Bounds on what the page will read; Core takes at most 500 per call. */
@@ -72,8 +73,6 @@ const SENT = [
 ];
 const RFC3339 =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 
 /** Reads the bytes as UTF-8 or refuses: a lossy decode would change memories. */
