@@ -12,7 +12,14 @@ import {
   type ReactNode,
 } from "react";
 import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
-import { FolderIcon, LinkIcon } from "../../ui/Icon.tsx";
+import {
+  ChevronDownIcon,
+  FolderIcon,
+  LinkIcon,
+  PlusIcon,
+  StarIcon,
+} from "../../ui/Icon.tsx";
+import { svgProps } from "../../ui/svg-props.ts";
 import {
   ModelMenu,
   useOutsideDismiss,
@@ -45,22 +52,10 @@ export function ComposerSettingsRow({ children }: { children: ReactNode }) {
 
 function Chevron({ open }: { open: boolean }) {
   return (
-    <svg
+    <ChevronDownIcon
+      size={12}
       className={open ? controlStyles.chevronOpen : controlStyles.chevron}
-      width="12"
-      height="12"
-      viewBox="0 0 12 12"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M3 4.5 6 7.5l3-3"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    />
   );
 }
 
@@ -352,7 +347,7 @@ export function SkillsChip({
         onClick={() => popover.setOpen((value) => !value)}
       >
         <span className={controlStyles.triggerIcon}>
-          <SkillIcon />
+          <StarIcon size={14} />
         </span>
         <span className={controlStyles.triggerLabel}>{t("Skills")}</span>
         <Chevron open={popover.open} />
@@ -828,54 +823,9 @@ export function DraftEstimateChip({
   );
 }
 
-function SkillIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M8 1.75 9.6 5.9l4.15.35-3.15 2.75.95 4.25L8 11 4.45 13.25l.95-4.25L2.25 6.25 6.4 5.9 8 1.75Z" />
-    </svg>
-  );
-}
-
-function PlusIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M8 3v10M3 8h10" />
-    </svg>
-  );
-}
-
 function PaperclipIcon() {
   return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg {...svgProps(14, "0 0 16 16", undefined)}>
       <path d="m13.25 7.5-5.4 5.4a3.18 3.18 0 0 1-4.5-4.5l5.6-5.6a2.12 2.12 0 0 1 3 3L6.4 11.35a1.06 1.06 0 0 1-1.5-1.5L10 4.75" />
     </svg>
   );

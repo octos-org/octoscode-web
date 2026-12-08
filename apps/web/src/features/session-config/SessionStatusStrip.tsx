@@ -4,7 +4,7 @@
  * state in words; clicking/Enter/Space opens the configuration pane.
  */
 import { useId } from "react";
-import { SlidersIcon } from "../../ui/Icon.tsx";
+import { ChevronDownIcon, SlidersIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { stripStateThinking } from "../timeline/strip-thinking.ts";
 import type { TurnActivity } from "../timeline/turn-activity.ts";
@@ -170,22 +170,7 @@ export function SessionStatusStrip({
           {segments[2]}
         </span>
       </span>
-      <svg
-        className="session-status-strip-chevron"
-        width="14"
-        height="14"
-        viewBox="0 0 14 14"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M3.5 5.25 7 8.75l3.5-3.5"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <ChevronDownIcon className="session-status-strip-chevron" />
     </button>
   );
 }
