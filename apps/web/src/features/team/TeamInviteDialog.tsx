@@ -103,11 +103,12 @@ export function TeamInviteDialog({
             </p>
           ) : null}
           <div className={"team-invite-actions"}>
-            <button type="button" onClick={onDismiss}>
+            <button type="button" className="button" onClick={onDismiss}>
               {t("Decline")}
             </button>
             <button
               type="button"
+              className="button button-primary"
               ref={acceptRef}
               disabled={busy}
               onClick={async () => {
@@ -135,7 +136,7 @@ export function TeamInviteDialog({
       {blocked ? (
         <>
           <p role="alert">{stateText[preview.state]}</p>
-          <button type="button" onClick={onDismiss}>
+          <button type="button" className="button" onClick={onDismiss}>
             {t("Close")}
           </button>
         </>
