@@ -1062,23 +1062,27 @@ function DefaultEntry({
             compareVersions={compareVersions}
           />
         ) : null}
-        {onEditMessage && (
-          <button
-            type="button"
-            className={styles.editMessage}
-            onClick={() => onEditMessage(entry)}
-          >
-            {t("Edit and resend")}
-          </button>
-        )}
-        {onSaveTemplate && entry.kind === "user" ? (
-          <button
-            type="button"
-            className={styles.editMessage}
-            onClick={() => onSaveTemplate(entry)}
-          >
-            {t("Save as my template")}
-          </button>
+        {onEditMessage || (onSaveTemplate && entry.kind === "user") ? (
+          <div className={styles.messageActions}>
+            {onEditMessage && (
+              <button
+                type="button"
+                className={styles.editMessage}
+                onClick={() => onEditMessage(entry)}
+              >
+                {t("Edit and resend")}
+              </button>
+            )}
+            {onSaveTemplate && entry.kind === "user" ? (
+              <button
+                type="button"
+                className={styles.editMessage}
+                onClick={() => onSaveTemplate(entry)}
+              >
+                {t("Save as my template")}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </article>

@@ -104,31 +104,23 @@
   width: 13px;
   height: 13px;
   border-radius: 0;
-  -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  -webkit-mask-position: center;
   mask-position: center;
-  -webkit-mask-size: contain;
   mask-size: contain;
 }
 .statusGlyph[data-tool="shell"] {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 8l-3 3.5'/%3E%3Cpath d='M8.5 12h4.5'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 8l-3 3.5'/%3E%3Cpath d='M8.5 12h4.5'/%3E%3C/svg%3E");
 }
 .statusGlyph[data-tool="read"] {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 2.5h5l3 3V13a.5.5 0 0 1-.5.5h-7A.5.5 0 0 1 4 13z'/%3E%3Cpath d='M9 2.5V6h3.5'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 2.5h5l3 3V13a.5.5 0 0 1-.5.5h-7A.5.5 0 0 1 4 13z'/%3E%3Cpath d='M9 2.5V6h3.5'/%3E%3C/svg%3E");
 }
 .statusGlyph[data-tool="edit"] {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.5 2.8 13.2 4.5 6 11.7l-2.4.7.7-2.4z'/%3E%3Cpath d='M3 14h10'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.5 2.8 13.2 4.5 6 11.7l-2.4.7.7-2.4z'/%3E%3Cpath d='M3 14h10'/%3E%3C/svg%3E");
 }
 .statusGlyph[data-tool="search"] {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='4'/%3E%3Cpath d='m10 10 3.2 3.2'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7' cy='7' r='4'/%3E%3Cpath d='m10 10 3.2 3.2'/%3E%3C/svg%3E");
 }
 .statusGlyph[data-tool="web"] {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.5'/%3E%3Cpath d='M2.6 8h10.8M8 2.5c1.6 1.8 1.6 9.2 0 11M8 2.5c-1.6 1.8-1.6 9.2 0 11'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.5'/%3E%3Cpath d='M2.6 8h10.8M8 2.5c1.6 1.8 1.6 9.2 0 11M8 2.5c-1.6 1.8-1.6 9.2 0 11'/%3E%3C/svg%3E");
 }
 
@@ -470,16 +462,21 @@ section.toolBlock > .toolHeader {
   vertical-align: -2px;
 }
 
+.messageActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: var(--dsw-space-1);
+}
+
 .editMessage {
-  display: block;
-  margin: var(--dsw-space-1) 0 0 auto;
   padding: var(--dsw-space-1) var(--dsw-space-2);
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   border: 0;
-  border-radius: var(--dsw-space-1);
+  border-radius: var(--dsw-radius-sm);
   font: inherit;
-  font-size: var(--dsw-font-size-micro);
+  font-size: var(--dsw-font-size-xs);
   cursor: pointer;
 }
 .editMessage:hover,
@@ -488,9 +485,6 @@ section.toolBlock > .toolHeader {
 }
 @media (pointer: coarse) {
   .editMessage {
-    display: flex;
-    align-items: center;
-    width: fit-content;
     min-height: 44px;
     padding: var(--dsw-space-2) var(--dsw-space-3);
   }
