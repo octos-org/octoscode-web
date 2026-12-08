@@ -25,15 +25,20 @@ import {
   type ReactNode,
 } from "react";
 import {
+  CheckIcon,
   CronIcon,
   ExpertsIcon,
   FileIcon,
-  SparkIcon,
+  GearIcon,
   LinkIcon,
+  SearchIcon,
+  SlidersIcon,
+  SparkIcon,
   UsageIcon,
 } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
-import { HelpIcon } from "../../ui/ShellIcons.tsx";
+import { CloseIcon, HelpIcon, MoreIcon } from "../../ui/ShellIcons.tsx";
+import { svgProps } from "../../ui/svg-props.ts";
 import type { ArchiveSelection } from "../imported-history/file-selection.ts";
 import { ArchiveSearch } from "../imported-history/ArchiveSearch.tsx";
 import styles from "./ProductSidebar.module.css";
@@ -1189,7 +1194,7 @@ export function ProductSidebar({
               title={t("Search sessions")}
               onClick={openSearch}
             >
-              <SearchIcon />
+              <SearchIcon size={18} />
             </button>
             {sessionCreationAvailable ? (
               <button
@@ -1229,7 +1234,7 @@ export function ProductSidebar({
                     title={searchOpen ? undefined : t("Search sessions")}
                     onClick={openSearch}
                   >
-                    <SearchIcon />
+                    <SearchIcon size={18} />
                   </button>
                   <input
                     ref={searchInput}
@@ -1253,7 +1258,7 @@ export function ProductSidebar({
                       title={t("Close search")}
                       onClick={closeSearch}
                     >
-                      <CloseIcon />
+                      <CloseIcon size={18} />
                     </button>
                   ) : null}
                 </div>
@@ -1291,7 +1296,7 @@ export function ProductSidebar({
                     }
                     onClick={() => setViewOptionsOpen((open) => !open)}
                   >
-                    <ViewIcon />
+                    <SlidersIcon size={18} />
                   </button>
                 )}
                 {sessionCreationAvailable ? (
@@ -1939,7 +1944,7 @@ export function ProductSidebar({
             title={collapsed ? t("Search everything") : undefined}
             onClick={onSearchEverything}
           >
-            <SearchIcon />
+            <SearchIcon size={18} />
             {!collapsed ? <span>{t("Search everything")}</span> : null}
           </button>
         ) : null}
@@ -2085,7 +2090,7 @@ export function ProductSidebar({
           title={collapsed ? t("Settings") : undefined}
           onClick={onSettings}
         >
-          <SettingsIcon />
+          <GearIcon size={18} />
           {!collapsed ? <span>{t("Settings")}</span> : null}
         </button>
       </div>
@@ -2179,7 +2184,9 @@ function ProductSidebarViewOptionsMenu(
           onClick={() => selectViewMode("grouped")}
         >
           <span>{t("Workspace")}</span>
-          {viewMode === "grouped" ? <CheckIcon /> : null}
+          {viewMode === "grouped" ? (
+            <CheckIcon size={18} className={styles.viewOptionsCheck} />
+          ) : null}
         </button>
         <button
           type="button"
@@ -2189,7 +2196,9 @@ function ProductSidebarViewOptionsMenu(
           onClick={() => selectViewMode("flat")}
         >
           <span>{t("In one list")}</span>
-          {viewMode === "flat" ? <CheckIcon /> : null}
+          {viewMode === "flat" ? (
+            <CheckIcon size={18} className={styles.viewOptionsCheck} />
+          ) : null}
         </button>
       </div>
       <div className={styles.viewOptionsLabel} role="presentation">
@@ -2215,7 +2224,9 @@ function ProductSidebarViewOptionsMenu(
                   ? t("Last opened")
                   : t("Least recently opened")}
             </span>
-            {orderMode === order ? <CheckIcon /> : null}
+            {orderMode === order ? (
+              <CheckIcon size={18} className={styles.viewOptionsCheck} />
+            ) : null}
           </button>
         ))}
       </div>
@@ -2378,7 +2389,9 @@ const SessionRow = memo(function SessionRow({
         data-checked={checked || undefined}
         aria-hidden="true"
       >
-        {checked ? <CheckIcon /> : null}
+        {checked ? (
+          <CheckIcon size={18} className={styles.viewOptionsCheck} />
+        ) : null}
       </span>
     );
   const statusSlot = (
@@ -2446,7 +2459,7 @@ const SessionRow = memo(function SessionRow({
             );
         }}
       >
-        <MoreIcon />
+        <MoreIcon size={18} />
       </button>
     ) : null;
 
@@ -2580,22 +2593,7 @@ interface IconProps {
 }
 
 function SvgIcon({ className, children }: IconProps & { children: ReactNode }) {
-  return (
-    <svg
-      className={className}
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
+  return <svg {...svgProps(18, "0 0 24 24", className)}>{children}</svg>;
 }
 
 function PanelIcon({ className }: IconProps) {
@@ -2603,15 +2601,6 @@ function PanelIcon({ className }: IconProps) {
     <SvgIcon className={className}>
       <rect x="3.5" y="4" width="17" height="16" rx="2" />
       <path d="M9 4v16" />
-    </SvgIcon>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <SvgIcon>
-      <circle cx="10.5" cy="10.5" r="5.5" />
-      <path d="m15 15 4 4" />
     </SvgIcon>
   );
 }
@@ -2625,37 +2614,11 @@ function AddWorkspaceIcon() {
   );
 }
 
-function ViewIcon() {
-  return (
-    <SvgIcon>
-      <path d="M6 5v14M18 5v14M3.5 9h5M15.5 15h5" />
-      <circle cx="6" cy="9" r="1.5" />
-      <circle cx="18" cy="15" r="1.5" />
-    </SvgIcon>
-  );
-}
-
 function SelectIcon() {
   return (
     <SvgIcon>
       <rect x="4" y="4" width="16" height="16" rx="3" />
       <path d="m8.5 12 2.5 2.5 4.5-5" />
-    </SvgIcon>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <SvgIcon className={styles.viewOptionsCheck}>
-      <path d="m6 12 4 4 8-9" />
-    </SvgIcon>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <SvgIcon>
-      <path d="m7 7 10 10M17 7 7 17" />
     </SvgIcon>
   );
 }
@@ -2684,25 +2647,6 @@ function PinIcon() {
   return (
     <SvgIcon className={styles.pinIcon}>
       <path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76Z" />
-    </SvgIcon>
-  );
-}
-
-function MoreIcon() {
-  return (
-    <SvgIcon>
-      <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
-      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
-      <circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none" />
-    </SvgIcon>
-  );
-}
-
-function SettingsIcon() {
-  return (
-    <SvgIcon>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19 13.5v-3l-2-.7a7 7 0 0 0-.7-1.7l.9-1.9-2.1-2.1-1.9.9a7 7 0 0 0-1.7-.7l-.7-2h-3l-.7 2a7 7 0 0 0-1.7.7l-1.9-.9-2.1 2.1.9 1.9a7 7 0 0 0-.7 1.7l-2 .7v3l2 .7c.2.6.4 1.2.7 1.7l-.9 1.9 2.1 2.1 1.9-.9c.5.3 1.1.5 1.7.7l.7 2h3l.7-2c.6-.2 1.2-.4 1.7-.7l1.9.9 2.1-2.1-.9-1.9c.3-.5.5-1.1.7-1.7l2-.7Z" />
     </SvgIcon>
   );
 }

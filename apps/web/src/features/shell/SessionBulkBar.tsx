@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { downloadText } from "../../shared/download-text.ts";
+import { CloseIcon } from "../../ui/ShellIcons.tsx";
 import { FailureDetails } from "../error/ErrorNotice.tsx";
 import {
   failureFacts,
@@ -197,14 +198,7 @@ export function SessionBulkBar({
           disabled={running}
           onClick={onDone}
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path
-              d="M6 6l12 12M18 6 6 18"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            />
-          </svg>
+          <CloseIcon size={16} />
         </button>
       </div>
       <div className={styles.row}>
