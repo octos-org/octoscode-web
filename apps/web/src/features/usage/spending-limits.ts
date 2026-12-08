@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
-import type { UsageQuery } from "@octos-org/octoscode-client/usage";
+import {
+  UsageReadError,
+  type UsageQuery,
+} from "@octos-org/octoscode-client/usage";
 import { formatUsd } from "../composer-bar/session-usage.ts";
 import type { UiText } from "../preferences/ui-text.tsx";
 import { rangeStart, recordedCost } from "./usage-model.ts";
@@ -138,6 +141,12 @@ export function useSpendingLimits(
   const pending = useRef<typeof target | null>(null);
   const [checking, setChecking] = useState<typeof target | null>(null);
   const latest = useRef(0);
+  // auth/me 404: this server does not know the token's user, so no reading
+  // can succeed on this connection. Stop asking until the connection changes.
+  const unknownUser = useRef<{
+    client: OctosUiClient;
+    authorityKey: string;
+  } | null>(null);
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
@@ -150,10 +159,21 @@ export function useSpendingLimits(
 
   async function refresh(signal: AbortSignal) {
     const seq = ++latest.current;
+    const known =
+      unknownUser.current?.client !== client ||
+      unknownUser.current.authorityKey !== authorityKey;
     const reading: Reading =
-      client && sessionId
+      client && sessionId && known
         ? await readSpend(client, profileId, sessionId, limits, signal).catch(
-            (): Reading => ({}),
+            (reason: unknown): Reading => {
+              if (
+                reason instanceof UsageReadError &&
+                reason.kind === "probe-failed" &&
+                reason.status === 404
+              )
+                unknownUser.current = { client, authorityKey };
+              return {};
+            },
           )
         : {};
     for (const period of periods) {

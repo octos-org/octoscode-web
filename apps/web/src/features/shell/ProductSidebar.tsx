@@ -56,6 +56,8 @@ import {
 } from "../peers/PeerDock.tsx";
 import type { ApprovalDecision } from "@octos-org/octoscode-client/protocol";
 import type { PeerRosterEntry } from "../peers/peer-manager.ts";
+import type { SharedWorkspace } from "@octos-org/octoscode-client/team";
+import { sharedWorkspaceFor } from "../team/shared-workspaces.ts";
 
 // N77: only a sidebar that picks sessions loads the batch actions. Not
 // React.lazy: a new Suspense boundary holds its reveal for 300 ms, so the bar
@@ -130,8 +132,7 @@ export interface ProductSidebarProps {
   recentOutputsActive?: boolean;
   onRecentOutputs?: (() => void) | undefined;
   onSharedWorkspaces?: (() => void) | undefined;
-  sharedSeatsByRoot?:
-    ReadonlyMap<string, "owner" | "editor" | "reviewer"> | undefined;
+  sharedByRoot?: ReadonlyMap<string, SharedWorkspace> | undefined;
   /** N86: opens the search palette, the Ctrl+K of a phone. */
   onSearchEverything?: (() => void) | undefined;
   /** Expert teams need peer staging, gather, session open and turn start. */
@@ -281,7 +282,7 @@ export function ProductSidebar({
   recentOutputsActive = false,
   onRecentOutputs,
   onSharedWorkspaces,
-  sharedSeatsByRoot,
+  sharedByRoot,
   onSearchEverything,
   expertsAvailable = false,
   expertsActive = false,
@@ -1496,6 +1497,10 @@ export function ProductSidebar({
                 viewMode === "grouped" &&
                 workspaces.length > 0
                   ? workspaces.map((workspace) => {
+                      const shared =
+                        sharedByRoot &&
+                        sharedWorkspaceFor(sharedByRoot, workspace.path);
+                      const label = shared?.label ?? workspace.label;
                       const filteredSessions = activeFilter
                         ? workspace.sessions.filter(matchesActiveFilter)
                         : workspace.sessions;
@@ -1546,7 +1551,7 @@ export function ProductSidebar({
                             className={`${styles.workspaceRow} ${activeTreeItemId === `tree-workspace-${workspace.id}` ? styles.treeActive : ""}`}
                             role="treeitem"
                             tabIndex={-1}
-                            aria-label={workspace.label}
+                            aria-label={label}
                             aria-expanded={expanded}
                             aria-owns={
                               expanded
@@ -1557,7 +1562,7 @@ export function ProductSidebar({
                             <button
                               type="button"
                               className={styles.workspaceToggle}
-                              title={workspace.path}
+                              title={shared ? undefined : workspace.path}
                               onClick={() =>
                                 onWorkspaceExpandedChange(
                                   workspace.id,
@@ -1575,14 +1580,10 @@ export function ProductSidebar({
                                 />
                               </span>
                               <span className={styles.workspaceLabel}>
-                                {workspace.label}
+                                {label}
                               </span>
                               {(() => {
-                                const seat = workspace.path
-                                  ? sharedSeatsByRoot?.get(
-                                      workspace.path.replace(/\/+$/, ""),
-                                    )
-                                  : undefined;
+                                const seat = shared?.seat;
                                 return seat ? (
                                   <span
                                     className="sidebar-team-seat"
@@ -1598,19 +1599,15 @@ export function ProductSidebar({
                               })()}
                             </button>
                             {sessionCreationAvailable &&
-                            (workspace.path
-                              ? sharedSeatsByRoot?.get(
-                                  workspace.path.replace(/\/+$/, ""),
-                                ) !== "reviewer"
-                              : true) ? (
+                            shared?.seat !== "reviewer" ? (
                               <button
                                 type="button"
                                 className={styles.workspaceNewSession}
                                 aria-label={t("New session in {value0}", {
-                                  value0: String(workspace.label),
+                                  value0: String(label),
                                 })}
                                 title={t("New session in {value0}", {
-                                  value0: String(workspace.label),
+                                  value0: String(label),
                                 })}
                                 onClick={() => onNewSession(workspace.id)}
                               >
