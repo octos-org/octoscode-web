@@ -73,15 +73,16 @@ async function call(
   options: Options,
 ): Promise<{ failure: EmailSignInFailure | null; body: unknown }> {
   try {
-    const response = await serverFetch(serverApiUrl(endpoint.trim(), route), {
+    const url = serverApiUrl(endpoint.trim(), route);
+    const response = await serverFetch({ fetch: options.fetchImpl }, url, {
       method: body === undefined ? "GET" : "POST",
       headers: {
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      mode: "cors",
       ...(options.signal ? { signal: options.signal } : {}),
-      fetch: options.fetchImpl,
     });
     if ([404, 405, 503].includes(response.status))
       return { failure: "unavailable", body: null };

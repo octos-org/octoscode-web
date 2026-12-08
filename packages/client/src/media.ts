@@ -3,6 +3,8 @@ import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 import { serverApiUrl, serverFetch } from "./server-url.ts";
 
+export { serverApiUrl };
+
 /** Exact Core FileRef shape; a local path in prompt text is not an upload. */
 export interface TurnMedia {
   path: string;
@@ -69,11 +71,9 @@ export function createMediaCommands(options: {
   }
   async function request(url: URL, init: RequestInit): Promise<Response> {
     try {
-      const response = await serverFetch(url, {
+      const response = await serverFetch(options, url, {
         ...init,
         headers: headers(),
-        token: options.token,
-        fetch: options.fetch,
       });
       if (!response.ok)
         throw new Error("Blob request failed with HTTP " + response.status);

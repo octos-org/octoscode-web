@@ -1,7 +1,4 @@
-import {
-  serverFetch,
-  serverOrigin,
-} from "@octos-org/octoscode-client/server-url";
+import { httpUrl } from "@octos-org/octoscode-client/server-url";
 
 /**
  * §5.1 connect failure copy: unreachable server / rejected token / origin not
@@ -39,10 +36,13 @@ export async function probeRejectedToken(
   signal: AbortSignal,
 ): Promise<boolean> {
   try {
-    const response = await serverFetch(
-      new URL("/api/auth/me", serverOrigin(endpoint)),
-      { token, signal },
-    );
+    const response = await fetch(`${httpUrl(endpoint).origin}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token.trim()}` },
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      signal,
+    });
     return response.status === 401;
   } catch {
     return false;
