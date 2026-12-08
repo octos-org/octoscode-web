@@ -10,7 +10,6 @@ complete gate before review. A fixture pass is not live Core or model evidence.
 | Repository policy     | `pnpm policy:verify`                            | UI tokens, style ownership, and ADR metadata                                       |
 | Product browser       | `pnpm test:e2e`                                 | production browser behavior against the deterministic fixture                      |
 | Cross-browser smoke   | `pnpm test:e2e:cross-browser`                   | Firefox/WebKit connect, send, durable history, drafts, theme and keyboard Settings |
-| Fixture soak          | `node scripts/soak-fixture-e2e.mjs`             | synthetic multiplexed protocol and durable fixture contract                        |
 | Live model (opt-in)   | `pnpm test:e2e:live`                            | real Core, runtime model, tools, turns, and tab restore                            |
 | Generated contract    | `pnpm contract:verify`                          | Core vocabulary matches the immutable source pin                                   |
 | Released Core runtime | `OCTOS_BINARY=/abs/octos pnpm integration:core` | a matching released Core completes the critical flow                               |
@@ -157,7 +156,7 @@ Socket loss records interrupted `connection_closed` terminals for every turn
 owned by the lost transport and suppresses their pending success callbacks. It
 must not fabricate uninterrupted completion.
 
-## Canonical fixture hydration and synthetic soak
+## Canonical fixture hydration
 
 Browser and native-peer Sessions persist user/assistant messages and completed
 turn outcomes. `session/open` replays canonical envelopes after the supplied
@@ -170,19 +169,6 @@ A Session with no turns hydrates empty. Demo Sessions retain their static demo
 transcript. `session/delete` drops the Session's stored state. The replay log is
 bounded to the latest 500 events per Session. Context state uses the native
 estimate fields, not billing usage presented as model-window occupancy.
-
-Run the synthetic runner directly:
-
-```sh
-node scripts/soak-fixture-e2e.mjs --rounds 4 --sessions 4 --port 62111
-```
-
-It launches its own loopback fixture and checks shared-socket concurrent
-admission, independent active hydrate, exact transcript/replay identity,
-per-thread sequences, cross-scope rejection, observer isolation, reconnect
-cursors, deletion, all-owner interruption, and exact interaction resolution. It
-neither launches a browser nor proves the native browser peer host or live Core
-behavior. Its printed assertion count describes only that synthetic run.
 
 ## Opt-in shared-session collision gate
 
