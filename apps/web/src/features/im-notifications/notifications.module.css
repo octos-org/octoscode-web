@@ -74,10 +74,16 @@
   flex-wrap: wrap;
   align-items: end;
   gap: 0.5rem;
+  padding-block: 0.45rem;
+  border-block-end: 1px solid var(--dsw-alias-border-l2);
+}
+
+.groupMember label {
+  min-width: 0;
 }
 
 .groupMember label:first-child {
-  flex: 1 1 12rem;
+  flex: 1 1 9rem;
   min-width: 0;
 }
 
@@ -92,6 +98,36 @@
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-primary);
   font: inherit;
+}
+
+.teamAccountField {
+  flex: 2 1 15rem;
+  min-width: 0;
+}
+
+.teamAccountField select {
+  width: 100%;
+}
+
+.seatStatus {
+  flex: 1 0 100%;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.seatStatus[data-tone="active"] {
+  color: var(--dsw-alias-state-success-text);
+}
+
+.seatStatus[data-tone="warn"] {
+  color: var(--dsw-alias-state-error-text);
+}
+
+.teamNote {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--dsw-alias-label-secondary);
 }
 @media (pointer: coarse) {
   .panel summary,

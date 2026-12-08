@@ -825,6 +825,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [inviteToken, setInviteToken] = useState(() => consumeInviteLink());
   const [sharedSelection, setSharedSelection] = useState(sharedWorkspaceLink);
   const [membershipRevision, setMembershipRevision] = useState(0);
+  const [teamRosterRevision, setTeamRosterRevision] = useState(0);
   const [liveSeatOverride, setLiveSeatOverride] = useState<{
     sessionId: string;
     workspaceRoot: string;
@@ -10844,6 +10845,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             transferEnabled={teamTransferEnabled}
                             auditEnabled={teamAuditEnabled}
                             spendCommands={teamSpendCommands}
+                            onRosterChanged={() =>
+                              setTeamRosterRevision((revision) => revision + 1)
+                            }
                           />
                         ) : incomingTransfer ? (
                           <IncomingOwnershipTransferCard
@@ -11024,6 +11028,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 profileId={settingsProfileId}
                                 workspaceRoot={session.opened.workspace_root}
                                 sessionId={session.opened.session_id}
+                                teamWorkspace={sharedWorkspaceFor(
+                                  sharedByRoot,
+                                  session.opened.workspace_root,
+                                )}
+                                teamManagementClient={
+                                  teamManagementClient && teamManageable
+                                    ? teamManagementClient
+                                    : null
+                                }
+                                teamRevision={
+                                  membershipRevision + teamRosterRevision
+                                }
+                                onOpenTeamSettings={
+                                  teamManagementClient &&
+                                  (teamManageable || incomingTransfer)
+                                    ? () => setSettingsSection("team")
+                                    : undefined
+                                }
                               />
                             )}
                         </Suspense>

@@ -3,6 +3,8 @@ import { createNotificationCommands } from "./notification-subscriptions.ts";
 import { isRecord } from "./rpc.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
+export const TEAM_GROUP_SEATS_FEATURE = "im.group_bindings.team_seats.v1";
+
 export const groupBindingMethods = {
   list: "im/group_binding/list",
   pair: "im/group_binding/pair",
@@ -13,6 +15,7 @@ export const groupBindingMethods = {
 export interface GroupMember {
   sender_id: string;
   role: "dispatch" | "view";
+  member_user_id?: string;
 }
 
 interface Group {
@@ -66,7 +69,8 @@ const isGroup = (value: unknown): value is Group =>
 const isMember = (value: unknown): value is GroupMember =>
   isRecord(value) &&
   text(value.sender_id) &&
-  (value.role === "dispatch" || value.role === "view");
+  (value.role === "dispatch" || value.role === "view") &&
+  (value.member_user_id === undefined || text(value.member_user_id));
 const isBinding = (value: unknown): value is GroupBinding =>
   isRecord(value) &&
   text(value.binding_id) &&

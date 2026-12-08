@@ -45,11 +45,13 @@ export function TeamManagementSettings({
   transferEnabled = false,
   auditEnabled = false,
   spendCommands = null,
+  onRosterChanged,
 }: {
   client: { teamManagementCommands(): TeamManagementCommands };
   transferEnabled?: boolean;
   auditEnabled?: boolean;
   spendCommands?: TeamSpendCommands | null;
+  onRosterChanged?: () => void;
 }) {
   const t = useUiText();
   const commands = useMemo(() => client.teamManagementCommands(), [client]);
@@ -168,6 +170,7 @@ export function TeamManagementSettings({
       if (action.kind === "setSeat") setDraft(undefined);
       setNotice(appliedNotice[action.kind]);
       setAuditRefreshKey((n) => n + 1);
+      onRosterChanged?.();
     } catch {
       setRoster(undefined);
       setAlert(
