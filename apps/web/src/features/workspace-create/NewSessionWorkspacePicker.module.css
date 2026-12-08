@@ -61,16 +61,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.eyebrow {
-  margin-bottom: 3px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsw-font-size-micro);
-  font-weight: 600;
-  line-height: 1.125rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .title {
   margin: 0;
   font-size: 1.375rem;
