@@ -723,7 +723,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Search workspace files": "搜索工作区文件",
   "Workspace files": "工作区文件",
   "Searching workspace files…": "正在搜索工作区文件…",
-  "Workspace file search is unavailable.": "当前会话无法搜索工作区文件。",
   "Couldn’t list workspace files.": "无法列出工作区文件。",
   "Showing the first 30 matches. Type more to narrow the list.":
     "已显示前 30 个结果，可继续输入以缩小范围。",
@@ -4111,8 +4110,6 @@ const catalog: Readonly<Record<string, string>> = {
     "安装审阅过的技能需要 Octos {version} 或更新版本。现在仍可只读审阅技能来源。",
   "Showing the execution environment needs Octos {version} or newer.":
     "显示执行环境需要 Octos {version} 或更新版本。",
-  "Listing the files in each folder needs Octos {version} or newer.":
-    "列出各文件夹里的文件需要 Octos {version} 或更新版本。",
   // N74 What's new
   "What's new": "新功能",
   "Close what's new": "关闭新功能",

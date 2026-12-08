@@ -6,10 +6,6 @@ import {
   useState,
   type RefObject,
 } from "react";
-import {
-  CORE_RELEASES,
-  compareVersions,
-} from "../connection/core-requirements.tsx";
 import type {
   DeliveredTextCommands,
   TurnCommitCommands,
@@ -21,7 +17,6 @@ import type { SessionWorktreeState } from "../review/use-session-worktree.ts";
 import type { SupervisedTask } from "../supervision/model.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
-import type { WorkspaceBrowseAdapter } from "../workspace-create/workspace-browse.ts";
 import type { AutonomyClient } from "../autonomy/binding.ts";
 import { AutomationTab } from "./AutomationTab.tsx";
 import { FilesTab, type FilesTabProps } from "./FilesTab.tsx";
@@ -72,13 +67,10 @@ export interface SessionPanelHostProps {
   workspaceRoot: string;
   selectedPath: string | null;
   onSelectPath: (path: string | null) => void;
-  browse: WorkspaceBrowseAdapter | null;
   /** The real workspace tree (T-0417); null without the listing surface. */
   tree: FilesTabProps["tree"];
   /** Open a workspace file that is not a recorded change: select + preview. */
   onOpenPath?: ((path: string) => void) | undefined;
-  /** The connected Core's version: undefined until known, null when unreported. */
-  serverVersion?: string | null | undefined;
   changes: readonly SessionFileChange[];
   /** This tab undid the Session's latest turn (and has not redone it). */
   changesUndone?: boolean;
@@ -118,42 +110,27 @@ export interface SessionPanelHostProps {
 export function SessionPanelHost(props: SessionPanelHostProps) {
   const t = useUiText();
   // T-0417: probe the workspace tree once per root. undefined while probing;
-  // null when this Core answers with the legacy flat listing (older server).
+  // null when the listing failed.
   const [treeProbe, setTreeProbe] = useState<{
     root: string;
-    page:
-      | {
-          entries: { name: string; path: string; kind: "file" | "dir" }[];
-          nextCursor: string | null;
-        }
-      | null
-      | undefined;
+    page: FilesTabProps["treePage"];
   }>({ root: props.workspaceRoot, page: undefined });
-  // N71: the tree listing is not advertised. A server older than the release
-  // that added it answers the probe with its flat listing, which is often
-  // empty and must not pass for an empty tree.
-  const treeTooOld =
-    Boolean(props.serverVersion) &&
-    compareVersions(props.serverVersion!, CORE_RELEASES.workspaceTree) < 0;
   useEffect(() => {
     const tree = props.tree;
-    if (!tree || treeTooOld) return;
+    if (!tree) return;
     let live = true;
     const root = props.workspaceRoot;
     setTreeProbe({ root, page: undefined });
     tree.list("").then(
-      (result) =>
-        live &&
-        setTreeProbe({ root, page: result.supported ? result.page : null }),
+      (page) => live && setTreeProbe({ root, page }),
       () => live && setTreeProbe({ root, page: null }),
     );
     return () => {
       live = false;
     };
-  }, [props.tree, props.workspaceRoot, treeTooOld]);
-  const treePage = treeTooOld
-    ? null
-    : props.tree && treeProbe.root === props.workspaceRoot
+  }, [props.tree, props.workspaceRoot]);
+  const treePage =
+    props.tree && treeProbe.root === props.workspaceRoot
       ? treeProbe.page
       : undefined;
   const treeListed = props.tree !== null && Boolean(treePage);
@@ -333,10 +310,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
         <FilesTab
           root={props.workspaceRoot}
           selectedPath={props.selectedPath}
-          browse={props.browse}
           tree={props.tree}
           treePage={treePage}
-          serverVersion={props.serverVersion}
           changes={props.changes}
           onOpenChange={openChange}
           onOpenPath={(path) =>

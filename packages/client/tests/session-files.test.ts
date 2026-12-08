@@ -22,25 +22,11 @@ describe("listWorkspaceTree", () => {
       depth: 1,
     });
     expect(result).toEqual({
-      supported: true,
-      page: {
-        entries: [
-          { name: "src", path: "src", kind: "dir" },
-          { name: "main.rs", path: "src/main.rs", kind: "file" },
-        ],
-        nextCursor: "src/main.rs",
-      },
-    });
-  });
-
-  it("reports an older Core's legacy flat listing as unsupported", async () => {
-    // A Core before UPCR-2026-RDA916EB5 ignores the tree fields and answers
-    // with the flat file listing (no kind).
-    const rpc = async () => ({
-      files: [{ filename: "check.txt", path: "pf/coding/reports/check.txt" }],
-    });
-    expect(await listWorkspaceTree(rpc, "s1", { prefix: "" })).toEqual({
-      supported: false,
+      entries: [
+        { name: "src", path: "src", kind: "dir" },
+        { name: "main.rs", path: "src/main.rs", kind: "file" },
+      ],
+      nextCursor: "src/main.rs",
     });
   });
 
@@ -51,6 +37,7 @@ describe("listWorkspaceTree", () => {
       [{ filename: "x", path: "a\\b", kind: "file" }],
       [{ filename: "", path: "src/x", kind: "file" }],
       [{ filename: "x", path: "src/x", kind: "symlink" }],
+      [{ filename: "x", path: "src/x" }],
     ]) {
       await expect(
         listWorkspaceTree(async () => ({ files }), "s1"),
@@ -72,6 +59,6 @@ describe("listWorkspaceTree", () => {
       limit: 200,
       cursor: "src/lib.rs",
     });
-    expect(result.supported && result.page.nextCursor).toBeNull();
+    expect(result.nextCursor).toBeNull();
   });
 });

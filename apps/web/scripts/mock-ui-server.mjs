@@ -4470,15 +4470,14 @@ sockets.on("connection", (socket, request) => {
       return respond(plan.applied);
     }
     if (request.method === "session/files.list") {
-      // T-0417 tree listing (UPCR-2026-RDA916EB5 shape): only workspaces
-      // marked "file-tree" answer the tree fields; everyone else gets the
-      // legacy flat listing, so the web's fallback stays exercised.
+      // T-0417 tree listing (UPCR-2026-RDA916EB5 shape): workspaces marked
+      // "file-tree" list a small tree, other tree requests an empty folder.
+      // Requests without the tree fields keep the flat listing.
+      const treeRequest =
+        request.params.prefix !== undefined ||
+        request.params.depth !== undefined;
       const chatFolderFiles = chatFolderFilesBySession.get(sessionId);
-      if (
-        (request.params.prefix !== undefined ||
-          request.params.depth !== undefined) &&
-        chatFolderFiles
-      ) {
+      if (treeRequest && chatFolderFiles) {
         // A Chat's folder lists what the user staged; one flat page.
         return respond({
           files: [...chatFolderFiles.keys()].map((filePath) => ({
@@ -4489,8 +4488,7 @@ sockets.on("connection", (socket, request) => {
         });
       }
       if (
-        (request.params.prefix !== undefined ||
-          request.params.depth !== undefined) &&
+        treeRequest &&
         (openedWorkspaceBySocket.get(socket) ?? "").includes("file-tree")
       ) {
         const TREE = {
@@ -4537,6 +4535,7 @@ sockets.on("connection", (socket, request) => {
           ...(nextCursor ? { next_cursor: nextCursor } : {}),
         });
       }
+      if (treeRequest) return respond({ files: [] });
       const delivered = [...deliveredFiles.entries()]
         .filter(
           ([key, file]) =>
