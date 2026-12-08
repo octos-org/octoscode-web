@@ -38,6 +38,7 @@
     "./session-files": "./src/session-files.ts",
     "./worktree": "./src/worktree.ts",
     "./remote-pr": "./src/remote-pr.ts",
+    "./pending-inbox": "./src/pending-inbox.ts",
     "./snapshot-toggle": "./src/snapshot-toggle.ts"
   },
   "scripts": {

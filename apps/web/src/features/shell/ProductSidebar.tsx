@@ -133,6 +133,9 @@ export interface ProductSidebarProps {
   onSwarm?: (() => void) | undefined;
   usageActive?: boolean;
   onUsage?: (() => void) | undefined;
+  inboxAvailable?: boolean;
+  inboxActive?: boolean;
+  onInbox?: (() => void) | undefined;
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
   onRecentOutputs?: (() => void) | undefined;
@@ -283,6 +286,9 @@ export function ProductSidebar({
   onSwarm,
   usageActive = false,
   onUsage,
+  inboxAvailable = false,
+  inboxActive = false,
+  onInbox,
   recentOutputsAvailable = false,
   recentOutputsActive = false,
   onRecentOutputs,
@@ -2011,6 +2017,19 @@ export function ProductSidebar({
           >
             <FileIcon />
             {!collapsed ? <span>{t("Shared workspaces")}</span> : null}
+          </button>
+        ) : null}
+        {inboxAvailable && onInbox ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${inboxActive ? styles.settingsActive : ""}`}
+            aria-current={inboxActive ? "page" : undefined}
+            aria-label={t("Inbox")}
+            title={collapsed ? t("Inbox") : undefined}
+            onClick={onInbox}
+          >
+            <CheckIcon />
+            {!collapsed ? <span>{t("Inbox")}</span> : null}
           </button>
         ) : null}
         {recentOutputsAvailable && onRecentOutputs ? (
