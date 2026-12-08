@@ -4655,6 +4655,8 @@ const catalog: Readonly<Record<string, string>> = {
     "服务器拒绝了这项更改。请检查填写的内容后重试。",
   Administration: "管理",
   "Server setup": "服务器设置",
+  "This old administration page has moved. Use Server setup or choose a section under Administration.":
+    "这个旧管理页面已迁移。你可以使用服务器设置，或在「管理」下选择其他页面。",
   "e.g. admin-token": "例如 admin-token",
   "e.g. user.delete": "例如 user.delete",
   "e.g. octos@example.com": "例如 octos@example.com",
