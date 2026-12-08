@@ -1091,11 +1091,6 @@ function nativeState(state) {
   }
   return state.native;
 }
-function nativeNotify(state, method, params) {
-  for (const socket of state.sockets) {
-    if (socket.readyState === WebSocket.OPEN) notifyRpc(socket, method, params);
-  }
-}
 function nativeGoalResult(state, actor = "user") {
   const native = nativeState(state);
   return {
@@ -1933,121 +1928,6 @@ const http = createServer(async (request, response) => {
   }
   if (pathname === "/__test__/pair/state" && request.method === "GET") {
     return json(200, { code: PAIR_CODE, token: PAIR_TOKEN, ...pairState });
-  }
-  if (pathname.startsWith("/__test__/native/")) {
-    const state = sessionStateBySessionId.get(
-      url.searchParams.get("session_id"),
-    );
-    if (!isNativeState(state)) {
-      return end(409, "An opened native-workflow fixture Session is required");
-    }
-    if (request.method !== "POST") {
-      return end(405);
-    }
-    if (pathname === "/__test__/native/seed-history") {
-      const entries = [
-        {
-          id: `bare-${randomUUID()}`,
-          title: "Unscoped native history (not resumable)",
-          message_count: 2,
-        },
-      ];
-      for (const label of ["A", "B"]) {
-        const id = `${state.profileId}:local:native-history-${randomUUID()}`;
-        const historical = sessionState(id);
-        historical.profileId = state.profileId;
-        historical.workspaceRoot = state.workspaceRoot;
-        forkedSessions.add(id);
-        const turnId = randomUUID();
-        const frames = [
-          {
-            type: "user_message",
-            data: { text: `Historical native request ${label}` },
-          },
-          {
-            type: "assistant_persisted",
-            data: {
-              text: `Historical native answer ${label}`,
-              assistant_segment_id: `${turnId}:assistant:1`,
-              meta: { message_id: `message-${turnId}` },
-            },
-          },
-          { type: "turn_terminal", data: { outcome: "completed" } },
-        ];
-        for (const [index, payload] of frames.entries())
-          recordProjection(id, {
-            session_id: id,
-            thread_id: turnId,
-            turn_id: turnId,
-            seq: index + 1,
-            cursor: { stream: id, seq: index + 1 },
-            payload,
-          });
-        historical.completedTurns.push({
-          turn_id: turnId,
-          thread_id: turnId,
-          state: "completed",
-        });
-        entries.push({
-          id,
-          title: `Native historical Session ${label}`,
-          message_count: 2,
-        });
-      }
-      const sessions = entries.map((entry) => ({
-        ...entry,
-        updated_at: new Date().toISOString(),
-      }));
-      sessionsByWorkspace.set(state.workspaceRoot, [
-        ...(sessionsByWorkspace.get(state.workspaceRoot) ?? []),
-        ...sessions,
-      ]);
-      return json(200, { sessions });
-    }
-    if (pathname === "/__test__/native/generation" && nativeState(state).goal) {
-      // E goal-generation audit driver: emit a goal notification stamped with
-      // an ARBITRARY generation (not the fixture's monotonic counter). Core
-      // keeps ONE scalar goal_event_generation shared across sessions and
-      // profiles (agent_orchestrator.rs), so any single session can observe a
-      // base other than 1 and interleaved gaps. The browser must admit a
-      // strictly-greater positive generation, drop a non-increasing one, and
-      // never let a wrong-owner (different session_id) event mutate this
-      // session — regardless of how large its generation is.
-      // NOTE: the fixture's scalar is PER-SESSION (nativeState is per
-      // Session), a conservative stand-in for Core's process-wide scalar:
-      // these tests drive a single open Session, and every injected frame —
-      // including a foreign-owner one — advances THIS session's scalar so a
-      // genuine later user transition keeps a strictly-greater stamp. This is
-      // arbitrary-frame injection, not a faithful multi-session allocator.
-      const native = nativeState(state);
-      const prior = native.generation;
-      const target = Number(url.searchParams.get("to"));
-      const foreign = url.searchParams.get("foreign") === "1";
-      const generation =
-        Number.isSafeInteger(target) && target > 0 ? target : prior + 10;
-      const objective = url.searchParams.get("objective");
-      // Any injected goal event — including a foreign-owner one — advances the
-      // scalar (mirroring Core's shared counter) so a genuine later user
-      // transition for this session keeps a strictly-greater stamp and is
-      // never starved by an arbitrary driver base.
-      native.generation = Math.max(prior, generation);
-      if (!foreign && objective !== null && generation > prior) {
-        native.goal = { ...native.goal, objective, updated_at_ms: Date.now() };
-      }
-      // Foreign events still carry a fully valid goal record — only the
-      // session_id differs. The browser must drop them by owner check
-      // (activity-only), not by malformed payload.
-      nativeNotify(state, "session/goal/updated", {
-        session_id: foreign ? `${state.sessionId}-other` : state.sessionId,
-        profile_id: state.profileId,
-        goal: { ...native.goal, ...(objective !== null ? { objective } : {}) },
-        generation,
-        transition_actor: "backend",
-      });
-    } else {
-      return end(409, "No matching native fixture operation");
-    }
-    return end(204);
   }
   if (pathname.startsWith("/__test__/driver/")) {
     // GLOBAL teardown: clears EVERY driver-discovery hold, delay arm and
