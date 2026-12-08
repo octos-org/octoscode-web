@@ -1,6 +1,10 @@
 import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { isRecord } from "./rpc.ts";
 import {
+  parseSessionBrowserAgentAction,
+  type SessionBrowserAgentActionState,
+} from "./session-browser-agent-input.ts";
+import {
   parseSessionBrowserControl,
   parseSessionBrowserEffect,
   type SessionBrowserControlState,
@@ -78,6 +82,7 @@ export interface SessionBrowserState {
   limits: SessionBrowserLimits | null;
   control?: SessionBrowserControlState | null;
   effect?: SessionBrowserEffectState | null;
+  agentAction?: SessionBrowserAgentActionState | null;
 }
 
 export interface SessionBrowserFrame {
@@ -432,6 +437,10 @@ export function parseSessionBrowserState(
     value.effect === undefined || value.effect === null
       ? undefined
       : parseSessionBrowserEffect(value.effect);
+  const agentAction =
+    value.agent_action === undefined || value.agent_action === null
+      ? undefined
+      : parseSessionBrowserAgentAction(value.agent_action);
 
   return {
     sessionRef: value.session_ref,
@@ -445,6 +454,7 @@ export function parseSessionBrowserState(
     limits,
     ...(control ? { control } : {}),
     ...(effect ? { effect } : {}),
+    ...(agentAction ? { agentAction } : {}),
   };
 }
 
