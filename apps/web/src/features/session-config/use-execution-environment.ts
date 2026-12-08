@@ -3,14 +3,11 @@ import type {
   OctosUiClient,
 } from "@octos-org/octoscode-client/protocol";
 import { useEffect, useState } from "react";
-import type { CoreUpgrade } from "../connection/core-requirements.tsx";
 
 export type ExecutionEnvironmentState =
   | { status: "loading" }
   | { status: "ready"; result: ExecutionEnvironmentResult }
-  | { status: "unavailable" }
-  /** The server is older than the release that reports it (N71). */
-  | { status: "upgrade"; upgrade: CoreUpgrade };
+  | { status: "unavailable" };
 
 /** Read only when the pane is open and both feature and method are advertised.
  * The effect fence keeps a late probe from crossing Session or profile identity. */

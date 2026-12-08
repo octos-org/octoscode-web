@@ -21,11 +21,6 @@ import {
 } from "@octos-org/octoscode-client/inventory";
 import { errorMessage } from "../../shared/errors.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
-import {
-  CORE_RELEASES,
-  CoreUpgradeNotice,
-  coreUpgrade,
-} from "../connection/core-requirements.tsx";
 import styles from "../settings-lists/SettingsLists.module.css";
 import local from "./ConnectorsSettingsContent.module.css";
 import { ConnectorSignIn } from "./ConnectorSignIn.tsx";
@@ -60,7 +55,6 @@ interface ConnectorsSettingsContentProps {
   sessionId: string;
   capabilities: UiProtocolCapabilities;
   /** The connected Core's version: undefined until known, null when unreported. */
-  serverVersion?: string | null | undefined;
 }
 
 type Editor = {
@@ -168,7 +162,6 @@ export function ConnectorsSettingsContent({
   profileId,
   sessionId,
   capabilities,
-  serverVersion,
 }: ConnectorsSettingsContentProps) {
   const t = useUiText();
   const [state, setState] = useState<RuntimeMcp | null>(null);
@@ -188,11 +181,6 @@ export function ConnectorsSettingsContent({
   const entryDescriptionId = useId();
   const chatConsent = chatMode && supportsChatConnectorConsent(capabilities);
   const managementAvailable = supportsMcpConnectorManagement(capabilities);
-  const managementUpgrade = coreUpgrade(
-    managementAvailable,
-    CORE_RELEASES.connectorManagement,
-    serverVersion,
-  );
   // A server with the T-0056 facts says up front whether this access may
   // manage; an older one is only learned from a refused mutation.
   const serverDenied = state?.management?.canManage === false;
@@ -610,17 +598,7 @@ export function ConnectorsSettingsContent({
         </div>
       </header>
 
-      {managementUpgrade ? (
-        <CoreUpgradeNotice
-          upgrade={managementUpgrade}
-          className={styles.notice}
-        >
-          {t(
-            "Connector status is read-only here. Adding and managing connectors needs Octos {version} or newer.",
-            { version: managementUpgrade.since },
-          )}
-        </CoreUpgradeNotice>
-      ) : !managementAvailable ? (
+      {!managementAvailable ? (
         <p className={styles.notice}>
           {t(
             "This server provides read-only connector status. Management is unavailable.",

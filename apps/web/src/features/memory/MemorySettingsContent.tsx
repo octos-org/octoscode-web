@@ -33,11 +33,6 @@ import { errorMessage } from "../../shared/errors.ts";
 import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
-import {
-  CORE_RELEASES,
-  CoreUpgradeNotice,
-  coreUpgrade,
-} from "../connection/core-requirements.tsx";
 import styles from "./MemorySettings.module.css";
 import {
   mayHaveMore,
@@ -103,7 +98,6 @@ interface MemorySettingsContentProps {
   onCancelLeave?: () => void;
   onConfirmLeave?: () => void;
   /** The connected Core's version: undefined until known, null when unreported. */
-  serverVersion?: string | null | undefined;
 }
 
 export function MemorySettingsContent({
@@ -116,7 +110,6 @@ export function MemorySettingsContent({
   leaveIntent = null,
   onCancelLeave,
   onConfirmLeave,
-  serverVersion,
 }: MemorySettingsContentProps) {
   const t = useUiText();
   const sessionScoped = supportsFeature(
@@ -145,16 +138,6 @@ export function MemorySettingsContent({
   const canDelete =
     canEntries &&
     supportsMethod(capabilities, APPUI_MEMORY_ENTRY_METHODS.DELETE);
-  const scopeUpgrade = coreUpgrade(
-    scopeVerified,
-    CORE_RELEASES.sessionMemory,
-    serverVersion,
-  );
-  const editingUpgrade = coreUpgrade(
-    canEdit && canDelete,
-    CORE_RELEASES.memoryEditing,
-    serverVersion,
-  );
   /** Bumped by Refresh so the entry list reads the server again too. */
   const [entriesEpoch, setEntriesEpoch] = useState(0);
   const [discardEpoch, setDiscardEpoch] = useState(0);
@@ -996,14 +979,6 @@ export function MemorySettingsContent({
             },
           )}
         </p>
-        {scopeUpgrade ? (
-          <CoreUpgradeNotice upgrade={scopeUpgrade} className={styles.notice}>
-            {t(
-              "Reading and writing this session's memory needs Octos {version} or newer.",
-              { version: scopeUpgrade.since },
-            )}
-          </CoreUpgradeNotice>
-        ) : null}
       </div>
     );
   }
@@ -1138,13 +1113,7 @@ export function MemorySettingsContent({
           </div>
         </div>
       ) : null}
-      {editingUpgrade ? (
-        <CoreUpgradeNotice upgrade={editingUpgrade} className={styles.notice}>
-          {t("Editing and deleting memories needs Octos {version} or newer.", {
-            version: editingUpgrade.since,
-          })}
-        </CoreUpgradeNotice>
-      ) : editDeleteNotice ? (
+      {editDeleteNotice ? (
         <p className={styles.notice}>{editDeleteNotice}</p>
       ) : null}
       {overviewError !== null ? (
