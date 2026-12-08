@@ -10987,6 +10987,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         <Suspense fallback={null}>
                           <NotificationDestination
                             key={JSON.stringify([
+                              "notification-destination",
                               protocol.authorityKey,
                               settingsProfileId,
                               session.opened.workspace_root,
@@ -11012,6 +11013,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             ) && (
                               <WorkspaceGroupBindings
                                 key={JSON.stringify([
+                                  "group-bindings",
                                   protocol.authorityKey,
                                   settingsProfileId,
                                   session.opened.workspace_root,
