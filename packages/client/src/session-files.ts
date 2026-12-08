@@ -22,15 +22,12 @@ export interface WorkspaceTreePage {
 }
 
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
+import { isRecord } from "./rpc.ts";
 
 export type WorkspaceTreeListResult =
   { supported: true; page: WorkspaceTreePage } | { supported: false };
 
 type Rpc = (method: string, params: unknown) => Promise<unknown>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** The wire shape only; a workspace-relative path with no escapes. */
 function workspaceRelativePath(value: unknown): string | null {

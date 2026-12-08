@@ -6,7 +6,7 @@ import {
 import type { UiProtocolCapabilities } from "./types.ts";
 import {
   isNonEmptyString,
-  isNonNegativeInteger,
+  isNonNegativeInteger as isU64,
   isStringArray,
 } from "./wire-decoders.ts";
 
@@ -160,10 +160,6 @@ export function autonomySessionOwnsResult(
   );
 }
 
-function isU64(value: unknown): value is number {
-  return isNonNegativeInteger(value);
-}
-
 function isOptionalU64(value: unknown): value is number | undefined {
   return value === undefined || isU64(value);
 }
@@ -269,10 +265,6 @@ export function parseAutonomyGoalRecord(
   };
 }
 
-export interface SessionGoalGetParams {
-  session_id: string;
-}
-
 export interface SessionGoalGetResult {
   session_id: string;
   profile_id: string;
@@ -300,10 +292,6 @@ export interface SessionGoalSetResult {
   goal: AutonomyGoalRecord;
   generation: number;
   transition_actor: string;
-}
-
-export interface SessionGoalClearParams {
-  session_id: string;
 }
 
 export interface SessionGoalClearResult {
@@ -623,11 +611,6 @@ export interface LoopCreateResult {
   status: string;
   created: boolean;
   fire: LoopFireOutcome | null;
-}
-
-export interface LoopListParams {
-  session_id?: string;
-  profile_id?: string;
 }
 
 export interface LoopListResult {
@@ -1405,13 +1388,6 @@ export function parseAgentControlResult(
 
 export interface AgentOutputCursor {
   offset: number;
-}
-
-export interface AgentOutputReadParams {
-  agent_id: string;
-  session_id?: string;
-  cursor?: AgentOutputCursor;
-  limit?: number;
 }
 
 export interface AgentOutputReadResult {

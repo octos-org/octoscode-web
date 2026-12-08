@@ -10,7 +10,11 @@ import type {
   ProjectionEnvelopeV2,
   SessionHydrateResult,
 } from "./types.ts";
-import { isNonNegativeInteger, parseUiCursor } from "./wire-decoders.ts";
+import {
+  copyOptionalStrings,
+  isNonNegativeInteger,
+  parseUiCursor,
+} from "./wire-decoders.ts";
 
 export function parseSessionHydrateResult(
   value: unknown,
@@ -337,17 +341,6 @@ function parseOptionalArray<T>(
 
 function isOptionalArray(value: unknown): value is unknown[] | undefined {
   return value === undefined || Array.isArray(value);
-}
-
-function copyOptionalStrings<const Keys extends readonly string[]>(
-  value: Record<string, unknown>,
-  keys: Keys,
-): Partial<Record<Keys[number], string>> {
-  return Object.fromEntries(
-    keys.flatMap((key) =>
-      typeof value[key] === "string" ? [[key, value[key]]] : [],
-    ),
-  ) as Partial<Record<Keys[number], string>>;
 }
 
 export { parseReplayLossyEvent } from "./replay-events.ts";

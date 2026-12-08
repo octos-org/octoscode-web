@@ -1,6 +1,6 @@
 import { isRecord, type RpcNotification } from "./rpc.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
-import { isNonNegativeInteger } from "./wire-decoders.ts";
+import { isNonNegativeInteger, optionalString } from "./wire-decoders.ts";
 import type { TokenCostUpdate } from "./types.ts";
 
 export function parseTokenCostUpdate(
@@ -58,12 +58,6 @@ export function parseTokenCostUpdate(
     ...optionalString(value.model, "model"),
     ...optionalNumber(value.context_window, "contextWindow"),
   };
-}
-
-function optionalString<Key extends string>(value: unknown, key: Key) {
-  return typeof value === "string"
-    ? ({ [key]: value } as Record<Key, string>)
-    : {};
 }
 
 function optionalNumber<Key extends string>(value: unknown, key: Key) {
