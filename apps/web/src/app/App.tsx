@@ -7212,6 +7212,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       noteAttachment(attachmentRejectionNotice(rejected, t), {
         officeName: rejected.find((file) => file.reason === "office")?.name,
       });
+      // Back to the message box: the next step is saying what the files are for.
+      composerRef.current?.focus();
       await store.uploadSelected();
     } catch (reason) {
       noteAttachment(errorMessage(reason));
