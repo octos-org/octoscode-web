@@ -51,6 +51,7 @@ import {
   type StorageCleanupPreviewParams,
   type StorageUsageParams,
 } from "./storage.ts";
+import { SESSION_BROWSER_AGENT_INPUT_FEATURE } from "./session-browser-agent-input.ts";
 import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import {
   bindDeliveredText,
@@ -235,6 +236,7 @@ export const DEFAULT_UI_FEATURES = [
   SESSION_BROWSER_VIEW_FEATURE,
   bh.SESSION_BROWSER_HANDOFF_FEATURE,
   bh.SESSION_BROWSER_EFFECTS_FEATURE,
+  SESSION_BROWSER_AGENT_INPUT_FEATURE,
   STORAGE_USAGE_FEATURE,
   STORAGE_CLEANUP_FEATURE,
   "snapshot.toggle.v1",

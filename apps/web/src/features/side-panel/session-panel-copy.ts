@@ -135,6 +135,16 @@ export const SESSION_PANEL_ZH_COPY: Readonly<Record<string, string>> =
     "Downloading file…": "正在下载文件…",
     "Awaiting approval for file download": "等待批准文件下载",
     "Awaiting approval for form submission": "等待批准表单提交",
+    "Agent clicked": "代理已点击",
+    "Agent hovered": "代理已悬停",
+    "Agent scrolled": "代理已滚动",
+    "Agent pressed key": "代理已按键",
+    "Agent typed": "代理已输入",
+    "Agent inspected viewport": "代理已查看画面",
+    "Agent paused after reaching the step limit ({used}/{max})":
+      "代理达到单轮步数上限（{used}/{max}）后已暂停",
+    "Review the page, then take control or resume the task to continue.":
+      "请查看当前页面，确认后可接手控制或继续任务。",
     "Workspace instructions ({file})": "工作区说明（{file}）",
     "Instructions for this chat ({file})": "当前对话的说明（{file}）",
     "The file changed before saving. Read the saved version to compare.":

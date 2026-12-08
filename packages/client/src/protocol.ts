@@ -94,6 +94,14 @@ export {
   type SessionBrowserTakeResult,
 } from "./session-browser-handoff.ts";
 export {
+  SESSION_BROWSER_AGENT_INPUT_FEATURE,
+  parseSessionBrowserAgentAction,
+  supportsSessionBrowserAgentInput,
+  type SessionBrowserAgentActionKind,
+  type SessionBrowserAgentActionState,
+  type SessionBrowserAgentActionStatus,
+} from "./session-browser-agent-input.ts";
+export {
   STORAGE_CLEANUP_APPLY_METHOD,
   STORAGE_CLEANUP_FEATURE,
   STORAGE_CLEANUP_PREVIEW_METHOD,

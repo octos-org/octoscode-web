@@ -42,6 +42,7 @@ import {
   type Point,
 } from "../artifact-preview/image-lightbox-view.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { BrowserAgentActionOverlay } from "./BrowserAgentActionOverlay.tsx";
 import { BrowserControlBar } from "./BrowserControlBar.tsx";
 import {
   browserHandoffErrorMessageKey,
@@ -1064,6 +1065,29 @@ export default function BrowserTab({
         />
       ) : null}
 
+      {effectiveState === "running" &&
+      browserState?.agentAction?.available &&
+      browserState.agentAction.status === "paused" &&
+      control?.mode === "paused" ? (
+        <div
+          className={styles.notice}
+          role="status"
+          data-testid="browser-agent-step-paused"
+        >
+          <p className={styles.noticeTitle}>
+            {t("Agent paused after reaching the step limit ({used}/{max})", {
+              used: browserState.agentAction.stepsUsed,
+              max: browserState.agentAction.maxSteps,
+            })}
+          </p>
+          <p>
+            {t(
+              "Review the page, then take control or resume the task to continue.",
+            )}
+          </p>
+        </div>
+      ) : null}
+
       {effectsSupported && browserState?.effect?.available ? (
         browserState.effect.outcome === "unknown" ? (
           <div
@@ -1238,6 +1262,11 @@ export default function BrowserTab({
               alt={frameAlt}
               aria-describedby={statusDescId}
               draggable={false}
+            />
+            <BrowserAgentActionOverlay
+              action={browserState?.agentAction}
+              viewport={browserState?.viewport ?? frame.viewport}
+              controlMode={control?.mode}
             />
           </div>
 
