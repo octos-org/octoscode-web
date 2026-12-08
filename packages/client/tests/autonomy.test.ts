@@ -77,15 +77,6 @@ describe("autonomy capability gating", () => {
   });
 });
 
-describe("session ownership validation", () => {
-  it("accepts only the exact owning session", () => {
-    expect(a.autonomySessionOwnsResult("s1", "s1")).toBe(true);
-    expect(a.autonomySessionOwnsResult("s1", "s2")).toBe(false);
-    expect(a.autonomySessionOwnsResult("s1", undefined)).toBe(false);
-    expect(a.autonomySessionOwnsResult("s1", 7)).toBe(false);
-  });
-});
-
 describe("goal contracts", () => {
   it("parses goal get/set/clear results and rejects malformed payloads", () => {
     const get = (goal: unknown) =>

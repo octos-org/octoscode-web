@@ -1,9 +1,6 @@
 import { isRecord } from "./rpc.ts";
 import { OctosUiProtocolError } from "./protocol-error.ts";
-import {
-  APPUI_ONBOARDING_FEATURES,
-  APPUI_WORKSPACE_BROWSE_METHODS,
-} from "./onboarding-methods.ts";
+import { APPUI_ONBOARDING_FEATURES } from "./onboarding-methods.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
 /**
@@ -206,8 +203,3 @@ function path(value: unknown): string | null {
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
-
-export const WORKSPACE_BROWSE_METHODS = {
-  WORKSPACE_LIST: APPUI_WORKSPACE_BROWSE_METHODS.WORKSPACE_LIST,
-  WORKSPACE_CREATE: APPUI_WORKSPACE_BROWSE_METHODS.WORKSPACE_CREATE,
-} as const;
