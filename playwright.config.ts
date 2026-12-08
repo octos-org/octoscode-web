@@ -4,33 +4,18 @@ const fixturePort = testPort("OCTOSCODE_E2E_FIXTURE_PORT", 50_080);
 const webPort = testPort("OCTOSCODE_E2E_WEB_PORT", 4_173);
 const fixtureOrigin = `http://127.0.0.1:${fixturePort}`;
 const webOrigin = `http://127.0.0.1:${webPort}`;
-const fixtureProfileAuthToken = "profile-scoped-e2e-token";
 const fixtureAuthTokens = [
   "tab-scoped-e2e-token",
   // WEB-WORKSPACE-BROWSER-CONTRACT-5000: the fixture advertises
   // `onboarding.workspace_browse.v1` only to this token, so the same server
   // also serves the feature-absent (no Browse affordance) case.
   "workspace-browse-e2e-token",
-  // plan.todos.v1: the fixture streams a plan sequence only to the first
-  // token, and drops the feature entirely for the second, so one server
-  // serves both the plan card and the feature-absent (no card) case.
-  "plan-fixture-e2e-token",
-  "plan-absent-e2e-token",
-  "skill-duplicates-e2e-token",
-  // memory/request and memory/promote are enabled only for this main-mode token.
-  "memory-main-e2e-token",
-  "memory-e2e-token",
-  "memory-host-e2e-token",
   "remember-this-tab-token",
   "forget-me-token",
-  // Chat / Code: a server with both features, then one with work modes only.
+  // Chat / Code: a server with both features.
   "two-modes-e2e-token",
-  "two-modes-partial-e2e-token",
-  // T-0731: both two-modes and folder browse, like a real solo Core.
-  "two-modes-browse-e2e-token",
   // T-0909: the one token the fixture treats as the server administrator.
   "admin-e2e-token",
-  fixtureProfileAuthToken,
 ];
 const e2eChannel = explicitBrowserChannel("OCTOSCODE_E2E_CHANNEL");
 const buildCommand =
@@ -69,8 +54,6 @@ export default defineConfig({
         OCTOSCODE_MOCK_PORT: String(fixturePort),
         OCTOSCODE_MOCK_AUTH_MODE: "required",
         OCTOSCODE_MOCK_AUTH_TOKENS: fixtureAuthTokens.join(","),
-        OCTOSCODE_MOCK_PROFILE_AUTH_TOKEN: fixtureProfileAuthToken,
-        OCTOSCODE_MOCK_PROFILE_AUTH_ID: "coding",
       },
       reuseExistingServer: false,
       timeout: 30_000,

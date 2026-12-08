@@ -30,21 +30,6 @@ const memoryRecords = new Map([
     },
   ],
 ]);
-// Long-term entries as Core #3179 lists them: the text ends with the id, and
-// the version is the text's SHA-256.
-const memoryEntries = new Map();
-const resetMemoryEntries = () => {
-  memoryEntries.clear();
-  for (const text of [
-    "- prefers dark roast coffee (updated: 2026-11-01) ^maaaaaa",
-    "- works on the billing service (updated: 2026-11-02) ^mbbbbbb",
-  ]) {
-    memoryEntries.set(text.slice(-8), text);
-  }
-};
-resetMemoryEntries();
-const memoryEntryVersion = (text) =>
-  createHash("sha256").update(text).digest("hex");
 const defaultCronJob = () => ({
   id: "cron-1",
   name: "Queue check",
@@ -235,7 +220,6 @@ function sessionState(sessionId) {
 const openedSessionsBySocket = new WeakMap();
 const openedWorkspaceBySocket = new WeakMap();
 const openedProfileBySocket = new WeakMap();
-const authenticatedProfileBySocket = new WeakMap();
 const delayedHydrateSockets = new WeakSet();
 const forkedSessions = new Set();
 // WEB-WORKSPACE-BROWSER-CONTRACT-5000 — server-folder browsing. The feature is
@@ -248,15 +232,11 @@ const workspaceBrowseSockets = new WeakSet();
 // these tokens plays a server supporting the listed features. Like Core it
 // reports only those the connection asked for (`ui_feature`), so the page's own
 // request decides: sessions carry `work_mode`, and with a folder per chat there
-// is a chat listing and `session/chat/create`. The partial server is T-A only.
+// is a chat listing and `session/chat/create`.
 const WORK_MODE_FEATURE = "session.work_mode.v1";
 const CHAT_WORKSPACE_FEATURE = "session.chat_workspace.v1";
 const twoModesServerFeatures = new Map([
   ["two-modes-e2e-token", [WORK_MODE_FEATURE, CHAT_WORKSPACE_FEATURE]],
-  ["two-modes-partial-e2e-token", [WORK_MODE_FEATURE]],
-  // T-0731: two-modes AND folder browse on one connection, like the real
-  // solo Core (onboarding/workspace_list + launch/resolve before any Session).
-  ["two-modes-browse-e2e-token", [WORK_MODE_FEATURE, CHAT_WORKSPACE_FEATURE]],
 ]);
 const twoModesFeaturesBySocket = new WeakMap();
 const negotiatedTwoModes = (socket, feature) =>
@@ -285,67 +265,6 @@ function seedChats(profileId) {
       },
     ]);
   }
-}
-// plan.todos.v1 — the agent's live checklist. `plan/updated` replaces the plan
-// wholesale and its authoring turn's terminal clears it, so the plan fixture
-// streams a SEQUENCE of replacements across one deliberately slow turn. A
-// second token drops the feature (and the notification) from the envelope so
-// the same server also serves the feature-absent case: no card at all.
-const planFixtureAuthToken = "plan-fixture-e2e-token";
-const planFixtureSockets = new WeakSet();
-const planAbsentAuthToken = "plan-absent-e2e-token";
-const planAbsentSockets = new WeakSet();
-const skillDuplicatesAuthToken = "skill-duplicates-e2e-token";
-const skillDuplicatesSockets = new WeakSet();
-const memoryMainAuthToken = "memory-main-e2e-token";
-const memoryMainSockets = new WeakSet();
-const PLAN_FEATURE = "plan.todos.v1";
-const PLAN_NOTIFICATION = "plan/updated";
-const PLAN_FIXTURE_PROMPT = "Plan fixture";
-/** One ordered checklist per step; each step REPLACES the previous plan.
- *  Step 0 rides the turn; later steps are driven by /__test__/plan/advance so
- *  a spec observes each replacement instead of racing a timer. */
-const PLAN_FIXTURE_STEPS = [
-  {
-    title: "Shipping the coding surface",
-    items: [
-      { id: "inspect", title: "Inspect the workspace", status: "in_progress" },
-      { id: "change", title: "Implement the change", status: "pending" },
-      {
-        id: "verify",
-        title: "Run product checks",
-        status: "pending",
-        priority: "P2",
-      },
-    ],
-  },
-  {
-    // A wholesale replacement: one item drops out and a new one appears, so a
-    // client that merged instead of replacing would show four rows here.
-    title: "Shipping the coding surface",
-    items: [
-      { id: "inspect", title: "Inspect the workspace", status: "completed" },
-      { id: "change", title: "Implement the change", status: "in_progress" },
-      { id: "docs", title: "Update the changelog", status: "pending" },
-    ],
-  },
-];
-/** The most recent plan-fixture turn, and how far through the sequence it is. */
-let planFixtureTurn = null;
-
-function sendPlanStep(step) {
-  const turn = planFixtureTurn;
-  if (!turn || turn.socket.readyState !== WebSocket.OPEN) return false;
-  notifyRpc(turn.socket, "plan/updated", {
-    session_id: turn.sessionId,
-    turn_id: turn.turnId,
-    plan: {
-      title: step.title,
-      updated_at_ms: Date.now(),
-      items: step.items,
-    },
-  });
-  return true;
 }
 const WORKSPACE_BROWSE_METHODS = [
   "onboarding/workspace_list",
@@ -768,18 +687,6 @@ const mockAuthTokens = new Set(
     .map((token) => token.trim())
     .filter(Boolean),
 );
-const mockProfileAuthToken = (
-  process.env.OCTOSCODE_MOCK_PROFILE_AUTH_TOKEN ?? ""
-).trim();
-const mockProfileAuthId = (
-  process.env.OCTOSCODE_MOCK_PROFILE_AUTH_ID ?? ""
-).trim();
-if (Boolean(mockProfileAuthToken) !== Boolean(mockProfileAuthId)) {
-  throw new Error(
-    "OCTOSCODE_MOCK_PROFILE_AUTH_TOKEN and OCTOSCODE_MOCK_PROFILE_AUTH_ID must be configured together",
-  );
-}
-if (mockProfileAuthToken) mockAuthTokens.add(mockProfileAuthToken);
 if (mockAuthMode === "required" && mockAuthTokens.size === 0) {
   throw new Error(
     "OCTOSCODE_MOCK_AUTH_TOKENS must contain a fixture token when auth is required",
@@ -1221,15 +1128,7 @@ const http = createServer(async (request, response) => {
     if (administrator) return json(200, administrator);
     return json(200, {
       user: {
-        id:
-          token === "forget-me-token"
-            ? "other-user"
-            : token === "memory-host-e2e-token"
-              ? "admin"
-              : token === "memory-e2e-token" ||
-                  token === "memory-main-e2e-token"
-                ? "_main"
-                : "fixture-user",
+        id: token === "forget-me-token" ? "other-user" : "fixture-user",
       },
     });
   }
@@ -1859,62 +1758,33 @@ function capabilitiesFor(socket, state) {
 }
 
 function baseCapabilitiesFor(socket, state) {
-  const base = planAbsentSockets.has(socket)
-    ? {
-        ...baseCapabilities,
-        supported_features: baseCapabilities.supported_features.filter(
-          (feature) => feature !== PLAN_FEATURE,
-        ),
-        supported_notifications:
-          baseCapabilities.supported_notifications.filter(
-            (notification) => notification !== PLAN_NOTIFICATION,
-          ),
-      }
-    : baseCapabilities;
   const capabilities = workspaceBrowseSockets.has(socket)
     ? {
-        ...base,
+        ...baseCapabilities,
         supported_methods: [
-          ...base.supported_methods,
+          ...baseCapabilities.supported_methods,
           ...WORKSPACE_BROWSE_METHODS,
           "onboarding/local_models",
         ],
         supported_features: [
-          ...base.supported_features,
+          ...baseCapabilities.supported_features,
           WORKSPACE_BROWSE_FEATURE,
         ],
       }
-    : base;
-  const memoryCapabilities = memoryMainSockets.has(socket)
-    ? {
-        ...capabilities,
-        supported_features: [
-          ...capabilities.supported_features,
-          "memory.session_scope.v1",
-        ],
-        supported_methods: [
-          ...capabilities.supported_methods,
-          "memory/request",
-          "memory/promote",
-          "memory/entries",
-          "memory/edit",
-          "memory/delete",
-        ],
-      }
-    : capabilities;
+    : baseCapabilities;
   const workspaceRoot = state
     ? state.workspaceRoot
     : openedWorkspaceBySocket.get(socket);
   if (workspaceRoot?.includes("connector-management")) {
     return {
-      ...memoryCapabilities,
+      ...capabilities,
       supported_methods: [
-        ...memoryCapabilities.supported_methods,
+        ...capabilities.supported_methods,
         ...MCP_CONNECTOR_METHODS,
         ...(workspaceRoot.includes("oauth") ? MCP_OAUTH_METHODS : []),
       ],
       supported_features: [
-        ...memoryCapabilities.supported_features,
+        ...capabilities.supported_features,
         MCP_CONNECTOR_FEATURE,
       ],
     };
@@ -1922,9 +1792,9 @@ function baseCapabilitiesFor(socket, state) {
   // T-0755: /context needs session/compact; the mode select needs mode/set.
   if (workspaceRoot?.includes("context-compaction")) {
     return {
-      ...memoryCapabilities,
+      ...capabilities,
       supported_methods: [
-        ...memoryCapabilities.supported_methods,
+        ...capabilities.supported_methods,
         "session/compact",
         "session/compact/mode/set",
       ],
@@ -1932,29 +1802,25 @@ function baseCapabilitiesFor(socket, state) {
   }
   if (workspaceRoot?.includes("no-skill-actions")) {
     return {
-      ...memoryCapabilities,
-      supported_methods: memoryCapabilities.supported_methods.filter(
+      ...capabilities,
+      supported_methods: capabilities.supported_methods.filter(
         (method) => !method.startsWith("skill/action/"),
       ),
-      supported_features: memoryCapabilities.supported_features.filter(
+      supported_features: capabilities.supported_features.filter(
         (feature) => !feature.startsWith("skill.action"),
       ),
-      supported_notifications:
-        memoryCapabilities.supported_notifications.filter(
-          (notification) => notification !== "skill/action/job/updated",
-        ),
+      supported_notifications: capabilities.supported_notifications.filter(
+        (notification) => notification !== "skill/action/job/updated",
+      ),
     };
   }
-  return memoryCapabilities;
+  return capabilities;
 }
 
 sockets.on("connection", (socket, request) => {
   socketOrigins.set(socket, request.headers.origin ?? null);
   const connectionAuthToken = authTokenFromUpgradeRequest(request);
-  if (
-    connectionAuthToken === workspaceBrowseAuthToken ||
-    connectionAuthToken === "two-modes-browse-e2e-token"
-  ) {
+  if (connectionAuthToken === workspaceBrowseAuthToken) {
     workspaceBrowseSockets.add(socket);
   }
   const twoModesServer = twoModesServerFeatures.get(connectionAuthToken);
@@ -1967,22 +1833,6 @@ sockets.on("connection", (socket, request) => {
         requested.getAll("ui_feature").includes(feature),
       ),
     );
-  }
-  if (connectionAuthToken === planFixtureAuthToken) {
-    planFixtureSockets.add(socket);
-  }
-  if (connectionAuthToken === planAbsentAuthToken) {
-    planAbsentSockets.add(socket);
-  }
-  if (connectionAuthToken === skillDuplicatesAuthToken) {
-    skillDuplicatesSockets.add(socket);
-  }
-  if (connectionAuthToken === memoryMainAuthToken) {
-    memoryMainSockets.add(socket);
-  }
-  const connectionProfileId = authenticatedProfileForToken(connectionAuthToken);
-  if (connectionProfileId) {
-    authenticatedProfileBySocket.set(socket, connectionProfileId);
   }
   let projectionCursor = 10;
   let createdProfileId = null;
@@ -2090,13 +1940,9 @@ sockets.on("connection", (socket, request) => {
     const rejectRequest = (code, message, data) =>
       replyError(socket, request.id, code, message, data);
     if (request.params?.session_id && request.method !== "session/open") {
-      const scope = sessionScopeFor(
-        sessionId,
-        request.params,
-        connectionProfileId,
-      );
+      const scope = sessionScopeFor(sessionId, request.params);
       if (!scope.ok) {
-        rejectSessionScope(socket, request.id, scope);
+        rejectRequest(-32602, scope.message, scope.data);
         return;
       }
       if (
@@ -2491,13 +2337,9 @@ sockets.on("connection", (socket, request) => {
           session_id: sessionId,
         });
       }
-      const scope = sessionScopeFor(
-        sessionId,
-        request.params,
-        connectionProfileId,
-      );
+      const scope = sessionScopeFor(sessionId, request.params);
       if (!scope.ok) {
-        rejectSessionScope(socket, request.id, scope);
+        rejectRequest(-32602, scope.message, scope.data);
         return;
       }
       // Opening a staged peer binds its exact scope to this transport. It
@@ -2505,21 +2347,6 @@ sockets.on("connection", (socket, request) => {
       const staged = stagedPeers.get(sessionId);
       if (staged?.closed) {
         return rejectRequest(-32_040, "This peer Session is closed");
-      }
-      if (staged) {
-        if (connectionProfileId && staged.profileId !== connectionProfileId) {
-          rejectSessionScope(
-            socket,
-            request.id,
-            scopeMismatch(
-              "peer session is outside the authenticated profile",
-              staged.profileId,
-              connectionProfileId,
-              true,
-            ),
-          );
-          return;
-        }
       }
       const profileId = scope.profileId;
       const existingState = sessionStateBySessionId.get(sessionId);
@@ -3522,10 +3349,9 @@ sockets.on("connection", (socket, request) => {
       });
     }
     if (request.method === "profile/skills/list") {
-      const duplicates = skillDuplicatesSockets.has(socket);
       return respond({
         profile_id: request.params.profile_id,
-        count: duplicates ? 2 : 1,
+        count: 1,
         skills: [
           {
             name: "lifecycle-skill",
@@ -3533,66 +3359,18 @@ sockets.on("connection", (socket, request) => {
             tool_count: 1,
             source_repo: "fixtures/lifecycle-skill",
           },
-          ...(duplicates
-            ? [
-                {
-                  name: "other-skill",
-                  version: "1.0.0",
-                  tool_count: 1,
-                  source_repo: "fixtures/other-skill",
-                },
-              ]
-            : []),
         ],
       });
     }
     if (request.method === "skill/action/list") {
-      const duplicates = skillDuplicatesSockets.has(socket);
-      const actions = duplicates
-        ? [
-            {
-              ...skillActionFixture,
-              label: "First probe",
-              execution: "sync",
-              input_schema: {
-                type: "object",
-                properties: { input_path: { type: "string" } },
-                required: ["input_path"],
-              },
-            },
-            {
-              ...skillActionFixture,
-              skill_id: "other-skill",
-              label: "Second probe",
-              execution: "sync",
-              input_schema: {
-                type: "object",
-                properties: { input_path: { type: "string" } },
-                required: ["input_path"],
-              },
-            },
-          ]
-        : [skillActionFixture];
       return respond({
         profile_id: request.params.profile_id,
         session_id: sessionId,
-        count: actions.length,
-        actions,
+        count: 1,
+        actions: [skillActionFixture],
       });
     }
     if (request.method === "skill/action/invoke") {
-      if (skillDuplicatesSockets.has(socket)) {
-        return respond({
-          action_id: "document.probe",
-          ok: true,
-          results: [
-            {
-              success: true,
-              output: `${request.params.action_id}:${request.params.arguments.input_path}`,
-            },
-          ],
-        });
-      }
       const job = {
         ...newSkillJob(sessionId),
         profile_id: request.params.profile_id,
@@ -3630,17 +3408,10 @@ sockets.on("connection", (socket, request) => {
       return respond({ job });
     }
     if (request.method === "memory/overview") {
-      // Where entries are listed, the long-term document is made of them.
-      const longTerm = memoryMainSockets.has(socket)
-        ? [...memoryEntries.values()].join("\n\n")
-        : "# Long-term memory\n\nProtocol memory fixture.";
+      const longTerm = "# Long-term memory\n\nProtocol memory fixture.";
       return respond({
         overview: {
           long_term: longTerm,
-          // An older Core, without entries, sends no update time.
-          ...(memoryMainSockets.has(socket)
-            ? { long_term_updated_at: "2026-10-28T00:00:00Z" }
-            : {}),
           long_term_truncated: false,
           long_term_total_bytes: Buffer.byteLength(longTerm),
           today: "Today’s memory note.",
@@ -3738,68 +3509,6 @@ sockets.on("connection", (socket, request) => {
         unchanged,
         vectors_stored: 0,
         embedded: 0,
-      });
-    }
-    if (request.method === "memory/request") {
-      return respond({ status: "accepted", refresh_enabled: true });
-    }
-    if (request.method === "memory/entries") {
-      const entries = [...memoryEntries].map(([id, text]) => ({
-        id,
-        text,
-        version: memoryEntryVersion(text),
-      }));
-      return respond({
-        entries,
-        total: entries.length,
-        truncated: false,
-      });
-    }
-    if (
-      request.method === "memory/edit" ||
-      request.method === "memory/delete"
-    ) {
-      const { entry_id: id, version, content } = request.params;
-      const stored = memoryEntries.get(id);
-      if (stored === undefined) {
-        return rejectRequest(-32_170, `memory_entry not found: ${id}`, {
-          kind: "not_found",
-          resource_type: "memory_entry",
-          identifier: id,
-        });
-      }
-      if (version !== memoryEntryVersion(stored)) {
-        return rejectRequest(-32_171, `memory_entry version conflict: ${id}`, {
-          kind: "version_conflict",
-          resource_type: "memory_entry",
-          identifier: id,
-          current_version: memoryEntryVersion(stored),
-        });
-      }
-      if (request.method === "memory/delete") {
-        memoryEntries.delete(id);
-        return respond({ entry_id: id, version });
-      }
-      if (content.split("\n").some((line) => !line.trim())) {
-        return rejectRequest(
-          -32_602,
-          "invalid entry content: content must be a single block: empty lines would split the entry",
-        );
-      }
-      const body = content.trimEnd();
-      const text = `${body}${body.includes("(updated:") ? "" : " (updated: 2026-11-10)"} ${id}`;
-      memoryEntries.set(id, text);
-      return respond({
-        entry_id: id,
-        version: memoryEntryVersion(text),
-      });
-    }
-    if (request.method === "memory/promote") {
-      const recordIds = [...memoryRecords.keys()].slice(0, 1);
-      return respond({
-        record_ids: recordIds,
-        count: recordIds.length,
-        refresh_enabled: true,
       });
     }
     if (request.method === "session/files/read") {
@@ -5114,13 +4823,6 @@ function streamTurn(socket, sessionId, params, nextCursor) {
     state.activeTurn = null;
     return null;
   }
-  // plan.todos.v1: only the plan fixture streams a checklist, so every other
-  // spec keeps a composer with nothing pinned above it.
-  if (planFixtureSockets.has(socket) && text.startsWith(PLAN_FIXTURE_PROMPT)) {
-    planFixtureTurn = { socket, sessionId, turnId, step: 0 };
-    sendPlanStep(PLAN_FIXTURE_STEPS[0]);
-    planFixtureTurn.step = 1;
-  }
   if (text === "Request approval fixture") {
     notifyRpc(socket, "approval/requested", approvalRequest(sessionId, turnId));
     return {
@@ -6057,19 +5759,12 @@ function authTokenFromUpgradeRequest(request) {
     : authTokenFromRequestUrl(request.url);
 }
 
-function authenticatedProfileForToken(token) {
-  return mockProfileAuthToken && token === mockProfileAuthToken
-    ? mockProfileAuthId
-    : undefined;
-}
-
-function sessionScopeFor(sessionId, params, connectionProfileId) {
+function sessionScopeFor(sessionId, params) {
   if (typeof sessionId !== "string" || !sessionId) {
     return {
       ok: false,
       message: "session_id must be a non-empty string",
       data: undefined,
-      authViolation: false,
     };
   }
   const requested = params?.profile_id;
@@ -6081,36 +5776,18 @@ function sessionScopeFor(sessionId, params, connectionProfileId) {
       ok: false,
       message: "profile_id cannot be empty",
       data: undefined,
-      authViolation: false,
     };
   }
   const sessionProfileId = profileIdFromSessionId(sessionId);
-  if (connectionProfileId) {
-    if (requested !== undefined && requested !== connectionProfileId) {
-      return scopeMismatch(
-        "profile_id is outside the authenticated profile",
-        connectionProfileId,
-        requested,
-        true,
-      );
-    }
-    if (sessionProfileId && sessionProfileId !== connectionProfileId) {
-      return scopeMismatch(
-        "session_id is outside the authenticated profile",
-        connectionProfileId,
-        sessionProfileId,
-        true,
-      );
-    }
-    return { ok: true, profileId: connectionProfileId };
-  }
   if (requested && sessionProfileId && requested !== sessionProfileId) {
-    return scopeMismatch(
-      "profile_id does not match session_id profile",
-      sessionProfileId,
-      requested,
-      false,
-    );
+    return {
+      ok: false,
+      message: "profile_id does not match session_id profile",
+      data: {
+        expected_profile_id: sessionProfileId,
+        actual_profile_id: requested,
+      },
+    };
   }
   return {
     ok: true,
@@ -6131,32 +5808,6 @@ function profileIdFromSessionId(sessionId) {
   return undefined;
 }
 
-function scopeMismatch(
-  message,
-  expectedProfileId,
-  actualProfileId,
-  authViolation,
-) {
-  return {
-    ok: false,
-    message,
-    data: {
-      expected_profile_id: expectedProfileId,
-      actual_profile_id: actualProfileId,
-      ...(authViolation ? { auth_scope_violation: true } : {}),
-    },
-    authViolation,
-  };
-}
-
-function rejectSessionScope(socket, id, scope) {
-  if (scope.authViolation) {
-    socket.close(1008, "auth_expired");
-    return;
-  }
-  replyError(socket, id, -32602, scope.message, scope.data);
-}
-
 function profileIdFor(socket, params) {
   const requested =
     typeof params?.profile_id === "string" ? params.profile_id.trim() : "";
@@ -6166,7 +5817,6 @@ function profileIdFor(socket, params) {
       ? sessionStateBySessionId.get(params.session_id)?.profileId
       : undefined) ||
     openedProfileBySocket.get(socket) ||
-    authenticatedProfileBySocket.get(socket) ||
     defaultProfileId
   );
 }
