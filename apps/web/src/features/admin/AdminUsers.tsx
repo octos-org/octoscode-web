@@ -198,6 +198,20 @@ export function AdminUsers({
                 )
               }
               onDelete={() => review([user])}
+              onExport={() =>
+                act(t("The member's data was not exported"), async () => {
+                  const bundle = await commands.exportMember(user.id);
+                  const link = document.createElement("a");
+                  link.href = URL.createObjectURL(
+                    new Blob([JSON.stringify(bundle, null, 2)], {
+                      type: "application/json",
+                    }),
+                  );
+                  link.download = `octos-member-${user.id}-export.json`;
+                  link.click();
+                  URL.revokeObjectURL(link.href);
+                })
+              }
               {...(onMakeTeamOwner
                 ? {
                     onMakeTeamOwner: () =>
@@ -271,6 +285,7 @@ function UserRow({
   lastSignIn,
   onRole,
   onDelete,
+  onExport,
   onMakeTeamOwner,
 }: {
   user: AdminUser;
@@ -281,6 +296,7 @@ function UserRow({
   lastSignIn: string;
   onRole: (role: UserRole) => Promise<unknown>;
   onDelete: () => void;
+  onExport: () => Promise<unknown>;
   onMakeTeamOwner?: () => Promise<boolean>;
 }) {
   const t = useUiText();
@@ -340,6 +356,14 @@ function UserRow({
             {t("Make team owner")}
           </button>
         ) : null}
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={t("Export the data of {email}", { email: user.email })}
+          onClick={() => run(onExport())}
+        >
+          {t("Export data")}
+        </button>
         {self ? null : (
           <button type="button" disabled={busy} onClick={onDelete}>
             {t("Delete…")}

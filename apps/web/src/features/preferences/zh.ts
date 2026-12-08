@@ -4557,6 +4557,19 @@ const catalog: Readonly<Record<string, string>> = {
   "invited {date}": "{date} 受邀",
   "Remove the invitation for {email}": "移除 {email} 的邀请",
   "Audit log": "审计日志",
+  "The member's data was not exported": "没能导出该成员的数据",
+  "Export the data of {email}": "导出 {email} 的数据",
+  "Export data": "导出数据",
+  "Account removed: {files} files, {size} freed":
+    "账号已删除：删了 {files} 个文件，释放 {size}",
+  "Tools members ran in their sessions, and the sites they visited.":
+    "成员在会话里调用的工具和访问过的站点。",
+  "Filter the activity": "筛选活动",
+  Member: "成员",
+  Site: "站点",
+  "Couldn’t read the activity": "无法读取活动记录",
+  "Activity entries": "活动记录",
+  "Activity pages": "活动记录分页",
   "Changes made through the server's administration: invitations, deleted accounts, profiles and other server settings.":
     "通过服务器管理所做的更改：邀请、删除的账号、配置档案及其他服务器设置。",
   "Filter the audit log": "筛选审计日志",

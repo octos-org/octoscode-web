@@ -134,6 +134,43 @@ export interface AuditQuery {
   readonly offset: number;
 }
 
+/** What `POST /api/admin/profiles/{id}/purge` removed. */
+export interface PurgeResult {
+  readonly filesRemoved: number;
+  readonly bytesFreed: number;
+}
+
+/** One tool call from `GET /api/admin/audit/activity`. */
+export interface ActivityEntry {
+  readonly timestamp: string;
+  readonly member: string;
+  readonly sessionId: string;
+  readonly tool: string;
+  readonly sites: readonly string[];
+  readonly summary: string;
+}
+
+export interface ActivityQuery {
+  readonly member?: string;
+  readonly tool?: string;
+  readonly site?: string;
+  readonly from?: string;
+  readonly to?: string;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+export interface ActivityPage {
+  readonly entries: readonly ActivityEntry[];
+  readonly total: number;
+  readonly offset: number;
+  readonly facets: {
+    readonly members: readonly string[];
+    readonly tools: readonly string[];
+    readonly sites: readonly string[];
+  };
+}
+
 export interface OperatorTask {
   readonly profileId: string;
   readonly sessionId: string;
@@ -330,6 +367,42 @@ export function createAdminCommands(options: {
     },
     async deleteUser(id: string): Promise<void> {
       await call("DELETE", `admin/users/${path(id)}`);
+    },
+    /** The member's redacted data bundle, as the server wrote it. */
+    async exportMember(id: string): Promise<unknown> {
+      return read(await call("GET", `admin/profiles/${path(id)}/export`));
+    },
+    async purgeMember(id: string): Promise<PurgeResult> {
+      const value = await call("POST", `admin/profiles/${path(id)}/purge`);
+      const files = isRecord(value) ? value.files_removed : null;
+      const bytes = isRecord(value) ? count(value.bytes_freed) : null;
+      return read(
+        Array.isArray(files) && bytes !== null
+          ? { filesRemoved: files.length, bytesFreed: bytes }
+          : null,
+      );
+    },
+    async activity(
+      query: ActivityQuery,
+      signal?: AbortSignal,
+    ): Promise<ActivityPage> {
+      const params = new URLSearchParams();
+      for (const key of ["member", "tool", "site", "from", "to"] as const) {
+        const value = query[key]?.trim();
+        if (value) params.set(key, value);
+      }
+      params.set("limit", String(query.limit));
+      params.set("offset", String(query.offset));
+      return read(
+        parseActivity(
+          await call(
+            "GET",
+            `admin/audit/activity?${params}`,
+            undefined,
+            signal,
+          ),
+        ),
+      );
     },
     async invites(signal?: AbortSignal): Promise<Invite[]> {
       const value = await call(
@@ -622,6 +695,39 @@ function parseAudit(value: unknown): AuditPage | null {
   );
   if (total === null || offset === null || !entries) return null;
   return { entries, total, offset };
+}
+
+function parseActivity(value: unknown): ActivityPage | null {
+  if (!isRecord(value) || !isRecord(value.facets)) return null;
+  const total = count(value.total);
+  const offset = count(value.offset);
+  const names = (list: unknown) =>
+    parseList(list, (item) => text(item), 10_000);
+  const members = names(value.facets.members);
+  const tools = names(value.facets.tools);
+  const sites = names(value.facets.sites);
+  const entries = parseList(
+    value.entries,
+    (entry): ActivityEntry | null => {
+      if (!isRecord(entry)) return null;
+      const timestamp = text(entry.timestamp);
+      const tool = text(entry.tool);
+      const sites = names(entry.sites ?? []);
+      if (!timestamp || !tool || !sites) return null;
+      return {
+        timestamp,
+        member: text(entry.member) ?? text(entry.profile_id) ?? "",
+        sessionId: text(entry.session_id) ?? "",
+        tool,
+        sites,
+        summary: text(entry.summary, 4_096) ?? "",
+      };
+    },
+    1_000,
+  );
+  if (total === null || offset === null || !entries) return null;
+  if (!members || !tools || !sites) return null;
+  return { entries, total, offset, facets: { members, tools, sites } };
 }
 
 function parseMetrics(value: unknown): SystemMetrics | null {
