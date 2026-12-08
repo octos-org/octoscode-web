@@ -31,6 +31,10 @@ const ACTIONS = [
   "workspace.run",
   "workspace.approve",
   "workspace.schedule",
+  "spend.limits.set",
+  "spend.override.request",
+  "spend.override.approve",
+  "spend.override.deny",
   "audit.list",
 ] as const;
 

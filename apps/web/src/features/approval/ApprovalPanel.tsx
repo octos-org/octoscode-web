@@ -22,7 +22,9 @@ import {
   connectorApproval,
   ESCALATION_DENY_ONLY_NOTE,
   formatApprovalBytes,
+  formatApprovalUsd,
   isSandboxEscalation,
+  spendApproval,
 } from "./approval-presentation.ts";
 
 interface ApprovalPanelProps {
@@ -68,9 +70,14 @@ export function ApprovalPanel({
     ? undefined
     : browserActionApproval(approval);
   const isBrowserAction = browserAction !== undefined;
+  const spend =
+    isConnector || isBrowserAction ? undefined : spendApproval(approval);
+  const isSpend = spend !== undefined;
   const canApproveConnector = chatConnectorConsent && Boolean(connector);
   const resource =
-    isConnector || isBrowserAction ? null : approvalResource(approval);
+    isConnector || isBrowserAction || isSpend
+      ? null
+      : approvalResource(approval);
   const [editing, setEditing] = useState(false);
   const [manifestOpen, setManifestOpen] = useState(false);
   const [boundApproval, setBoundApproval] = useState(approval);
@@ -82,6 +89,7 @@ export function ApprovalPanel({
   const canOffer =
     !onceOnly &&
     !isBrowserAction &&
+    !isSpend &&
     !isSandboxEscalation(approval) &&
     resource?.persist &&
     ruleContext?.writable &&
@@ -94,10 +102,15 @@ export function ApprovalPanel({
     canCommitApprovalRule(ruleContext.caps);
   const ruleEditor = Boolean(canOffer && editing);
   const allowSession =
-    !isConnector && !isBrowserAction && !onceOnly && !resource?.once;
+    !isConnector &&
+    !isBrowserAction &&
+    !isSpend &&
+    !onceOnly &&
+    !resource?.once;
   const allowOnce =
     (!isConnector || canApproveConnector) &&
     (!isBrowserAction || Boolean(browserAction)) &&
+    (!isSpend || Boolean(spend)) &&
     !escalation &&
     (!resource?.bulk || (resource.complete && manifestOpen));
   const command = isConnector ? null : approvalCommand(approval.typedDetails);
@@ -239,6 +252,48 @@ export function ApprovalPanel({
             {!canApproveConnector && (
               <p role="alert">
                 {t("This connector request cannot be approved here.")}
+              </p>
+            )}
+          </div>
+        ) : isSpend ? (
+          <div
+            id="approval-impact"
+            className="approval-impact"
+            data-testid="approval-spend-details"
+          >
+            {spend ? (
+              <>
+                <p>{t("Model: {model}", { model: spend.model })}</p>
+                <p>{t("Route: {route}", { route: spend.route })}</p>
+                <p>
+                  {t("Estimated max for this request: {amount}", {
+                    amount: formatApprovalUsd(spend.maximumAttemptMicrousd),
+                  })}
+                </p>
+                {spend.blocked.map((b) => (
+                  <p key={b.scopeLabel}>
+                    {t(
+                      "{scope}: limit {limit} · used {used} · extra up to {extra}",
+                      {
+                        scope: b.scopeLabel,
+                        limit: formatApprovalUsd(b.limitMicrousd),
+                        used: formatApprovalUsd(
+                          b.chargedMicrousd + b.reservedMicrousd,
+                        ),
+                        extra: formatApprovalUsd(b.maximumExtraMicrousd),
+                      },
+                    )}
+                  </p>
+                ))}
+                <p>
+                  {t(
+                    "One-request bounded override at deployment prices. Provider billing may differ.",
+                  )}
+                </p>
+              </>
+            ) : (
+              <p role="alert">
+                {t("This spend approval is missing pricing bounds.")}
               </p>
             )}
           </div>

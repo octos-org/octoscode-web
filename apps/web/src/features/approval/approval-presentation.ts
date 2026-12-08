@@ -122,6 +122,79 @@ export function isSandboxEscalation(approval: ApprovalRequested): boolean {
   );
 }
 
+export interface SpendApprovalScopeBalance {
+  scopeLabel: string;
+  limitMicrousd: number;
+  chargedMicrousd: number;
+  reservedMicrousd: number;
+  maximumExtraMicrousd: number;
+}
+
+export interface SpendApprovalDetails {
+  model: string;
+  route: string;
+  maximumAttemptMicrousd: number;
+  blocked: SpendApprovalScopeBalance[];
+}
+
+export function spendApproval(
+  approval: ApprovalRequested,
+): SpendApprovalDetails | null | undefined {
+  const details = isRecord(approval.typedDetails)
+    ? approval.typedDetails
+    : undefined;
+  const kind =
+    typeof details?.kind === "string" ? details.kind : approval.approvalKind;
+  if (kind !== "spend") return undefined;
+  const sp = details?.spend;
+  if (
+    !isRecord(sp) ||
+    typeof sp.model !== "string" ||
+    typeof sp.route !== "string" ||
+    typeof sp.maximum_attempt_microusd !== "number" ||
+    !Array.isArray(sp.blocked)
+  ) {
+    return null;
+  }
+  const blocked: SpendApprovalScopeBalance[] = [];
+  for (const row of sp.blocked) {
+    if (!isRecord(row) || !isRecord(row.scope)) continue;
+    const sk = row.scope.kind;
+    const scopeLabel =
+      sk === "daily" && typeof row.scope.utc_date === "string"
+        ? `daily (${row.scope.utc_date})`
+        : sk === "job" && typeof row.scope.job_id === "string"
+          ? `job (${row.scope.job_id})`
+          : typeof sk === "string"
+            ? sk
+            : "limit";
+    if (
+      typeof row.limit_microusd === "number" &&
+      typeof row.charged_microusd === "number" &&
+      typeof row.reserved_microusd === "number" &&
+      typeof row.maximum_extra_microusd === "number"
+    ) {
+      blocked.push({
+        scopeLabel,
+        limitMicrousd: row.limit_microusd,
+        chargedMicrousd: row.charged_microusd,
+        reservedMicrousd: row.reserved_microusd,
+        maximumExtraMicrousd: row.maximum_extra_microusd,
+      });
+    }
+  }
+  return {
+    model: sp.model,
+    route: sp.route,
+    maximumAttemptMicrousd: sp.maximum_attempt_microusd,
+    blocked,
+  };
+}
+
+export function formatApprovalUsd(microusd: number): string {
+  return `$${(microusd / 1_000_000).toFixed(4)}`;
+}
+
 /** Undefined for other approvals, null for an unreviewable connector request. */
 export function connectorApproval(approval: ApprovalRequested) {
   const details = isRecord(approval.typedDetails)

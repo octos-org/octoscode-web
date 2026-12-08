@@ -5042,6 +5042,56 @@ const catalog: Readonly<Record<string, string>> = {
     "没有符合当前筛选条件的审计记录。",
   "Reason: {reason}": "原因：{reason}",
   Previous: "上一页",
+  "Team spend & caps": "团队花费与上限",
+  "Could not load team spend.": "无法加载团队花费数据。",
+  "Enter non-negative USD limits or leave blank for no cap.":
+    "请输入非负美元上限，或留空表示不设限。",
+  "Spend limits saved.": "花费上限已保存。",
+  "Spend policy changed elsewhere; reloaded the latest values.":
+    "花费策略已在别处变更，已重新加载最新值。",
+  "Could not save spend limits.": "无法保存花费上限。",
+  "Enter a valid maximum USD cap to approve this override.":
+    "请输入有效的最高美元上限以批准本次覆盖。",
+  "Bounded spend override approved.": "已批准带上限的花费覆盖。",
+  "Spend override denied.": "已拒绝该花费覆盖。",
+  "Could not resolve spend override.": "无法处理该花费覆盖。",
+  "Loading team spend…": "正在加载团队花费…",
+  "Team daily cap (UTC)": "团队每日上限（UTC）",
+  "Team daily cap (USD)": "团队每日上限（美元）",
+  "No cap": "不设限",
+  "Today: {charged} charged · {reserved} reserved":
+    "今日：已扣 {charged} · 预留 {reserved}",
+  "Member spend caps": "成员花费上限",
+  "Daily cap (USD) for {member}": "{member} 的每日上限（美元）",
+  "Session cap (USD) for {member}": "{member} 的单会话上限（美元）",
+  "Daily USD": "每日美元",
+  "Session USD": "会话美元",
+  "Pending spend overrides": "待审批花费覆盖",
+  "No pending spend overrides.": "当前无待审批的花费覆盖。",
+  "Unknown price: Core cannot enforce a USD ceiling until model pricing is configured or a priced model is chosen.":
+    "价格未知：在配置模型单价或切换为已定价模型前，内核无法强制美元上限。",
+  "Estimated max: {amount}": "预估上限：{amount}",
+  "{scope}: limit {limit}, remaining {remaining}":
+    "{scope}：上限 {limit}，剩余 {remaining}",
+  "Approved max (USD)": "批准最高上限（美元）",
+  "Approve bounded": "按上限批准",
+  "Usage attribution": "用量归属",
+  "Team total": "团队合计",
+  "{count} runs": "{count} 次运行",
+  "Unknown price": "未知价格",
+  Unattributed: "未归属",
+  "My team spend": "我的团队花费",
+  "Daily cap: {limit} (today: {charged} charged)":
+    "每日上限：{limit}（今日已扣 {charged}）",
+  "Model: {model}": "模型：{model}",
+  "Route: {route}": "路由：{route}",
+  "Estimated max for this request: {amount}": "本次请求预估最高花费：{amount}",
+  "{scope}: limit {limit} · used {used} · extra up to {extra}":
+    "{scope}：上限 {limit} · 已用 {used} · 预计超出上限 {extra}",
+  "One-request bounded override at deployment prices. Provider billing may differ.":
+    "按部署单价执行的单次带上限批准，与服务商实际账单可能存在差异。",
+  "This spend approval is missing pricing bounds.":
+    "该花费审批缺少价格上限信息。",
 };
 
 const zh: Readonly<Record<string, string>> = { ...catalog, ...FLEET_ZH_COPY };
