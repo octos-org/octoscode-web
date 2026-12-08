@@ -14,8 +14,6 @@ let sockets;
 // may multiplex many Sessions and every transport hydrates the same truth.
 const sessionStateBySessionId = new Map();
 const skillJobsBySessionId = new Map();
-const memoryFailNext = new Set();
-let memoryRequestNextResult = null;
 const memoryRecords = new Map([
   [
     "doc:t0008:1",
@@ -240,10 +238,6 @@ const openedProfileBySocket = new WeakMap();
 const authenticatedProfileBySocket = new WeakMap();
 const delayedHydrateSockets = new WeakSet();
 const forkedSessions = new Set();
-const historyRefreshArmed = new Set();
-const heldHistoryHydrates = new Map();
-const gatherRepliesArmed = new Set();
-const heldGatherReplies = new Map();
 // WEB-WORKSPACE-BROWSER-CONTRACT-5000 — server-folder browsing. The feature is
 // advertised ONLY to a connection presenting the browsing fixture token, so the
 // same fixture exercises both halves of the gate: browse with this token, and
@@ -504,603 +498,6 @@ function workspaceBrowseJoin(parent, name) {
   return parent === "/" ? `/${name}` : `${parent}/${name}`;
 }
 
-// Native-workflow coverage is opt-in, keeping older capability-off tests intact.
-// These controls only touch synthetic Sessions in the dedicated fixture path.
-const nativeWorkspacePrefix = "/srv/work/native-workflows-";
-const nativeMethods = new Set([
-  "session/btw",
-  "thread/graph/get",
-  "turn/state/get",
-  "approval/scopes/list",
-  "turn/steer",
-  "session/goal/get",
-  "session/goal/set",
-  "session/goal/clear",
-  "loop/create",
-  "loop/list",
-  "loop/pause",
-  "loop/resume",
-  "loop/delete",
-  "loop/fire_now",
-  "monitor/create",
-  "monitor/list",
-  "monitor/pause",
-  "monitor/resume",
-  "monitor/delete",
-  "agent/list",
-  "agent/status/read",
-  "agent/output/read",
-  "agent/artifact/list",
-  "agent/artifact/read",
-  "agent/interrupt",
-  "agent/close",
-]);
-// Mounted-driver discovery coverage is opt-in: only Sessions opened in a
-// /srv/work/driver-discovery-* workspace negotiate session/driver/get. The
-// fixture holds ONLY synthetic disclosure facts — never a real driver, lease,
-// or Core authority. Variant is encoded by the workspace suffix.
-const driverDiscoveryPrefix = "/srv/work/driver-discovery-";
-const DRIVER_GET_METHOD = "session/driver/get";
-const DRIVER_FEATURE = "external_driver_v1";
-// Fixed synthetic stamps (no timestamps/randomness) so a held reply stays
-// byte-identical across hold/release.
-const DRIVER_EPOCH = 7;
-const DRIVER_REVISION = 42;
-const DRIVER_LEASE_EXPIRES_AT_MS = 1_770_000_000_000;
-const driverHolds = new Map(); // sessionId -> Map(method -> null | captured reply)
-// Workspaces whose FIRST discovery request was already held once, so a
-// post-release re-walk replies normally instead of hanging again. Keyed by
-// WORKSPACE, not Session: a sibling Session in the same `delay` workspace must
-// still complete while exactly one record stays held.
-const delayedDriverWorkspaces = new Set();
-// Sessions explicitly flipped to a REFUSED reply (same typed refusal kind as
-// the `refused` variant). Lets a test drive a healthy -> refused transition on
-// the SAME record across a reconnect.
-const refusedDriverSessions = new Set();
-// Sessions explicitly flipped to a MALFORMED binding (strict decoder must
-// reject). Lets a test drive a malformed -> healthy transition on the SAME
-// record across a reconnect, mirroring `refusedDriverSessions`.
-const malformedDriverSessions = new Set();
-function isDriverState(state) {
-  return state?.workspaceRoot?.startsWith(driverDiscoveryPrefix) === true;
-}
-/** Variant encoded by the workspace suffix (both | no-method | no-feature | ...). */
-function driverVariant(state) {
-  return (state?.workspaceRoot ?? "").slice(driverDiscoveryPrefix.length);
-}
-function driverAdverts(variant) {
-  return {
-    method: variant !== "no-method",
-    feature: variant !== "no-feature",
-  };
-}
-// peer/control + driver acquire coverage is opt-in: only Sessions opened in a
-// /srv/work/peer-control-* workspace advertise `peer/control` (alongside the
-// driver get/acquire/renew/release methods and external_driver_v1) and answer
-// the matching RPCs. The fixture holds ONLY synthetic disclosure facts — never
-// a real driver, lease, control token or Core authority. Variant is encoded by
-// the workspace suffix (default=accepted | refused | stale | duplicate |
-// no-method | no-feature), and may be overridden per Session by the test hook.
-const peerControlPrefix = "/srv/work/peer-control-";
-const PEER_CONTROL_METHOD = "peer/control";
-const PEER_DISPATCH_METHOD = "peer/dispatch";
-const SESSION_DRIVER_ACQUIRE = "session/driver/acquire";
-const SESSION_DRIVER_RENEW = "session/driver/renew";
-const SESSION_DRIVER_RELEASE = "session/driver/release";
-const PEER_CONTROL_METHODS = [
-  DRIVER_GET_METHOD,
-  SESSION_DRIVER_ACQUIRE,
-  SESSION_DRIVER_RENEW,
-  SESSION_DRIVER_RELEASE,
-  PEER_CONTROL_METHOD,
-  PEER_DISPATCH_METHOD,
-];
-// Fixed synthetic proof/stamps (no randomness) so a replayed reply stays
-// byte-identical across a reconnect.
-const PEER_CONTROL_TOKEN = "synthetic-control-token";
-const PEER_CONTROL_ACCEPTED_AT_MS = 1_770_000_000_000;
-const PEER_CONTROL_DIGEST = "synthetic-payload-digest";
-const PEER_CONTROL_SLUG = "synthetic-peer";
-/** Fixed synthetic in-flight operation the acquire reports as PENDING work, so
- *  the seat's target identity resolves. `peerControlTargetFor` requires
- *  `pendingWork[0]`: a dispatching binding holds none, a fresh acquire has
- *  exactly one. A non-empty string, per the acquire decoder's contract. */
-const PEER_CONTROL_PENDING_OP = "synthetic-pending-op";
-/** Fixed synthetic LIVE turn (a valid protocol UUID) the fixture reports as
- *  `active` in hydrate, so the selected record's queue holds an active turn and
- *  the seat's `expectedTurnId` is real — the accepted receipt echoes it and the
- *  client re-validates it as a protocol UUID on the accepted path. */
-const PEER_CONTROL_ACTIVE_TURN_ID = "00000000-0000-4000-8000-0000000000c1";
-// Fixed synthetic adopted turn for a dispatch receipt (a valid protocol UUID so
-// the strict leaf identity check `adoptedIdentityIsNativeShared` passes).
-const PEER_DISPATCH_ADOPTED_TURN_ID = "00000000-0000-4000-8000-0000000000d1";
-/** Sub-provider lane read, advertised ONLY on a `peer-control-*` workspace
- *  (contract §3: the profile's real sub_providers are the ONLY sanctioned lane
- *  source — never a hard-coded literal). */
-const PEER_SUB_PROVIDERS_METHOD = "profile/sub_providers/list";
-/** Lanes a `peer-control-*` workspace advertises. The KEYS are what
- *  `peer/dispatch` accepts; any other `model` refuses as
- *  `driver_model_unavailable` BEFORE any staging (Core ui_protocol.rs:654,
- *  field doc :7959). Shapes mirror `parseResearchLanes`
- *  (packages/client/src/research.ts:34-76) so the real client decodes them. */
-const PEER_CONTROL_LANES = [
-  {
-    key: "lane-primary",
-    provider: "openai",
-    model: "gpt-5.4",
-    api_key_env: "OPENAI_API_KEY",
-    base_url: null,
-    description: "Primary dispatch lane",
-    default_context_window: 400_000,
-    max_output_tokens: 128_000,
-    api_type: "responses",
-  },
-  {
-    key: "lane-review",
-    provider: "anthropic",
-    model: "claude-opus-4-1",
-    api_key_env: "ANTHROPIC_API_KEY",
-    base_url: null,
-    description: "Secondary review lane",
-    default_context_window: 200_000,
-    max_output_tokens: 64_000,
-    api_type: "messages",
-  },
-];
-/** The LAST `session/driver/acquire` per Session: the fence (epoch + token)
- *  every later `peer/control` / `peer/dispatch` must present. A presented fence
- *  that does not match it is `driver_fence_stale` (Core ui_protocol.rs:645). */
-const peerAcquires = new Map(); // sessionId -> { epoch, control_token }
-/** The durable driver MODE per peer-control Session (UX4-4020): "external"
- *  until a `session/driver/release {next:"internal"}` hands the Session back.
- *  While external, `turn/start` is REFUSED with the Core's ExternalMasterHeld
- *  admission error — the real chat-handover contract, not a client-side guess. */
-const peerDriverModes = new Map(); // sessionId -> "external" | "internal"
-function peerDriverMode(sessionId) {
-  return peerDriverModes.get(sessionId) ?? "external";
-}
-/** Durable accepted-dispatch records: operation_id -> { digest, receipt }.
- *  An equal retry (same id + same digest) returns the ORIGINAL immutable
- *  receipt with `duplicate:true`; a differing digest is
- *  `driver_operation_conflict` (Core ui_protocol.rs:660, field doc :7956). */
-const peerDispatches = new Map(); // sessionId -> Map<operation_id, record>
-/** Fence check for a state-changing driver call. Applies only once THIS
- *  Session has acquired: with no recorded acquire there is no "last acquire"
- *  to mismatch, so the legacy variant arms stay authoritative. */
-function peerFenceStale(state, params) {
-  const recorded = peerAcquires.get(state.sessionId);
-  if (!recorded) return false;
-  return (
-    params?.epoch !== recorded.epoch ||
-    params?.control_token !== recorded.control_token
-  );
-}
-/** Canonical request digest. Deliberately EXCLUDES server-generated ids, which
- *  the receipt carries separately (Core `PeerDispatchResult` doc :8026-8028). */
-function peerDispatchDigest(params) {
-  return `synthetic-dispatch-digest-${JSON.stringify({
-    model: params?.model ?? null,
-    dispatch: params?.dispatch ?? null,
-    goal_id: params?.goal_id ?? null,
-    task_id: params?.task_id ?? null,
-    kickoff_input: params?.kickoff_input ?? null,
-  })}`;
-}
-function peerLaneKeys() {
-  return PEER_CONTROL_LANES.map((lane) => lane.key);
-}
-function dispatchRecordsFor(state) {
-  let records = peerDispatches.get(state.sessionId);
-  if (!records) {
-    records = new Map();
-    peerDispatches.set(state.sessionId, records);
-  }
-  return records;
-}
-/** Register the adopted peer Session so the SAME dispatching socket can
- *  `session/open` `${base}#peer-${slug}` and the existing peer-activity
- *  triggers (`Peer <kind> fixture <slug>`) resolve the slug — the adopted row
- *  then goes live/blocked/done exactly as contract §2 describes. */
-function stageDispatchedPeer(state, slug, masterSessionId, brief) {
-  const base = String(state.sessionId).split("#")[0];
-  const peerSessionId = `${base}#peer-${slug}`;
-  stagedPeers.set(peerSessionId, {
-    slug,
-    profileId: state.profileId,
-    workspaceRoot: state.workspaceRoot,
-    masterSessionId,
-    brief,
-  });
-  return peerSessionId;
-}
-function isPeerControlState(state) {
-  return state?.workspaceRoot?.startsWith(peerControlPrefix) === true;
-}
-function peerControlVariant(state) {
-  return (state?.workspaceRoot ?? "").slice(peerControlPrefix.length);
-}
-const peerControlVariantOverrides = new Map(); // sessionId -> variant
-function effectivePeerControlVariant(state) {
-  return (
-    peerControlVariantOverrides.get(state.sessionId) ??
-    peerControlVariant(state)
-  );
-}
-function peerControlAdverts(variant) {
-  return {
-    method: variant !== "no-method" && variant !== "no-fleet",
-    feature: variant !== "no-feature" && variant !== "no-fleet",
-    native: variant !== "no-fleet",
-  };
-}
-const peerControlCalls = new Map(); // sessionId -> [kind, ...]
-function recordPeerControlCall(sessionId, kind) {
-  const calls = peerControlCalls.get(sessionId) ?? [];
-  calls.push(kind);
-  peerControlCalls.set(sessionId, calls);
-}
-/** Deterministic synthetic slug for the controlled peer (safe + stable). */
-function peerControlSlug() {
-  return PEER_CONTROL_SLUG;
-}
-/**
- * Synthetic `session/driver/get` disclosure for a peer-control workspace. The
- * lease is NONZERO (an ACTIVE external binding) so the discovery walk settles
- * `complete`/`external` and control readiness flips to `ready`.
- */
-function peerControlDriverResponse(state) {
-  const acquired = peerAcquires.get(state.sessionId);
-  const mode = peerDriverMode(state.sessionId);
-  return {
-    mode,
-    recovery: "none",
-    ...(mode === "external"
-      ? {
-          binding: {
-            driver_id:
-              acquired?.driver_id ?? `synthetic-driver-${state.sessionId}`,
-            epoch: DRIVER_EPOCH,
-            revision: DRIVER_REVISION,
-            lease_expires_at_ms:
-              acquired?.lease_expires_at_ms ??
-              (peerControlVariant(state).startsWith("handover")
-                ? 0
-                : DRIVER_LEASE_EXPIRES_AT_MS),
-            workspace_root: state.workspaceRoot,
-          },
-        }
-      : {}),
-    // The discovery walk ALWAYS requests an operations page; empty items with
-    // complete:true / next_cursor:null is the valid terminal page.
-    operations: {
-      items: [],
-      snapshot: `synthetic-snapshot-${state.sessionId}`,
-      observed_revision: String(DRIVER_REVISION),
-      complete: true,
-      next_cursor: null,
-    },
-  };
-}
-/** `session/driver/acquire` reply: token + ACTIVE binding bound to the caller. */
-function peerControlAcquireResponse(state, request) {
-  return {
-    control_token: PEER_CONTROL_TOKEN,
-    // The seat's target identity is taken from the acquire's PENDING work
-    // (`peerControlTargetFor` reads `pendingWork[0]`); a fresh acquire holds
-    // exactly one. Omitting it leaves the target null -> no seat -> no panel.
-    pending_work: [PEER_CONTROL_PENDING_OP],
-    recovery: "none",
-    binding: {
-      driver_id: request.params.driver_id,
-      epoch: DRIVER_EPOCH,
-      revision: DRIVER_REVISION,
-      lease_expires_at_ms: DRIVER_LEASE_EXPIRES_AT_MS,
-      workspace_root: state.workspaceRoot,
-    },
-  };
-}
-/** `session/driver/release` reply: mode-specific, echoing the caller's `next`. */
-function peerControlReleaseResponse(state, request) {
-  const next = request.params.next;
-  if (next === "internal") {
-    // Release-to-internal omits the binding entirely.
-    return { mode: "internal", recovery: "none" };
-  }
-  return {
-    mode: "external",
-    recovery: "none",
-    // Parked binding: durable mode stays external with NO live lease (lease 0).
-    binding: {
-      driver_id: request.params.driver_id,
-      epoch: DRIVER_EPOCH,
-      revision: DRIVER_REVISION,
-      lease_expires_at_ms: 0,
-      workspace_root: state.workspaceRoot,
-    },
-  };
-}
-/**
- * ACCEPTED `peer/control` receipt — EXACTLY the native deny_unknown_fields key
- * set. Identity: the captured master's `#topic` is stripped, then the target is
- * `${base}#peer-${slug}` with a native-safe slug and a UUID turn id.
- */
-function peerControlAcceptedReceipt(state, request, duplicate) {
-  const base = String(state.sessionId).split("#")[0];
-  const slug = peerControlSlug();
-  return {
-    operation_id: request.params.operation_id,
-    state: "accepted",
-    target_operation_id: request.params.target_operation_id,
-    expected_turn_id: request.params.expected_turn_id,
-    target_session_id: `${base}#peer-${slug}`,
-    slug,
-    accepted_at_ms: PEER_CONTROL_ACCEPTED_AT_MS,
-    payload_digest: PEER_CONTROL_DIGEST,
-    duplicate: duplicate === true,
-  };
-}
-/**
- * REFUSED `peer/control` receipt — still the exact CONTroL_RESULT_KEYS shape
- * (deny_unknown_fields), but `state:"refused"` with empty target fields. The
- * client branches this to the typed `peer_control_refused` refusal BEFORE the
- * accepted decode, so no fence/field validation applies on this path.
- */
-function peerControlRefusedReceipt(state, request) {
-  return {
-    operation_id: request.params.operation_id,
-    state: "refused",
-    target_operation_id: "",
-    expected_turn_id: "",
-    target_session_id: "",
-    slug: "",
-    accepted_at_ms: 0,
-    payload_digest: "",
-    duplicate: false,
-  };
-}
-/**
- * ACCEPTED `peer/dispatch` receipt — EXACTLY the native deny_unknown_fields key
- * set the leaf's `decodePeerDispatchReceipt` requires. The adopted identity is
- * the captured master wire base + `#peer-<slug>`, and the adopted turn is a
- * valid protocol UUID, so the strict identity check passes. The `model` echo
- * discloses a RESOLVED model (may differ from the requested lane) while
- * `model_lane` byte-matches the caller's requested `model`.
- */
-function peerDispatchAcceptedReceipt(state, request, duplicate) {
-  const base = String(state.sessionId).split("#")[0];
-  const slug = peerControlSlug();
-  return {
-    operation_id: request.params.operation_id,
-    state: "accepted",
-    model: "synthetic-resolved-model",
-    model_lane: request.params.model,
-    workspace_root: state.workspaceRoot,
-    scoped_goal: null,
-    adopted_turn_id: PEER_DISPATCH_ADOPTED_TURN_ID,
-    adopted_session_id: `${base}#peer-${slug}`,
-    slug,
-    duplicate: duplicate === true,
-    accepted_at_ms: PEER_CONTROL_ACCEPTED_AT_MS,
-    payload_digest: peerDispatchDigest(request.params),
-  };
-}
-/**
- * A REFUSED `peer/dispatch` is NOT a receipt: the Core refuses EVERY dispatch
- * through `preparation_failure_to_rpc` -> `driver_store_error_to_rpc`
- * (ui_protocol_transport.rs:19207-19213) and SENDS an rpc ERROR —
- * -32602 `"driver operation refused: peer/dispatch"` carrying `data:{kind}`.
- * `handle_peer_control` is the asymmetric leaf: ITS refusals stay SUCCESS
- * results (`peerControlRefusedReceipt` above). Every dispatch refusal arm below
- * therefore `replyError`s; no dispatch-shaped refused receipt exists.
- */
-const peerDispatchCalls = new Map(); // sessionId -> [kind, ...]
-function recordPeerDispatchCall(sessionId, kind) {
-  const calls = peerDispatchCalls.get(sessionId) ?? [];
-  calls.push(kind);
-  peerDispatchCalls.set(sessionId, calls);
-}
-/**
- * `refused` | `stale` | `duplicate` derive from the workspace suffix; default
- * accepted. `stale` is the SYMMETRIC half of the `peer/control` stale arm: this
- * workspace's control lease is stale, so BOTH leaves refuse with the same typed
- * `driver_fence_stale` error rather than a refused receipt.
- */
-function peerDispatchVariant(state) {
-  const variant = effectivePeerControlVariant(state);
-  return variant === "refused" || variant === "stale" || variant === "duplicate"
-    ? variant
-    : "accepted";
-}
-/**
- * Synthetic MALFORMED disclosure: structurally invalid binding (non-integer
- * epoch) so the STRICT client decoder must reject it outright. This proves the
- * decode boundary, not a Core refusal.
- */
-function driverMalformedResponse(state) {
-  return {
-    mode: "external",
-    recovery: "none",
-    binding: {
-      driver_id: `synthetic-driver-${state.sessionId}`,
-      epoch: "not-an-integer",
-      revision: DRIVER_REVISION,
-      lease_expires_at_ms: DRIVER_LEASE_EXPIRES_AT_MS,
-      workspace_root: state.workspaceRoot,
-    },
-  };
-}
-/**
- * Deterministic synthetic disclosure per synthetic Session. "refused"/"revoked"
- * are expressed as NON-ok replies (allowlisted typed refusal kinds), never as a
- * closed/invalidated binding — the wire is binary result|error.
- */
-function driverResponse(state) {
-  const variant = driverVariant(state);
-  if (refusedDriverSessions.has(state.sessionId))
-    return {
-      error: {
-        code: -32_041,
-        message: "fixture refused",
-        data: { kind: "driver_scope_mismatch" },
-      },
-    };
-  if (malformedDriverSessions.has(state.sessionId))
-    return { result: driverMalformedResponse(state) };
-  if (variant === "refused")
-    return {
-      error: {
-        code: -32_041,
-        message: "fixture refused",
-        data: { kind: "driver_scope_mismatch" },
-      },
-    };
-  if (variant === "revoked")
-    return {
-      error: {
-        code: -32_041,
-        message: "fixture revoked",
-        data: { kind: "driver_operations_cursor_reset" },
-      },
-    };
-  if (variant === "malformed")
-    return { result: driverMalformedResponse(state) };
-  const external = variant !== "internal";
-  return {
-    result: {
-      mode: external ? "external" : "internal",
-      recovery: "none",
-      binding: external
-        ? {
-            driver_id: `synthetic-driver-${state.sessionId}`,
-            epoch: DRIVER_EPOCH,
-            revision: DRIVER_REVISION,
-            // 0 = "no live lease". A retained inactive external binding stays
-            // external; only `mode` may present it.
-            lease_expires_at_ms: 0,
-            workspace_root: state.workspaceRoot,
-          }
-        : null,
-      // The discovery walk ALWAYS requests an operations page; a requested
-      // page that is ABSENT is typed UNSUPPORTED, never a complete inventory.
-      // Empty items with complete:true / next_cursor:null is the valid
-      // terminal page and skips the peer-dispatch row path entirely.
-      operations: {
-        items: [],
-        snapshot: `synthetic-snapshot-${state.sessionId}`,
-        observed_revision: "1",
-        complete: true,
-        next_cursor: null,
-      },
-    },
-  };
-}
-function sendDriverReply(socket, id, response) {
-  if (response.error) {
-    replyError(
-      socket,
-      id,
-      response.error.code,
-      response.error.message,
-      response.error.data,
-    );
-    return;
-  }
-  reply(socket, id, response.result);
-}
-/**
- * Answer an armed session/driver/get: send immediately, OR capture the reply on
- * the socket-scoped barrier so the test controls release timing. The caller
- * must `return` — the loop never falls through past this.
- */
-function driverReply(socket, request) {
-  const state = sessionState(request.params.session_id);
-  if (!isDriverState(state)) {
-    replyError(
-      socket,
-      request.id,
-      -32_601,
-      `unknown method: ${DRIVER_GET_METHOD}`,
-    );
-    return;
-  }
-  const response = driverResponse(state);
-  const methods = driverHolds.get(state.sessionId);
-  const alreadyHeld = methods?.has(DRIVER_GET_METHOD) === true;
-  // A `delay` workspace holds exactly ONE discovery request — its first —
-  // until the test releases it (deterministic barrier: no arm-after-open race).
-  // The arm is keyed by workspace so a sibling Session still completes.
-  const autoHold =
-    driverVariant(state) === "delay" &&
-    !delayedDriverWorkspaces.has(state.workspaceRoot);
-  if (autoHold || alreadyHeld) {
-    // NEVER overwrite an outstanding captured reply: the original held
-    // request/frame is preserved verbatim, and a second pending request for the
-    // same Session is refused with a protocol error instead of silently
-    // replacing (and losing) the first.
-    if (alreadyHeld) {
-      replyError(
-        socket,
-        request.id,
-        -32_602,
-        "driver fixture: a discovery request is already held for this Session",
-      );
-      return;
-    }
-    delayedDriverWorkspaces.add(state.workspaceRoot);
-    const held = methods ?? new Map();
-    held.set(DRIVER_GET_METHOD, { socket, id: request.id, response });
-    driverHolds.set(state.sessionId, held);
-    return;
-  }
-  sendDriverReply(socket, request.id, response);
-}
-function isNativeState(state) {
-  return state?.workspaceRoot?.startsWith(nativeWorkspacePrefix) === true;
-}
-function nativeState(state) {
-  if (!state.native) {
-    const now = Date.now();
-    const artifact = {
-      id: "native-report",
-      title: "Native verification report",
-      kind: "report",
-      status: "ready",
-    };
-    state.native = {
-      goal: null,
-      generation: 0,
-      loops: [],
-      monitors: [],
-      agents: ["native-agent-1", "native-agent-2"].map((agentId) => ({
-        agent_id: agentId,
-        session_id: state.sessionId,
-        profile_id: state.profileId,
-        path: agentId,
-        role: "reviewer",
-        nickname: `Reviewer ${agentId}`,
-        backend_kind: "octos",
-        status: "running",
-        created_at_ms: now,
-        updated_at_ms: now,
-        artifact_count: 1,
-        artifacts: [artifact],
-        cwd: state.workspaceRoot,
-        output_tail: `Native output owned by ${state.sessionId}`,
-      })),
-    };
-  }
-  return state.native;
-}
-function nativeGoalResult(state, actor = "user") {
-  const native = nativeState(state);
-  return {
-    session_id: state.sessionId,
-    profile_id: state.profileId,
-    goal: native.goal,
-    generation: native.generation,
-    transition_actor: actor,
-  };
-}
 const fixtureSnapshots = [
   {
     id: "snapshot-fixture-before",
@@ -1146,12 +543,6 @@ function snapshotListing(state) {
     snapshots: fixture ? fixtureSnapshots : [],
   };
 }
-function holdHistoryRefreshAfterMutation(sessionId) {
-  if (historyRefreshArmed.delete(sessionId))
-    sessionState(sessionId).holdHydrate = true;
-}
-let holdNextTurnStartAcknowledgement = false;
-let heldTurnStart = null;
 const turnStateBySession = new Map();
 // Controlled terminal-release barrier. Each /__test__/terminal/hold-next arms
 // exactly ONE future completion tail (browser or peer): when that tail fires
@@ -1160,13 +551,6 @@ const turnStateBySession = new Map();
 // (it is never held), while a cohort barrier (12+3) arms as many tails as it
 // will start. reset disarms every remaining arm and flushes held terminals.
 let holdNextTerminal = 0;
-// Peer-fence barrier (audit 0550 G2/G3). A turn armed here is marked
-// `ownerKind: "peer"` while it lives on the shared master socket, so a
-// `turn/interrupt` that reaches it is REFUSED with the fence notice instead of
-// cancelling it. Each arm burns on the next turn/start; `peerHoldNextSessions`
-// arms one named Session, the bare counter arms the next turn regardless.
-let holdPeerNextTurn = 0;
-const peerHoldNextSessions = new Set(); // sessionId -> arm that Session's NEXT turn
 const heldTerminals = new Map(); // sessionId -> { emit, turnId }
 // Native-peer lifecycle, mirroring Core's exact contract. A peer is NOT a
 // fabricated active row: the master transport first sends `peer/prepare`
@@ -1751,10 +1135,6 @@ const http = createServer(async (request, response) => {
       .writeHead(status, { "content-type": "application/json" })
       .end(JSON.stringify(body));
   }
-  if (pathname.startsWith("/__test__/usage/")) {
-    await handleUsageControl(request, response, pathname);
-    return;
-  }
   if (pathname === "/api/my/usage" || pathname.startsWith("/api/my/usage/")) {
     await handleUsageRead(request, response, pathname);
     return;
@@ -1772,13 +1152,6 @@ const http = createServer(async (request, response) => {
     ).searchParams.has("email_login");
     mockAuthTokens.add(MOCK_ADMIN_TOKEN);
     response.writeHead(204).end();
-    return;
-  }
-  if (request.method === "GET" && pathname === "/__test__/files-reads") {
-    // Test observability for delivery-version capture races (N84).
-    const name = url.searchParams.get("name") ?? "";
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ reads: fileReadCounts.get(name) ?? 0 }));
     return;
   }
   if (pathname === "/api/files") {
@@ -1926,147 +1299,6 @@ const http = createServer(async (request, response) => {
     pairState = freshPairState(mode);
     return end(204);
   }
-  if (pathname === "/__test__/pair/state" && request.method === "GET") {
-    return json(200, { code: PAIR_CODE, token: PAIR_TOKEN, ...pairState });
-  }
-  if (pathname.startsWith("/__test__/driver/")) {
-    // GLOBAL teardown: clears EVERY driver-discovery hold, delay arm and
-    // refusal. Keyed by nothing on purpose — this is the afterEach safety net
-    // so no per-test state (notably the WORKSPACE-keyed delay arm) can bleed
-    // into the next test even after an assertion failure.
-    if (
-      request.method === "POST" &&
-      pathname === "/__test__/driver/reset-all"
-    ) {
-      driverHolds.clear();
-      delayedDriverWorkspaces.clear();
-      refusedDriverSessions.clear();
-      malformedDriverSessions.clear();
-      return end(204);
-    }
-    const state = sessionStateBySessionId.get(
-      url.searchParams.get("session_id"),
-    );
-    if (!isDriverState(state)) {
-      return end(409, "An opened driver-discovery fixture Session is required");
-    }
-    const method = url.searchParams.get("method");
-    const methods = driverHolds.get(state.sessionId) ?? new Map();
-    if (request.method === "GET" && pathname === "/__test__/driver/state") {
-      return json(200, {
-        held: [...methods].filter(([, value]) => value).map(([name]) => name),
-        armed: [...methods].filter(([, value]) => !value).map(([name]) => name),
-      });
-    }
-    if (request.method !== "POST") {
-      return end(405);
-    }
-    if (
-      pathname === "/__test__/driver/hold" &&
-      method === DRIVER_GET_METHOD &&
-      !methods.has(method)
-    ) {
-      methods.set(method, null);
-      driverHolds.set(state.sessionId, methods);
-    } else if (pathname === "/__test__/driver/reset") {
-      driverHolds.delete(state.sessionId);
-      delayedDriverWorkspaces.delete(state.workspaceRoot);
-    } else if (pathname === "/__test__/driver/refuse") {
-      refusedDriverSessions.add(state.sessionId);
-    } else if (pathname === "/__test__/driver/malform") {
-      malformedDriverSessions.add(state.sessionId);
-    } else if (pathname === "/__test__/driver/allow") {
-      // Undo a session-keyed refusal/malform on the SAME record, so a
-      // refused|malformed -> healthy transition can be driven across a
-      // reconnect.
-      refusedDriverSessions.delete(state.sessionId);
-      malformedDriverSessions.delete(state.sessionId);
-    } else if (pathname === "/__test__/driver/release" && methods.get(method)) {
-      const held = methods.get(method);
-      methods.delete(method);
-      if (held.socket.readyState === WebSocket.OPEN)
-        sendDriverReply(held.socket, held.id, held.response);
-    } else {
-      return end(409, "No matching driver fixture operation");
-    }
-    return end(204);
-  }
-  if (pathname.startsWith("/__test__/peer-control/")) {
-    const state = sessionStateBySessionId.get(
-      url.searchParams.get("session_id"),
-    );
-    if (!isPeerControlState(state)) {
-      return end(409, "An opened peer-control fixture Session is required");
-    }
-    if (
-      request.method === "GET" &&
-      pathname === "/__test__/peer-control/state"
-    ) {
-      // Exactly-one-frame probe: the total control frames this Session sent and
-      // their kinds (accepted | duplicate | refused | fence_stale).
-      const calls = peerControlCalls.get(state.sessionId) ?? [];
-      return json(200, { calls: calls.length, kinds: [...calls] });
-    }
-    if (
-      request.method === "GET" &&
-      pathname === "/__test__/peer-control/dispatch-state"
-    ) {
-      // Parallel probe for the STAGING leaf: total `peer/dispatch` frames this
-      // Session sent and their kinds (accepted | duplicate | refused). Kept
-      // separate from the control probe so neither metric masks the other.
-      const calls = peerDispatchCalls.get(state.sessionId) ?? [];
-      return json(200, { calls: calls.length, kinds: [...calls] });
-    }
-    if (request.method !== "POST") {
-      return end(405);
-    }
-    if (pathname === "/__test__/peer-control/variant") {
-      // Per-Session variant override (default derives from the workspace
-      // suffix): accepted | refused | stale | duplicate, or
-      // acquire-refused-once (refuses the next session/driver/acquire only).
-      peerControlVariantOverrides.set(
-        state.sessionId,
-        url.searchParams.get("variant") ?? "",
-      );
-    } else if (pathname === "/__test__/peer-control/peer-activity") {
-      // Drive a DISPATCHED peer's own Session lifecycle (turn | approval |
-      // approval-escalation | question | resolve | complete). The root-composer trigger (PEER_ACTIVITY_TRIGGER)
-      // cannot reach a peer-control workspace: Start's acquire makes the
-      // binding external-held, and `turn/start` is then refused with
-      // ExternalMasterHeld — so this is the ONLY way to observe an adopted row
-      // waiting for approval. Frames ride the SAME owner socket as the staging.
-      const kind = url.searchParams.get("kind") ?? "";
-      const slug = url.searchParams.get("slug") ?? peerControlSlug();
-      let owner = null;
-      for (const client of sockets.clients)
-        if (openedSessionsBySocket.get(client)?.has(state.sessionId))
-          owner = client;
-      if (
-        owner === null ||
-        ![
-          "turn",
-          "approval",
-          "approval-escalation",
-          "question",
-          "resolve",
-          "complete",
-        ].includes(kind) ||
-        !emitPeerActivityFrame(owner, kind, slug)
-      ) {
-        return end(409, "No staged peer for this fixture Session");
-      }
-    } else if (pathname === "/__test__/peer-control/reset") {
-      peerControlVariantOverrides.delete(state.sessionId);
-      peerControlCalls.delete(state.sessionId);
-      peerDispatchCalls.delete(state.sessionId);
-      peerDispatches.delete(state.sessionId);
-      peerAcquires.delete(state.sessionId);
-      peerDriverModes.delete(state.sessionId);
-    } else {
-      return end(409, "No matching peer-control fixture operation");
-    }
-    return end(204);
-  }
   if (request.method === "POST" && pathname === "/__test__/scope/inject") {
     const sessionId = url.searchParams.get("session_id");
     const event = url.searchParams.get("event");
@@ -2181,40 +1413,6 @@ const http = createServer(async (request, response) => {
     } else end(409, "No matching fixture session-list control");
     return;
   }
-  if (
-    request.method === "POST" &&
-    pathname === "/__test__/skill/job/progress"
-  ) {
-    const sessionId = url.searchParams.get("session_id") ?? "";
-    const jobs = skillJobsBySessionId.get(sessionId) ?? [];
-    const job = jobs.at(-1);
-    if (!job) {
-      return end(409, "No skill action job to advance");
-    }
-    const wanted = url.searchParams.get("status");
-    job.status =
-      wanted === "failed"
-        ? "failed"
-        : wanted === "running"
-          ? "running"
-          : "succeeded";
-    job.updated_at = "2026-10-28T00:01:00Z";
-    if (job.status === "failed") {
-      job.error = "probe backend refused the document";
-    }
-    if (job.status === "succeeded") {
-      job.output = "protocol action fixture";
-      job.result = { summary: "protocol action fixture" };
-    }
-    for (const socket of sessionState(sessionId).sockets) {
-      notifyRpc(socket, "skill/action/job/updated", {
-        profile_id: job.profile_id,
-        session_id: sessionId,
-        job,
-      });
-    }
-    return end(204);
-  }
   // Deliver a file to a Session the way Core projects a `send_file` row: a
   // persisted assistant message whose media is a downloadable artifact path.
   if (request.method === "POST" && pathname === "/__test__/deliver-file") {
@@ -2312,124 +1510,10 @@ const http = createServer(async (request, response) => {
     }
     return end(204);
   }
-  if (pathname.startsWith("/__test__/history/")) {
-    const sessionId = url.searchParams.get("session_id");
-    if (request.method === "GET" && pathname === "/__test__/history/state") {
-      json(200, {
-        armed: [...historyRefreshArmed],
-        held: [...heldHistoryHydrates.keys()],
-      });
-    } else if (
-      request.method === "POST" &&
-      pathname === "/__test__/history/hold-refresh" &&
-      sessionStateBySessionId.has(sessionId)
-    ) {
-      historyRefreshArmed.add(sessionId);
-      end(204);
-    } else if (
-      request.method === "POST" &&
-      pathname === "/__test__/history/release" &&
-      heldHistoryHydrates.has(sessionId)
-    ) {
-      heldHistoryHydrates.get(sessionId).release();
-      heldHistoryHydrates.delete(sessionId);
-      end(204);
-    } else if (
-      request.method === "POST" &&
-      pathname === "/__test__/history/reset"
-    ) {
-      historyRefreshArmed.clear();
-      for (const state of sessionStateBySessionId.values())
-        state.holdHydrate = false;
-      for (const held of heldHistoryHydrates.values()) held.release();
-      heldHistoryHydrates.clear();
-      end(204);
-    } else end(409, "No matching fixture history control");
-    return;
-  }
-  if (pathname.startsWith("/__test__/snapshots/")) {
-    const state = sessionStateBySessionId.get(
-      url.searchParams.get("session_id"),
-    );
-    if (!state) end(409, "Unknown fixture Session");
-    else if (
-      request.method === "GET" &&
-      pathname === "/__test__/snapshots/state"
-    )
-      json(200, {
-        snapshots: state.turnSnapshots ?? [],
-        restores: state.restores ?? [],
-      });
-    else if (
-      request.method === "POST" &&
-      pathname === "/__test__/snapshots/next-restore"
-    ) {
-      state.nextRestore = url.searchParams.get("mode");
-      end(204);
-    } else if (
-      request.method === "POST" &&
-      pathname === "/__test__/snapshots/forget-turns"
-    ) {
-      // A pruned undo point, or a turn Core kept none for.
-      state.turnSnapshots = (state.turnSnapshots ?? []).filter(
-        (snapshot) => !snapshot.turn_id,
-      );
-      state.skipTurnSnapshot = url.searchParams.get("next") === "skip";
-      end(204);
-    } else if (
-      request.method === "POST" &&
-      pathname === "/__test__/snapshots/forget-restores"
-    ) {
-      state.turnSnapshots = (state.turnSnapshots ?? []).filter(
-        (snapshot) => snapshot.label !== "pre-restore",
-      );
-      end(204);
-    } else end(409, "No matching fixture snapshot control");
-    return;
-  }
-  if (pathname.startsWith("/__test__/gather/")) {
-    const sessionId = url.searchParams.get("session_id");
-    if (request.method === "GET" && pathname === "/__test__/gather/state") {
-      json(200, {
-        armed: [...gatherRepliesArmed],
-        held: [...heldGatherReplies.keys()],
-      });
-    } else if (
-      request.method === "POST" &&
-      pathname === "/__test__/gather/hold-next" &&
-      sessionStateBySessionId.has(sessionId)
-    ) {
-      gatherRepliesArmed.add(sessionId);
-      end(204);
-    } else if (
-      request.method === "POST" &&
-      pathname === "/__test__/gather/release" &&
-      heldGatherReplies.has(sessionId)
-    ) {
-      heldGatherReplies.get(sessionId).release();
-      heldGatherReplies.delete(sessionId);
-      end(204);
-    } else if (
-      request.method === "POST" &&
-      pathname === "/__test__/gather/reset"
-    ) {
-      gatherRepliesArmed.clear();
-      for (const held of heldGatherReplies.values()) held.release();
-      heldGatherReplies.clear();
-      end(204);
-    } else end(409, "No matching fixture gather control");
-    return;
-  }
   if (request.method === "POST" && request.url === "/__test__/replay-lossy") {
     for (const client of sockets.clients) {
       const opened = openedSessionsBySocket.get(client);
-      const sessionId =
-        heldTurnStart?.socket === client
-          ? heldTurnStart.sessionId
-          : opened
-            ? [...opened][0]
-            : "coding:local:main";
-      if (heldTurnStart?.socket === client) heldTurnStart.admit();
+      const sessionId = opened ? [...opened][0] : "coding:local:main";
       delayedHydrateSockets.add(client);
       notifyRpc(client, "protocol/replay_lossy", {
         session_id: sessionId,
@@ -2444,155 +1528,9 @@ const http = createServer(async (request, response) => {
   }
   if (
     request.method === "POST" &&
-    request.url === "/__test__/turn-start/hold-next"
-  ) {
-    if (holdNextTurnStartAcknowledgement || heldTurnStart) {
-      return end(409, "A turn/start acknowledgement is already controlled");
-    }
-    holdNextTurnStartAcknowledgement = true;
-    return end(204);
-  }
-  if (
-    request.method === "POST" &&
-    request.url === "/__test__/turn-start/admit"
-  ) {
-    return end(heldTurnStart?.admit() ? 204 : 409);
-  }
-  if (request.method === "POST" && request.url === "/__test__/cron/reset") {
-    cronJobs.splice(0, cronJobs.length, defaultCronJob());
-    nextCronJobId = 2;
-    return end(204);
-  }
-  if (
-    request.method === "POST" &&
-    request.url === "/__test__/memory/entries/reset"
-  ) {
-    resetMemoryEntries();
-    return end(204);
-  }
-  // Another writer (a consolidation, another tab) changes or removes one entry.
-  if (
-    request.method === "POST" &&
-    pathname === "/__test__/memory/entries/set"
-  ) {
-    const params = url.searchParams;
-    if (params.has("text"))
-      memoryEntries.set(params.get("id"), params.get("text"));
-    else memoryEntries.delete(params.get("id"));
-    return end(204);
-  }
-  if (
-    request.method === "POST" &&
-    pathname === "/__test__/memory/request/next-result"
-  ) {
-    const params = url.searchParams;
-    const status = params.get("status");
-    memoryRequestNextResult = status
-      ? {
-          status,
-          refresh_enabled: params.get("refresh_enabled") !== "false",
-          ...(params.has("reason") ? { reason: params.get("reason") } : {}),
-        }
-      : null;
-    return end(204);
-  }
-  if (request.method === "POST" && pathname === "/__test__/memory/fail-next") {
-    const method = url.searchParams.get("method");
-    if (method) memoryFailNext.add(method);
-    return end(204);
-  }
-  if (
-    request.method === "POST" &&
-    request.url === "/__test__/turn-start/reset"
-  ) {
-    holdNextTurnStartAcknowledgement = false;
-    takeHeldTurnStart()?.reject();
-    return end(204);
-  }
-  // Profile model state is shared by every test on this fixture. A test that
-  // changes the Profile default resets it first, so a retry (or a later test)
-  // starts from the same configured models.
-  if (request.method === "POST" && request.url === "/__test__/models/reset") {
-    configuredModelsByProfile.clear();
-    configuredModelsByProfile.set(
-      defaultProfileId,
-      cloneConfiguredModels(initialProfileModels),
-    );
-    effectiveRuntimeModelByProfile.clear();
-    effectiveRuntimeModelByProfile.set(defaultProfileId, defaultRuntimeModel);
-    return end(204);
-  }
-  if (
-    request.method === "GET" &&
-    request.url === "/__test__/turn-start/state"
-  ) {
-    return json(200, {
-      armed: holdNextTurnStartAcknowledgement,
-      held: heldTurnStart
-        ? {
-            session_id: heldTurnStart.sessionId,
-            turn_id: heldTurnStart.turnId,
-          }
-        : null,
-    });
-  }
-  if (
-    request.method === "POST" &&
-    request.url === "/__test__/turn-start/release"
-  ) {
-    const controlled = takeHeldTurnStart();
-    if (!controlled || !controlled.accept()) {
-      return end(409, "There is no live held turn/start to release");
-    }
-    return end(204);
-  }
-  if (
-    request.method === "POST" &&
-    request.url === "/__test__/turn-start/reject"
-  ) {
-    const controlled = takeHeldTurnStart();
-    if (!controlled || !controlled.reject()) {
-      return end(409, "There is no live held turn/start to reject");
-    }
-    return end(204);
-  }
-  if (
-    request.method === "POST" &&
     request.url === "/__test__/terminal/hold-next"
   ) {
     holdNextTerminal += 1;
-    return end(204);
-  }
-  // plan.todos.v1: emit the NEXT wholesale plan replacement for the live plan
-  // fixture turn. Driving it explicitly keeps "the plan changed" observable
-  // instead of racing a timer against the client's render.
-  if (request.method === "POST" && request.url === "/__test__/plan/advance") {
-    const step = PLAN_FIXTURE_STEPS[planFixtureTurn?.step ?? -1];
-    if (!step || !sendPlanStep(step)) {
-      return end(409, "There is no live plan fixture turn to advance");
-    }
-    planFixtureTurn.step += 1;
-    return end(204);
-  }
-  if (
-    request.method === "POST" &&
-    pathname === "/__test__/terminal/peer-hold"
-  ) {
-    const armedSessionId = new URL(
-      request.url,
-      "http://fixture",
-    ).searchParams.get("session_id");
-    if (armedSessionId) peerHoldNextSessions.add(armedSessionId);
-    else holdPeerNextTurn += 1;
-    return end(204);
-  }
-  if (
-    request.method === "POST" &&
-    request.url === "/__test__/connectors/reset"
-  ) {
-    connectorRowsByWorkspace.clear();
-    connectorSavedByWorkspace.clear();
-    oauthFlows.clear();
     return end(204);
   }
   // The provider's sign-in page for a mock connector sign-in.
@@ -2615,21 +1553,8 @@ const http = createServer(async (request, response) => {
   }
   if (request.method === "POST" && request.url === "/__test__/terminal/reset") {
     holdNextTerminal = 0;
-    holdPeerNextTurn = 0;
-    peerHoldNextSessions.clear();
     for (const state of sessionStateBySessionId.values()) {
       if (state.activeTurn) state.activeTurn.holdTerminal = false;
-      // UX4 Pass 2 (run 20 triage): retire the SEEDED synthetic control-seat
-      // turn too. It is not in `heldTerminals` (it has no terminal), so the
-      // drain below cannot clear it — and it leaked across tests into
-      // diagnostics sweeps (run 20: fence-soak "still active" on
-      // /srv/work/peer-control- with turn ...0c1, ownerSocket null).
-      if (
-        state.activeTurn?.turnId === PEER_CONTROL_ACTIVE_TURN_ID &&
-        state.activeTurn.ownerSocket === null
-      ) {
-        state.activeTurn = null;
-      }
     }
     for (const [, held] of heldTerminals) {
       held.emit();
@@ -2654,109 +1579,6 @@ const http = createServer(async (request, response) => {
     }
     heldTerminals.delete(sessionId);
     held.emit();
-    return end(204);
-  }
-  if (request.method === "POST" && request.url === "/__test__/peers/spawn") {
-    return end(410, "Stage peers through the browser's peer/prepare command");
-  }
-  if (request.method === "POST" && pathname === "/__test__/peers/close") {
-    const sessionId = url.searchParams.get("session_id");
-    const peer = stagedPeers.get(sessionId);
-    const state = sessionStateBySessionId.get(sessionId);
-    if (!peer || !state || state.activeTurn) {
-      return end(409, "An opened, terminal peer is required");
-    }
-    peer.closed = true;
-    for (const recipient of sessionStateBySessionId.get(peer.masterSessionId)
-      ?.sockets ?? []) {
-      notifyRpc(recipient, "peer/closed", {
-        session_id: peer.masterSessionId,
-        profile_id: peer.profileId,
-        topic: `peer-${peer.slug}`,
-        slug: peer.slug,
-      });
-    }
-    return end(204);
-  }
-  if (pathname === "/__test__/chat-folder/stage") {
-    if (request.method !== "POST") {
-      return end(405);
-    }
-    let body = "";
-    request.on("data", (chunk) => (body += chunk));
-    request.on("end", () => {
-      const {
-        session_id,
-        path: filePath,
-        content,
-        encoding,
-      } = JSON.parse(body);
-      const files =
-        chatFolderFilesBySession.get(session_id) ??
-        chatFolderFilesBySession.set(session_id, new Map()).get(session_id);
-      files.set(
-        filePath,
-        encoding === "base64"
-          ? Buffer.from(content, "base64")
-          : Buffer.from(String(content)),
-      );
-      end(204);
-    });
-    return;
-  }
-  if (pathname === "/__test__/delete/hold-next") {
-    heldDeleteReceipt = "armed";
-    return end(204);
-  }
-  if (pathname === "/__test__/delete/release") {
-    if (heldDeleteReceipt && heldDeleteReceipt !== "armed") {
-      reply(heldDeleteReceipt.socket, heldDeleteReceipt.id, {});
-    }
-    heldDeleteReceipt = null;
-    return end(204);
-  }
-  if (pathname === "/__test__/hydrate/override") {
-    // T-0693: install a verbatim session/hydrate result (e.g. a captured
-    // real-Core wire reply) so a reload replays the exact server truth.
-    if (request.method === "POST") {
-      let body = "";
-      request.on("data", (chunk) => (body += chunk));
-      request.on("end", () => {
-        const parsed = JSON.parse(body);
-        hydrateOverrides.set(parsed.session_id, parsed);
-        end(204);
-      });
-      return;
-    }
-    if (request.method === "DELETE") {
-      hydrateOverrides.clear();
-      return end(204);
-    }
-    return end(405);
-  }
-  if (request.method === "POST" && request.url === "/__test__/peers/reset") {
-    stagedPeers.clear();
-    expertClashUsed = false;
-    admittedPeers.clear();
-    for (const [workspaceRoot, sessions] of sessionsByWorkspace) {
-      sessionsByWorkspace.set(
-        workspaceRoot,
-        sessions.filter(
-          (session) => !/^[^:]+:local:tui#peer-/.test(session.id),
-        ),
-      );
-    }
-    for (const [sessionId, state] of sessionStateBySessionId) {
-      if (/^[^:]+:local:tui#peer-/.test(sessionId)) {
-        state.sockets.clear();
-        sessionStateBySessionId.delete(sessionId);
-      }
-    }
-    for (const sessionId of heldTerminals.keys()) {
-      if (/^[^:]+:local:tui#peer-/.test(sessionId)) {
-        heldTerminals.delete(sessionId);
-      }
-    }
     return end(204);
   }
   end(404, "Octoscode AppUI fixture only");
@@ -2787,7 +1609,6 @@ const defaultSessions = [
 ];
 const sessionsByWorkspace = new Map([[defaultWorkspace, defaultSessions]]);
 const scopedListingWorkspaces = new Set();
-const hydrateOverrides = new Map(); // sessionId -> verbatim hydrate result
 // T-0695 (N4-F04): files the user already had in a Chat's folder (inputs the
 // model never wrote). Staged per session; listed by the tree branch and read
 // by files.read, exactly like a real chat workspace.
@@ -2796,7 +1617,6 @@ const chatFolderFilesBySession = new Map(); // sessionId -> Map(path -> content)
 // with unknown_session), plus a one-shot held delete receipt so a test can
 // reload before the confirmation arrives.
 const fixtureDeletedSessionIds = new Set();
-let heldDeleteReceipt = null; // { socket, id } held until release
 
 // Durable per-Session projection log. The fixture records every projection
 // envelope a Session emits so a later hydrate of the same Session — from any
@@ -3099,42 +1919,6 @@ function baseCapabilitiesFor(socket, state) {
       ],
     };
   }
-  if (workspaceRoot?.startsWith(driverDiscoveryPrefix)) {
-    const adverts = driverAdverts(
-      workspaceRoot.slice(driverDiscoveryPrefix.length),
-    );
-    return {
-      ...memoryCapabilities,
-      supported_methods: adverts.method
-        ? [...memoryCapabilities.supported_methods, DRIVER_GET_METHOD]
-        : memoryCapabilities.supported_methods,
-      supported_features: adverts.feature
-        ? [...capabilities.supported_features, DRIVER_FEATURE]
-        : capabilities.supported_features,
-    };
-  }
-  if (workspaceRoot?.startsWith(peerControlPrefix)) {
-    const adverts = peerControlAdverts(
-      workspaceRoot.slice(peerControlPrefix.length),
-    );
-    return {
-      ...memoryCapabilities,
-      supported_methods: adverts.method
-        ? [
-            ...memoryCapabilities.supported_methods,
-            ...PEER_CONTROL_METHODS,
-            PEER_SUB_PROVIDERS_METHOD,
-          ]
-        : adverts.native
-          ? memoryCapabilities.supported_methods
-          : memoryCapabilities.supported_methods.filter(
-              (method) => method !== "peer/prepare" && method !== "peer/gather",
-            ),
-      supported_features: adverts.feature
-        ? [...memoryCapabilities.supported_features, DRIVER_FEATURE]
-        : memoryCapabilities.supported_features,
-    };
-  }
   // T-0755: /context needs session/compact; the mode select needs mode/set.
   if (workspaceRoot?.includes("context-compaction")) {
     return {
@@ -3161,404 +1945,7 @@ function baseCapabilitiesFor(socket, state) {
         ),
     };
   }
-  const native = workspaceRoot?.startsWith(nativeWorkspacePrefix) === true;
-  if (!native) return memoryCapabilities;
-  return {
-    ...memoryCapabilities,
-    supported_methods: [
-      ...memoryCapabilities.supported_methods,
-      ...nativeMethods,
-    ],
-    supported_features: [
-      ...memoryCapabilities.supported_features,
-      "state.thread_graph.v1",
-      "state.turn_state_get.v1",
-      "event.turn_steer_dropped.v1",
-      "coding.autonomy.v1",
-      "coding.goal_runtime.v1",
-      "coding.loop_runtime.v1",
-      "coding.monitor_runtime.v1",
-      "coding.agent_control.v1",
-    ],
-    supported_notifications: [
-      ...memoryCapabilities.supported_notifications,
-      "turn/steer_dropped",
-      "session/goal/updated",
-      "session/goal/cleared",
-      "loop/updated",
-      "agent/updated",
-    ],
-  };
-}
-
-/** Native-shaped synthetic receipts; scheduling/model execution stays outside the browser. */
-function handleNativeRequest(socket, request, state) {
-  const { method, params } = request;
-  const rejectRequest = (code, message, data) =>
-    replyError(socket, request.id, code, message, data);
-  const sessionId = state.sessionId;
-  const native = nativeState(state);
-  const owner = { session_id: sessionId, profile_id: state.profileId };
-  let result;
-  if (method === "session/btw") {
-    if (typeof params.question !== "string" || !params.question.trim()) {
-      return rejectRequest(-32602, "A native aside question is required");
-    }
-    result = {
-      session_id: sessionId,
-      answer: `Native aside for ${sessionId}: ${params.question}`,
-      model: "fixture-native",
-    };
-  } else if (method === "thread/graph/get") {
-    const threadIds = [
-      ...new Set(state.messages.map((message) => message.thread_id)),
-    ];
-    result = {
-      session_id: sessionId,
-      cursor: { stream: sessionId, seq: state.log.seq },
-      threads: threadIds.map((threadId) => {
-        const messages = state.messages.filter(
-          (message) => message.thread_id === threadId,
-        );
-        return {
-          thread_id: threadId,
-          root_seq: messages[0].seq,
-          root_client_message_id: messages[0].message_id,
-          message_seqs: messages.map((message) => message.seq),
-          status: "unknown",
-        };
-      }),
-      orphans: [],
-    };
-  } else if (method === "turn/state/get") {
-    const completed = state.completedTurns.find(
-      (turn) => turn.turn_id === params.turn_id,
-    );
-    const active = state.activeTurn?.turnId === params.turn_id;
-    result = {
-      session_id: sessionId,
-      turn_id: params.turn_id,
-      state: active ? "active" : (completed?.state ?? "unknown"),
-      ...(active || completed ? { thread_id: params.turn_id } : {}),
-      committed_seqs: state.messages
-        .filter((message) => message.thread_id === params.turn_id)
-        .map((message) => message.seq),
-    };
-  } else if (method === "approval/scopes/list") {
-    result = {
-      scopes: [
-        {
-          session_id: sessionId,
-          scope: "workspace",
-          scope_match: state.workspaceRoot,
-          decision: "allow",
-        },
-      ],
-    };
-  } else if (method === "turn/steer") {
-    if (
-      !state.activeTurn ||
-      state.activeTurn.turnId !== params.expected_turn_id ||
-      !Array.isArray(params.input) ||
-      params.input.length !== 1 ||
-      params.input[0]?.kind !== "text" ||
-      typeof params.input[0].text !== "string" ||
-      !params.input[0].text.trim()
-    ) {
-      return rejectRequest(
-        -32_050,
-        "Expected native active turn or eligible input does not match",
-      );
-    }
-    result = { turn_id: state.activeTurn.turnId, steered: true };
-  } else if (method === "session/goal/get") {
-    result = { ...owner, goal: native.goal };
-  } else if (method === "session/goal/set") {
-    const now = Date.now();
-    if (
-      typeof params.objective !== "string" ||
-      !params.objective.trim() ||
-      !["active", "paused", "complete"].includes(params.status) ||
-      params.transition_actor !== "user"
-    ) {
-      return rejectRequest(-32602, "Invalid native goal transition");
-    }
-    native.goal = {
-      ...native.goal,
-      goal_id: native.goal?.goal_id ?? randomUUID(),
-      objective: params.objective,
-      status: params.status,
-      token_budget: params.token_budget ?? native.goal?.token_budget ?? 50_000,
-      tokens_used: native.goal?.tokens_used ?? 0,
-      time_used_seconds: native.goal?.time_used_seconds ?? 0,
-      created_at_ms: native.goal?.created_at_ms ?? now,
-      updated_at_ms: now,
-    };
-    native.generation += 1;
-    result = nativeGoalResult(state);
-  } else if (method === "session/goal/clear") {
-    const cleared = native.goal !== null;
-    native.goal = null;
-    native.generation += 1;
-    result = { ...nativeGoalResult(state), cleared };
-  } else if (method === "loop/list") {
-    result = {
-      ...owner,
-      loops: native.loops.filter((loop) => loop.status !== "deleted"),
-    };
-  } else if (method === "loop/create") {
-    const now = Date.now();
-    if (
-      !["maintenance", "self_paced", "fixed_interval"].includes(params.mode) ||
-      (params.mode !== "maintenance" && !params.prompt?.trim()) ||
-      (params.mode === "fixed_interval" &&
-        (!Number.isSafeInteger(params.interval_seconds) ||
-          params.interval_seconds < 60 ||
-          params.interval_seconds > 86400)) ||
-      (params.mode !== "fixed_interval" &&
-        params.interval_seconds !== undefined)
-    ) {
-      return rejectRequest(-32602, "Invalid native loop cadence");
-    }
-    const loop = {
-      ...owner,
-      loop_id: randomUUID(),
-      mode: params.mode,
-      prompt: params.prompt?.trim() || "run maintenance checks",
-      status: "active",
-      ...(params.interval_seconds === undefined
-        ? {}
-        : { interval_seconds: params.interval_seconds }),
-      next_run_at_ms: now + (params.interval_seconds ?? 300) * 1000,
-      expires_at_ms: now + 86400_000,
-      created_at_ms: now,
-      updated_at_ms: now,
-    };
-    native.loops.push(loop);
-    result = {
-      ...owner,
-      loop_id: loop.loop_id,
-      loop,
-      ok: true,
-      status: "active",
-      created: true,
-      fire: { queued: false, reason: "waiting_for_schedule" },
-    };
-  } else if (method === "loop/fire_now") {
-    // Manual-loop regression driver: a typed fire-now receipt with a real
-    // fire outcome. Core (agent_orchestrator.rs control_loop FireNow, ~10420)
-    // returns a top-level `status: "queued"` — the enqueue outcome, NOT the
-    // loop's own status — plus the nested `loop` record serialized by
-    // autonomy_loop_json (whose own status is unchanged: firing is not
-    // pausing). Persisted side effects: last_run_at_ms/next_run_at_ms/
-    // updated_at_ms update REGARDLESS of enqueue outcome; the INTERNAL
-    // AutonomyLoopRecord.fires_used increments only when a NEW continuation
-    // was queued — but fires_used is NOT in autonomy_loop_json/UiLoopRecord
-    // (ui_protocol.rs UiLoopRecord), so it NEVER appears on the wire. The
-    // fixture therefore models ONLY the emitted semantics — timestamps plus
-    // the fire receipt — and does NOT track the internal counter, since no
-    // wire frame can ever observe it (the smoke asserts its wire absence).
-    const loop = native.loops.find((entry) => entry.loop_id === params.loop_id);
-    if (!loop || loop.status === "deleted") {
-      return rejectRequest(-32_004, "No matching native loop");
-    }
-    const now = Date.now();
-    const intervalMs = (loop.interval_seconds ?? 300) * 1000;
-    loop.last_run_at_ms = now;
-    loop.next_run_at_ms = now + intervalMs;
-    loop.updated_at_ms = now;
-    result = {
-      ...owner,
-      loop_id: loop.loop_id,
-      loop,
-      ok: true,
-      status: "queued",
-      fire: {
-        queued: true,
-        duplicate: false,
-        // Core serializes continuation_id as a u64 number (not a UUID).
-        continuation_id: Date.now(),
-        dedupe_key: `native-fixture-fire:${loop.loop_id}`,
-        reason: "LoopFire",
-      },
-    };
-  } else if (method.startsWith("loop/")) {
-    const loop = native.loops.find((entry) => entry.loop_id === params.loop_id);
-    if (!loop || loop.status === "deleted") {
-      return rejectRequest(-32_004, "No matching native loop");
-    }
-    loop.status =
-      method === "loop/pause"
-        ? "paused"
-        : method === "loop/delete"
-          ? "deleted"
-          : "active";
-    loop.updated_at_ms = Date.now();
-    result = {
-      ...owner,
-      loop_id: loop.loop_id,
-      loop,
-      ok: true,
-      status: loop.status,
-      ...(method === "loop/delete"
-        ? { deleted: true, reaped_cron_job_ids: [] }
-        : {}),
-    };
-  } else if (method === "monitor/list") {
-    result = {
-      ...owner,
-      monitors: native.monitors.filter((entry) => entry.status !== "deleted"),
-    };
-  } else if (method === "monitor/create") {
-    const now = Date.now();
-    if (
-      typeof params.name !== "string" ||
-      !params.name.trim() ||
-      !Array.isArray(params.argv) ||
-      params.argv.length === 0 ||
-      !params.argv.every((entry) => typeof entry === "string") ||
-      (params.mode !== undefined &&
-        params.mode !== "poll" &&
-        params.mode !== "stream") ||
-      (params.interval_seconds !== undefined &&
-        !Number.isSafeInteger(params.interval_seconds)) ||
-      (params.batch_ms !== undefined &&
-        !Number.isSafeInteger(params.batch_ms)) ||
-      (params.max_events_per_hour !== undefined &&
-        !Number.isSafeInteger(params.max_events_per_hour)) ||
-      (params.persistent !== undefined &&
-        typeof params.persistent !== "boolean")
-    ) {
-      return rejectRequest(-32602, "Invalid native monitor params");
-    }
-    const mode = params.mode === "stream" ? "stream" : "poll";
-    const monitor = {
-      ...owner,
-      monitor_id: randomUUID(),
-      name: params.name.trim(),
-      argv: params.argv,
-      filter_regex: params.filter_regex ?? null,
-      mode,
-      // Core (monitor_runtime.rs + transport mapping): a poll monitor carries
-      // interval_seconds defaulting to MONITOR_MIN_POLL_INTERVAL_SECS (1s); a
-      // stream monitor has none. batch_ms defaults to
-      // MONITOR_DEFAULT_BATCH_MS (200), NOT 1000.
-      ...(mode === "stream"
-        ? {}
-        : {
-            interval_seconds: params.interval_seconds ?? 1,
-          }),
-      batch_ms: params.batch_ms ?? 200,
-      max_events_per_hour: params.max_events_per_hour ?? 60,
-      persistent: params.persistent ?? false,
-      status: "active",
-      pause_reason: null,
-      goal_id: params.goal_id ?? null,
-      last_fired_at_ms: null,
-      fires_used: 0,
-      expires_at_ms: now + 86_400_000,
-      created_at_ms: now,
-      updated_at_ms: now,
-    };
-    native.monitors.push(monitor);
-    result = {
-      ...owner,
-      monitor_id: monitor.monitor_id,
-      monitor,
-      ok: true,
-      status: "active",
-      created: true,
-    };
-  } else if (method.startsWith("monitor/")) {
-    const monitor = native.monitors.find(
-      (entry) => entry.monitor_id === params.monitor_id,
-    );
-    if (!monitor || monitor.status === "deleted") {
-      return rejectRequest(-32_004, "No matching native monitor");
-    }
-    // Core control_monitor: pause sets pause_reason "user"; resume clears it;
-    // delete moves to deleted. The typed receipt carries the full record.
-    monitor.status =
-      method === "monitor/pause"
-        ? "paused"
-        : method === "monitor/delete"
-          ? "deleted"
-          : "active";
-    monitor.pause_reason =
-      method === "monitor/pause"
-        ? "user"
-        : method === "monitor/resume"
-          ? null
-          : monitor.pause_reason;
-    monitor.updated_at_ms = Date.now();
-    result = {
-      ...owner,
-      monitor_id: monitor.monitor_id,
-      monitor,
-      ok: true,
-      status: monitor.status,
-      deleted: method === "monitor/delete",
-    };
-  } else if (method === "agent/list") {
-    result = { ...owner, agents: native.agents };
-  } else {
-    const agent = native.agents.find(
-      (entry) => entry.agent_id === params.agent_id,
-    );
-    if (!agent) {
-      return rejectRequest(-32_004, "No matching native agent");
-    }
-    const agentOwner = { session_id: sessionId, agent_id: agent.agent_id };
-    if (method === "agent/status/read")
-      result = { session_id: sessionId, agent };
-    else if (method === "agent/output/read")
-      result = {
-        ...agentOwner,
-        source: "fixture",
-        text: agent.output_tail,
-        cursor: null,
-        next_cursor: null,
-        has_more: false,
-        complete: true,
-      };
-    else if (method === "agent/artifact/list")
-      result = { ...agentOwner, artifacts: agent.artifacts };
-    else if (method === "agent/artifact/read") {
-      const artifact = agent.artifacts.find(
-        (entry) => entry.id === params.artifact_id,
-      );
-      if (!artifact || params.path !== undefined) {
-        return rejectRequest(-32_004, "No matching native artifact");
-      }
-      result = {
-        ...agentOwner,
-        artifact: {
-          ...artifact,
-          content: "NESTED_UNREDACTED_CONTENT_MUST_NOT_RENDER",
-        },
-        content: `Redacted native report owned by ${sessionId}`,
-      };
-    } else {
-      const status = method === "agent/interrupt" ? "interrupted" : "closed";
-      const alreadyTerminal = [
-        "interrupted",
-        "closed",
-        "completed",
-        "failed",
-      ].includes(agent.status);
-      agent.status = status;
-      agent.updated_at_ms = Date.now();
-      result = {
-        ...agentOwner,
-        status,
-        ok: true,
-        interrupted: status === "interrupted",
-        closed: status === "closed",
-        already_terminal: alreadyTerminal,
-      };
-    }
-  }
-  reply(socket, request.id, result);
+  return memoryCapabilities;
 }
 
 sockets.on("connection", (socket, request) => {
@@ -3600,20 +1987,6 @@ sockets.on("connection", (socket, request) => {
   let projectionCursor = 10;
   let createdProfileId = null;
   socket.on("close", () => {
-    for (const sessionId of openedSessionsBySocket.get(socket) ?? []) {
-      const driverMethods = driverHolds.get(sessionId);
-      for (const [method, held] of driverMethods ?? []) {
-        if (!held || held.socket === socket) driverMethods.delete(method);
-      }
-      if (driverMethods?.size === 0) driverHolds.delete(sessionId);
-    }
-    for (const [sessionId, held] of heldGatherReplies) {
-      if (held.socket === socket) heldGatherReplies.delete(sessionId);
-    }
-    for (const [sessionId, held] of heldHistoryHydrates) {
-      if (held.socket === socket) heldHistoryHydrates.delete(sessionId);
-    }
-    if (heldTurnStart?.socket === socket) heldTurnStart = null;
     const openedSessions = openedSessionsBySocket.get(socket);
     if (openedSessions) {
       for (const sessionId of openedSessions) {
@@ -3771,251 +2144,6 @@ sockets.on("connection", (socket, request) => {
     }
     if (typeof sessionId !== "string" || !sessionId) {
       return rejectRequest(-32602, "session_id must be a non-empty string");
-    }
-    if (request.method === DRIVER_GET_METHOD) {
-      const state = sessionStateBySessionId.get(sessionId);
-      const opened = openedSessionsBySocket.get(socket)?.has(sessionId);
-      // A peer-control Session reuses the SAME get method but discloses an
-      // ACTIVE external binding (nonzero lease) so readiness settles `ready`.
-      if (isPeerControlState(state) && opened) {
-        return respond(peerControlDriverResponse(state));
-      }
-      if (!isDriverState(state) || !opened) {
-        return rejectRequest(-32_004, "No opened driver-discovery Session");
-      }
-      driverReply(socket, request);
-      return;
-    }
-    if (
-      request.method === SESSION_DRIVER_ACQUIRE ||
-      request.method === SESSION_DRIVER_RENEW ||
-      request.method === SESSION_DRIVER_RELEASE
-    ) {
-      const state = sessionStateBySessionId.get(sessionId);
-      if (
-        !isPeerControlState(state) ||
-        !openedSessionsBySocket.get(socket)?.has(sessionId)
-      ) {
-        return rejectRequest(-32_004, `unknown method: ${request.method}`);
-      }
-      if (request.method === SESSION_DRIVER_ACQUIRE) {
-        // One refused acquire (another app still holds the seat), then the
-        // ordinary grant: lets a test drive a failed Resume chat and its retry.
-        if (
-          peerControlVariantOverrides.get(state.sessionId) ===
-          "acquire-refused-once"
-        ) {
-          peerControlVariantOverrides.delete(state.sessionId);
-          return rejectRequest(
-            -32_050,
-            "Another driver still holds this session",
-          );
-        }
-        // Record the minted fence: every later control/dispatch must present
-        // THIS epoch + token or refuse as `driver_fence_stale`.
-        peerAcquires.set(state.sessionId, {
-          epoch: DRIVER_EPOCH,
-          control_token: PEER_CONTROL_TOKEN,
-          driver_id: request.params.driver_id,
-          lease_expires_at_ms: DRIVER_LEASE_EXPIRES_AT_MS,
-        });
-        // An acquire makes the binding external-held for ADMISSION purposes
-        // even before any dispatch: the Core refuses `turn/start` with
-        // ExternalMasterHeld while ANY external fence holds the Session.
-        peerDriverModes.set(state.sessionId, "external");
-        return respond(peerControlAcquireResponse(state, request));
-      }
-      if (request.method === SESSION_DRIVER_RENEW) {
-        return respond({
-          lease_expires_at_ms: DRIVER_LEASE_EXPIRES_AT_MS,
-        });
-      }
-      const next = request.params?.next;
-      if (next === "internal") {
-        peerDriverModes.set(state.sessionId, "internal");
-        // Hand-back retires the SEEDED synthetic active turn the control
-        // fixture planted on the MASTER session (it exists only so the seat's
-        // target resolves). The adopted peer's OWN turn lives in its own
-        // Session and keeps running; the master must accept chat again.
-        if (
-          state.activeTurn?.turnId === PEER_CONTROL_ACTIVE_TURN_ID &&
-          state.activeTurn.ownerSocket === null
-        ) {
-          state.activeTurn = null;
-          heldTerminals.delete(state.sessionId);
-        }
-      } else if (next === "external") {
-        peerDriverModes.set(state.sessionId, "external");
-        const acquired = peerAcquires.get(state.sessionId);
-        if (acquired) acquired.lease_expires_at_ms = 0;
-      }
-      return respond(peerControlReleaseResponse(state, request));
-    }
-    if (request.method === PEER_CONTROL_METHOD) {
-      const state = sessionStateBySessionId.get(sessionId);
-      if (
-        !isPeerControlState(state) ||
-        !openedSessionsBySocket.get(socket)?.has(sessionId)
-      ) {
-        return rejectRequest(-32_004, `unknown method: ${PEER_CONTROL_METHOD}`);
-      }
-      const variant = effectivePeerControlVariant(state);
-      // Typed driver_fence_stale: the stale variant surfaces the allowlisted
-      // refusal kind through the error `data.kind`, never the raw message.
-      if (variant === "stale") {
-        recordPeerControlCall(sessionId, "fence_stale");
-        return rejectRequest(-32_043, "fixture fence stale", {
-          kind: "driver_fence_stale",
-        });
-      }
-      // REFUSED receipt: a deny_unknown_fields frame with only state:"refused".
-      if (variant === "refused") {
-        recordPeerControlCall(sessionId, "refused");
-        return respond(peerControlRefusedReceipt(state, request));
-      }
-      // (e) Live fence: a presented epoch/control_token that does not match the
-      // last acquire is stale (Core ui_protocol.rs:645), refused BEFORE any
-      // receipt work and disclosed typed through `data.kind`.
-      if (peerFenceStale(state, request.params)) {
-        recordPeerControlCall(sessionId, "fence_stale");
-        return rejectRequest(-32_043, "fence does not match the last acquire", {
-          kind: "driver_fence_stale",
-        });
-      }
-      const duplicate = variant === "duplicate";
-      recordPeerControlCall(sessionId, duplicate ? "duplicate" : "accepted");
-      return respond(peerControlAcceptedReceipt(state, request, duplicate));
-    }
-    if (request.method === PEER_DISPATCH_METHOD) {
-      const state = sessionStateBySessionId.get(sessionId);
-      if (
-        !isPeerControlState(state) ||
-        !openedSessionsBySocket.get(socket)?.has(sessionId)
-      ) {
-        return rejectRequest(
-          -32_004,
-          `unknown method: ${PEER_DISPATCH_METHOD}`,
-        );
-      }
-      const variant = peerDispatchVariant(state);
-      if (variant === "refused") {
-        recordPeerDispatchCall(sessionId, "refused");
-        // The Core has no "refused dispatch receipt": the ONE refusal a
-        // `refused` workspace can stand for is an unadvertised lane, so it
-        // carries the SAME typed kind as the lane gate below — as an ERROR.
-        return rejectRequest(
-          -32602,
-          "driver operation refused: peer/dispatch",
-          {
-            kind: "driver_model_unavailable",
-          },
-        );
-      }
-      if (variant === "stale") {
-        recordPeerDispatchCall(sessionId, "fence_stale");
-        // Symmetric with the `peer/control` stale arm (:2561-2566): a stale
-        // control lease refuses BOTH leaves through the SAME typed error the
-        // Core's `driver_store_error_to_rpc` emits for StaleEpoch/LeaseExpired/
-        // BadProof (ui_protocol_transport.rs:19222-19224) — never a receipt.
-        return rejectRequest(
-          -32602,
-          "driver operation refused: peer/dispatch",
-          {
-            kind: "driver_fence_stale",
-          },
-        );
-      }
-      if (variant === "duplicate") {
-        recordPeerDispatchCall(sessionId, "duplicate");
-        return respond(peerDispatchAcceptedReceipt(state, request, true));
-      }
-      // (e) Live fence, checked BEFORE any lane/staging work.
-      if (peerFenceStale(state, request.params)) {
-        recordPeerDispatchCall(sessionId, "fence_stale");
-        return rejectRequest(
-          -32602,
-          "driver operation refused: peer/dispatch",
-          {
-            kind: "driver_fence_stale",
-          },
-        );
-      }
-      // (a)+(c) Lane gate: ONLY an advertised sub_provider KEY is accepted;
-      // anything else refuses typed BEFORE any staging or kickoff — never a
-      // silent fallback to the primary model.
-      if (!peerLaneKeys().includes(request.params?.model)) {
-        recordPeerDispatchCall(sessionId, "model_unavailable");
-        return rejectRequest(
-          -32602,
-          "driver operation refused: peer/dispatch",
-          {
-            kind: "driver_model_unavailable",
-          },
-        );
-      }
-      // (b) Idempotency: an equal retry returns the ORIGINAL immutable receipt
-      // flagged `duplicate:true`; the same id with a DIFFERENT digest is a
-      // typed conflict — never a second adoption.
-      const digest = peerDispatchDigest(request.params);
-      const records = dispatchRecordsFor(state);
-      const existing = records.get(request.params.operation_id);
-      if (existing) {
-        if (existing.digest === digest) {
-          recordPeerDispatchCall(sessionId, "duplicate");
-          return respond({ ...existing.receipt, duplicate: true });
-        }
-        recordPeerDispatchCall(sessionId, "conflict");
-        return rejectRequest(
-          -32602,
-          "driver operation refused: peer/dispatch",
-          {
-            kind: "driver_operation_conflict",
-          },
-        );
-      }
-      // (d) Fresh accept: persist the immutable receipt FIRST, then stage the
-      // adopted peer Session for the SAME owner socket, then reply.
-      const receipt = peerDispatchAcceptedReceipt(state, request, false);
-      records.set(request.params.operation_id, { digest, receipt });
-      stageDispatchedPeer(
-        state,
-        receipt.slug,
-        state.sessionId,
-        request.params?.dispatch?.brief ?? "",
-      );
-      recordPeerDispatchCall(sessionId, "accepted");
-      return respond(receipt);
-    }
-    if (request.method === PEER_SUB_PROVIDERS_METHOD) {
-      // (c) The sanctioned lane source: >= 2 lanes (keys + models) on a
-      // `peer-control-*` workspace; unadvertised (and unanswered) elsewhere.
-      const workspaceRoot = openedWorkspaceBySocket.get(socket);
-      if (!workspaceRoot?.startsWith(peerControlPrefix)) {
-        return rejectRequest(
-          -32_004,
-          `unknown method: ${PEER_SUB_PROVIDERS_METHOD}`,
-        );
-      }
-      return respond({
-        profile_id: request.params?.profile_id ?? defaultProfileId,
-        sub_providers: PEER_CONTROL_LANES,
-      });
-    }
-    // turn/state/get is also a base capability: non-native Sessions fall
-    // through to the generic lookup below instead of being refused.
-    const genericTurnStateGet =
-      request.method === "turn/state/get" &&
-      !isNativeState(sessionStateBySessionId.get(sessionId));
-    if (nativeMethods.has(request.method) && !genericTurnStateGet) {
-      const state = sessionStateBySessionId.get(sessionId);
-      if (
-        !isNativeState(state) ||
-        !openedSessionsBySocket.get(socket)?.has(sessionId)
-      ) {
-        return rejectRequest(-32_004, "No opened native-workflow Session");
-      }
-      handleNativeRequest(socket, request, state);
-      return;
     }
     const { permission, taskState } = sessionState(sessionId);
     if (request.method === "launch/resolve") {
@@ -4421,30 +2549,6 @@ sockets.on("connection", (socket, request) => {
       if (staged) admittedPeers.add(sessionId);
       state.profileId = staged?.profileId ?? profileId;
       state.workspaceRoot = staged?.workspaceRoot ?? workspaceRoot;
-      // A peer-control Session carries ONE synthetic LIVE turn: the control
-      // seat's target identity requires the selected record's live turn to be a
-      // protocol UUID (`peerControlTargetFor`). Peer-owned with no socket, so a
-      // transport close never fabricates an interrupted terminal for it, and
-      // `resumePendingTurn` cannot re-dispatch it (hash is already attempted via
-      // reconcileFromHydrate). Seeded once per Session, not on reopen.
-      // (Dispatched peer Sessions are EXCLUDED: their live turn is the
-      // receipt's adopted_turn_id, so seeding the control seat's synthetic
-      // turn here would contradict the adopted identity.)
-      if (
-        isPeerControlState(state) &&
-        !peerControlVariant(state).startsWith("handover") &&
-        !state.sessionId.includes("#peer-") &&
-        state.activeTurn === null
-      ) {
-        state.activeTurn = {
-          turnId: PEER_CONTROL_ACTIVE_TURN_ID,
-          threadId: PEER_CONTROL_ACTIVE_TURN_ID,
-          ownerSocket: null,
-          ownerKind: "peer",
-          emitSeq: { value: 0 },
-          holdTerminal: false,
-        };
-      }
       state.sockets.add(socket);
       const openedSessions = openedSessionsBySocket.get(socket);
       if (openedSessions) {
@@ -4496,9 +2600,6 @@ sockets.on("connection", (socket, request) => {
       return;
     }
     if (request.method === "session/hydrate") {
-      if (hydrateOverrides.has(sessionId)) {
-        return respond(hydrateOverrides.get(sessionId));
-      }
       const openedSessionIds = openedSessionsBySocket.get(socket);
       if (
         !stagedPeers.get(sessionId)?.brief.startsWith(EXPERT_TEAM_HEADER) &&
@@ -4506,11 +2607,6 @@ sockets.on("connection", (socket, request) => {
       ) {
         return rejectRequest(-32_004, `unknown session: ${sessionId}`);
       }
-      const heldForSession =
-        heldTurnStart?.socket === socket &&
-        heldTurnStart.sessionId === sessionId
-          ? heldTurnStart
-          : null;
       const state = sessionStateBySessionId.get(sessionId);
       if (!state) {
         return rejectRequest(-32_004, `unknown session: ${sessionId}`);
@@ -4577,21 +2673,16 @@ sockets.on("connection", (socket, request) => {
             : []),
         ],
         pending_approvals:
-          (heldForSession?.text === "Request approval fixture" ||
-            heldForSession?.text ===
-              "Resolve approval during recovery fixture") &&
-          !parkedInteraction
-            ? [approvalRequest(sessionId, heldForSession.turnId)]
-            : parkedInteraction?.kind === "approval"
-              ? [
-                  parkedInteraction.escalation
-                    ? sandboxEscalationRequest(
-                        sessionId,
-                        parkedInteraction.turnId,
-                      )
-                    : approvalRequest(sessionId, parkedInteraction.turnId),
-                ]
-              : [],
+          parkedInteraction?.kind === "approval"
+            ? [
+                parkedInteraction.escalation
+                  ? sandboxEscalationRequest(
+                      sessionId,
+                      parkedInteraction.turnId,
+                    )
+                  : approvalRequest(sessionId, parkedInteraction.turnId),
+              ]
+            : [],
         pending_questions:
           parkedInteraction?.kind === "question"
             ? [
@@ -4667,40 +2758,7 @@ sockets.on("connection", (socket, request) => {
           recovery_state: "ready",
         },
       };
-      if (state.holdHydrate) {
-        state.holdHydrate = false;
-        heldHistoryHydrates.set(sessionId, {
-          socket,
-          release: () => respond(result),
-        });
-      } else if (delayedHydrateSockets.delete(socket)) {
-        if (
-          heldForSession?.text === "Buffer approval during recovery fixture"
-        ) {
-          setTimeout(
-            () =>
-              notifyRpc(
-                socket,
-                "approval/requested",
-                approvalRequest(sessionId, heldForSession.turnId),
-              ),
-            50,
-          );
-        }
-        if (
-          heldForSession?.text === "Resolve approval during recovery fixture"
-        ) {
-          setTimeout(
-            () =>
-              notifyRpc(socket, "approval/decided", {
-                session_id: sessionId,
-                approval_id: `approval-${heldForSession.turnId}`,
-                turn_id: heldForSession.turnId,
-                decision: "allow",
-              }),
-            50,
-          );
-        }
+      if (delayedHydrateSockets.delete(socket)) {
         setTimeout(() => respond(result), 150);
       } else {
         respond(result);
@@ -4708,9 +2766,8 @@ sockets.on("connection", (socket, request) => {
       return;
     }
     if (request.method === "turn/state/get") {
-      // Generic (non-native) turn lookup. Native-workflow Sessions answer
-      // through handleNativeRequest; every Session must still be opened on
-      // this socket before its turns can be queried.
+      // Every Session must be opened on this socket before its turns can be
+      // queried.
       if (!openedSessionsBySocket.get(socket)?.has(sessionId)) {
         return rejectRequest(-32_004, `unknown session: ${sessionId}`);
       }
@@ -4718,14 +2775,11 @@ sockets.on("connection", (socket, request) => {
       if (typeof turnId !== "string" || !turnId) {
         return rejectRequest(-32602, "turn_id is required");
       }
-      const held =
-        heldTurnStart?.sessionId === sessionId &&
-        heldTurnStart.turnId === turnId;
       const turnState = sessionStateBySessionId.get(sessionId);
       const completed = turnState?.completedTurns.find(
         (turn) => turn.turn_id === turnId,
       );
-      const active = held || turnState?.activeTurn?.turnId === turnId;
+      const active = turnState?.activeTurn?.turnId === turnId;
       const remembered = turnStateBySession.get(sessionId)?.get(turnId);
       // A remembered "active" without a live active turn is stale (its
       // terminal was authored outside notify), so it stays unknown.
@@ -4816,7 +2870,6 @@ sockets.on("connection", (socket, request) => {
           );
         }
         takePreRestore();
-        holdHistoryRefreshAfterMutation(sessionId);
         respond({
           session_id: sessionId,
           restored: request.params.snapshot_id,
@@ -4844,7 +2897,6 @@ sockets.on("connection", (socket, request) => {
         child.completedTurns = structuredClone(state.completedTurns);
         child.startedTurnIds = new Set(state.startedTurnIds);
         forkedSessions.add(childId);
-        holdHistoryRefreshAfterMutation(sessionId);
         respond({
           new_session_id: childId,
           parent_session_id: sessionId,
@@ -4876,7 +2928,6 @@ sockets.on("connection", (socket, request) => {
         state.log.events = state.log.events.filter(
           (event) => !dropped.has(event.thread_id),
         );
-        holdHistoryRefreshAfterMutation(sessionId);
         respond({
           dropped_turns: count,
           thread: {
@@ -4893,25 +2944,11 @@ sockets.on("connection", (socket, request) => {
     }
     if (request.method === "turn/start") {
       const state = sessionState(sessionId);
-      // UX4-4020 §5.2: while this Session's driver mode is external-held, the
-      // Core refuses chat admission with ExternalMasterHeld. The refusal
-      // mirrors the Core's shape (a JSON-RPC error whose message names the
-      // admission error; the client maps it to the §6 bounded copy).
-      if (
-        isPeerControlState(state) &&
-        peerDriverMode(sessionId) === "external"
-      ) {
-        return rejectRequest(
-          -32_060,
-          "turn admission refused for this session: ExternalMasterHeld",
-        );
-      }
       if (
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
           request.params?.turn_id ?? "",
         ) ||
         state.activeTurn ||
-        heldTurnStart?.sessionId === sessionId ||
         state.startedTurnIds.has(request.params.turn_id)
       ) {
         return rejectRequest(
@@ -4933,14 +2970,11 @@ sockets.on("connection", (socket, request) => {
         // disconnect or an interrupt reads the SAME counter, so no two
         // events of a thread ever carry the same seq.
         const emitSeq = { value: 0 };
-        const peerOwned =
-          peerHoldNextSessions.delete(sessionId) || holdPeerNextTurn > 0;
-        if (peerOwned && holdPeerNextTurn > 0) holdPeerNextTurn -= 1;
         state.activeTurn = {
           turnId: request.params.turn_id,
           threadId: request.params.turn_id,
           ownerSocket: socket,
-          ownerKind: peerOwned ? "peer" : "socket",
+          ownerKind: "socket",
           emitSeq,
           holdTerminal: holdNextTerminal > 0,
           admittedAt: new Date(),
@@ -4962,30 +2996,7 @@ sockets.on("connection", (socket, request) => {
         }
         return true;
       };
-      const accept = () => {
-        if (!admit()) return false;
-        respond({ accepted: true });
-        return true;
-      };
-      const reject = () => {
-        if (socket.readyState !== WebSocket.OPEN) return false;
-        rejectRequest(-32_050, "Fixture rejected turn/start before acceptance");
-        return true;
-      };
-      if (holdNextTurnStartAcknowledgement) {
-        holdNextTurnStartAcknowledgement = false;
-        heldTurnStart = {
-          socket,
-          sessionId,
-          turnId: request.params.turn_id,
-          text: request.params.input?.[0]?.text ?? "",
-          accept,
-          admit,
-          reject,
-        };
-        return;
-      }
-      accept();
+      if (admit()) respond({ accepted: true });
       return;
     }
     if (request.method === "peer/prepare") {
@@ -5114,9 +3125,7 @@ sockets.on("connection", (socket, request) => {
           ...(peer.masterSessionId ? { originator: peer.masterSessionId } : {}),
         }));
       const release = () => respond({ profile_id: profileId, peers });
-      if (gatherRepliesArmed.delete(sessionId))
-        heldGatherReplies.set(sessionId, { socket, release });
-      else release();
+      release();
       return;
     }
     if (request.method === "approval/respond") {
@@ -5242,11 +3251,7 @@ sockets.on("connection", (socket, request) => {
           }
         return respond({ interrupted: true });
       }
-      if (
-        active &&
-        active.ownerSocket === socket &&
-        active.ownerKind !== "peer"
-      ) {
+      if (active && active.ownerSocket === socket) {
         if (!active.emitSeq) active.emitSeq = { value: 1 };
         cancelledTurns.add(active.turnId);
         if (stagedPeers.get(sessionId)?.brief.startsWith(EXPERT_TEAM_HEADER))
@@ -5292,24 +3297,6 @@ sockets.on("connection", (socket, request) => {
             notifyRpc(openSocket, "projection/envelope", recorded);
           }
         }
-      }
-      if (active && active.ownerKind === "peer") {
-        // Fence (audit 0550 G2): a peer-owned turn may not be interrupted from
-        // the shared master socket. Refuse the RPC and broadcast a
-        // machine-readable fence notice; the turn is left untouched.
-        const notice =
-          "peer turn fenced: interrupt refused (owned by another Session)";
-        rejectRequest(-32_043, notice);
-        for (const openSocket of state.sockets) {
-          if (openSocket.readyState === WebSocket.OPEN) {
-            notifyRpc(openSocket, "peer/fence", {
-              session_id: sessionId,
-              turn_id: active.turnId,
-              reason: notice,
-            });
-          }
-        }
-        return;
       }
       return respond({ accepted: true });
     }
@@ -5512,10 +3499,6 @@ sockets.on("connection", (socket, request) => {
         sessionStateBySessionId.delete(request.params.session_id);
       }
       fixtureDeletedSessionIds.add(request.params.session_id);
-      if (heldDeleteReceipt === "armed") {
-        heldDeleteReceipt = { socket, id: request.id };
-        return;
-      }
       return respond({});
     }
     if (request.method === "session/title.set") {
@@ -5691,9 +3674,6 @@ sockets.on("connection", (socket, request) => {
       });
     }
     if (request.method === "memory/search") {
-      if (memoryFailNext.delete("memory/search")) {
-        return rejectRequest(-32_000, "memory backend unavailable");
-      }
       const query = String(request.params.query ?? "").toLowerCase();
       const sources = Array.isArray(request.params.sources)
         ? request.params.sources
@@ -5724,9 +3704,6 @@ sockets.on("connection", (socket, request) => {
       return respond({ record, page_truncated: false });
     }
     if (request.method === "memory/ingest") {
-      if (memoryFailNext.delete("memory/ingest")) {
-        return rejectRequest(-32_000, "memory backend unavailable");
-      }
       let inserted = 0;
       let updated = 0;
       let unchanged = 0;
@@ -5764,9 +3741,7 @@ sockets.on("connection", (socket, request) => {
       });
     }
     if (request.method === "memory/request") {
-      const next = memoryRequestNextResult;
-      memoryRequestNextResult = null;
-      return respond(next ?? { status: "accepted", refresh_enabled: true });
+      return respond({ status: "accepted", refresh_enabled: true });
     }
     if (request.method === "memory/entries") {
       const entries = [...memoryEntries].map(([id, text]) => ({
@@ -5784,9 +3759,6 @@ sockets.on("connection", (socket, request) => {
       request.method === "memory/edit" ||
       request.method === "memory/delete"
     ) {
-      if (memoryFailNext.delete(request.method)) {
-        return rejectRequest(-32_000, "memory backend unavailable");
-      }
       const { entry_id: id, version, content } = request.params;
       const stored = memoryEntries.get(id);
       if (stored === undefined) {
@@ -7210,15 +5182,7 @@ function streamTurn(socket, sessionId, params, nextCursor) {
       nextCursor,
     };
   }
-  const reasoningOffset = isNativeState(sessionStateBySessionId.get(sessionId))
-    ? 1
-    : 0;
-  if (reasoningOffset) {
-    emitProjection(2, "reasoning_delta", {
-      text: `Native workflow reasoning for ${turnId}`,
-    });
-  }
-  emitProjection(2 + reasoningOffset, "assistant_delta", {
+  emitProjection(2, "assistant_delta", {
     text: "Working on **Markdown**…",
     assistant_segment_id: "segment-1",
   });
@@ -7281,7 +5245,7 @@ function streamTurn(socket, sessionId, params, nextCursor) {
           },
         },
       });
-      emitProjection(3 + reasoningOffset, "assistant_persisted", {
+      emitProjection(3, "assistant_persisted", {
         text:
           text === MARKDOWN_TRANSCRIPT_PROMPT
             ? MARKDOWN_TRANSCRIPT_ANSWER
@@ -7292,7 +5256,7 @@ function streamTurn(socket, sessionId, params, nextCursor) {
           persisted_at: new Date().toISOString(),
         },
       });
-      emitProjection(4 + reasoningOffset, "turn_terminal", {
+      emitProjection(4, "turn_terminal", {
         outcome: "completed",
         token_usage: { input_tokens: 12, output_tokens: 9 },
       });
@@ -8082,102 +6046,6 @@ async function handleUsageRead(request, response, path) {
     .end(JSON.stringify(usageAnalytics(events)));
 }
 
-async function handleUsageControl(request, response, path) {
-  const url = new URL(request.url, "http://fixture");
-  if (request.method === "GET" && path === "/__test__/usage/reads") {
-    response
-      .writeHead(200, { "content-type": "application/json" })
-      .end(JSON.stringify(usageLedger.reads));
-    return;
-  }
-  if (request.method !== "POST") {
-    response.writeHead(405).end();
-    return;
-  }
-  if (path === "/__test__/usage/reset") {
-    for (const [workspace, ids] of usageLedger.seeded)
-      sessionsByWorkspace.set(
-        workspace,
-        (sessionsByWorkspace.get(workspace) ?? []).filter(
-          (session) => !ids.includes(session.id),
-        ),
-      );
-    Object.assign(usageLedger, {
-      events: [],
-      mode: "ok",
-      failSession: null,
-      delayAllMs: 0,
-      authStatus: 0,
-      dateHeader: null,
-      reads: [],
-      seeded: [],
-    });
-    response.writeHead(204).end();
-    return;
-  }
-  if (path === "/__test__/usage/mode") {
-    usageLedger.mode = url.searchParams.get("mode") ?? "ok";
-    usageLedger.failSession = url.searchParams.get("fail_session");
-    usageLedger.delayAllMs = Number(url.searchParams.get("delay_all_ms") ?? 0);
-    // auth_status: what /api/auth/me answers (e.g. 404 — the probe must not
-    // become "no ledger"); date: overrides the Date header so tests pin the
-    // server's clock exactly (T-0432).
-    usageLedger.authStatus = Number(url.searchParams.get("auth_status") ?? 0);
-    usageLedger.dateHeader = url.searchParams.get("date") ?? null;
-    response.writeHead(204).end();
-    return;
-  }
-  let body = "";
-  for await (const chunk of request) body += chunk;
-  const seed = JSON.parse(body || "{}");
-  if (path === "/__test__/usage/seed") {
-    // Listed Sessions (newest first), then runs against them by index; a
-    // negative index is a Session the sidebar does not list.
-    const profile = seed.profile ?? defaultProfileId;
-    const ids = (seed.sessions ?? []).map(
-      (_, index) => `${profile}:api:web-usage-${index}-${randomUUID()}`,
-    );
-    if (seed.workspace && ids.length) {
-      const now = Date.now();
-      sessionsByWorkspace.set(seed.workspace, [
-        ...(sessionsByWorkspace.get(seed.workspace) ?? []),
-        ...seed.sessions.map((title, index) => ({
-          id: ids[index],
-          title,
-          message_count: 2,
-          updated_at: new Date(now - (index + 1) * 60_000).toISOString(),
-        })),
-      ]);
-      usageLedger.seeded.push([seed.workspace, ids]);
-    }
-    for (const run of seed.runs ?? []) {
-      usageLedger.events.push({
-        timestamp: run.at
-          ? new Date(run.at).toISOString()
-          : new Date(Date.now() - run.ago_ms).toISOString(),
-        profile_id: profile,
-        session_id:
-          run.session >= 0 ? ids[run.session] : `${profile}:api:unlisted`,
-        provider: run.provider ?? "custom",
-        model: run.model,
-        input_tokens: run.input ?? 0,
-        output_tokens: run.output ?? 0,
-        cache_read_tokens: run.cache_read ?? 0,
-        cache_write_tokens: run.cache_write ?? 0,
-        ...(typeof run.cost === "number"
-          ? { estimated_cost_usd: run.cost }
-          : {}),
-        channel: "appui",
-      });
-    }
-    response
-      .writeHead(200, { "content-type": "application/json" })
-      .end(JSON.stringify({ sessionIds: ids }));
-    return;
-  }
-  response.writeHead(404).end();
-}
-
 function authTokenFromUpgradeRequest(request) {
   const authorization = request.headers.authorization;
   const header = Array.isArray(authorization)
@@ -8454,12 +6322,6 @@ function replyError(socket, id, code, message, data) {
       error: { code, message, ...(data === undefined ? {} : { data }) },
     }),
   );
-}
-
-function takeHeldTurnStart() {
-  const controlled = heldTurnStart;
-  heldTurnStart = null;
-  return controlled;
 }
 
 function rememberTurnState(sessionId, turnId, state) {
