@@ -78,10 +78,12 @@ export function ConnectionPanel({
   const pageOrigin =
     typeof window === "undefined" ? null : window.location.origin;
   const tokenInputRef = useRef<HTMLInputElement>(null);
+  // The address is usually filled in already; the token is what is left to
+  // type, so it takes focus unless the person is already in another field.
   useEffect(() => {
-    if (focusTokenField && !connecting) {
+    if (connecting) return;
+    if (focusTokenField || document.activeElement === document.body)
       tokenInputRef.current?.focus({ preventScroll: true });
-    }
   }, [focusTokenField, connecting]);
 
   const field = (key: keyof ConnectionDraft, next: string) => {
