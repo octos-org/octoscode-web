@@ -565,8 +565,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Agent artifact content": "智能体产物内容",
   "Agent artifacts": "智能体产物",
   "Agent count": "智能体数量",
-  "Agent execution and durable session state remain in Octos. Reloading discards only unsent text in this browser tab.":
-    "智能体执行和持久会话状态仍由 Octos 管理。重新加载只会丢弃此标签页中尚未发送的文字。",
   "Agent list": "智能体列表",
   "Agent preset": "智能体预设",
   "Agent roster": "智能体概览",
@@ -585,7 +583,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Aside — /btw": "旁问 — /btw",
   "Ask Octos to work on this repository": "让 Octos 处理此代码仓库",
   "Access token": "访问令牌",
-  "Authoritative diff preview": "服务器确认的差异预览",
   "Automatic snapshots are disabled. Existing snapshots remain available.":
     "自动快照已禁用。现有快照仍可使用。",
   Autonomy: "自主任务",
@@ -604,10 +601,7 @@ const catalog: Readonly<Record<string, string>> = {
   "This environment does not support probing": "这个环境不支持探测",
   "Probe failed: {value0}": "探测失败：{value0}",
   "Probed:": "探测时间：",
-  "Background task state not loaded": "尚未加载后台任务状态",
   "Background tasks": "后台任务",
-  "Background tasks: {value0}": "后台任务：{value0}",
-  "Background work has not been loaded yet.": "尚未加载后台工作。",
   "Base URL": "基础 URL",
   "Branch (server default: main)": "分支（服务器默认：main）",
   "Brief preview truncated.": "任务简报预览已截断。",
@@ -628,8 +622,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Catalog rows are unverified candidates, not confirmed workspace sessions. The server may return a legacy global list even when a workspace is requested. Bare IDs cannot safely identify a historical conversation.":
     "目录条目是未经验证的候选项，不是已确认的工作区会话。即使请求了指定工作区，服务器也可能返回旧版全局列表。仅凭短 ID 无法安全识别历史对话。",
   Change: "更改",
-  "Check the origin, token, allowed Web origins, and reverse-proxy WebSocket forwarding.":
-    "请检查服务器地址、访问令牌、允许的网页来源及反向代理的 WebSocket 转发设置。",
   "Choose a protocol": "选择协议",
   "Choose a workspace": "选择工作区",
   "Choose this workspace’s profile": "选择此工作区的配置档案",
@@ -655,7 +647,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Close skills": "关闭技能",
   "Close task output": "关闭任务输出",
   "Close thinking effort": "关闭思考设置",
-  "Close work inspector": "关闭工作检查器",
   Code: "代码",
   "Coding workspace": "编程工作区",
   "Collapse sidebar": "收起侧栏",
@@ -699,11 +690,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Confirm skill change": "确认技能更改",
   Connect: "连接",
   "Connect an Octos server": "连接 Octos 服务器",
-  "Connect first, then choose a workspace for your coding session.":
-    "先连接服务器，再为编程会话选择工作区。",
   "Connect to Octos": "连接 Octos",
-  "Connect to inspect accepted server features.":
-    "连接后可查看服务器支持的功能。",
   Connection: "连接",
   View: "视图",
   "Session panel": "会话面板",
@@ -723,7 +710,6 @@ const catalog: Readonly<Record<string, string>> = {
     "此服务器尚未报告上下文生命周期。",
   "Context window used": "上下文窗口使用量",
   "Context window used:": "上下文窗口使用量：",
-  "Context ·": "上下文 ·",
   Continue: "继续",
   "Conversation timeline": "对话时间线",
   Copied: "已复制",
@@ -781,7 +767,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Create native loop": "创建原生循环任务",
   "Create this profile’s coding conversation in the folder":
     "在此文件夹中创建该配置档案的编程对话",
-  "Create your local coding profile": "创建本地编程配置档案",
   "Creating a loop schedules server-owned work. It does not run in this browser, and closing this panel does not stop it.":
     "创建循环任务会安排由服务器管理的工作。它不在浏览器中运行，关闭此面板也不会停止它。",
   "Creating loop…": "正在创建循环任务…",
@@ -790,7 +775,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Credential not configured": "未配置凭据",
   Current: "当前",
   "Current Session context: generation": "当前会话上下文：代次",
-  "Current turn": "当前轮次",
   "Current workspace": "当前工作区",
   "This chat's folder": "本对话的文件夹",
   "Every chat has its own folder. Files you let Octos save in this chat go there.":
@@ -828,7 +812,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Delete loop {value0}": "删除循环任务 {value0}",
   "Delete model provider?": "删除模型提供商？",
   "Delete monitor {value0}": "删除监视器 {value0}",
-  "Delete permanently?": "永久删除？",
   "Delete provider": "删除提供商",
   "Delete {value0}": "删除 {value0}",
   "Deleting…": "正在删除…",
@@ -848,7 +831,6 @@ const catalog: Readonly<Record<string, string>> = {
     "输入 Octos 服务器上的路径以启动会话。",
   "Esc closes": "Esc 关闭",
   "Esc stops the active turn": "Esc 停止当前轮次",
-  "Event stream": "事件流",
   "Expand sidebar": "展开侧栏",
   "Expand to load sessions.": "展开以加载会话。",
   "Fetch available models": "获取可用模型",
@@ -912,10 +894,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Load more artifact": "加载更多产物内容",
   "Load more output": "加载更多输出",
   "Loading autonomy controls…": "正在加载自主任务控件…",
-  "Loading files…": "正在加载文件…",
   "Loading model providers…": "正在加载模型提供商…",
   "Loading models…": "正在加载模型…",
-  "Loading providers from Octos…": "正在从 Octos 加载提供商…",
   "Loading recent workspace paths…": "正在加载最近工作区路径…",
   "Loading runtime inventory…": "正在加载运行时清单…",
   "Loading server history…": "正在加载服务器历史…",
@@ -1022,24 +1002,17 @@ const catalog: Readonly<Record<string, string>> = {
     "技能注册表中没有匹配的包。服务器随附的工具可能不在这个注册表中。",
   "No matching tools.": "没有匹配的工具。",
   "No model providers configured": "尚未配置模型提供商",
-  "No model-authored plan is active.": "没有活动的模型计划。",
   "No models are available.": "没有可用模型。",
   "No monitors in this session.": "此会话没有监视器。",
   "No output has been captured.": "尚未捕获输出。",
-  "No output yet": "暂无输出",
   "No plan is active.": "没有活动计划。",
-  "No protocol events received.": "尚未收到协议事件。",
   "No readable content available.": "没有可读内容。",
   "No recent workspace paths": "没有最近工作区路径",
   "No remembered approval scopes for this Session.":
     "此会话没有已记住的批准范围。",
   "No research lanes configured in this Profile.":
     "此配置档案尚未配置研究通道。",
-  "No selectable profiles were returned, so changes stay disabled.":
-    "未返回可选配置档案，因此更改功能保持禁用。",
-  "No server-owned session files.": "没有服务器管理的会话文件。",
   "No sessions found.": "未找到会话。",
-  "No sessions match this workspace.": "没有匹配此工作区的会话。",
   "No task snapshots are available yet.": "暂无可用任务快照。",
   "Search loaded lines": "搜索已加载的行",
   "Search file text": "搜索文件内容",
@@ -1227,13 +1200,11 @@ const catalog: Readonly<Record<string, string>> = {
   "Profile skills": "配置档案技能",
   Prompt: "提示词",
   "Prompt normalization:": "提示词规范化：",
-  "Protocol diagnostics ·": "协议诊断 ·",
   Provider: "提供商",
   "Provider / family ID": "提供商 / 系列 ID",
   "Provider cache read": "提供商缓存读取",
   "Provider cache write": "提供商缓存写入",
   "Provider catalog": "提供商目录",
-  "Provider catalog unavailable": "提供商目录不可用",
   "Provider changes update the saved Profile configuration. Restart Octos before relying on route or credential changes in an already bootstrapped runtime.":
     "提供商更改会更新已保存的配置档案。对于已经启动的运行时，请重启 Octos 后再使用新的路由或凭据。",
   "Provider configuration is read-only on this server.":
@@ -1246,8 +1217,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Read artifact": "读取产物",
   "Read artifact by path": "按路径读取产物",
   "Read artifact {value0}": "读取产物 {value0}",
-  "Read from the server; changes are not advertised.":
-    "从服务器读取；服务器未声明支持更改。",
   "Read output": "读取输出",
   "Read output of agent {value0}": "读取智能体 {value0} 的输出",
   "Read status": "读取状态",
@@ -1266,8 +1235,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Reading unverified history candidates…": "正在读取未验证的历史候选项…",
   "Reading…": "正在读取…",
   Recent: "最近",
-  "Recent background work is read-only and refreshes every 10 seconds.":
-    "最近后台工作为只读，每 10 秒刷新。",
   "Recent workspace paths": "最近工作区路径",
   Recovery: "恢复",
   "Recurring loops": "循环任务",
@@ -1279,7 +1246,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Refresh inventory": "刷新清单",
   "Refresh lanes": "刷新通道",
   "Refresh skills": "刷新技能",
-  "Refreshing background work…": "正在刷新后台工作…",
   "Refreshing recent paths…": "正在刷新最近路径…",
   "Refreshing task snapshots…": "正在刷新任务快照…",
   "Refreshing…": "正在刷新…",
@@ -1288,7 +1254,6 @@ const catalog: Readonly<Record<string, string>> = {
     "从原始来源重新安装可恢复已移除的技能。",
   "Reload app": "重新加载应用",
   "Reload history": "重新加载历史",
-  "Reload the client safely": "安全地重新加载客户端",
   "Remembered approval scopes": "已记住的批准范围",
   "The session changed. Open the inspector again.":
     "会话已切换，请重新打开查看。",
@@ -1338,7 +1303,6 @@ const catalog: Readonly<Record<string, string>> = {
   Changes: "改动",
   "Changes scope": "改动范围",
   "Back to conversation": "返回对话",
-  "Session change preview": "会话改动预览",
   "Workspace uncommitted changes": "工作区未提交改动",
   "Includes staged, unstaged and untracked files. Changes may come from other sessions.":
     "包含暂存、未暂存和未跟踪文件，也可能包含其他会话的改动。",
@@ -1387,9 +1351,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Runtime model: {value0}.{value1} Open Settings.":
     "运行时模型：{value0}。{value1} 打开设置。",
   "Runtime not reported": "未报告运行时",
-  "Runtime status has not loaded yet.": "尚未加载运行时状态。",
   "Runtime tools": "运行时工具",
-  "Runtime truth": "运行时实际状态",
   Save: "保存",
   "Saving an existing key replaces that lane. Empty optional fields use the server/provider defaults.":
     "保存已有键会替换该通道。留空的可选字段使用服务器或提供商默认值。",
@@ -1407,7 +1369,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Search sessions": "搜索会话",
   "Titles, folders, messages": "标题、文件夹、会话正文",
   "Titles, folders, recent prompts": "标题、文件夹、最近提问",
-  "Search sessions…": "搜索会话…",
   "Selected full identity:": "所选完整身份：",
   "Self-paced": "自定节奏",
   "Semantic boundary": "语义边界",
@@ -1425,17 +1386,13 @@ const catalog: Readonly<Record<string, string>> = {
   Session: "会话",
   "Session autonomy": "会话自主任务",
   "Session context": "会话上下文",
-  "Session files ·": "会话文件 ·",
   "Session goal": "会话目标",
   "Session goal, loops & monitors": "会话目标、循环任务与监视器",
   "Session peers": "会话协作者",
   "Session runtime": "会话运行时",
-  "Session scoped · the server is authoritative.": "会话范围 · 以服务器为准。",
   "Session search results": "会话搜索结果",
   "Session status": "会话状态",
   "Session status has not loaded yet.": "尚未加载会话状态。",
-  "Session switching unlocks when the foreground queue settles.":
-    "前台队列完成后即可切换会话。",
   "Session usage": "会话用量",
   "Session view options": "会话视图选项",
   "Session:": "会话：",
@@ -1472,8 +1429,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Stop goal": "停止目标",
   "Stop session goal": "停止会话目标",
   "Stopping…": "正在停止…",
-  "Streaming messages, tool activity, and durable projection events will appear here.":
-    "流式消息、工具活动和持久化投影事件将在此显示。",
   Supervised: "受监督",
   "Background task": "后台任务",
   "Task snapshot": "任务记录快照",
@@ -1483,7 +1438,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Target workspace:": "目标工作区：",
   "Task details are unavailable on this connection": "此连接不支持任务详情",
   "Task output": "任务输出",
-  "Task supervision is not advertised.": "服务器未声明支持任务监督。",
   Tasks: "任务",
   "Test connection": "测试连接",
   "Test, save & open": "测试、保存并打开",
@@ -1494,16 +1448,12 @@ const catalog: Readonly<Record<string, string>> = {
   "The coding-agent preset used for this session.":
     "此会话使用的编程智能体预设。",
   "The model reported by this Session runtime.": "此会话运行时报告的模型。",
-  "The origin is remembered. The token stays in this tab so a refresh can reconnect without putting the credential in durable storage.":
-    "系统会记住服务器来源地址。访问令牌仅保留在此标签页，刷新后可重新连接，不会将凭据写入持久存储。",
   "The preview is ready, but it contains no changed files.":
     "预览已就绪，但没有变更文件。",
   "The prompt contained attachments; reattach them before resending.":
     "提示包含附件；重新发送前请重新附加。",
   "The server decides the next run from the loop's result.":
     "服务器根据循环任务的结果决定下次运行时间。",
-  "The server did not advertise session permission profiles.":
-    "服务器未声明支持会话权限配置。",
   "The server returned an invalid catalog.": "服务器返回了无效目录。",
   "The workspace attached to this session.": "此会话关联的工作区。",
   "Thinking effort": "思考强度",
@@ -1511,18 +1461,12 @@ const catalog: Readonly<Record<string, string>> = {
     "此 Octos 服务器未声明支持配置档案模型管理。",
   "This Octos server does not advertise provider management.":
     "此 Octos 服务器未声明支持提供商管理。",
-  "This Web client keeps the agent, tools, and sandbox on the server where they belong.":
-    "此网页客户端将智能体、工具和沙箱保留在服务器端。",
   "This aside is not saved to the conversation.": "此旁问不会保存到对话。",
   "This changes server Profile": "这将更改服务器配置档案",
   "This folder is known to more than one profile. Choose which profile should own the new Session.":
     "此文件夹关联多个配置档案。请选择新会话应使用哪个档案。",
-  "This follows Octoscode’s solo onboarding: create a named profile, test a server-advertised model route, save it, then open the canonical coding session.":
-    "遵循 Octoscode 的独立配置流程：创建命名配置档案，测试服务器声明支持的模型路由，保存后打开正式编程会话。",
   "This goal is over budget. Resuming does not increase its token budget.":
     "此目标已超出预算。恢复不会增加 token 预算。",
-  "This is a path on the Octos server, not a folder in this browser.":
-    "这是 Octos 服务器上的路径，而非浏览器中的文件夹。",
   "This provider uses its native or local authentication path.":
     "此提供商使用原生或本地认证方式。",
   "This removes the configured route for": "这将移除以下已配置路由：",
@@ -1531,12 +1475,9 @@ const catalog: Readonly<Record<string, string>> = {
     "此服务器未声明支持任务快照。",
   "This session": "此会话",
   "This turn contains": "此轮次包含",
-  "This view lists server-owned decisions only. It does not clear or change permissions.":
-    "此视图仅列出服务器保存的决策，不会清除或更改权限。",
   Thread: "线程",
   "Thread graph": "线程图",
   "Token budget (optional)": "token 预算（可选）",
-  "Token for this browser tab": "此浏览器标签页的访问令牌",
   Tokens: "token",
   Trajectory: "轨迹",
   "Try again": "重试",
@@ -1553,7 +1494,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Up to 50 UTF-8 bytes. No #, :, /, control characters, or the reserved name “default”.":
     "最多 50 个 UTF-8 字节。不能包含 #、:、/、控制字符，也不能使用保留名称“default”。",
   "Updating…": "正在更新…",
-  "Uploading…": "正在上传…",
   "Files up to 50 MiB · Images up to 20 MiB":
     "文件最大 50 MiB · 图片最大 20 MiB",
   "Files uploaded": "已上传文件数",
@@ -1561,8 +1501,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Uploading {name}": "正在上传 {name}",
   "Uploading {size}…": "正在上传 {size}…",
   "{name} ({bytes} B)": "{name}（{bytes} B）",
-  "Use a path on the server running Octos.":
-    "请输入运行 Octos 的服务器上的路径。",
   "Use as the default local profile": "设为默认本地配置档案",
   "Use the native interval syntax, with a whole number and unit: 60s, 5m, 2h, or 1d.":
     "使用原生间隔格式，包含整数和单位：60s、5m、2h 或 1d。",
@@ -1613,8 +1551,6 @@ const catalog: Readonly<Record<string, string>> = {
   disabled: "已禁用",
   "dropped.": "已丢弃。",
   "estimated tokens ·": "估算 token ·",
-  "exists. A retry only repeats provider test and save.":
-    "已存在。重试仅重复提供商测试与保存。",
   "failed ·": "失败 ·",
   from: "来自",
   here: "此处",
@@ -1634,10 +1570,7 @@ const catalog: Readonly<Record<string, string>> = {
   msgs: "条消息",
   "not reported": "未报告",
   of: "/",
-  "older protocol event": "个较早协议事件",
   out: "输出",
-  "outside this diagnostic window.": "位于此诊断窗口之外。",
-  "remembered approval scope(s) for this Session.": "条此会话记住的批准范围。",
   removal: "移除",
   "repaired;": "已修复；",
   risk: "风险",
@@ -1648,9 +1581,6 @@ const catalog: Readonly<Record<string, string>> = {
   "server default": "服务器默认值",
   "session/files.list is not advertised.":
     "服务器未声明支持 session/files.list。",
-  "session/list is not advertised.": "服务器未声明支持 session/list。",
-  "session/status/read is not advertised.":
-    "服务器未声明支持 session/status/read。",
   text: "文本",
   "thread(s) · Cursor": "个线程 · 游标",
   "to confirm": "以确认",
@@ -1772,8 +1702,6 @@ const catalog: Readonly<Record<string, string>> = {
   hydrating: "正在恢复",
   "Restoring session state": "正在恢复会话状态",
   "Session recovery required": "需要恢复会话",
-  "Prompts are paused until the durable projection is synchronized.":
-    "持久化投影同步前，提示发送已暂停。",
   "Steering enabled for this Session. Eligible mid-turn text is sent to the active turn; other inputs remain queued.":
     "此会话已启用插话。符合条件的轮中输入将发送到当前轮次，其他输入仍会排队。",
   "Steering enabled, but safe steering is unavailable on this server. Inputs remain queued.":
@@ -1783,10 +1711,7 @@ const catalog: Readonly<Record<string, string>> = {
   "This session is read-only. A phone cannot send work; switch it to write access from the computer.":
     "此会话是只读权限。手机不能续发任务；请在电脑上把它切回可写后再发。",
   "Connect a workspace to begin": "连接工作区以开始",
-  "Loading session controls": "正在加载会话控制",
   "Session controls": "会话控制",
-  "{percent}% of the model context window used":
-    "已使用模型上下文窗口的 {percent}%",
   "Loading access…": "正在加载权限…",
   "Permission unavailable": "权限不可用",
   "No permission presets are available.": "没有可用的权限预设。",
@@ -2013,14 +1938,11 @@ const catalog: Readonly<Record<string, string>> = {
   "API style": "API 类型",
   Description: "描述",
   "Context window (optional)": "上下文窗口（可选）",
-  "Max output tokens (optional)": "最大输出 token 数（可选）",
   all: "全部",
   failed: "失败",
   done: "已完成",
-  "Needs review": "需要审查",
   Done: "已完成",
   Idle: "空闲",
-  "{running} running · {failed} failed": "{running} 个运行中 · {failed} 个失败",
   "{count} running": "{count} 个运行中",
   "{count} failed": "{count} 个失败",
   unknown: "未知",
@@ -2049,8 +1971,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Server's working directory (path not reported)":
     "服务器的工作目录（路径未报告）",
   "The server refused this access token": "访问令牌不对，请重新输入。",
-  "Streaming messages and tool activity will appear here.":
-    "流式消息和工具活动将在此显示。",
   "Couldn't resume chat — nothing was sent": "无法恢复聊天 — 未发送任何内容",
   "Couldn't apply the new-session permission default":
     "无法应用新会话权限默认值",
@@ -2221,7 +2141,6 @@ const catalog: Readonly<Record<string, string>> = {
     "添加附件请点输入框里的{add}，再选「{attach}」，也可以拖进来或粘贴：支持文本、图片、Markdown、CSV 和 PDF，不支持 Office 文件。你的附件，以及 Octos 发给你或存下的文件，都会显示在对话里，带{preview}和{download}。Octos 给的文件也会列在{outputs}里。",
   "While a turn is running": "这一轮运行期间",
   "Search and commands": "搜索和命令",
-  "Search conversation (palette)": "搜索对话",
   "Show approval panel": "显示审批面板",
   "Toggle peer dock": "切换协作者面板",
   "Focus peer dispatch": "聚焦协作者派发",
@@ -2564,8 +2483,6 @@ const catalog: Readonly<Record<string, string>> = {
     "当前协议不支持编辑记忆。",
   "Deleting memories is not available in the current protocol.":
     "当前协议不支持删除记忆。",
-  "Reference documents and entities can't be edited or deleted here.":
-    "参考资料和实体只能查看，不能在这里编辑或删除。",
   "Entities can't be edited or deleted here.":
     "实体页只能查看，不能在这里编辑或删除。",
   "Editing overwrites this reference document on the server by id. Deleting reference documents isn't supported on this server yet.":
@@ -2680,8 +2597,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Not saved: {reason}": "没有保存：{reason}",
   "Saved. The list below is the server's copy.":
     "已保存。下面的列表是服务器上的内容。",
-  "Showing {shown} of {total} memories; the rest can't be edited here.":
-    "显示 {total} 条中的 {shown} 条，其余的不能在这里编辑。",
   "The server didn't confirm the change ({reason}). Its text on the server is shown above yours, which is still in the editor.":
     "服务器没有确认这次修改（{reason}）。上方是它在服务器上的内容，你的文字还在编辑框里。",
   "The server didn't confirm the delete ({reason}). The list shows what it holds now.":
@@ -2786,8 +2701,6 @@ const catalog: Readonly<Record<string, string>> = {
     "选择项目文件夹以加载已有会话。",
   "Choose a project folder to open existing sessions or start a new one.":
     "选择项目文件夹以加载已有会话或开始新会话。",
-  "Choose a project folder to start your coding session.":
-    "选一个工作文件夹，开始一个会话。",
   "Clear search": "清除搜索",
   "Client view unavailable": "界面无法显示",
   "Clipboard unavailable. Select and copy the link below.":
@@ -3006,8 +2919,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Usually the address of this page. Change it to use another server.":
     "通常就是当前页面的地址。要连接别的服务器时再修改。",
   "Waiting for tool output…": "正在等待工具输出…",
-  "Your session is reconnecting. Queued messages will wait until it is ready.":
-    "会话正在重新连接，排队的消息会等连上后再发送。",
   allowed: "允许",
   "asks to run": "请求运行",
   blocked: "已阻止",
@@ -3161,7 +3072,6 @@ const catalog: Readonly<Record<string, string>> = {
     "在本浏览器中识别，文件不会上传。首次使用需下载约 6 MB。",
   "Runs in this browser; the file isn't uploaded. The first run downloads up to 8 MB.":
     "在本浏览器中识别，文件不会上传。首次使用需下载约 8 MB。",
-  "Document preview of {name}": "{name} 的文档预览",
   "This document couldn't be previewed. Download it to open it in another app.":
     "无法预览此文档，请下载后使用其他应用打开。",
   "No previewable content.": "没有可预览的内容。",
@@ -3203,8 +3113,6 @@ const catalog: Readonly<Record<string, string>> = {
     "当前对话无法使用连接器。要使用连接器，请切换到编码模式。",
   "Read-only MCP server status for this Session.":
     "此会话的 MCP 服务器状态（只读）。",
-  "Add, remove, edit, and OAuth are unavailable in the current protocol.":
-    "当前协议不支持添加、删除、编辑或 OAuth。",
   "{connected} connected · {connecting} connecting · {failed} failed · {disabled} disabled":
     "已连接 {connected} · 连接中 {connecting} · 失败 {failed} · 已停用 {disabled}",
   "{count} waiting to take effect": "{count} 个待生效",
@@ -3455,7 +3363,6 @@ const catalog: Readonly<Record<string, string>> = {
   "Delete scheduled task": "删除定时任务",
   "Only the first jobs are shown.": "仅显示部分任务。",
   "Choose a valid date and time.": "请选择有效的日期和时间。",
-  "Enter a cron expression.": "请输入 Cron 表达式。",
   "Choose a future date and time.": "请选择未来的日期和时间。",
   "Use a cron expression with seconds (six fields).":
     "请使用包含秒的六段 Cron 表达式。",
@@ -3477,7 +3384,6 @@ const catalog: Readonly<Record<string, string>> = {
   通义千问: "通义千问",
   "Reasoning and coding": "擅长推理与编程",
   "Long context and reasoning": "擅长长文本与推理",
-  "Coding and agents": "擅长编程与智能体",
   "Multimodal and coding": "擅长多模态与编程",
   "Fast and cost-efficient": "高效、经济",
   "Z.ai Coding Plan": "Z.ai 编程套餐",
@@ -3630,7 +3536,6 @@ const catalog: Readonly<Record<string, string>> = {
   "{count} files changed": "改动 {count} 个文件",
   "{count} files recorded; other changes not counted":
     "记录到 {count} 个文件，其他改动未统计",
-  "Changes not counted": "改动未统计",
   // T-0433: undo / redo of the latest turn, inside its summary.
   "Undo this turn": "撤销这一轮",
   "Redo this turn": "恢复撤销",
@@ -3690,7 +3595,6 @@ const catalog: Readonly<Record<string, string>> = {
   "{input} tokens in · {output} tokens out":
     "输入 {input} token · 输出 {output} token",
   "Output files: {files}": "产物文件：{files}",
-  "No output files": "无产物文件",
   "Completed with failed steps": "已完成，但有步骤失败",
   // Quieter turn close and folded steps (T-0076).
   "Ran 1 step": "执行了 1 步",
@@ -4837,9 +4741,6 @@ const catalog: Readonly<Record<string, string>> = {
   "No members with workspace seats yet.": "还没有获分配工作区席位的成员。",
   "Save seat": "保存席位",
   "Change seat": "更改席位",
-  "Remove this member from all team workspaces?":
-    "从所有团队工作区移除此成员？",
-  "Confirm member removal": "确认移除成员",
   "Team invitation": "团队邀请",
   "This server does not support team workspaces.": "此服务器不支持团队空间。",
   "Loading invitation…": "正在读取邀请…",
