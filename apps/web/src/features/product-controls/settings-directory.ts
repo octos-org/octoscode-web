@@ -2,7 +2,6 @@ import type { UiText } from "../preferences/ui-text.tsx";
 import type { SettingsSectionId } from "./types.ts";
 
 export interface SettingsAvailability {
-  previousHome: boolean;
   notifications: boolean;
   mute: boolean;
   workspace: boolean;
@@ -23,14 +22,6 @@ interface Setting {
 }
 
 const settings: readonly Setting[] = [
-  {
-    id: "previous-home",
-    section: "general",
-    label: "Previous home settings",
-    keywords:
-      "legacy dashboard city clock profile account 旧首页 旧主页 仪表盘 城市 时钟 档案",
-    requires: "previousHome",
-  },
   {
     id: "approval-rules",
     section: "rules",

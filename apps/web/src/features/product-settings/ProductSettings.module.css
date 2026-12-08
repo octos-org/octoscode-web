@@ -176,39 +176,14 @@
   cursor: pointer;
 }
 
-.technicalDetails dl,
-.previousHome dl {
+.technicalDetails dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 2px var(--dsw-space-3);
   margin: 6px 0 0;
 }
 
-.previousHome {
-  color: var(--dsw-alias-label-primary);
-  font-size: 0.875rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.previousHome summary {
-  padding-block: 0.65rem;
-  cursor: pointer;
-}
-
-.previousHome > summary {
-  font-weight: 600;
-}
-
-.homeValues {
-  max-height: 18rem;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.technicalDetails dd,
-.previousHome dd {
+.technicalDetails dd {
   margin: 0;
   font-family: var(--dsw-font-family-code);
   overflow-wrap: anywhere;
