@@ -2,6 +2,7 @@ import {
   serverApiUrl,
   serverFetch,
 } from "@octos-org/octoscode-client/server-url";
+import { isRecord } from "../../shared/guards.ts";
 
 /**
  * Core's email-code sign-in (`/api/auth/status`, `send-code`, `verify`): how
@@ -33,7 +34,7 @@ export async function emailSignInOffered(
   options: Options = {},
 ): Promise<boolean> {
   const answer = await call(endpoint, "auth/status", undefined, options);
-  return isRecord(answer.body) && answer.body.email_login_enabled === true;
+  return typeof answer === "object" && answer.email_login_enabled === true;
 }
 
 export async function sendSignInCode(
@@ -42,11 +43,9 @@ export async function sendSignInCode(
   options: Options = {},
 ): Promise<EmailSignInResult<object>> {
   const answer = await call(endpoint, "auth/send-code", { email }, options);
-  if (answer.failure) return { ok: false, kind: answer.failure };
-  if (!isRecord(answer.body) || typeof answer.body.ok !== "boolean")
-    return { ok: false, kind: "unreachable" };
+  if (typeof answer === "string") return { ok: false, kind: answer };
   // Core says ok: false only when it has no mail server to send with.
-  return answer.body.ok ? { ok: true } : { ok: false, kind: "no-mail" };
+  return answer.ok ? { ok: true } : { ok: false, kind: "no-mail" };
 }
 
 export async function verifySignInCode(
@@ -56,42 +55,40 @@ export async function verifySignInCode(
   options: Options = {},
 ): Promise<EmailSignInResult<{ readonly token: string }>> {
   const answer = await call(endpoint, "auth/verify", { email, code }, options);
-  if (answer.failure) return { ok: false, kind: answer.failure };
-  if (!isRecord(answer.body) || typeof answer.body.ok !== "boolean")
-    return { ok: false, kind: "unreachable" };
-  const token = answer.body.token;
-  if (!answer.body.ok) return { ok: false, kind: "wrong-code" };
+  if (typeof answer === "string") return { ok: false, kind: answer };
+  const token = answer.token;
+  if (!answer.ok) return { ok: false, kind: "wrong-code" };
   return typeof token === "string" && token && token.length <= 4_096
     ? { ok: true, token }
     : { ok: false, kind: "unreachable" };
 }
 
+/** Core's JSON object (with a boolean `ok` when sent a body), or why there is none. */
 async function call(
   endpoint: string,
   route: string,
   body: unknown,
   options: Options,
-): Promise<{ failure: EmailSignInFailure | null; body: unknown }> {
+): Promise<Record<string, unknown> | EmailSignInFailure> {
+  const post = body !== undefined;
   try {
     const url = serverApiUrl(endpoint.trim(), route);
     const response = await serverFetch({ fetch: options.fetchImpl }, url, {
-      method: body === undefined ? "GET" : "POST",
-      headers: {
-        accept: "application/json",
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      method: post ? "POST" : "GET",
+      headers: post
+        ? { accept: "application/json", "content-type": "application/json" }
+        : { accept: "application/json" },
+      ...(post && { body: JSON.stringify(body) }),
       mode: "cors",
-      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.signal && { signal: options.signal }),
     });
-    if ([404, 405, 503].includes(response.status))
-      return { failure: "unavailable", body: null };
-    if (!response.ok) return { failure: "unreachable", body: null };
-    return { failure: null, body: await response.json() };
+    if ([404, 405, 503].includes(response.status)) return "unavailable";
+    const answer: unknown = response.ok && (await response.json());
+    return isRecord(answer) &&
+      (body === undefined || typeof answer.ok === "boolean")
+      ? answer
+      : "unreachable";
   } catch {
-    return { failure: "unreachable", body: null };
+    return "unreachable";
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);

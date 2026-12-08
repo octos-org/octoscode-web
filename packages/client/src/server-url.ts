@@ -4,8 +4,7 @@
 /** The endpoint with ws: as http: and wss: as https:. */
 export function httpUrl(endpoint: string): URL {
   const url = new URL(endpoint);
-  if (url.protocol === "ws:") url.protocol = "http:";
-  if (url.protocol === "wss:") url.protocol = "https:";
+  url.protocol = url.protocol.replace(/^ws(s?):$/, "http$1:");
   return url;
 }
 
@@ -18,14 +17,13 @@ export function serverApiUrl(endpoint: string, route: string): URL {
     throw new Error(
       "Use the authentication field, not credentials in the server URL",
     );
-  if (url.pathname === "/" || !url.pathname) url.pathname = "/api/" + route;
-  else if (url.pathname.endsWith("/api/ui-protocol/ws"))
-    url.pathname =
-      url.pathname.slice(0, -"/api/ui-protocol/ws".length) + "/api/" + route;
-  else
+  // The root, or the default WebSocket path under some prefix, leaves that prefix.
+  const prefix = url.pathname.replace(/^\/$|\/api\/ui-protocol\/ws$/, "");
+  if (prefix === url.pathname)
     throw new Error(
       "Cannot resolve server routes from this custom WebSocket path",
     );
+  url.pathname = prefix + "/api/" + route;
   url.search = "";
   url.hash = "";
   return url;
