@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { isRecord } from "@octos-org/octoscode-client/protocol";
-import { serverApiUrl } from "@octos-org/octoscode-client/server-url";
+import {
+  serverApiUrl,
+  serverFetch,
+} from "@octos-org/octoscode-client/server-url";
 import { isUiLanguage } from "./model.ts";
 import { usePreferences } from "./preferences.tsx";
 import { useUiText } from "./ui-text.tsx";
@@ -19,14 +22,9 @@ async function readHome(
   { endpoint, token }: Connection,
   signal: AbortSignal,
 ): Promise<ProfileHome> {
-  const response = await fetch(serverApiUrl(endpoint, "my/profile"), {
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token.trim()}`,
-    },
-    credentials: "omit",
-    redirect: "error",
-    cache: "no-store",
+  const response = await serverFetch(serverApiUrl(endpoint, "my/profile"), {
+    headers: { Accept: "application/json" },
+    token,
     signal,
   });
   if (response.status === 401 || response.status === 403)

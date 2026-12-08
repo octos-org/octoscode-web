@@ -1,4 +1,7 @@
-import { serverApiUrl } from "@octos-org/octoscode-client/server-url";
+import {
+  serverApiUrl,
+  serverFetch,
+} from "@octos-org/octoscode-client/server-url";
 
 /**
  * Core's email-code sign-in (`/api/auth/status`, `send-code`, `verify`): how
@@ -69,21 +72,16 @@ async function call(
   body: unknown,
   options: Options,
 ): Promise<{ failure: EmailSignInFailure | null; body: unknown }> {
-  const send = options.fetchImpl ?? globalThis.fetch;
   try {
-    const response = await send(serverApiUrl(endpoint.trim(), route), {
+    const response = await serverFetch(serverApiUrl(endpoint.trim(), route), {
       method: body === undefined ? "GET" : "POST",
       headers: {
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      cache: "no-store",
-      credentials: "omit",
-      mode: "cors",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
       ...(options.signal ? { signal: options.signal } : {}),
+      fetch: options.fetchImpl,
     });
     if ([404, 405, 503].includes(response.status))
       return { failure: "unavailable", body: null };

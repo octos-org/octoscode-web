@@ -1,3 +1,4 @@
+import { serverFetch } from "@octos-org/octoscode-client/server-url";
 import { isRecord } from "../../shared/guards.ts";
 /**
  * WEB-PAIRING-CONTRACT-5100 §Client — open the web client from a pairing link.
@@ -267,17 +268,11 @@ async function request(
   init: RequestInit,
   options: PairingRequestOptions,
 ): Promise<Response | null> {
-  const call = options.fetchImpl ?? globalThis.fetch;
-  if (typeof call !== "function") return null;
   try {
-    return await call(url, {
+    return await serverFetch(url, {
       ...init,
-      cache: "no-store",
-      credentials: "omit",
-      mode: "cors",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
       ...(options.signal ? { signal: options.signal } : {}),
+      fetch: options.fetchImpl,
     });
   } catch {
     return null;

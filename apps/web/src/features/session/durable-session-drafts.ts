@@ -1,7 +1,8 @@
 import {
-  connectionEndpointError,
+  serverFetch,
   serverOrigin,
-} from "../connection/validation.ts";
+} from "@octos-org/octoscode-client/server-url";
+import { connectionEndpointError } from "../connection/validation.ts";
 import {
   parseSessionDrafts,
   type SessionDraftRecord,
@@ -16,11 +17,10 @@ export async function resolveDraftPrincipal(
   signal: AbortSignal,
 ): Promise<string | null> {
   if (connectionEndpointError(endpoint)) return null;
-  const response = await fetch(`${serverOrigin(endpoint)}/api/auth/me`, {
-    headers: { Authorization: `Bearer ${token.trim()}` },
-    credentials: "omit",
-    signal,
-  });
+  const response = await serverFetch(
+    new URL("/api/auth/me", serverOrigin(endpoint)),
+    { token, signal },
+  );
   if (!response.ok) return null;
   const value: unknown = await response.json();
   if (!value || typeof value !== "object" || !("user" in value)) return null;
