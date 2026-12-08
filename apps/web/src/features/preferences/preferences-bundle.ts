@@ -1,3 +1,4 @@
+import { serverOrigin } from "@octos-org/octoscode-client/server-url";
 import {
   readThemePreference,
   type ThemePreference,
@@ -206,13 +207,6 @@ function resolveStorage(
   } catch {
     return null;
   }
-}
-
-function safeServerOrigin(endpoint: string): string {
-  const url = new URL(endpoint);
-  if (url.protocol === "ws:") url.protocol = "http:";
-  if (url.protocol === "wss:") url.protocol = "https:";
-  return url.origin;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -433,7 +427,7 @@ export function exportPreferencesBundle(
     scope: context.account
       ? {
           kind: "account",
-          serverOrigin: safeServerOrigin(context.account.endpoint),
+          serverOrigin: serverOrigin(context.account.endpoint),
           workspaceCount: workspaces.size,
         }
       : {
@@ -1213,7 +1207,7 @@ export function buildPreferencesImportPreview(
   };
   for (const item of items) counts[item.status] += 1;
 
-  const currentOrigin = account ? safeServerOrigin(account.endpoint) : null;
+  const currentOrigin = account ? serverOrigin(account.endpoint) : null;
   const originMismatch = Boolean(
     currentOrigin &&
     incoming.scope.serverOrigin &&

@@ -1,4 +1,4 @@
-import { serverApiUrl } from "./media.ts";
+import { serverApiUrl, serverFetch } from "./server-url.ts";
 import { isRecord } from "./rpc.ts";
 
 /**
@@ -79,24 +79,18 @@ export function createUsageCommands(options: {
   profileId: string;
   fetch?: typeof fetch;
 }) {
-  const send = options.fetch ?? globalThis.fetch;
   async function get(
     url: URL,
     signal?: AbortSignal,
   ): Promise<{ value: unknown; serverTime: Date | null }> {
-    const headers = new Headers({ Accept: "application/json" });
-    if (options.token?.trim())
-      headers.set("Authorization", "Bearer " + options.token.trim());
     let response: Response;
     try {
-      response = await send(url, {
+      response = await serverFetch(url, {
         method: "GET",
-        headers,
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        cache: "no-store",
+        headers: { Accept: "application/json" },
         ...(signal ? { signal } : {}),
+        token: options.token,
+        fetch: options.fetch,
       });
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") throw cause;

@@ -1,3 +1,8 @@
+import {
+  serverFetch,
+  serverOrigin,
+} from "@octos-org/octoscode-client/server-url";
+
 /**
  * §5.1 connect failure copy: unreachable server / rejected token / origin not
  * allowed — each with its own message and destination. Pure classification of
@@ -34,16 +39,10 @@ export async function probeRejectedToken(
   signal: AbortSignal,
 ): Promise<boolean> {
   try {
-    const url = new URL(endpoint);
-    if (url.protocol === "ws:") url.protocol = "http:";
-    if (url.protocol === "wss:") url.protocol = "https:";
-    const response = await fetch(`${url.origin}/api/auth/me`, {
-      headers: { Authorization: `Bearer ${token.trim()}` },
-      credentials: "omit",
-      cache: "no-store",
-      referrerPolicy: "no-referrer",
-      signal,
-    });
+    const response = await serverFetch(
+      new URL("/api/auth/me", serverOrigin(endpoint)),
+      { token, signal },
+    );
     return response.status === 401;
   } catch {
     return false;

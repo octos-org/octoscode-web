@@ -1,4 +1,4 @@
-import { serverApiUrl } from "./media.ts";
+import { serverApiUrl, serverFetch } from "./server-url.ts";
 import { isRecord } from "./rpc.ts";
 
 /**
@@ -189,7 +189,6 @@ export function createAdminCommands(options: {
   token?: string;
   fetch?: typeof fetch;
 }) {
-  const send = options.fetch ?? globalThis.fetch;
   async function call(
     method: "GET" | "POST" | "PATCH" | "DELETE",
     route: string,
@@ -200,20 +199,16 @@ export function createAdminCommands(options: {
     const query = route.split("?")[1];
     if (query) url.search = query;
     const headers = new Headers({ Accept: "application/json" });
-    if (options.token?.trim())
-      headers.set("Authorization", "Bearer " + options.token.trim());
     if (body !== undefined) headers.set("Content-Type", "application/json");
     let response: Response;
     try {
-      response = await send(url, {
+      response = await serverFetch(url, {
         method,
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        cache: "no-store",
         ...(signal ? { signal } : {}),
+        token: options.token,
+        fetch: options.fetch,
       });
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") throw cause;

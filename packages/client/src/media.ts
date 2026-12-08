@@ -1,9 +1,7 @@
 import { supportsMethod } from "./interaction.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
-import { serverApiUrl } from "./server-url.ts";
-
-export { serverApiUrl };
+import { serverApiUrl, serverFetch } from "./server-url.ts";
 
 /** Exact Core FileRef shape; a local path in prompt text is not an upload. */
 export interface TurnMedia {
@@ -62,26 +60,20 @@ export function createMediaCommands(options: {
   capabilities: UiProtocolCapabilities;
   fetch?: typeof fetch;
 }) {
-  const send = options.fetch ?? globalThis.fetch;
   function headers(): Headers {
     if (!options.profileId || !options.sessionId)
       throw new Error(
         "A confirmed Profile and Session are required for attachments",
       );
-    const result = new Headers({ "X-Profile-Id": options.profileId });
-    if (options.token?.trim())
-      result.set("Authorization", "Bearer " + options.token.trim());
-    return result;
+    return new Headers({ "X-Profile-Id": options.profileId });
   }
   async function request(url: URL, init: RequestInit): Promise<Response> {
     try {
-      const response = await send(url, {
+      const response = await serverFetch(url, {
         ...init,
         headers: headers(),
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        cache: "no-store",
+        token: options.token,
+        fetch: options.fetch,
       });
       if (!response.ok)
         throw new Error("Blob request failed with HTTP " + response.status);

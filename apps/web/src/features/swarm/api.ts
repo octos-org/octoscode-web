@@ -1,4 +1,4 @@
-import { serverApiUrl } from "@octos-org/octoscode-client/media";
+import { serverApiUrl } from "@octos-org/octoscode-client/server-url";
 import type { UiText } from "../preferences/ui-text.tsx";
 import { submitInWindow } from "./dispatch-window.ts";
 import { isRecord } from "../../shared/guards.ts";
