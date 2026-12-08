@@ -1,4 +1,4 @@
-import { serverOrigin } from "@octos-org/octoscode-client/server-url";
+import { serverOrigin } from "../connection/validation.ts";
 import { normalizeWorkspacePath } from "../templates/my-templates.ts";
 
 /**

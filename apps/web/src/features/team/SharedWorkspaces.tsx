@@ -9,10 +9,7 @@ import type {
   TeamOwnershipTransfer,
 } from "@octos-org/octoscode-client/team-management";
 import type { TeamSpendCommands } from "@octos-org/octoscode-client/team-spend";
-import {
-  serverFetch,
-  serverOrigin,
-} from "@octos-org/octoscode-client/server-url";
+import { httpUrl, serverFetch } from "@octos-org/octoscode-client/server-url";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ArtifactPreview } from "../artifact-preview/ArtifactPreview.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -204,7 +201,7 @@ function SharedFiles({
   ) {
     const links = await commands.signFile(workspace.id, file.path);
     signal?.throwIfAborted();
-    const origin = serverOrigin(endpoint);
+    const { origin } = httpUrl(endpoint);
     const url = new URL(links[mode], origin);
     if (
       url.origin !== origin ||
@@ -214,7 +211,7 @@ function SharedFiles({
     ) {
       throw new Error("Invalid shared file URL");
     }
-    const response = await serverFetch(url, signal ? { signal } : {});
+    const response = await serverFetch({}, url, signal ? { signal } : {});
     if (!response.ok)
       throw new Error(
         t("This shared report is unavailable or you don’t have access."),

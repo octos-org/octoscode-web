@@ -85,12 +85,10 @@ export function createUsageCommands(options: {
   ): Promise<{ value: unknown; serverTime: Date | null }> {
     let response: Response;
     try {
-      response = await serverFetch(url, {
+      response = await serverFetch(options, url, {
         method: "GET",
-        headers: { Accept: "application/json" },
+        headers: new Headers({ Accept: "application/json" }),
         ...(signal ? { signal } : {}),
-        token: options.token,
-        fetch: options.fetch,
       });
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") throw cause;
