@@ -4501,7 +4501,7 @@ async function handleAdmin(request, response, path) {
     state.invites = state.invites.filter((entry) => entry !== found);
     if (found) recordAdmin("allowlist.delete", email, found, null);
     response.writeHead(found ? 204 : 404).end();
-  } else if (route.startsWith("GET audit")) {
+  } else if (route === "GET audit") {
     const query = new URL(request.url, "http://fixture").searchParams;
     const limit = Number(query.get("limit") ?? 50);
     const offset = Number(query.get("offset") ?? 0);

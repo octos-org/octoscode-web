@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type {
-  AdminCommands,
-  AdminUser,
-  Invite,
+import {
+  AdminRequestError,
+  type AdminCommands,
+  type AdminUser,
+  type Invite,
+  type PurgeResult,
 } from "@octos-org/octoscode-client/admin";
+import { formatApprovalBytes } from "../approval/approval-presentation.ts";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { adminNext } from "./admin-access.ts";
@@ -41,6 +44,7 @@ export function AccountRemoval({
       ...target,
       accountRemoved: false,
       inviteRemoved: false,
+      freed: null as PurgeResult | null,
       error: "",
     })),
   );
@@ -79,7 +83,14 @@ export function AccountRemoval({
               row.error = t("Account changed. Review it again.");
               continue;
             }
-            if (user) await commands.deleteUser(user.id);
+            // Purge removes the profile's data everywhere; an account without
+            // a profile (404) is removed as an account only.
+            if (user)
+              row.freed = await commands.purgeMember(user.id).catch((error) => {
+                if (error instanceof AdminRequestError && error.status === 404)
+                  return commands.deleteUser(user.id).then(() => null);
+                throw error;
+              });
             row.accountRemoved = true;
           }
           if (
@@ -168,7 +179,12 @@ export function AccountRemoval({
               {submitted && !busy && (
                 <span>
                   {row.accountRemoved
-                    ? t("Account removed")
+                    ? row.freed
+                      ? t("Account removed: {files} files, {size} freed", {
+                          files: row.freed.filesRemoved,
+                          size: formatApprovalBytes(row.freed.bytesFreed),
+                        })
+                      : t("Account removed")
                     : t("Account removal incomplete")}
                 </span>
               )}
