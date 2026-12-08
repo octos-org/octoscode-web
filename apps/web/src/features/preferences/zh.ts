@@ -4687,8 +4687,18 @@ const catalog: Readonly<Record<string, string>> = {
   "Could not copy automatically. Copy the selected link.":
     "无法自动复制，请手动复制已选中的链接。",
   "Invite to a workspace": "邀请加入工作区",
-  "There are no team workspaces to invite people to.":
-    "当前没有可邀请成员加入的团队工作区。",
+  "New team workspace": "新建团队工作区",
+  "Start with a workspace. It holds the files your team shares, and everyone you invite gets a seat in it.":
+    "先建一个工作区：团队共享的文件放在这里，你邀请的每个人都会在其中获得一个席位。",
+  "Workspace name": "工作区名称",
+  "Make team owner": "设为团队所有者",
+  "Team owner": "团队所有者",
+  "The team owner was not set": "未能设置团队所有者",
+  "Create workspace": "创建工作区",
+  "Workspace created. Invite people to it.":
+    "工作区已创建，可以邀请成员加入了。",
+  "Only the team owner can manage the team. A deployment administrator chooses the owner.":
+    "只有团队所有者能管理团队。所有者由部署管理员指定。",
   Email: "邮箱",
   "Workspace seat": "工作区席位",
   "Create invitation": "创建邀请",

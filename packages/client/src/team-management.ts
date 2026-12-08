@@ -21,6 +21,7 @@ export const TEAM_AUDIT_FEATURE = "team.audit.v1";
 const OWNER_METHODS = {
   roster: "team/roster/get",
   workspaces: "team/workspace/list",
+  create: "team/workspace/create",
   invite: "team/invitation/create",
   revoke: "team/invitation/revoke",
   resend: "team/invitation/resend",
@@ -34,6 +35,7 @@ const TRANSFER_METHODS = {
   cancel: "team/owner/transfer/cancel",
 } as const;
 const AUDIT_METHOD = "team/audit/list";
+const OWNER_SET_METHOD = "team/owner/set";
 const CONFLICT_KIND = "team_revision_conflict";
 
 export function canManageTeam(caps: UiProtocolCapabilities | undefined) {
@@ -41,6 +43,14 @@ export function canManageTeam(caps: UiProtocolCapabilities | undefined) {
     supportsFeature(caps, TEAM_FEATURE) &&
     supportsFeature(caps, TEAM_CONDITIONAL_WRITES) &&
     Object.values(OWNER_METHODS).every((method) => supportsMethod(caps, method))
+  );
+}
+
+/** A deployment admin names the team's first owner. */
+export function canSetTeamOwner(caps: UiProtocolCapabilities | undefined) {
+  return (
+    supportsFeature(caps, TEAM_FEATURE) &&
+    supportsMethod(caps, OWNER_SET_METHOD)
   );
 }
 
@@ -62,13 +72,14 @@ export function canReadTeamAudit(caps: UiProtocolCapabilities | undefined) {
   );
 }
 
-function isConflict(error: unknown): boolean {
-  return (
-    error instanceof OctosUiProtocolError &&
-    isRecord(error.data) &&
-    error.data.kind === CONFLICT_KIND
-  );
-}
+const failureKind = (error: unknown) =>
+  error instanceof OctosUiProtocolError && isRecord(error.data)
+    ? error.data.kind
+    : undefined;
+const isConflict = (error: unknown) => failureKind(error) === CONFLICT_KIND;
+/** Core refused because this account is not the team owner. */
+export const notTeamOwner = (error: unknown) =>
+  failureKind(error) === "team_owner_required";
 
 export type TeamRoster = ReturnType<typeof parseRoster> & {
   workspaces: { id: string; label: string }[];
@@ -142,15 +153,16 @@ function parseRoster(raw: unknown) {
   };
 }
 
-/// Owner check without probing the owner-only roster RPC: an owner seat in
-/// the account's workspace list. Errors and third accounts read as false.
-export async function probeTeamOwner(client: {
+/// Whether to offer team management, without probing the owner-only roster
+/// RPC on every connection: an owner seat in the account's workspace list, or
+/// no team workspace at all. A new owner has none yet; anyone else learns from
+/// the roster's refusal once they open it. Errors read as false.
+export async function probeTeamManagement(client: {
   teamCommands(): ReturnType<typeof teamCommands>;
 }): Promise<boolean> {
   try {
-    return (await client.teamCommands().listWorkspaces()).some(
-      (w) => w.seat === "owner",
-    );
+    const workspaces = await client.teamCommands().listWorkspaces();
+    return !workspaces.length || workspaces.some((w) => w.seat === "owner");
   } catch {
     return false;
   }
@@ -328,6 +340,9 @@ export function teamManagementCommands(client: {
   request(method: string, params: unknown): Promise<unknown>;
 }) {
   return {
+    async setOwner(userId: string): Promise<void> {
+      await client.request(OWNER_SET_METHOD, { user_id: userId });
+    },
     async pendingTransfer(): Promise<TeamOwnershipTransfer | null> {
       const raw = await client.request(TRANSFER_METHODS.get, {});
       if (!isRecord(raw) || raw.transfer == null) return null;
@@ -369,6 +384,13 @@ export function teamManagementCommands(client: {
       if (query.offset !== undefined) params.offset = query.offset;
       const raw = await client.request(AUDIT_METHOD, params);
       return parseAuditPage(raw);
+    },
+    /** A new team workspace; the owner holds it until they invite others. */
+    async createWorkspace(label: string) {
+      const raw = await client.request(OWNER_METHODS.create, { label });
+      if (!isRecord(raw) || !text(raw.workspace_id))
+        throw new Error("Invalid team workspace");
+      return { workspaceId: raw.workspace_id, roster: await this.roster() };
     },
     async roster() {
       const [rosterRaw, workspaces] = await Promise.all([
