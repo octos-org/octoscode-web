@@ -240,6 +240,7 @@ export const DEFAULT_UI_FEATURES = [
   STORAGE_USAGE_FEATURE,
   STORAGE_CLEANUP_FEATURE,
   "snapshot.toggle.v1",
+  "session.pending.v1",
 ] as const;
 
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -475,6 +476,12 @@ export class OctosUiClient {
     const { createNotificationCommands } =
       await import("./notification-subscriptions.ts");
     return createNotificationCommands(this.invoke, capabilities);
+  }
+
+  /** Everything waiting on a person, across sessions (`session.pending.v1`). */
+  async pendingSessions() {
+    const { listPendingSessions } = await import("./pending-inbox.ts");
+    return listPendingSessions(this.invoke);
   }
 
   async groupBindingCommands(capabilities: UiProtocolCapabilities) {

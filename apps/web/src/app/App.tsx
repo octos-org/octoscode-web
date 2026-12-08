@@ -132,6 +132,7 @@ import {
   supportsMcpConnectorManagement,
 } from "@octos-org/octoscode-client/inventory";
 import { supportsSessionWorktree } from "@octos-org/octoscode-client/worktree";
+import { supportsPendingInbox } from "@octos-org/octoscode-client/pending-inbox";
 import { SnapshotToggleNotice } from "../features/review/SnapshotToggleNotice.tsx";
 import { useSessionWorktree } from "../features/review/use-session-worktree.ts";
 import { useSessionRemote } from "../features/review/use-session-remote.ts";
@@ -673,6 +674,10 @@ const UsageLedgerPage = lazyNamed(
   () => import("../features/usage/UsageLedgerPage.tsx"),
   (module) => module.UsageLedgerPage,
 );
+const InboxPage = lazyNamed(
+  () => import("../features/inbox/InboxPage.tsx"),
+  (module) => module.InboxPage,
+);
 const RecentOutputsPage = lazyNamed(
   () => import("../features/recent-outputs/RecentOutputsPage.tsx"),
   (module) => module.RecentOutputsPage,
@@ -1137,6 +1142,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     | "usage"
     | "swarm"
     | "recent-outputs"
+    | "inbox"
     | null
   >(() =>
     swarmLocation(new URL(window.location.href)) !== null ? "swarm" : null,
@@ -1175,6 +1181,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const expertsRouteActive = productRoute === "experts";
   const usageRouteActive = productRoute === "usage";
   const recentOutputsRouteActive = productRoute === "recent-outputs";
+  const inboxRouteActive = productRoute === "inbox";
   // A scheduled run to scroll to once its Session's timeline has it.
   const [revealTurnId, setRevealTurnId] = useState<string | null>(null);
   /** Alt+D requests focus inside Fleet once the routed pane is visible. */
@@ -7801,6 +7808,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 setProductRoute("usage");
                 setSettingsOpen(false);
               }}
+              inboxAvailable={Boolean(
+                protocol.client &&
+                session.opened &&
+                supportsPendingInbox(session.capabilities),
+              )}
+              inboxActive={inboxRouteActive}
+              onInbox={() => {
+                if (compact) setSidebarCollapsed(true);
+                setProductRoute("inbox");
+                setSettingsOpen(false);
+              }}
               recentOutputsAvailable={Boolean(
                 protocol.client &&
                 session.opened &&
@@ -10085,6 +10103,50 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   {t("Connect to a server to see its usage.")}
                 </p>
               )}
+            </div>
+          ) : null}
+          {inboxRouteActive ? (
+            <div className="conversation recent-outputs-pane">
+              <header className="conversation-header">
+                <button
+                  type="button"
+                  className="scheduled-back"
+                  onClick={onBackFromProductRoute}
+                >
+                  {t("Back")}
+                </button>
+              </header>
+              {protocol.client ? (
+                <Suspense fallback={<DeferredSurface label="Loading…" />}>
+                  <InboxPage
+                    key={protocol.authorityKey}
+                    client={protocol.client}
+                    titleOf={(sessionId) => {
+                      for (const workspace of visibleCatalog.values())
+                        for (const row of workspace.sessions)
+                          if (row.sessionId === sessionId)
+                            return row.title ?? undefined;
+                      return undefined;
+                    }}
+                    onOpen={(target) => {
+                      if (!target.workspaceRoot) return;
+                      void openProductSession(
+                        workspaceSessionKey(
+                          target.workspaceRoot,
+                          target.profileId,
+                          target.sessionId,
+                        ),
+                      ).then((moved) => {
+                        if (!moved) return;
+                        setConversationTab("chat");
+                        if (target.turnId) setRevealTurnId(target.turnId);
+                        setProductRoute(null);
+                        revealRemoteSession();
+                      });
+                    }}
+                  />
+                </Suspense>
+              ) : null}
             </div>
           ) : null}
           {recentOutputsRouteActive ? (
