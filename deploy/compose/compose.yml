@@ -1,0 +1,42 @@
+# One-command install: Octos and octoscode-web on one origin.
+#
+#   cd deploy/compose && docker compose up -d
+#   docker compose exec octos cat /data/auth-token
+#
+# Open http://localhost:8044 and connect with that token. Pin other releases
+# with OCTOS_VERSION / WEB_VERSION (see docs/deployment.md, "Docker Compose").
+services:
+  octos:
+    build:
+      context: .
+      dockerfile: octos.Dockerfile
+      args:
+        OCTOS_VERSION: ${OCTOS_VERSION:-v2.0.3}
+    restart: unless-stopped
+    environment:
+      # Browser origins allowed to open the UI WebSocket: every address you
+      # type into the browser, comma-separated, e.g. https://octos.example.com
+      OCTOS_APPUI_ALLOWED_ORIGINS: ${OCTOSCODE_ORIGINS:-http://localhost:${OCTOSCODE_PORT:-8044},http://127.0.0.1:${OCTOSCODE_PORT:-8044}}
+    volumes:
+      - octos-data:/data
+      - octos-workspaces:/workspaces
+    # Reachable only from the web container on the compose network; nothing
+    # is published to the host.
+    expose:
+      - "50080"
+
+  web:
+    build:
+      context: ..
+      dockerfile: compose/web.Dockerfile
+      args:
+        WEB_VERSION: ${WEB_VERSION:-v0.22.0}
+    restart: unless-stopped
+    ports:
+      - "${OCTOSCODE_PORT:-8044}:8080"
+    depends_on:
+      - octos
+
+volumes:
+  octos-data:
+  octos-workspaces:
