@@ -20,6 +20,12 @@
   border-radius: 6px;
   min-width: 0;
 }
+.rules li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-2);
+  margin-top: var(--dsw-space-2);
+}
 .rules fieldset,
 .rules label {
   display: grid;

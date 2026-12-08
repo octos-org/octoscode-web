@@ -73,6 +73,14 @@
   justify-content: space-between;
 }
 
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dsw-space-2);
+  min-width: 0;
+}
+
 .actions {
   align-items: end;
 }

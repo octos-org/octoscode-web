@@ -418,13 +418,18 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
             {props.path && props.onReveal ? (
               <button
                 type="button"
+                className="button button-sm"
                 onClick={() => props.onReveal?.(props.path!)}
               >
                 {t("Show in folder")}
               </button>
             ) : null}
             {props.path ? (
-              <button type="button" onClick={() => void copyPath()}>
+              <button
+                type="button"
+                className="button button-sm"
+                onClick={() => void copyPath()}
+              >
                 {copyState === "copied" ? t("Path copied") : t("Copy path")}
               </button>
             ) : null}
@@ -433,6 +438,7 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
                 guarded inside download() instead. */}
             <button
               type="button"
+              className="button button-sm"
               disabled={!canDownload}
               onClick={() => void download()}
             >
