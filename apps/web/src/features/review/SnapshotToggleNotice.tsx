@@ -8,6 +8,7 @@ import {
   type SnapshotEstimateResult,
 } from "@octos-org/octoscode-client/snapshot-toggle";
 import { useCallback, useEffect, useState } from "react";
+import { formatApprovalBytes } from "../approval/approval-presentation.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 
 export interface SnapshotToggleNoticeProps {
@@ -20,14 +21,6 @@ export interface SnapshotToggleNoticeProps {
   onOpenHelp: () => void;
   onDismiss: () => void;
   onEnabled: () => void;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024)
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 function formatDuration(ms: number): string {
@@ -120,7 +113,7 @@ export function SnapshotToggleNotice({
           { max_bytes?: unknown; actual_bytes?: unknown } | undefined;
         const limit =
           typeof data?.max_bytes === "number"
-            ? formatBytes(data.max_bytes)
+            ? formatApprovalBytes(data.max_bytes)
             : "512 MB";
         setErrorText(
           t(
@@ -186,7 +179,7 @@ export function SnapshotToggleNotice({
 
   const estimateSummary = estimate
     ? t("(~{size}, {time}, {files} files)", {
-        size: formatBytes(estimate.estimatedBytes),
+        size: formatApprovalBytes(estimate.estimatedBytes),
         time: formatDuration(estimate.estimatedMs),
         files: estimate.fileCount,
       })
@@ -239,7 +232,7 @@ export function SnapshotToggleNotice({
         <p className="field-note" role="alert">
           {t(
             "Workspace exceeds the {limit} snapshot disk limit; add a .gitignore before enabling.",
-            { limit: formatBytes(estimate.maxBytes) },
+            { limit: formatApprovalBytes(estimate.maxBytes) },
           )}
         </p>
       ) : estimate &&

@@ -1,3 +1,4 @@
+import { serverOrigin } from "../connection/validation.ts";
 import { normalizeWorkspacePath } from "../templates/my-templates.ts";
 
 /**
@@ -41,13 +42,6 @@ const EMPTY_ORGANIZATION: SessionOrganizationV1 = Object.freeze({
   pinned: Object.freeze([]),
   tags: Object.freeze({}),
 });
-
-function serverOrigin(endpoint: string): string {
-  const url = new URL(endpoint);
-  if (url.protocol === "ws:") url.protocol = "http:";
-  if (url.protocol === "wss:") url.protocol = "https:";
-  return url.origin;
-}
 
 /** Shared prefix for every workspace shelf of one user on one server (Forget & N94). */
 export function sessionOrganizationUserPrefix(

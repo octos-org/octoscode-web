@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { workspaceSessionKey } from "../../app/active-session-key.ts";
 import { sessionTitleFromPrompt } from "../session/session-title.ts";
 import type { SessionOpened, WorkMode } from "@octos-org/octoscode-client";
 import type { KnownSessionRef } from "../session/known-session-registry.ts";
@@ -493,14 +494,6 @@ export function withoutArchived(
         ),
       }))
     : workspaces;
-}
-
-function workspaceSessionKey(
-  workspacePath: string,
-  profileId: string,
-  sessionId: string,
-): string {
-  return JSON.stringify([workspacePath, profileId, sessionId]);
 }
 
 function knownSessionWorkspaces(

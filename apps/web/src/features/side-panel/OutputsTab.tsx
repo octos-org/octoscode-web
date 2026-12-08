@@ -2,6 +2,7 @@ import type { DeliveredTextCommands } from "@octos-org/octoscode-client/protocol
 import { lazy, Suspense, useState } from "react";
 import type { WorkspaceTreeEntry } from "@octos-org/octoscode-client/session-files";
 import { ArrowLeftIcon, FileIcon } from "../../ui/Icon.tsx";
+import { formatApprovalBytes } from "../approval/approval-presentation.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import type { SupervisedTask } from "../supervision/model.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
@@ -251,7 +252,7 @@ export function OutputsTab(props: OutputsTabProps) {
                         folderOf(change.path),
                         change.bytesWritten === null
                           ? null
-                          : formatBytes(change.bytesWritten),
+                          : formatApprovalBytes(change.bytesWritten),
                       ]
                         .filter(Boolean)
                         .join(" · ") ||
@@ -359,10 +360,4 @@ export function OutputsTab(props: OutputsTabProps) {
 function folderOf(path: string) {
   const slash = path.lastIndexOf("/");
   return slash > 0 ? path.slice(0, slash) : "";
-}
-
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
