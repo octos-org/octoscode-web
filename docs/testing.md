@@ -30,8 +30,8 @@ workers and data files. Each limit allows 5% above its measured baseline.
 If a build exceeds a limit, reduce the assets or explain in the PR why the
 additional bytes are necessary and propose a new limit for review.
 
-[`apps/web/TESTS-KEPT.md`](../apps/web/TESTS-KEPT.md) lists the apps/web unit
-tests that stay; apps/web unit tests not on it are slated for deletion.
+[`keep_tests.md`](keep_tests.md) lists the tests that stay; tests not on it are
+candidates for deletion.
 
 Install Chromium once with `pnpm exec playwright install chromium`. The browser
 gate defaults to bundled Chromium; opt into an installed release channel with

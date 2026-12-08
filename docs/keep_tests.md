@@ -1,8 +1,7 @@
 # Tests to keep
 
-This is the allowlist for the two T-1031 removals. Entries name either a whole
-suite or one existing browser test within it. The older `TESTS-KEPT.md` files
-record earlier rounds. Keep one browser path per core flow and a few separate
+This is the test allowlist. Entries name either a whole suite or one existing
+browser test within it. Keep one browser path per core flow and a few separate
 checks for identity, credentials, permission and data loss. Use focused tests
 for boundaries that need controlled inputs, ordering or races.
 
