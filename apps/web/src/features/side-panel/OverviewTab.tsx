@@ -1,12 +1,10 @@
-import type { PlanUpdated } from "@octos-org/octoscode-client/protocol";
+import type {
+  PlanItem,
+  PlanItemStatus,
+  PlanUpdated,
+} from "@octos-org/octoscode-client/protocol";
 import { CheckIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
-import {
-  planHeadline,
-  planProgress,
-  planStatusLabel,
-} from "../supervision/plan.ts";
-import type { SupervisedTask } from "../supervision/model.ts";
 import styles from "./SessionPanelTabs.module.css";
 
 export interface OverviewTabProps {
@@ -15,12 +13,32 @@ export interface OverviewTabProps {
   plan: PlanUpdated | null;
   /** The last plan this view saw, after its turn ended. */
   finishedPlan: PlanUpdated | null;
-  taskListAvailable: boolean;
-  tasks: readonly SupervisedTask[];
-  onOpenTask?: ((taskId: string) => void) | undefined;
 }
 
-/** The plan and its progress, then background work; both update live. */
+export function planProgress(items: readonly PlanItem[]) {
+  let completed = 0;
+  for (const item of items) if (item.status === "completed") completed += 1;
+  return { completed, total: items.length };
+}
+
+export function planHeadline(plan: PlanUpdated): string | null {
+  return (
+    plan.items.find((item) => item.status === "in_progress")?.title ??
+    plan.items.find((item) => item.status === "pending")?.title ??
+    plan.items.at(-1)?.title ??
+    null
+  );
+}
+
+export function planStatusLabel(status: PlanItemStatus): string {
+  return status === "completed"
+    ? "Completed"
+    : status === "in_progress"
+      ? "In progress"
+      : "Pending";
+}
+
+/** The plan and its progress; updates live. */
 export function OverviewTab(props: OverviewTabProps) {
   const t = useUiText();
   const plan = props.plan ?? props.finishedPlan;
@@ -32,7 +50,6 @@ export function OverviewTab(props: OverviewTabProps) {
           <h3 id="overview-plan">{t("Plan")}</h3>
           {progress ? (
             <span>
-              {/* An ended plan nobody ticked counts its items, not "0 done". */}
               {!props.plan && progress.completed === 0
                 ? t("{count} plan items", { count: progress.total })
                 : t("{done} of {total} done", {
@@ -96,43 +113,6 @@ export function OverviewTab(props: OverviewTabProps) {
           </p>
         )}
       </section>
-
-      {props.taskListAvailable ? (
-        <section className={styles.section} aria-labelledby="overview-tasks">
-          <div className={styles.sectionTitle}>
-            <h3 id="overview-tasks">{t("Background tasks")}</h3>
-            <span>{props.tasks.length}</span>
-          </div>
-          {props.tasks.length ? (
-            <ul className={styles.rows}>
-              {props.tasks.map((task) => (
-                <li key={task.id}>
-                  <button
-                    type="button"
-                    className={styles.row}
-                    disabled={!props.onOpenTask}
-                    onClick={() => props.onOpenTask?.(task.id)}
-                  >
-                    <span
-                      className={styles.taskState}
-                      data-state={task.state}
-                      aria-hidden="true"
-                    />
-                    <span className={styles.rowText}>
-                      <strong>{task.title}</strong>
-                      <small>{task.status}</small>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.empty}>
-              {t("No background tasks in this session.")}
-            </p>
-          )}
-        </section>
-      ) : null}
     </div>
   );
 }

@@ -6,11 +6,7 @@ import {
   type TeamRoster,
 } from "@octos-org/octoscode-client/team-management";
 import type { TeamSeat } from "@octos-org/octoscode-client/team";
-import type { TeamSpendCommands } from "@octos-org/octoscode-client/team-spend";
 import { useUiText } from "../preferences/ui-text.tsx";
-import { TeamAuditSection } from "./TeamAuditSection.tsx";
-import { TeamOwnershipTransferCard } from "./TeamOwnershipSection.tsx";
-import { TeamSpendSection } from "./TeamSpendSection.tsx";
 import styles from "./TeamManagementSettings.module.css";
 
 type SeatDraft = Extract<TeamMutation, { kind: "setSeat" }>;
@@ -42,17 +38,11 @@ const invitationStates = {
 
 export function TeamManagementSettings({
   client,
-  transferEnabled = false,
   loginLinkEnabled = false,
-  auditEnabled = false,
-  spendCommands = null,
   onRosterChanged,
 }: {
   client: { teamManagementCommands(): TeamManagementCommands };
-  transferEnabled?: boolean;
   loginLinkEnabled?: boolean;
-  auditEnabled?: boolean;
-  spendCommands?: TeamSpendCommands | null;
   onRosterChanged?: () => void;
 }) {
   const t = useUiText();
@@ -67,7 +57,6 @@ export function TeamManagementSettings({
   const [seat, setSeat] = useState<TeamSeat>("reviewer");
   const [draft, setDraft] = useState<SeatDraft>();
   const [issued, setIssued] = useState<Issued>(null);
-  const [auditRefreshKey, setAuditRefreshKey] = useState(0);
   const linkInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let current = true;
@@ -171,7 +160,6 @@ export function TeamManagementSettings({
       if (action.kind === "invite") setEmail("");
       if (action.kind === "setSeat") setDraft(undefined);
       setNotice(appliedNotice[action.kind]);
-      setAuditRefreshKey((n) => n + 1);
       onRosterChanged?.();
     } catch {
       setRoster(undefined);
@@ -192,7 +180,6 @@ export function TeamManagementSettings({
       setWorkspaceId(created.workspaceId);
       setLabel("");
       setNotice("Workspace created. Invite people to it.");
-      setAuditRefreshKey((n) => n + 1);
     } catch {
       setRoster(undefined);
       setAlert(
@@ -535,30 +522,6 @@ export function TeamManagementSettings({
               </ul>
             )}
           </section>
-
-          {transferEnabled && (
-            <TeamOwnershipTransferCard
-              commands={commands}
-              roster={roster}
-              onChanged={() => setAuditRefreshKey((n) => n + 1)}
-            />
-          )}
-
-          {spendCommands && (
-            <TeamSpendSection
-              commands={spendCommands}
-              onChanged={() => setAuditRefreshKey((n) => n + 1)}
-              refreshKey={auditRefreshKey}
-            />
-          )}
-
-          {auditEnabled && (
-            <TeamAuditSection
-              commands={commands}
-              workspaces={roster.workspaces}
-              refreshKey={auditRefreshKey}
-            />
-          )}
         </>
       )}
     </section>

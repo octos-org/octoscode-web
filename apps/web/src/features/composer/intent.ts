@@ -8,7 +8,6 @@ export type ComposerIntent =
   | { kind: "copy" }
   | { kind: "status" }
   | { kind: "cost" }
-  | { kind: "activity" }
   | { kind: "models" }
   | { kind: "sessions" }
   | { kind: "resume"; query: string }
@@ -16,16 +15,9 @@ export type ComposerIntent =
   | { kind: "tools" }
   | { kind: "mcp" }
   | { kind: "skills" }
-  | { kind: "research" }
-  | { kind: "autonomy" }
   | { kind: "thinking" }
   | { kind: "set-thinking"; value: ReasoningEffort | undefined }
   | { kind: "attach" }
-  | { kind: "peers"; clear?: boolean }
-  | { kind: "gather"; slugs?: string[] }
-  | { kind: "btw"; question: string }
-  | { kind: "threads" }
-  | { kind: "turn"; turnId: string }
   | { kind: "set-steer"; value: boolean | "toggle" }
   | { kind: "theme" }
   | { kind: "language" }
@@ -49,13 +41,12 @@ import {
 import type { CommandIntent } from "../commands/registry.ts";
 import type { UiProtocolCapabilities } from "@octos-org/octoscode-client/protocol";
 import { reasoningEffort, type ReasoningEffort } from "../reasoning/model.ts";
-import { parseInspectionIntent } from "../inspection/intent.ts";
 
 /** Commands are resolved before queueing so command text never reaches a model. */
 export function resolveComposerIntent(
   input: string,
   capabilities?: UiProtocolCapabilities,
-  activeTurnId: string | null = null,
+  _activeTurnId: string | null = null,
 ): ComposerIntent {
   const text = input.trim();
   if (isLocalShellBang(text)) return { kind: "local-shell-unavailable" };
@@ -63,47 +54,9 @@ export function resolveComposerIntent(
   if (!invocation) return { kind: "prompt", text };
   if (!invocation.name) return { kind: "empty-command" };
 
-  // TUI parity 2500 §2: `/peer clear` is a purely client-side dock tidy (prune
-  // FINISHED peers). The reference TUI resolves the command, then routes this
-  // ONE verb BEFORE the peer/prepare capability gate (store.rs:853-865 -> 1041)
-  // because orphan peers from an earlier connection are exactly when the gate is
-  // lost. Mirror that: require the registered `/peer` command, but bypass its
-  // availability gate. Every other `/peer …` verb still gates below.
-  if (
-    invocation.name.toLowerCase() === "peer" &&
-    invocation.args.trim().toLowerCase() === "clear" &&
-    findCommand("peer")?.intent === "peers"
-  )
-    return { kind: "peers", clear: true };
-
   const command = findCommand(invocation.name.toLowerCase());
   if (!command || !commandAvailability(command, capabilities).available) {
     return { kind: "unsupported-command", command: invocation.name };
-  }
-  if (command.intent === "threads" || command.intent === "turn") {
-    const result = parseInspectionIntent(
-      command.intent,
-      invocation.args,
-      activeTurnId,
-    );
-    return result.ok
-      ? result.request
-      : {
-          kind: "unsupported-command",
-          command: invocation.name,
-          reason: result.reason,
-        };
-  }
-  if (command.intent === "btw") {
-    const question = invocation.args.trim();
-    return question
-      ? { kind: "btw", question }
-      : {
-          kind: "unsupported-command",
-          command: invocation.name,
-          reason:
-            "Use /btw <question> for a temporary side answer. Nothing was sent to the model.",
-        };
   }
   if (command.intent === "resume")
     return { kind: "resume", query: invocation.args.trim() };
@@ -129,18 +82,6 @@ export function resolveComposerIntent(
       kind: "unsupported-command",
       command: invocation.name,
       reason: "Use /steer [on | off]. Nothing was sent to the model.",
-    };
-  }
-  if (command.intent === "gather") {
-    const args = invocation.args.trim();
-    if (!args || args.toLowerCase() === "all") return { kind: "gather" };
-    const slugs = args.split(/\s+/u);
-    if (slugs.every((slug) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(slug)))
-      return { kind: "gather", slugs };
-    return {
-      kind: "unsupported-command",
-      command: invocation.name,
-      reason: "Use /gather [all | peer-slug …]. Nothing was sent to the model.",
     };
   }
   if (invocation.args.trim()) {
@@ -183,8 +124,6 @@ function isLocalShellBang(text: string): boolean {
 
 function implementedIntent(intent: CommandIntent): ComposerIntent | null {
   switch (intent) {
-    case "gather":
-      return { kind: "gather" };
     case "native-review":
       return { kind: "native-review", prompt: "" };
     case "theme":
@@ -198,27 +137,20 @@ function implementedIntent(intent: CommandIntent): ComposerIntent | null {
     case "copy":
     case "status":
     case "cost":
-    case "activity":
     case "models":
     case "sessions":
     case "context":
     case "tools":
     case "mcp":
     case "skills":
-    case "research":
-    case "autonomy":
     case "thinking":
     case "approval-scopes":
     case "attach":
-    case "peers":
     case "undo":
     case "rewind":
     case "fork":
       return { kind: intent };
     case "resume":
-    case "btw":
-    case "threads":
-    case "turn":
     case "steer":
       return null;
     default:

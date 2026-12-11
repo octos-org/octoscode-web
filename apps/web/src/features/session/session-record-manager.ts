@@ -48,18 +48,6 @@ import {
 } from "./session-interaction-ledger.ts";
 import type { SessionRuntimeScope } from "./session-scope.ts";
 import { sessionRuntimeScopeKey } from "./session-scope.ts";
-import {
-  DRIVER_DISCOVERY_LIMITS,
-  raceWithDeadline,
-  walkDriverInventoryChain,
-  type DriverInventoryDisclosureBinding,
-  type DriverInventoryState,
-} from "./driver-discovery.ts";
-import {
-  ExternalDriverProtocolError,
-  type ExternalDriverReadCommands,
-  type DriverGetOptions,
-} from "@octos-org/octoscode-client/external-driver";
 
 const LEGACY_PROJECTION_METHODS = new Set<string>([
   CORE_UI_METHODS.MESSAGE_DELTA,
@@ -70,37 +58,6 @@ const LEGACY_PROJECTION_METHODS = new Set<string>([
   CORE_UI_METHODS.TURN_COMPLETED,
   CORE_UI_METHODS.TURN_ERROR,
 ]);
-
-/**
- * Derived, FAIL-CLOSED control-readiness projection for one record (0550
- * audit, widened for COLD start by P2d). `ready` is claimed when the authority's
- * negotiated capabilities advertise BOTH `peer/control` AND
- * `external_driver_v1` AND the driver inventory is KNOWN (a `complete` walk —
- * ANY mode, binding present or absent). Readiness deliberately does NOT require
- * an already-observed EXTERNAL binding: a cold real Core reports `internal`
- * with no binding, so demanding one made the seat unreachable forever. Every
- * other combination — unknown caps, a missing half, an unavailable/loading/
- * failed walk — projects `unavailable`; nothing here grants authority by
- * default, and acquiring it still requires the CAS in `peerControlAcquireInput`.
- */
-export type { SessionControlReadiness } from "./control-readiness.ts";
-import {
-  deriveControlReadiness,
-  type SessionControlReadiness,
-} from "./control-readiness.ts";
-
-/**
- * The binding the server OBSERVED for this record, or null when there is none
- * to CAS against (unknown walk, or a COLD `internal` mode with no binding). The
- * seat pairs this with `observedDriverRevision` so an unbound session CASes
- * `expected_revision = 0` instead of never acquiring at all.
- */
-function observedDriverBinding(
-  inventory: DriverInventoryState,
-): DriverInventoryDisclosureBinding | null {
-  if (inventory.kind !== "complete") return null;
-  return inventory.disclosure.binding;
-}
 
 /**
  * One persistent Session record: a managed runtime (pooled transport), its
@@ -143,41 +100,7 @@ export interface SessionRecord<Client extends ActiveSessionClient> {
   changes: SessionFileChange[];
   /** Only notices carrying both the turn and path can identify its historical diff. */
   turnChanges: Map<string, Map<string, string | null>>;
-  /**
-   * Read-only driver-inventory observation for THIS record. Presentation
-   * of server facts only — never execution ownership, scheduling or
-   * control authority. Refreshed only by session-ready/ explicit refresh;
-   * selection never initiates or resets it.
-   */
-  driverInventory: DriverInventoryState;
   serverResuming: boolean;
-  /**
-   * Derived (not owned) control readiness: `ready` when the LIVE authority
-   * advertises `peer/control` + `external_driver_v1` AND the driver inventory is
-   * KNOWN (`complete`, ANY mode — a cold `internal` walk with no binding still
-   * admits); otherwise `unavailable`. Recomputed on read, never cached.
-   */
-  readonly controlReadiness: SessionControlReadiness;
-  /**
-   * The binding the server OBSERVED for this record, or null when there is none
-   * to CAS against (unknown walk, or a cold `internal` mode with no binding).
-   * Presentation ONLY — the seat still acquires through the server's CAS.
-   */
-  readonly observedDriverBinding: DriverInventoryDisclosureBinding | null;
-  /**
-   * The observed binding's PUBLIC CAS revision, or null when unbound/unknown —
-   * the seat CASes `expected_revision = observedDriverRevision ?? 0`.
-   */
-  readonly observedDriverRevision: number | null;
-  /** Manager-internal refresh token (latest wins; invalidates late work). */
-  driverInventoryRefresh: number;
-  /**
-   * In-flight walk promise for the LATEST token (manager-internal). Walks
-   * never reject; resolved state is applied only when the token still wins.
-   */
-  driverInventoryWalk: Promise<DriverInventoryState> | null;
-  /** Manager-internal resolver firing the in-flight walk's cancel signal. */
-  driverInventoryCancel: (() => void) | null;
 }
 
 /** Recovery decision for one record after the pooled transport reconnects. */
@@ -400,24 +323,7 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
       timeline: [],
       changes: [],
       turnChanges: new Map(),
-      driverInventory: { kind: "unavailable" },
       serverResuming: false,
-      get controlReadiness(): SessionControlReadiness {
-        return deriveControlReadiness({
-          capabilities: runtime.currentAuthority()?.capabilities,
-          driverInventory: record.driverInventory,
-        });
-      },
-      get observedDriverBinding(): DriverInventoryDisclosureBinding | null {
-        return observedDriverBinding(record.driverInventory);
-      },
-      get observedDriverRevision(): number | null {
-        const binding = observedDriverBinding(record.driverInventory);
-        return binding === null ? null : binding.revision;
-      },
-      driverInventoryRefresh: 0,
-      driverInventoryWalk: null,
-      driverInventoryCancel: null,
     };
     this.#records.set(key, record);
     let observedAuthority = runtime.currentAuthority();
@@ -778,303 +684,7 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
   /**
    * ONE unconditional reducer per record. Timeline/context folding, hydrate
    * reconcile, pending interactions, exact terminal outcome, and FIFO drain
-   * run for the record whether or not it is selected. Only the reducer's
-   * Explicit read-only inventory refresh for an existing retained record.
-   * Latest-wins: a newer refresh (or session-ready walk) invalidates older
-   * in-flight work. Never touches queues, selection or other records.
-   */
-  async refreshDriverInventory(
-    scope: SessionRuntimeScope,
-  ): Promise<DriverInventoryState> {
-    const record = this.get(scope);
-    if (!record || record.closed || this.#isSessionRetired(scope.sessionId)) {
-      return { kind: "error", reason: "stale" } as DriverInventoryState;
-    }
-    const authority = record.runtime.currentAuthority();
-    if (authority === null) {
-      return { kind: "error", reason: "stale" } as DriverInventoryState;
-    }
-    // SAME entry gate as session-ready: a manual refresh can never bypass
-    // the capability/method/client-method admission check.
-    if (!this.#driverDiscoveryAdmitted(record, authority)) {
-      return record.driverInventory;
-    }
-    return await this.#startDriverInventoryWalk(record, authority);
-  }
-
-  /**
-   * session-ready gate: BOTH the driver/get method AND external_driver_v1
-   * feature advertised by THIS authority's captured capabilities AND the
-   * client exposing the optional commands method; otherwise ZERO discovery
-   * RPCs and explicit unavailable.
-   */
-  async #maybeRefreshDriverInventory(
-    record: SessionRecord<Client>,
-    authority: ActiveSessionAuthority<Client>,
-  ): Promise<void> {
-    if (!this.#driverDiscoveryAdmitted(record, authority)) return;
-    this.#startDriverInventoryWalk(record, authority);
-  }
-
-  /** Shared admission gate for session-ready AND manual refresh. */
-  #driverDiscoveryAdmitted(
-    record: SessionRecord<Client>,
-    authority: ActiveSessionAuthority<Client>,
-  ): boolean {
-    const caps = authority.capabilities;
-    const methodAdvertised =
-      caps?.supported_methods?.includes("session/driver/get");
-    const featureAdvertised =
-      caps?.supported_features?.includes("external_driver_v1");
-    const clientHasMethod =
-      typeof authority.client.externalDriverCommands === "function";
-    if (!caps || !methodAdvertised || !featureAdvertised || !clientHasMethod) {
-      if (
-        record.driverInventory.kind === "loading" ||
-        record.driverInventory.kind === "unavailable"
-      ) {
-        record.driverInventory = { kind: "unavailable" };
-        this.#recordChanged(record);
-      }
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * ONE fenced walk. A SINGLE starting authority is CAPTURED and required
-   * via runtime.isCurrent(CAPTURED) for the whole walk — never a re-fetched
-   * "current" authority (that would be tautological). Record identity,
-   * scope agreement, pooled-client identity and manager authority epoch are
-   * fenced too, BEFORE and AFTER every await: the wrapper fences each
-   * driverGet, and the walk/load race ONE total deadline. Latest-wins
-   * token; late work settles explicitly without clearing a newer view;
-   * timers are always cleared; the pooled client is never closed/reset;
-   * no unhandled rejections.
-   */
-  #startDriverInventoryWalk(
-    record: SessionRecord<Client>,
-    captured: ActiveSessionAuthority<Client>,
-  ): Promise<DriverInventoryState> {
-    // Latest-wins OWNERSHIP: allocate the token here and expose the walk
-    // promise on the record so callers can await settlement. The stored
-    // promise never rejects (defensive catch settles a scrubbed unknown
-    // failure through the token gate) — no unhandled rejections.
-    // Invalidate any PRIOR walk's observation before minting the new one.
-    if (record.driverInventoryWalk !== null) {
-      this.#cancelDriverInventoryWalk(record);
-    }
-    const token = record.driverInventoryRefresh + 1;
-    record.driverInventoryRefresh = token;
-    // Task-owned CANCELLATION SIGNAL: firing it settles every deadline
-    // race inside this walk (loader, each page, and the outer walk race)
-    // as an immediate timeout — the captured walk promise therefore
-    // RESOLVES promptly even when the underlying RPC never settles.
-    let fireCancel!: () => void;
-    const cancelled = new Promise<void>((resolve) => {
-      fireCancel = resolve;
-    });
-    record.driverInventoryCancel = fireCancel;
-    const walk = this.#doDriverInventoryWalk(
-      record,
-      captured,
-      token,
-      cancelled,
-    ).catch((): DriverInventoryState =>
-      this.#settleWalk(record, token, { kind: "error", reason: "unknown" }),
-    );
-    record.driverInventoryWalk = walk;
-    return walk;
-  }
-
-  async #doDriverInventoryWalk(
-    record: SessionRecord<Client>,
-    captured: ActiveSessionAuthority<Client>,
-    token: number,
-    cancelled: Promise<void>,
-  ): Promise<DriverInventoryState> {
-    const pooledAtStart = this.#options.pooledClient();
-    const epochAtStart = this.#options.authorityEpoch();
-    const stale: DriverInventoryState = { kind: "error", reason: "stale" };
-    const unknown: DriverInventoryState = { kind: "error", reason: "unknown" };
-    const fence = (): boolean =>
-      Boolean(
-        !record.closed &&
-        !this.#isSessionRetired(record.scope.sessionId) &&
-        captured !== null &&
-        this.get(record.scope) === record &&
-        record.runtime.isCurrent(captured) &&
-        captured.sessionId === record.scope.sessionId &&
-        captured.profileId === record.scope.profileId &&
-        captured.cwd === record.scope.workspaceRoot &&
-        captured.config.endpoint === record.scope.endpoint &&
-        captured.client === pooledAtStart &&
-        this.#options.pooledClient() === pooledAtStart &&
-        pooledAtStart?.status === "connected" &&
-        this.#options.authorityEpoch() === epochAtStart &&
-        record.scope.authorityEpoch === epochAtStart &&
-        record.driverInventoryRefresh === token,
-      );
-    if (!fence()) return stale;
-    // P2m (grant 3310): `loading` means "we have NOTHING to show yet". A refresh
-    // of a record whose inventory is ALREADY settled (`complete`) must NOT blank
-    // it: `deriveControlReadiness` projects `loading` as `unavailable`, so the
-    // console/seat gate (`SessionControlBar.tsx:853/865`) tore the seats DOWN
-    // for the duration of the re-walk. Run 15 (:538): Release -> P2i refresh ->
-    // readiness dip -> the console UNMOUNTED and its own `useState` staging was
-    // destroyed -> the explicit re-acquire restored the SEAT but the staged
-    // lane/brief/title were gone, so Dispatch stayed disabled. Keep the LAST
-    // KNOWN disclosure visible until the new walk lands; a record that has never
-    // settled still goes `loading` (the cold-start contract is unchanged).
-    if (record.driverInventory.kind !== "complete") {
-      record.driverInventory = { kind: "loading" };
-      this.#recordChanged(record);
-    }
-    const deadline = Date.now() + DRIVER_DISCOVERY_LIMITS.timeoutMs;
-    const loader = captured.client.externalDriverCommands;
-    if (loader === undefined) return this.#settleWalk(record, token, stale);
-    // Receiver-preserving invocation: the dynamic command loader MUST run
-    // with the client as `this` — a detached `loader(...)` loses the
-    // client's own `this.request` transport and rejects spuriously.
-    const loadRace = await raceWithDeadline(
-      loader.call(
-        captured.client,
-        captured.sessionId,
-        captured.profileId,
-        captured.capabilities as NonNullable<
-          ActiveSessionAuthority<Client>["capabilities"]
-        >,
-      ),
-      deadline,
-      Date.now,
-      cancelled,
-    );
-    if (!fence()) return this.#settleWalk(record, token, stale);
-    if (loadRace.kind === "timeout") {
-      return this.#settleWalk(record, token, stale);
-    }
-    if (loadRace.kind === "rejected") {
-      return this.#settleWalk(record, token, unknown);
-    }
-    const loaded = loadRace.value;
-    // Fenced commands wrapper: fence checked BEFORE and AFTER every
-    // driverGet the walker awaits. A broken fence throws the client's own
-    // typed protocol error, which the walker maps to a chain failure.
-    const fenced: ExternalDriverReadCommands = {
-      driverGet: async (options?: DriverGetOptions) => {
-        if (!fence()) {
-          throw new ExternalDriverProtocolError(
-            "session/driver/get",
-            "record authority changed during discovery",
-          );
-        }
-        // Post-RPC fence even on rejection: a settled failure must not
-        // bypass the authority check, and its rejection is consumed by the
-        // caller's deadline race (never unhandled).
-        try {
-          const result = await loaded.driverGet(options);
-          if (!fence()) {
-            throw new ExternalDriverProtocolError(
-              "session/driver/get",
-              "record authority changed during discovery",
-            );
-          }
-          return result;
-        } catch (error) {
-          if (!fence()) {
-            throw new ExternalDriverProtocolError(
-              "session/driver/get",
-              "record authority changed during discovery",
-            );
-          }
-          throw error;
-        }
-      },
-      nextExpectedRevision: loaded.nextExpectedRevision,
-    };
-    const walkRace = await raceWithDeadline(
-      walkDriverInventoryChain(
-        fenced,
-        Date.now,
-        deadline - Date.now(),
-        cancelled,
-      ),
-      deadline,
-      Date.now,
-      cancelled,
-    );
-    if (!fence()) return this.#settleWalk(record, token, stale);
-    if (walkRace.kind === "timeout") {
-      return this.#settleWalk(record, token, stale);
-    }
-    if (walkRace.kind === "rejected") {
-      return this.#settleWalk(record, token, unknown);
-    }
-    return this.#settleWalk(record, token, walkRace.value);
-  }
-
-  /** Apply the walk's outcome ONLY if its token still wins AND the record
-   * is still retained with its captured authority current — a numeric
-   * token alone is not a lifecycle fence. Clears the stored promise once
-   * settled. Never notifies for a retired record. */
-  #settleWalk(
-    record: SessionRecord<Client>,
-    token: number,
-    outcome: DriverInventoryState,
-  ): DriverInventoryState {
-    if (record.driverInventoryRefresh !== token) {
-      if (record.driverInventoryWalk !== null) {
-        void record.driverInventoryWalk.catch(() => undefined);
-      }
-      return this.#staleOutcome();
-    }
-    if (this.get(record.scope) !== record || record.closed) {
-      record.driverInventoryWalk = null;
-      record.driverInventoryCancel = null;
-      return this.#staleOutcome();
-    }
-    record.driverInventoryWalk = null;
-    record.driverInventoryCancel = null;
-    record.driverInventory = outcome;
-    this.#recordChanged(record);
-    return outcome;
-  }
-
-  /** CANCEL one record's in-flight driver walk (lifecycle actions and
-   * latest-wins replacement): invalidates the token, settles any loading
-   * state to stale WITHOUT waiting for the hung RPC, and drops the stored
-   * promise. Observation-only — never closes the pooled transport or
-   * touches accepted server work or other records. */
-  #cancelDriverInventoryWalk(
-    record: SessionRecord<Client>,
-    outcome: DriverInventoryState = { kind: "error", reason: "stale" },
-  ): void {
-    record.driverInventoryRefresh += 1; // invalidate outstanding token(s)
-    // FIRE the captured walk's cancel signal: its deadline races settle
-    // immediately, so the walk promise resolves promptly (stale) without
-    // waiting for a hung RPC; its timers are cleared by the races.
-    record.driverInventoryCancel?.();
-    record.driverInventoryCancel = null;
-    if (record.driverInventoryWalk !== null) {
-      const walk = record.driverInventoryWalk;
-      record.driverInventoryWalk = null;
-      void walk.catch(() => undefined); // consume any late rejection
-    }
-    if (
-      record.driverInventory.kind === "loading" &&
-      this.get(record.scope) === record
-    ) {
-      record.driverInventory = outcome;
-      if (!record.closed) this.#recordChanged(record);
-    }
-  }
-
-  #staleOutcome(): DriverInventoryState {
-    return { kind: "error", reason: "stale" };
-  }
-
-  /**
-   * RESULT differs by selection (presentation is forwarded separately).
+   * run for the record whether or not it is selected.
    */
   #reduceRecordEvent(
     record: SessionRecord<Client>,
@@ -1192,10 +802,6 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
       // (canStart true). Fires exactly once per hydrate cycle.
       record.controller.resumePendingTurn();
       this.#recordChanged(record);
-      // Read-only driver discovery: fired by session-ready only, gated on
-      // the ACTUAL captured capabilities of THIS authority. Zero discovery
-      // RPCs when the method/feature is absent. No selection involvement.
-      void this.#maybeRefreshDriverInventory(record, event.authority);
       return;
     }
     if (event.type !== "notification") return;
@@ -1350,15 +956,6 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     return this.#options.isSessionRetired?.(sessionId) ?? false;
   }
 
-  /** Cancel in-flight observation walks for a session entering deletion. */
-  cancelSessionActivity(sessionId: string): void {
-    for (const record of this.#records.values()) {
-      if (record.scope.sessionId === sessionId) {
-        this.#cancelDriverInventoryWalk(record);
-      }
-    }
-  }
-
   /**
    * The Session's permission change was confirmed: a queue head held back
    * meanwhile (a release, a drain) goes now, through its controller's gates.
@@ -1463,7 +1060,6 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     this.#recoveryEpoch += 1;
     this.#historyLeases.clear();
     for (const record of this.#records.values()) {
-      this.#cancelDriverInventoryWalk(record);
       record.controller.suspendTransport();
       record.interactions.suspendTransport();
       const authority = record.runtime.currentAuthority();
@@ -1477,7 +1073,6 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     this.#recoveryEpoch += 1;
     this.#historyLeases.clear();
     for (const record of this.#records.values()) {
-      this.#cancelDriverInventoryWalk(record);
       record.controller.reset();
       record.interactions.clear();
     }
@@ -1496,7 +1091,6 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     for (const [lease, held] of this.#historyLeases) {
       if (held.record === record) this.#historyLeases.delete(lease);
     }
-    this.#cancelDriverInventoryWalk(record);
     record.controller.reset();
     record.interactions.clear();
     record.runtime.disconnect();
@@ -1517,7 +1111,6 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     for (const [lease, held] of this.#historyLeases) {
       if (held.record === record) this.#historyLeases.delete(lease);
     }
-    this.#cancelDriverInventoryWalk(record);
     record.controller.reset();
     record.interactions.clear();
     record.runtime.disconnect();

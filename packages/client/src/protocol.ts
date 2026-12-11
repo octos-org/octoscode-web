@@ -1,9 +1,4 @@
 export {
-  BACKGROUND_RUN_RESUME,
-  supportsBackgroundRuns,
-  type BackgroundRun,
-} from "./background-runs.ts";
-export {
   SESSION_HISTORY_SEARCH,
   type HistoryHit,
   type SearchScope,
@@ -18,118 +13,12 @@ export {
   INSTRUCTIONS_UPDATE,
   type InstructionSource,
 } from "./session-instructions.ts";
-export {
-  DEFAULT_MAX_BROWSER_FRAME_BYTES,
-  SESSION_BROWSER_FRAME_NOTIFICATION,
-  SESSION_BROWSER_READ,
-  SESSION_BROWSER_UNWATCH,
-  SESSION_BROWSER_UPDATED_NOTIFICATION,
-  SESSION_BROWSER_VIEW_FEATURE,
-  SESSION_BROWSER_WATCH,
-  SESSION_BROWSER_WATCH_ENDED_NOTIFICATION,
-  classifySessionBrowserRpcError,
-  compareBrowserFrameOrder,
-  decodeBrowserFrameBytes,
-  parseSessionBrowserFrame,
-  parseSessionBrowserState,
-  parseSessionBrowserUnwatchResult,
-  parseSessionBrowserUpdatedEvent,
-  parseSessionBrowserWatchEndedEvent,
-  parseSessionBrowserWatchResult,
-  readSessionBrowserUnavailableReason,
-  resolveSessionBrowserRef,
-  sanitizeBrowserOrigin,
-  supportsSessionBrowserView,
-  type FrameOrderComparison,
-  type SessionBrowserFrame,
-  type SessionBrowserLimits,
-  type SessionBrowserMimeType,
-  type SessionBrowserRpcErrorKind,
-  type SessionBrowserState,
-  type SessionBrowserStateKind,
-  type SessionBrowserUnavailableReason,
-  type SessionBrowserUnwatchResult,
-  type SessionBrowserUpdatedEvent,
-  type SessionBrowserViewport,
-  type SessionBrowserWatchEndReason,
-  type SessionBrowserWatchEndedEvent,
-  type SessionBrowserWatchResult,
-} from "./session-browser.ts";
-export {
-  SESSION_BROWSER_CONTROL_HEARTBEAT,
-  SESSION_BROWSER_CONTROL_RESUME,
-  SESSION_BROWSER_CONTROL_RETURN,
-  SESSION_BROWSER_CONTROL_TAKE,
-  SESSION_BROWSER_EFFECT_CHECK,
-  SESSION_BROWSER_EFFECTS_FEATURE,
-  SESSION_BROWSER_FORGET,
-  SESSION_BROWSER_HANDOFF_FEATURE,
-  SESSION_BROWSER_INPUT,
-  SESSION_BROWSER_LOGIN_SET,
-  classifySessionBrowserHandoffError,
-  parseSessionBrowserControl,
-  parseSessionBrowserEffect,
-  parseSessionBrowserEffectCheckResult,
-  parseSessionBrowserForgetResult,
-  parseSessionBrowserHeartbeatResult,
-  parseSessionBrowserLoginResult,
-  parseSessionBrowserResumeResult,
-  parseSessionBrowserReturnResult,
-  parseSessionBrowserTakeResult,
-  supportsSessionBrowserEffects,
-  supportsSessionBrowserHandoff,
-  type SessionBrowserControlMode,
-  type SessionBrowserControlState,
-  type SessionBrowserEffectCheckResult,
-  type SessionBrowserEffectOutcome,
-  type SessionBrowserEffectState,
-  type SessionBrowserForgetResult,
-  type SessionBrowserHandoffErrorKind,
-  type SessionBrowserHeartbeatResult,
-  type SessionBrowserInputEvent,
-  type SessionBrowserInputParams,
-  type SessionBrowserLoginResult,
-  type SessionBrowserResumeResult,
-  type SessionBrowserReturnResult,
-  type SessionBrowserTakeResult,
-} from "./session-browser-handoff.ts";
-export {
-  SESSION_BROWSER_AGENT_INPUT_FEATURE,
-  parseSessionBrowserAgentAction,
-  supportsSessionBrowserAgentInput,
-  type SessionBrowserAgentActionKind,
-  type SessionBrowserAgentActionState,
-  type SessionBrowserAgentActionStatus,
-} from "./session-browser-agent-input.ts";
-export {
-  STORAGE_CLEANUP_APPLY_METHOD,
-  STORAGE_CLEANUP_FEATURE,
-  STORAGE_CLEANUP_PREVIEW_METHOD,
-  STORAGE_USAGE_FEATURE,
-  STORAGE_USAGE_METHOD,
-  parseStorageCleanupApplyResult,
-  parseStorageCleanupPreviewResult,
-  parseStorageUsageResult,
-  readStorageErrorReason,
-  supportsStorageCleanup,
-  supportsStorageUsage,
-  type StorageCategoryKey,
-  type StorageCategoryUsage,
-  type StorageCleanupApplyResult,
-  type StorageCleanupFailure,
-  type StorageCleanupPreviewParams,
-  type StorageCleanupPreviewResult,
-  type StorageCleanupTarget,
-  type StorageUsageParams,
-  type StorageUsageResult,
-} from "./storage.ts";
 export { branchAtSessionOpen } from "./session.ts";
 export type {
   TurnCommitCommands,
   CommitReceipt,
   CommitReview,
 } from "./turn-commit.ts";
-export { SAMPLE_WORKSPACE_PREPARE } from "./sample-workspace.ts";
 export { DIFF_WORKSPACE_GET } from "./diff-methods.ts";
 // Transport-free public protocol surface for render-time consumers.
 export type { OctosUiClient } from "./client.ts";
@@ -172,14 +61,6 @@ export {
   SKILL_ACTION_JOBS_UI_FEATURE,
   SKILLS_REVIEWED_INSTALL_FEATURE,
 } from "./skill-methods.ts";
-export {
-  APPUI_MEMORY_ENTRY_METHODS,
-  APPUI_MEMORY_PROMOTE_METHOD,
-  APPUI_MEMORY_SESSION_SCOPE_FEATURE,
-  APPUI_MEMORY_REQUEST_METHOD,
-  MEMORY_VERSION_CONFLICT_CODE,
-} from "./memory-methods.ts";
-export { APPUI_RESEARCH_METHODS } from "./research-methods.ts";
 export { APPUI_DIFF_METHODS } from "./diff-methods.ts";
 export {
   APPUI_CONTEXT_METHODS,
@@ -221,12 +102,7 @@ export {
   parsePermissionProfileListResult,
   parsePermissionProfileSetResult,
 } from "./coding.ts";
-export {
-  isProtocolUuid,
-  parsePlanUpdated,
-  parseTaskOutputDelta,
-  parseTaskUpdated,
-} from "./supervision.ts";
+export { isProtocolUuid } from "./protocol-id.ts";
 export { parseSessionStatusReadResult } from "./session-status-result.ts";
 export {
   parseTaskArtifactListResult,

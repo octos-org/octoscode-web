@@ -1,4 +1,3 @@
-import { readBrowserDeniedInfo } from "../features/side-panel/browser-viewer.ts";
 import { ConnectorFieldPrompt } from "../features/connectors/ConnectorFieldPrompt.tsx";
 import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
 import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
@@ -12,38 +11,24 @@ import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
 import { assertNever } from "../shared/guards.ts";
 import { randomUUID } from "../shared/uuid.ts";
-import { DeliveryCompareDialog } from "../features/delivery-compare/DeliveryCompareDialog.tsx";
-import {
-  compareModeFor,
-  DeliveryBytesCache,
-  deliveryVersionsByPath,
-  DELIVERY_CAPTURE_BYTES,
-} from "../features/delivery-compare/delivery-versions.ts";
-import { ImStatusSection } from "../features/product-settings/ImStatusSection.tsx";
 import { ModelsSettingsContent } from "../features/product-settings/ModelsSettingsContent.tsx";
 import { SettingsDefaultsSection } from "../features/session-config/SettingsDefaultsSection.tsx";
 import {
   GeneralSettingsContent,
   NotificationSettings,
-  WhatsNewSettings,
 } from "../features/product-settings/GeneralSettingsContent.tsx";
 import {
   canManageTeam,
   canSetTeamOwner,
-  canReadTeamAudit,
-  canTransferOwnership,
   canIssueMemberLoginLink,
   probeTeamManagement,
-  type TeamOwnershipTransfer,
 } from "@octos-org/octoscode-client/team-management";
-import { canUseTeamSpend } from "@octos-org/octoscode-client/team-spend";
 import { SettingsDialog } from "../features/product-controls/SettingsDialog.tsx";
 import { AppearanceSettings } from "../features/product-settings/AppearanceSettings.tsx";
 import { BrowserPreferencesSettings } from "../features/product-settings/BrowserPreferencesSettings.tsx";
 import { SessionConfigPane } from "../features/session-config/SessionConfigPane.tsx";
 import {
   PermissionControl,
-  SessionControlBar,
   type ModelControlProps,
 } from "../features/product-controls/SessionControlBar.tsx";
 import {
@@ -65,17 +50,8 @@ import {
   modelFacts,
 } from "../features/composer-bar/model-facts.ts";
 import { useModelFactSources } from "../features/composer-bar/use-model-fact-sources.ts";
-import { StorageSettings } from "../features/storage/StorageSettings.tsx";
 import { useAdminBookmark } from "../features/admin/use-admin-bookmark.ts";
 import { useAdminState } from "../features/admin/use-admin-state.ts";
-import { ServerSpendingLimits } from "../features/usage/ServerSpendingLimits.tsx";
-import { SpendingLimitSettings } from "../features/usage/SpendingLimitSettings.tsx";
-import { useSpendingLimits } from "../features/usage/spending-limits.ts";
-import { swarmLocation, writeSwarmLocation } from "../features/swarm/route.ts";
-import {
-  canListRules,
-  canReadRuleMode,
-} from "@octos-org/octoscode-client/approval-rules";
 import { sessionUsage } from "../features/composer-bar/session-usage.ts";
 import { draftEstimate } from "../features/composer-bar/draft-estimate.ts";
 import { useLiveContext } from "../features/context/live-context.ts";
@@ -132,12 +108,6 @@ import {
   supportsChatConnectorConsent,
   supportsMcpConnectorManagement,
 } from "@octos-org/octoscode-client/inventory";
-import { supportsSessionWorktree } from "@octos-org/octoscode-client/worktree";
-import { supportsPendingInbox } from "@octos-org/octoscode-client/pending-inbox";
-import { SERVER_DOCTOR_RUN } from "@octos-org/octoscode-client/doctor";
-import { SnapshotToggleNotice } from "../features/review/SnapshotToggleNotice.tsx";
-import { useSessionWorktree } from "../features/review/use-session-worktree.ts";
-import { useSessionRemote } from "../features/review/use-session-remote.ts";
 import type { DiscoveryTarget } from "../features/discovery/registry.ts";
 import { AttachmentTray } from "../features/media/AttachmentTray.tsx";
 import { attachmentRejectionNotice } from "../features/media/rejection-notice.ts";
@@ -146,9 +116,6 @@ import {
   latestReadOnlyDenial,
   type ReadOnlyDenial,
 } from "../features/approval/read-only-denial.ts";
-import { PeerResults } from "../features/peers/PeerResults.tsx";
-import { peerReadonlySlug } from "../features/composer/peer-readonly.ts";
-import { planCardVisible } from "../features/supervision/plan.ts";
 import {
   type ComponentType,
   lazy,
@@ -170,42 +137,21 @@ import {
   CHAT_CREATE_METHOD,
   INSTRUCTIONS_READ,
   INSTRUCTIONS_UPDATE,
-  SAMPLE_WORKSPACE_PREPARE,
   CORE_UI_FEATURES,
   branchAtSessionOpen,
-  classifySessionBrowserRpcError,
   CORE_UI_METHODS,
   supportsFeature,
   supportsConnectorForm,
   supportsMethod,
-  supportsStorageUsage,
-  supportsSessionBrowserEffects,
-  supportsSessionBrowserHandoff,
-  supportsSessionBrowserView,
   LOCAL_MODELS_METHOD,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   SESSION_EXECUTION_ENVIRONMENT_READ,
   type PermissionProfileSelection,
   type PlanUpdated,
   type ProfileLlmModel,
-  type SessionBrowserState,
   type WorkMode,
 } from "@octos-org/octoscode-client/protocol";
-import {
-  buildRowControlCommand,
-  onceOnlyRowCommand,
-} from "../features/control/peer-row-command.ts";
 import { useExecutionEnvironment } from "../features/session-config/use-execution-environment.ts";
-import {
-  peerAnswerRequest,
-  peerRowAttention,
-} from "../features/peers/peer-row-view.ts";
-import { toControlAnswers } from "../features/questions/answers.ts";
-import {
-  isPeerRunning,
-  type PeerRosterEntry,
-} from "../features/peers/peer-roster.ts";
-import type { PeerControlCommand } from "../features/control/peer-control-commands.ts";
 import {
   shortcutTargetIsTextInput,
   shortcutTargetSuppressed,
@@ -246,7 +192,6 @@ import {
   STORAGE_CLEAR_WARNING,
 } from "../features/connection/connection-bootstrap.ts";
 import { resolveComposerIntent } from "../features/composer/intent.ts";
-import { peerClearAnnouncement } from "../features/peers/peer-copy.ts";
 import {
   commandSuggestions,
   matchKeyboardParityShortcut,
@@ -328,9 +273,6 @@ import {
 } from "../features/remote/remote-url.ts";
 import { TurnStopButton } from "../features/product-controls/TurnStopButton.tsx";
 import type { SessionStripState } from "../features/session-config/SessionStatusStrip.tsx";
-import { fleetNavigationEntry } from "../features/fleet/fleet-navigation.ts";
-import { peerControlAdmitted } from "../features/control/peer-control-commands.ts";
-import { peerDispatchAdmitted } from "../features/control/peer-dispatch-commands.ts";
 import {
   loadSessionDefaults,
   saveSessionDefaults,
@@ -351,18 +293,6 @@ import {
   probeRejectedToken,
 } from "../features/connection/connect-failure.ts";
 import { shouldRouteNoModelSetup } from "../features/connection/no-model-setup.ts";
-import {
-  seatHolderKind,
-  SEAT_HOLDER_FOREIGN,
-  SEAT_HOLDER_SELF,
-} from "../features/session-config/seat-holder.ts";
-import { stablePeerDriverId } from "../features/session/use-octos-session.ts";
-import {
-  fleetStartOnSeatHeld,
-  fleetStartOnSubmit,
-  type FleetStartSequencerState,
-} from "./fleet-start-sequencer.ts";
-import type { FleetStartState } from "../features/control/fleet-actions.ts";
 import { noticeMessage } from "../features/models/model-notices.ts";
 import { serverWorkingDirectoryEntry } from "../features/workspace-create/server-working-directory.ts";
 import { workspaceBrowseAdapter } from "../features/workspace-create/workspace-browse-adapter.ts";
@@ -409,8 +339,6 @@ import {
 import { ChatFileOutputsControl } from "../features/work-mode/ChatFileOutputsControl.tsx";
 import { SessionActivity } from "../features/shell/SessionActivity.tsx";
 import { useServerVersion } from "../features/connection/server-version.ts";
-// Not lazy: a phone's first drawer open waited for the chunk and React's
-// Suspense reveal throttle (about 300 ms more than later opens, N70).
 import {
   projectSessionWorkspaces,
   SessionSidebar,
@@ -418,7 +346,6 @@ import {
 } from "../features/shell/SessionSidebar.tsx";
 import { backgroundSessionState } from "../features/session/background-session-status.ts";
 import { sessionTitleFromPrompt } from "../features/session/session-title.ts";
-import { SampleWorkspaceButton } from "../features/sample-workspace/SampleWorkspaceButton.tsx";
 import { ModeHome } from "../features/work-mode/ModeHome.tsx";
 import type { BackgroundTurnSessionScope } from "../features/attention/model.ts";
 import { SaveMyTemplateDialog } from "../features/templates/SaveMyTemplateDialog.tsx";
@@ -453,8 +380,7 @@ import {
 import { SkeletonRows } from "../ui/Skeleton.tsx";
 import { OctopusLogo } from "../ui/OctopusLogo.tsx";
 import { RefreshIcon, MenuIcon, HelpIcon } from "../ui/ShellIcons.tsx";
-import { ArrowLeftIcon, PanelRightIcon, SparkIcon } from "../ui/Icon.tsx";
-import { CloseButton } from "../ui/CloseButton.tsx";
+import { ArrowLeftIcon, PanelRightIcon } from "../ui/Icon.tsx";
 import { CopySessionLinkButton } from "../features/session-links/CopySessionLinkButton.tsx";
 import {
   readPanelLayout,
@@ -463,7 +389,6 @@ import {
 } from "../features/side-panel/panel-layout.ts";
 import { usePanelSelection } from "../features/side-panel/panel-selection.ts";
 import { SessionPanelHost } from "../features/side-panel/SessionPanelHost.tsx";
-import { BackgroundRuns } from "../features/side-panel/BackgroundRuns.tsx";
 import { ConversationActionsMenu } from "../features/shell/ConversationActionsMenu.tsx";
 import { contextUsage } from "../features/context/model.ts";
 import { ProfileMutationLeases } from "../features/product-settings/profile-mutation-leases.ts";
@@ -473,20 +398,11 @@ import type {
 } from "../features/history/history-binding.ts";
 import type { EditMessage } from "../features/history/checkpoints.ts";
 import type { NativeReviewBinding } from "../features/review/native-review.ts";
-import type { InspectionBinding } from "../features/inspection/inspection-binding.ts";
-import type { InspectionRequest } from "../features/inspection/intent.ts";
 import type { ResumeBinding } from "../features/resume/resume-binding.ts";
 import type { LocalReport } from "../features/commands/local-report.ts";
 import { usePreferences } from "../features/preferences/preferences.tsx";
 import { useUiText, type UiText } from "../features/preferences/ui-text.tsx";
 
-/**
- * Deferred named-export adapter for `React.lazy`. The `import()` stays inside
- * `load`, so the module is still fetched only when the lazy component first
- * renders, and `lazy` is invoked once per declaration at module scope. `select`
- * reads the component out of the loaded module while `ComponentType<TProps>`
- * preserves the exact component prop type.
- */
 function lazyNamed<TModule, TProps extends object>(
   load: () => Promise<TModule>,
   select: (module: TModule) => ComponentType<TProps>,
@@ -510,30 +426,9 @@ const ResumeDialog = lazyNamed(
   () => import("../features/resume/ResumeDialog.tsx"),
   (module) => module.ResumeDialog,
 );
-// Administration (RFC octos#3456), fetched only when an administrator opens it.
-const AdminSetup = lazyNamed(
-  () => import("../features/admin/AdminSetup.tsx"),
-  (module) => module.AdminSetup,
-);
 const AdminUsers = lazyNamed(
   () => import("../features/admin/AdminUsers.tsx"),
   (module) => module.AdminUsers,
-);
-const AdminAudit = lazyNamed(
-  () => import("../features/admin/AdminAudit.tsx"),
-  (module) => module.AdminAudit,
-);
-const ServerDoctor = lazyNamed(
-  () => import("../features/admin/ServerDoctor.tsx"),
-  (module) => module.ServerDoctor,
-);
-const AdminMetrics = lazyNamed(
-  () => import("../features/admin/AdminMetrics.tsx"),
-  (module) => module.AdminMetrics,
-);
-const AdminOperatorTasks = lazyNamed(
-  () => import("../features/admin/AdminOperatorTasks.tsx"),
-  (module) => module.AdminOperatorTasks,
 );
 
 import {
@@ -555,16 +450,6 @@ import {
 } from "../features/timeline/user-message-nav.ts";
 import { useTabSessionLock } from "../features/session/use-tab-session-lock.ts";
 import { ShortcutHelp } from "../features/commands/ShortcutHelp.tsx";
-import {
-  WhatsNewDialog,
-  type WhatsNewAvailability,
-} from "../features/whats-new/WhatsNewDialog.tsx";
-import type { WhatsNewTarget } from "../features/whats-new/whats-new-content.ts";
-import {
-  dismissWhatsNewHint,
-  recordWhatsNewShown,
-  whatsNewHintPending,
-} from "../features/whats-new/whats-new-seen.ts";
 import {
   buildDiagnosticsReport,
   CopyDiagnostics,
@@ -591,10 +476,6 @@ const SessionStatusStrip = lazyNamed(
   () => import("../features/session-config/SessionStatusStrip.tsx"),
   (module) => module.SessionStatusStrip,
 );
-const FleetPane = lazyNamed(
-  () => import("../features/fleet/FleetPane.tsx"),
-  (module) => module.FleetPane,
-);
 const LaunchDecisionPanel = lazyNamed(
   () => import("../features/workspace/LaunchDecisionPanel.tsx"),
   (module) => module.LaunchDecisionPanel,
@@ -603,8 +484,6 @@ const CommandPalette = lazyNamed(
   () => import("../features/commands/CommandPalette.tsx"),
   (module) => module.CommandPalette,
 );
-// N86: loaded on the first Ctrl+K and rendered without Suspense, which holds
-// a new boundary's reveal for 300 ms.
 let searchPaletteModule:
   typeof import("../features/commands/SearchPalette.tsx") | undefined;
 const openSearchPalette = (open: () => void) => {
@@ -614,37 +493,17 @@ const openSearchPalette = (open: () => void) => {
     open();
   });
 };
-const ActivityNavigator = lazyNamed(
-  () => import("../features/activity/ActivityDialog.tsx"),
-  (module) => module.ActivityDialog,
-);
 const ContextDialog = lazyNamed(
   () => import("../features/context/ContextDialog.tsx"),
   (module) => module.ContextDialog,
-);
-const AutonomyDialog = lazyNamed(
-  () => import("../features/autonomy/AutonomyDialog.tsx"),
-  (module) => module.AutonomyDialog,
 );
 const ReasoningDialog = lazyNamed(
   () => import("../features/reasoning/ReasoningDialog.tsx"),
   (module) => module.ReasoningDialog,
 );
-const PeersDialog = lazyNamed(
-  () => import("../features/peers/PeersDialog.tsx"),
-  (module) => module.PeersDialog,
-);
 const HistoryDialog = lazyNamed(
   () => import("../features/history/HistoryDialog.tsx"),
   (module) => module.HistoryDialog,
-);
-const InspectionDialog = lazyNamed(
-  () => import("../features/inspection/InspectionDialog.tsx"),
-  (module) => module.InspectionDialog,
-);
-const BtwAsidePanel = lazyNamed(
-  () => import("../features/btw/BtwAsidePanel.tsx"),
-  (module) => module.BtwAsidePanel,
 );
 const NativeReviewDialog = lazyNamed(
   () => import("../features/review/NativeReviewDialog.tsx"),
@@ -664,41 +523,17 @@ const SkillsSettingsContent = lazyNamed(
   () => import("../features/skills/SkillsSettingsContent.tsx"),
   (module) => module.SkillsSettingsContent,
 );
-const MemorySettingsContent = lazyNamed(
-  () => import("../features/memory/MemorySettingsContent.tsx"),
-  (module) => module.MemorySettingsContent,
-);
 const ConnectorsSettingsContent = lazyNamed(
   () => import("../features/connectors/ConnectorsSettingsContent.tsx"),
   (module) => module.ConnectorsSettingsContent,
-);
-const SwarmPage = lazyNamed(
-  () => import("../features/swarm/SwarmPage.tsx"),
-  (module) => module.SwarmPage,
-);
-const UsageLedgerPage = lazyNamed(
-  () => import("../features/usage/UsageLedgerPage.tsx"),
-  (module) => module.UsageLedgerPage,
-);
-const InboxPage = lazyNamed(
-  () => import("../features/inbox/InboxPage.tsx"),
-  (module) => module.InboxPage,
 );
 const RecentOutputsPage = lazyNamed(
   () => import("../features/recent-outputs/RecentOutputsPage.tsx"),
   (module) => module.RecentOutputsPage,
 );
-const ScheduledTasksPage = lazyNamed(
-  () => import("../features/cron/ScheduledTasksPage.tsx"),
-  (module) => module.ScheduledTasksPage,
-);
 const DiscoveryPage = lazyNamed(
   () => import("../features/discovery/DiscoveryPage.tsx"),
   (module) => module.DiscoveryPage,
-);
-const ExpertCenter = lazyNamed(
-  () => import("../features/experts/ExpertCenter.tsx"),
-  (module) => module.ExpertCenter,
 );
 const REMOTE_REFRESH_MS = 15_000;
 /** Typing pauses this long before the composer re-estimates the draft. */
@@ -706,10 +541,6 @@ const DRAFT_ESTIMATE_DELAY_MS = 300;
 const RemoteHome = lazyNamed(
   () => import("../features/remote/RemoteHome.tsx"),
   (module) => module.RemoteHome,
-);
-const ApprovalRules = lazyNamed(
-  () => import("../features/approval/ApprovalRules.tsx"),
-  (module) => module.ApprovalRules,
 );
 const ApprovalPanel = lazyNamed(
   () => import("../features/approval/ApprovalPanel.tsx"),
@@ -727,21 +558,11 @@ const RecentWorkspaceList = lazyNamed(
   () => import("../features/workspace-create/RecentWorkspaceRows.tsx"),
   (module) => module.RecentWorkspaceList,
 );
-const SessionTrajectory = lazyNamed(
-  () => import("../features/supervision/SessionTrajectory.tsx"),
-  (module) => module.SessionTrajectory,
-);
-// #131: the first click on Settings/model settings waits on these chunks.
-// Preload them during idle so the first click is instant (preloadIdle below).
 const modelManagementSettingsLoader = () =>
   import("../features/product-settings/ModelManagementSettings.tsx");
 const ModelManagementSettings = lazyNamed(
   modelManagementSettingsLoader,
   (module) => module.ModelManagementSettings,
-);
-const TaskDetailDialog = lazyNamed(
-  () => import("../features/supervision/TaskDetailDialog.tsx"),
-  (module) => module.TaskDetailDialog,
 );
 const LeaveConnectionDialog = lazyNamed(
   () => import("../features/connection/LeaveConnectionDialog.tsx"),
@@ -763,43 +584,19 @@ const ArchivedSessionsDialog = lazyNamed(
   () => import("../features/shell/ArchivedSessionsDialog.tsx"),
   (module) => module.ArchivedSessionsDialog,
 );
-const NotificationDestination = lazyNamed(
-  () => import("../features/im-notifications/NotificationDestination.tsx"),
-  (module) => module.NotificationDestination,
-);
 const TeamManagementSettings = lazyNamed(
   () => import("../features/team/TeamManagementSettings.tsx"),
   (module) => module.TeamManagementSettings,
-);
-const IncomingOwnershipTransferCard = lazyNamed(
-  () => import("../features/team/TeamOwnershipSection.tsx"),
-  (module) => module.IncomingOwnershipTransferCard,
-);
-const WorkspaceGroupBindings = lazyNamed(
-  () => import("../features/im-notifications/WorkspaceGroupBindings.tsx"),
-  (module) => module.WorkspaceGroupBindings,
-);
-const NotificationLink = lazyNamed(
-  () => import("../features/im-notifications/NotificationLink.tsx"),
-  (module) => module.NotificationLink,
 );
 const SavedSessionLinkPanel = lazyNamed(
   () => import("../features/session-links/SavedSessionLinkPanel.tsx"),
   (module) => module.SavedSessionLinkPanel,
 );
-const PlanCard = lazyNamed(
-  () => import("../features/supervision/PlanCard.tsx"),
-  (module) => module.PlanCard,
-);
 
 const COMMAND_PALETTE_ID = "composer-command-palette";
 
-/** Chat outputs and, when advertised, live browser view and instruction sources. */
-const CHAT_PANEL_TABS: readonly SessionPanelTab[] = [
-  "outputs",
-  "browser",
-  "instructions",
-];
+/** Chat outputs and, when advertised, instruction sources. */
+const CHAT_PANEL_TABS: readonly SessionPanelTab[] = ["outputs", "instructions"];
 
 /**
  * N90: a control loads its code and binds to the open session. Only a changed
@@ -836,7 +633,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const [inviteToken, setInviteToken] = useState(() => consumeInviteLink());
   const [sharedSelection, setSharedSelection] = useState(sharedWorkspaceLink);
   const [membershipRevision, setMembershipRevision] = useState(0);
-  const [teamRosterRevision, setTeamRosterRevision] = useState(0);
+  const [, setTeamRosterRevision] = useState(0);
   const [liveSeatOverride, setLiveSeatOverride] = useState<{
     sessionId: string;
     workspaceRoot: string;
@@ -870,7 +667,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const {
     connection: session,
     protocol,
-    peers,
     conversation,
     interactions,
     safety,
@@ -977,15 +773,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     session.authenticated ? protocol.client : null,
     session.authenticated ? protocol.authorityKey : null,
   );
-  // Kept here: reconnecting remounts Server setup, which would lose its notice.
-  const [adminTokenReplaced, setAdminTokenReplaced] = useState(false);
-  /** The admin token this browser connected with was replaced: use the new one. */
-  const replaceConnectionToken = (token: string) => {
-    const next = { ...connection, token };
-    setAdminTokenReplaced(true);
-    setConnection(next);
-    session.connect(next);
-  };
   const persistDraft = (key: string, text: string) => {
     const scope = durableDraftScopeRef.current;
     if (scope) {
@@ -1017,19 +804,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const composerBoxRef = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
-  // N74: What's new, pointed out once beside Help after the notes change.
-  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [whatsNewHint, setWhatsNewHint] = useState(whatsNewHintPending);
-  useEffect(() => recordWhatsNewShown(), []);
-  const [exportRequest, setExportRequest] = useState(0);
-  // N12/T-0763: one honest, dismissible note per session when snapshots are
-  // off but available, so a Code change starts without a hidden surprise.
-  const [snapshotNotice, setSnapshotNotice] = useState<
-    "hidden" | "show" | "enabled"
-  >("hidden");
-  const handleSnapshotEnabled = useCallback(() => {
-    setSnapshotNotice("enabled");
-  }, []);
   // Boolean (not the object) so effect deps stay stable across hydrates.
   const sessionOpenForShortcuts = Boolean(session.opened);
   const compact = useCompactLayout();
@@ -1064,37 +838,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     id: string;
   } | null>(null);
   if (!settingsOpen && settingsFocus) setSettingsFocus(null);
-  const [memoryUnsavedEdit, setMemoryUnsavedEdit] = useState(false);
-  const [pendingMemoryLeave, setPendingMemoryLeave] = useState<
-    | { kind: "close" }
-    | { kind: "section"; section: SettingsSectionId; entered?: () => void }
-    | null
-  >(null);
-  const handleMemoryUnsavedEditChange = useCallback((dirty: boolean) => {
-    setMemoryUnsavedEdit(dirty);
-    if (!dirty) setPendingMemoryLeave(null);
-  }, []);
   const [leaveConnectionAction, setLeaveConnectionAction] = useState<
     "disconnect" | "forget" | null
   >(null);
   // UX goal 1: the strip opens the session configuration pane (§4.1/§4.2).
   const [sessionConfigOpen, setSessionConfigOpen] = useState(false);
-  const [activityOpen, setActivityOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
-  const [autonomyOpen, setAutonomyOpen] = useState(false);
   const [reasoningOpen, setReasoningOpen] = useState(false);
   const attachInputRef = useRef<HTMLInputElement>(null);
-  const [peersOpen, setPeersOpen] = useState(false);
-  // Reference TUI `peer_dock_collapsed` (event_loop.rs:1544-1551): the shell owns
-  // the fold, the dock only renders it. The Alt+P handler below flips it.
-  const [peerDockCollapsed, setPeerDockCollapsed] = useState(false);
-  // Judge r2 #4 (actions-06b H2): the dock row whose Answer action opened
-  // the real question card. Cleared on submit, dismiss, and when the row's
-  // request resolves.
-  const [peerAnswerRow, setPeerAnswerRow] = useState<PeerRosterEntry | null>(
-    null,
-  );
-  const [peerClearHint, setPeerClearHint] = useState<string | null>(null);
   const [historyView, setHistoryView] = useState<{
     binding: HistoryBinding;
     mode: HistoryMode;
@@ -1102,11 +853,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     authorityKey: string;
   } | null>(null);
   const protocolAuthorityRef = useRef(protocol.authorityKey);
-  const [inspectionView, setInspectionView] = useState<{
-    binding: InspectionBinding;
-    request: InspectionRequest;
-    authorityKey: string;
-  } | null>(null);
   const [resumeView, setResumeView] = useState<{
     binding: ResumeBinding;
     query: string;
@@ -1119,14 +865,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   } | null>(null);
   protocolAuthorityRef.current = protocol.authorityKey;
   const [profileExtensionsMode, setProfileExtensionsMode] = useState<
-    "skills" | "research" | "workflows" | null
+    "skills" | "workflows" | null
   >(null);
   const [inventoryMode, setInventoryMode] = useState<"tools" | "mcp" | null>(
     null,
   );
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId>("general");
-  const migratedAdminBookmark = useAdminBookmark(
+  useAdminBookmark(
     admin.status,
     settingsOpen,
     settingsSection,
@@ -1134,32 +880,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setSettingsSection,
     setSettingsFocus,
   );
-  // T-0924: from a "profile has no model" launch failure straight into the
-  // fix — the picker keeps its folder underneath.
   const openModelsSettings = () => {
     setSettingsSection("models");
     setSettingsOpen(true);
   };
   const [productRoute, setProductRoute] = useState<
-    | "discover"
-    | "fleet"
-    | "scheduled"
-    | "experts"
-    | "usage"
-    | "swarm"
-    | "recent-outputs"
-    | "inbox"
-    | null
-  >(() =>
-    swarmLocation(new URL(window.location.href)) !== null ? "swarm" : null,
-  );
-  useEffect(() => {
-    if (productRoute === "swarm") {
-      writeSwarmLocation(swarmLocation(new URL(window.location.href)) ?? "");
-    } else if (swarmLocation(new URL(window.location.href)) !== null) {
-      writeSwarmLocation(null);
-    }
-  }, [productRoute]);
+    "discover" | "recent-outputs" | null
+  >(null);
   const [discoveryChoice, setDiscoveryChoice] = useState<{
     authority: string;
     target: DiscoveryTarget | { kind: "connector-source" };
@@ -1168,31 +895,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     discoveryChoice?.authority === protocol.authorityKey
       ? discoveryChoice.target
       : null;
-  if (
-    discoveryChoice &&
-    !settingsOpen &&
-    !profileExtensionsMode &&
-    !(productRoute === "experts" && discoveryTarget?.kind === "team")
-  )
+  if (discoveryChoice && !settingsOpen && !profileExtensionsMode)
     setDiscoveryChoice(null);
-  const fleetRouteActive = productRoute === "fleet";
-  // Mount on first visit, then keep the user's fleet form across navigation.
-  const [hasOpenedFleet, setHasOpenedFleet] = useState(false);
-  useEffect(() => {
-    if (fleetRouteActive) setHasOpenedFleet(true);
-  }, [fleetRouteActive]);
-  const mountFleet = fleetRouteActive || hasOpenedFleet;
-  const scheduledRouteActive = productRoute === "scheduled";
   const discoverRouteActive = productRoute === "discover";
-  const expertsRouteActive = productRoute === "experts";
-  const usageRouteActive = productRoute === "usage";
   const recentOutputsRouteActive = productRoute === "recent-outputs";
-  const inboxRouteActive = productRoute === "inbox";
-  // A scheduled run to scroll to once its Session's timeline has it.
   const [revealTurnId, setRevealTurnId] = useState<string | null>(null);
-  /** Alt+D requests focus inside Fleet once the routed pane is visible. */
-  const [fleetBriefFocusRequest, setFleetBriefFocusRequest] = useState(0);
-  // §4.2: Advanced collapsed by default, remembered per browser.
   const [advancedOpen, setAdvancedOpen] = useState(() => {
     try {
       return window.localStorage.getItem("octoscode-web.advanced-open") === "1";
@@ -1207,28 +914,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         advancedOpen ? "1" : "0",
       );
     } catch {
-      // Storage may be unavailable (private mode); the choice just isn't
-      // remembered across reloads.
+      // ignore
     }
   }, [advancedOpen]);
-  /** §4.2: persist the Advanced fold per browser (write goes through the effect). */
   const setAdvancedOpenRemembered = (next: boolean) => setAdvancedOpen(next);
-  // UX5 (transcript-04b): per-tab fold + turn-activity state, plus the
-  // browser show-thinking preference that leads the session draft.
   const [turnActivityState, setTurnActivityState] =
     useState(initialActivityState);
-  // Round 3 item 2 (judge #2): the Start sequencer's pending submit. Start is
-  // the ONLY implicit acquisition — with no held seat the FIRST Start calls
-  // acquire and defers the dispatch; the effect below fires it exactly once
-  // when the seat proof lands.
-  const [fleetStartPending, setFleetStartPending] =
-    useState<FleetStartSequencerState>({ kind: "idle" });
-  const [nativeFleetStartState, setNativeFleetStartState] = useState<
-    FleetStartState | undefined
-  >(undefined);
-  const [fleetGatherState, setFleetGatherState] = useState<
-    "idle" | "busy" | "queued" | "empty" | "blocked" | "stale" | "failed"
-  >("idle");
   const [showThinkingPreference] = useState(() =>
     parseShowThinking(
       browserLocalStorage()?.getItem(SHOW_THINKING_KEY) ?? null,
@@ -1265,90 +956,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             : ({ kind: "assistant-delta", atMs: Date.now() } as const);
     setTurnActivityState((current) => turnActivity(current, event));
   }, [conversation.timeline]);
-  // Round 3 item 2: the awaited seat landed — fire the deferred dispatch
-  // exactly once (the pending is consumed before the sink runs, so a re-render
-  // can never double-dispatch).
-  useEffect(() => {
-    if (fleetStartPending.kind !== "awaiting-seat") return;
-    const next = fleetStartOnSeatHeld({
-      state: fleetStartPending,
-      seatHeld: session.peerController?.seatHeld === true,
-      sink: {
-        onAcquireSeat: () => session.peerController?.onAcquireSeat?.(),
-        onDispatch: (dispatch) => {
-          setFleetStartPending({ kind: "idle" });
-          session.peerController?.onDispatch?.(dispatch);
-        },
-      },
-    });
-    if (next === null) setFleetStartPending({ kind: "idle" });
-    // Keyed on the SEAT FACT (not the controller object identity) plus the
-    // pending submit itself.
-  }, [
-    session.peerController?.seatHeld,
-    fleetStartPending,
-    session.peerController,
-  ]);
-  /**
-   * Round 3 item 6 (judge #4, actions-06b H3/H7): the dock/Fleet PRODUCT row
-   * sink. The command arrives PRE-BUILT with the row's REAL pending ids
-   * (PeerDock builds it; Fleet builds it below) — this sink only needs a
-   * held seat and a targetable row, then routes ONE frame through the same
-   * console seam (`onRowAction` with the roster row that owns the command).
-   */
-  const sendProductRowAction = (
-    entry: PeerRosterEntry,
-    command: PeerControlCommand,
-  ) => {
-    const controller = session.peerController;
-    const target = controller?.roster.find((row) => row.slug === entry.slug);
-    if (!controller || !target) return;
-    controller.onRowAction?.(
-      target,
-      // The phone grants one request at most.
-      remote ? onceOnlyRowCommand(command) : command,
-    );
-  };
-  // H6: drop a stale Answer row once its request resolved (requestId cleared).
-  useEffect(() => {
-    if (peerAnswerRow && peerAnswerRow.requestId === null)
-      setPeerAnswerRow(null);
-  }, [peerAnswerRow]);
-  // Round 4 B: THIS app's stable controller identity — the same id every
-  // acquire from this browser presents (stablePeerDriverId).
-  const ownDriverId = useMemo(
-    () => stablePeerDriverId(browserLocalStorage()),
-    [],
-  );
-  // Round 4 B: classify the observed holder. A binding under OUR id (a peer
-  // this app started) is SELF — never "another app". Only a foreign/parked
-  // holder is foreign.
-  const disclosedDriver =
-    session.driverInventory.kind === "complete"
-      ? session.driverInventory.disclosure
-      : null;
-  const seatHolder = seatHolderKind({
-    mode: disclosedDriver?.mode ?? "internal",
-    bindingDriverId: disclosedDriver?.binding?.driverId ?? null,
-    ownDriverId,
-  });
-  const externalControl = disclosedDriver?.mode === "external";
-  const liveExternalLease =
-    externalControl &&
-    (disclosedDriver.binding?.leaseExpiresAtMs ?? 0) > Date.now();
-  const parkedSeat = externalControl && !liveExternalLease;
-  const selfSeatHeld = seatHolder === SEAT_HOLDER_SELF;
-  // §4.2 banner/Advanced: whether the pane should offer Resume chat (§5.2
-  // case 3: a foreign/parked holder owns the session and chat is refused).
-  const foreignSeatHeld = seatHolder === SEAT_HOLDER_FOREIGN;
-  const [resumeChatBusy, setResumeChatBusy] = useState(false);
-  // §6 recovery: a refused Resume chat keeps the affordance offered (Retry);
-  // the failure is surfaced, never swallowed, and the draft is kept by the
-  // seam (composerDrafts).
-  const [resumeChatFailed, setResumeChatFailed] = useState<string | null>(null);
-  // Design §3: Fleet is a destination that REPLACES the chat pane; Back
-  // returns to the previously selected session (the route is view state, the
-  // session selection is untouched by entering/leaving Fleet).
   const onBackFromProductRoute = () => {
     setProductRoute(null);
   };
@@ -1377,9 +984,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     launchId: string;
     defaults: SessionDefaults;
   } | null>(null);
-  const [conversationTab, setConversationTab] = useState<"chat" | "trajectory">(
-    "chat",
-  );
   const [workspacePicker, setWorkspacePicker] = useState<{
     open: boolean;
     view: WorkspacePickerView;
@@ -1499,18 +1103,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     },
   };
 
-  const [notificationId, setNotificationId] = useState(() =>
-    new URLSearchParams(window.location.search).get("notification"),
-  );
   const [savedLink, setSavedLink] = useState(() => {
     const url = new URL(window.location.href);
-    if (swarmLocation(url) !== null) return null;
     const key = url.searchParams.get("s");
     return key ? { key, reference: parseSavedSessionReference(key) } : null;
   });
   const [groupLink, setGroupLink] = useState(() => {
     const url = new URL(window.location.href);
-    return url.searchParams.has("s") || swarmLocation(url) !== null
+    return url.searchParams.has("s")
       ? null
       : url.searchParams.get("session_ref");
   });
@@ -1558,26 +1158,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   >(null);
   const autoLinkAttempted = useRef(false);
   const codingCapabilities = codingProductCapabilities(session.capabilities);
-  const nativeFleetSupported =
-    supportsMethod(session.capabilities, "peer/prepare") &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_OPEN) &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.TURN_START);
-  const nativeFleetControlsSupported =
-    supportsMethod(session.capabilities, "turn/steer") &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.TURN_INTERRUPT) &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.APPROVAL_RESPOND);
-  const nativeFleetGatherSupported = supportsMethod(
-    session.capabilities,
-    "peer/gather",
-  );
-  // Expert teams stage, open and start members, then read them back.
-  const expertTeamsSupported =
-    nativeFleetSupported && nativeFleetGatherSupported;
-  const externalFleetSupported =
-    peerControlAdmitted(session.capabilities) &&
-    peerDispatchAdmitted(session.capabilities);
-  const nativeFleetActive = nativeFleetSupported && !externalFleetSupported;
-  const fleetSupported = nativeFleetSupported || externalFleetSupported;
   // WEB-WORKSPACE-BROWSER-CONTRACT-5000 §Gate: null unless the server
   // advertises `onboarding.workspace_browse.v1`, and the picker shows no
   // browsing affordance at all without an adapter.
@@ -1616,52 +1196,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const skillsSettingsAvailable =
     Boolean(protocol.client && session.opened) &&
     supportsMethod(session.capabilities, APPUI_SKILL_METHODS.LIST);
-  const memorySettingsAvailable =
-    Boolean(protocol.client && session.opened) &&
-    supportsFeature(
-      session.capabilities,
-      CORE_UI_FEATURES.AUXILIARY_REST_TO_WS_V1,
-    ) &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.MEMORY_OVERVIEW);
   const connectorsSettingsAvailable =
     Boolean(protocol.client && session.opened) &&
     supportsMethod(session.capabilities, APPUI_INVENTORY_METHODS.MCP);
-  const scheduledTasksAvailable =
-    !teamReviewer &&
-    Boolean(protocol.client && session.opened) &&
-    supportsFeature(
-      session.capabilities,
-      CORE_UI_FEATURES.AUXILIARY_REST_TO_WS_V1,
-    ) &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.CRON_LIST);
   const skillsProfileId =
-    session.opened?.active_profile_id?.trim() || protocol.profileId.trim();
-  const memoryProfileId =
     session.opened?.active_profile_id?.trim() || protocol.profileId.trim();
   const settingsProfileId =
     session.opened?.active_profile_id?.trim() || protocol.profileId.trim();
-  const [confirmedPrincipal, setConfirmedPrincipal] = useState<{
-    endpoint: string;
-    token: string;
-    id: string;
-  } | null>(null);
-  const authenticatedMemoryProfileId =
-    session.authenticated &&
-    confirmedPrincipal?.endpoint === connection.endpoint &&
-    confirmedPrincipal.token === connection.token
-      ? confirmedPrincipal.id
-      : null;
-  const archiveScope =
-    !remote && authenticatedMemoryProfileId
-      ? durableDraftScope(connection.endpoint, authenticatedMemoryProfileId)
-      : null;
-  const archiveSelection = useMemo(
-    () =>
-      archiveScope
-        ? { scope: archiveScope, tabFile: null as File | null }
-        : null,
-    [archiveScope],
-  );
   // Downloads for files delivered in the open Session, through the
   // authenticated blob API (`/api/files`) the composer uploads through.
   const attachmentSessionId = session.opened?.session_id ?? "";
@@ -1708,10 +1249,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     attachmentProfileId,
     attachmentWorkspaceRoot,
   ]);
-  const autonomyAvailable = commandSuggestions(
-    "/",
-    session.opened?.capabilities,
-  ).some((command) => command.intent === "autonomy");
   const [deletedSessionIds, setDeletedSessionIds] = useState<readonly string[]>(
     [],
   );
@@ -1884,43 +1421,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ),
     [chatCatalog.sessions, deletedSessionIds],
   );
-  // The usage page lists this profile's catalog rows, one per Session.
-  const usageSessions = useMemo(() => {
-    const rows = new Map<
-      string,
-      { sessionId: string; title: string | null; updatedAt: number | null }
-    >();
-    for (const workspace of visibleCatalog.values()) {
-      for (const row of workspace.sessions) {
-        if (row.profileId !== catalogProfileId || rows.has(row.sessionId))
-          continue;
-        rows.set(row.sessionId, {
-          sessionId: row.sessionId,
-          title: row.title,
-          updatedAt: row.updatedAt,
-        });
-      }
-    }
-    return [...rows.values()];
-  }, [visibleCatalog, catalogProfileId]);
-  const storageSessions = useMemo(() => {
-    const rows = new Map(
-      usageSessions.map((row) => [
-        row.sessionId,
-        { sessionId: row.sessionId, title: row.title },
-      ]),
-    );
-    for (const row of chatSessions) {
-      if (row.profileId === catalogProfileId) rows.set(row.sessionId, row);
-    }
-    const current = session.opened;
-    if (current && !rows.has(current.session_id))
-      rows.set(current.session_id, {
-        sessionId: current.session_id,
-        title: null,
-      });
-    return [...rows.values()];
-  }, [usageSessions, chatSessions, catalogProfileId, session.opened]);
   // The sidebar already receives the server catalog separately. Pass the
   // tab's own references here so the same server rows aren't merged twice.
   const sidebarKnownSessions = useMemo(() => {
@@ -2045,12 +1545,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     attachmentWorkspaceRoot,
     t,
   ]);
-  // T-0082: peers staged before a reload are only listed as Sessions; let the
-  // coordinator ask the server which of them are peers and whose.
-  const notePeerSessions = peers.noteSessions;
-  useEffect(() => {
-    notePeerSessions(navigableSessions.map((ref) => ref.sessionId));
-  }, [navigableSessions, notePeerSessions]);
   // ---- Phone remote control -------------------------------------------
   const remoteServerLink = remoteLink(session.server);
   const chatPrompt = conversation.timeline.find(
@@ -2150,8 +1644,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return sessionOverviewRows(catalog, live).flatMap((row) => {
       if (
         row.profileId !== catalogProfileId ||
-        deletedSessionIds.includes(row.sessionId) ||
-        peers.directory.has(row.sessionId)
+        deletedSessionIds.includes(row.sessionId)
       )
         return [];
       // The retained stream can settle before the directory refresh arrives.
@@ -2168,7 +1661,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     chatSessions,
     catalogProfileId,
     deletedSessionIds,
-    peers.directory,
   ]);
   useAppBadge(
     activityRows
@@ -2305,18 +1797,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }
   };
   // -----------------------------------------------------------------------
-  const activeProfileId = session.opened?.active_profile_id;
-  // Counted once: a nested scan here ran on every render and was quadratic
-  // in the listed sessions (N70).
-  const activityTargets = useMemo(() => {
-    const listed = new Map<string, number>();
-    for (const ref of navigableSessions)
-      listed.set(ref.sessionId, (listed.get(ref.sessionId) ?? 0) + 1);
-    return navigableSessions.filter(
-      (ref) =>
-        ref.profileId === activeProfileId && listed.get(ref.sessionId) === 1,
-    );
-  }, [navigableSessions, activeProfileId]);
 
   // The pairing card stays up until the connect it started settles, so a
   // paired operator is never shown a box asking for a token they already have.
@@ -2431,7 +1911,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   }, [session.authenticated]);
 
   useEffect(() => {
-    setConfirmedPrincipal(null);
     if (!session.authenticated) return;
     const request = new AbortController();
     principalRequestRef.current = request;
@@ -2450,11 +1929,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         const migrateTabDrafts = draftPrincipalRef.current === null;
         tabRecentsAreUsersRef.current =
           migrateTabDrafts || draftPrincipalRef.current === principal;
-        setConfirmedPrincipal({
-          endpoint: connection.endpoint,
-          token: connection.token,
-          id: principal,
-        });
         draftPrincipalRef.current = principal;
         rememberDraftPrincipal(
           browserStorage("sessionStorage"),
@@ -2587,22 +2061,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         : next;
     });
   }, [session.connected, session.opened]);
-
-  useEffect(() => {
-    if (
-      conversationTab === "trajectory" &&
-      !work.supervision.planAvailable &&
-      !work.supervision.taskListAvailable &&
-      !work.supervision.statusAvailable
-    ) {
-      setConversationTab("chat");
-    }
-  }, [
-    conversationTab,
-    work.supervision.planAvailable,
-    work.supervision.taskListAvailable,
-    work.supervision.statusAvailable,
-  ]);
 
   useEffect(() => {
     if (
@@ -2754,69 +2212,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionOpenForShortcuts]);
 
-  // and rejects Ctrl/Meta, and matches the physical `code` (macOS Option+P is a
-  // dead key). The fold is CONTROLLED shell state — PeerDock only renders it.
-  useEffect(() => {
-    const onPeerDockKeyDown = (event: KeyboardEvent) => {
-      if (matchKeyboardParityShortcut(event)?.id === "toggle-peer-dock") {
-        // §8: never steal a chord a text control or dialog owns.
-        if (shortcutTargetSuppressed(event.target)) return;
-        event.preventDefault();
-        setPeerDockCollapsed((collapsed) => !collapsed);
-      }
-    };
-    window.addEventListener("keydown", onPeerDockKeyDown);
-    return () => window.removeEventListener("keydown", onPeerDockKeyDown);
-  }, []);
-
-  // Alt+D opens Fleet and focuses Brief when starting peers is supported,
-  // otherwise its availability notice or Back. Match the physical code
-  // because macOS Option+D is a dead key.
-  useEffect(() => {
-    const onFocusDispatchKeyDown = (event: KeyboardEvent) => {
-      if (matchKeyboardParityShortcut(event)?.id !== "focus-dispatch") return;
-      // §8: never steal a chord a text control or dialog owns.
-      if (shortcutTargetSuppressed(event.target)) return;
-      if (!fleetSupported) return;
-      event.preventDefault();
-      setProductRoute("fleet");
-      // The Fleet pane is `hidden` until the route is active and a HIDDEN
-      // element cannot take focus, so the focus cannot land inside this
-      // handler: it is requested here and applied once the route has flipped
-      // (the effect below).
-      setFleetBriefFocusRequest((request) => request + 1);
-    };
-    window.addEventListener("keydown", onFocusDispatchKeyDown);
-    return () => window.removeEventListener("keydown", onFocusDispatchKeyDown);
-  }, [fleetSupported]);
-  // Wait only for the lazy Fleet surface to mount. An unavailable Start form
-  // has an immediate focus target, so it does not exhaust the frame retries.
-  useEffect(() => {
-    if (fleetBriefFocusRequest === 0 || !fleetRouteActive) return;
-    let cancelled = false;
-    let attempts = 0;
-    const attempt = () => {
-      if (cancelled) return;
-      const target =
-        document.querySelector<HTMLElement>(
-          '[data-fleet-field="brief"], [data-fleet-start-unavailable="true"]',
-        ) ??
-        (document.querySelector(".fleet-empty-session")
-          ? document.querySelector<HTMLElement>('[data-fleet-back="true"]')
-          : null);
-      if (target) {
-        target.focus();
-        return;
-      }
-      if (attempts++ > 60) return;
-      window.requestAnimationFrame(attempt);
-    };
-    attempt();
-    return () => {
-      cancelled = true;
-    };
-  }, [fleetBriefFocusRequest, fleetRouteActive]);
-
   const [permissionRetryBusyTurnId, setPermissionRetryBusyTurnId] = useState<
     string | null
   >(null);
@@ -2827,67 +2222,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     key: string;
     message: string;
   } | null>(null);
-  const openPeerResult = (peer: PeerRosterEntry) => {
-    if (draftCapacityBlocked) return;
-    void workspaceProduct
-      .openSession({
-        sessionId: peer.identity,
-        cwd: peer.cwd,
-        profileId: peer.profileId,
-        resolveLaunch: false,
-      })
-      .then((outcome) => {
-        if (outcome !== "opened") return;
-        if (compact) setSidebarCollapsed(true);
-        revealRemoteSession();
-      });
-  };
-  const readOnlyPeer =
-    peerReadonlySlug(peers.readonlyRows, session.opened?.session_id ?? null) !==
-    null;
-  const spending = useSpendingLimits(
-    session.connected ? protocol.client : null,
-    catalogProfileId,
-    session.opened?.session_id,
-    protocol.authorityKey,
-    conversation.queue.active?.turnId ?? null,
-    t,
-  );
-  function openInspection(request: InspectionRequest) {
-    const authorityKey = protocol.authorityKey;
-    void protocol
-      .inspectionBinding()
-      .then((binding) => {
-        if (
-          protocolAuthorityRef.current === authorityKey &&
-          binding.isCurrent()
-        )
-          setInspectionView({ binding, request, authorityKey });
-      })
-      .catch((error: unknown) => {
-        conversation.setTimeline((current) =>
-          addSystemMessage(
-            current,
-            `inspection:${randomUUID()}`,
-            t("Inspection unavailable"),
-            bindingFailureBody(
-              error,
-              "The session changed. Open the inspector again.",
-              t,
-            ),
-            "error",
-            failureFacts(error),
-          ),
-        );
-      });
-  }
-  const viewRememberedApprovals =
-    session.connected &&
-    session.opened &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.APPROVAL_SCOPES_LIST)
-      ? () => openInspection({ kind: "approval-scopes" })
-      : undefined;
-
   function openHistory(mode: HistoryMode, editMessage?: EditMessage) {
     const authorityKey = protocol.authorityKey;
     void protocol
@@ -2981,7 +2315,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const submit = async (
     override?: string | RecoveryPrompt | { held: HeldMessage },
     queueOnly = false,
-    spendingChecked = false,
+    _spendingChecked = false,
     expectedSteerTurn?: string,
   ): Promise<void> => {
     if (teamReviewer) return;
@@ -3006,7 +2340,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ? []
       : (conversation.attachments?.getSnapshot().entries ?? []);
     if (!text) {
-      conversation.btw?.dismiss();
       if (attachedFiles.length)
         noteAttachment(t("Tell Octos what to do with the attached files."));
       return;
@@ -3021,10 +2354,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       !session.connected ||
       !opened ||
       !activeSessionKey ||
-      readOnlyPeer ||
       !text ||
-      // #56: another tab owns this session's lock — dispatching here
-      // would interleave with it. Take over (banner button) to regain.
       tabLock.state.kind === "held-elsewhere" ||
       mutationLeases.current!.held(profileMutationScope) ||
       workspaceProduct.transitioning
@@ -3043,14 +2373,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ((recovery || held) && intent.kind !== "prompt")
     )
       return;
-    // Nothing that can start model work runs before the server confirms this
-    // session's permission default; the composer notice says why.
     if (
       permissionDefaultGate &&
-      (intent.kind === "prompt" ||
-        intent.kind === "btw" ||
-        intent.kind === "gather" ||
-        intent.kind === "native-review")
+      (intent.kind === "prompt" || intent.kind === "native-review")
     )
       return;
     if (intent.kind === "prompt" && conversation.turnRecovery) return;
@@ -3102,40 +2427,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     // its own receipt.
     if (
       safety.permissionHeld(opened.session_id) &&
-      (intent.kind === "prompt" ||
-        intent.kind === "btw" ||
-        intent.kind === "gather" ||
-        intent.kind === "native-review")
+      (intent.kind === "prompt" || intent.kind === "native-review")
     )
       return;
-    if (
-      spending.enabled &&
-      !spendingChecked &&
-      (intent.kind === "prompt" ||
-        intent.kind === "btw" ||
-        intent.kind === "gather")
-    ) {
-      const originalDraft = draftRef.current;
-      const originalTimeline = conversation.timeline;
-      const attachments = conversation.attachments?.getSnapshot().entries;
-      const stillCurrent = () =>
-        activeSessionKeyRef.current === activeSessionKey &&
-        (!recovery || latestRecoveryTimeline.current === originalTimeline) &&
-        draftRef.current === originalDraft &&
-        conversation.attachments?.getSnapshot().entries === attachments;
-      if (await spending.allowSend(stillCurrent)) {
-        // Recheck the current permissions, attachments and session lock after the ledger read.
-        await latestSubmit.current?.(
-          override,
-          queueOnly,
-          true,
-          expectedSteerTurn,
-        );
-      }
-      return;
-    }
-    // Local admission may reject an incomplete upload or a retired Session.
-    // Keep the original text and image drafts until that admission succeeds.
     if (
       intent.kind === "prompt" &&
       !(held
@@ -3150,11 +2444,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     )
       return;
     if (intent.kind === "prompt") noteAttachment(null);
-    if (
-      intent.kind === "btw" &&
-      conversation.askBtw(intent.question) !== "accepted"
-    )
-      return;
 
     if (appliedTemplate && !held) {
       setTemplateNotice(null);
@@ -3217,8 +2506,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       case "prompt":
         jumpToLatest();
         return;
-      case "btw":
-        return;
       case "theme":
       case "language":
         setSettingsSection("general");
@@ -3239,13 +2526,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         conversation.setSteeringEnabled(intent.value);
         return;
       case "cost":
-        setConversationTab("trajectory");
-        void work.refresh();
-        return;
-      case "threads":
       case "approval-scopes":
-      case "turn":
-        openInspection(intent);
+        setSettingsSection("general");
+        setSettingsOpen(true);
         return;
       case "resume": {
         const authorityKey = protocol.authorityKey;
@@ -3279,14 +2562,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       case "interrupt":
         void conversation.interrupt();
         return;
-      case "activity":
-        setActivityOpen(true);
-        return;
       case "context":
         setContextOpen(true);
-        return;
-      case "autonomy":
-        setAutonomyOpen(true);
         return;
       case "thinking":
         setReasoningOpen(true);
@@ -3296,52 +2573,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         return;
       case "attach":
         openAttachmentPicker();
-        return;
-      case "peers":
-        // TUI parity 2500 §2 `/peer clear`: prune the ACTIVE record's FINISHED
-        // rows through the coordinator and announce the count; a bare `/peer`
-        // still opens the dialog.
-        if (intent.clear) {
-          setPeerClearHint(t(peerClearAnnouncement(peers.clearFinished())));
-          return;
-        }
-        setPeersOpen(true);
-        return;
-      case "gather":
-        void peers
-          .gather(
-            intent.slugs,
-            () => !mutationLeases.current!.held(profileMutationScope),
-          )
-          .then((outcome) => {
-            if (outcome === "queued") return;
-            conversation.setTimeline((current) =>
-              addSystemMessage(
-                current,
-                `gather:${randomUUID()}`,
-                t("Peer gather"),
-                outcome === "empty"
-                  ? t("No peers staged on the blackboard.")
-                  : t(
-                      "Peer synthesis was not queued. Check this Session’s authority and write availability, then retry.",
-                    ),
-                outcome === "empty" ? "info" : "error",
-              ),
-            );
-          })
-          .catch(() => {
-            conversation.setTimeline((current) =>
-              addSystemMessage(
-                current,
-                `gather:${randomUUID()}`,
-                t("Peer gather unavailable"),
-                t(
-                  "No synthesis was queued. Retry from the current Session connection.",
-                ),
-                "error",
-              ),
-            );
-          });
         return;
       case "undo":
       case "rewind":
@@ -3379,7 +2610,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         return;
       }
       case "skills":
-      case "research":
         setProfileExtensionsMode(intent.kind);
         return;
       case "tools":
@@ -3407,7 +2637,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         });
         return;
       case "status": {
-        const runtimeModel = work.supervision.runtimeStatus?.model;
         const profileDefault = models.state.models.find(
           (model) => model.selected,
         );
@@ -3415,7 +2644,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         showLocalReport({
           kind: "status",
           workspace: opened.workspace_root ?? undefined,
-          runtimeModel: runtimeModel?.title ?? runtimeModel?.model,
+          runtimeModel: undefined,
           profileDefault: profileDefault?.title ?? profileDefault?.model,
           permission: currentPermission
             ? {
@@ -3463,12 +2692,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   latestSubmit.current = submit;
 
   const switchToWriteAndContinue = async (denial: ReadOnlyDenial) => {
-    if (
-      readOnlyPeer ||
-      permissionRetryBusyTurnId ||
-      !safety.permission.editable
-    )
-      return;
+    if (permissionRetryBusyTurnId || !safety.permission.editable) return;
     const client = protocol.client;
     const opened = session.opened;
     const option = writeOption;
@@ -3479,7 +2703,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       activeSessionClientRef.current === client &&
       openedSessionIdRef.current === opened.session_id &&
       activeSessionKeyRef.current === retryKey;
-    if (spending.enabled && !(await spending.allowSend(ownerIsCurrent))) return;
     setPermissionRetryBusyTurnId(denial.turnId);
     setReadOnlyNoticeError(null);
     try {
@@ -3547,10 +2770,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       };
   } else activeTurnWaitRef.current = null;
   useEffect(() => {
-    if (!activeTurnId && !liveExternalLease) return;
+    if (!activeTurnId) return;
     const timer = window.setInterval(() => setWaitNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
-  }, [activeTurnId, liveExternalLease]);
+  }, [activeTurnId]);
   const longWait = activityLabel
     ? waitingFeedback({
         activityLabel,
@@ -3583,20 +2806,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     ),
   );
   useEffect(() => {
-    if (
-      !hasUnfinishedWork &&
-      draftSaved &&
-      !cleanupFailed &&
-      !memoryUnsavedEdit
-    )
-      return;
+    if (!hasUnfinishedWork && draftSaved && !cleanupFailed) return;
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
-  }, [hasUnfinishedWork, draftSaved, cleanupFailed, memoryUnsavedEdit]);
+  }, [hasUnfinishedWork, draftSaved, cleanupFailed]);
   const navigationPending = workspaceProduct.pendingNavigation;
   const suggestedCommands =
     commandPaletteDismissed || navigationPending
@@ -3775,12 +2992,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     files: readonly { status: string }[],
   ) => {
     const opened = session.opened;
-    if (
-      !opened ||
-      !activeSessionKey ||
-      readOnlyPeer ||
-      tabLock.state.kind === "held-elsewhere"
-    )
+    if (!opened || !activeSessionKey || tabLock.state.kind === "held-elsewhere")
       return;
     if (
       resolveComposerIntent(text, opened.capabilities, null).kind !== "prompt"
@@ -4037,161 +3249,28 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       session.opened &&
       supportsMethod(session.opened.capabilities, INSTRUCTIONS_READ),
     );
-  const browserAdvertised = Boolean(
-    session.opened && supportsSessionBrowserView(session.opened.capabilities),
+  const [chatPanelTab, setChatPanelTab] = useState<"outputs" | "instructions">(
+    "outputs",
   );
-  const browserProbeScopeKey = session.opened
-    ? JSON.stringify([
-        connection.endpoint,
-        session.opened.active_profile_id ?? "",
-        session.opened.session_id,
-        session.opened.workspace_root ?? "",
-        session.opened.session_ref ?? "",
-      ])
-    : null;
-  const [browserProbe, setBrowserProbe] = useState<{
-    scopeKey: string;
-    sessionRef: string;
-    state: SessionBrowserState | null;
-    authorized: boolean;
-    everAuthorized: boolean;
-    deniedReason: "denied" | "access_revoked" | null;
-    deniedDetail: string | null;
-  } | null>(null);
-  useEffect(() => {
-    const opened = session.opened;
-    const client = protocol.client;
-    if (
-      !session.connected ||
-      !opened ||
-      !client ||
-      !browserAdvertised ||
-      !browserProbeScopeKey
-    )
-      return;
-    const controller = new AbortController();
-    const targetScopeKey = browserProbeScopeKey;
-    const targetSessionId = opened.session_id;
-    void client
-      .resolveSessionBrowserRef(
-        opened.capabilities,
-        {
-          openedSessionRef: opened.session_ref,
-          profileId: opened.active_profile_id,
-          sessionId: targetSessionId,
-          cwd: opened.workspace_root,
-        },
-        controller.signal,
-      )
-      .then((sessionRef) => {
-        if (controller.signal.aborted) return;
-        if (!sessionRef) {
-          setBrowserProbe((current) =>
-            current?.scopeKey === targetScopeKey ? current : null,
-          );
-          return;
-        }
-        return client.readSessionBrowser(sessionRef).then(
-          (state) => {
-            if (controller.signal.aborted) return;
-            setBrowserProbe({
-              scopeKey: targetScopeKey,
-              sessionRef,
-              state,
-              authorized: true,
-              everAuthorized: true,
-              deniedReason: null,
-              deniedDetail: null,
-            });
-          },
-          (error: unknown) => {
-            if (controller.signal.aborted) return;
-            if (classifySessionBrowserRpcError(error) === "denied") {
-              const denied = readBrowserDeniedInfo(error);
-              setBrowserProbe((current) => ({
-                scopeKey: targetScopeKey,
-                sessionRef,
-                state: null,
-                authorized: false,
-                everAuthorized:
-                  current?.scopeKey === targetScopeKey
-                    ? current.everAuthorized
-                    : false,
-                deniedReason: denied.reason,
-                deniedDetail: denied.detail,
-              }));
-              return;
-            }
-            setBrowserProbe((current) =>
-              current?.scopeKey === targetScopeKey
-                ? { ...current, authorized: false }
-                : null,
-            );
-          },
-        );
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setBrowserProbe((current) =>
-          current?.scopeKey === targetScopeKey
-            ? { ...current, authorized: false }
-            : null,
-        );
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [
-    browserAdvertised,
-    browserProbeScopeKey,
-    protocol.authorityKey,
-    protocol.client,
-    session.connected,
-    session.opened,
-  ]);
-  const currentBrowserProbe =
-    browserProbeScopeKey && browserProbe?.scopeKey === browserProbeScopeKey
-      ? browserProbe
-      : null;
-  const [chatPanelTab, setChatPanelTab] = useState<
-    "outputs" | "browser" | "instructions"
-  >("outputs");
   const selectedPanelTab = chatOnScreen ? chatPanelTab : panelLayout.tab;
-  const browserAvailable =
-    browserAdvertised &&
-    Boolean(
-      currentBrowserProbe &&
-      (currentBrowserProbe.authorized ||
-        currentBrowserProbe.deniedReason !== null ||
-        (currentBrowserProbe.everAuthorized && selectedPanelTab === "browser")),
-    );
   const activePanelTab =
-    (selectedPanelTab === "instructions" && !instructionsAvailable) ||
-    (selectedPanelTab === "browser" && !browserAvailable)
+    selectedPanelTab === "instructions" && !instructionsAvailable
       ? chatOnScreen
         ? "outputs"
         : "overview"
       : selectedPanelTab;
-  const chatOutputsOnly =
-    chatOnScreen && !instructionsAvailable && !browserAvailable;
+  const chatOutputsOnly = chatOnScreen && !instructionsAvailable;
   const panelOpen = compact
     ? panelDrawerOpen
     : chatOnScreen
       ? chatPanelOpen
       : panelLayout.open;
-  useEffect(() => {
-    if (panelLayout.tab === "automation" && !autonomyAvailable) {
-      setPanelLayout((current) => ({ ...current, tab: "overview" }));
-    }
-  }, [autonomyAvailable, panelLayout.tab]);
   const showPanel = (tab: SessionPanelTab, overlay = compact) => {
     if (chatOnScreen) {
       setChatPanelTab(
         tab === "instructions" && instructionsAvailable
           ? "instructions"
-          : tab === "browser" && browserAvailable
-            ? "browser"
-            : "outputs",
+          : "outputs",
       );
       if (overlay) setPanelDrawerOpen(true);
       else setChatPanelOpen(true);
@@ -4229,8 +3308,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     [conversation.timeline, session.opened?.session_id],
   );
   const livePlan =
-    work.supervision.plan ??
-    (textPlan && !textPlan.ended ? textPlan.plan : null);
+    work.plan ?? (textPlan && !textPlan.ended ? textPlan.plan : null);
   const [lastPlan, setLastPlan] = useState<{
     key: string | null;
     plan: PlanUpdated;
@@ -4244,7 +3322,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         lastPlan?.key === activeSessionKey ? lastPlan.plan : null,
         textPlan?.ended ? textPlan.plan : null,
       );
-  const planAvailable = work.supervision.planAvailable || Boolean(textPlan);
+  const planAvailable = work.planAvailable || Boolean(textPlan);
   // Files Octos sent with its replies (user uploads are inputs, not outputs).
   const deliveredFiles = useMemo(
     () => [
@@ -4256,50 +3334,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     ],
     [conversation.timeline],
   );
-  // N84: delivery versions per path (2+ deliveries only) and the session's
-  // byte shelf; see delivery-versions.ts for why old copies live client-side.
-  const versionsByPath = useMemo(
-    () => deliveryVersionsByPath(conversation.timeline),
-    [conversation.timeline],
-  );
-  const deliveryBytesRef = useRef(new DeliveryBytesCache());
-  const [comparePath, setComparePath] = useState<string | null>(null);
-  const deliveryCaptureRef = useRef(new Set<string>());
-  useEffect(() => {
-    // Capture each text-ish delivery's bytes at its event, while the server
-    // still serves exactly that copy: a later delivery of the same path
-    // overwrites it (Core's delivered_copy_path is deterministic per path).
-    if (!attachmentAccess) return;
-    // No cleanup: a capture must outlive unrelated re-renders — cancelling on
-    // the next fold would drop the very copy a later delivery overwrites.
-    for (const entry of conversation.timeline) {
-      if (entry.kind !== "assistant") continue;
-      for (const path of entry.media ?? []) {
-        const key = `${path}#${entry.id}`;
-        if (deliveryCaptureRef.current.has(key)) continue;
-        if (compareModeFor(path) === "meta") continue;
-        // Capture only a version whose size the server already reported and
-        // that fits the shelf; unknown sizes are never auto-read (the
-        // delivered-file preview guarantee: no unannounced byte transfer). A
-        // zero here is Core's "reader refused, size not listed" placeholder,
-        // not a real empty file.
-        const size = attachmentSizeMetadataRef.current.get(path);
-        if (size === undefined || size === 0 || size > DELIVERY_CAPTURE_BYTES)
-          continue;
-        deliveryCaptureRef.current.add(key);
-        void attachmentAccess
-          .download(path)
-          .then((blob) => blob.text())
-          .then((text) => {
-            if (text.length <= DELIVERY_CAPTURE_BYTES)
-              deliveryBytesRef.current.set(key, text);
-          })
-          .catch(() => {
-            // Unreadable now: the dialog reports the version as unavailable.
-          });
-      }
-    }
-  }, [conversation.timeline, attachmentAccess]);
   const panelColumn =
     !compact &&
     panelOpen &&
@@ -4325,40 +3359,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const turnUndoScope = activeSessionKey
     ? JSON.stringify([connection.endpoint, activeSessionKey])
     : null;
-  // N12/T-0763: read snapshot truth once per opened Code session. Only a
-  // server that lists snapshots (available) while reporting them off
-  // (enabled=false) earns the note; the write-permission check happens at
-  // render, so a read-only session never claims files will change.
-  useEffect(() => {
-    setSnapshotNotice("hidden");
-    const client = protocol.client;
-    const opened = session.opened;
-    const capabilities = session.capabilities;
-    if (!activeSessionKey || !client || !opened || !capabilities) return;
-    if (chatOnScreen) return;
-    if (!supportsMethod(capabilities, APPUI_SNAPSHOT_METHODS.LIST)) return;
-    if (sessionStorage.getItem(`snapshot-notice:${activeSessionKey}`)) return;
-    let cancelled = false;
-    void client
-      .historyCommands(opened.session_id, capabilities)
-      .then((commands) => commands.listSnapshots())
-      .then((list) => {
-        if (!cancelled && !list.enabled && list.available)
-          setSnapshotNotice("show");
-      })
-      .catch(() => {
-        // A refused read shows nothing; the undo control reports its own state.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    activeSessionKey,
-    chatOnScreen,
-    protocol.client,
-    session.capabilities,
-    session.opened,
-  ]);
   const turnUndoAvailable =
     supportsMethod(session.capabilities, APPUI_SNAPSHOT_METHODS.LIST) &&
     supportsMethod(session.capabilities, APPUI_SNAPSHOT_METHODS.RESTORE);
@@ -4409,46 +3409,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     conversation.timeline.findLast((entry) => entry.turnId !== undefined)
       ?.turnId ?? null;
   const turnUndone = useSessionTurnUndone(turnUndoScope, latestTurnId);
-  const runsClient = protocol.client;
-  const runsSession = session.opened;
-  const sessionWorktreeSupported =
-    !chatOnScreen && supportsSessionWorktree(session.capabilities);
-  const sessionWorktree = useSessionWorktree({
-    client: protocol.client,
-    capabilities: session.capabilities,
-    sessionId: !chatOnScreen ? (session.opened?.session_id ?? null) : null,
-    sessionRef: !chatOnScreen ? (session.opened?.session_ref ?? null) : null,
-    refreshToken: safety.changes.length + conversation.timeline.length,
-    onMutated: () => {
-      if (safety.diffReview.scope === "workspace") {
-        void safety.openDiffReview(undefined, "workspace");
-      }
-    },
-  });
-  const sessionRemote = useSessionRemote({
-    client: protocol.client,
-    capabilities: session.capabilities,
-    sessionId:
-      !chatOnScreen && !teamReviewer
-        ? (session.opened?.session_id ?? null)
-        : null,
-    sessionRef: session.opened?.session_ref ?? null,
-    // Re-read once a turn settles (it may have committed) or the session's
-    // permission changes (it decides whether this session may push).
-    refreshKey: `${activeTurnId ? "" : latestTurnId}|${safety.permission.result?.current.mode ?? ""}`,
-  });
-  const pendingWorktreeCreateRef = useRef<string | null>(null);
-  useEffect(() => {
-    const pending = pendingWorktreeCreateRef.current;
-    if (!pending || !session.opened || !sessionWorktree.supported) return;
-    if (
-      session.opened.session_id === pending ||
-      session.opened.session_id.endsWith(`:${pending}`)
-    ) {
-      pendingWorktreeCreateRef.current = null;
-      void sessionWorktree.create();
-    }
-  }, [session.opened, sessionWorktree.supported, sessionWorktree.create]);
   const sessionPanel = (presentation: "column" | "drawer") => (
     <SessionPanelHost
       key={`${protocol.authorityKey}:${session.opened?.session_id ?? ""}`}
@@ -4458,30 +3418,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
-      renderBackgroundRuns={
-        session.connected && runsSession && runsClient
-          ? (emptyOutputs) => (
-              <BackgroundRuns
-                key={JSON.stringify([
-                  protocol.authorityKey,
-                  runsSession.session_ref,
-                ])}
-                capabilities={runsSession.capabilities}
-                sessionRef={runsSession.session_ref}
-                client={runsClient}
-                access={attachmentAccess}
-                mayResume={!readOnlyPeer && !teamReviewer}
-                emptyOutputs={emptyOutputs}
-              />
-            )
-          : undefined
-      }
       onCompose={
         !offlineHold && interactions.approval
           ? null
           : () => {
               if (presentation === "drawer") closePanelDrawer();
-              setConversationTab("chat");
               requestAnimationFrame(() => {
                 const input = composerRef.current;
                 if (input && !input.disabled) input.focus();
@@ -4495,9 +3436,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
       onTabChange={(tab) => {
         if (chatOnScreen)
-          setChatPanelTab(
-            tab === "instructions" || tab === "browser" ? tab : "outputs",
-          );
+          setChatPanelTab(tab === "instructions" ? tab : "outputs");
         else setPanelLayout((current) => ({ ...current, tab }));
       }}
       onWidthChange={(width) =>
@@ -4538,88 +3477,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           : null
       }
       diffReview={safety.diffReview}
-      worktree={teamReviewer ? null : sessionWorktree}
-      remote={sessionRemote}
-      onFixChecks={(prompt) => void submit(prompt)}
-      turnActive={Boolean(activeTurnId)}
       onOpenPreview={(previewId) => void safety.openDiffReview(previewId)}
       onRefreshChanges={() => void safety.openDiffReview()}
       onChangesScope={(scope) => void safety.openDiffReview(undefined, scope)}
       planAvailable={planAvailable}
       plan={livePlan}
       finishedPlan={finishedPlan}
-      taskListAvailable={work.supervision.taskListAvailable}
-      tasks={work.supervision.tasks}
-      onOpenTask={
-        work.supervision.taskOutputAvailable ||
-        work.supervision.artifactsAvailable
-          ? (taskId) => void work.openTask(taskId)
-          : undefined
-      }
       delivered={deliveredFiles}
       editCommands={deliveredTextCommands}
       mayEdit={mayEditDeliveredText}
       editBusy={Boolean(activeTurnId)}
       editScope={JSON.stringify([protocol.authorityKey, editSession])}
       access={attachmentAccess}
-      browser={
-        browserAvailable &&
-        currentBrowserProbe &&
-        protocol.client &&
-        session.opened
-          ? {
-              client: protocol.client,
-              sessionRef: currentBrowserProbe.sessionRef,
-              connected: session.connected,
-              authorityKey: protocol.authorityKey,
-              initialState: currentBrowserProbe.state,
-              initialDeniedReason: currentBrowserProbe.deniedReason,
-              initialDeniedDetail: currentBrowserProbe.deniedDetail,
-              handoffSupported:
-                supportsSessionBrowserHandoff(session.opened?.capabilities) &&
-                !teamReviewer,
-              effectsSupported:
-                supportsSessionBrowserEffects(session.opened?.capabilities) &&
-                !teamReviewer,
-              onStateChange: (nextState) =>
-                setBrowserProbe((current) =>
-                  current && current.sessionRef === nextState.sessionRef
-                    ? {
-                        ...current,
-                        state: nextState,
-                        authorized: true,
-                        everAuthorized: true,
-                        deniedReason: null,
-                        deniedDetail: null,
-                      }
-                    : current,
-                ),
-              onAccessEnded: (reason) => {
-                if (
-                  reason === "access_revoked" ||
-                  reason === "session_deleted" ||
-                  reason === "denied"
-                ) {
-                  setBrowserProbe((current) =>
-                    current &&
-                    current.sessionRef === currentBrowserProbe.sessionRef
-                      ? {
-                          ...current,
-                          authorized: false,
-                          deniedReason:
-                            reason === "access_revoked"
-                              ? "access_revoked"
-                              : reason === "denied"
-                                ? "denied"
-                                : current.deniedReason,
-                        }
-                      : current,
-                  );
-                }
-              },
-            }
-          : null
-      }
       instructions={
         instructionsAvailable && protocol.client && session.opened
           ? {
@@ -4631,7 +3500,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   session.opened.capabilities,
                   INSTRUCTIONS_UPDATE,
                 ) &&
-                !readOnlyPeer &&
                 !teamReviewer &&
                 !safety.permission.loading &&
                 !safety.permission.busy &&
@@ -4639,20 +3507,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 (safety.permission.result?.current.mode === "workspace_write" ||
                   safety.permission.result?.current.mode ===
                     "danger_full_access"),
-            }
-          : null
-      }
-      automation={
-        protocol.client &&
-        session.opened &&
-        session.opened.capabilities &&
-        !teamReviewer &&
-        autonomyAvailable
-          ? {
-              client: protocol.client,
-              sessionId: session.opened.session_id,
-              capabilities: session.opened.capabilities,
-              authorityKey: protocol.authorityKey,
             }
           : null
       }
@@ -4727,7 +3581,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
 
     setCommandError(null);
     previousActiveSessionKeyRef.current = activeSessionKey;
-    if (activeSessionKey) setConversationTab("chat");
     // Keep the URL addressable: a selected session survives a bookmark or
     // share. replaceState only — no history spam, and the parameter is
     // stripped again when the selection clears.
@@ -4754,7 +3607,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   } = useConversationScroll(
     connectionIdentity,
     activeSessionKey,
-    conversationTab,
+    "chat",
     // The empty Session's template home reads from the top.
     conversation.timeline.length === 0,
   );
@@ -4887,10 +3740,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const conversationSearch = useConversationSearch(conversationScrollRef);
 
   useEffect(() => {
-    if (!activeSessionKey || conversationTab !== "chat" || compact) return;
+    if (!activeSessionKey || compact) return;
     const frame = requestAnimationFrame(() => composerRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [activeSessionKey, conversationTab, compact]);
+  }, [activeSessionKey, compact]);
 
   // The approval card takes the composer's place, so closing it remounts the
   // composer with nothing focused. A phone composer does not take focus on
@@ -5425,41 +4278,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interruptedPrompt, draft, activeSessionKey, attachmentSnapshot]);
 
-  const resumeChat = () => {
-    const prompt = draftRef.current;
-    const ownerKey = activeSessionKey;
-    setResumeChatBusy(true);
-    setResumeChatFailed(null);
-    void conversation
-      .resumeChatSend(prompt)
-      .then((outcome) => {
-        setResumeChatBusy(false);
-        if (!outcome.sent) {
-          setResumeChatFailed(
-            outcome.message ?? t("Couldn't resume chat — nothing was sent"),
-          );
-          return;
-        }
-        if (outcome.prompt === null) return;
-        // Sending A may finish after the operator starts editing B or switches
-        // Sessions. Consume only the draft this Resume action actually sent.
-        if (previousActiveSessionKeyRef.current === ownerKey) {
-          if (draftRef.current === prompt) {
-            draftRef.current = "";
-            setDraft("");
-          }
-        } else if (ownerKey && sessionDrafts.get(ownerKey) === prompt) {
-          sessionDrafts.set(ownerKey, "");
-          pendingDraftEditsRef.current.add(ownerKey);
-          setDraftSaved(persistDraft(ownerKey, ""));
-        }
-      })
-      .catch(() => {
-        setResumeChatBusy(false);
-        setResumeChatFailed(t("Couldn't resume chat — nothing was sent"));
-      });
-  };
-
   /** Resolves whether `productSessionId` ended up the active session. */
   const moveToProductSession = async (
     productSessionId: string,
@@ -5521,30 +4339,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     if (compact && !keepNavigation) setSidebarCollapsed(true);
     return true;
   };
-  const openScheduledRun = async (
-    sessionId: string,
-    turnId: string | null,
-  ): Promise<boolean> => {
-    const target = navigableSessions.find(
-      (item) => item.sessionId === sessionId,
-    );
-    if (
-      !target ||
-      !(await openProductSession(
-        workspaceSessionKey(
-          target.workspaceRoot,
-          target.profileId,
-          target.sessionId,
-        ),
-      ))
-    ) {
-      return false;
-    }
-    setConversationTab("chat");
-    setRevealTurnId(turnId);
-    setProductRoute(null);
-    return true;
-  };
   const openRecentOutputSession = async (
     record: RecentOutputRecord,
   ): Promise<boolean> => {
@@ -5556,7 +4350,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     const moved = await openProductSession(key);
     if (!moved) return false;
     if (twoModes) setWorkMode(record.workMode);
-    setConversationTab("chat");
     setRevealTurnId(record.turnId);
     setProductRoute(null);
     setSettingsOpen(false);
@@ -5778,18 +4571,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         setRemoteTemplateDraft(null);
         setTemplateNotice(null);
       }
-      if (options?.worktree) {
-        pendingWorktreeCreateRef.current = attempt.id;
-      }
       const outcome = await openSessionWithDefaults(
         attempt.id,
         path,
         preferExisting,
       );
       if (outcome !== "opened" && outcome !== "awaiting_choice") {
-        if (pendingWorktreeCreateRef.current === attempt.id) {
-          pendingWorktreeCreateRef.current = null;
-        }
         return outcome;
       }
       if (template)
@@ -6216,115 +5003,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // which session is open after the previous one moved away.
   const deleteSessionRowRef = useRef(deleteSessionRow);
   deleteSessionRowRef.current = deleteSessionRow;
-  // N74: each What's new item opens where it lives, or says why it can't.
-  const conversationExportAvailable = Boolean(
-    protocol.client &&
-    session.opened &&
-    supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_HYDRATE),
-  );
-  const whatsNewAvailability = (
-    target: WhatsNewTarget,
-  ): WhatsNewAvailability => {
-    const needsSession = { reason: t("Open a session to use this.") };
-    const offered = (available: boolean) =>
-      available
-        ? "ready"
-        : session.opened
-          ? { reason: t("This server does not offer this.") }
-          : needsSession;
-    if (typeof target === "object") {
-      if (target.section === "memory") return offered(memorySettingsAvailable);
-      if (target.section === "skills") return offered(skillsSettingsAvailable);
-      return target.setting === "notifications" && !attentionSettings
-        ? "hidden"
-        : "ready";
-    }
-    switch (target) {
-      case "chat":
-        if (!mode) return "hidden";
-        return chatAvailable
-          ? "ready"
-          : {
-              reason: t(
-                "Chat needs a server that gives every chat its own folder. This server does not yet.",
-              ),
-            };
-      case "help":
-      case "search":
-        return "ready";
-      case "composer":
-      case "outputs":
-        return session.opened ? "ready" : needsSession;
-      case "export":
-        return offered(conversationExportAvailable);
-      case "approvals":
-        return offered(Boolean(viewRememberedApprovals));
-      case "usage":
-        return offered(Boolean(protocol.client && session.opened));
-      case "scheduled":
-        return offered(scheduledTasksAvailable);
-    }
-  };
-  const openWhatsNew = () => {
-    dismissWhatsNewHint();
-    setWhatsNewOpen(true);
-  };
-  const closeWhatsNew = () => {
-    setWhatsNewOpen(false);
-    // The hint that opened it is gone now; Help beside it takes focus.
-    if (whatsNewHint) {
-      setWhatsNewHint(false);
-      requestAnimationFrame(() => helpButtonRef.current?.focus());
-    }
-  };
-  const goToWhatsNewItem = (target: WhatsNewTarget) => {
-    setWhatsNewOpen(false);
-    setWhatsNewHint(false);
-    if (typeof target === "object") {
-      // After this dialog has handed focus back (to Settings, when opened
-      // from there), so the setting itself ends up focused.
-      requestAnimationFrame(() => {
-        setSettingsSection(target.section);
-        setSettingsFocus({ section: target.section, id: target.setting });
-        setSettingsOpen(true);
-      });
-      return;
-    }
-    setSettingsOpen(false);
-    if (target !== "search" && target !== "help" && target !== "approvals")
-      setProductRoute(null);
-    switch (target) {
-      case "chat":
-        switchWorkMode("chat");
-        return;
-      case "help":
-        setShortcutHelpOpen(true);
-        return;
-      case "composer":
-        if (compact) setSidebarCollapsed(true);
-        window.setTimeout(() => composerRef.current?.focus(), 0);
-        return;
-      case "export":
-        setExportRequest((count) => count + 1);
-        return;
-      case "outputs":
-        showPanel("outputs");
-        setPanelFocusRequest((count) => count + 1);
-        return;
-      case "search":
-        setSidebarCollapsed(false);
-        setSessionSearchRequest((count) => count + 1);
-        return;
-      case "approvals":
-        viewRememberedApprovals?.();
-        return;
-      case "usage":
-      case "scheduled":
-        if (compact) setSidebarCollapsed(true);
-        setProductRoute(target);
-        return;
-    }
-  };
   // The server's listing that would hold the remembered Session, fetched after
   // the switch; null while it is on its way.
   const restoreListing = (restore: {
@@ -6410,7 +5088,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     void moveToProductSession(key).then((moved) => {
       if (!moved) return;
       if (twoModes) setWorkMode(chatKeys.has(key) ? "chat" : "code");
-      setConversationTab("chat");
       setSettingsOpen(false);
       revealRemoteSession();
       if (compact) setSidebarCollapsed(true);
@@ -6451,61 +5128,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return decision.decision === "resume" || decision.decision === "activate"
       ? (decision.resolved_profile ?? null)
       : null;
-  };
-  const sampleWorkspaceButton = (workMode: WorkMode) => {
-    const client = protocol.client;
-    if (
-      !client ||
-      !twoModes ||
-      !codingCapabilities.sessionCreationAvailable ||
-      !supportsMethod(session.capabilities, SAMPLE_WORKSPACE_PREPARE) ||
-      !supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_DELETE) ||
-      (workMode === "chat" && !newChatAvailable)
-    )
-      return null;
-    return (
-      <SampleWorkspaceButton
-        key={protocol.authorityKey + workMode}
-        mode={workMode}
-        disabled={navigationBlocked || chatCreating}
-        onOpen={async (stillOnHome) => {
-          const { files } =
-            await import("../features/sample-workspace/sample-files.ts");
-          if (!stillOnHome() || activeSessionClientRef.current !== client)
-            return;
-          const sample = await client.prepareSampleWorkspace({
-            ...(catalogProfileId ? { profile_id: catalogProfileId } : {}),
-            work_mode: workMode,
-            files,
-          });
-          if (!stillOnHome() || activeSessionClientRef.current !== client)
-            return;
-          const outcome = await workspaceProduct.openSession({
-            sessionId: sample.sessionId,
-            cwd: sample.workspaceRoot,
-            profileId: sample.profileId,
-            resolveLaunch: false,
-          });
-          if (activeSessionClientRef.current !== client) return;
-          if (outcome !== "opened")
-            throw new Error(
-              t("Could not open the sample workspace. Try again."),
-            );
-          setWorkMode(workMode);
-          setProductRoute(null);
-          if (compact) setSidebarCollapsed(true);
-          setTemplateNotice({
-            kind: "pending",
-            launchId: sample.sessionId,
-            templateId:
-              workMode === "chat"
-                ? "chat-meeting-minutes"
-                : "explain-repository",
-            sampleFile: workMode === "chat" ? "meeting.md" : "ledger/",
-          });
-        }}
-      />
-    );
   };
   /** With a template, the new chat opens with it in the message box. */
   const createChat = async (template?: TaskTemplate) => {
@@ -6693,7 +5315,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     editSession &&
     !teamReviewer &&
     !remote &&
-    !readOnlyPeer &&
     tabLock.state.kind !== "held-elsewhere" &&
     !navigationBlocked &&
     !permissionDefaultGate &&
@@ -6733,7 +5354,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     !activeTurnId &&
     !conversation.queue.pending.length &&
     !conversation.turnRecovery &&
-    !readOnlyPeer &&
     !phoneSendBlockedReason &&
     !navigationPending &&
     !workspaceProduct.transitioning &&
@@ -6771,13 +5391,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     models: models.state.models,
   });
   const currentProfileModel = selectedModel(models.state.models);
-  const runtimeModel = work.supervision.runtimeStatus?.model;
-  const runtimeModelLabel = runtimeModel?.title ?? runtimeModel?.model ?? null;
+  const runtimeModel = undefined as
+    { title?: string; model: string; provider: string } | undefined;
+  const runtimeModelLabel: string | null = null;
   const selectModel = async (selection: ModelSelection) => {
     const target = findModel(models.state.models, selection);
     if (!target) return;
     await models.select(target);
-    await work.refresh();
   };
   const permissionControl = safety.permission.available
     ? {
@@ -6904,7 +5524,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     currentPermission?.mode === "read_only" &&
     !chatOnScreen &&
     writeOption &&
-    !readOnlyPeer &&
     !remote &&
     tabLock.state.kind !== "held-elsewhere" &&
     session.opened &&
@@ -6947,36 +5566,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         ? { kind: "reconnecting" }
         : session.recovery.phase !== "healthy"
           ? { kind: "reconnecting" }
-          : conversation.seatHandover === "Resuming chat…" ||
-              conversation.seatHandover === "Handing back control…"
-            ? conversation.seatHandover === "Resuming chat…"
-              ? { kind: "resuming-chat" }
-              : { kind: "handing-back" }
-            : interactions.approval
-              ? { kind: "waiting-approval" }
-              : interactions.question
-                ? { kind: "waiting-answer" }
-                : parkedSeat
-                  ? { kind: "external-parked" }
-                  : foreignSeatHeld
-                    ? { kind: "external-held" }
-                    : conversation.queue.active
-                      ? conversation.queue.active.origin === "adopted" ||
-                        conversation.queue.active.origin === "unknown"
-                        ? { kind: "session-running" }
-                        : { kind: "responding" }
-                      : conversation.serverResuming
-                        ? { kind: "server-resuming" }
-                        : peers.manager?.snapshot().peers.some(isPeerRunning)
-                          ? {
-                              kind: "peers-running",
-                              count: peers.manager
-                                .snapshot()
-                                .peers.filter(isPeerRunning).length,
-                            }
-                          : selfSeatHeld
-                            ? { kind: "peers-running", count: 1 }
-                            : { kind: "ready" };
+          : interactions.approval
+            ? { kind: "waiting-approval" }
+            : interactions.question
+              ? { kind: "waiting-answer" }
+              : conversation.queue.active
+                ? conversation.queue.active.origin === "adopted" ||
+                  conversation.queue.active.origin === "unknown"
+                  ? { kind: "session-running" }
+                  : { kind: "responding" }
+                : conversation.serverResuming
+                  ? { kind: "server-resuming" }
+                  : { kind: "ready" };
   // T-0924: model management is connection-level (profile/llm/*), so the
   // Models section also opens before any session — that is exactly the
   // recovery surface for a profile saved without a model.
@@ -6999,15 +5600,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // returns to that destination; moveToProductSession also covers selecting
   // the already-active session, whose key does not change.
   useEffect(() => {
-    // Restoring the session after reload may change both values. Swarm is
-    // server-scoped and keeps following the dispatch from the URL.
-    setProductRoute((current) => (current === "swarm" ? current : null));
-  }, [activeSessionKey, fleetSupported]);
+    setProductRoute(null);
+  }, [activeSessionKey]);
   useEffect(() => {
     if (
       settingsOpen ||
       workspacePicker.open ||
-      inspectionView ||
       resumeView ||
       nativeReview ||
       profileExtensionsMode ||
@@ -7026,55 +5624,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     settingsOpen,
     settingsSection,
     workspacePicker.open,
-    inspectionView,
     resumeView,
     nativeReview,
     profileExtensionsMode,
     inventoryMode,
     savedLink,
   ]);
-  const fleetSessions = useMemo(
-    () =>
-      mountFleet
-        ? navigableSessions.map((ref) => ({
-            sessionId: ref.sessionId,
-            name: knownSessionTitle(ref.sessionId, t),
-          }))
-        : [],
-    [mountFleet, navigableSessions, t],
-  );
-  /**
-   * Round 2 judge #2 / Round 4 J2: the console's OWN dispatch outcome IS the
-   * Fleet Start form's settle. Without it the form has no way to learn the
-   * dispatch landed: it latches on "Starting…" (no second Start can ever be
-   * minted) and a typed refusal renders NOWHERE, because the Advanced console
-   * that owns the refused row is closed by default. Only a DISPATCH refusal
-   * belongs to Start — a row command's refusal is the row's own business.
-   * `laneKey`/`brief` stay empty: the form holds the operator's draft and reads
-   * only the settled kind (plus the bounded refusal kind) off this value.
-   */
-  const fleetStartSettle = ((): FleetStartState | undefined => {
-    if (nativeFleetActive) return nativeFleetStartState;
-    const state = session.peerController?.state;
-    if (state === undefined) return undefined;
-    if (state.kind === "accepted")
-      return {
-        kind: "accepted",
-        laneKey: "",
-        brief: "",
-        operationId: state.operationId,
-        slug: state.slug,
-      };
-    if (state.kind === "refused" && state.source === "dispatch")
-      return {
-        kind: "failed",
-        laneKey: "",
-        brief: "",
-        operationId: "",
-        refusalKind: state.refusalKind,
-      };
-    return undefined;
-  })();
   const restartPending = profileDefaultNeedsRestart(
     runtimeModel,
     models.state.models,
@@ -7094,7 +5649,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const live = useLiveContext(
     protocol.client,
     session.opened?.session_id,
-    work.supervision.runtimeStatus?.contextSnapshot,
+    undefined,
   );
   const liveContext = live.snapshot;
   const contextWindowUsage =
@@ -7135,7 +5690,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       : null;
   const composerUsage = sessionUsage(
     session.opened?.session_id,
-    work.supervision.runtimeStatus,
+    undefined,
     workspaceProduct.state.tokenCost,
   );
   const skillsCapabilities =
@@ -7162,7 +5717,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setSettingsOpen(true);
   };
   const composerConnectorsAvailable =
-    !readOnlyPeer &&
     connectorsSettingsAvailable &&
     supportsMcpConnectorManagement(session.capabilities);
   const updateSkillDraft = (next: string) => {
@@ -7404,41 +5958,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const executionEnvironment = executionEnvironmentRead;
 
   // The settings dialog and the search palette (N86) find the same sections.
-  const storageSettingsAvailable = Boolean(
-    protocol.client &&
-    (supportsStorageUsage(session.capabilities) ||
-      supportsMethod(
-        session.capabilities,
-        CORE_UI_METHODS.SESSION_FILES_LIST,
-      ) ||
-      supportsMethod(session.capabilities, APPUI_SNAPSHOT_METHODS.LIST)),
-  );
-  const ruleContext =
-    session.authenticated &&
-    protocol.client &&
-    session.opened &&
-    session.capabilities &&
-    (canListRules(session.capabilities) ||
-      canReadRuleMode(session.capabilities))
-      ? {
-          client: protocol.client,
-          caps: session.capabilities,
-          sessionId: session.opened.session_id,
-          sessionRef: session.opened.session_ref,
-          writable:
-            !remote &&
-            !readOnlyPeer &&
-            tabLock.state.kind !== "held-elsewhere" &&
-            !offlineHold,
-        }
-      : null;
-  const ruleContextKey = JSON.stringify([
-    protocol.authorityKey,
-    session.opened?.session_id,
-    session.opened?.session_ref,
-    activeWorkspacePath,
-    ruleContext?.writable,
-  ]);
   const settingsAvailable: SettingsAvailability = {
     notifications: Boolean(attentionSettings),
     mute: Boolean(attentionSettings?.sessionMute),
@@ -7461,34 +5980,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     canManageTeam(session.capabilities)
       ? protocol.client
       : null;
-  const teamTransferEnabled = Boolean(
-    teamManagementClient && canTransferOwnership(session.capabilities),
-  );
-  const teamAuditEnabled = Boolean(
-    teamManagementClient && canReadTeamAudit(session.capabilities),
-  );
-  const teamSpendCommands = useMemo(
-    () =>
-      protocol.client &&
-      session.authenticated &&
-      session.status === "connected" &&
-      canUseTeamSpend(session.capabilities)
-        ? protocol.client.teamSpendCommands()
-        : null,
-    [
-      protocol.client,
-      session.authenticated,
-      session.capabilities,
-      session.status,
-    ],
-  );
   // The owner-only roster must not flicker open for members: probe the
   // account's seat list once per connection and offer the entry to an owner
-  // seat, or to an account with no team workspace yet (a new owner). Re-probe
-  // on membershipRevision so ownership transfers take effect live.
+  // seat, or to an account with no team workspace yet (a new owner).
   const [teamManageable, setTeamManageable] = useState(false);
-  const [incomingTransfer, setIncomingTransfer] =
-    useState<TeamOwnershipTransfer | null>(null);
   useEffect(() => {
     setTeamManageable(false);
     if (!teamManagementClient) return;
@@ -7500,54 +5995,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       current = false;
     };
   }, [teamManagementClient, protocol.authorityKey, membershipRevision]);
-  useEffect(() => {
-    setIncomingTransfer(null);
-    if (!teamManagementClient || !teamTransferEnabled) return;
-    let current = true;
-    void teamManagementClient
-      .teamManagementCommands()
-      .pendingTransfer()
-      .then(
-        (pending) => {
-          if (current) {
-            setIncomingTransfer(pending?.role === "recipient" ? pending : null);
-          }
-        },
-        () => {
-          if (current) setIncomingTransfer(null);
-        },
-      );
-    return () => {
-      current = false;
-    };
-  }, [
-    teamManagementClient,
-    teamTransferEnabled,
-    protocol.authorityKey,
-    membershipRevision,
-  ]);
-  const refreshTeamAuthority = useCallback(() => {
-    setMembershipRevision((n) => n + 1);
-  }, []);
   const settingsShown: Record<SettingsSectionId, boolean> = {
     general: true,
     connectors: connectorsSettingsAvailable,
-    rules: Boolean(ruleContext),
-    storage: storageSettingsAvailable,
-    team:
-      Boolean(teamManagementClient) &&
-      (teamManageable || incomingTransfer !== null),
+    team: Boolean(teamManagementClient) && teamManageable,
     models: showModelsSettings,
     skills: skillsSettingsAvailable,
-    memory: memorySettingsAvailable,
-    setup: admin.status === "admin",
     users: admin.status === "admin",
-    audit: admin.status === "admin",
-    metrics: admin.status === "admin",
-    doctor:
-      admin.status === "admin" &&
-      supportsMethod(session.capabilities, SERVER_DOCTOR_RUN),
-    "operator-tasks": admin.status === "admin",
   };
   // The palette searches the rows the sidebar lists for this mode, projected
   // only while it is open.
@@ -7559,8 +6013,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     return withoutArchived(
       projectSessionWorkspaces(
         {
-          peerRoster: peers.roster,
-          peerDirectory: peers.directory,
           recentWorkspaces: sidebarWorkspaces,
           knownSessions: navigableSessions,
           sessionCatalog: visibleCatalog,
@@ -7600,8 +6052,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   }, [
     paletteOpen,
     conversation.timeline,
-    peers.roster,
-    peers.directory,
     sidebarWorkspaces,
     navigableSessions,
     visibleCatalog,
@@ -7653,27 +6103,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     );
   }
 
-  if (notificationId !== null) {
-    return (
-      <SurfaceBoundary
-        fallback={<DeferredSurface label="Loading notification…" />}
-      >
-        <NotificationLink
-          key={protocol.authorityKey}
-          client={session.authenticated ? protocol.client : null}
-          capabilities={session.capabilities}
-          eventId={notificationId}
-          onDismiss={() => {
-            const url = new URL(window.location.href);
-            url.searchParams.delete("notification");
-            window.history.replaceState(window.history.state, "", url);
-            setNotificationId(null);
-          }}
-        />
-      </SurfaceBoundary>
-    );
-  }
-
   return (
     <div className="app-shell">
       <DesktopLaunch
@@ -7691,7 +6120,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       {session.authenticated ? (
         <SurfaceBoundary name="Notifications" fallback={null}>
           <AttentionBridge
-            authorityKey={protocol.authorityKey}
             endpoint={connection.endpoint}
             identity={connectionIdentity}
             turns={workspaceProduct.attentionTurns}
@@ -7704,11 +6132,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }
             timeline={conversation.timeline}
             onSettingsChange={setAttentionSettings}
-            client={protocol.client}
-            sessions={navigableSessions}
-            cronCapabilities={
-              scheduledTasksAvailable ? session.capabilities : undefined
-            }
             onOpenSession={openNotifiedSession}
           />
         </SurfaceBoundary>
@@ -7771,9 +6194,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 activeSessionKey ??
                 (workspaceError && savedLink ? savedLink.key : null)
               }
-              peerRoster={peers.roster}
-              peerDirectory={peers.directory}
-              peerActionRoster={peers.manager?.snapshot().peers ?? []}
               openingSessionId={openingSessionKey}
               sessionError={workspaceProduct.state.error}
               loading={workspaceProduct.state.loading}
@@ -7786,7 +6206,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 setSettingsOpen(false);
                 if (compact) setSidebarCollapsed(true);
               }}
-              scheduledAvailable={scheduledTasksAvailable}
               onSharedWorkspaces={
                 sharedWorkspaces.status === "ready" &&
                 sharedWorkspaces.workspaces.length
@@ -7794,40 +6213,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   : undefined
               }
               sharedByRoot={sharedByRoot}
-              scheduledActive={scheduledRouteActive}
-              onScheduled={() => {
-                if (compact) setSidebarCollapsed(true);
-                setProductRoute("scheduled");
-                setSettingsOpen(false);
-              }}
-              usageAvailable={Boolean(protocol.client && session.opened)}
-              swarmActive={productRoute === "swarm"}
-              onSwarm={
-                session.authenticated
-                  ? () => {
-                      if (compact) setSidebarCollapsed(true);
-                      setProductRoute("swarm");
-                      setSettingsOpen(false);
-                    }
-                  : undefined
-              }
-              usageActive={usageRouteActive}
-              onUsage={() => {
-                if (compact) setSidebarCollapsed(true);
-                setProductRoute("usage");
-                setSettingsOpen(false);
-              }}
-              inboxAvailable={Boolean(
-                protocol.client &&
-                session.opened &&
-                supportsPendingInbox(session.capabilities),
-              )}
-              inboxActive={inboxRouteActive}
-              onInbox={() => {
-                if (compact) setSidebarCollapsed(true);
-                setProductRoute("inbox");
-                setSettingsOpen(false);
-              }}
               recentOutputsAvailable={Boolean(
                 protocol.client &&
                 session.opened &&
@@ -7843,26 +6228,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 setProductRoute("recent-outputs");
                 setSettingsOpen(false);
               }}
-              expertsAvailable={expertTeamsSupported}
-              expertsActive={expertsRouteActive}
-              onExperts={() => {
-                if (compact) setSidebarCollapsed(true);
-                setDiscoveryChoice(null);
-                setProductRoute("experts");
-                setSettingsOpen(false);
-              }}
-              fleetEntry={fleetNavigationEntry}
-              fleetActive={fleetRouteActive}
-              fleetAvailable={fleetSupported}
-              peerDock={peers.manager}
-              onApprovalRespond={peers.approvalRespond}
-              onPeerDockRowAction={sendProductRowAction}
-              peerDockOnceOnly={remote}
-              onPeerDockSelect={openPeerResult}
-              peerDockCollapsed={peerDockCollapsed}
-              onPeerDockToggle={() =>
-                setPeerDockCollapsed((collapsed) => !collapsed)
-              }
               sessionCreationAvailable={
                 codingCapabilities.sessionCreationAvailable
               }
@@ -7885,7 +6250,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 ) : null
               }
               onCollapsedChange={setSidebarCollapsed}
-              archiveSelection={archiveSelection}
               searchRequest={sessionSearchRequest}
               onNewSession={requestNewSession}
               onAddWorkspace={() => {
@@ -7989,12 +6353,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 if (compact) setSidebarCollapsed(true);
                 setSettingsOpen(true);
               }}
-              onFleet={() => {
-                if (!fleetSupported) return;
-                if (compact) setSidebarCollapsed(true);
-                setProductRoute("fleet");
-                setSettingsOpen(false);
-              }}
               {...(!session.recoveryPending
                 ? {
                     onRetry: () => {
@@ -8013,11 +6371,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           tabIndex={-1}
         >
           <section
-            className={
-              whatsNewHint && compact
-                ? `conversation ${productStyles.withWhatsNewStrip}`
-                : "conversation"
-            }
+            className="conversation"
             hidden={
               productRoute !== null || remoteView === "home" || modeHomeActive
             }
@@ -8151,77 +6505,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   ) : null}
                 </div>
               </div>
-              {session.opened &&
-              !chatOnScreen &&
-              (work.supervision.planAvailable ||
-                work.supervision.taskListAvailable ||
-                work.supervision.statusAvailable) ? (
-                <nav
-                  className={productStyles.conversationTabs}
-                  aria-label={t("Session views")}
-                >
-                  <button
-                    type="button"
-                    aria-current={
-                      conversationTab === "chat" ? "page" : undefined
-                    }
-                    onClick={() => setConversationTab("chat")}
-                  >
-                    {t("Chat")}
-                  </button>
-                  <button
-                    type="button"
-                    aria-current={
-                      conversationTab === "trajectory" ? "page" : undefined
-                    }
-                    onClick={() => setConversationTab("trajectory")}
-                  >
-                    {t("Trajectory")}
-                  </button>
-                </nav>
-              ) : null}
               <div className="header-actions">
-                {whatsNewHint && !compact ? (
-                  <button
-                    className={`${productStyles.headerAction} ${productStyles.whatsNewHint}`}
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={(event) => {
-                      event.currentTarget.focus();
-                      openWhatsNew();
-                    }}
-                  >
-                    <SparkIcon />
-                    {t("What's new")}
-                  </button>
-                ) : null}
-                {!chatOnScreen && sessionWorktree.info?.active ? (
-                  <button
-                    type="button"
-                    className={
-                      compact
-                        ? (productStyles.compactReview ?? "")
-                        : (productStyles.headerAction ?? "")
-                    }
-                    data-worktree-branch={sessionWorktree.info.branch}
-                    aria-label={t("Isolated Git worktree: {branch}", {
-                      branch: sessionWorktree.info.branch,
-                    })}
-                    title={t("Isolated Git worktree: {branch}", {
-                      branch: sessionWorktree.info.branch,
-                    })}
-                    onClick={() => {
-                      showPanel("changes");
-                      setPanelFocusRequest((count) => count + 1);
-                    }}
-                  >
-                    <span className={productStyles.worktreeBranchLabel}>
-                      {sessionWorktree.info.branch}
-                    </span>
-                  </button>
-                ) : null}
-                {/* N15: a visible Help entry beside the panel, on the home and
-                    inside a session — `?` stays, the sidebar keeps its own. */}
                 <button
                   ref={helpButtonRef}
                   className={
@@ -8306,7 +6590,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                       : undefined
                   }
-                  exportRequest={exportRequest}
                   exportTitle={
                     chatOnScreen
                       ? chatTitle
@@ -8319,7 +6602,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   onForkConversation={
                     forkHistoryAvailable ? () => openHistory("fork") : undefined
                   }
-                  onViewRememberedApprovals={viewRememberedApprovals}
                   onOpenHelp={
                     compact ? () => setShortcutHelpOpen(true) : undefined
                   }
@@ -8363,28 +6645,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 />
               </div>
             </header>
-            {whatsNewHint && compact ? (
-              // A phone's header has no room left beside Help, so the one-time
-              // pointer sits right under it instead.
-              <div className={productStyles.whatsNewStrip}>
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={openWhatsNew}
-                >
-                  <SparkIcon />
-                  {t("What's new since v0.22")}
-                </button>
-                <CloseButton
-                  label={t("Dismiss what's new")}
-                  onClick={() => {
-                    dismissWhatsNewHint();
-                    setWhatsNewHint(false);
-                    helpButtonRef.current?.focus();
-                  }}
-                />
-              </div>
-            ) : null}
             {cleanupFailed ? (
               <p className="recovery-banner recovery-error" role="alert">
                 {STORAGE_CLEAR_WARNING}
@@ -8476,16 +6736,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 session.status === "connecting" ||
                                 workspaceProduct.transitioning
                               }
-                              worktreeSupported={sessionWorktreeSupported}
                               onCancel={disconnect}
-                              onCreate={({ workspacePath, worktree }) =>
+                              onCreate={({ workspacePath }) =>
                                 createSessionInWorkspace(
                                   workspacePath,
                                   undefined,
-                                  {
-                                    preferExisting: !worktree,
-                                    ...(worktree ? { worktree: true } : {}),
-                                  },
+                                  { preferExisting: true },
                                 )
                               }
                             />
@@ -8508,7 +6764,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         </button>
                       </section>
                     )}
-                    {sampleWorkspaceButton("code")}
                     {codingCapabilities.sessionCreationAvailable ? (
                       <TaskTemplateHome
                         variant="chooser"
@@ -8524,21 +6779,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       />
                     ) : null}
                   </div>
-                ) : conversationTab === "trajectory" ? (
-                  <SurfaceBoundary
-                    fallback={<DeferredSurface label="Loading trajectory…" />}
-                  >
-                    <SessionTrajectory
-                      state={{
-                        ...work.supervision,
-                        planAvailable,
-                        plan: livePlan ?? finishedPlan,
-                      }}
-                      onRefresh={() => void work.refresh()}
-                      onOpenTask={(taskId) => void work.openTask(taskId)}
-                      onCancelTask={(taskId) => void work.cancelTask(taskId)}
-                    />
-                  </SurfaceBoundary>
                 ) : (
                   <>
                     {searchOpen ? (
@@ -8624,14 +6864,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             ) : null}
                             <Timeline
                               key={activeSessionKey ?? undefined}
-                              collaboratorResults={
-                                !readOnlyPeer && peers.manager ? (
-                                  <PeerResults
-                                    manager={peers.manager}
-                                    onOpen={openPeerResult}
-                                  />
-                                ) : null
-                              }
                               chat={chatOnScreen}
                               approval={
                                 teamReviewer ? null : interactions.approval
@@ -8669,14 +6901,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               onEditMessage={
                                 editHistoryAvailable &&
                                 !teamReviewer &&
-                                !readOnlyPeer &&
                                 tabLock.state.kind !== "held-elsewhere"
                                   ? editUserMessage
                                   : undefined
                               }
                               onSaveTemplate={saveEntryAsTemplate}
-                              deliveryVersions={versionsByPath}
-                              onCompareVersions={setComparePath}
                               searchQuery={
                                 searchOpen
                                   ? conversationSearch.query
@@ -8856,7 +7085,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               </div>
             </div>
             <div
-              className={`composer-wrap${revokedActiveSession || !session.opened || workspaceProduct.launch.decision || (conversationTab === "trajectory" && !navigationPending && !openingSession) ? " is-hidden" : ""}`}
+              className={`composer-wrap${revokedActiveSession || !session.opened || workspaceProduct.launch.decision ? " is-hidden" : ""}`}
             >
               {showJumpLatest || userNavState.total >= 2 ? (
                 <div className={productStyles.composerFloatingDock}>
@@ -8875,20 +7104,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     </button>
                   ) : null}
                 </div>
-              ) : null}
-              {/* The agent's checklist rides the sticky composer rather than the
-                transcript, so a plan that grows never shifts the messages the
-                operator is reading. Hidden during a blocking interaction, like
-                the thinking indicator. */}
-              {planCardVisible(
-                work.supervision.plan,
-                work.supervision.planAvailable,
-              ) &&
-              !interactions.approval &&
-              !interactions.question ? (
-                <Suspense fallback={null}>
-                  <PlanCard plan={work.supervision.plan} />
-                </Suspense>
               ) : null}
               {session.opened && openingSession ? (
                 <div className={productStyles.pendingNavigation} role="status">
@@ -8932,30 +7147,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </button>
                 </div>
               ) : null}
-              {conversation.btw ? (
-                <Suspense fallback={<DeferredSurface label="Loading aside…" />}>
-                  <BtwAsidePanel
-                    controller={conversation.btw}
-                    mode={chatOnScreen ? "chat" : "code"}
-                  />
-                </Suspense>
-              ) : null}
               <p className="sr-only" role="status" aria-live="polite">
                 {approvalShortcutHint ?? ""}
               </p>
-              <p className="sr-only" role="status" aria-live="polite">
-                {peerClearHint ?? ""}
-              </p>
-              {session.closed ? (
-                <p role="status">
-                  {t(
-                    "This peer Session is closed. Its transcript is retained; choose another Session to continue.",
-                  )}
-                </p>
-              ) : null}
-              {(!teamReviewer && interactions.approval) ||
-              interactions.question ||
-              (peerAnswerRow && peerAnswerRequest(peerAnswerRow))
+              {(!teamReviewer && interactions.approval) || interactions.question
                 ? null
                 : readOnlyNotice(false)}
               {offlineHold ? (
@@ -9032,7 +7227,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               !teamReviewer &&
               !navigationPending &&
               !openingSession &&
-              !readOnlyPeer &&
               tabLock.state.kind !== "held-elsewhere" &&
               supportsConnectorForm(session.capabilities) ? (
                 <ConnectorFieldPrompt
@@ -9058,16 +7252,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       mode === "chat" &&
                       supportsChatConnectorConsent(session.capabilities)
                     }
-                    ruleContext={ruleContext}
-                    ruleContextKey={ruleContextKey}
-                    onSaveRule={interactions.respondWithRule}
                     approval={interactions.approval}
                     busy={interactions.busy}
                     error={interactions.error}
                     onDecide={(decision, scope) =>
                       void interactions.respondApproval(
                         decision,
-                        // The phone grants one request at most.
                         remote ? "request" : scope,
                       )
                     }
@@ -9075,44 +7265,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       ? { onInterrupt: () => void conversation.interrupt() }
                       : {})}
                     onReviewDiff={(previewId) =>
-                      // Above the approval, which keeps the keyboard otherwise.
                       openChangePreview(previewId, true)
                     }
                     onceOnly={remote}
                     notice={readOnlyNotice(true)}
-                  />
-                </SurfaceBoundary>
-              ) : !offlineHold &&
-                peerAnswerRow &&
-                peerAnswerRequest(peerAnswerRow) ? (
-                <SurfaceBoundary
-                  name="Question"
-                  fallback={<DeferredSurface label="Loading question…" />}
-                >
-                  <UserQuestionPanel
-                    key={peerAnswerRequest(peerAnswerRow)!.questionId}
-                    request={peerAnswerWireRequest(peerAnswerRow)}
-                    busy={false}
-                    error={null}
-                    onSubmit={(answers) => {
-                      const entry = peerAnswerRow;
-                      setPeerAnswerRow(null);
-                      if (!entry) return;
-                      const command = buildRowControlCommand(
-                        "answer",
-                        "",
-                        peerRowAttention(entry),
-                        toControlAnswers(
-                          answers.map((answer) => ({
-                            selectedLabels: answer.selected_labels ?? [],
-                            freeText: answer.free_text ?? "",
-                          })),
-                        ),
-                      );
-                      if (command !== null)
-                        sendProductRowAction(entry, command);
-                    }}
-                    onInterrupt={() => setPeerAnswerRow(null)}
                   />
                 </SurfaceBoundary>
               ) : !offlineHold && interactions.question ? (
@@ -9136,50 +7292,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     notice={readOnlyNotice(true)}
                   />
                 </SurfaceBoundary>
-              ) : conversationTab === "trajectory" ? null : (
+              ) : (
                 <>
                   {commandError ? <p role="alert">{commandError}</p> : null}
-                  <SnapshotToggleNotice
-                    client={protocol.client}
-                    sessionId={session.opened?.session_id ?? null}
-                    sessionRef={session.opened?.session_ref}
-                    capabilities={session.capabilities}
-                    activeSessionKey={activeSessionKey}
-                    visible={Boolean(
-                      snapshotNotice === "show" &&
-                      !chatOnScreen &&
-                      currentPermission &&
-                      currentPermission.mode !== "read_only",
-                    )}
-                    onOpenHelp={() => setShortcutHelpOpen(true)}
-                    onDismiss={() => {
-                      setSnapshotNotice("hidden");
-                      if (activeSessionKey)
-                        sessionStorage.setItem(
-                          `snapshot-notice:${activeSessionKey}`,
-                          "1",
-                        );
-                    }}
-                    onEnabled={handleSnapshotEnabled}
-                  />
-                  {snapshotNotice === "enabled" && !chatOnScreen ? (
-                    <p
-                      className="field-note"
-                      role="status"
-                      data-snapshot-toggle-enabled="true"
-                    >
-                      {t(
-                        "Automatic snapshots are now on for this workspace. Future turns will record undo points.",
-                      )}{" "}
-                      <button
-                        type="button"
-                        className="field-note-action"
-                        onClick={() => setSnapshotNotice("hidden")}
-                      >
-                        {t("Dismiss")}
-                      </button>
-                    </p>
-                  ) : null}
                   {permissionDefaultGate?.phase === "failed" ? (
                     <p className="field-note" role="alert">
                       {chatOnScreen
@@ -9273,7 +7388,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         sendable={
                           session.connected &&
                           !conversation.turnRecovery &&
-                          !readOnlyPeer &&
                           tabLock.state.kind !== "held-elsewhere"
                         }
                         stored={heldStored}
@@ -9378,11 +7492,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         />
                       </Suspense>
                     ) : null}
-                    {spending.messages.length > 0 ? (
-                      <p className="field-note" role="status">
-                        {spending.messages.join(" ")}
-                      </p>
-                    ) : null}
                     {recoverFileOutput ? null : chatFileOutputsControl}
                     <SurfaceBoundary
                       key={activeSessionKey ?? undefined}
@@ -9403,7 +7512,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         phoneDictation={
                           compact &&
                           Boolean(activeSessionKey) &&
-                          conversationTab === "chat" &&
                           !settingsOpen &&
                           !workspacePicker.open &&
                           !workspaceProduct.launch.decision
@@ -9424,24 +7532,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         inputRef={composerRef}
                         focusOnMount={
                           !compact && !settingsOpen && !workspacePicker.open
-                        }
-                        peerRoster={peers.readonlyRows}
-                        peerSessionId={session.opened?.session_id ?? null}
-                        // Offered only when this page knows the master; a peer
-                        // the server lists without one stays read-only.
-                        onReturnToMaster={
-                          peers.hasMaster
-                            ? () => {
-                                if (draftCapacityBlocked) return;
-                                void peers.returnToMaster().then((outcome) => {
-                                  if (outcome !== "opened") return;
-                                  if (compact) setSidebarCollapsed(true);
-                                  requestAnimationFrame(() =>
-                                    composerRef.current?.focus(),
-                                  );
-                                });
-                              }
-                            : undefined
                         }
                         sendBlockedReason={
                           phoneSendBlockedReason ?? reviewerBlockedReason
@@ -9572,14 +7662,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 load={loadSkills}
                                 isSelected={skillSelected}
                                 onUse={askForSkill}
-                                showWorkflows={!readOnlyPeer}
+                                showWorkflows
                                 onManage={setProfileExtensionsMode}
                               />
                             ) : null}
                             {!compact &&
                             skillsCapabilities &&
-                            session.opened &&
-                            !readOnlyPeer ? (
+                            session.opened ? (
                               <SkillActionsChip
                                 client={skillsCapabilities.client}
                                 profileId={protocol.profileId}
@@ -9620,15 +7709,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                       load: loadSkills,
                                       isSelected: skillSelected,
                                       onUse: askForSkill,
-                                      showWorkflows: !readOnlyPeer,
+                                      showWorkflows: true,
                                       onManage: setProfileExtensionsMode,
                                     }
                                   : null
                               }
                               skillActions={
-                                skillsCapabilities &&
-                                session.opened &&
-                                !readOnlyPeer
+                                skillsCapabilities && session.opened
                                   ? {
                                       client: skillsCapabilities.client,
                                       profileId: protocol.profileId,
@@ -9678,10 +7765,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           onInterrupt={() => void conversation.interrupt()}
                         />
                         {(conversation.canSendPendingNow || sendingNow) &&
-                        !(readOnlyPeer || phoneSendBlockedReason) &&
-                        // #218: interrupting the running turn is
-                        // dispatch-adjacent — a locked-out tab stays fully
-                        // locked (same as App.submit's held-elsewhere gate).
+                        !phoneSendBlockedReason &&
                         tabLock.state.kind !== "held-elsewhere" ? (
                           <button
                             type="button"
@@ -9705,7 +7789,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           {steerDraft &&
                           (!compact ||
                             (mobileFollowUp && conversation.canSteerInput)) &&
-                          !(readOnlyPeer || phoneSendBlockedReason) ? (
+                          !phoneSendBlockedReason ? (
                             <button
                               type="button"
                               className="button button-sm"
@@ -9727,7 +7811,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             </button>
                           ) : null}
                           {(!activeTurnId || draft.trim()) &&
-                          !(readOnlyPeer || phoneSendBlockedReason) ? (
+                          !phoneSendBlockedReason ? (
                             <button
                               className={
                                 mobileFollowUp
@@ -9836,7 +7920,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   </Suspense>
                 ) : null
               }
-              sample={sampleWorkspaceButton(mode)}
               templates={
                 mode === "chat" && newChatAvailable ? (
                   <TaskTemplateHome
@@ -9947,14 +8030,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     connectorsSettingsAvailable &&
                     supportsMcpConnectorManagement(session.capabilities)
                   }
-                  canUseTeams={expertTeamsSupported}
                   onSelect={(target) => {
                     setDiscoveryChoice({
                       authority: protocol.authorityKey,
                       target,
                     });
-                    if (target.kind === "team") setProductRoute("experts");
-                    else if (target.kind === "skill")
+                    if (target.kind === "skill")
                       setProfileExtensionsMode("skills");
                     else {
                       setSettingsSection("connectors");
@@ -9977,187 +8058,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               </Suspense>
             </div>
           )}
-          {expertsRouteActive ? (
-            <div className="conversation experts-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
-              {expertTeamsSupported && session.opened ? (
-                <Suspense
-                  fallback={<DeferredSurface label="Loading expert teams…" />}
-                >
-                  <ExpertCenter
-                    initialTemplate={
-                      discoveryTarget?.kind === "team"
-                        ? discoveryTarget.template
-                        : undefined
-                    }
-                    manager={peers.manager}
-                    roster={peers.roster}
-                    workspace={activeWorkspacePath}
-                    sessionId={session.opened.session_id}
-                    workspaceLabel={
-                      activeWorkspacePath ? activeWorkspaceName : t("Workspace")
-                    }
-                    profileId={
-                      session.opened.active_profile_id?.trim() ||
-                      protocol.profileId.trim()
-                    }
-                    canLaunch={peers.manager?.canPrepare() ?? false}
-                    canStop={supportsMethod(
-                      session.capabilities,
-                      CORE_UI_METHODS.TURN_INTERRUPT,
-                    )}
-                    canSummarize={!navigationBlocked}
-                    onSummarize={(instruction, slugs) =>
-                      peers
-                        .gather(slugs, () => !navigationBlocked, instruction)
-                        .then((outcome) => {
-                          if (outcome === "queued") setProductRoute(null);
-                          return outcome;
-                        })
-                    }
-                    onOpenMember={(member) => {
-                      if (draftCapacityBlocked) return;
-                      void workspaceProduct
-                        .openSession({ ...member, resolveLaunch: false })
-                        .then((outcome) => {
-                          if (outcome !== "opened") return;
-                          setProductRoute(null);
-                          if (compact) setSidebarCollapsed(true);
-                          revealRemoteSession();
-                        });
-                    }}
-                    onStopMember={(entry) => peers.rowAction(entry, "stop")}
-                    memberClient={
-                      protocol.client &&
-                      supportsMethod(
-                        session.capabilities,
-                        CORE_UI_METHODS.SESSION_HYDRATE,
-                      )
-                        ? protocol.client
-                        : null
-                    }
-                  />
-                </Suspense>
-              ) : (
-                <p className="product-route-note">
-                  {t("This server cannot start expert teams.")}
-                </p>
-              )}
-            </div>
-          ) : null}
-          {productRoute === "swarm" ? (
-            <div className="conversation usage-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
-              {session.authenticated ? (
-                <Suspense
-                  fallback={<DeferredSurface label="Loading dispatches…" />}
-                >
-                  <SwarmPage
-                    key={protocol.authorityKey}
-                    endpoint={connection.endpoint}
-                    token={connection.token}
-                    readOnly={
-                      readOnlyPeer || tabLock.state.kind === "held-elsewhere"
-                    }
-                  />
-                </Suspense>
-              ) : (
-                <p className="product-route-note">
-                  {t("Connect to a server to view dispatches.")}
-                </p>
-              )}
-            </div>
-          ) : null}
-          {usageRouteActive ? (
-            <div className="conversation usage-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
-              {protocol.client && session.opened ? (
-                <Suspense fallback={<DeferredSurface label="Loading usage…" />}>
-                  <UsageLedgerPage
-                    key={JSON.stringify([
-                      protocol.authorityKey,
-                      catalogProfileId,
-                    ])}
-                    client={protocol.client}
-                    profileId={catalogProfileId}
-                    sessions={usageSessions}
-                  />
-                </Suspense>
-              ) : (
-                <p className="product-route-note">
-                  {t("Connect to a server to see its usage.")}
-                </p>
-              )}
-            </div>
-          ) : null}
-          {inboxRouteActive ? (
-            <div className="conversation recent-outputs-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
-              {protocol.client ? (
-                <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                  <InboxPage
-                    key={protocol.authorityKey}
-                    client={protocol.client}
-                    titleOf={(sessionId) => {
-                      for (const workspace of visibleCatalog.values())
-                        for (const row of workspace.sessions)
-                          if (row.sessionId === sessionId)
-                            return row.title ?? undefined;
-                      return undefined;
-                    }}
-                    onOpen={(target) => {
-                      if (!target.workspaceRoot) return;
-                      void openProductSession(
-                        workspaceSessionKey(
-                          target.workspaceRoot,
-                          target.profileId,
-                          target.sessionId,
-                        ),
-                      ).then((moved) => {
-                        if (!moved) return;
-                        setConversationTab("chat");
-                        if (target.turnId) setRevealTurnId(target.turnId);
-                        setProductRoute(null);
-                        revealRemoteSession();
-                      });
-                    }}
-                  />
-                </Suspense>
-              ) : null}
-            </div>
-          ) : null}
           {recentOutputsRouteActive ? (
             <div className="conversation recent-outputs-pane">
               <header className="conversation-header">
@@ -10193,267 +8093,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               )}
             </div>
           ) : null}
-          {scheduledRouteActive ? (
-            <div className="conversation scheduled-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
-              {scheduledTasksAvailable && protocol.client ? (
-                <Suspense
-                  fallback={
-                    <DeferredSurface label="Loading scheduled tasks…" />
-                  }
-                >
-                  <ScheduledTasksPage
-                    key={JSON.stringify([
-                      protocol.authorityKey,
-                      settingsProfileId,
-                      session.opened?.workspace_root,
-                      session.opened?.session_id,
-                    ])}
-                    profileId={settingsProfileId}
-                    serverOrigin={connection.endpoint}
-                    client={protocol.client}
-                    capabilities={session.capabilities!}
-                    sessionId={session.opened!.session_id}
-                    sessionTitle={(sessionId) => {
-                      for (const workspace of visibleCatalog.values()) {
-                        const known = workspace.sessions.find(
-                          (item) => item.sessionId === sessionId,
-                        );
-                        if (known?.title) return known.title;
-                      }
-                      return null;
-                    }}
-                    onOpenRun={openScheduledRun}
-                    worktreeSupported={
-                      sessionWorktreeSupported && Boolean(activeWorkspacePath)
-                    }
-                    onCreateWorktreeSession={
-                      sessionWorktreeSupported &&
-                      activeWorkspacePath &&
-                      protocol.client
-                        ? async () => {
-                            const client = protocol.client;
-                            if (!client || !activeWorkspacePath) return null;
-                            const profileId =
-                              session.opened?.active_profile_id ??
-                              settingsProfileId;
-                            const id = freshWebSessionId();
-                            const opened = await client.openSession({
-                              session_id: id,
-                              ...(profileId ? { profile_id: profileId } : {}),
-                              cwd: activeWorkspacePath,
-                            });
-                            const created = await client.createSessionWorktree({
-                              session_id: opened.opened.session_id,
-                              ...(opened.session_ref
-                                ? { session_ref: opened.session_ref }
-                                : {}),
-                            });
-                            if (!created.worktree) return null;
-                            return {
-                              sessionId: opened.opened.session_id,
-                              branch: created.worktree.branch,
-                            };
-                          }
-                        : undefined
-                    }
-                  />
-                </Suspense>
-              ) : null}
-            </div>
-          ) : null}
-          <div className="conversation fleet-pane" hidden={!fleetRouteActive}>
-            <header className="conversation-header">
-              <button
-                type="button"
-                className="fleet-back"
-                data-fleet-back="true"
-                onClick={onBackFromProductRoute}
-              >
-                {t("Back")}
-              </button>
-            </header>
-            {session.opened && mountFleet ? (
-              <Suspense fallback={<DeferredSurface label="Loading fleet…" />}>
-                <FleetPane
-                  driverInventory={session.driverInventory}
-                  rosterSource={peers.manager}
-                  workspacePath={activeWorkspacePath}
-                  peerController={session.peerController}
-                  sessions={fleetSessions}
-                  selectedSessionId={session.opened?.session_id ?? ""}
-                  startState={fleetStartSettle}
-                  nativeStartAvailable={nativeFleetActive}
-                  nativeControlsAvailable={
-                    nativeFleetActive && nativeFleetControlsSupported
-                  }
-                  onceOnly={remote}
-                  onStart={(submit) => {
-                    if (nativeFleetActive) {
-                      const brief = submit.brief;
-                      const operationId = submit.operationId ?? randomUUID();
-                      const manager = peers.manager;
-                      setNativeFleetStartState(undefined);
-                      if (!manager) {
-                        setNativeFleetStartState({
-                          kind: "failed",
-                          laneKey: "native",
-                          brief,
-                          operationId,
-                          refusalKind: "peer_control_refused",
-                        });
-                        return;
-                      }
-                      void manager
-                        .kickoff({
-                          brief,
-                          n: 1,
-                          title: brief.split("\n", 1)[0]!.slice(0, 60),
-                        })
-                        .then((result) => {
-                          setNativeFleetStartState(
-                            result
-                              ? {
-                                  kind: "accepted",
-                                  laneKey: "native",
-                                  brief,
-                                  operationId,
-                                  slug: result.peers[0]?.slug ?? result.slug,
-                                }
-                              : {
-                                  kind: "failed",
-                                  laneKey: "native",
-                                  brief,
-                                  operationId,
-                                  refusalKind: "peer_control_refused",
-                                },
-                          );
-                        })
-                        .catch(() => {
-                          setNativeFleetStartState({
-                            kind: "failed",
-                            laneKey: "native",
-                            brief,
-                            operationId,
-                            refusalKind: "peer_control_refused",
-                          });
-                        });
-                      return;
-                    }
-                    // External-driver remains an optional fallback only.
-                    const next = fleetStartOnSubmit({
-                      state: fleetStartPending,
-                      seatHeld: session.peerController?.seatHeld === true,
-                      submit: {
-                        laneKey: submit.laneKey ?? submit.model,
-                        brief: submit.brief,
-                        title: submit.brief.split("\n", 1)[0]!.slice(0, 60),
-                      },
-                      sink: {
-                        onAcquireSeat: () =>
-                          session.peerController?.onAcquireSeat?.(),
-                        onDispatch: (dispatch) => {
-                          setFleetStartPending({ kind: "idle" });
-                          session.peerController?.onDispatch?.(dispatch);
-                        },
-                      },
-                    });
-                    if (next !== null) setFleetStartPending(next);
-                  }}
-                  {...(nativeFleetActive && nativeFleetGatherSupported
-                    ? {
-                        onGather: () => {
-                          setFleetGatherState("busy");
-                          void peers
-                            .gather(undefined, () => !navigationBlocked)
-                            .then(setFleetGatherState)
-                            .catch(() => setFleetGatherState("failed"));
-                        },
-                        gatherState: fleetGatherState,
-                      }
-                    : {})}
-                  {...(session.peerController?.onRowAction ||
-                  (nativeFleetActive && nativeFleetControlsSupported)
-                    ? {
-                        onRowAction: (row, action, steerText) => {
-                          // Judge r2 #4 (H4): bind the row's REAL pending ids —
-                          // never the console's synthetic placeholders.
-                          const entry = peers.manager
-                            ?.snapshot()
-                            .peers.find(
-                              (candidate) => candidate.slug === row.slug,
-                            );
-                          if (!entry) return;
-                          if (
-                            nativeFleetActive &&
-                            nativeFleetControlsSupported
-                          ) {
-                            peers.rowAction(entry, action, steerText ?? "");
-                            return;
-                          }
-                          if (action === "answer") {
-                            if (
-                              entry.activity !== "blocked" ||
-                              entry.requestKind !== "question" ||
-                              !peerAnswerRequest(entry)
-                            )
-                              return;
-                            // The card opens over Fleet, which stays put.
-                            setPeerAnswerRow(entry);
-                            return;
-                          }
-                          const command = buildRowControlCommand(
-                            action,
-                            steerText ?? "",
-                            peerRowAttention(entry),
-                          );
-                          if (command === null) return;
-                          sendProductRowAction(entry, command);
-                        },
-                      }
-                    : {})}
-                />
-              </Suspense>
-            ) : (
-              // §3/4200b: pre-session Fleet destination — the entry stays
-              // reachable, but there is nothing to start a peer against and
-              // no roster: an empty state, NO Start form.
-              <div
-                className={productStyles.fleetEmpty}
-                data-fleet-empty-session="true"
-              >
-                <span
-                  className={productStyles.fleetEmptyIcon}
-                  aria-hidden="true"
-                >
-                  <OctopusLogo size={40} />
-                </span>
-                <h2>{t("Agents")}</h2>
-                <p role="status">
-                  {t(
-                    "Peers run inside a session. Choose a workspace to continue.",
-                  )}
-                </p>
-                {codingCapabilities.sessionCreationAvailable ? (
-                  <button
-                    type="button"
-                    className={productStyles.fleetEmptyAction}
-                    onClick={() => requestNewSession()}
-                  >
-                    {t("New session")}
-                  </button>
-                ) : null}
-              </div>
-            )}
-          </div>
           {panelColumn ? (
             <SurfaceBoundary
               key={activeSessionKey}
@@ -10474,18 +8113,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <SessionConfigPane
             open
             onClose={() => setSessionConfigOpen(false)}
-            parkedSeat={parkedSeat}
-            holderBanner={
-              foreignSeatHeld
-                ? {
-                    foreignSeatHeld: true,
-                    resumeChatBusy,
-                    resumeChatNotice:
-                      resumeChatFailed ?? conversation.seatHandover ?? null,
-                    onResumeChat: resumeChat,
-                  }
-                : null
-            }
             model={{
               state: modelControlState(models.state),
               groups: projectedModelGroups,
@@ -10507,20 +8134,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       (model) => model.id === currentProfileModel.modelId,
                     )?.name ?? currentProfileModel.modelId)
                 : null,
-              // Round 4 §D / spec 1188: the Model region must separate the
-              // SESSION RUNTIME (what this Octos process is actually serving)
-              // from the profile default it saves. Without this the region
-              // discloses the saved claim alone and the two facts are
-              // indistinguishable in the pane.
               runtimeModel: runtimeModelLabel,
               turnModel:
                 conversation.queue.active && runtimeModelLabel
                   ? runtimeModelLabel
                   : null,
-              // Round-2: the pending-restart fact belongs to the PANE's Model
-              // region (the old control-bar trigger that carried it is gone).
-              // It is a standing fact about the saved default, so it outranks
-              // the transient notice board.
               notice: pendingProfileDefault
                 ? t(
                     "Saved. The server keeps running {value0} until it restarts",
@@ -10528,8 +8146,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   )
                 : models.state.noticeBoard.notices.length > 0
                   ? (({ kind, model, ...said }) =>
-                      // N90: rebuilt in the current language, with the
-                      // server's reason or runtime error it was given.
                       noticeMessage(
                         {
                           disposition: kind,
@@ -10558,11 +8174,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     },
                   }
                 : {}),
-              approvalPolicyReadback:
-                work.supervision.runtimeStatus?.approval_policy ?? null,
-              approvalPolicyUnverified:
-                (work.supervision.runtimeStatus?.approval_policy ?? null) ===
-                null,
+              approvalPolicyReadback: null,
+              approvalPolicyUnverified: true,
             }}
             sandboxSection={{
               supported: supportsFeature(
@@ -10573,16 +8186,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               effective: {
                 enabled: true,
                 networkAccess: null,
-                readAllowPaths:
-                  (work.supervision.runtimeStatus?.sandbox ??
-                  work.supervision.runtimeStatus?.sandbox_mode ??
-                  null)
-                    ? [
-                        work.supervision.runtimeStatus?.sandbox ??
-                          work.supervision.runtimeStatus?.sandbox_mode ??
-                          "",
-                      ]
-                    : null,
+                readAllowPaths: null,
               },
               onNewSessionWith: () => {
                 setSettingsSection("general");
@@ -10614,18 +8218,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 : null
             }
             permission={permissionControl}
-            approvalPolicyReadback={
-              work.supervision.runtimeStatus?.approval_policy ?? null
-            }
+            approvalPolicyReadback={null}
             sandbox={{
               supported: supportsFeature(
                 session.opened?.capabilities,
                 CORE_UI_FEATURES.SESSION_SANDBOX_V1,
               ),
-              summary:
-                work.supervision.runtimeStatus?.sandbox ??
-                work.supervision.runtimeStatus?.sandbox_mode ??
-                null,
+              summary: null,
             }}
             advancedOpen={advancedOpen}
             onAdvancedOpenChange={setAdvancedOpenRemembered}
@@ -10635,67 +8234,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               const storage = browserLocalStorage();
               if (storage) writeShowThinking(storage, value);
             }}
-            advanced={{
-              present: true,
-              controller: parkedSeat
-                ? t("External control is enabled")
-                : selfSeatHeld
-                  ? t("This browser")
-                  : foreignSeatHeld
-                    ? t("Another controller")
-                    : disclosedDriver
-                      ? t("This tab")
-                      : t("Nobody"),
-              ...(session.peerController
-                ? {
-                    bindingOwner:
-                      session.peerController.binding?.driverId ??
-                      (session.driverInventory.kind === "complete"
-                        ? session.driverInventory.disclosure.binding?.driverId
-                        : undefined) ??
-                      undefined,
-                    epoch:
-                      session.peerController.binding?.epoch ??
-                      (session.driverInventory.kind === "complete"
-                        ? session.driverInventory.disclosure.binding?.epoch
-                        : undefined) ??
-                      undefined,
-                    // §5.2/§6: the disclosed foreign lease expiry, shown so
-                    // the operator knows when a busy acquire can succeed.
-                    leaseExpiry:
-                      session.driverInventory.kind === "complete" &&
-                      session.driverInventory.disclosure.binding
-                        ? new Date(
-                            session.driverInventory.disclosure.binding
-                              .leaseExpiresAtMs,
-                          ).toLocaleTimeString()
-                        : null,
-                  }
-                : {}),
-              advancedChildren: (
-                <SessionControlBar
-                  ariaLabel={t("Session controller")}
-                  permission={null}
-                  model={null}
-                  driverInventory={session.driverInventory}
-                  peerControl={session.peerControl ?? undefined}
-                  peerController={session.peerController ?? undefined}
-                />
-              ),
-              ...(foreignSeatHeld
-                ? {
-                    foreignSeatHeld: true,
-                    resumeChatBusy,
-                    ...(conversation.seatHandover
-                      ? { resumeChatNotice: conversation.seatHandover }
-                      : {}),
-                    onResumeChat: resumeChat,
-                    ...(resumeChatFailed
-                      ? { resumeChatNotice: resumeChatFailed }
-                      : {}),
-                  }
-                : {}),
-            }}
+            advanced={{ present: false }}
           />
         </Suspense>
       ) : null}
@@ -10729,20 +8268,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             creating={
               session.status === "connecting" || workspaceProduct.transitioning
             }
-            worktreeSupported={sessionWorktreeSupported}
             onCancel={() => {
               carryDraftRef.current = null;
               setWorkspacePicker((current) => ({ ...current, open: false }));
             }}
-            onCreate={({ workspacePath, worktree }) =>
+            onCreate={({ workspacePath }) =>
               createSessionInWorkspace(workspacePath, undefined, {
                 preferExisting:
-                  !worktree &&
                   workspacePicker.view !== "choose" &&
                   !recentWorkspaces.some(
                     (workspace) => workspace.path === workspacePath.trim(),
                   ),
-                ...(worktree ? { worktree: true } : {}),
               })
             }
           />
@@ -10809,15 +8345,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           onClose={() => setPaletteOpen(false)}
         />
       ) : null}
-      {comparePath && versionsByPath.get(comparePath) ? (
-        <DeliveryCompareDialog
-          path={comparePath}
-          versions={versionsByPath.get(comparePath)!}
-          access={attachmentAccess}
-          bytes={deliveryBytesRef.current}
-          onClose={() => setComparePath(null)}
-        />
-      ) : null}
       {shortcutHelpOpen ? (
         <ShortcutHelp
           chat={twoModes}
@@ -10867,14 +8394,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             commands={sharedCommands}
             endpoint={connection.endpoint}
             revision={membershipRevision}
-            incomingTransfer={incomingTransfer}
-            managementCommands={
-              teamManagementClient && teamTransferEnabled
-                ? teamManagementClient.teamManagementCommands()
-                : null
-            }
-            spendCommands={teamSpendCommands}
-            onOwnershipChanged={refreshTeamAuthority}
             onPick={setSharedSelection}
             onClose={closeSharedWorkspace}
             {...(codingCapabilities.sessionCreationAvailable
@@ -10894,13 +8413,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               : {})}
           />
         </Suspense>
-      ) : null}
-      {whatsNewOpen ? (
-        <WhatsNewDialog
-          availability={whatsNewAvailability}
-          onGo={goToWhatsNewItem}
-          onClose={closeWhatsNew}
-        />
       ) : null}
       {archivedOpen ? (
         <Suspense fallback={null}>
@@ -10925,94 +8437,26 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             labels={translateLabels(SETTINGS_LABELS, t)}
             available={settingsAvailable}
             slots={{
-              ...(teamManagementClient && (teamManageable || incomingTransfer)
+              ...(teamManagementClient && teamManageable
                 ? {
                     team: (
                       <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                        {teamManageable ? (
-                          <TeamManagementSettings
-                            key={protocol.authorityKey}
-                            client={teamManagementClient}
-                            transferEnabled={teamTransferEnabled}
-                            loginLinkEnabled={canIssueMemberLoginLink(
-                              session.capabilities,
-                            )}
-                            auditEnabled={teamAuditEnabled}
-                            spendCommands={teamSpendCommands}
-                            onRosterChanged={() =>
-                              setTeamRosterRevision((revision) => revision + 1)
-                            }
-                          />
-                        ) : incomingTransfer ? (
-                          <IncomingOwnershipTransferCard
-                            commands={teamManagementClient.teamManagementCommands()}
-                            transfer={incomingTransfer}
-                            onResolved={refreshTeamAuthority}
-                          />
-                        ) : null}
-                      </Suspense>
-                    ),
-                  }
-                : {}),
-              ...(ruleContext
-                ? {
-                    rules: (
-                      <Suspense
-                        fallback={
-                          <DeferredSurface label="Loading approval rules…" />
-                        }
-                      >
-                        <ApprovalRules
-                          key={ruleContextKey}
-                          context={ruleContext}
-                          refreshCapabilities={protocol.refreshCapabilities}
-                          {...(viewRememberedApprovals
-                            ? {
-                                onRemembered: () => {
-                                  setSettingsOpen(false);
-                                  viewRememberedApprovals();
-                                },
-                              }
-                            : {})}
+                        <TeamManagementSettings
+                          key={protocol.authorityKey}
+                          client={teamManagementClient}
+                          loginLinkEnabled={canIssueMemberLoginLink(
+                            session.capabilities,
+                          )}
+                          onRosterChanged={() =>
+                            setTeamRosterRevision((revision) => revision + 1)
+                          }
                         />
                       </Suspense>
-                    ),
-                  }
-                : {}),
-              ...(storageSettingsAvailable &&
-              protocol.client &&
-              session.capabilities
-                ? {
-                    storage: (
-                      <StorageSettings
-                        key={protocol.authorityKey}
-                        client={protocol.client}
-                        capabilities={session.capabilities}
-                        sessions={storageSessions}
-                        currentId={session.opened?.session_id}
-                        profileId={
-                          session.opened?.active_profile_id?.trim() ||
-                          protocol.profileId.trim() ||
-                          undefined
-                        }
-                      />
                     ),
                   }
                 : {}),
               ...(admin.status === "admin"
                 ? {
-                    setup: (
-                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                        <AdminSetup
-                          commands={admin.commands}
-                          access={admin.access}
-                          onContinue={() => setSettingsOpen(false)}
-                          onTokenReplaced={replaceConnectionToken}
-                          tokenReplaced={adminTokenReplaced}
-                          migratedBookmark={migratedAdminBookmark}
-                        />
-                      </Suspense>
-                    ),
                     users: (
                       <Suspense fallback={<DeferredSurface label="Loading…" />}>
                         <AdminUsers
@@ -11028,36 +8472,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                     .setOwner(userId)
                               : undefined
                           }
-                        />
-                      </Suspense>
-                    ),
-                    audit: (
-                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                        <AdminAudit commands={admin.commands} />
-                      </Suspense>
-                    ),
-                    metrics: (
-                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                        <AdminMetrics
-                          key={protocol.authorityKey}
-                          commands={admin.commands}
-                        />
-                      </Suspense>
-                    ),
-                    doctor: protocol.client ? (
-                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                        <ServerDoctor
-                          key={protocol.authorityKey}
-                          client={protocol.client}
-                        />
-                      </Suspense>
-                    ) : null,
-                    "operator-tasks": (
-                      <Suspense fallback={<DeferredSurface label="Loading…" />}>
-                        <AdminOperatorTasks
-                          key={protocol.authorityKey}
-                          commands={admin.commands}
-                          endpoint={connection.endpoint}
                         />
                       </Suspense>
                     ),
@@ -11085,104 +8499,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         attentionSettings={attentionSettings}
                       />
                     )}
-                    {session.connected &&
-                      protocol.client &&
-                      session.capabilities &&
-                      session.opened &&
-                      settingsProfileId && (
-                        <Suspense fallback={null}>
-                          <NotificationDestination
-                            key={JSON.stringify([
-                              "notification-destination",
-                              protocol.authorityKey,
-                              settingsProfileId,
-                              session.opened.workspace_root,
-                              session.opened.session_id,
-                            ])}
-                            client={protocol.client}
-                            capabilities={session.capabilities}
-                            profileId={settingsProfileId}
-                            workspaceRoot={session.opened.workspace_root}
-                            source={{
-                              kind: "session",
-                              id: session.opened.session_id,
-                            }}
-                          />
-                          {session.opened.workspace_root &&
-                            supportsFeature(
-                              session.capabilities,
-                              "im.group_bindings.v1",
-                            ) &&
-                            supportsMethod(
-                              session.capabilities,
-                              "im/group_binding/list",
-                            ) && (
-                              <WorkspaceGroupBindings
-                                key={JSON.stringify([
-                                  "group-bindings",
-                                  protocol.authorityKey,
-                                  settingsProfileId,
-                                  session.opened.workspace_root,
-                                  session.opened.session_id,
-                                ])}
-                                client={protocol.client}
-                                capabilities={session.capabilities}
-                                profileId={settingsProfileId}
-                                workspaceRoot={session.opened.workspace_root}
-                                sessionId={session.opened.session_id}
-                                teamWorkspace={sharedWorkspaceFor(
-                                  sharedByRoot,
-                                  session.opened.workspace_root,
-                                )}
-                                teamManagementClient={
-                                  teamManagementClient && teamManageable
-                                    ? teamManagementClient
-                                    : null
-                                }
-                                teamRevision={
-                                  membershipRevision + teamRosterRevision
-                                }
-                                onOpenTeamSettings={
-                                  teamManagementClient &&
-                                  (teamManageable || incomingTransfer)
-                                    ? () => setSettingsSection("team")
-                                    : undefined
-                                }
-                              />
-                            )}
-                        </Suspense>
-                      )}
-                    <WhatsNewSettings onOpen={openWhatsNew} />
                   </section>
-                  <section data-settings-group="">
-                    <h2>{t("Usage and defaults")}</h2>
-                    {session.connected &&
-                      protocol.client &&
-                      supportsFeature(
-                        session.capabilities,
-                        "spend.limits.v1",
-                      ) &&
-                      supportsMethod(
-                        session.capabilities,
-                        "spend/limits/get",
-                      ) && (
-                        <ServerSpendingLimits
-                          key={JSON.stringify([
-                            protocol.authorityKey,
-                            settingsProfileId,
-                          ])}
-                          client={protocol.client}
-                          writable={supportsMethod(
-                            session.capabilities,
-                            "spend/limits/set",
-                          )}
-                        />
-                      )}
-                    <SpendingLimitSettings
-                      limits={spending.limits}
-                      save={spending.save}
-                    />
-                    {models.state.available ? (
+                  {models.state.available ? (
+                    <section data-settings-group="">
+                      <h2>{t("Defaults")}</h2>
                       <Suspense
                         fallback={<DeferredSurface label="Loading defaults…" />}
                       >
@@ -11234,44 +8554,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           }}
                         />
                       </Suspense>
-                    ) : null}
-                  </section>
+                    </section>
+                  ) : null}
                   <section data-settings-group="">
                     <h2>{t("Server and workspace")}</h2>
-                    {session.authenticated &&
-                      session.opened &&
-                      session.capabilities &&
-                      !ruleContext && (
-                        <p>
-                          {t(
-                            "This server does not offer workspace approval rules.",
-                          )}
-                        </p>
-                      )}
-                    <ImStatusSection
-                      key={JSON.stringify([
-                        protocol.authorityKey,
-                        session.authenticated,
-                        session.opened?.active_profile_id,
-                        session.status,
-                        supportsMethod(session.capabilities, "im/status/get"),
-                      ])}
-                      client={
-                        session.authenticated && session.status === "connected"
-                          ? protocol.client
-                          : null
-                      }
-                      supported={
-                        session.capabilities
-                          ? supportsMethod(
-                              session.capabilities,
-                              "im/status/get",
-                            )
-                          : undefined
-                      }
-                    />
                     <GeneralSettingsContent
-                      onViewRememberedApprovals={viewRememberedApprovals}
                       {...(session.opened?.active_profile_id &&
                       session.opened.workspace_root
                         ? {
@@ -11316,11 +8603,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         const client = protocol.client;
                         if (!client) throw new Error("Not connected");
                         await client.stopServer();
-                        // The server is going away. Disconnect on purpose so the
-                        // tab returns to the connect screen instead of retrying
-                        // a server that has shut down. The Stop confirmation
-                        // already warned that running work is cancelled, so this
-                        // skips the unfinished-work prompt Disconnect shows.
                         disconnect();
                       }}
                       onCopyDiagnostics={() =>
@@ -11381,53 +8663,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             protocol.authorityKey,
                             skillsProfileId,
                             session.opened.session_id,
-                            session.opened.session_ref,
                           ])}
                           client={protocol.client}
                           profileId={skillsProfileId}
                           sessionId={session.opened.session_id}
-                          sessionRef={session.opened.session_ref}
                           capabilities={session.opened.capabilities!}
-                          onOpenBackgroundRuns={() => {
-                            setSettingsOpen(false);
-                            panelSelection.select(null);
-                            showPanel("outputs");
-                          }}
                           onManage={() => {
                             setSettingsOpen(false);
                             setProfileExtensionsMode("skills");
-                          }}
-                        />
-                      </Suspense>
-                    ),
-                  }
-                : {}),
-              ...(memorySettingsAvailable && protocol.client && session.opened
-                ? {
-                    memory: (
-                      <Suspense
-                        fallback={<DeferredSurface label="Loading memory…" />}
-                      >
-                        <MemorySettingsContent
-                          key={`${session.opened.session_id}:${memoryProfileId}`}
-                          sessionId={session.opened.session_id}
-                          client={protocol.client}
-                          authenticatedProfileId={authenticatedMemoryProfileId}
-                          sessionProfileId={memoryProfileId}
-                          capabilities={session.capabilities!}
-                          onUnsavedEditChange={handleMemoryUnsavedEditChange}
-                          leaveIntent={pendingMemoryLeave?.kind ?? null}
-                          onCancelLeave={() => setPendingMemoryLeave(null)}
-                          onConfirmLeave={() => {
-                            const pending = pendingMemoryLeave;
-                            setPendingMemoryLeave(null);
-                            setMemoryUnsavedEdit(false);
-                            if (pending?.kind === "section") {
-                              setSettingsSection(pending.section);
-                              pending.entered?.();
-                            } else {
-                              setSettingsOpen(false);
-                            }
                           }}
                         />
                       </Suspense>
@@ -11467,30 +8710,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 : {}),
             }}
             onSectionChange={(next, entered) => {
-              if (
-                settingsSection === "memory" &&
-                next !== "memory" &&
-                memoryUnsavedEdit
-              ) {
-                setPendingMemoryLeave({
-                  kind: "section",
-                  section: next,
-                  ...(entered ? { entered } : {}),
-                });
-                return;
-              }
-              setPendingMemoryLeave(null);
               setSettingsSection(next);
               entered?.();
             }}
-            onClose={() => {
-              if (settingsSection === "memory" && memoryUnsavedEdit) {
-                setPendingMemoryLeave({ kind: "close" });
-                return;
-              }
-              setPendingMemoryLeave(null);
-              setSettingsOpen(false);
-            }}
+            onClose={() => setSettingsOpen(false)}
           />
         </SurfaceBoundary>
       ) : null}
@@ -11525,48 +8748,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           {sessionPanel("drawer")}
         </SurfaceBoundary>
       ) : null}
-      {activityOpen ? (
-        <Suspense fallback={<DeferredSurface label="Loading activity…" />}>
-          <ActivityNavigator
-            open={activityOpen}
-            catalog={{
-              open: activityOpen,
-              client: protocol.client,
-              authorityKey: protocol.authorityKey,
-              sessionIds: activityTargets.map((ref) => ref.sessionId),
-              sessionLabels: Object.fromEntries(
-                activityTargets.map((ref) => [
-                  ref.sessionId,
-                  knownSessionTitle(ref.sessionId, t),
-                ]),
-              ),
-              capabilities: session.capabilities,
-            }}
-            activeSessionId={session.opened?.session_id ?? null}
-            switchBlocked={navigationBlocked}
-            inspectAvailable={
-              session.connected &&
-              !navigationBlocked &&
-              (work.supervision.taskOutputAvailable ||
-                work.supervision.artifactsAvailable)
-            }
-            onClose={() => setActivityOpen(false)}
-            onOpenSession={(sessionId) => {
-              const target = activityTargets.find(
-                (ref) => ref.sessionId === sessionId,
-              );
-              if (target)
-                void workspaceProduct.openSession({
-                  sessionId: target.sessionId,
-                  cwd: target.workspaceRoot,
-                  profileId: target.profileId,
-                  resolveLaunch: false,
-                });
-            }}
-            onInspectCurrentTask={(taskId) => void work.openTask(taskId)}
-          />
-        </Suspense>
-      ) : null}
       {contextOpen && protocol.client && session.opened?.capabilities ? (
         <Suspense fallback={<DeferredSurface label="Loading context…" />}>
           <ContextDialog
@@ -11578,37 +8759,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             usage={workspaceProduct.state.tokenCost}
             turnBusy={runtimeMutationBlocked}
             onClose={() => setContextOpen(false)}
-          />
-        </Suspense>
-      ) : null}
-      {autonomyOpen &&
-      autonomyAvailable &&
-      session.connected &&
-      protocol.client &&
-      session.opened?.capabilities ? (
-        <Suspense fallback={<DeferredSurface label="Loading autonomy…" />}>
-          <AutonomyDialog
-            key={protocol.authorityKey}
-            authorityKey={protocol.authorityKey}
-            isCurrent={protocol.isCurrent}
-            spawnAvailable={
-              codingCapabilities.turnStartAvailable &&
-              !profileMutationBusy &&
-              !workspaceProduct.transitioning &&
-              !conversation.queue.active &&
-              !conversation.queue.pending.length &&
-              !conversation.dispatchingTurnId &&
-              !conversation.interruptingTurnId
-            }
-            onSpawnAgents={(text) =>
-              !mutationLeases.current!.held(profileMutationScope) &&
-              !workspaceProduct.transitioning &&
-              protocol.spawnAgents(text)
-            }
-            client={protocol.client}
-            sessionId={protocol.sessionId}
-            capabilities={session.opened.capabilities}
-            onClose={() => setAutonomyOpen(false)}
           />
         </Suspense>
       ) : null}
@@ -11628,17 +8778,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           />
         </Suspense>
       ) : null}
-      {peersOpen && peers.manager && session.connected ? (
-        <Suspense fallback={<DeferredSurface label="Loading peers…" />}>
-          <PeersDialog
-            key={protocol.authorityKey}
-            manager={peers.manager}
-            error={peers.error}
-            sessionId={protocol.sessionId}
-            onClose={() => setPeersOpen(false)}
-          />
-        </Suspense>
-      ) : null}
       {historyView &&
       historyView.authorityKey === protocol.authorityKey &&
       session.authenticated &&
@@ -11648,10 +8787,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             mode={historyView.mode}
             binding={historyView.binding}
             editMessage={historyView.editMessage}
-            worktreeSupported={sessionWorktreeSupported}
             editBlocked={
-              historyView.editMessage &&
-              (readOnlyPeer || tabLock.state.kind === "held-elsewhere")
+              historyView.editMessage && tabLock.state.kind === "held-elsewhere"
                 ? t("This conversation is read-only in this tab.")
                 : null
             }
@@ -11666,19 +8803,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 }
               });
             }}
-            onOpenFork={(fork, options) => {
+            onOpenFork={(fork) => {
               const { workspaceRoot, profileId } = historyView.binding.scope;
-              if (options?.worktree) {
-                pendingWorktreeCreateRef.current = fork;
-              }
               void moveToProductSession(
                 workspaceSessionKey(workspaceRoot, profileId, fork),
               ).then((moved) => {
                 if (moved) {
                   setHistoryView(null);
                   requestAnimationFrame(() => composerRef.current?.focus());
-                } else if (pendingWorktreeCreateRef.current === fork) {
-                  pendingWorktreeCreateRef.current = null;
                 }
               });
             }}
@@ -11706,19 +8838,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           />
         </Suspense>
       ) : null}
-      {inspectionView &&
-      inspectionView.authorityKey === protocol.authorityKey &&
-      session.connected ? (
-        <Suspense
-          fallback={<DeferredSurface label="Loading native inspection…" />}
-        >
-          <InspectionDialog
-            binding={inspectionView.binding}
-            request={inspectionView.request}
-            onClose={() => setInspectionView(null)}
-          />
-        </Suspense>
-      ) : null}
       {nativeReview &&
       nativeReview.authorityKey === protocol.authorityKey &&
       session.connected ? (
@@ -11726,64 +8845,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           <NativeReviewDialog
             binding={nativeReview.binding}
             initialPrompt={nativeReview.prompt}
-            checkSpending={spending.enabled ? spending.allowSend : undefined}
             onClose={() => setNativeReview(null)}
           />
         </Suspense>
-      ) : null}
-      {work.supervision.detail.active ? (
-        <SurfaceBoundary
-          name="Task"
-          onDismiss={work.closeTask}
-          fallback={<DeferredSurface label="Loading task…" />}
-        >
-          <TaskDetailDialog
-            state={work.supervision}
-            onClose={work.closeTask}
-            onLoadMore={() => void work.loadMoreOutput()}
-            onReadArtifact={(artifact) => void work.readArtifact(artifact)}
-            onLoadMoreArtifact={() => void work.loadMoreArtifact()}
-            workspaceReadAvailable={supportsMethod(
-              session.capabilities,
-              CORE_UI_METHODS.SESSION_FILES_READ,
-            )}
-            profileFileReadAvailable={supportsMethod(
-              session.capabilities,
-              CORE_UI_METHODS.SESSION_FILES_LIST,
-            )}
-            artifactPathAvailable={attachmentAccess?.workspacePathAvailable}
-            describeArtifact={attachmentAccess?.describe}
-            loadArtifact={
-              supportsMethod(
-                session.capabilities,
-                CORE_UI_METHODS.SESSION_FILES_READ,
-              ) ||
-              supportsMethod(
-                session.capabilities,
-                CORE_UI_METHODS.SESSION_FILES_LIST,
-              )
-                ? attachmentAccess?.downloadWorkspaceFile
-                : undefined
-            }
-            downloadArtifact={
-              supportsMethod(
-                session.capabilities,
-                CORE_UI_METHODS.SESSION_FILES_READ,
-              ) ||
-              supportsMethod(
-                session.capabilities,
-                CORE_UI_METHODS.SESSION_FILES_LIST,
-              )
-                ? (path: string, signal?: AbortSignal) =>
-                    attachmentAccess!.saveWorkspaceFile!(
-                      path,
-                      undefined,
-                      signal,
-                    )
-                : undefined
-            }
-          />
-        </SurfaceBoundary>
       ) : null}
       {profileExtensionsMode &&
       protocol.client &&
@@ -11900,60 +8964,18 @@ const SETTINGS_LABELS = {
   general: "General",
   models: "Models",
   skills: "Skills",
-  memory: "Memory",
   connectors: "Connectors",
-  rules: "Approval rules",
-  storage: "Storage",
   team: "Team management",
-  setup: "Server setup",
   users: "Users",
-  audit: "Audit log",
-  metrics: "Server metrics",
-  doctor: "Server check",
-  "operator-tasks": "Background tasks",
   close: "Close settings",
 } as const;
 
-/**
- * The browser's own localStorage, or null when it is blocked.
- *
- * Reading the `localStorage` property itself throws a SecurityError when a
- * browser (or an enterprise policy) denies site data, so the access has to be
- * guarded before the storage is ever touched — a `typeof window` check alone
- * only covers SSR. Losing a remembered preference is acceptable; losing the
- * app is not.
- */
-/** Stable no-peer-manager fallbacks for the roster store subscription. */
 function browserLocalStorage(): Storage | null {
   try {
     return typeof window === "undefined" ? null : window.localStorage;
   } catch {
     return null;
   }
-}
-
-/** Round 3 item 6: the row's stamped request → the panel's wire shape. */
-function peerAnswerWireRequest(
-  entry: PeerRosterEntry,
-): import("@octos-org/octoscode-client").UserQuestionRequested {
-  const request = peerAnswerRequest(entry)!;
-  return {
-    sessionId: request.sessionId,
-    questionId: request.questionId,
-    turnId: request.turnId,
-    title: request.title,
-    body: request.body,
-    questions: request.questions.map((question) => ({
-      header: question.header,
-      question: question.question,
-      options: question.options.map((option) => ({
-        label: option.label,
-        description: option.description ?? "",
-      })),
-      multiSelect: question.multiSelect,
-      allowFreeText: question.allowFreeText,
-    })),
-  };
 }
 
 function knownSessionTitle(

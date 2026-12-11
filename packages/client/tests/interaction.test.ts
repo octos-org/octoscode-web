@@ -5,7 +5,6 @@ import {
   parseUserQuestionRequested,
   type RpcNotification,
 } from "../src/index.ts";
-import { approvalResource } from "../src/approval-rules.ts";
 
 const notification = (method: string, params: unknown): RpcNotification => ({
   jsonrpc: "2.0",
@@ -36,22 +35,6 @@ describe("blocking interaction protocol", () => {
       approvalKind: base.approval_kind,
       risk: base.risk,
       typedDetails: details,
-    });
-  });
-
-  it("requires a complete one-time manifest at the bulk deletion threshold", () => {
-    const resource_rules = {
-      can_persist: true,
-      delete_count: 50,
-      manifest: ["docs/guide.md"],
-      narrowest_scope: "file",
-      scopes: [{ id: "file", label: "Current file" }],
-    };
-    const pending = approval({ ...base, typed_details: { resource_rules } })!;
-    expect(approvalResource(pending)).toMatchObject({
-      once: true,
-      persist: false,
-      complete: false,
     });
   });
 

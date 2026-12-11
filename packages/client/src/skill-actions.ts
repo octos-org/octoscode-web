@@ -1,8 +1,3 @@
-import {
-  parseBackgroundRun,
-  supportsBackgroundRuns,
-  type BackgroundRun,
-} from "./background-runs.ts";
 import { isRecord, type RpcNotification } from "./rpc.ts";
 import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
@@ -55,7 +50,6 @@ export interface SkillActionInvocation {
   results: { success: boolean; output: string }[];
   jobs: SkillActionJob[];
   batchId?: string | undefined;
-  run?: BackgroundRun;
 }
 
 const JOB_STATUSES = new Set<SkillActionJobStatus>([
@@ -195,16 +189,7 @@ export function parseSkillActionInvocation(
   actionId: string,
   profileId: string,
   sessionId: string,
-  sessionRef?: string,
 ): SkillActionInvocation | null {
-  if (isRecord(value) && "run" in value) {
-    if (!sessionRef || value.ok !== true || value.execution !== "background")
-      return null;
-    const run = parseBackgroundRun(value.run, sessionRef);
-    return run
-      ? { ok: true, execution: "background", results: [], jobs: [], run }
-      : null;
-  }
   if (
     !isRecord(value) ||
     value.action_id !== actionId ||
@@ -269,7 +254,6 @@ export function createSkillActionCommands(
   profileId: string,
   sessionId: string,
   capabilities: UiProtocolCapabilities,
-  sessionRef?: string,
 ) {
   function available(method: string, jobs: boolean) {
     if (!text(profileId) || !text(sessionId)) {
@@ -316,7 +300,6 @@ export function createSkillActionCommands(
         bareId,
         profileId,
         sessionId,
-        supportsBackgroundRuns(capabilities) ? sessionRef : undefined,
       );
       if (!parsed) throw new Error("Invalid skill action invocation result");
       return parsed;

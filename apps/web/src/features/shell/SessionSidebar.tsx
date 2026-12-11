@@ -22,16 +22,8 @@ import {
   type ProductSidebarWorkspace,
 } from "./ProductSidebar.tsx";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
-import type { PeerRosterEntry } from "../peers/peer-roster.ts";
 
 interface SessionSidebarProps extends Omit<ProductSidebarProps, "workspaces"> {
-  peerRoster?: readonly PeerRosterEntry[] | undefined;
-  /**
-   * Native peer Sessions the server's blackboard lists (`peer/gather`), by
-   * identity. A listed peer with no master on this page stays in its
-   * workspace list, titled by its name rather than its kickoff text.
-   */
-  peerDirectory?: ReadonlyMap<string, { readonly name: string }> | undefined;
   recentWorkspaces: readonly RecentWorkspace[];
   knownSessions: readonly KnownSessionRef[];
   /**
@@ -75,8 +67,6 @@ interface SessionSidebarProps extends Omit<ProductSidebarProps, "workspaces"> {
 
 /** Session rows are presentation of server-confirmed references in this tab. */
 export function SessionSidebar({
-  peerRoster,
-  peerDirectory,
   recentWorkspaces,
   knownSessions,
   sessionCatalog,
@@ -166,8 +156,6 @@ export function SessionSidebar({
     () =>
       projectSessionWorkspaces(
         {
-          peerRoster,
-          peerDirectory,
           recentWorkspaces,
           knownSessions,
           sessionCatalog,
@@ -198,8 +186,6 @@ export function SessionSidebar({
       activeStatus,
       activePromptTitle,
       openingSessionId,
-      peerRoster,
-      peerDirectory,
       sessionError,
       workMode,
       chatSessions,
@@ -220,7 +206,6 @@ export function SessionSidebar({
     <ProductSidebar
       {...sidebarProps}
       selectedSessionId={selectedSessionId}
-      peerRoster={peerRoster}
       workspaces={listed}
     />
   );
@@ -228,8 +213,6 @@ export function SessionSidebar({
 
 /** What the session list is projected from; N86's palette searches the same. */
 export interface SessionListInput {
-  peerRoster?: readonly PeerRosterEntry[] | undefined;
-  peerDirectory?: ReadonlyMap<string, { readonly name: string }> | undefined;
   recentWorkspaces: readonly RecentWorkspace[];
   knownSessions: readonly KnownSessionRef[];
   sessionCatalog?: WorkspaceSessionCatalogSnapshot | undefined;
@@ -252,8 +235,6 @@ export interface SessionListInput {
 /** The sidebar's workspaces and rows, archived ones included. */
 export function projectSessionWorkspaces(
   {
-    peerRoster,
-    peerDirectory,
     recentWorkspaces,
     knownSessions,
     sessionCatalog,
@@ -278,14 +259,6 @@ export function projectSessionWorkspaces(
       turn,
     ]),
   );
-  // T-0682 (F-02): the roster only holds the OPEN master's peers, so a
-  // reloaded or second Session would list a finished peer as a plain row.
-  // The directory is `peer/gather`-attested and does not depend on which
-  // Session this tab opened.
-  const peerSessionIds = new Set([
-    ...(peerRoster ?? []).map((peer) => peer.identity),
-    ...(peerDirectory ? [...peerDirectory.keys()] : []),
-  ]);
   const projectRow = (
     productId: string,
     item: Pick<
@@ -349,7 +322,6 @@ export function projectSessionWorkspaces(
       sessionCatalogStatus: chatCatalogError ? "error" : "loaded",
       ...(chatCatalogError ? { sessionCatalogError: chatCatalogError } : {}),
       sessions: [...rows.values()]
-        .filter((row) => !peerSessionIds.has(row.sessionId))
         .sort((left, right) => right.updatedAt - left.updatedAt)
         .map((row) => {
           const productId = workspaceSessionKey(
@@ -398,38 +370,33 @@ export function projectSessionWorkspaces(
     const sourceSessions = mergeWorkspaceSessionRows(
       knownByWorkspace.get(workspace.path) ?? [],
       catalog?.sessions ?? [],
-    )
-      .filter((item) => !peerSessionIds.has(item.sessionId))
-      .map((item) => {
-        const productId = workspaceSessionKey(
-          workspace.path,
-          item.profileId,
-          item.sessionId,
-        );
-        const selected = productId === selectedSessionId;
-        const backgroundPrompt =
-          backgroundBySession.get(productId)?.firstPrompt;
-        const peerName = peerDirectory?.get(item.sessionId)?.name;
-        return projectRow(
-          productId,
-          {
-            sessionId: item.sessionId,
-            profileId: item.profileId,
-            title:
-              (peerName ? t("Peer {value0}", { value0: peerName }) : null) ??
-              item.title ??
-              (selected
-                ? activePromptTitle
-                : backgroundPrompt
-                  ? sessionTitleFromPrompt(backgroundPrompt)
-                  : null) ??
-              (selected && sessionError ? item.sessionId : null) ??
-              t("New session"),
-            lastPrompt: item.lastPrompt ?? null,
-          },
-          item.updatedAt,
-        );
-      });
+    ).map((item) => {
+      const productId = workspaceSessionKey(
+        workspace.path,
+        item.profileId,
+        item.sessionId,
+      );
+      const selected = productId === selectedSessionId;
+      const backgroundPrompt = backgroundBySession.get(productId)?.firstPrompt;
+      return projectRow(
+        productId,
+        {
+          sessionId: item.sessionId,
+          profileId: item.profileId,
+          title:
+            item.title ??
+            (selected
+              ? activePromptTitle
+              : backgroundPrompt
+                ? sessionTitleFromPrompt(backgroundPrompt)
+                : null) ??
+            (selected && sessionError ? item.sessionId : null) ??
+            t("New session"),
+          lastPrompt: item.lastPrompt ?? null,
+        },
+        item.updatedAt,
+      );
+    });
     const openedId =
       opened && isActiveWorkspace
         ? workspaceSessionKey(
@@ -442,7 +409,6 @@ export function projectSessionWorkspaces(
       opened &&
       openedId &&
       !(workMode === "code" && openedChat) &&
-      !peerSessionIds.has(opened.session_id) &&
       !sourceSessions.some((item) => item.id === openedId)
     ) {
       sourceSessions.unshift(

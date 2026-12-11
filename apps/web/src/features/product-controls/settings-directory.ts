@@ -23,13 +23,6 @@ interface Setting {
 
 const settings: readonly Setting[] = [
   {
-    id: "approval-rules",
-    section: "rules",
-    label: "Approval rules",
-    keywords:
-      "permission path command domain policy workspace 审批 规则 命令 路径 域名",
-  },
-  {
     id: "appearance",
     section: "general",
     label: "Light / dark appearance",
@@ -80,13 +73,6 @@ const settings: readonly Setting[] = [
       "export import backup restore preferences theme density shortcuts templates pins tags 导出 导入 备份 恢复 偏好 主题 密度 快捷键 模板 钉住 标签",
   },
   {
-    id: "whats-new",
-    section: "general",
-    label: "What's new",
-    keywords:
-      "release notes changes new features updates 新功能 更新 发布说明 变化",
-  },
-  {
     id: "notifications",
     section: "general",
     label: "Browser notifications",
@@ -100,20 +86,6 @@ const settings: readonly Setting[] = [
     label: "Mute this session",
     keywords: "notifications silence quiet 静音 关闭会话通知",
     requires: "mute",
-  },
-  {
-    id: "daily",
-    section: "general",
-    label: "Daily limit (USD, UTC)",
-    keywords:
-      "daily budget spending limits cost cap money 每日预算 每天 花费上限 预算上限 费用",
-  },
-  {
-    id: "session-limit",
-    section: "general",
-    label: "Per-session limit (USD)",
-    keywords:
-      "session budget spending limits cost cap money 会话预算 单会话 花费上限 预算上限 费用",
   },
   {
     id: "permission",
@@ -170,13 +142,6 @@ const settings: readonly Setting[] = [
     requires: "sessionLink",
   },
   {
-    id: "im-status",
-    section: "general",
-    label: "Messaging connections",
-    keywords:
-      "IM Telegram Feishu bot bindings errors 机器人 飞书 即时通信 绑定 最近错误",
-  },
-  {
     id: "diagnostics",
     section: "general",
     label: "Diagnostics",
@@ -216,19 +181,6 @@ const settings: readonly Setting[] = [
     keywords: "extensions catalog skill 技能 扩展目录",
   },
   {
-    id: "memory",
-    section: "memory",
-    label: "Memory",
-    keywords:
-      "remember recall forget memories daily notes long-term 记忆 每日笔记 长期记忆 记住 忘记 回忆",
-  },
-  {
-    id: "storage",
-    section: "storage",
-    label: "Storage",
-    keywords: "disk space usage files snapshots 磁盘 占用 空间 文件 快照",
-  },
-  {
     id: "connectors",
     section: "connectors",
     label: "Connectors",
@@ -241,65 +193,12 @@ const settings: readonly Setting[] = [
     keywords:
       "team members roster invitation workspace seats 团队 成员 名册 邀请 工作区 席位",
   },
-  // Administration: listed only when the section is (a server administrator).
-  {
-    id: "admin-token",
-    section: "setup",
-    label: "Admin token",
-    keywords:
-      "bootstrap rotate password replace reset admin token 管理员令牌 引导令牌 轮换 更换 密码",
-  },
-  {
-    id: "email-sign-in",
-    section: "setup",
-    label: "Email sign-in",
-    keywords:
-      "login code OTP SMTP mail server self registration 登录 验证码 邮件服务器 邮箱 注册",
-  },
-  {
-    id: "deployment",
-    section: "setup",
-    label: "Deployment",
-    keywords: "deployment mode local tenant cloud 部署模式 本地 租户 云",
-  },
   {
     id: "accounts",
     section: "users",
     label: "Accounts",
     keywords:
       "users people roles administrators delete 用户 账号 角色 管理员 删除",
-  },
-  {
-    id: "invitations",
-    section: "users",
-    label: "Invitations",
-    keywords: "invite allowlist allowed emails 邀请 白名单 允许的邮箱",
-  },
-  {
-    id: "audit",
-    section: "audit",
-    label: "Audit log",
-    keywords: "history changes who did actions 审计 日志 操作记录 历史",
-  },
-  {
-    id: "metrics",
-    section: "metrics",
-    label: "Server metrics",
-    keywords:
-      "cpu memory disk processes host health 指标 内存 磁盘 进程 主机 资源",
-  },
-  {
-    id: "doctor",
-    section: "doctor",
-    label: "Server check",
-    keywords:
-      "doctor diagnose check fix config provider health 检查 诊断 修复 配置 体检",
-  },
-  {
-    id: "operator-tasks",
-    section: "operator-tasks",
-    label: "Background tasks",
-    keywords: "harness diagnose failures operator 诊断 调度 任务 失败",
   },
 ];
 

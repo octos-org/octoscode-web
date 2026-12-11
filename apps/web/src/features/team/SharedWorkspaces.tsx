@@ -4,17 +4,10 @@ import type {
   SharedWorkspace,
   TeamCommands,
 } from "@octos-org/octoscode-client/team";
-import type {
-  TeamManagementCommands,
-  TeamOwnershipTransfer,
-} from "@octos-org/octoscode-client/team-management";
-import type { TeamSpendCommands } from "@octos-org/octoscode-client/team-spend";
 import { httpUrl, serverFetch } from "@octos-org/octoscode-client/server-url";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ArtifactPreview } from "../artifact-preview/ArtifactPreview.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
-import { IncomingOwnershipTransferCard } from "./TeamOwnershipSection.tsx";
-import { TeamMemberSpendCard } from "./TeamSpendSection.tsx";
 import styles from "./SharedWorkspaces.module.css";
 
 import type {
@@ -28,10 +21,6 @@ export function SharedWorkspaces({
   commands,
   endpoint,
   revision = 0,
-  incomingTransfer = null,
-  managementCommands = null,
-  spendCommands = null,
-  onOwnershipChanged,
   onPick,
   onClose,
   onEdit,
@@ -41,10 +30,6 @@ export function SharedWorkspaces({
   commands: TeamCommands | null;
   endpoint: string;
   revision?: number;
-  incomingTransfer?: TeamOwnershipTransfer | null;
-  managementCommands?: TeamManagementCommands | null;
-  spendCommands?: TeamSpendCommands | null;
-  onOwnershipChanged?: () => void;
   onPick: (selection: SharedWorkspaceSelection) => void;
   onClose: () => void;
   onEdit?: (workspace: SharedWorkspace) => Promise<boolean>;
@@ -67,13 +52,6 @@ export function SharedWorkspaces({
           {t("Close")}
         </button>
       </header>
-      {incomingTransfer && managementCommands ? (
-        <IncomingOwnershipTransferCard
-          commands={managementCommands}
-          transfer={incomingTransfer}
-          onResolved={() => onOwnershipChanged?.()}
-        />
-      ) : null}
       {!commands || list.status === "error" ? (
         <p role="alert">
           {t("This shared workspace is unavailable or you don’t have access.")}
@@ -110,9 +88,6 @@ export function SharedWorkspaces({
             ))}
           </ul>
         </>
-      ) : null}
-      {spendCommands && list.status === "ready" ? (
-        <TeamMemberSpendCard commands={spendCommands} />
       ) : null}
       {workspace && list.status === "ready" && list.workspaces.length > 1 ? (
         <button

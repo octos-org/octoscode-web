@@ -16,12 +16,6 @@ import {
   type UserQuestionAnswer,
   type UserQuestionRequested,
 } from "@octos-org/octoscode-client/protocol";
-import {
-  approvalResource,
-  canCommitApprovalRule,
-  matchingReceipt,
-  type RuleCommit,
-} from "@octos-org/octoscode-client/approval-rules";
 import type { SessionConnectionInput } from "./connection-lifecycle.ts";
 import { matchesSessionScope } from "./scope.ts";
 
@@ -47,7 +41,6 @@ export interface SessionInteractionSnapshot {
   error: string | null;
 }
 export interface SessionInteractionResolution {
-  ruleCommit?: RuleCommit;
   decision?: ApprovalDecision;
   approvalScope?: ApprovalScope;
   clientNote?: string;
@@ -56,8 +49,6 @@ export interface SessionInteractionResolution {
 }
 export interface SessionInteractionClient {
   respondApproval(params: {
-    session_ref?: string;
-    rule_commit?: RuleCommit;
     session_id: string;
     approval_id: string;
     decision: ApprovalDecision;
@@ -378,18 +369,6 @@ export class SessionInteractionLedger {
       ...(note ? { clientNote: note } : {}),
     });
   };
-  respondWithRule = async (approvalId: string, commit: RuleCommit) => {
-    const record = [...this.#records.values()].find(
-      (r) => r.approval?.approvalId === approvalId,
-    );
-    if (!record || !record.approval || this.#busy)
-      throw new Error("Approval is no longer available");
-    await this.resolve(record, {
-      decision: "approve",
-      approvalScope: "request",
-      ruleCommit: commit,
-    });
-  };
   respondQuestion = async (
     answers: UserQuestionAnswer[],
     note?: string,
@@ -456,31 +435,7 @@ export class SessionInteractionLedger {
       if (record.kind === "approval") {
         if (!resolution.decision)
           throw new Error("Approval resolution requires a decision");
-        const resource = record.approval && approvalResource(record.approval);
-        if (
-          resolution.ruleCommit &&
-          (!resource?.persist ||
-            !canCommitApprovalRule(authority.capabilities) ||
-            resolution.decision !== "approve" ||
-            resolution.approvalScope !== "request")
-        )
-          throw new Error("This approval cannot save a rule");
-        if (
-          resource?.once &&
-          resolution.decision === "approve" &&
-          (resolution.approvalScope !== "request" ||
-            (resource.bulk && !resource.complete))
-        )
-          throw new Error("This approval requires one confirmed manifest");
         result = await authority.client.respondApproval({
-          ...(resolution.ruleCommit
-            ? {
-                rule_commit: resolution.ruleCommit,
-                ...(authority.sessionRef
-                  ? { session_ref: authority.sessionRef }
-                  : {}),
-              }
-            : {}),
           // Split-wire requests carry the topic separately. Response RPCs do
           // not: use this exact, generation-checked owning SessionKey.
           session_id: record.sessionId,
@@ -514,12 +469,6 @@ export class SessionInteractionLedger {
         record.kind === "approval" ? result.approval_id : result.question_id;
       if (responseId !== record.requestId)
         throw new Error("The server responded for another interaction");
-      if (
-        resolution.ruleCommit &&
-        (!matchingReceipt(result.rule_receipt, resolution.ruleCommit) ||
-          result.rule_receipt.action !== "create")
-      )
-        throw new Error("Core did not confirm the saved approval rule");
       this.#records.delete(key);
     } catch (reason) {
       if (!isCurrent()) return;

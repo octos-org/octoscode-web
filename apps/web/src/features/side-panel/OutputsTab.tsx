@@ -2,9 +2,7 @@ import type { DeliveredTextCommands } from "@octos-org/octoscode-client/protocol
 import { lazy, Suspense, useState } from "react";
 import type { WorkspaceTreeEntry } from "@octos-org/octoscode-client/session-files";
 import { ArrowLeftIcon, FileIcon } from "../../ui/Icon.tsx";
-import { formatApprovalBytes } from "../approval/approval-presentation.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
-import type { SupervisedTask } from "../supervision/model.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { attachmentName, isWorkspaceUpload } from "../timeline/attachments.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
@@ -32,25 +30,15 @@ export interface OutputsTabProps {
   mayEdit?: boolean;
   editBusy?: boolean;
   editScope?: string;
-  tasks: readonly SupervisedTask[];
   selectedPath: string | null;
   selected: ReturnType<typeof resolvePanelFile>;
   /** The server listed this workspace's tree (T-0417) — plain files preview. */
   workspaceListed?: boolean | undefined;
-  /**
-   * The folder's top-level entries (T-0695, N4-F04): a Chat's drawer shows
-   * only Outputs, so user-supplied inputs living beside the model's files
-   * need their own section — clearly apart from what the Session produced.
-   * Null when the tree is unavailable.
-   */
   folderEntries?: readonly WorkspaceTreeEntry[] | null | undefined;
   onSelectPath: (path: string | null) => void;
   onOpenDelivered: (reference: string) => void;
-  onOpenTask?: ((taskId: string) => void) | undefined;
   /** Chat's file-outputs permission entry (T-E); absent in Code. */
   headerNote?: React.ReactNode | undefined;
-  renderBackgroundRuns?:
-    ((emptyOutputs?: React.ReactNode) => React.ReactNode) | undefined;
   onCompose: (() => void) | null;
   /** A chat's folder is "this folder", never a workspace. */
   chat?: boolean | undefined;
@@ -72,7 +60,6 @@ export function OutputsTab(props: OutputsTabProps) {
   const writtenHere = new Set(
     written.map((change) => outputFileKey(change.path, root)),
   );
-  const taskOutputs = props.tasks.filter((task) => task.outputFiles.length);
   // Plain files the user already had in the folder: not this Session's
   // writes or sends (one listing each), never directories or dot-internals.
   const folderInputs = (props.folderEntries ?? []).filter(
@@ -197,30 +184,22 @@ export function OutputsTab(props: OutputsTabProps) {
     );
   }
 
-  if (
-    !written.length &&
-    !props.delivered.length &&
-    !taskOutputs.length &&
-    !folderInputs.length
-  ) {
-    const empty = (
-      <div className={styles.empty}>
-        <p>
-          {t(
-            "Nothing yet. Files Octos writes or sends in this session show here.",
-          )}
-        </p>
-        {props.onCompose ? (
-          <button type="button" onClick={props.onCompose}>
-            {t("Write a request")}
-          </button>
-        ) : null}
-      </div>
-    );
+  if (!written.length && !props.delivered.length && !folderInputs.length) {
     return (
       <div className={styles.stack}>
         {props.headerNote}
-        {props.renderBackgroundRuns ? props.renderBackgroundRuns(empty) : empty}
+        <div className={styles.empty}>
+          <p>
+            {t(
+              "Nothing yet. Files Octos writes or sends in this session show here.",
+            )}
+          </p>
+          {props.onCompose ? (
+            <button type="button" onClick={props.onCompose}>
+              {t("Write a request")}
+            </button>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -228,7 +207,6 @@ export function OutputsTab(props: OutputsTabProps) {
   return (
     <div className={styles.stack}>
       {props.headerNote}
-      {props.renderBackgroundRuns?.()}
       {written.length ? (
         <section className={styles.section} aria-labelledby="outputs-written">
           <div className={styles.sectionTitle}>
@@ -252,7 +230,7 @@ export function OutputsTab(props: OutputsTabProps) {
                         folderOf(change.path),
                         change.bytesWritten === null
                           ? null
-                          : formatApprovalBytes(change.bytesWritten),
+                          : formatBytes(change.bytesWritten),
                       ]
                         .filter(Boolean)
                         .join(" · ") ||
@@ -298,35 +276,6 @@ export function OutputsTab(props: OutputsTabProps) {
         </section>
       ) : null}
 
-      {taskOutputs.length ? (
-        <section className={styles.section} aria-labelledby="outputs-tasks">
-          <div className={styles.sectionTitle}>
-            <h3 id="outputs-tasks">{t("From background tasks")}</h3>
-            <span>{taskOutputs.length}</span>
-          </div>
-          <ul className={styles.rows}>
-            {taskOutputs.map((task) => (
-              <li key={task.id}>
-                <button
-                  type="button"
-                  className={styles.row}
-                  disabled={!props.onOpenTask}
-                  onClick={() => props.onOpenTask?.(task.id)}
-                >
-                  <FileIcon />
-                  <span className={styles.rowText}>
-                    <strong>{task.title}</strong>
-                    <small>
-                      {task.outputFiles.map(attachmentName).join(", ")}
-                    </small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       {folderInputs.length ? (
         <section className={styles.section} aria-labelledby="outputs-folder">
           <div className={styles.sectionTitle}>
@@ -360,4 +309,12 @@ export function OutputsTab(props: OutputsTabProps) {
 function folderOf(path: string) {
   const slash = path.lastIndexOf("/");
   return slash > 0 ? path.slice(0, slash) : "";
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024)
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }

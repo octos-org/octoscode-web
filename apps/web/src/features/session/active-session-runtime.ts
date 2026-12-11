@@ -42,19 +42,6 @@ export interface ActiveSessionClient extends CandidateSessionClient {
   subscribeStatus(listener: (status: ConnectionStatus) => void): () => void;
   subscribeErrors(listener: (error: Error) => void): () => void;
   listConfigCapabilities(): Promise<ConfigCapabilitiesListResult>;
-  /**
-   * OPTIONAL read-only external-driver commands (B discovery). Clients
-   * without the negotiated capability simply omit the method; the record
-   * manager treats its absence as explicit unavailable — never a cast.
-   */
-  externalDriverCommands?(
-    sessionId: string,
-    profileId: string,
-    capabilities: UiProtocolCapabilities,
-    topic?: string,
-  ): Promise<
-    import("@octos-org/octoscode-client/external-driver").ExternalDriverReadCommands
-  >;
 }
 
 export interface PrepareRetainedCandidateSessionOptions<

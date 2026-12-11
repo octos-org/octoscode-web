@@ -1,11 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
-import {
-  PEER_READONLY_HINT,
-  peerReadonlySlug,
-  type PeerReadonlyRow,
-} from "./peer-readonly.ts";
 import { clearVimPending, reduceVimEdit, resetVimMode } from "./vim-edit.ts";
 import { PhoneDictation } from "./PhoneDictation.tsx";
 import {
@@ -37,18 +32,10 @@ interface ComposerInputProps {
   disabled: boolean;
   placeholder: string;
   /**
-   * Peer roster rows for the Session being viewed (audit row 7). When
-   * `peerSessionId` is one of these peer identities the composer refuses plain
-   * prompts: a dim status row names the peer and the textarea is disabled.
-   */
-  peerRoster?: readonly PeerReadonlyRow[] | undefined;
-  peerSessionId?: string | null | undefined;
-  onReturnToMaster?: (() => void) | undefined;
-  /**
    * Honest refusal to send (T-0359): on the phone remote, a session the
    * server cannot run or that is read-only replaces the textarea with this
    * reason instead of inviting a prompt that would fail or silently no-op.
-   * Already translated by the caller; peer read-only takes precedence.
+   * Already translated by the caller.
    */
   sendBlockedReason?: string | null | undefined;
   paletteId: string;
@@ -68,21 +55,9 @@ export function ComposerInput(props: ComposerInputProps) {
   const { vimMode } = usePreferences();
   const t = useUiText();
   const language = useUiLanguage();
-  // Audit row 7: a focused peer is a read-only watch surface. Exact identity-set
-  // membership (never a `peer-` topic prefix), matching the TUI predicate.
-  const readOnlyPeerSlug = peerReadonlySlug(
-    props.peerRoster ?? [],
-    props.peerSessionId ?? null,
-  );
   const commandMode =
     props.commandCount > 0 || props.value.trimStart().startsWith("/");
   const textarea = useRef<HTMLTextAreaElement>(null);
-  // a11y review 0800 §1: unmounting a FOCUSED textarea drops focus to <body>.
-  // Keep a legal landing (the status row) and the intent to use it — focus is
-  // only moved on the read-only EDGE, so an unfocused composer is never stolen.
-  const statusRow = useRef<HTMLDivElement>(null);
-  const focusedAtFlip = useRef(false);
-  const peerReadOnly = useRef(false);
   const mode = useRef({
     ...resetVimMode(),
     enabled: vimMode,
@@ -98,7 +73,6 @@ export function ComposerInput(props: ComposerInputProps) {
   } | null>(null);
   const mentionTree =
     props.disabled ||
-    readOnlyPeerSlug !== null ||
     props.sendBlockedReason ||
     commandMode ||
     (vimMode && mode.current.mode !== "insert")
@@ -152,57 +126,11 @@ export function ComposerInput(props: ComposerInputProps) {
       target.setSelectionRange(caret.start, caret.end, caret.direction);
     }
   });
-  // a11y review 0800 §1: when the session flips peer-readonly while the operator
-  // was typing, unmounting the textarea would drop focus to <body>. Land it on
-  // the status row instead — on the EDGE only (a stable read-only re-render must
-  // not re-steal focus), and only if the composer's textarea actually held focus
-  // at the flip. Read that while rendering the flip, like the reconcile above:
-  // the browser blurs the focused textarea while React removes it, before any
-  // effect runs, so by then neither `onBlur` state nor `activeElement` knows.
-  // A Session switch remounts this input straight into read-only; the textarea
-  // it replaces is then the one the shared `inputRef` still names.
-  const peerReadOnlyNow = readOnlyPeerSlug !== null;
-  if (peerReadOnlyNow && !peerReadOnly.current) {
-    const node = textarea.current ?? props.inputRef?.current ?? null;
-    focusedAtFlip.current =
-      node !== null && node.ownerDocument.activeElement === node;
-  }
-  useLayoutEffect(() => {
-    const was = peerReadOnly.current;
-    const focused = focusedAtFlip.current;
-    peerReadOnly.current = peerReadOnlyNow;
-    focusedAtFlip.current = false;
-    if (peerReadOnlyNow && !was && focused) statusRow.current?.focus();
-  }, [peerReadOnlyNow]);
   const notice = props.attachmentNotice && (
     <p className="field-note" role="status">
       {props.attachmentNotice.text}
     </p>
   );
-  if (readOnlyPeerSlug !== null) {
-    return (
-      <>
-        {notice}
-        <div
-          ref={statusRow}
-          role="status"
-          tabIndex={-1}
-          className={styles.peerReadonly}
-        >
-          <span>{t(PEER_READONLY_HINT, { slug: readOnlyPeerSlug })}</span>
-          {props.onReturnToMaster ? (
-            <button
-              type="button"
-              className={styles.returnToMaster}
-              onClick={props.onReturnToMaster}
-            >
-              {t("Return to master")}
-            </button>
-          ) : null}
-        </div>
-      </>
-    );
-  }
   if (props.sendBlockedReason) {
     return (
       <>
@@ -241,7 +169,7 @@ export function ComposerInput(props: ComposerInputProps) {
           if (props.inputRef) props.inputRef.current = node;
         }}
         value={props.value}
-        disabled={props.disabled || readOnlyPeerSlug !== null}
+        disabled={props.disabled}
         placeholder={props.placeholder}
         aria-label={t("Message Octos")}
         data-vim-mode={vimMode ? mode.current.mode : "off"}
@@ -416,7 +344,7 @@ export function ComposerInput(props: ComposerInputProps) {
           }}
         />
       )}
-      {vimMode && readOnlyPeerSlug === null ? (
+      {vimMode ? (
         <small className="field-note" aria-live="polite">
           {t(mode.current.mode === "insert" ? "Vim · Insert" : "Vim · Normal")}
         </small>

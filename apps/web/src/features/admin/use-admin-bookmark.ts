@@ -17,30 +17,10 @@ export function stripLegacyAdminCredentials() {
 function bookmarkDestination(): {
   section: SettingsSectionId;
   setting?: string;
-  migrated?: boolean;
 } | null {
   const pathname = legacyAdminPath();
   if (!pathname) return null;
-  switch (pathname.replace(/\/$/, "")) {
-    case "/admin":
-    case "/admin/setup":
-    case "/admin/setup/welcome":
-    case "/admin/setup/wizard":
-      return { section: "setup" };
-    case "/admin/login":
-      return { section: "setup", setting: "email-sign-in" };
-    case "/admin/token":
-    case "/admin/setup/rotate-token":
-      return { section: "setup", setting: "admin-token" };
-    case "/admin/users":
-      return { section: "users" };
-    case "/admin/audit":
-      return { section: "audit" };
-    case "/admin/server":
-      return { section: "metrics" };
-    default:
-      return { section: "setup", migrated: true };
-  }
+  return { section: "users" };
 }
 
 /** Resolve an incoming dashboard bookmark once Core has checked this identity. */
@@ -79,5 +59,5 @@ export function useAdminBookmark(
     window.history.replaceState(window.history.state, "", url);
   }, [bookmarkedSection, pending, open, section]);
 
-  return open && section === "setup" && bookmark?.migrated === true;
+  return false;
 }

@@ -5,7 +5,7 @@ import {
 import { isRecord } from "./rpc.ts";
 import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { parseSessionHydrateResult } from "./hydrate.ts";
-import { isProtocolUuid } from "./supervision.ts";
+import { isProtocolUuid } from "./protocol-id.ts";
 import type { SessionHydrateResult, UiProtocolCapabilities } from "./types.ts";
 
 // AppUI-only extensions audited against rc11 ui_protocol_transport.rs.

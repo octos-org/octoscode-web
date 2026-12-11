@@ -1,4 +1,3 @@
-import { gatherInstruction } from "../peers/gather-message.ts";
 import {
   lazy,
   memo,
@@ -960,7 +959,6 @@ function DefaultEntry({
           : "This turn failed before it completed.",
       )
     : null;
-  const gather = entry.kind === "user" ? gatherInstruction(markdown) : null;
   const terminalDetail =
     terminalNotice &&
     markdown !== "This turn was stopped before it completed." &&
@@ -1026,14 +1024,6 @@ function DefaultEntry({
                 tocScopeId={entry.id}
               />
             </Suspense>
-          ) : gather !== null ? (
-            <>
-              {gather && <pre>{gather}</pre>}
-              <details>
-                <summary>{t("Dispatch details")}</summary>
-                <pre>{markdown}</pre>
-              </details>
-            </>
           ) : (
             <>
               <pre>

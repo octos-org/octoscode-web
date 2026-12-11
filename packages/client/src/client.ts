@@ -1,20 +1,9 @@
 import { teamManagementCommands } from "./team-management.ts";
-import { createTeamSpendCommands } from "./team-spend.ts";
-import {
-  BACKGROUND_RUNS_FEATURE,
-  BACKGROUND_RUN_LIST,
-  BACKGROUND_RUN_RESUME,
-  parseBackgroundRun,
-  parseBackgroundRunPage,
-  supportsBackgroundRuns,
-} from "./background-runs.ts";
 import {
   CONNECTOR_FORM_FEATURE,
   CONNECTOR_FORM_RESPOND,
   type ConnectorResponse,
 } from "./connector-elicitation.ts";
-import { supportsMethod } from "./interaction.ts";
-import { RULES_FEATURE } from "./approval-rules.ts";
 import { TEAM_FEATURE, teamCommands as teamCommandsRef } from "./team.ts";
 import {
   SESSION_HISTORY_SEARCH,
@@ -28,30 +17,6 @@ import {
   parseInstructionSource,
   parseInstructionSources,
 } from "./session-instructions.ts";
-import * as bh from "./session-browser-handoff.ts";
-import {
-  SESSION_BROWSER_READ,
-  SESSION_BROWSER_UNWATCH,
-  SESSION_BROWSER_VIEW_FEATURE,
-  SESSION_BROWSER_WATCH,
-  parseSessionBrowserState,
-  parseSessionBrowserUnwatchResult,
-  parseSessionBrowserWatchResult,
-  resolveSessionBrowserRef,
-} from "./session-browser.ts";
-import {
-  STORAGE_CLEANUP_APPLY_METHOD,
-  STORAGE_CLEANUP_FEATURE,
-  STORAGE_CLEANUP_PREVIEW_METHOD,
-  STORAGE_USAGE_FEATURE,
-  STORAGE_USAGE_METHOD,
-  parseStorageCleanupApplyResult,
-  parseStorageCleanupPreviewResult,
-  parseStorageUsageResult,
-  type StorageCleanupPreviewParams,
-  type StorageUsageParams,
-} from "./storage.ts";
-import { SESSION_BROWSER_AGENT_INPUT_FEATURE } from "./session-browser-agent-input.ts";
 import { LOCAL_MODELS_METHOD } from "./onboarding-methods.ts";
 import {
   bindDeliveredText,
@@ -59,7 +24,6 @@ import {
   DELIVERED_HTML_FEATURE,
 } from "./delivered-text.ts";
 import { bindTurnCommit, TURN_COMMIT_FEATURE } from "./turn-commit.ts";
-import { APPUI_MEMORY_SESSION_SCOPE_FEATURE } from "./memory-methods.ts";
 import {
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   SESSION_EXECUTION_ENVIRONMENT_READ,
@@ -127,11 +91,6 @@ import type {
   UiProtocolCapabilities,
 } from "./types.ts";
 import { buildUiProtocolUrl } from "./url.ts";
-import {
-  SAMPLE_WORKSPACE_PREPARE,
-  sampleWorkspaceReceipt,
-  type SampleWorkspaceParams,
-} from "./sample-workspace.ts";
 import { CHAT_CREATE_METHOD } from "./work-mode.ts";
 import { APPUI_SERVER_METHODS } from "./server-methods.ts";
 import {
@@ -188,24 +147,18 @@ const loadInteractionResponses = () => import("./interaction-responses.ts");
  * cycle into that module (which imports `OctosUiProtocolError` from here).
  * Delete this constant once `contract:update` carries the feature.
  */
-export const EXTERNAL_DRIVER_V1_UI_FEATURE = "external_driver_v1";
-
 export const DEFAULT_UI_FEATURES = [
   TEAM_FEATURE,
-  RULES_FEATURE,
-  "spend.limits.v1",
   CONNECTOR_FORM_FEATURE,
   "catalog.bootstrap.v1",
   DELIVERED_TEXT_EDIT_FEATURE,
   DELIVERED_HTML_FEATURE,
-  "cron.management.v1",
   TURN_COMMIT_FEATURE,
   CORE_UI_FEATURES.APPROVAL_TYPED_V1,
   CORE_UI_FEATURES.PANE_SNAPSHOTS_V1,
   CORE_UI_FEATURES.SESSION_WORKSPACE_CWD_V1,
   CORE_UI_FEATURES.SESSION_FILES_READ_V1,
   CORE_UI_FEATURES.AUXILIARY_REST_TO_WS_V1,
-  APPUI_MEMORY_SESSION_SCOPE_FEATURE,
   CORE_UI_FEATURES.SESSION_HYDRATE_V1,
   CORE_UI_FEATURES.THREAD_GRAPH_V1,
   CORE_UI_FEATURES.TURN_STATE_GET_V1,
@@ -216,32 +169,14 @@ export const DEFAULT_UI_FEATURES = [
   CORE_UI_FEATURES.HARNESS_TASK_CONTROL_V1,
   CORE_UI_FEATURES.HARNESS_TASK_ARTIFACTS_V1,
   CORE_UI_FEATURES.CONTEXT_LIFECYCLE_V1,
-  // Live `context/state_reported`: the prompt size the model is about to get
-  // and the server's own compaction threshold, instead of the open-time value.
   CORE_UI_FEATURES.CONTEXT_STATE_V1,
   CORE_UI_FEATURES.REVIEW_START_V1,
-  CORE_UI_FEATURES.CODING_AUTONOMY_V1,
-  CORE_UI_FEATURES.CODING_AGENT_CONTROL_V1,
-  CORE_UI_FEATURES.CODING_GOAL_RUNTIME_V1,
-  CORE_UI_FEATURES.CODING_LOOP_RUNTIME_V1,
-  CORE_UI_FEATURES.CODING_MONITOR_RUNTIME_V1,
   SKILL_ACTIONS_UI_FEATURE,
   SKILL_ACTION_JOBS_UI_FEATURE,
   SKILLS_REVIEWED_INSTALL_FEATURE,
-  EXTERNAL_DRIVER_V1_UI_FEATURE,
   MCP_CONNECTOR_MANAGE_V1,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   "workspace.session_refs.v1",
-  BACKGROUND_RUNS_FEATURE,
-  SESSION_BROWSER_VIEW_FEATURE,
-  bh.SESSION_BROWSER_HANDOFF_FEATURE,
-  bh.SESSION_BROWSER_EFFECTS_FEATURE,
-  SESSION_BROWSER_AGENT_INPUT_FEATURE,
-  STORAGE_USAGE_FEATURE,
-  STORAGE_CLEANUP_FEATURE,
-  "snapshot.toggle.v1",
-  "session.pending.v1",
-  "server.doctor.v1",
 ] as const;
 
 export type WebSocketFactory = (url: string) => WebSocket;
@@ -369,50 +304,9 @@ export class OctosUiClient {
     return createHistoryCommands(this.invoke, sessionId, capabilities);
   }
 
-  async inspectionCommands(
-    sessionId: string,
-    profileId: string,
-    capabilities: UiProtocolCapabilities,
-    authority: object = this,
-  ) {
-    const { createInspectionCommands } = await import("./inspection.ts");
-    return createInspectionCommands(
-      this.invoke,
-      { sessionId, profileId, authority },
-      capabilities,
-    );
-  }
-
-  async btwCommands(sessionId: string, capabilities: UiProtocolCapabilities) {
-    const { createBtwCommands } = await import("./btw.ts");
-    return createBtwCommands(this.invoke, sessionId, capabilities);
-  }
-
   async steerCommands(sessionId: string, capabilities: UiProtocolCapabilities) {
     const { createSteerCommands } = await import("./steer.ts");
     return createSteerCommands(this.invoke, sessionId, capabilities);
-  }
-
-  async autonomyCommands(
-    sessionId: string,
-    capabilities: UiProtocolCapabilities,
-  ) {
-    const { createSessionAutonomyCommands } = await import("./autonomy.ts");
-    return createSessionAutonomyCommands(this.invoke, sessionId, capabilities);
-  }
-
-  async externalDriverCommands(
-    sessionId: string,
-    profileId: string,
-    capabilities: UiProtocolCapabilities,
-    topic?: string,
-  ) {
-    const { createExternalDriverCommands } =
-      await import("./external-driver.ts");
-    return createExternalDriverCommands(this.invoke, sessionId, capabilities, {
-      profileId,
-      ...(topic === undefined ? {} : { topic }),
-    });
   }
 
   async skillCommands(profileId: string, capabilities: UiProtocolCapabilities) {
@@ -424,7 +318,6 @@ export class OctosUiClient {
     profileId: string,
     sessionId: string,
     capabilities: UiProtocolCapabilities,
-    sessionRef?: string,
   ) {
     const { createSkillActionCommands } = await import("./skill-actions.ts");
     return createSkillActionCommands(
@@ -432,93 +325,15 @@ export class OctosUiClient {
       profileId,
       sessionId,
       capabilities,
-      sessionRef,
     );
-  }
-
-  async memoryCommands(
-    capabilities: UiProtocolCapabilities,
-    sessionId?: string,
-  ) {
-    const { createMemoryCommands } = await import("./memory.ts");
-    return createMemoryCommands(this.invoke, capabilities, sessionId);
   }
 
   teamManagementCommands() {
     return teamManagementCommands(this.invoke);
   }
 
-  teamSpendCommands() {
-    return createTeamSpendCommands((method, params) =>
-      this.invoke.request(method, params),
-    );
-  }
-
   teamCommands() {
     return teamCommandsRef(this.invoke);
-  }
-
-  async approvalRuleCommands(
-    sessionId: string,
-    capabilities: UiProtocolCapabilities,
-    sessionRef?: string,
-  ) {
-    const { createRuleCommands } = await import("./approval-rules.ts");
-    return createRuleCommands(this.invoke, sessionId, capabilities, sessionRef);
-  }
-
-  readImStatus() {
-    return this.validatedRequest("im/status/get", {}, async (value) =>
-      (await import("./im-status.ts")).parseImStatus(value),
-    );
-  }
-
-  async notificationCommands(capabilities: UiProtocolCapabilities) {
-    const { createNotificationCommands } =
-      await import("./notification-subscriptions.ts");
-    return createNotificationCommands(this.invoke, capabilities);
-  }
-
-  /** Everything waiting on a person, across sessions (`session.pending.v1`). */
-  async pendingSessions() {
-    const { listPendingSessions } = await import("./pending-inbox.ts");
-    return listPendingSessions(this.invoke);
-  }
-
-  /** `octos doctor --json` run by the server (admin only; can take ~2 min). */
-  async runDoctor() {
-    const { SERVER_DOCTOR_RUN, parseDoctorReport } =
-      await import("./doctor.ts");
-    return this.validatedRequest(
-      SERVER_DOCTOR_RUN,
-      {},
-      parseDoctorReport,
-      130_000,
-    );
-  }
-
-  async groupBindingCommands(capabilities: UiProtocolCapabilities) {
-    const { createGroupBindingCommands } =
-      await import("./im-group-bindings.ts");
-    return createGroupBindingCommands(this.invoke, capabilities);
-  }
-
-  async sessionRemoteCommands(sessionId: string, sessionRef?: string) {
-    const { createSessionRemoteCommands } = await import("./remote-pr.ts");
-    return createSessionRemoteCommands(this.invoke, sessionId, sessionRef);
-  }
-
-  async cronCommands(capabilities: UiProtocolCapabilities) {
-    const { createCronCommands } = await import("./cron.ts");
-    return createCronCommands(this.invoke, capabilities);
-  }
-
-  async researchCommands(
-    profileId: string,
-    capabilities: UiProtocolCapabilities,
-  ) {
-    const { createResearchCommands } = await import("./research.ts");
-    return createResearchCommands(this.invoke, profileId, capabilities);
   }
 
   subscribeStatus(listener: (status: ConnectionStatus) => void): () => void {
@@ -747,21 +562,6 @@ export class OctosUiClient {
     );
   }
 
-  /** Narrow, captured-owner peer commands; no public raw RPC surface. */
-  async peerCommands(
-    sessionId: string,
-    profileId: string,
-    capabilities: UiProtocolCapabilities,
-    authority: object = this,
-  ) {
-    const { createPeerCommands } = await import("./peer-commands.ts");
-    return createPeerCommands(
-      this.invoke,
-      { sessionId, profileId, authority },
-      capabilities,
-    );
-  }
-
   async snapshotShares(
     sessionId: string,
     capabilities: UiProtocolCapabilities,
@@ -805,43 +605,6 @@ export class OctosUiClient {
           { prefix, ...(cursor ? { cursor } : {}) },
         ),
     };
-  }
-
-  getProfileSpendLimits() {
-    return this.validatedRequest(
-      "spend/limits/get",
-      { target: { kind: "profile" } },
-      async (value) => (await import("./usage.ts")).readProfileLimits(value),
-    );
-  }
-
-  setProfileSpendLimits(
-    revision: number,
-    limits: import("./usage.ts").ProfileSpendLimits,
-  ) {
-    return this.validatedRequest(
-      "spend/limits/set",
-      {
-        target: { kind: "profile" },
-        expected_revision: revision,
-        limits,
-      },
-      async (value) => {
-        const receipt = (await import("./usage.ts")).readProfileLimits(value);
-        return receipt && receipt.revision >= revision ? receipt : null;
-      },
-    );
-  }
-
-  async usageCommands(profileId: string) {
-    const { createUsageCommands } = await import("./usage.ts");
-    return createUsageCommands({
-      endpoint: this.options.endpoint,
-      ...(this.options.token === undefined
-        ? {}
-        : { token: this.options.token }),
-      profileId,
-    });
   }
 
   /** Core's administration routes, beside the RPC wire (RFC octos#3456). */
@@ -926,84 +689,6 @@ export class OctosUiClient {
   }): Promise<DiffPreviewGetResult> {
     return this.validatedRequest(DIFF_WORKSPACE_GET, params, async (value) =>
       (await loadCodingResponses()).parseDiffPreviewGetResult(value),
-    );
-  }
-
-  async createSessionWorktree(params: {
-    session_id: string;
-    session_ref?: string;
-    branch?: string;
-  }) {
-    const wt = await import("./worktree.ts");
-    return this.validatedRequest(wt.SESSION_WORKTREE_CREATE, params, (value) =>
-      wt.parseSessionWorktreeStatusResult(value),
-    );
-  }
-
-  async getSessionWorktreeStatus(params: {
-    session_id: string;
-    session_ref?: string;
-  }) {
-    const wt = await import("./worktree.ts");
-    return this.validatedRequest(wt.SESSION_WORKTREE_STATUS, params, (value) =>
-      wt.parseSessionWorktreeStatusResult(value),
-    );
-  }
-
-  async handoffSessionWorktree(params: {
-    session_id: string;
-    session_ref?: string;
-    mode: "merge" | "keep_branch";
-    commit_message?: string;
-    cleanup?: boolean;
-  }) {
-    const wt = await import("./worktree.ts");
-    return this.validatedRequest(wt.SESSION_WORKTREE_HANDOFF, params, (value) =>
-      wt.parseSessionWorktreeHandoffResult(value),
-    );
-  }
-
-  async cleanupSessionWorktree(params: {
-    session_id: string;
-    session_ref?: string;
-    force?: boolean;
-    delete_branch?: boolean;
-  }) {
-    const wt = await import("./worktree.ts");
-    return this.validatedRequest(wt.SESSION_WORKTREE_CLEANUP, params, (value) =>
-      wt.parseSessionWorktreeCleanupResult(value),
-    );
-  }
-
-  async estimateSnapshot(params: { session_id: string; session_ref?: string }) {
-    const mod = await import("./snapshot-toggle.ts");
-    return this.validatedRequest(
-      mod.SNAPSHOT_ESTIMATE_METHOD,
-      params,
-      (value) => mod.parseSnapshotEstimateResult(value),
-    );
-  }
-
-  async configureSnapshot(params: {
-    session_id: string;
-    session_ref?: string;
-    enabled: boolean;
-    take_initial?: boolean;
-    max_bytes?: number;
-  }) {
-    const mod = await import("./snapshot-toggle.ts");
-    return this.validatedRequest(
-      mod.SNAPSHOT_CONFIGURE_METHOD,
-      params,
-      (value) => mod.parseSnapshotConfigureResult(value),
-      120_000,
-    );
-  }
-
-  async cancelSnapshot(params: { session_id: string; session_ref?: string }) {
-    const mod = await import("./snapshot-toggle.ts");
-    return this.validatedRequest(mod.SNAPSHOT_CANCEL_METHOD, params, (value) =>
-      mod.parseSnapshotCancelResult(value),
     );
   }
 
@@ -1162,71 +847,11 @@ export class OctosUiClient {
     ).then((result) => result.version);
   }
 
-  listBackgroundRuns(
-    capabilities: UiProtocolCapabilities,
-    sessionRef: string,
-    cursor?: string,
-  ) {
-    if (!supportsBackgroundRuns(capabilities) || !sessionRef)
-      throw new Error("Background runs are unavailable for this session");
-    return this.validatedRequest(
-      BACKGROUND_RUN_LIST,
-      { session_ref: sessionRef, ...(cursor ? { cursor } : {}) },
-      (value) => parseBackgroundRunPage(value, sessionRef),
-    );
-  }
-
-  resumeBackgroundRun(
-    capabilities: UiProtocolCapabilities,
-    sessionRef: string,
-    runId: string,
-    revision: number,
-    requestId: string,
-  ) {
-    if (
-      !supportsBackgroundRuns(capabilities) ||
-      !sessionRef ||
-      !supportsMethod(capabilities, BACKGROUND_RUN_RESUME)
-    )
-      throw new Error("Background run resume is unavailable for this session");
-    return this.validatedRequest(
-      BACKGROUND_RUN_RESUME,
-      {
-        session_ref: sessionRef,
-        run_id: runId,
-        expected_revision: revision,
-        request_id: requestId,
-      },
-      (value) => {
-        const run = parseBackgroundRun(value, sessionRef);
-        return run?.id === runId ? run : null;
-      },
-    );
-  }
-
   readSessionInstructions(sessionId: string) {
     return this.validatedRequest(
       INSTRUCTIONS_READ,
       { session_id: sessionId },
       parseInstructionSources,
-    );
-  }
-
-  resolveSessionBrowserRef(
-    capabilities: UiProtocolCapabilities | null | undefined,
-    params: {
-      openedSessionRef?: string | undefined;
-      profileId?: string | undefined;
-      sessionId: string;
-      cwd?: string | undefined;
-    },
-    signal?: AbortSignal,
-  ) {
-    return resolveSessionBrowserRef(
-      { request: (method, body) => this.request(method, body) },
-      capabilities,
-      params,
-      signal,
     );
   }
 
@@ -1253,153 +878,6 @@ export class OctosUiClient {
       seen.add(cursor);
     } while (cursor);
     return null;
-  }
-
-  readSessionBrowser(sessionRef: string) {
-    return this.validatedRequest(
-      SESSION_BROWSER_READ,
-      { session_ref: sessionRef },
-      (value) => parseSessionBrowserState(value, sessionRef),
-    );
-  }
-
-  watchSessionBrowser(sessionRef: string) {
-    return this.validatedRequest(
-      SESSION_BROWSER_WATCH,
-      { session_ref: sessionRef },
-      (value) => parseSessionBrowserWatchResult(value, sessionRef),
-    );
-  }
-
-  unwatchSessionBrowser(watchId: string) {
-    return this.validatedRequest(
-      SESSION_BROWSER_UNWATCH,
-      { watch_id: watchId },
-      (value) => parseSessionBrowserUnwatchResult(value, watchId),
-    );
-  }
-
-  takeSessionBrowserControl(
-    sessionRef: string,
-    opts?: { private?: boolean; confirmedOrigin?: string | null },
-  ) {
-    return this.validatedRequest(
-      bh.SESSION_BROWSER_CONTROL_TAKE,
-      {
-        session_ref: sessionRef,
-        ...(opts?.private !== undefined ? { private: opts.private } : {}),
-        ...(opts?.confirmedOrigin
-          ? { confirmed_origin: opts.confirmedOrigin }
-          : {}),
-      },
-      (v) => bh.parseSessionBrowserTakeResult(v, sessionRef),
-    );
-  }
-
-  heartbeatSessionBrowserControl(sessionRef: string, leaseId: string) {
-    return this.validatedRequest(
-      bh.SESSION_BROWSER_CONTROL_HEARTBEAT,
-      { session_ref: sessionRef, lease_id: leaseId },
-      (v) => bh.parseSessionBrowserHeartbeatResult(v),
-    );
-  }
-
-  returnSessionBrowserControl(
-    sessionRef: string,
-    leaseId: string,
-    opts?: { resume?: boolean; confirmedOrigin?: string | null },
-  ) {
-    return this.validatedRequest(
-      bh.SESSION_BROWSER_CONTROL_RETURN,
-      {
-        session_ref: sessionRef,
-        lease_id: leaseId,
-        ...(opts?.resume !== undefined ? { resume: opts.resume } : {}),
-        ...(opts?.confirmedOrigin
-          ? { confirmed_origin: opts.confirmedOrigin }
-          : {}),
-      },
-      (v) => bh.parseSessionBrowserReturnResult(v, sessionRef),
-    );
-  }
-
-  resumeSessionBrowserControl(
-    sessionRef: string,
-    opts?: { confirmedOrigin?: string | null },
-  ) {
-    return this.validatedRequest(
-      bh.SESSION_BROWSER_CONTROL_RESUME,
-      {
-        session_ref: sessionRef,
-        ...(opts?.confirmedOrigin
-          ? { confirmed_origin: opts.confirmedOrigin }
-          : {}),
-      },
-      (v) => bh.parseSessionBrowserResumeResult(v, sessionRef),
-    );
-  }
-
-  sendSessionBrowserInput(p: bh.SessionBrowserInputParams) {
-    return this.request(bh.SESSION_BROWSER_INPUT, {
-      session_ref: p.sessionRef,
-      lease_id: p.leaseId,
-      browser_generation: p.browserGeneration,
-      page_generation: p.pageGeneration,
-      viewport: p.viewport,
-      event: p.event,
-    });
-  }
-
-  setSessionBrowserRememberLogin(sessionRef: string, remember: boolean) {
-    return this.validatedRequest(
-      bh.SESSION_BROWSER_LOGIN_SET,
-      { session_ref: sessionRef, remember },
-      (v) => bh.parseSessionBrowserLoginResult(v, sessionRef),
-    );
-  }
-
-  forgetSessionBrowser(sessionRef: string) {
-    return this.validatedRequest(
-      bh.SESSION_BROWSER_FORGET,
-      { session_ref: sessionRef },
-      (v) => bh.parseSessionBrowserForgetResult(v, sessionRef),
-    );
-  }
-
-  checkSessionBrowserEffect(sessionRef: string) {
-    return this.validatedRequest(
-      bh.SESSION_BROWSER_EFFECT_CHECK,
-      { session_ref: sessionRef },
-      (v) => bh.parseSessionBrowserEffectCheckResult(v, sessionRef),
-    );
-  }
-
-  readStorageUsage(params: StorageUsageParams = {}) {
-    const body: Record<string, string> = {};
-    if (params.profile_id) body.profile_id = params.profile_id;
-    if (params.session_id) body.session_id = params.session_id;
-    return this.validatedRequest(STORAGE_USAGE_METHOD, body, (value) =>
-      parseStorageUsageResult(value),
-    );
-  }
-
-  previewStorageCleanup(params: StorageCleanupPreviewParams) {
-    const body: Record<string, string> = { target: params.target };
-    if (params.profile_id) body.profile_id = params.profile_id;
-    if (params.session_id) body.session_id = params.session_id;
-    return this.validatedRequest(
-      STORAGE_CLEANUP_PREVIEW_METHOD,
-      body,
-      (value) => parseStorageCleanupPreviewResult(value),
-    );
-  }
-
-  applyStorageCleanup(planId: string) {
-    return this.validatedRequest(
-      STORAGE_CLEANUP_APPLY_METHOD,
-      { plan_id: planId },
-      (value) => parseStorageCleanupApplyResult(value),
-    );
   }
 
   updateSessionInstructions(
@@ -1564,12 +1042,6 @@ export class OctosUiClient {
   async createChat(params: ChatCreateParams): Promise<ChatCreateResult> {
     return this.validatedRequest(CHAT_CREATE_METHOD, params, async (value) =>
       (await loadWorkspaceResults()).parseChatCreateResult(value),
-    );
-  }
-
-  async prepareSampleWorkspace(params: SampleWorkspaceParams) {
-    return this.validatedRequest(SAMPLE_WORKSPACE_PREPARE, params, (value) =>
-      sampleWorkspaceReceipt(value, params),
     );
   }
 

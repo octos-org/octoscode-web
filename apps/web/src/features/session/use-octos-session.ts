@@ -4,7 +4,6 @@ import {
   rememberTabTurn,
   wasTurnSentFromTab,
 } from "../connection/preferences.ts";
-import { randomUUID } from "../../shared/uuid.ts";
 import { OctosUiProtocolError } from "@octos-org/octoscode-client";
 import { isRecord } from "@octos-org/octoscode-client/protocol";
 import {
@@ -45,74 +44,10 @@ import type {
 } from "./session-record-manager.ts";
 import { LazySessionRecordManager } from "./lazy-session-record-manager.ts";
 import {
-  SessionPeerCoordinator,
-  type PeerDirectoryEntry,
-} from "./session-peer-coordinator.ts";
-import {
   backgroundSessionState,
   type BackgroundSessionState,
 } from "./background-session-status.ts";
-import type { LazyPeerManager } from "../peers/lazy-peer-manager.ts";
-import type { PeerRosterEntry } from "../peers/peer-manager.ts";
-import { peerReadonlySlug } from "../composer/peer-readonly.ts";
-import type { GatherOutcome } from "../peers/gather.ts";
-import type { PeerRowAction } from "../control/peer-row-command.ts";
-import {
-  sessionRuntimeScopeKey,
-  type SessionRuntimeScope,
-} from "./session-scope.ts";
-import type { DriverInventoryState } from "./driver-discovery.ts";
-import {
-  createDriverInventorySnapshot,
-  UNAVAILABLE_DRIVER_INVENTORY,
-} from "./driver-inventory-snapshot.ts";
-import { deriveControlReadiness } from "./control-readiness.ts";
-import type { PeerControlSeat } from "../product-controls/SessionControlBar.tsx";
-import type { PeerControlPanelState } from "../control/PeerControlPanel.tsx";
-import type { SessionControlReadiness } from "./session-record-manager.ts";
-import type { DriverInventoryDisclosureBinding } from "./driver-discovery.ts";
-import type {
-  PeerControlCommand,
-  PeerControlFence,
-  PeerControlLeaf,
-  PeerControlTarget,
-} from "../control/peer-control-commands.ts";
-import { performPeerControl } from "../control/peer-control-activation.ts";
-import {
-  buildPeerDispatchParams,
-  type PeerDispatchParams,
-  type PeerDispatchSeed,
-} from "../control/peer-dispatch-commands.ts";
-import {
-  choosePeerLane,
-  peerLaneKeys,
-  peerLanePickerState,
-  peerLaneSourceAdmitted,
-  type PeerLaneChoice,
-} from "../control/peer-lane-source.ts";
-import {
-  buildPeerRowControlTarget,
-  peerControllerPanelState,
-  peerControllerRosterRows,
-  type PeerControllerStagingSubmit,
-  type PeerDispatchSinkState,
-} from "../control/peer-controller-staging.ts";
-import type {
-  PeerControllerPanelProps,
-  PeerControllerPanelState,
-  PeerControllerRosterRow,
-  PeerRowControlState,
-} from "../control/PeerControllerPanel.tsx";
-import {
-  ExternalDriverRefusalError,
-  type DriverAcquireParams,
-  type DriverAcquireView,
-  type DriverReleaseParams,
-  type DriverRenewParams,
-  type ExternalDriverCommands,
-  type ExternalDriverRefusalKind,
-  type PeerDispatchReceiptView,
-} from "@octos-org/octoscode-client/external-driver-meta";
+import { sessionRuntimeScopeKey } from "./session-scope.ts";
 import type {
   SessionInteractionRecord,
   SessionInteractionSnapshot,
@@ -121,14 +56,6 @@ import {
   SessionComposerDrafts,
   type ComposerRestore,
 } from "./session-composer-drafts.ts";
-import { peerControlRefusalLabel } from "../control/peer-control-commands.ts";
-import { EXTERNAL_DRIVER_REFUSAL_KINDS } from "@octos-org/octoscode-client/external-driver-meta";
-import {
-  HANDING_BACK_CONTROL_STATUS,
-  planComposerSeatHandover,
-  foreignLeaseBusyCopy,
-  RELEASE_FAILED_MESSAGE,
-} from "../composer/composer-seat-handover.ts";
 import type { AttachmentDraftStore } from "../media/attachment-drafts.ts";
 import type { ReasoningEffort } from "../reasoning/model.ts";
 import type {
@@ -136,13 +63,7 @@ import type {
   HistoryBindingOptions,
 } from "../history/history-binding.ts";
 import type { NativeReviewBinding } from "../review/native-review.ts";
-import type { InspectionBinding } from "../inspection/inspection-binding.ts";
 import type { ResumeBinding } from "../resume/resume-binding.ts";
-import { admitAgentSpawn } from "../autonomy/agent-spawn-admission.ts";
-import {
-  LazyBtwController,
-  type BtwAdmission,
-} from "../btw/lazy-btw-controller.ts";
 import { useServerConnection } from "./use-server-connection.ts";
 import {
   coreProtocolCompatibilityError,
@@ -159,6 +80,7 @@ import {
   type ConnectionStatus,
   type LaunchResolveResult,
   type PermissionProfileUpdate,
+  type PlanUpdated,
   type ProfileLlmModel,
   type RpcNotification,
   type SessionOpened,
@@ -166,8 +88,6 @@ import {
   type UiProtocolCapabilities,
   type UserQuestionAnswer,
   type UserQuestionRequested,
-  type TaskArtifactRecord,
-  isProtocolUuid,
   type TurnMedia,
   WORK_MODE_UI_FEATURES,
 } from "@octos-org/octoscode-client/protocol";
@@ -185,8 +105,6 @@ import type { PromptTurnQueueSnapshot } from "../composer/turn-queue.ts";
 import type { TimelineEntry } from "../timeline/model.ts";
 import type { SessionRecoverySnapshot } from "./durable-session.ts";
 import type { SessionRecordRecoveryResult } from "./session-record-manager.ts";
-import { type SupervisionRuntimeState } from "../supervision/model.ts";
-import { useSupervision } from "../supervision/use-supervision.ts";
 import { type WorkspaceProductState } from "../workspace/model.ts";
 import {
   useWorkspaceProduct,
@@ -264,66 +182,6 @@ export interface WatchedSessionRef {
 }
 
 export interface OctosSessionRuntime {
-  peers: {
-    manager: LazyPeerManager | null;
-    roster: readonly PeerRosterEntry[];
-    /** Rows that make the viewed Session a read-only peer (roster + server directory). */
-    readonlyRows: readonly {
-      readonly identity: string;
-      readonly slug: string;
-    }[];
-    /** Server-attested native peer Sessions from `peer/gather`, by identity. */
-    directory: ReadonlyMap<string, PeerDirectoryEntry>;
-    /** The viewed Session is a peer whose master this page knows. */
-    hasMaster: boolean;
-    /**
-     * Report the Session ids the sidebar lists, so peers staged before a
-     * reload are recognized and put back under their master (T-0082).
-     */
-    noteSessions(sessionIds: Iterable<string>): void;
-    returnToMaster(): Promise<WorkspaceOpenOutcome>;
-    error: string | null;
-    /**
-     * `/peer clear` (TUI parity 2500 §2): prune the ACTIVE record's FINISHED
-     * roster rows via the peer coordinator. Returns the number pruned; a foreign
-     * or unbound record is a fail-closed 0.
-     */
-    clearFinished(): number;
-    /**
-     * P1 (grant 2810 §2): stage ONE peer through `peer/dispatch` on the operator's
-     * chosen MODEL LANE (`laneKey` — an advertised sub_provider key, never a
-     * literal). The coordinator mints the operationId once and reuses it on
-     * retry; an unknown/unread lane refuses typed and sends NO frame.
-     */
-    dispatch(laneKey: string, brief: string, title: string): void;
-    /**
-     * P1 (grant 2810 §2): RELEASE the held control seat, parking the binding
-     * (`next:"external"`) so the dispatched peer keeps running. No fence held ⇒
-     * no frame.
-     */
-    releaseSeat(): void;
-    gather(
-      slugs: readonly string[] | undefined,
-      canSubmit: () => boolean,
-      instruction?: string,
-    ): Promise<GatherOutcome>;
-    /** Native peer controls: turn/steer, turn/interrupt, approval/respond. */
-    rowAction(
-      entry: PeerRosterEntry,
-      action: PeerRowAction,
-      steerText?: string,
-    ): void;
-    /**
-     * Gap 6b approval sink: answer ONE blocked roster row's pending approval.
-     * Present ONLY when a control capability is acquired — the dock renders its
-     * row actions only when this is threaded, so an unacquired seat offers no
-     * action at all (fail-closed). Never throws; a row that cannot form a
-     * target sends no frame.
-     */
-    approvalRespond?:
-      | ((entry: PeerRosterEntry, decision: ApprovalDecision) => void)
-      | undefined;
-  };
   connection: {
     status: ConnectionStatus;
     error: string | null;
@@ -331,31 +189,6 @@ export interface OctosSessionRuntime {
     recovery: SessionRecoverySnapshot;
     diagnostics: readonly ActiveSessionDiagnostic[];
     capabilities: UiProtocolCapabilities | undefined;
-    /**
-     * Read-only external-driver disclosure for the SELECTED record, re-gated
-     * against the CURRENT authority/capabilities on every read. Never an
-     * execution/control channel and never a stale owner after cap loss.
-     */
-    driverInventory: DriverInventoryState;
-    /**
-     * The external-master CONTROL seat for the SELECTED record (grant 0840).
-     * Null unless the caps admit `peer/control` + `external_driver_v1`, an
-     * external binding is observed, a controller lease was ACQUIRED, and a
-     * target identity is held. Fail-closed: null ⇒ no seat, no frames.
-     */
-    peerControl: PeerControlSeat | null;
-    /**
-     * The peer CONTROLLER console for the SELECTED record (P2b, grant 2855).
-     * Null unless the record's control readiness gates the mount. The console
-     * OWNS its lane/brief/title staging; this value supplies only the advertised
-     * lanes (a DISABLED picker while the read is unadmitted/unread), the seat
-     * state, the roster rows and the sinks.
-     */
-    peerController:
-      | (PeerControllerPanelProps & {
-          readonly readiness: SessionControlReadiness;
-        })
-      | null;
     authenticated: boolean;
     restoreRejected: boolean;
     /**
@@ -405,8 +238,6 @@ export interface OctosSessionRuntime {
     canSendPendingNow: boolean;
     sendPendingNow: () => Promise<void>;
     cancelQueuedPrompt: (turnId: string) => boolean;
-    btw: LazyBtwController | null;
-    askBtw(question: string): BtwAdmission;
     steeringEnabled: boolean;
     steerUnknown: boolean;
     retrySteerDelivery: () => void;
@@ -423,23 +254,7 @@ export interface OctosSessionRuntime {
     interruptedPrompt: ComposerRestore | null;
     /** Drain it exactly once; null when nothing is pending. */
     takeInterruptedPrompt(): string | null;
-    /**
-     * §5.2 (brief 4010 clause b): the seat-handover state for the status
-     * strip — "Handing back control…" / "Resuming chat…" while a handover is
-     * in flight, null otherwise. App (ux-strip-01) renders it; this hook owns
-     * the transitions.
-     */
-    seatHandover: string | null;
     serverResuming: boolean;
-    /**
-     * §5.2 Resume chat: acquire → release(internal) → confirm → send the
-     * parked prompt once. Wired to the strip's "Resume chat" button.
-     */
-    resumeChatSend(prompt: string): Promise<{
-      readonly sent: boolean;
-      readonly message: string | null;
-      readonly prompt: string | null;
-    }>;
     interrupt: () => Promise<void>;
   };
   interactions: {
@@ -447,10 +262,6 @@ export interface OctosSessionRuntime {
     question: UserQuestionRequested | null;
     busy: boolean;
     error: string | null;
-    respondWithRule: (
-      approvalId: string,
-      commit: import("@octos-org/octoscode-client/approval-rules").RuleCommit,
-    ) => Promise<void>;
     respondApproval: (
       decision: ApprovalDecision,
       scope: ApprovalScope,
@@ -496,14 +307,9 @@ export interface OctosSessionRuntime {
     };
   };
   work: {
-    supervision: SupervisionRuntimeState;
-    refresh: () => Promise<void>;
-    openTask: (taskId: string) => Promise<void>;
-    closeTask: () => void;
-    loadMoreOutput: () => Promise<void>;
-    cancelTask: (taskId: string) => Promise<void>;
-    readArtifact: (artifact: TaskArtifactRecord) => Promise<void>;
-    loadMoreArtifact: () => Promise<void>;
+    planAvailable: boolean;
+    plan: PlanUpdated | null;
+    finishedPlan: PlanUpdated | null;
   };
   workspaceProduct: {
     state: WorkspaceProductState;
@@ -573,10 +379,8 @@ export interface OctosSessionRuntime {
       onForkOpened?: HistoryBindingOptions["onForkOpened"],
     ): Promise<HistoryBinding>;
     reviewBinding(): Promise<NativeReviewBinding>;
-    inspectionBinding(): Promise<InspectionBinding>;
     resumeBinding(): Promise<ResumeBinding>;
     selectResumed(record: SessionRecord<OctosUiClient>): boolean;
-    spawnAgents(text: string): boolean;
   };
 }
 
@@ -603,53 +407,6 @@ const EMPTY_INTERACTIONS: SessionInteractionSnapshot = {
 };
 const subscribeNone = () => () => undefined;
 
-// ---------------------------------------------------------------------------
-// External-master CONTROL seat (grant 0840)
-// ---------------------------------------------------------------------------
-
-/** The CAS input for ONE control acquire, as disclosed by the binding. */
-interface PeerControlAcquireInput {
-  readonly driverId: string;
-  readonly revision: number;
-}
-
-/**
- * Bounded controller lease for a foreground control seat (server-clamped).
- * 120s (grant 2930): long enough that an operator can hold the seat across a
- * dispatch + several controls without a re-acquire, short enough that an
- * abandoned tab hands the seat back promptly.
- */
-const PEER_CONTROL_LEASE_SECONDS = 120;
-
-/**
- * Renewal cadence. MUST sit well INSIDE the lease (contract 2800 §1: the proof
- * is minted once and never re-sent, so a lapsed lease silently loses the seat).
- * 45s puts THREE ticks inside one 120s lease, so a single missed tick — a
- * throttled background tab, one slow round trip — can never let it lapse.
- */
-const PEER_CONTROL_RENEW_INTERVAL_MS = 45_000;
-
-/**
- * The seat's driver identity is STABLE PER BROWSER PROFILE (grant 2930): the
- * server binds the lease to `driver_id`, so a re-acquire from the same browser
- * after a reload/release must present the SAME id or it would look like a
- * foreign driver fighting for the seat. It is a LOCAL identifier only — never a
- * proof, never a token, never sent anywhere but as the acquire/renew driver id.
- */
-const PEER_DRIVER_ID_PREFIX = "octoscode-web:";
-const PEER_DRIVER_ID_STORAGE_KEY = "octoscode-web.driver-id";
-
-/** The narrow storage surface the stable id needs (a `Storage`, or a stub). */
-export interface PeerDriverIdStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-/**
- * The persisted driver id, or null when nothing valid is stored. A malformed
- * value (hand-edited, or written by an older build) is NOT reused — it would
- * fail the Core's identity validation and permanently wedge the seat.
- */
 /** Background overviews open at most this many sessions per watch. */
 const MAX_WATCHED_SESSIONS = 8;
 
@@ -666,715 +423,6 @@ function backgroundWaitingFor(
   if (record.question)
     return { kind: "question", title: record.title, toolName: null };
   return null;
-}
-
-function readStoredPeerDriverId(
-  storage: PeerDriverIdStorage | null,
-): string | null {
-  if (storage === null) return null;
-  let stored: string | null;
-  try {
-    stored = storage.getItem(PEER_DRIVER_ID_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-  if (stored === null || !stored.startsWith(PEER_DRIVER_ID_PREFIX)) return null;
-  const uuid = stored.slice(PEER_DRIVER_ID_PREFIX.length);
-  return isProtocolUuid(uuid) ? stored : null;
-}
-
-/**
- * `octoscode-web:<uuid>` — minted ONCE per browser profile and persisted, so
- * every later acquire from this browser presents the same driver id. Fails OPEN:
- * unavailable/blocked storage (private mode, disabled cookies) still yields a
- * usable id for THIS session rather than blocking the seat entirely.
- */
-export function stablePeerDriverId(
-  storage: PeerDriverIdStorage | null,
-  randomUuid: () => string = () => randomUUID(),
-): string {
-  const stored = readStoredPeerDriverId(storage);
-  if (stored !== null) return stored;
-  const minted = `${PEER_DRIVER_ID_PREFIX}${randomUuid()}`;
-  try {
-    storage?.setItem(PEER_DRIVER_ID_STORAGE_KEY, minted);
-  } catch {
-    // Persisting is best-effort; the minted id still works for this Session.
-  }
-  return minted;
-}
-
-/** The browser's own storage, or null when unavailable/blocked (never throws). */
-function peerDriverIdStorage(): PeerDriverIdStorage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-/** CAS params for `session/driver/acquire` from the observed disclosure. */
-function peerControlAcquireParams(
-  input: PeerControlAcquireInput,
-): DriverAcquireParams {
-  return {
-    driverId: input.driverId,
-    expectedRevision: input.revision,
-    leaseSeconds: PEER_CONTROL_LEASE_SECONDS,
-  };
-}
-
-/**
- * CAS input for ONE acquire, from the browser's STABLE driver id plus the
- * OBSERVED revision (grant 2930). The driver id is OURS — a cold Core reports
- * mode `internal` with no binding at all, so sourcing it from the disclosure
- * (the pre-P2e rule) left a cold session with no acquire, ever. The revision is
- * the disclosure's: the observed binding's public CAS revision, or 0 when the
- * session is unbound. Anything short of a KNOWN inventory (or an empty driver
- * id) is NULL — fail-closed, no acquire is attempted at all.
- */
-function peerControlAcquireInput(input: {
-  readonly driverId: string;
-  readonly driverInventory: DriverInventoryState;
-}): PeerControlAcquireInput | null {
-  if (input.driverId === "") return null;
-  const { driverInventory } = input;
-  if (driverInventory.kind !== "complete") return null;
-  const { disclosure } = driverInventory;
-  const revision = disclosure.binding?.revision ?? 0;
-  if (!Number.isSafeInteger(revision)) return null;
-  return { driverId: input.driverId, revision };
-}
-
-/**
- * Plan ONE `session/driver/renew` against the caller-held fence: the proof
- * (`reveal()` — its single read) plus the same bounded lease. No fence held ⇒
- * NULL ⇒ no frame at all.
- */
-function peerControlRenewParams(
-  acquire: DriverAcquireView | null,
-): DriverRenewParams | null {
-  if (acquire === null) return null;
-  return {
-    driverId: acquire.capability.driverId,
-    epoch: acquire.capability.epoch,
-    controlToken: acquire.capability.reveal(),
-    leaseSeconds: PEER_CONTROL_LEASE_SECONDS,
-  };
-}
-
-/**
- * Is THIS control outcome the Core's typed `driver_fence_stale`? The lease was
- * revoked (a second tab acquired, or it expired), so the held proof is dead: the
- * caller must DROP the seat — never retry with the same fence — and show the
- * bounded label, after which the console re-offers Acquire. Any other refusal
- * keeps the seat (its fence is still live).
- */
-function peerControlFenceStaleIn(state: PeerControlPanelState): boolean {
-  return state.kind === "refused" && state.refusalKind === "driver_fence_stale";
-}
-
-/**
- * Builds the caller-held target identity for ONE acquire's pending work: the
- * target is the operation the acquired binding reports as PENDING (dispatching
- * holds none; a fresh acquire has exactly one), the turn is the SELECTED
- * record's live turn — REQUIRED to be a protocol UUID, since the receipt echoes
- * it back and the client re-validates it — and the idempotency key is minted
- * per call by the caller. A missing pending operation or a non-UUID turn
- * yields NULL: targetless control is never dispatched.
- */
-function peerControlTargetFor(input: {
-  readonly acquire: DriverAcquireView | null;
-  readonly turnId: string | null;
-  readonly newOperationId: () => string;
-}): PeerControlTarget | null {
-  if (input.acquire === null || input.turnId === null) return null;
-  if (!isProtocolUuid(input.turnId)) return null;
-  const targetOperationId = input.acquire.pendingWork[0];
-  if (targetOperationId === undefined || targetOperationId === "") return null;
-  return {
-    controlOperationId: input.newOperationId(),
-    targetOperationId,
-    expectedTurnId: input.turnId,
-  };
-}
-
-/** The roster facts one approval row action needs; absent ids fail closed. */
-interface PeerApprovalSeed {
-  readonly operationId?: string | null | undefined;
-  readonly requestId?: string | null | undefined;
-  readonly turnId: string;
-}
-
-interface PeerApprovalActivation {
-  readonly target: PeerControlTarget;
-  readonly command: PeerControlCommand;
-}
-
-/**
- * Build the target + command for ONE roster approval answer (web gap 6). Unlike
- * `peerControlTargetFor` — which reads the ACQUIRED binding — this reads the
- * ROW: `targetOperationId` is the accepted dispatch id the manager retained
- * (`PeerRosterEntry.operationId`, plan 0940's GAP now closed) and
- * `expectedTurnId` is the row's live turn. Every required id is validated;
- * a missing/blank one is NULL, so the caller disables the action rather than
- * minting a frame the encoder would reject offline.
- */
-function buildPeerApprovalActivation(input: {
-  readonly entry: PeerApprovalSeed;
-  readonly decision: ApprovalDecision;
-  readonly newOperationId: () => string;
-}): PeerApprovalActivation | null {
-  const { operationId, requestId, turnId } = input.entry;
-  if (typeof operationId !== "string" || operationId === "") return null;
-  if (typeof requestId !== "string" || requestId === "") return null;
-  if (!isProtocolUuid(turnId)) return null;
-  return {
-    target: {
-      controlOperationId: input.newOperationId(),
-      targetOperationId: operationId,
-      expectedTurnId: turnId,
-    },
-    command: {
-      kind: "approval_respond",
-      approvalId: requestId,
-      decision: input.decision,
-    },
-  };
-}
-
-/**
- * Answer ONE roster approval through the seat: exactly ONE `peer/control`
- * frame, or NULL (no frame at all) when the seat has no leaf or the row cannot
- * form a target — the fail-closed half of the contract. The refusal state is
- * the SAME bounded presentation state the control panel uses, so the caller
- * can render the typed kind without a try/catch.
- */
-async function performPeerApproval(input: {
-  readonly leaf: PeerControlLeaf | null;
-  readonly acquire: DriverAcquireView;
-  readonly entry: PeerApprovalSeed;
-  readonly decision: ApprovalDecision;
-  readonly newOperationId: () => string;
-}): Promise<PeerControlPanelState | null> {
-  const activation = buildPeerApprovalActivation(input);
-  if (activation === null || input.leaf === null) return null;
-  return performPeerControl({
-    leaf: input.leaf,
-    fence: peerControlFenceFor(input.acquire),
-    target: activation.target,
-    command: activation.command,
-  });
-}
-
-interface PeerControlSeatSources {
-  readonly capabilities: UiProtocolCapabilities | undefined;
-  readonly driverInventory: DriverInventoryState;
-  readonly acquire: DriverAcquireView | null;
-  readonly commands: ExternalDriverCommands | null;
-  readonly target: PeerControlTarget | null;
-  /** Caller-owned presentation state; absent ⇒ the inert `idle` seat. */
-  readonly state?: PeerControlPanelState | undefined;
-  readonly onSend?: ((command: PeerControlCommand) => void) | undefined;
-}
-
-/**
- * ONE fenced controller acquire. Resolves the decoded view ONLY while
- * `isCurrent()` still holds after the await AND the reply's capability belongs
- * to the SAME driver we asked for; every other outcome (caps withdrawn, stale
- * authority, protocol refusal) resolves NULL. The seat is fail-closed, so a
- * failed acquire is "no seat", never a stale or foreign fence.
- */
-async function acquirePeerControlFence(input: {
-  readonly commands: Pick<ExternalDriverCommands, "driverAcquire">;
-  readonly acquire: PeerControlAcquireInput;
-  isCurrent(): boolean;
-}): Promise<DriverAcquireView | null> {
-  if (!input.isCurrent()) return null;
-  try {
-    const view = await input.commands.driverAcquire(
-      peerControlAcquireParams(input.acquire),
-    );
-    if (!input.isCurrent()) return null;
-    return view.capability.driverId === input.acquire.driverId ? view : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Build the caller-held fence from ONE acquired capability. Single source: the
- * seat derivation and the activation sink must present the SAME fence, or the
- * seat would disclose one token while dispatching another.
- */
-function peerControlFenceFor(acquire: DriverAcquireView): PeerControlFence {
-  return {
-    driverId: acquire.capability.driverId,
-    epoch: acquire.capability.epoch,
-    controlToken: acquire.capability.reveal(),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// P1: peer/dispatch SUPPLIER (grant 2810 §2)
-// ---------------------------------------------------------------------------
-
-/**
- * The typed refusal kinds the dispatch SUPPLIER can raise locally, both
- * byte-equal to the Core's own (contract §1): an unknown/unread lane refuses
- * BEFORE any staging (`driver_model_unavailable`), and a missing control fence
- * refuses as `driver_fence_stale` — the same kind a revoked lease returns.
- */
-type PeerDispatchRefusalKind =
-  "driver_model_unavailable" | "driver_fence_stale";
-
-/** The supplier's per-frame decision: exactly ONE way to reach the wire. */
-type PeerDispatchPlan =
-  | { readonly kind: "dispatch"; readonly params: PeerDispatchParams }
-  | { readonly kind: "refused"; readonly refusalKind: PeerDispatchRefusalKind };
-
-/**
- * Plan EXACTLY ONE `peer/dispatch` frame (pure; no I/O, no frame). The lane is
- * admitted ONLY by exact membership of the profile's advertised keys — never a
- * literal, never a fallback — and a missing fence refuses typed. A refused plan
- * carries NO params, so the caller sends nothing at all.
- */
-function planPeerDispatch(input: {
-  readonly acquire: DriverAcquireView | null;
-  readonly laneKeys: readonly string[] | null;
-  readonly laneKey: string;
-  readonly operationId: string;
-  readonly seed: PeerDispatchSeed;
-}): PeerDispatchPlan {
-  if (input.acquire === null)
-    return { kind: "refused", refusalKind: "driver_fence_stale" };
-  const choice: PeerLaneChoice = choosePeerLane(input.laneKeys, input.laneKey);
-  if (choice.kind === "refused")
-    return { kind: "refused", refusalKind: choice.refusalKind };
-  return {
-    kind: "dispatch",
-    params: buildPeerDispatchParams(
-      peerControlFenceFor(input.acquire),
-      input.operationId,
-      input.seed,
-      choice.laneKey,
-    ),
-  };
-}
-
-/** The receipt facts ONE adoption installs; ids come from the SERVER receipt. */
-interface PeerAdoptReceipt {
-  readonly adoptedSessionId: string;
-  readonly adoptedTurnId: string;
-  readonly scope: SessionRuntimeScope;
-}
-
-/**
- * The `recordManager.adoptOnRecord` seam (contract line: the adopt half is
- * landed IN PARALLEL by the record-manager owner). Until it lands, this is NULL
- * and the caller FAILS CLOSED — it must never fabricate a record for a
- * server-adopted identity. Wiring is by name, so the real method binds the
- * moment it appears, with no second edit here.
- */
-interface PeerAdoptRecordManager<Record> {
-  adoptOnRecord?(input: PeerAdoptReceipt): Promise<Record>;
-}
-
-/**
- * Resolve the adoption seam by NAME off any record-manager facade. `manager` is
- * typed `object` on purpose: the method does not exist yet, so narrowing the
- * parameter to its future shape would make every present-day call site fail to
- * typecheck. When `adoptOnRecord` lands, this binds the real method with no
- * second edit — and until then it is NULL, never a fabricated record.
- */
-function peerAdoptSeam<Record = unknown>(
-  manager: object,
-): ((input: PeerAdoptReceipt) => Promise<Record>) | null {
-  const adopt = (manager as PeerAdoptRecordManager<Record>).adoptOnRecord;
-  if (typeof adopt !== "function") return null;
-  return (input) => adopt.call(manager, input);
-}
-
-/**
- * Resolve the adopt seam for ONE master record through the LAZY facade the hook
- * actually holds. `peerAdoptSeam` reads `adoptOnRecord` BY NAME, and that method
- * lands on the inner ENGINE (`SessionRecordManager:594`) — the facade exposes
- * only the bridge `engineFor(record)`, so handing it the facade itself resolves
- * NULL. P2j (grant 3120, run-13 triage 3110): the null seam made
- * `performPeerDispatch` settle `unknown` BEFORE it ever reached
- * `commands.peerDispatch`, so an enabled console sent ZERO frames and surfaced
- * only the generic "could not be confirmed" copy.
- *
- * P2L (grant 3220 §2): the bridge must ENSURE the lazy engine, not merely probe
- * it. In the LIVE flow (connect -> start workspace -> acquire -> dispatch, with
- * no prior `/peer` staging) the engine is still UNLOADED at click time, so
- * `engineFor` answered null and the seam failed closed on a perfectly valid
- * dispatch. This now awaits `ensureEngineFor` when the facade offers it, so a
- * merely-unloaded engine LOADS and the seam resolves; NULL survives ONLY for a
- * record the facade genuinely no longer retains — a truly FOREIGN record, which
- * must still never be adopted (never fabricate a record).
- */
-async function peerAdoptSeamForRecord<Record = unknown, Scope = unknown>(
-  manager: {
-    engineFor(record: Scope): object | null;
-    ensureEngineFor?(record: Scope): Promise<object | null>;
-  },
-  record: Scope,
-): Promise<((input: PeerAdoptReceipt) => Promise<Record>) | null> {
-  const engine =
-    typeof manager.ensureEngineFor === "function"
-      ? await manager.ensureEngineFor(record)
-      : manager.engineFor(record);
-  return engine === null ? null : peerAdoptSeam<Record>(engine);
-}
-
-/**
- * Plan ONE `session/driver/release`: park the seat with the caller-held fence,
- * the binding's public CAS revision and `next:"external"` (the peer keeps
- * running; the next owner takes over only via an explicit acquire). No fence
- * held ⇒ NULL ⇒ no frame at all.
- */
-function planPeerSeatRelease(
-  acquire: DriverAcquireView | null,
-): DriverReleaseParams | null {
-  if (acquire === null) return null;
-  return {
-    driverId: acquire.capability.driverId,
-    epoch: acquire.capability.epoch,
-    controlToken: acquire.capability.reveal(),
-    expectedRevision: acquire.binding.revision,
-    next: "external",
-  };
-}
-
-/** The bounded outcome of ONE supplier dispatch; raw server copy never escapes. */
-type PeerDispatchOutcome<Record> =
-  | {
-      readonly kind: "accepted";
-      readonly receipt: PeerDispatchReceiptView;
-      readonly record: Record;
-    }
-  | {
-      readonly kind: "refused";
-      readonly refusalKind: ExternalDriverRefusalKind;
-    }
-  | { readonly kind: "unknown" };
-
-/**
- * Run EXACTLY ONE `peer/dispatch` staging: plan the frame (pure, fail-closed),
- * send it through the caller-held leaf, then install the SERVER-adopted identity
- * through the caller's adopt seam. Never throws: a typed refusal keeps its kind
- * and anything else settles `unknown`, so the caller renders bounded copy.
- *
- * The adopt seam is checked BEFORE the frame: a server-adopted identity with no
- * way to install a record would stage a peer nothing can observe, so nothing is
- * sent at all (fail closed; never a fabricated record).
- */
-async function performPeerDispatch<Record>(input: {
-  readonly commands: Pick<ExternalDriverCommands, "peerDispatch"> | null;
-  readonly acquire: DriverAcquireView | null;
-  readonly laneKeys: readonly string[] | null;
-  readonly laneKey: string;
-  readonly operationId: string;
-  readonly seed: PeerDispatchSeed;
-  readonly adopt: ((receipt: PeerAdoptReceipt) => Promise<Record>) | null;
-  readonly scope: (
-    adoptedSessionId: string,
-    workspaceRoot: string,
-  ) => SessionRuntimeScope;
-}): Promise<PeerDispatchOutcome<Record>> {
-  const plan = planPeerDispatch({
-    acquire: input.acquire,
-    laneKeys: input.laneKeys,
-    laneKey: input.laneKey,
-    operationId: input.operationId,
-    seed: input.seed,
-  });
-  if (plan.kind === "refused")
-    return { kind: "refused", refusalKind: plan.refusalKind };
-  if (input.commands === null)
-    return { kind: "refused", refusalKind: "driver_fence_stale" };
-  if (input.adopt === null) return { kind: "unknown" };
-  try {
-    const receipt = await input.commands.peerDispatch(plan.params);
-    const record = await input.adopt({
-      adoptedSessionId: receipt.adoptedSessionId,
-      adoptedTurnId: receipt.adoptedTurnId,
-      scope: input.scope(receipt.adoptedSessionId, receipt.workspaceRoot),
-    });
-    return { kind: "accepted", receipt, record };
-  } catch (error) {
-    if (error instanceof ExternalDriverRefusalError)
-      return { kind: "refused", refusalKind: error.refusalKind };
-    return { kind: "unknown" };
-  }
-}
-
-/**
- * The minimal staging surface the console's dispatch sink needs. Structural on
- * purpose: `LazyPeerManager.kickoff` already answers `Promise<… | null>`, so the
- * sink must read a `null` settle as an outcome rather than a void.
- */
-interface PeerStagingSinkManager {
-  kickoff(params: {
-    readonly brief: string;
-    readonly title?: string;
-  }): Promise<unknown>;
-  /**
-   * P2N (grant 3320 §3): the manager's OWN bounded local-validation error, or
-   * null. The sink reads it ONLY to name the branch honestly: a `null` settle is
-   * the same VALUE for two DIFFERENT causes — the lazy manager's `#load`/
-   * `#current` mismatch, and the shared prepare encoder refusing the staged
-   * values BEFORE any frame. Run 2850g reported the mismatch reason for a LOCAL
-   * rejection, so the instrument pointed the hunt at a record-identity bug that
-   * did not exist. Optional: a manager that cannot answer keeps the older
-   * (mismatch) reading rather than inventing a branch.
-   *
-   * P2o (grant 3410): the SAME snapshot also carries the roster rows. A
-   * confirmed start stamps the receipt's OWN adopted `slug` + `operationId` onto
-   * the row (peer-manager.ts:672-698), so the sink reads them here to key the
-   * console's accepted row — without them an acceptance renders as silence.
-   */
-  getSnapshot?():
-    | {
-        readonly prepareError?: string | null;
-        readonly peers?: readonly {
-          readonly slug?: string;
-          readonly status?: string;
-          readonly operationId?: string | null;
-        }[];
-      }
-    | undefined;
-}
-
-/**
- * P2g (grant 3030): the console's ONE NEVER-SILENT staged-dispatch sink. Run-12
- * triage (evidence native-deepseek-web-pc-p3e-run12-triage-3010) found a ready,
- * seat-held console with an admitted lane dispatching ZERO frames and surfacing
- * NOTHING: the sink returned early on a null manager and `void`-swallowed a
- * `null` settle. Fail-closed means VISIBLE, so this settles a typed outcome the
- * panel renders for EVERY path — exactly one kickoff, or a bounded
- * refusal/`unknown`. The lane is recorded FIRST (the coordinator's supplier
- * reads it at call time), mirroring the seat's own ordering.
- *
- * Raw server copy never escapes: a typed `ExternalDriverRefusalError` keeps its
- * allowlisted kind, anything else degrades to `unknown`.
- */
-async function performStagedDispatch(input: {
-  readonly manager: PeerStagingSinkManager | null;
-  readonly laneKey: string;
-  readonly brief: string;
-  readonly title: string;
-  readonly selectLane: (laneKey: string) => void;
-}): Promise<PeerDispatchSinkState> {
-  // No manager ⇒ the console cannot reach a supplier at all. That is an
-  // operator-visible `unknown`, never a silent early return.
-  if (input.manager === null) return { kind: "unknown", reason: "no-manager" };
-  input.selectLane(input.laneKey);
-  // P2N (grant 3320 §3): the protocol's `title` is OPTIONAL, but the shared
-  // prepare encoder REJECTS a present-but-blank one (`buildPeerPrepareParams`
-  // peer-prepare.ts:14). The console's gate admits a blank Title (only the brief
-  // is required), so the live flow offered an enabled Dispatch whose click the
-  // encoder then refused BEFORE any frame — run 2850g's zero-frame
-  // `kickoff-mismatch`. An empty staged Title means NOT PRESENT: omit it, so the
-  // gate and the encoder agree on exactly the same admission.
-  const title = input.title.trim() === "" ? undefined : input.title;
-  try {
-    const staged = await input.manager.kickoff({
-      brief: input.brief,
-      ...(title === undefined ? {} : { title }),
-    });
-    if (staged !== null) {
-      // P2o (grant 3410): a CONFIRMED staging is an ACCEPTED outcome and must
-      // carry the identity the console renders. On the console's OWN path the
-      // manager stamps the receipt's OWN adopted slug + accepted operationId
-      // onto the row (peer-manager.ts:672-698, the `#openByDispatch` arm); read
-      // them back HERE rather than returning a bare `dispatched`, which folded
-      // into `idle` and made run 2850h's real acceptance indistinguishable from
-      // silence. The operationId is the discriminator: only a `peer/dispatch`
-      // acceptance stamps one, so the legacy `session/open` arm (which reports
-      // `{status:"started"}` with no id) keeps the plain identity-less settle.
-      // Raw server copy never rides this carrier — only the two bounded facts.
-      const row = input.manager
-        .getSnapshot?.()
-        ?.peers?.find((peer) => peer.status === "started");
-      const slug = row?.slug;
-      const operationId = row?.operationId ?? undefined;
-      return {
-        kind: "dispatched",
-        ...(typeof operationId === "string" &&
-        operationId !== "" &&
-        typeof slug === "string" &&
-        slug !== ""
-          ? { slug, operationId }
-          : {}),
-      };
-    }
-    // A `null` settle is NOT confirmed — but the same VALUE has TWO causes and
-    // they are NOT interchangeable. The lazy manager's local prepare encoder
-    // refuses INVALID STAGED VALUES first (and publishes its own bounded
-    // `prepareError`), while `#load`/`#current` answers a bare null with no
-    // error at all. Reading them as one reason made run 2850g name the
-    // authority-mismatch branch for what was in fact a local rejection; the
-    // hunt then chased a record-identity bug that did not exist.
-    const locallyRefused =
-      (input.manager.getSnapshot?.()?.prepareError ?? null) !== null;
-    return locallyRefused
-      ? { kind: "unknown", reason: "invalid-staging" }
-      : { kind: "unknown", reason: "kickoff-mismatch" };
-  } catch (error) {
-    if (error instanceof ExternalDriverRefusalError)
-      return { kind: "refused", refusalKind: error.refusalKind };
-    return { kind: "unknown", reason: "leaf-refused" };
-  }
-}
-
-/**
- * Fail-closed derivation of ONE record's control seat. `ready` requires the SAME
- * pair `deriveControlReadiness` demands (peer/control + external_driver_v1 AND an
- * observed external binding) PLUS an acquired capability and a caller-held
- * target. The proof is passed through `reveal()` — never minted here, never
- * rendered — and every missing input yields NULL (no seat ⇒ no frames).
- */
-function derivePeerControlSeat(
-  sources: PeerControlSeatSources,
-): PeerControlSeat | null {
-  const { capabilities, driverInventory, acquire, commands, target } = sources;
-  if (acquire === null || commands === null || target === null) return null;
-  if (deriveControlReadiness({ capabilities, driverInventory }) !== "ready")
-    return null;
-  return {
-    readiness: "ready",
-    capabilities,
-    leaf: commands,
-    fence: peerControlFenceFor(acquire),
-    target,
-    state: sources.state ?? { kind: "idle" },
-    ...(sources.onSend ? { onSend: sources.onSend } : {}),
-  };
-}
-
-/** ONE held control seat: the acquire's decoded view, its leaf, and the
- * per-action target identity when a live turn + pending work can carry one. A
- * COLD acquire (P2i, grant 3050) has NEITHER — the Core omits `pending_work`
- * for an empty vector — so `target` is NULL and the seat is STILL held; the
- * target is required at the per-action site, never to hold the lease. */
-interface PeerControlHeld {
-  readonly view: DriverAcquireView;
-  readonly commands: ExternalDriverCommands;
-  readonly target: PeerControlTarget | null;
-}
-
-/**
- * Hold ONE seat from a decoded acquire (P2i, grant 3050). The ONLY requirement
- * is a valid acquire result plus the leaf it was built from: a cold master
- * session has no live turn and no pending work, and demanding either discarded
- * the valid decode and left the seat unheld forever. The target is derived here
- * when the caller CAN carry one and is otherwise NULL — a targetless seat is
- * held, but can dispatch nothing until an action site supplies its own target.
- */
-function peerControlSeatFromAcquire(input: {
-  readonly view: DriverAcquireView | null;
-  readonly commands: ExternalDriverCommands | null;
-  readonly turnId: string | null;
-  readonly newOperationId: () => string;
-}): PeerControlHeld | null {
-  if (input.view === null || input.commands === null) return null;
-  return {
-    view: input.view,
-    commands: input.commands,
-    target: peerControlTargetFor({
-      acquire: input.view,
-      turnId: input.turnId,
-      newOperationId: input.newOperationId,
-    }),
-  };
-}
-
-/**
- * The binding the console BADGES (P2i, grant 3050). The HELD acquire's own
- * binding wins — it is the lease WE just acquired, so a cold Core (whose
- * observed `session/driver/get` discloses `internal` with no binding) still
- * renders the real driver/epoch/revision. Only with no seat held does this fall
- * back to the OBSERVED disclosure; with neither, NULL (never a fabrication).
- */
-function peerControlBindingFor(input: {
-  readonly seat: PeerControlHeld | null;
-  readonly driverInventory: DriverInventoryState;
-}): DriverInventoryDisclosureBinding | null {
-  if (input.seat !== null) {
-    const binding = input.seat.view.binding;
-    return {
-      driverId: binding.driverId,
-      epoch: binding.epoch,
-      revision: binding.revision,
-      leaseExpiresAtMs: binding.leaseExpiresAtMs,
-    };
-  }
-  return input.driverInventory.kind === "complete"
-    ? input.driverInventory.disclosure.binding
-    : null;
-}
-
-/** The caller-supplied facts ONE peer CONTROLLER console is derived from. */
-interface PeerControllerConsoleSources {
-  readonly readiness: SessionControlReadiness;
-  readonly capabilities: UiProtocolCapabilities | undefined;
-  /** The advertised lane keys, or null while the read is unadmitted/unread. */
-  readonly laneKeys: readonly string[] | null;
-  readonly seatHeld: boolean;
-  readonly binding: DriverInventoryDisclosureBinding | null;
-  readonly roster: readonly PeerControllerRosterRow[];
-  readonly state: PeerControllerPanelState;
-  readonly onDispatch?: PeerControllerStagingSubmitSink | undefined;
-  readonly onReleaseSeat?: (() => void) | undefined;
-  readonly onRowAction?: PeerControllerRowActionSink | undefined;
-  /** P3 (grant 3120 §b): the operator parked the seat; it STAYS released. */
-  readonly seatReleased?: boolean | undefined;
-  /** Explicit re-acquire sink, offered only while the seat is latched. */
-  readonly onAcquireSeat?: (() => void) | undefined;
-}
-
-/** The console's ONE staging sink: the operator's own typed/chosen values. */
-type PeerControllerStagingSubmitSink = (
-  submit: PeerControllerStagingSubmit,
-) => void;
-
-type PeerControllerRowActionSink = (
-  row: PeerControllerRosterRow,
-  command: PeerControlCommand,
-) => void;
-
-/**
- * Fail-closed derivation of the peer CONTROLLER console (P2b, grant 2855). The
- * console OWNS its staging inputs, so this derivation supplies NO lane/brief/
- * title — only the advertised lanes, the seat state, the roster and the sinks.
- *
- * The lane picker is DISABLED whenever the lane source is unadmitted/unread
- * (null), so an unread profile can never present a fabricated option. Every
- * other fact is passed through verbatim; nothing is minted here.
- */
-function derivePeerControllerConsole(
-  sources: PeerControllerConsoleSources,
-): (PeerControllerPanelProps & { readiness: SessionControlReadiness }) | null {
-  // An unread/unadmitted lane source (null) leaves the picker DISABLED: no key,
-  // no fallback. The console still mounts — the operator may hold a seat and
-  // read the binding — but it can dispatch nothing.
-  const laneKeys = sources.laneKeys;
-  return {
-    readiness: sources.readiness,
-    capabilities: sources.capabilities,
-    lanePicker: peerLanePickerState(laneKeys !== null, laneKeys ?? []),
-    seatHeld: sources.seatHeld,
-    binding: sources.binding,
-    roster: sources.roster,
-    state: sources.state,
-    ...(sources.seatReleased ? { seatReleased: true } : {}),
-    ...(sources.onDispatch ? { onDispatch: sources.onDispatch } : {}),
-    ...(sources.onReleaseSeat ? { onReleaseSeat: sources.onReleaseSeat } : {}),
-    ...(sources.onAcquireSeat ? { onAcquireSeat: sources.onAcquireSeat } : {}),
-    ...(sources.onRowAction ? { onRowAction: sources.onRowAction } : {}),
-  };
 }
 
 function noopCancelPendingNavigation(): void {}
@@ -1447,10 +495,6 @@ export function useOctosSession({
       }),
     [permissionTransitions],
   );
-  const btwControllersRef = useRef(
-    new Map<SessionRecord<OctosUiClient>, LazyBtwController>(),
-  );
-  const [, setBtwRevision] = useState(0);
   // Stable AUTHENTICATED-scope epoch: bumped ONLY when the endpoint or auth
   // identity changes, NOT on a transport reconnect. Records keep this epoch so
   // an ordinary socket reconnect never invalidates their recovery.
@@ -1517,21 +561,6 @@ export function useOctosSession({
       onSelectedEvent: (event) => runtimeEventSinkRef.current(event),
       onSelectedSnapshot: () => publishBackgroundTurns(),
       onBackgroundActivity: () => publishBackgroundTurns(),
-      onRecordNotification: (record, authority, notification) => {
-        if (
-          recordManagerRef.current?.get(record.scope) !== record ||
-          record.closed ||
-          (notification.method !== CORE_UI_METHODS.PEER_STAGED &&
-            notification.method !== CORE_UI_METHODS.PEER_CLOSED)
-        )
-          return;
-        // First-open replay was buffered before the confirmed record existed.
-        // Re-admit it through this record's installed authority, never a guessed
-        // master scope. Normal pooled duplicates are deduped by the peer owner.
-        const peers = peerCoordinatorRef.current;
-        peers?.bind(record);
-        peers?.notificationObserver(authority.client)(notification);
-      },
       cursorFor: (scope) =>
         recordManagerRef.current?.get(scope)?.runtime.getSnapshot().recovery
           .cursor,
@@ -1651,10 +680,6 @@ export function useOctosSession({
         },
         client: () => recordClient(),
         sessionId: () => scope.sessionId,
-        // §5.2 (brief 4010 clause b): the composer's handover gate. Only the
-        // record whose seat THIS tab actually holds crosses the driver seam;
-        // every other record sends directly (no seat ⇒ no frame).
-        releaseSeatBeforeTurn: () => releaseControlSeatForUserTurn(scope),
         // §6 kept-column: park a gate-refused prompt back on the OWNING record.
         onTurnNotSentRestore: (turn) => {
           const owner = recordManagerRef.current?.get(scope);
@@ -1733,26 +758,6 @@ export function useOctosSession({
     });
   }
   const recordManager = recordManagerRef.current;
-  useEffect(() => {
-    const prune = () => {
-      let changed = false;
-      for (const [record, controller] of btwControllersRef.current) {
-        if (record.closed || recordManager.get(record.scope) !== record) {
-          controller.dispose();
-          btwControllersRef.current.delete(record);
-          changed = true;
-        }
-      }
-      if (changed) setBtwRevision((revision) => revision + 1);
-    };
-    const unsubscribe = recordManager.subscribe(prune);
-    return () => {
-      unsubscribe();
-      for (const controller of btwControllersRef.current.values())
-        controller.dispose();
-      btwControllersRef.current.clear();
-    };
-  }, [recordManager]);
   const [, setDraftRevision] = useState(0);
   const composerDraftsRef = useRef<SessionComposerDrafts | null>(null);
   if (!composerDraftsRef.current)
@@ -1761,193 +766,25 @@ export function useOctosSession({
       changed: () => setDraftRevision((revision) => revision + 1),
     });
   const composerDrafts = composerDraftsRef.current;
-  const [, setPeerRevision] = useState(0);
-  // P1 (grant 2810 §2): the held control fence, mirrored into a ref so the
-  // coordinator's `dispatchPeer` supplier reads the CURRENT acquire at call
-  // time (never a stale closure capture). Null ⇒ the supplier refuses typed and
-  // sends no frame.
-  const controlAcquireRef = useRef<PeerControlHeld | null>(null);
-  // The advertised lane keys for the ACTIVE profile (null = not read yet) and
-  // the operator's chosen lane. Both are refs: the supplier is constructed once
-  // and must observe the latest values.
-  const peerLaneKeysRef = useRef<string[] | null>(null);
-  const peerLaneChoiceRef = useRef<string>("");
-  // P2b (grant 2855): the lane keys MIRRORED into state for presentation. The
-  // ref above is what the one-shot supplier reads at call time; this state is
-  // what re-renders the console's controlled picker when the read lands.
-  const [peerLaneKeysState, setPeerLaneKeysState] = useState<string[] | null>(
-    null,
-  );
-  // P2g (grant 3030): the console's OWN staged-dispatch SINK outcome. Run-12
-  // triage found a ready console dispatching nothing and surfacing nothing, so
-  // this carriers the typed sink result (a null manager / load mismatch /
-  // kind-less rejection) into the panel axis — never silence.
-  const [stagedDispatchState, setStagedDispatchState] =
-    useState<PeerDispatchSinkState | null>(null);
-  // P2p (task 3530 §1b): the ADOPTED native turn per row slug, recorded from the
-  // `peer/dispatch` receipt. Root's P4C wire capture (evidence
-  // native-glm-web-pc-p4c-row-wire-3530) caught the row's control addressing the
-  // MASTER session's turn (`b86a3059-…`) while the Core expects the peer's
-  // adopted turn (`01a09a29-…`), so the control landed on the wrong turn.
-  const adoptedTurnsRef = useRef<
-    Map<string, { sessionId: string; turnId: string }>
-  >(new Map());
-  // P2p (task 3530 §1c): the LAST control outcome per row slug, so an accepted
-  // (or refused) row Steer/Interrupt renders ON its own row. The capture found
-  // NEITHER rendered, which made a landed control indistinguishable from silence.
-  const [rowControl, setRowControl] = useState<
-    Record<string, PeerRowControlState>
-  >({});
-  const peerCoordinatorRef = useRef<SessionPeerCoordinator<
-    OctosUiClient,
-    SessionRecord<OctosUiClient>
-  > | null>(null);
-  if (!peerCoordinatorRef.current)
-    peerCoordinatorRef.current = new SessionPeerCoordinator({
-      isRetained: (record) =>
-        recordManager.get(record.scope) === record && !record.closed,
-      subscribeRecords: recordManager.subscribe,
-      openPeer: async (request, client) => {
-        const master = recordManager
-          .records()
-          .find((record) => record === request.scope.authority);
-        const authority = master?.runtime.currentAuthority();
-        if (!request.isCurrent() || !authority || authority.client !== client)
-          throw new Error("Peer master authority changed.");
-        // Native full identity and workspace, using the master's live transport.
-        // Opening a background peer NEVER selects it or changes the composer.
-        return recordManager.openOnRecord(
-          {
-            ...authority.config,
-            sessionId: request.sessionId,
-            profileId: request.profileId,
-            cwd: request.cwd,
-          },
-          client,
-          request.signal,
-          request.isCurrent,
-        );
-      },
-      closePeer: (record) => {
-        if (recordManager.get(record.scope) !== record) return;
-        peerCoordinatorRef.current?.retire(record);
-        composerDrafts.retire(record);
-        if (record.selected) recordManager.closeRetainedRecord(record);
-        else recordManager.evict(record.scope);
-        publishBackgroundTurns();
-      },
-      // P1 (grant 2810 §2): the ONE `peer/dispatch` supplier. The coordinator
-      // owns mint-once/reuse of `operationId`; this reads the CURRENT held fence
-      // and the operator's lane at call time, plans the single frame (fail-closed
-      // on an unknown lane / missing fence) and installs the SERVER-adopted
-      // identity through `recordManager.adoptOnRecord`. Until that lands the seam
-      // is NULL, so nothing is staged — never a fabricated record.
-      dispatchPeer: async (request, operationId, client) => {
-        const master = recordManager
-          .records()
-          .find((record) => record === request.scope.authority);
-        const authority = master?.runtime.currentAuthority();
-        if (!request.isCurrent() || !master || authority?.client !== client)
-          throw new Error("Peer master authority changed.");
-        const acquired = controlAcquireRef.current;
-        // P2L (grant 3220 §2): the adopt seam now ENSURES the lazy engine, so it
-        // is awaited ONCE before the frame is planned. A merely-unloaded engine
-        // loads here; only a genuinely foreign record still yields null and
-        // fails closed (never a fabricated record).
-        const adopt = await peerAdoptSeamForRecord<
-          SessionRecord<OctosUiClient>,
-          SessionRecord<OctosUiClient>
-        >(recordManager, master);
-        const outcome = await performPeerDispatch<SessionRecord<OctosUiClient>>(
-          {
-            commands: acquired?.commands ?? null,
-            acquire: acquired?.view ?? null,
-            laneKeys: peerLaneKeysRef.current,
-            laneKey: peerLaneChoiceRef.current,
-            operationId,
-            seed: {
-              brief: request.brief,
-              slug: request.slug,
-              prompt: request.prompt,
-            },
-            adopt,
-            scope: (adoptedSessionId, workspaceRoot) => ({
-              endpoint: master.scope.endpoint,
-              workspaceRoot: workspaceRoot || master.scope.workspaceRoot,
-              profileId: request.profileId,
-              sessionId: adoptedSessionId,
-              authorityEpoch: master.scope.authorityEpoch,
-            }),
-          },
-        );
-        if (outcome.kind === "refused")
-          throw new ExternalDriverRefusalError(
-            "peer/dispatch",
-            outcome.refusalKind,
-          );
-        if (outcome.kind === "unknown")
-          throw new Error("Peer dispatch could not be confirmed.");
-        // P2p (task 3530 §1b): record the receipt's ADOPTED turn per row slug.
-        // Root's P4C capture caught the row's control addressing the MASTER
-        // session's turn while the Core expects the peer's adopted turn, so the
-        // command landed on the wrong turn. This ref is the row's turn source.
-        adoptedTurnsRef.current.set(outcome.receipt.slug, {
-          sessionId: outcome.receipt.adoptedSessionId,
-          turnId: outcome.receipt.adoptedTurnId,
-        });
-        return {
-          record: outcome.record,
-          operationId: outcome.receipt.operationId,
-          adoptedSessionId: outcome.receipt.adoptedSessionId,
-          adoptedTurnId: outcome.receipt.adoptedTurnId,
-          // The receipt's OWN adopted slug is authoritative for the row (b).
-          slug: outcome.receipt.slug,
-          duplicate: outcome.receipt.duplicate,
-        };
-      },
-    });
-  const peerCoordinator = peerCoordinatorRef.current;
   useEffect(() => {
-    const unsubscribePeers = peerCoordinator.subscribe(() =>
-      setPeerRevision((revision) => revision + 1),
-    );
     let source: OctosUiClient | null = null;
-    let unsubscribeFrames = () => {};
-    const bindRecords = () => {
-      for (const record of recordManager.records())
-        peerCoordinator.bind(record);
-    };
     const syncTransport = () => {
       const authority = activeRuntime.currentAuthority();
       const client =
         authority?.client.status === "connected" ? authority.client : null;
       if (client === source) return;
-      unsubscribeFrames();
       source = client;
-      peerCoordinator.setTransport(client);
-      if (client) {
-        const observer = peerCoordinator.notificationObserver(client);
-        unsubscribeFrames = client.subscribeNotifications((notification) => {
-          observer(notification);
-        });
-        bindRecords();
-      } else {
-        unsubscribeFrames = () => {};
+      if (!client) {
         composerDrafts.suspendTransfers();
         recordManager.suspendRecords();
       }
     };
     const unsubscribePool = activeRuntime.subscribe(syncTransport);
-    const unsubscribeRecords = recordManager.subscribe(bindRecords);
     syncTransport();
     return () => {
-      unsubscribeFrames();
       unsubscribePool();
-      unsubscribeRecords();
-      unsubscribePeers();
-      peerCoordinator.clear();
     };
-  }, [activeRuntime, recordManager, peerCoordinator, composerDrafts]);
+  }, [activeRuntime, recordManager, composerDrafts]);
   // P1: the ACTIVE UI reads the SELECTED RECORD's runtime snapshot (opened /
   // healthy / capabilities), never the pool's — the pool only authenticates
   // (its session projection stays null). Subscribe to the selected record's
@@ -1980,911 +817,6 @@ export function useOctosSession({
     interactionLedger?.getSnapshot ?? (() => EMPTY_INTERACTIONS),
     () => EMPTY_INTERACTIONS,
   );
-  // Read-only driver disclosure for the SELECTED record. The manager is the
-  // only writer of a record's inventory; this getter re-gates the CURRENT
-  // authority/caps on every read and never trusts a stale `complete`.
-  const driverInventorySnapshot = useSyncExternalStore(
-    recordManager.subscribe,
-    createDriverInventorySnapshot({
-      viewRecord,
-      viewAuthority,
-      viewEpoch,
-      manager: recordManager,
-      currentAuthorityEpoch: () => authEpochRef.current,
-      pooledClient: () => activeRuntime.currentAuthority()?.client ?? null,
-    }),
-    () => UNAVAILABLE_DRIVER_INVENTORY,
-  );
-  // External-master CONTROL seat (grant 1030). SessionControlBar's own contract
-  // is that `leaf`/`fence`/`target` are CALLER-held — this hook is that caller,
-  // and routes the seat through the SAME readiness pair the bar gates on.
-  //
-  // The fence is minted by ONE fenced acquire against the OBSERVED external
-  // binding. `authority.client` is the concrete `OctosUiClient`, whose
-  // `externalDriverCommands` returns the FULL command factory — the
-  // `ExternalDriverReadCommands` narrowing is on the `ActiveSessionClient`
-  // INTERFACE only — so `driverAcquire`, the ONLY source of `controlToken`
-  // (external-driver.ts:711), is reachable here WITHOUT widening any shared
-  // type. Everything is fail-closed: no admission, no observed binding, no
-  // acquire, or no target ⇒ a NULL seat ⇒ no panel and no frames.
-  const controlCapabilities = viewAuthority?.capabilities;
-  // The seat's driver identity is OURS and STABLE PER BROWSER PROFILE (2930):
-  // a cold Core reports `internal` with no binding, so there is nothing to
-  // source an id from. Minted once, persisted, and re-read on every render so a
-  // re-acquire after release/reload presents the SAME driver id.
-  const controlDriverId = stablePeerDriverId(peerDriverIdStorage());
-  const controlAcquireInput =
-    deriveControlReadiness({
-      capabilities: controlCapabilities,
-      driverInventory: driverInventorySnapshot,
-    }) === "ready"
-      ? peerControlAcquireInput({
-          driverId: controlDriverId,
-          driverInventory: driverInventorySnapshot,
-        })
-      : null;
-  const controlRevision = controlAcquireInput?.revision ?? null;
-  const controlGeneration = viewAuthority?.generation ?? null;
-  // The controlled turn is the SELECTED record's live turn; a turn that starts
-  // later re-runs the acquire so the target identity tracks it.
-  const controlTurnId =
-    viewRecord?.controller.queueSnapshot().active?.turnId ?? null;
-  const [controlAcquire, setControlAcquire] = useState<PeerControlHeld | null>(
-    null,
-  );
-  // The Session RECORD a seat is CURRENTLY held under. The acquire effect uses
-  // it to tell "our own walk reported the lease we just took" (never
-  // re-acquire — the Core bumps the revision on acquire, so re-acquiring on it
-  // would loop) apart from "a different Session is selected now" (drop and
-  // re-acquire). Keyed on the RECORD, not the authority: a same-generation
-  // capability swap REPLACES the frozen authority object but does not end the
-  // lease we hold, and dropping a live lease there would be a regression.
-  const controlHoldRef = useRef<{
-    readonly record: SessionRecord<OctosUiClient>;
-    readonly driverId: string;
-  } | null>(null);
-  // P3 (grant 3120 §b): the RELEASE LATCH. An operator Release parks the binding
-  // (`next:"external"`) and must STAY released: the post-release inventory walk
-  // (P2i) re-fires the acquire effect, and with the hold refs cleared it took a
-  // NEW lease — so Release silently re-acquired and was a visible no-op (run-13
-  // :535 trace: release -> walk -> re-acquire -> walk). This ref records the
-  // RECORD whose seat the operator parked; while it names the current record the
-  // acquire effect refuses to run. A record switch clears it (the new Session
-  // re-acquires normally) and ONLY an explicit `Acquire seat` clears it for the
-  // SAME record. The mirrored state re-renders the console's re-offer.
-  const controlReleasedRef = useRef<SessionRecord<OctosUiClient> | null>(null);
-  const [controlSeatReleased, setControlSeatReleased] = useState(false);
-  // P2q (grant 3800 §1, root hunk): the seat is OPT-IN. Only the record the
-  // operator explicitly asked to drive (Acquire seat) is ever acquired; every
-  // other record renders the console released, so a plain chat session never
-  // trips ExternalMasterHeld on its own composer.
-  const controlOptInRef = useRef<SessionRecord<OctosUiClient> | null>(null);
-  // Bumped ONLY by the explicit `Acquire seat`: the acquire effect's inputs are
-  // otherwise unchanged after a release (same record, same observed revision),
-  // so this is the dep that re-runs it once the latch is cleared.
-  const [controlAcquireEpoch, setControlAcquireEpoch] = useState(0);
-
-  // P2i (grant 3050 §2): re-walk THIS record's driver inventory so the OBSERVED
-  // disclosure catches up with the lease we just took or parked. Routed through
-  // the ENGINE: `recordManager` is the Lazy facade, which exposes
-  // `refreshDriverInventory` only on the real record manager. Best-effort — the
-  // manager owns admission and latest-wins, and an unadmitted/stale record
-  // resolves without touching the wire.
-  const refreshControlInventory = () => {
-    if (viewRecord === null) return;
-    const engine = recordManager.engineFor(viewRecord);
-    if (engine === null) return;
-    void engine.refreshDriverInventory(viewRecord.scope).catch(() => undefined);
-  };
-
-  useEffect(() => {
-    const record = viewRecord;
-    const authority = record?.runtime.currentAuthority() ?? null;
-    const client = authority?.client ?? null;
-    const sessionId = authority?.sessionId ?? null;
-    const profileId = authority?.profileId ?? null;
-    const capabilities = authority?.capabilities ?? null;
-    if (
-      record === null ||
-      authority === null ||
-      controlDriverId === "" ||
-      client === null ||
-      sessionId === null ||
-      profileId === null ||
-      capabilities === null
-    ) {
-      controlHoldRef.current = null;
-      setControlAcquire(null);
-      return;
-    }
-    // P2q (grant 3800 §1, root hunk): no automatic acquire. Until the operator
-    // presses Acquire seat for THIS record, behave exactly like a parked seat.
-    if (controlOptInRef.current !== record) {
-      controlReleasedRef.current = record;
-      setControlSeatReleased(true);
-      controlHoldRef.current = null;
-      setControlAcquire(null);
-      return;
-    }
-    // P3 (grant 3120 §b): the RELEASE LATCH, checked BEFORE any acquire. While
-    // the latch names THIS record the operator has parked the seat on purpose,
-    // so this effect refuses to take a new lease — the post-release inventory
-    // walk re-fires it (loading -> ready) and MUST NOT silently re-acquire. A
-    // DIFFERENT record clears the latch: selecting another Session acquires
-    // normally. Only an explicit `Acquire seat` clears it for the same record.
-    if (
-      controlReleasedRef.current !== null &&
-      controlReleasedRef.current !== record
-    ) {
-      controlReleasedRef.current = null;
-      setControlSeatReleased(false);
-    }
-    if (controlReleasedRef.current === record) {
-      controlHoldRef.current = null;
-      setControlAcquire(null);
-      return;
-    }
-    if (
-      controlHoldRef.current !== null &&
-      controlHoldRef.current.record !== record
-    ) {
-      // A DIFFERENT Session is selected: the held lease belongs to the old one.
-      controlHoldRef.current = null;
-      setControlAcquire(null);
-    }
-    const held = controlAcquireRef.current;
-    if (
-      held !== null &&
-      controlHoldRef.current !== null &&
-      controlHoldRef.current.driverId === controlDriverId
-    ) {
-      // We already own the lease for THIS Session: only the target identity
-      // can go stale (a turn that started later). Never a second acquire.
-      const tracked = peerControlTargetFor({
-        acquire: held.view,
-        turnId: controlTurnId,
-        newOperationId: () => randomUUID(),
-      });
-      if (
-        tracked !== null &&
-        tracked.controlOperationId !== held.target?.controlOperationId
-      )
-        setControlAcquire({ ...held, target: tracked });
-      return;
-    }
-    if (controlRevision === null) return;
-    let cancelled = false;
-    const isCurrent = () => !cancelled && activeRuntime.isCurrent(authority);
-    void (async () => {
-      let commands: ExternalDriverCommands;
-      try {
-        commands = await client.externalDriverCommands(
-          sessionId,
-          profileId,
-          capabilities,
-        );
-      } catch {
-        if (!cancelled) setControlAcquire(null);
-        return;
-      }
-      const view = await acquirePeerControlFence({
-        commands,
-        acquire: { driverId: controlDriverId, revision: controlRevision },
-        isCurrent,
-      });
-      if (!isCurrent()) return;
-      // P2i (grant 3050 §1): a VALID acquire HOLDS the seat on its own. A cold
-      // master session carries neither a live turn nor pending work, and the
-      // old rule demanded both — so the valid decode was discarded and the
-      // console never enabled Dispatch/Release. Only "no acquire result" or
-      // "no leaf" is a no-seat outcome now.
-      const seat = peerControlSeatFromAcquire({
-        view,
-        commands,
-        turnId: controlTurnId,
-        newOperationId: () => randomUUID(),
-      });
-      if (seat === null) {
-        controlHoldRef.current = null;
-        setControlAcquire(null);
-        return;
-      }
-      controlHoldRef.current = { record, driverId: controlDriverId };
-      setControlAcquire(seat);
-      refreshControlInventory();
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    controlDriverId,
-    controlRevision,
-    controlGeneration,
-    controlTurnId,
-    // P3 (grant 3120 §b): the explicit re-acquire signal. Cleared latch + a new
-    // epoch is the ONLY way this effect runs again for the SAME record.
-    controlAcquireEpoch,
-    viewRecord,
-    activeRuntime,
-  ]);
-
-  // Caller-owned presentation state for the ONE activation sink below. A new
-  // acquire (new turn / new fence / new target) invalidates any receipt or
-  // refusal describing the PREVIOUS operation, so a stale outcome never
-  // outlives the operation it names. While `sending` the panel disables its own
-  // buttons, so a double submit cannot reach the leaf — the leaf itself has no
-  // dedupe (the target's stable `controlOperationId` is the replay key).
-  const [controlState, setControlState] = useState<PeerControlPanelState>({
-    kind: "idle",
-  });
-  const controlTargetId = controlAcquire?.target?.controlOperationId ?? null;
-  useEffect(() => {
-    // P2e: a stale fence DROPS the seat, which clears the target id — but the
-    // bounded refusal label is the ONLY operator-visible signal for that drop
-    // and must survive it (the console then re-offers Acquire). Every other
-    // target change still invalidates the previous operation's outcome.
-    setControlState((current) =>
-      controlTargetId === null && peerControlFenceStaleIn(current)
-        ? current
-        : { kind: "idle" },
-    );
-  }, [controlTargetId]);
-
-  // P1 (grant 2810 §2): mirror the held fence into the ref the `dispatchPeer`
-  // supplier reads. The supplier is constructed ONCE, so it must observe the
-  // CURRENT acquire rather than a stale closure capture; a cleared acquire makes
-  // the supplier refuse typed and send no frame.
-  useEffect(() => {
-    controlAcquireRef.current = controlAcquire;
-  }, [controlAcquire]);
-
-  // P1 (grant 2810 §1): read the profile's REAL lane keys for the peer picker.
-  // Admitted ONLY when the authority advertises `profile/sub_providers/list`; an
-  // unadmitted/unread/empty result leaves the ref NULL, so `choosePeerLane`
-  // refuses every candidate rather than falling back to a literal lane.
-  useEffect(() => {
-    const authority = viewRecord?.runtime.currentAuthority() ?? null;
-    const client = authority?.client ?? null;
-    const profileId = authority?.profileId ?? null;
-    const capabilities = authority?.capabilities ?? null;
-    if (client === null || profileId === null || capabilities === null) {
-      peerLaneKeysRef.current = null;
-      setPeerLaneKeysState(null);
-      return;
-    }
-    if (!peerLaneSourceAdmitted(capabilities, profileId)) {
-      peerLaneKeysRef.current = null;
-      setPeerLaneKeysState(null);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const commands = await client.researchCommands(profileId, capabilities);
-        const lanes = await commands.list();
-        if (cancelled || !activeRuntime.isCurrent(authority!)) return;
-        peerLaneKeysRef.current = peerLaneKeys(lanes.lanes);
-        // P2b: mirror the advertised set into state so the console's CONTROLLED
-        // picker re-renders with the real keys (the ref alone cannot).
-        setPeerLaneKeysState(peerLaneKeysRef.current);
-        // Drop an operator choice that the profile no longer advertises, so a
-        // stale pick can never survive a lane-set change as an implicit default.
-        if (!peerLaneKeysRef.current.includes(peerLaneChoiceRef.current))
-          peerLaneChoiceRef.current = "";
-      } catch {
-        if (!cancelled) {
-          peerLaneKeysRef.current = null;
-          setPeerLaneKeysState(null);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [viewRecord, activeRuntime]);
-
-  // P2e (grant 2930): drop the held seat WITHOUT a frame. A stale fence means
-  // the proof is dead (a second tab acquired, or the lease lapsed), so the
-  // local acquire is cleared and the console re-offers Acquire; a bounded
-  // refusal state is left behind so the label survives the drop.
-  const dropControlSeat = () => {
-    controlAcquireRef.current = null;
-    controlHoldRef.current = null;
-    setControlAcquire(null);
-  };
-
-  // P3 (grant 3120 §b): park the seat AND LATCH it. Clears the hold (so the
-  // supplier refuses typed) and records the RECORD the operator released, which
-  // is what the acquire effect checks before taking a new lease.
-  const parkControlSeat = (record: SessionRecord<OctosUiClient> | null) => {
-    controlAcquireRef.current = null;
-    controlHoldRef.current = null;
-    controlReleasedRef.current = record;
-    setControlSeatReleased(record !== null);
-    setControlAcquire(null);
-  };
-
-  // Settle ONE control outcome. A typed `driver_fence_stale` from ANY op must
-  // never leave a dead fence mounted: drop the seat and show the bounded label.
-  const settleControlState = (state: PeerControlPanelState) => {
-    setControlState(state);
-    if (peerControlFenceStaleIn(state)) dropControlSeat();
-  };
-
-  const controlSend = (command: PeerControlCommand) => {
-    const acquired = controlAcquire;
-    // P2i (grant 3050 §1): the target moved to the PER-ACTION site. A held seat
-    // with no target (a cold acquire carried no pending work / live turn) has
-    // nothing to address, so no frame is sent — but the seat itself stays held.
-    if (acquired === null || acquired.target === null) return;
-    setControlState({ kind: "sending", command: command.kind });
-    void performPeerControl({
-      leaf: acquired.commands,
-      fence: peerControlFenceFor(acquired.view),
-      target: acquired.target,
-      command,
-    }).then(settleControlState);
-  };
-
-  // P1 (grant 2810 §2): RELEASE the held control seat. Parks the binding with
-  // `next:"external"` (the dispatched peer keeps running) and clears the local
-  // acquire, so the supplier immediately refuses typed until a new acquire.
-  // No fence held ⇒ no frame at all. Shared by the console and `peers.releaseSeat`.
-  const releaseControlSeat = () => {
-    const acquired = controlAcquireRef.current;
-    const params = planPeerSeatRelease(acquired?.view ?? null);
-    if (acquired === null || params === null) return;
-    // The latch names the RECORD whose seat we park, captured BEFORE the frame:
-    // the acquire effect compares it to the CURRENT record and refuses while it
-    // matches, so the post-release walk below cannot re-take the lease.
-    const record = controlHoldRef.current?.record ?? viewRecord ?? null;
-    void acquired.commands.driverRelease(params).finally(() => {
-      parkControlSeat(record);
-      // P2i (grant 3050 §2): the parked lease is now the SERVER's truth, so
-      // re-walk the inventory and let the badge follow the observation.
-      refreshControlInventory();
-    });
-  };
-
-  // P3 (grant 3120 §b): the ONE explicit re-acquire. An operator who parked the
-  // seat gets an "Acquire seat" affordance; this clears the latch for THIS
-  // record and bumps the acquire epoch so the effect (whose other deps are
-  // unchanged after a release) runs again and takes a fresh lease.
-  const acquireControlSeat = () => {
-    controlOptInRef.current = viewRecord;
-    controlReleasedRef.current = null;
-    setControlSeatReleased(false);
-    setControlAcquireEpoch((epoch) => epoch + 1);
-  };
-
-  // Queued background turns use their owning record, never the selected UI.
-  // A confirmed handback must precede the turn/start frame.
-  const releaseControlSeatForUserTurn = async (
-    scope: SessionRuntimeScope,
-  ): Promise<
-    { readonly sent: true } | { readonly sent: false; readonly message: string }
-  > => {
-    const record = recordManagerRef.current?.get(scope);
-    if (!record || record.closed)
-      return { sent: false, message: RELEASE_FAILED_MESSAGE };
-    const inventory = record.driverInventory;
-    const acquired = controlAcquireRef.current;
-    const holdRecord = controlHoldRef.current?.record ?? null;
-    const thisTabHoldsSeat =
-      acquired !== null &&
-      holdRecord !== null &&
-      holdRecord === record &&
-      acquired.view.capability.driverId === controlDriverId;
-    const disclosure =
-      inventory.kind === "complete" ? inventory.disclosure : null;
-    const foreignLease =
-      disclosure?.mode === "external" &&
-      disclosure.binding !== null &&
-      disclosure.binding.driverId !== controlDriverId &&
-      disclosure.binding.leaseExpiresAtMs > Date.now()
-        ? disclosure.binding.leaseExpiresAtMs
-        : null;
-    // §5.2/20 "lost acquire reply": a LIVE lease under OUR OWN driver id
-    // while we hold NO proof. Nothing may be sent with the unproven binding;
-    // the operator waits for the disclosed expiry, then a fresh acquire.
-    const ownUnprovenLease =
-      disclosure?.mode === "external" &&
-      disclosure.binding !== null &&
-      disclosure.binding.driverId === controlDriverId &&
-      disclosure.binding.leaseExpiresAtMs > Date.now()
-        ? disclosure.binding.leaseExpiresAtMs
-        : null;
-    const plan = planComposerSeatHandover({
-      seatHeld: thisTabHoldsSeat,
-      thisTabHoldsSeat,
-      acquireView: thisTabHoldsSeat ? acquired!.view : null,
-      observedRevision:
-        inventory.kind === "complete" && disclosure?.mode === "external"
-          ? inventory.observedRevision
-          : null,
-      observedForeignLeaseExpiresAtMs: foreignLease,
-      observedOwnLeaseExpiresAtMs: ownUnprovenLease,
-    });
-    switch (plan.kind) {
-      case "send":
-        return { sent: true };
-      case "release-then-send": {
-        const params = plan.releaseParams;
-        // §5.2 case 2: the strip shows "Handing back control…" during the
-        // wait; cleared on every exit of this branch.
-        setSeatHandoverStatus(HANDING_BACK_CONTROL_STATUS);
-        try {
-          await acquired!.commands.driverRelease(params);
-        } catch (reason) {
-          // 20b/20c: a timeout may mean the release LANDED. Reconcile from
-          // the OBSERVED disclosure — never infer success from a kept id.
-          const observed = await reconcileReleaseForUserTurn(record);
-          if (observed === "internal") {
-            if (controlHoldRef.current?.record === record)
-              parkControlSeat(record);
-            return { sent: true };
-          }
-          return {
-            sent: false,
-            message: releaseRefusalMessage(reason, RELEASE_FAILED_MESSAGE),
-          };
-        } finally {
-          setSeatHandoverStatus(null);
-        }
-        if (controlHoldRef.current?.record === record) parkControlSeat(record);
-        await recordManager.engineFor(record)?.refreshDriverInventory(scope);
-        return { sent: true };
-      }
-      case "wait-for-expiry":
-        return {
-          sent: false,
-          message:
-            "Couldn't confirm — waiting for the previous attempt to expire",
-        };
-      case "resume-chat":
-        // Acceptance 4: a live foreign lease keeps the human message and
-        // names the disclosed expiry (Resume chat itself will be refused
-        // busy by the acquire until that lease ends).
-        if (foreignLease !== null) {
-          return {
-            sent: false,
-            message: `turn admission refused for this session: ExternalMasterHeld (${foreignLeaseBusyCopy(foreignLease)})`,
-          };
-        }
-        // The operator has NOT pressed Resume chat; a plain send stays refused.
-        return {
-          sent: false,
-          message:
-            "turn admission refused for this session: ExternalMasterHeld",
-        };
-    }
-  };
-
-  // A lost release reply can be resolved by the owning record's disclosure.
-  const reconcileReleaseForUserTurn = async (
-    record: SessionRecord<OctosUiClient>,
-  ): Promise<"internal" | "ours" | "foreign"> => {
-    const engine = recordManager.engineFor(record);
-    if (engine === null) return "foreign";
-    let state: Awaited<ReturnType<typeof engine.refreshDriverInventory>>;
-    try {
-      state = await engine.refreshDriverInventory(record.scope);
-    } catch {
-      return "foreign";
-    }
-    if (state.kind !== "complete") return "foreign";
-    if (state.disclosure.mode === "internal") return "internal";
-    return state.disclosure.binding?.driverId === controlDriverId
-      ? "ours"
-      : "foreign";
-  };
-
-  // Bounded §6 copy for a release refusal: a typed refusal keeps its label;
-  // anything else degrades to the row-8 message (never raw error text).
-  const releaseRefusalMessage = (reason: unknown, fallback: string): string => {
-    if (
-      reason instanceof ExternalDriverRefusalError &&
-      (EXTERNAL_DRIVER_REFUSAL_KINDS as readonly string[]).includes(
-        reason.refusalKind,
-      )
-    )
-      return peerControlRefusalLabel(reason.refusalKind);
-    return fallback;
-  };
-
-  // §5.2 Resume chat (brief 4010 clause b): the ONE operator-initiated path
-  // from a foreign/parked holder back to chat. Sequence is FIXED by the design:
-  // acquire (CAS on the OBSERVED revision) → release(`next:"internal"`) →
-  // confirm the release result → the caller sends the parked prompt ONCE.
-  // Nothing is sent on any refused step; the strip shows "Resuming chat…"
-  // while it runs (the carrier is this seam's public `status`).
-  const [seatHandoverStatus, setSeatHandoverStatus] = useState<string | null>(
-    null,
-  );
-  const resumeChatSend = async (
-    prompt: string,
-  ): Promise<{
-    readonly sent: boolean;
-    readonly message: string | null;
-    readonly prompt: string | null;
-  }> => {
-    const record = viewRecord;
-    if (
-      record &&
-      peerReadonlySlug(
-        peerCoordinator.readonlyRows(record),
-        record.scope.sessionId,
-      ) !== null
-    ) {
-      return { sent: false, message: null, prompt: null };
-    }
-    const authority = record?.runtime.currentAuthority() ?? null;
-    const client = authority?.client ?? null;
-    const sessionId = authority?.sessionId ?? null;
-    const profileId = authority?.profileId ?? null;
-    const capabilities = authority?.capabilities ?? null;
-    const isCurrent = () =>
-      Boolean(
-        record &&
-        authority &&
-        !record.closed &&
-        recordManager.get(record.scope) === record &&
-        record.runtime.isCurrent(authority) &&
-        record.scope.authorityEpoch === authEpochRef.current &&
-        activeRuntime.currentAuthority()?.client === client,
-      );
-    if (
-      record === null ||
-      client === null ||
-      sessionId === null ||
-      profileId === null ||
-      capabilities === null ||
-      controlDriverId === ""
-    )
-      return { sent: false, message: null, prompt: null };
-    const plan = planComposerSeatHandover({
-      seatHeld: false,
-      thisTabHoldsSeat: false,
-      acquireView: null,
-      observedRevision:
-        driverInventorySnapshot.kind === "complete"
-          ? driverInventorySnapshot.observedRevision
-          : null,
-    });
-    if (plan.kind !== "resume-chat")
-      return { sent: false, message: null, prompt: null };
-    setSeatHandoverStatus("Resuming chat…");
-    let commands: ExternalDriverCommands;
-    try {
-      commands = await client.externalDriverCommands(
-        sessionId,
-        profileId,
-        capabilities,
-      );
-    } catch {
-      setSeatHandoverStatus(null);
-      return { sent: false, message: null, prompt: null };
-    }
-    if (!isCurrent()) {
-      setSeatHandoverStatus(null);
-      return { sent: false, message: null, prompt: null };
-    }
-    let view: DriverAcquireView | null = null;
-    try {
-      view = await commands.driverAcquire({
-        driverId: controlDriverId,
-        expectedRevision: plan.expectedRevision,
-        leaseSeconds: PEER_CONTROL_LEASE_SECONDS,
-      });
-    } catch (reason) {
-      setSeatHandoverStatus(null);
-      return {
-        sent: false,
-        message: releaseRefusalMessage(reason, RELEASE_FAILED_MESSAGE),
-        prompt: null,
-      };
-    }
-    if (!isCurrent() || view.capability.driverId !== controlDriverId) {
-      setSeatHandoverStatus(null);
-      return { sent: false, message: null, prompt: null };
-    }
-    // Release with the JUST-acquired proof — the single valid use of it.
-    try {
-      await commands.driverRelease({
-        driverId: view.capability.driverId,
-        epoch: view.capability.epoch,
-        controlToken: view.capability.reveal(),
-        expectedRevision: view.binding.revision,
-        next: "internal",
-      });
-    } catch (reason) {
-      // The unproven-binding rule (§5.2 lost acquire): the token traveled in
-      // the acquire reply we DID observe, so reconciliation is allowed here.
-      const observed = await reconcileReleaseForUserTurn(record);
-      setSeatHandoverStatus(null);
-      if (observed !== "internal") {
-        return {
-          sent: false,
-          message: releaseRefusalMessage(reason, RELEASE_FAILED_MESSAGE),
-          prompt: null,
-        };
-      }
-    }
-    setSeatHandoverStatus(null);
-    if (!isCurrent()) return { sent: false, message: null, prompt: null };
-    await recordManager.engineFor(record)?.refreshDriverInventory(record.scope);
-    if (!isCurrent()) return { sent: false, message: null, prompt: null };
-    if (!prompt.trim()) return { sent: true, message: null, prompt: null };
-    const accepted = turnController.enqueuePrompt(prompt);
-    return { sent: accepted, message: null, prompt };
-  };
-
-  // P2e (grant 2930): hold the lease for as long as THIS seat owns it. The
-  // proof is minted ONCE at acquire and never re-sent, so a lapsed lease
-  // silently loses the seat — renew on an interval WELL INSIDE it (three ticks
-  // per lease). A typed `driver_fence_stale` means the lease is already gone
-  // (another tab acquired, or the server rotated the epoch): the seat is
-  // dropped, never retried with the same dead proof. Everything is read from
-  // the acquire view captured by this effect, so a re-acquire (new fence)
-  // tears the old timer down and starts a fresh one.
-  useEffect(() => {
-    if (controlAcquire === null) return;
-    const params = peerControlRenewParams(controlAcquire.view);
-    if (params === null) return;
-    const commands = controlAcquire.commands;
-    let cancelled = false;
-    const timer = setInterval(() => {
-      void commands
-        .driverRenew(params)
-        .then(() => undefined)
-        .catch((error: unknown) => {
-          if (cancelled) return;
-          // Drop ONLY on the allowed stale kind; a transient transport/protocol
-          // failure keeps the seat (the next tick retries the same proof).
-          if (
-            error instanceof ExternalDriverRefusalError &&
-            error.refusalKind === "driver_fence_stale"
-          ) {
-            dropControlSeat();
-            setControlState({
-              kind: "refused",
-              refusalKind: "driver_fence_stale",
-            });
-          }
-        });
-    }, PEER_CONTROL_RENEW_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [controlAcquire]);
-
-  const peerControlSeat = derivePeerControlSeat({
-    capabilities: controlCapabilities,
-    driverInventory: driverInventorySnapshot,
-    acquire: controlAcquire?.view ?? null,
-    commands: controlAcquire?.commands ?? null,
-    target: controlAcquire?.target ?? null,
-    state: controlState,
-    onSend: controlSend,
-  });
-
-  // P2b (grant 2855) + P2g (grant 3030): the ONE dispatch sink for the console.
-  // The console OWNS its staging values, so this forwards exactly the
-  // lane/brief/title the operator chose into the SAME staging path P1
-  // established: the lane is recorded FIRST (the coordinator's supplier reads it
-  // at call time), then the peer is staged through kickoff — whose
-  // `#openByDispatch` arm takes over whenever the record's control readiness is
-  // `ready`. An unadvertised/unread lane refuses typed inside the supplier and
-  // stages nothing.
-  //
-  // Run-12 triage found this sink INERT: a failed manager lookup returned early
-  // and a bare `void` slew the null settle, so a ready console dispatched
-  // NOTHING and surfaced NOTHING. It now routes through the NEVER-SILENT sink,
-  // which settles a typed outcome the panel renders for every path.
-  const dispatchStagedPeer = (
-    laneKey: string,
-    brief: string,
-    title: string,
-  ) => {
-    const manager = viewRecord ? peerCoordinator.get(viewRecord) : null;
-    // A NEW activation supersedes the previous sink outcome. In-flight is
-    // reported by the manager's own `prepareBusy`; this carrier holds only the
-    // SETTLED typed outcome, so a stale refusal never outlives its dispatch.
-    setStagedDispatchState(null);
-    void performStagedDispatch({
-      manager,
-      laneKey,
-      brief,
-      title,
-      selectLane: (chosen) => {
-        peerLaneChoiceRef.current = chosen;
-      },
-    }).then(setStagedDispatchState);
-  };
-
-  // The console's per-row control sink: ONE `peer/control` frame through the
-  // SAME held acquire, targeting the row's server-reported identity.
-  //
-  // P2p (task 3530 §1): the target is built from the ROW — `targetOperationId`
-  // is the accepted dispatch id and `expectedTurnId` is the row's ADOPTED turn
-  // (via `buildPeerRowControlTarget`, which fails closed on a missing id). Root's
-  // P4C wire capture (evidence native-glm-web-pc-p4c-row-wire-3530) caught the
-  // row addressing the MASTER session's turn and its Steer text hardcoded to
-  // `synthetic-steer`; both are fixed at their sources. The outcome is recorded
-  // per ROW so an accepted or refused control renders on that row (§1c).
-  const sendPeerRowControl = (
-    row: PeerControllerRosterRow,
-    command: PeerControlCommand,
-  ) => {
-    const acquired = controlAcquire;
-    if (acquired === null) return;
-    const target = buildPeerRowControlTarget({
-      row,
-      newOperationId: () => randomUUID(),
-    });
-    // No accepted operation id / adopted turn ⇒ NO frame at all (fail closed);
-    // the encoder would reject it offline and the operator would see nothing.
-    if (target === null) return;
-    setRowControl((current) => ({
-      ...current,
-      [row.slug]: { kind: "sending" },
-    }));
-    void performPeerControl({
-      leaf: acquired.commands,
-      fence: peerControlFenceFor(acquired.view),
-      target,
-      command,
-    }).then((state) => {
-      setRowControl((current) => ({
-        ...current,
-        [row.slug]:
-          state.kind === "receipt"
-            ? { kind: "receipt", duplicate: state.receipt.duplicate }
-            : {
-                kind: "refused",
-                refusalKind:
-                  state.kind === "refused"
-                    ? state.refusalKind
-                    : "peer_control_refused",
-              },
-      }));
-      settleControlState(state);
-    });
-  };
-
-  // P2p (task 3530 §1b): the ADOPTED turn per row slug. The dispatch receipt's
-  // `adopted_turn_id` is the SEED; when the peer later starts a NEW turn, the
-  // ADOPTED record's OWN controller reports it, so the row stays current WITHOUT
-  // a second tracker — the same `backgroundHandoffTurn` the coordinator reads.
-  function adoptedTurnMap(): Map<string, string> {
-    const turns = new Map<string, string>();
-    for (const [slug, adopted] of adoptedTurnsRef.current) {
-      const record = recordManager
-        .records()
-        .find((entry) => entry.scope.sessionId === adopted.sessionId);
-      const live = record?.controller.backgroundHandoffTurn()?.turnId;
-      turns.set(
-        slug,
-        typeof live === "string" && live !== "" ? live : adopted.turnId,
-      );
-    }
-    return turns;
-  }
-
-  const peerManager = viewRecord ? peerCoordinator.get(viewRecord) : null;
-  const peerSnapshot = peerManager?.snapshot() ?? null;
-  // P2b: the console mounts under the SAME readiness gate as the seat, but is
-  // HANDED no staging inputs — it owns those. An unread lane source leaves the
-  // picker DISABLED (no key, no fallback).
-  const peerController = derivePeerControllerConsole({
-    readiness: deriveControlReadiness({
-      capabilities: controlCapabilities,
-      driverInventory: driverInventorySnapshot,
-    }),
-    capabilities: controlCapabilities,
-    laneKeys: peerLaneKeysState,
-    seatHeld: controlAcquire !== null,
-    // P2i (grant 3050 §1): the badge reads the HELD ACQUIRE's OWN binding — the
-    // lease we just took — so a cold Core (observed `internal`, no binding at
-    // all) still renders the real driver/epoch/revision. The observed
-    // disclosure is only a fallback while NO seat is held.
-    binding: peerControlBindingFor({
-      seat: controlAcquire,
-      driverInventory: driverInventorySnapshot,
-    }),
-    // P2p (task 3530 §1b-§1c): each row carries its ADOPTED turn (the receipt's
-    // `adopted_turn_id`, kept CURRENT from the adopted record's own live turn
-    // when the peer starts a new one) plus that row's OWN last control outcome.
-    roster: peerControllerRosterRows(
-      peerSnapshot?.peers ?? [],
-      adoptedTurnMap(),
-    ).map((row) => ({
-      ...row,
-      control: rowControl[row.slug] ?? null,
-    })),
-    state: peerControllerPanelState({
-      control: controlState,
-      dispatchBusy: peerSnapshot?.prepareBusy ?? false,
-      dispatchFailed: peerSnapshot?.prepareError != null,
-      // The typed dispatch-refusal kind from the manager's settle (2920 (a)): a
-      // refused dispatch arrives as a JSON-RPC error carrying `data.kind` and
-      // never sets `prepareError`, so this is the ONLY operator-visible signal.
-      dispatchRefusalKind: peerSnapshot?.dispatchRefusalKind ?? null,
-      // P2g (grant 3030): the console's OWN sink outcome. A failed manager
-      // lookup / load mismatch / kind-less rejection renders the bounded
-      // `unknown` row instead of silence.
-      dispatchSink: stagedDispatchState,
-    }),
-    // P3 (grant 3120 §b): the operator's PARKED seat. While latched, Dispatch and
-    // Release stay closed and ONLY this sink can re-take the lease.
-    seatReleased: controlSeatReleased,
-    onDispatch: (submit) =>
-      dispatchStagedPeer(submit.laneKey, submit.brief, submit.title),
-    onReleaseSeat: () => releaseControlSeat(),
-    onAcquireSeat: () => acquireControlSeat(),
-    onRowAction: (row, command) => sendPeerRowControl(row, command),
-  });
-
-  // Native peer controls use the peer's OWN retained record. `submitTurn`
-  // selects turn/steer when eligible (FIFO otherwise); interrupt and approval
-  // stay on the same record authority. No external-driver seat is required.
-  const nativePeerRowAction = (
-    entry: PeerRosterEntry,
-    action: PeerRowAction,
-    steerText = "",
-  ) => {
-    const record = recordManager
-      .records()
-      .find((candidate) => candidate.scope.sessionId === entry.identity);
-    if (!record || record.closed) return;
-    if (action === "steer") {
-      const text = steerText.trim();
-      if (text) record.controller.submitTurn({ turnId: randomUUID(), text });
-      return;
-    }
-    if (action === "stop") {
-      void record.controller.interrupt();
-      return;
-    }
-    if (!["approve", "approve_session", "deny"].includes(action)) return;
-    const authority = record.runtime.currentAuthority();
-    if (!authority || entry.requestKind !== "approval" || !entry.requestId)
-      return;
-    void authority.client
-      .respondApproval({
-        session_id: record.scope.sessionId,
-        approval_id: entry.requestId,
-        decision: action === "deny" ? "deny" : "approve",
-        ...(action === "approve_session"
-          ? { approval_scope: "session" as const }
-          : {}),
-      })
-      .catch(() => undefined);
-  };
-
-  // Gap 6b: answer a BLOCKED peer's pending approval straight from its roster
-  // row. Fail-closed exactly like the seat: no acquired control capability (or
-  // no leaf) ⇒ no action is offered at all; a row that cannot form a target
-  // (missing accepted `operationId` or live turn) ⇒ `performPeerApproval`
-  // returns NULL and NO frame is sent. A sent answer reuses the panel's bounded
-  // presentation state, so a typed refusal kind surfaces without a try/catch.
-  const approvalRespond = (
-    entry: PeerRosterEntry,
-    decision: ApprovalDecision,
-  ) => {
-    const acquired = controlAcquire;
-    if (acquired === null) return;
-    void performPeerApproval({
-      leaf: acquired.commands,
-      acquire: acquired.view,
-      entry,
-      decision,
-      newOperationId: () => randomUUID(),
-    }).then((state) => {
-      if (state !== null) settleControlState(state);
-    });
-  };
 
   // ONE controller per Session record (record.controller). The product does
   // NOT hold a second controller that shares the FIFO; the UI delegates
@@ -2954,40 +886,21 @@ export function useOctosSession({
           !canSteerInputNow())
       )
         return false;
-      const readOnlyPeer = viewRecord
-        ? peerReadonlySlug(
-            peerCoordinator.readonlyRows(viewRecord),
-            viewRecord.scope.sessionId,
-          ) !== null
+      return viewRecord
+        ? composerDrafts.enqueue(viewRecord, text, queueOnly)
         : false;
-      const accepted =
-        viewRecord && !readOnlyPeer
-          ? composerDrafts.enqueue(viewRecord, text, queueOnly)
-          : false;
-      if (accepted && viewRecord)
-        btwControllersRef.current.get(viewRecord)?.clearSettled();
-      return accepted;
     },
-    redoRequest: (text: string, media: readonly TurnMedia[]) => {
-      const accepted = viewRecord
-        ? composerDrafts.redoRequest(viewRecord, text, media)
-        : false;
-      if (accepted && viewRecord)
-        btwControllersRef.current.get(viewRecord)?.clearSettled();
-      return accepted;
-    },
+    redoRequest: (text: string, media: readonly TurnMedia[]) =>
+      viewRecord ? composerDrafts.redoRequest(viewRecord, text, media) : false,
     interrupt: () => viewRecord?.controller.interrupt() ?? Promise.resolve(),
   };
-  const supervisionController = useSupervision({
-    client: currentClient,
-    sessionId: activeReadSessionId,
-    workspaceRoot: () =>
-      currentAuthority()?.opened?.workspace_root ??
-      currentAuthority()?.cwd ??
-      "",
-    capabilities: currentCapabilities,
-  });
-  const supervision = supervisionController.state;
+  const [planState, setPlanState] = useState<{
+    available: boolean;
+    plan: PlanUpdated | null;
+    finishedPlan: PlanUpdated | null;
+  }>({ available: false, plan: null, finishedPlan: null });
+  const resetPlan = () =>
+    setPlanState((current) => ({ ...current, plan: null, finishedPlan: null }));
   const codingSafetyController = useCodingSafety({
     client: currentClient,
     sessionId: activeReadSessionId,
@@ -3001,7 +914,6 @@ export function useOctosSession({
         client,
         sessionId,
       );
-      void supervisionController.refresh(client);
     },
     transitions: permissionTransitions,
   });
@@ -3083,7 +995,6 @@ export function useOctosSession({
       recoveryAbortRef.current?.abort();
       deletionFenceRef.current.clear();
       composerDrafts.clear();
-      peerCoordinator.clear();
       recordManager.retireAll();
       launchTransitionRef.current.cancel();
     };
@@ -3231,7 +1142,7 @@ export function useOctosSession({
     // These are selected-only read projections, not retained execution owners.
     // Reset them before reading B so A's settings/tasks cannot be shown in B.
     codingSafetyController.reset();
-    supervisionController.reset();
+    resetPlan();
     workspaceController.reset();
     modelController.reset();
     const payload = record.payload;
@@ -3252,7 +1163,6 @@ export function useOctosSession({
     const authority = record.runtime.currentAuthority();
     if (authority?.client.status === "connected") {
       void codingSafetyController.refreshPermission(authority.client);
-      void supervisionController.refresh(authority.client);
       void workspaceController.refresh(authority.client);
       void modelController.refresh(authority.client);
     }
@@ -3309,7 +1219,7 @@ export function useOctosSession({
     resumeHydrateRef.current = false;
     setTimeline([]);
     codingSafetyController.reset();
-    supervisionController.reset();
+    resetPlan();
     onboardingController.reset();
     workspaceController.reset();
     modelController.reset();
@@ -3393,7 +1303,6 @@ export function useOctosSession({
     }
     if (event.reason !== "recovery") {
       void codingSafetyController.refreshPermission(event.authority.client);
-      void supervisionController.refresh(event.authority.client);
       void modelController.refresh(event.authority.client);
     }
   }
@@ -3470,7 +1379,6 @@ export function useOctosSession({
     // Automatic transport reconnect does not call beginConnection.
     authEpochRef.current += 1;
     composerDrafts.clear();
-    peerCoordinator.clear();
     recordManager.retireAll();
     publishBackgroundTurns();
     launchTransitionRef.current.cancel();
@@ -3753,7 +1661,10 @@ export function useOctosSession({
     capabilities: UiProtocolCapabilities | undefined,
   ) {
     codingSafetyController.configureCapabilities(capabilities);
-    supervisionController.configureCapabilities(capabilities);
+    setPlanState((current) => ({
+      ...current,
+      available: supportsMethod(capabilities, CORE_UI_METHODS.PLAN_UPDATED),
+    }));
     workspaceController.configureCapabilities(capabilities);
     modelController.configureCapabilities(capabilities);
   }
@@ -3766,7 +1677,6 @@ export function useOctosSession({
     // Explicit disconnect retires every persistent record (and the pool closes
     // the shared socket via activeRuntime.disconnect()).
     composerDrafts.clear();
-    peerCoordinator.clear();
     recordManager.retireAll();
     publishBackgroundTurns();
     launchTransitionRef.current.cancel();
@@ -3959,10 +1869,8 @@ export function useOctosSession({
       launchTransitionRef.current.cancel();
     }
     watchAbortRef.current?.abort();
-    recordManager.cancelSessionActivity(sessionId);
     if (currentSessionId() === sessionId) {
       codingSafetyController.cancelPending();
-      supervisionController.cancelPending();
       modelController.cancelPending();
     }
   }
@@ -4006,7 +1914,7 @@ export function useOctosSession({
       resumeHydrateRef.current = false;
       setTimeline([]);
       codingSafetyController.reset();
-      supervisionController.reset();
+      resetPlan();
       modelController.reset();
       const capabilities = activeRuntime.currentAuthority()?.capabilities;
       if (capabilities) configureCodingSurfaces(capabilities);
@@ -4021,7 +1929,43 @@ export function useOctosSession({
     // This fires for the SELECTED record's runtime events; the record manager
     // already routed it, so the authority is current by construction.
     codingSafetyController.observeNotification(notification);
-    supervisionController.observeNotification(notification);
+    if (
+      notification.method === CORE_UI_METHODS.PLAN_UPDATED &&
+      isRecord(notification.params) &&
+      notification.params.session_id === authority.sessionId &&
+      Array.isArray(notification.params.items)
+    ) {
+      const items: PlanUpdated["items"] = notification.params.items.flatMap(
+        (raw) =>
+          isRecord(raw) &&
+          typeof raw.id === "string" &&
+          typeof raw.title === "string" &&
+          (raw.status === "pending" ||
+            raw.status === "in_progress" ||
+            raw.status === "completed")
+            ? [{ id: raw.id, title: raw.title, status: raw.status }]
+            : [],
+      );
+      setPlanState((current) => ({
+        ...current,
+        plan: {
+          sessionId: authority.sessionId,
+          updatedAtMs: Date.now(),
+          items,
+        },
+      }));
+    } else if (
+      (notification.method === CORE_UI_METHODS.TURN_COMPLETED ||
+        notification.method === CORE_UI_METHODS.TURN_ERROR) &&
+      isRecord(notification.params) &&
+      notification.params.session_id === authority.sessionId
+    ) {
+      setPlanState((current) =>
+        current.plan
+          ? { ...current, plan: null, finishedPlan: current.plan }
+          : current,
+      );
+    }
     const tokenCost = parseTokenCostUpdate(notification);
     if (tokenCost && tokenCost.sessionId === authority.sessionId) {
       workspaceController.observeTokenCost(tokenCost);
@@ -4065,88 +2009,6 @@ export function useOctosSession({
     : null;
 
   return {
-    peers: {
-      manager: viewRecord ? peerCoordinator.get(viewRecord) : null,
-      roster: peerCoordinator.roster(),
-      readonlyRows: viewRecord ? peerCoordinator.readonlyRows(viewRecord) : [],
-      directory: peerCoordinator.directory(),
-      // Stable identity, so a host effect does not re-run on every render.
-      noteSessions: peerCoordinator.noteSessions,
-      hasMaster: Boolean(
-        viewRecord &&
-        (peerCoordinator.getMaster(viewRecord) ?? viewRecord) !== viewRecord,
-      ),
-      returnToMaster: () => {
-        const master = viewRecord
-          ? peerCoordinator.getMaster(viewRecord)
-          : null;
-        if (!master) return Promise.resolve("failed");
-        return openWorkspaceSession({
-          sessionId: master.scope.sessionId,
-          cwd: master.scope.workspaceRoot,
-          profileId: master.scope.profileId,
-          resolveLaunch: false,
-        });
-      },
-      error: viewRecord ? peerCoordinator.getError(viewRecord) : null,
-      /**
-       * `/peer clear` (TUI parity 2500 §2): the coordinator prune for the ACTIVE
-       * record. A foreign/unbound record is a fail-closed 0. The roster
-       * re-renders through the manager's own publish, so the dock pill counts
-       * follow without any extra wiring.
-       */
-      clearFinished: () =>
-        viewRecord ? peerCoordinator.clearFinished(viewRecord) : 0,
-      /**
-       * P1 (grant 2810 §2): stage ONE peer on the operator's chosen MODEL LANE.
-       * The lane is recorded FIRST (the coordinator's supplier reads it at call
-       * time), then the peer is staged through the existing kickoff path — whose
-       * `#openByDispatch` arm takes over whenever the record's control readiness
-       * is `ready`. An unadvertised/unread lane therefore refuses typed inside the
-       * supplier and stages nothing.
-       *
-       * P2g (grant 3030): routed through the SAME NEVER-SILENT sink the console
-       * uses, so a failed manager lookup or a null settle surfaces a typed
-       * outcome instead of an inert `void`.
-       */
-      dispatch: (laneKey, brief, title) => {
-        dispatchStagedPeer(laneKey, brief, title);
-      },
-      /**
-       * P1 (grant 2810 §2): RELEASE the held control seat. Parks the binding with
-       * `next:"external"` (the dispatched peer keeps running) and clears the local
-       * acquire, so the supplier immediately refuses typed until a new acquire.
-       * No fence held ⇒ no frame at all.
-       */
-      releaseSeat: () => {
-        // P1 (grant 2810 §2) + P3 (grant 3120 §b): the ONE release path, SHARED
-        // with the console's Release button — including the release LATCH, so a
-        // `/peer`-driven release can never be silently undone by the post-release
-        // inventory walk either.
-        releaseControlSeat();
-      },
-      gather: async (slugs, canSubmit, instruction) => {
-        const record = viewRecord;
-        const authority = record?.runtime.currentAuthority() ?? null;
-        const reasoningEffort = viewDraft?.effort;
-        const filter = slugs === undefined ? undefined : [...slugs];
-        const { gatherFromRecord } = await import("../peers/gather.ts");
-        return gatherFromRecord({
-          record,
-          authority,
-          reasoningEffort,
-          slugs: filter,
-          instruction,
-          canSubmit,
-          isRetained: (origin) => recordManager.get(origin.scope) === origin,
-          pooledClient: () => activeRuntime.currentAuthority()?.client ?? null,
-        });
-      },
-      rowAction: nativePeerRowAction,
-      // Fail-closed: with no acquired control capability there is no sink, so
-      // the dock keeps its row actions unmounted (`onApprovalRespond && …`).
-      ...(controlAcquire === null ? {} : { approvalRespond }),
-    },
     connection: {
       status: connectionSnapshot.status,
       closed: viewRecord?.closed ?? false,
@@ -4163,9 +2025,6 @@ export function useOctosSession({
       capabilities:
         connectionSnapshot.session?.capabilities ??
         connectionSnapshot.serverCapabilities,
-      driverInventory: driverInventorySnapshot,
-      peerControl: peerControlSeat,
-      peerController,
       connected:
         connectionSnapshot.phase === "ready" &&
         connectionSnapshot.status === "connected" &&
@@ -4215,31 +2074,6 @@ export function useOctosSession({
           ? viewRecord.controller.sendPendingNow()
           : Promise.resolve(),
       cancelQueuedPrompt: turnController.cancelQueuedPrompt,
-      btw: viewRecord
-        ? (btwControllersRef.current.get(viewRecord) ?? null)
-        : null,
-      askBtw: (question) => {
-        if (
-          !viewRecord ||
-          viewRecord.closed ||
-          recordManager.get(viewRecord.scope) !== viewRecord
-        )
-          return "stale";
-        let controller = btwControllersRef.current.get(viewRecord);
-        if (!controller) {
-          controller = new LazyBtwController({
-            record: viewRecord,
-            isRetained: (record) =>
-              recordManager.get(record.scope) === record &&
-              !record.closed &&
-              record.scope.authorityEpoch === authEpochRef.current,
-            pooledClient: currentClient,
-          });
-          btwControllersRef.current.set(viewRecord, controller);
-          setBtwRevision((revision) => revision + 1);
-        }
-        return controller.ask(question);
-      },
       steeringEnabled: viewRecord?.controller.steeringEnabled() ?? false,
       steerUnknown: viewRecord?.controller.steerUnknown() ?? false,
       retrySteerDelivery: () => {
@@ -4285,20 +2119,11 @@ export function useOctosSession({
         : null,
       takeInterruptedPrompt: () =>
         viewRecord ? composerDrafts.consumeRestore(viewRecord) : null,
-      seatHandover: seatHandoverStatus,
       serverResuming: viewRecord?.serverResuming ?? false,
-      resumeChatSend,
       interrupt: turnController.interrupt,
     },
     interactions: {
       ...interactionSnapshot,
-      respondWithRule: (id, commit) =>
-        interactionLedger &&
-        interactionSnapshot.approval?.approvalId === id &&
-        interactionLedger.getSnapshot().approval ===
-          interactionSnapshot.approval
-          ? interactionLedger.respondWithRule(id, commit)
-          : Promise.reject(new Error("Approval is no longer available")),
       respondApproval: (decision, scope) =>
         interactionLedger?.getSnapshot().approval ===
         interactionSnapshot.approval
@@ -4345,14 +2170,9 @@ export function useOctosSession({
       },
     },
     work: {
-      supervision,
-      refresh: supervisionController.refresh,
-      openTask: supervisionController.openTaskDetail,
-      closeTask: supervisionController.closeTaskDetail,
-      loadMoreOutput: supervisionController.loadMoreTaskOutput,
-      cancelTask: supervisionController.cancelTask,
-      readArtifact: supervisionController.readTaskArtifact,
-      loadMoreArtifact: supervisionController.loadMoreTaskArtifact,
+      planAvailable: planState.available,
+      plan: planState.plan,
+      finishedPlan: planState.finishedPlan,
     },
     workspaceProduct: {
       state: workspace,
@@ -4421,8 +2241,6 @@ export function useOctosSession({
         ids.add(id);
         return true;
       },
-      spawnAgents: (text) =>
-        admitAgentSpawn(viewRecord, isViewCurrent, text, viewDraft?.effort),
       selectResumed: (record) => {
         if (
           !isViewCurrent() ||
@@ -4496,26 +2314,6 @@ export function useOctosSession({
         return createNativeReviewBinding({
           manager: recordManager.engineFor(viewRecord)!,
           record: viewRecord,
-        });
-      },
-      inspectionBinding: async () => {
-        const authority = viewRecord?.runtime.currentAuthority();
-        const epoch = authEpochRef.current;
-        if (!viewRecord || !authority)
-          throw new Error("Open a confirmed Session first.");
-        const { createInspectionBinding } =
-          await import("../inspection/inspection-binding.ts");
-        if (
-          recordManager.get(viewRecord.scope) !== viewRecord ||
-          !viewRecord.runtime.isCurrent(authority)
-        )
-          throw new Error("Inspection authority changed. Reopen its controls.");
-        return createInspectionBinding({
-          manager: recordManager.engineFor(viewRecord)!,
-          record: viewRecord,
-          isSourceCurrent: () =>
-            authEpochRef.current === epoch &&
-            activeRuntime.currentAuthority()?.client === authority.client,
         });
       },
     },

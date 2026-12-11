@@ -1,4 +1,3 @@
-import { isGatherTitle } from "../peers/gather-message.ts";
 import { useSessionHistorySearch } from "./use-session-history-search.ts";
 import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
 /**
@@ -26,21 +25,15 @@ import {
 } from "react";
 import {
   CheckIcon,
-  CronIcon,
-  ExpertsIcon,
   FileIcon,
   GearIcon,
-  LinkIcon,
   SearchIcon,
   SlidersIcon,
   SparkIcon,
-  UsageIcon,
 } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { CloseIcon, HelpIcon, MoreIcon } from "../../ui/ShellIcons.tsx";
 import { svgProps } from "../../ui/svg-props.ts";
-import type { ArchiveSelection } from "../imported-history/file-selection.ts";
-import { ArchiveSearch } from "../imported-history/ArchiveSearch.tsx";
 import styles from "./ProductSidebar.module.css";
 import {
   DeleteSessionDialog,
@@ -54,13 +47,6 @@ import { sessionMatchesQuery } from "./session-search.ts";
 import type { RowError } from "../error/failure.ts";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import type { BulkRow, SessionBulkActions } from "./SessionBulkBar.tsx";
-import {
-  PeerDock,
-  type PeerDockManager,
-  type PeerDockProps,
-} from "../peers/PeerDock.tsx";
-import type { ApprovalDecision } from "@octos-org/octoscode-client/protocol";
-import type { PeerRosterEntry } from "../peers/peer-manager.ts";
 import type { SharedWorkspace } from "@octos-org/octoscode-client/team";
 import { sharedWorkspaceFor } from "../team/shared-workspaces.ts";
 
@@ -121,21 +107,8 @@ export interface ProductSidebarProps {
   brandName?: string;
   sessionLimit?: number;
   settingsActive?: boolean;
-  /** The server can list scheduled tasks. */
-  scheduledAvailable?: boolean;
-  scheduledActive?: boolean;
   onDiscover?: () => void;
   discoverActive?: boolean;
-  onScheduled?: (() => void) | undefined;
-  /** The usage ledger page needs a connected, signed-in server. */
-  usageAvailable?: boolean;
-  swarmActive?: boolean;
-  onSwarm?: (() => void) | undefined;
-  usageActive?: boolean;
-  onUsage?: (() => void) | undefined;
-  inboxAvailable?: boolean;
-  inboxActive?: boolean;
-  onInbox?: (() => void) | undefined;
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
   onRecentOutputs?: (() => void) | undefined;
@@ -143,24 +116,11 @@ export interface ProductSidebarProps {
   sharedByRoot?: ReadonlyMap<string, SharedWorkspace> | undefined;
   /** N86: opens the search palette, the Ctrl+K of a phone. */
   onSearchEverything?: (() => void) | undefined;
-  /** Expert teams need peer staging, gather, session open and turn start. */
-  expertsAvailable?: boolean;
-  expertsActive?: boolean;
-  onExperts?: (() => void) | undefined;
-  /** The Fleet navigation entry descriptor (mounted next to Settings). */
-  fleetEntry?: {
-    label: string;
-    icon: string;
-  } | null;
-  fleetActive?: boolean;
-  /** Peer control/dispatch and external-driver support for the Fleet route. */
-  fleetAvailable?: boolean;
   /** Monotonic presentation intent from the /sessions command. */
   searchRequest?: number;
   historyClient?: OctosUiClient | null | undefined;
   historyAuthority?: string | undefined;
   historyProfile?: string | undefined;
-  archiveSelection?: ArchiveSelection | null;
   sessionCreationAvailable?: boolean;
   /**
    * The Chat / Code switch, shown above the brand (two-modes flag). Absent:
@@ -212,37 +172,7 @@ export interface ProductSidebarProps {
   /** Opens Help: starting a task, getting files back, and shortcuts. */
   onHelp?: (() => void) | undefined;
   onSettings: () => void;
-  onFleet?: (() => void) | undefined;
   onRetry?: () => void;
-  /**
-   * Always-visible peer roster dock (dock plan section 1). The dock owns its
-   * own hiding rules: it renders nothing when this is null or the roster is
-   * empty, so the sidebar never gates it.
-   */
-  peerDock?: PeerDockManager | null | undefined;
-  peerRoster?: PeerDockProps["roster"];
-  peerActionRoster?: PeerDockProps["actionRoster"];
-  /**
-   * Answers a blocked peer's pending APPROVAL (web gap 6). The sidebar is a
-   * pass-through only: it threads this straight to the dock, which stays pure.
-   * The App wiring to `peer/control` is a LATER grant — until then this stays
-   * optional, and the dock renders its row actions only when it is threaded.
-   */
-  onApprovalRespond?:
-    ((entry: PeerRosterEntry, decision: ApprovalDecision) => void) | undefined;
-  /** Round 3 item 6 (judge #4): the dock rows' real-id action seam. */
-  onPeerDockRowAction?: PeerDockProps["onRowAction"];
-  onPeerDockSelect?: PeerDockProps["onSelect"];
-  /** Phone remote control: the dock's rows allow one request at most. */
-  peerDockOnceOnly?: boolean;
-  /**
-   * Controlled PeerDock fold (reference TUI `peer_dock_collapsed`). The shell
-   * owns the state (Alt+P flips it in App) and the sidebar is again a pure
-   * pass-through: it threads both straight to the dock, which never folds
-   * itself.
-   */
-  peerDockCollapsed?: boolean;
-  onPeerDockToggle?: (() => void) | undefined;
 }
 
 interface SearchResult {
@@ -276,36 +206,18 @@ export function ProductSidebar({
   brandName = "Octoscode",
   sessionLimit = DEFAULT_SESSION_LIMIT,
   settingsActive = false,
-  scheduledAvailable = false,
-  scheduledActive = false,
   onDiscover,
   discoverActive,
-  onScheduled,
-  usageAvailable = false,
-  swarmActive = false,
-  onSwarm,
-  usageActive = false,
-  onUsage,
-  inboxAvailable = false,
-  inboxActive = false,
-  onInbox,
   recentOutputsAvailable = false,
   recentOutputsActive = false,
   onRecentOutputs,
   onSharedWorkspaces,
   sharedByRoot,
   onSearchEverything,
-  expertsAvailable = false,
-  expertsActive = false,
-  onExperts,
-  fleetEntry = null,
-  fleetActive = false,
-  fleetAvailable = true,
   searchRequest = 0,
   historyClient,
   historyAuthority,
   historyProfile,
-  archiveSelection,
   sessionCreationAvailable: creationOffered = true,
   modeSwitch = null,
   chatMode = false,
@@ -330,29 +242,12 @@ export function ProductSidebar({
   onOpenArchived,
   onHelp,
   onSettings,
-  onFleet,
   onRetry,
-  peerDock = null,
-  peerRoster,
-  peerActionRoster,
-  onApprovalRespond,
-  onPeerDockRowAction,
-  onPeerDockSelect,
-  peerDockOnceOnly,
-  peerDockCollapsed = false,
-  onPeerDockToggle,
 }: ProductSidebarProps) {
   const sessionCreationAvailable = creationOffered && !chatMode;
   const t = useUiText();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [archiveVisited, setArchiveVisited] = useState<string | null>(null);
-  if (
-    searchOpen &&
-    archiveSelection &&
-    archiveSelection.scope !== archiveVisited
-  )
-    setArchiveVisited(archiveSelection.scope);
   const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
   const [uncontrolledViewMode, setUncontrolledViewMode] =
     useState<ProductSidebarViewMode>("grouped");
@@ -559,8 +454,7 @@ export function ProductSidebar({
     });
   }, [sessionsById]);
   const displayTitle = (session: ProductSidebarSession) =>
-    titleOverrides.get(session.id) ??
-    (isGatherTitle(session.title) ? t("Collaborator results") : session.title);
+    titleOverrides.get(session.id) ?? session.title;
   const canManageTags = Boolean(onAddTag && onRenameTag && onRemoveTag);
   const rowActions = (
     session: ProductSidebarSession,
@@ -1727,14 +1621,9 @@ export function ProductSidebar({
                   !history.incomplete ? (
                     <div className={styles.emptyState}>
                       <p>
-                        {t(
-                          archiveSelection
-                            ? "No Octos sessions match “{query}”."
-                            : "No sessions match “{query}”.",
-                          {
-                            query: query.trim(),
-                          },
-                        )}
+                        {t("No sessions match “{query}”.", {
+                          query: query.trim(),
+                        })}
                       </p>
                       <button
                         type="button"
@@ -1917,29 +1806,6 @@ export function ProductSidebar({
         )}
       </div>
 
-      {archiveSelection && archiveVisited === archiveSelection.scope ? (
-        <ArchiveSearch
-          key={archiveSelection.scope}
-          selection={archiveSelection}
-          open={searchOpen && !collapsed}
-          query={normalizedQuery}
-        />
-      ) : null}
-
-      <PeerDock
-        manager={peerDock}
-        roster={peerRoster}
-        actionRoster={peerActionRoster}
-        onApprovalRespond={onApprovalRespond}
-        onRowAction={onPeerDockRowAction}
-        onceOnly={peerDockOnceOnly}
-        {...(onPeerDockSelect ? { onSelect: onPeerDockSelect } : {})}
-        collapsed={peerDockCollapsed}
-        // PeerDock's `onToggle?` omits `| undefined` (exactOptionalPropertyTypes),
-        // so thread it only when the shell actually supplies the fold control.
-        {...(onPeerDockToggle ? { onToggle: onPeerDockToggle } : {})}
-      />
-
       <div className={styles.footer}>
         {onSearchEverything ? (
           <button
@@ -1967,46 +1833,6 @@ export function ProductSidebar({
             {!collapsed && <span>{t("Discover")}</span>}
           </button>
         )}
-        {scheduledAvailable && onScheduled ? (
-          <button
-            type="button"
-            className={`${styles.settings} ${scheduledActive ? styles.settingsActive : ""}`}
-            aria-current={scheduledActive ? "page" : undefined}
-            aria-label={t("Scheduled tasks")}
-            title={collapsed ? t("Scheduled tasks") : undefined}
-            onClick={onScheduled}
-          >
-            <CronIcon />
-            {!collapsed ? <span>{t("Scheduled tasks")}</span> : null}
-          </button>
-        ) : null}
-        {onSwarm ? (
-          <button
-            type="button"
-            className={`${styles.settings} ${swarmActive ? styles.settingsActive : ""}`}
-            aria-current={swarmActive ? "page" : undefined}
-            aria-label={t("Swarm orchestration")}
-            title={collapsed ? t("Swarm orchestration") : undefined}
-            onClick={onSwarm}
-          >
-            <LinkIcon />
-            {!collapsed ? <span>{t("Swarm orchestration")}</span> : null}
-          </button>
-        ) : null}
-        {usageAvailable && onUsage ? (
-          <button
-            type="button"
-            className={`${styles.settings} ${usageActive ? styles.settingsActive : ""}`}
-            aria-current={usageActive ? "page" : undefined}
-            aria-label={t("Usage")}
-            title={collapsed ? t("Usage") : undefined}
-            data-usage-nav="entry"
-            onClick={onUsage}
-          >
-            <UsageIcon />
-            {!collapsed ? <span>{t("Usage")}</span> : null}
-          </button>
-        ) : null}
         {onSharedWorkspaces ? (
           <button
             type="button"
@@ -2017,19 +1843,6 @@ export function ProductSidebar({
           >
             <FileIcon />
             {!collapsed ? <span>{t("Shared workspaces")}</span> : null}
-          </button>
-        ) : null}
-        {inboxAvailable && onInbox ? (
-          <button
-            type="button"
-            className={`${styles.settings} ${inboxActive ? styles.settingsActive : ""}`}
-            aria-current={inboxActive ? "page" : undefined}
-            aria-label={t("Inbox")}
-            title={collapsed ? t("Inbox") : undefined}
-            onClick={onInbox}
-          >
-            <CheckIcon />
-            {!collapsed ? <span>{t("Inbox")}</span> : null}
           </button>
         ) : null}
         {recentOutputsAvailable && onRecentOutputs ? (
@@ -2045,48 +1858,6 @@ export function ProductSidebar({
             <FileIcon />
             {!collapsed ? <span>{t("Recent outputs")}</span> : null}
           </button>
-        ) : null}
-        {expertsAvailable && onExperts ? (
-          <button
-            type="button"
-            className={`${styles.settings} ${expertsActive ? styles.settingsActive : ""}`}
-            aria-current={expertsActive ? "page" : undefined}
-            aria-label={t("Expert teams")}
-            title={collapsed ? t("Expert teams") : undefined}
-            data-experts-nav="entry"
-            onClick={onExperts}
-          >
-            <ExpertsIcon />
-            {!collapsed ? <span>{t("Expert teams")}</span> : null}
-          </button>
-        ) : null}
-        {fleetEntry && onFleet ? (
-          <>
-            <button
-              type="button"
-              className={`${styles.settings} ${fleetActive ? styles.settingsActive : ""}`}
-              aria-current={fleetActive ? "page" : undefined}
-              aria-label={t(fleetEntry.label)}
-              title={
-                !fleetAvailable
-                  ? t("Current server does not support Fleet yet")
-                  : collapsed
-                    ? t(fleetEntry.label)
-                    : undefined
-              }
-              data-fleet-nav="entry"
-              disabled={!fleetAvailable}
-              onClick={fleetAvailable ? onFleet : undefined}
-            >
-              <span aria-hidden="true">{fleetEntry.icon}</span>
-              {!collapsed ? <span>{t(fleetEntry.label)}</span> : null}
-            </button>
-            {!fleetAvailable && !collapsed ? (
-              <small className={styles.fleetUnavailable}>
-                {t("Current server does not support Fleet yet")}
-              </small>
-            ) : null}
-          </>
         ) : null}
         {onHelp ? (
           <button

@@ -50,15 +50,6 @@ describe("OctosUiClient", () => {
     client.disconnect();
   });
 
-  // P2d: the Core driver family is STRICT OPT-IN (contract 2800 §1). Without
-  // `external_driver_v1` in client_hello the Core never advertises
-  // session/driver/*, peer/dispatch or peer/control to the web, so a cold
-  // real Core can never reach the seat. The mock advertises regardless of
-  // this list, which is why every mock run passed.
-  it("negotiates the external-master control feature", () => {
-    expect(DEFAULT_UI_FEATURES).toContain("external_driver_v1");
-  });
-
   it("rejects connect when the socket closes before opening, carrying the close frame", async () => {
     const socket = createSocket();
     const client = clientOver([socket]);

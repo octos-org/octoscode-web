@@ -41,7 +41,6 @@ export interface ApprovalRequested {
 
 export interface ApprovalRespondParams {
   session_ref?: string;
-  rule_commit?: import("./approval-rules.ts").RuleCommit;
   session_id: string;
   approval_id: string;
   decision: ApprovalDecision;
@@ -50,7 +49,6 @@ export interface ApprovalRespondParams {
 }
 
 export interface ApprovalRespondResult {
-  rule_receipt?: unknown;
   approval_id: string;
   accepted: boolean;
   status: string;
