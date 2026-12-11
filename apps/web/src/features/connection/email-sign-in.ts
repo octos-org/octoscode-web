@@ -64,6 +64,40 @@ export async function verifySignInCode(
 }
 
 /**
+ * Claim a local `--solo` session token when the server advertises local solo
+ * mode on `GET /api/auth/status`. Returns null when solo is unavailable.
+ */
+export async function signInSolo(
+  endpoint: string,
+  options: Options = {},
+): Promise<{ readonly token: string } | null> {
+  const status = await call(endpoint, "auth/status", undefined, options);
+  if (
+    typeof status !== "object" ||
+    (status.local_solo_enabled !== true && status.local_solo !== true)
+  ) {
+    return null;
+  }
+  try {
+    const url = serverApiUrl(endpoint.trim(), "auth/solo");
+    const response = await serverFetch({ fetch: options.fetchImpl }, url, {
+      method: "POST",
+      headers: { accept: "application/json" },
+      mode: "cors",
+      ...(options.signal && { signal: options.signal }),
+    });
+    if (!response.ok) return null;
+    const answer: unknown = await response.json();
+    if (isRecord(answer) && typeof answer.token === "string" && answer.token) {
+      return { token: answer.token };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Sign in with a one-time link: `login` is a login link an administrator or
  * team owner made, `invite` a team invitation (it creates the invited
  * account). The failure carries Core's own explanation when it gave one.

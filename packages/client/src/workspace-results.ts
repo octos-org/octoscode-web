@@ -136,8 +136,14 @@ export function parseSessionTitleSetResult(
 export function parseSessionFilesListResult(
   value: unknown,
 ): SessionFilesListResult | null {
-  if (!isRecord(value) || !Array.isArray(value.files)) return null;
-  const files = value.files.map(parseSessionFile);
+  if (!isRecord(value)) return null;
+  const raw = Array.isArray(value.files)
+    ? value.files
+    : Array.isArray(value.entries)
+      ? value.entries
+      : null;
+  if (!raw) return null;
+  const files = raw.map(parseSessionFile);
   return files.some((file) => file === null)
     ? null
     : { files: files as SessionFileInfo[] };
@@ -147,9 +153,14 @@ function parseSessionEntry(
   value: unknown,
   scoped: boolean,
 ): SessionListEntry | null {
+  if (!isRecord(value)) return null;
+  const id = isNonEmptyString(value.id)
+    ? value.id
+    : isNonEmptyString(value.session_id)
+      ? value.session_id
+      : null;
   if (
-    !isRecord(value) ||
-    !isNonEmptyString(value.id) ||
+    !id ||
     !isNonNegativeInteger(value.message_count) ||
     !optionalStringsValid(value, ["title", "updated_at", "last_prompt"]) ||
     (value.active_turn !== undefined && typeof value.active_turn !== "boolean")
@@ -160,7 +171,7 @@ function parseSessionEntry(
   const fork =
     isRecord(origin) &&
     isNonEmptyString(origin.parent_session_id) &&
-    origin.parent_session_id !== value.id &&
+    origin.parent_session_id !== id &&
     isNonNegativeInteger(origin.copied_messages) &&
     (origin.after_turn === undefined || isNonNegativeInteger(origin.after_turn))
       ? {
@@ -172,7 +183,7 @@ function parseSessionEntry(
         }
       : null;
   return {
-    id: value.id,
+    id,
     ...(fork ? { fork_origin: fork } : {}),
     message_count: value.message_count,
     ...optionalString(value.title, "title"),
@@ -194,20 +205,23 @@ function parseSessionEntry(
 }
 
 function parseSessionFile(value: unknown): SessionFileInfo | null {
-  if (
-    !isRecord(value) ||
-    !isNonEmptyString(value.filename) ||
-    !isNonEmptyString(value.path) ||
-    !isNonNegativeInteger(value.size_bytes) ||
-    typeof value.modified_at !== "string"
-  ) {
-    return null;
-  }
+  if (!isRecord(value) || !isNonEmptyString(value.path)) return null;
+  const filename = isNonEmptyString(value.filename)
+    ? value.filename
+    : isNonEmptyString(value.name)
+      ? value.name
+      : null;
+  if (!filename) return null;
+  const sizeBytes = isNonNegativeInteger(value.size_bytes)
+    ? value.size_bytes
+    : 0;
+  const modifiedAt =
+    typeof value.modified_at === "string" ? value.modified_at : "";
   return {
-    filename: value.filename,
+    filename,
     path: value.path,
-    size_bytes: value.size_bytes,
-    modified_at: value.modified_at,
+    size_bytes: sizeBytes,
+    modified_at: modifiedAt,
   };
 }
 

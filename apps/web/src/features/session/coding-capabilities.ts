@@ -12,10 +12,7 @@ const CODING_SESSION_METHODS = [
   CORE_UI_METHODS.TURN_START,
 ] as const;
 
-const DURABLE_SESSION_FEATURES = [
-  CORE_UI_FEATURES.SESSION_HYDRATE_V1,
-  CORE_UI_FEATURES.PROJECTION_ENVELOPE_V2,
-] as const;
+const DURABLE_SESSION_FEATURES = [CORE_UI_FEATURES.SESSION_HYDRATE_V1] as const;
 
 export interface CodingProductCapabilities {
   sessionCreationAvailable: boolean;

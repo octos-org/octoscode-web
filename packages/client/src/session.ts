@@ -9,8 +9,27 @@ import { isNonEmptyString, parseUiCursor } from "./wire-decoders.ts";
 
 export function parseSessionOpenResult(
   value: unknown,
+  fallbackCapabilities?: import("./types.ts").UiProtocolCapabilities,
 ): SessionOpenResult | null {
   if (!isRecord(value)) return null;
+  // v3-slim SessionOpenResult: { session: SessionSummary, created: boolean }
+  if (value.opened === undefined && isRecord(value.session)) {
+    const s = value.session;
+    if (!isNonEmptyString(s.session_id)) return null;
+    const opened: SessionOpened = {
+      session_id: s.session_id,
+      ...(isNonEmptyString(s.profile_id)
+        ? { active_profile_id: s.profile_id }
+        : {}),
+      ...(typeof s.workspace_root === "string"
+        ? { workspace_root: s.workspace_root }
+        : {}),
+      ...(typeof s.effort === "string" ? { reasoning_effort: s.effort } : {}),
+      ...(fallbackCapabilities ? { capabilities: fallbackCapabilities } : {}),
+      work_mode: "code",
+    };
+    return { opened };
+  }
   const opened = parseSessionOpened(value.opened);
   if (!opened) return null;
   const sessionRef = isNonEmptyString(value.session_ref)
@@ -87,11 +106,43 @@ export function branchAtSessionOpen(
     : null;
 }
 
+function encodeUtf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
 export function parseSessionFileReadResult(
   value: unknown,
+  fallbackSessionId?: string,
 ): SessionFileReadResult | null {
+  if (!isRecord(value)) return null;
+  // v3-slim SessionFilesReadResult: { path, content, truncated, size_bytes }
   if (
-    !isRecord(value) ||
+    value.encoding === undefined &&
+    typeof value.content === "string" &&
+    isNonEmptyString(value.path) &&
+    typeof value.size_bytes === "number" &&
+    Number.isSafeInteger(value.size_bytes) &&
+    value.size_bytes >= 0
+  ) {
+    return {
+      session_id: isNonEmptyString(value.session_id)
+        ? value.session_id
+        : (fallbackSessionId ?? ""),
+      path: value.path,
+      size_bytes: value.size_bytes,
+      offset: 0,
+      eof: value.truncated !== true,
+      mime_type: "text/plain; charset=utf-8",
+      encoding: "base64",
+      content_base64: encodeUtf8Base64(value.content),
+    };
+  }
+  if (
     !isNonEmptyString(value.session_id) ||
     !isNonEmptyString(value.path) ||
     typeof value.size_bytes !== "number" ||

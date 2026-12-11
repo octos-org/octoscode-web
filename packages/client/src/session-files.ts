@@ -45,23 +45,44 @@ function workspaceRelativePath(value: unknown): string | null {
 export async function listWorkspaceTree(
   rpc: Rpc,
   sessionId: string,
-  options: { prefix?: string; limit?: number; cursor?: string } = {},
+  options: {
+    prefix?: string;
+    path?: string;
+    limit?: number;
+    cursor?: string;
+  } = {},
 ): Promise<WorkspaceTreePage> {
   const params: Record<string, unknown> = { session_id: sessionId };
-  if (options.prefix !== undefined) params.prefix = options.prefix;
-  if (options.prefix !== undefined) params.depth = 1;
+  if (options.prefix !== undefined) {
+    params.prefix = options.prefix;
+    params.depth = 1;
+  }
+  if (options.path !== undefined) params.path = options.path;
   if (options.limit !== undefined) params.limit = options.limit;
   if (options.cursor !== undefined) params.cursor = options.cursor;
   const result = await rpc(CORE_UI_METHODS.SESSION_FILES_LIST, params);
-  if (!isRecord(result) || !Array.isArray(result.files))
+  const rawList = isRecord(result)
+    ? Array.isArray(result.files)
+      ? result.files
+      : Array.isArray(result.entries)
+        ? result.entries
+        : null
+    : null;
+  if (!rawList)
     throw new Error("session/files.list returned an unreadable result");
   const entries: WorkspaceTreeEntry[] = [];
-  for (const entry of result.files) {
+  for (const entry of rawList) {
+    const name = isRecord(entry)
+      ? typeof entry.filename === "string" && entry.filename
+        ? entry.filename
+        : typeof entry.name === "string" && entry.name
+          ? entry.name
+          : null
+      : null;
     if (
       !isRecord(entry) ||
       (entry.kind !== "file" && entry.kind !== "dir") ||
-      typeof entry.filename !== "string" ||
-      !entry.filename
+      !name
     )
       throw new Error("session/files.list returned an unreadable tree entry");
     const path = workspaceRelativePath(entry.path);
@@ -69,12 +90,14 @@ export async function listWorkspaceTree(
       throw new Error(
         "session/files.list returned an entry outside the workspace",
       );
-    entries.push({ name: entry.filename, path, kind: entry.kind });
+    entries.push({ name, path, kind: entry.kind });
   }
   return {
     entries,
     nextCursor:
-      typeof result.next_cursor === "string" && result.next_cursor
+      isRecord(result) &&
+      typeof result.next_cursor === "string" &&
+      result.next_cursor
         ? result.next_cursor
         : null,
   };

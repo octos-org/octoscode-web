@@ -190,9 +190,10 @@ export function teamCommands(client: {
       });
       if (
         !isRecord(result) ||
-        result.workspace_id !== workspace.id ||
-        !workspaceSeat(result.seat) ||
-        !Array.isArray(result.entries)
+        !Array.isArray(result.entries) ||
+        (result.workspace_id !== undefined &&
+          result.workspace_id !== workspace.id) ||
+        (result.seat !== undefined && !workspaceSeat(result.seat))
       ) {
         throw new Error("Invalid shared file list");
       }
@@ -204,13 +205,15 @@ export function teamCommands(client: {
           entry.path.split("/").slice(0, -1).join("/") !== path
         )
           throw new Error("Invalid shared file");
+        const sizeVal =
+          typeof entry.size === "number" ? entry.size : entry.size_bytes;
         return {
           path: entry.path,
           kind: entry.kind,
-          ...(typeof entry.size === "number" &&
-          Number.isSafeInteger(entry.size) &&
-          entry.size >= 0
-            ? { sizeBytes: entry.size }
+          ...(typeof sizeVal === "number" &&
+          Number.isSafeInteger(sizeVal) &&
+          sizeVal >= 0
+            ? { sizeBytes: sizeVal }
             : {}),
         };
       });
@@ -220,6 +223,9 @@ export function teamCommands(client: {
         workspace_id: workspaceId,
         path,
       });
+      if (isRecord(result) && text(result.url)) {
+        return { preview: result.url, download: result.url };
+      }
       if (
         !isRecord(result) ||
         !text(result.preview_url) ||

@@ -19,7 +19,85 @@ import {
 export function parseSessionHydrateResult(
   value: unknown,
 ): SessionHydrateResult | null {
-  if (!isRecord(value) || typeof value.session_id !== "string") return null;
+  if (!isRecord(value)) return null;
+  // v3-slim SessionHydrateResult: { session, messages, turn_state, approval_scopes }
+  if (
+    value.session_id === undefined &&
+    isRecord(value.session) &&
+    typeof value.session.session_id === "string"
+  ) {
+    const sessionId = value.session.session_id;
+    const rawMessages = Array.isArray(value.messages) ? value.messages : [];
+    const messages: HydratedMessage[] = [];
+    for (const raw of rawMessages) {
+      if (
+        !isRecord(raw) ||
+        typeof raw.seq !== "number" ||
+        typeof raw.role !== "string" ||
+        typeof raw.content !== "string"
+      )
+        continue;
+      const persistedAt =
+        typeof raw.created_at === "string"
+          ? raw.created_at
+          : typeof raw.persisted_at === "string"
+            ? raw.persisted_at
+            : new Date(0).toISOString();
+      const media = Array.isArray(raw.media)
+        ? raw.media.flatMap((m) =>
+            typeof m === "string"
+              ? [m]
+              : isRecord(m) && typeof m.handle === "string"
+                ? [m.handle]
+                : [],
+          )
+        : [];
+      messages.push({
+        seq: raw.seq,
+        role: raw.role,
+        content: raw.content,
+        persisted_at: persistedAt,
+        media,
+        ...(typeof raw.turn_id === "string" ? { turn_id: raw.turn_id } : {}),
+        ...(typeof raw.id === "string" ? { message_id: raw.id } : {}),
+        ...(typeof raw.reasoning === "string" && raw.reasoning
+          ? { reasoning_content: raw.reasoning }
+          : {}),
+      });
+    }
+    const turnState = isRecord(value.turn_state) ? value.turn_state : null;
+    const turns: HydratedTurn[] =
+      turnState?.running === true &&
+      typeof turnState.active_turn_id === "string"
+        ? [
+            {
+              turn_id: turnState.active_turn_id,
+              state: "running",
+              ...(typeof turnState.started_at === "string"
+                ? { started_at: turnState.started_at }
+                : {}),
+            },
+          ]
+        : [];
+    const pendingApprovals = Array.isArray(turnState?.pending_approvals)
+      ? turnState.pending_approvals
+      : [];
+    const pendingQuestions = Array.isArray(turnState?.pending_questions)
+      ? turnState.pending_questions
+      : [];
+    return {
+      session_id: sessionId,
+      cursor: {
+        stream: sessionId,
+        seq: messages.length,
+      },
+      messages,
+      turns,
+      pending_approvals: pendingApprovals,
+      pending_questions: pendingQuestions,
+    };
+  }
+  if (typeof value.session_id !== "string") return null;
   const sessionId = value.session_id;
   const cursor = parseUiCursor(value.cursor);
   if (!cursor) return null;

@@ -159,11 +159,30 @@ export function parseRuntimeTools(
 ): RuntimeTools | null {
   if (
     !isRecord(value) ||
-    value.session_id !== sessionId ||
-    value.profile_id !== profileId ||
-    !text(value.policy_id) ||
     !Array.isArray(value.tools) ||
     value.tools.length > 10000
+  )
+    return null;
+  // v3-slim: { tools: [{ name, source, description, enabled }] }
+  if (value.session_id === undefined && value.policy_id === undefined) {
+    const tools: RuntimeTool[] = [];
+    for (const row of value.tools) {
+      if (!isRecord(row) || !nonempty(row.name)) continue;
+      tools.push({
+        name: row.name,
+        category: nonempty(row.source) ? row.source : "builtin",
+        status: row.enabled === false ? "disabled" : "available",
+        policy: row.enabled === false ? "deny" : "allow",
+        aliases: [],
+        ...(text(row.description) ? { detail: row.description } : {}),
+      });
+    }
+    return { sessionId, profileId, policyId: "default", tools };
+  }
+  if (
+    value.session_id !== sessionId ||
+    value.profile_id !== profileId ||
+    !text(value.policy_id)
   )
     return null;
   const names = new Set<string>();
@@ -240,8 +259,68 @@ export function parseRuntimeMcp(
   sessionId: string,
   profileId: string,
 ): RuntimeMcp | null {
+  if (!isRecord(value)) return null;
+  // v3-slim: { connectors: [{ connector: { id, profile_id, name, transport, enabled }, state, tools, error }] }
+  if (value.servers === undefined && Array.isArray(value.connectors)) {
+    const servers: RuntimeMcpServer[] = [];
+    const summary = { connected: 0, connecting: 0, failed: 0, disabled: 0 };
+    for (const row of value.connectors) {
+      if (!isRecord(row) || !isRecord(row.connector)) continue;
+      const c = row.connector;
+      if (!nonempty(c.id)) continue;
+      const enabled = c.enabled !== false;
+      const rawState = text(row.state)
+        ? row.state
+        : enabled
+          ? "disconnected"
+          : "disabled";
+      const status =
+        rawState === "error"
+          ? "failed"
+          : rawState === "disconnected"
+            ? enabled
+              ? "failed"
+              : "disabled"
+            : rawState;
+      if (!enabled || status === "disabled") summary.disabled += 1;
+      else if (status === "connected") summary.connected += 1;
+      else if (status === "connecting") summary.connecting += 1;
+      else summary.failed += 1;
+      const toolNames = Array.isArray(row.tools)
+        ? row.tools.flatMap((t) =>
+            isRecord(t) && nonempty(t.name)
+              ? [t.name]
+              : typeof t === "string"
+                ? [t]
+                : [],
+          )
+        : [];
+      const transport =
+        isRecord(c.transport) && text(c.transport.type)
+          ? c.transport.type
+          : text(c.transport)
+            ? c.transport
+            : undefined;
+      servers.push({
+        id: c.id,
+        ...(nonempty(c.name) ? { displayName: c.name } : {}),
+        ...(transport ? { transport } : {}),
+        status,
+        enabled,
+        toolCount: toolNames.length,
+        tools: toolNames,
+        ...(text(row.error) ? { error: row.error } : {}),
+      });
+    }
+    return {
+      sessionId,
+      profileId,
+      servers,
+      summary,
+      management: { canManage: true },
+    };
+  }
   if (
-    !isRecord(value) ||
     value.session_id !== sessionId ||
     value.profile_id !== profileId ||
     !Array.isArray(value.servers) ||

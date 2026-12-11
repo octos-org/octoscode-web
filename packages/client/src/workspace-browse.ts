@@ -135,6 +135,42 @@ export function parseWorkspaceListResult(
   value: unknown,
 ): WorkspaceListResult | null {
   if (!isRecord(value) || !Array.isArray(value.entries)) return null;
+  // v3-slim WorkspaceListResult: { current_path, parent_path, entries: [{ name, path, kind }] }
+  if (
+    value.canonical_path === undefined &&
+    typeof value.current_path === "string"
+  ) {
+    const canonicalPath = path(value.current_path);
+    if (!canonicalPath || value.entries.length > WORKSPACE_BROWSE_MAX_ENTRIES)
+      return null;
+    let parentPath: string | null = null;
+    if (value.parent_path !== null && value.parent_path !== undefined) {
+      parentPath = path(value.parent_path);
+      if (!parentPath) return null;
+    }
+    const entries: WorkspaceFolderEntry[] = [];
+    for (const source of value.entries) {
+      if (!isRecord(source)) continue;
+      if (source.kind !== undefined && source.kind !== "dir") continue;
+      const name = path(source.name);
+      const entryPath = path(source.path);
+      if (!name || !entryPath || name.includes("/") || name.includes("\\"))
+        continue;
+      entries.push({
+        name,
+        path: entryPath,
+        writable: typeof source.writable === "boolean" ? source.writable : true,
+      });
+    }
+    return {
+      canonical_path: canonicalPath,
+      parent_path: parentPath,
+      writable: true,
+      entries,
+      truncated: false,
+      hidden_skipped: 0,
+    };
+  }
   const canonicalPath = path(value.canonical_path);
   if (
     !canonicalPath ||
@@ -172,7 +208,7 @@ export function parseWorkspaceCreateResult(
   value: unknown,
 ): WorkspaceCreateResult | null {
   if (!isRecord(value) || typeof value.created !== "boolean") return null;
-  const canonicalPath = path(value.canonical_path);
+  const canonicalPath = path(value.canonical_path ?? value.path);
   return canonicalPath
     ? { canonical_path: canonicalPath, created: value.created }
     : null;

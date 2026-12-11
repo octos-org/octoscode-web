@@ -253,6 +253,11 @@ export class OctosUiClient {
   private socket: WebSocket | null = null;
   private nextRequestId = 1;
   private currentStatus: ConnectionStatus = "idle";
+  private isSlimServer = false;
+  private lastCapabilities: UiProtocolCapabilities | null = null;
+  private readonly turnIdAliases = new Map<string, string>();
+  private readonly clientToServerTurnId = new Map<string, string>();
+  private readonly pendingTurnAliases = new Map<string, string>();
 
   /**
    * Shared command adapter. Command factories receive this ONE adapter instead
@@ -380,9 +385,15 @@ export class OctosUiClient {
         : { token: this.options.token }),
       features: this.options.features ?? DEFAULT_UI_FEATURES,
     });
+    const wsToken = this.options.token?.trim();
+    const protocols =
+      wsToken && /^[A-Za-z0-9._~+-]+$/.test(wsToken)
+        ? ["octos.bearer", wsToken]
+        : undefined;
     const factory =
       this.options.webSocketFactory ??
-      ((target: string) => new WebSocket(target));
+      ((target: string) =>
+        protocols ? new WebSocket(target, protocols) : new WebSocket(target));
     let socket: WebSocket;
     try {
       socket = factory(url);
@@ -523,11 +534,21 @@ export class OctosUiClient {
   }
 
   openSession(params: SessionOpenParams): Promise<SessionOpenResult> {
+    const wireParams =
+      this.isSlimServer && params.cwd
+        ? {
+            ...params,
+            workspace_root: params.cwd,
+          }
+        : params;
     return this.validatedRequest(
       CORE_UI_METHODS.SESSION_OPEN,
-      params,
+      wireParams,
       async (value) =>
-        (await import("./session.ts")).parseSessionOpenResult(value),
+        (await import("./session.ts")).parseSessionOpenResult(
+          value,
+          this.lastCapabilities ?? undefined,
+        ),
     );
   }
 
@@ -542,8 +563,51 @@ export class OctosUiClient {
     );
   }
 
-  startTurn(params: TurnStartParams): Promise<unknown> {
-    return this.request(CORE_UI_METHODS.TURN_START, params);
+  async startTurn(params: TurnStartParams): Promise<unknown> {
+    if (!this.isSlimServer) {
+      return this.request(CORE_UI_METHODS.TURN_START, params);
+    }
+    const text = Array.isArray(params.input)
+      ? params.input
+          .map((item) => (typeof item.text === "string" ? item.text : ""))
+          .join("\n")
+      : String(params.input ?? "");
+    const media = (params.media ?? []).map((item) => {
+      const rec = item as unknown as Record<string, unknown>;
+      const handle =
+        typeof rec.handle === "string"
+          ? rec.handle
+          : typeof rec.path === "string"
+            ? rec.path
+            : "";
+      const filename =
+        typeof rec.filename === "string"
+          ? rec.filename
+          : handle.split("/").pop() || "file";
+      return { handle, filename };
+    });
+    this.pendingTurnAliases.set(params.session_id, params.turn_id);
+    try {
+      const result = await this.request(CORE_UI_METHODS.TURN_START, {
+        session_id: params.session_id,
+        input: text,
+        ...(params.reasoning_effort ? { effort: params.reasoning_effort } : {}),
+        ...(media.length ? { media } : {}),
+      });
+      if (isRecord(result) && typeof result.turn_id === "string") {
+        this.turnIdAliases.set(result.turn_id, params.turn_id);
+        this.clientToServerTurnId.set(params.turn_id, result.turn_id);
+      }
+      if (this.pendingTurnAliases.get(params.session_id) === params.turn_id) {
+        this.pendingTurnAliases.delete(params.session_id);
+      }
+      return result;
+    } catch (error) {
+      if (this.pendingTurnAliases.get(params.session_id) === params.turn_id) {
+        this.pendingTurnAliases.delete(params.session_id);
+      }
+      throw error;
+    }
   }
 
   getTurnState(params: TurnStateGetParams): Promise<TurnStateGetResult> {
@@ -602,7 +666,11 @@ export class OctosUiClient {
         listWorkspaceTree(
           (method, params) => this.request(method, params),
           sessionId,
-          { prefix, ...(cursor ? { cursor } : {}) },
+          {
+            prefix,
+            ...(this.isSlimServer && prefix ? { path: prefix } : {}),
+            ...(cursor ? { cursor } : {}),
+          },
         ),
     };
   }
@@ -619,15 +687,41 @@ export class OctosUiClient {
   }
 
   interruptTurn(sessionId: string, turnId: string): Promise<unknown> {
+    const serverTurnId = this.clientToServerTurnId.get(turnId) ?? turnId;
     return this.request(CORE_UI_METHODS.TURN_INTERRUPT, {
       session_id: sessionId,
-      turn_id: turnId,
+      turn_id: serverTurnId,
     });
   }
 
   respondApproval(
     params: ApprovalRespondParams,
   ): Promise<ApprovalRespondResult> {
+    if (this.isSlimServer) {
+      const decision =
+        params.decision === "approve"
+          ? params.approval_scope === "session"
+            ? "allow_session"
+            : "allow_once"
+          : "deny";
+      return this.validatedRequest(
+        CORE_UI_METHODS.APPROVAL_RESPOND,
+        {
+          session_id: params.session_id,
+          request_id: params.approval_id,
+          decision,
+        },
+        (value) =>
+          isRecord(value) && value.ok === true
+            ? {
+                approval_id: params.approval_id,
+                accepted: true,
+                status: decision === "deny" ? "denied" : "approved",
+                runtime_resumed: true,
+              }
+            : null,
+      );
+    }
     return this.validatedRequest(
       CORE_UI_METHODS.APPROVAL_RESPOND,
       params,
@@ -667,18 +761,35 @@ export class OctosUiClient {
       CORE_UI_METHODS.PERMISSION_PROFILE_LIST,
       params,
       async (value) =>
-        (await loadCodingResponses()).parsePermissionProfileListResult(value),
+        (await loadCodingResponses()).parsePermissionProfileListResult(
+          value,
+          params.session_id,
+        ),
     );
   }
 
   async setPermissionProfile(
     params: PermissionProfileSetParams,
   ): Promise<PermissionProfileSetResult> {
+    const wireParams = this.isSlimServer
+      ? {
+          session_id: params.session_id,
+          profile:
+            params.update.mode === "read_only"
+              ? "read_only"
+              : params.update.mode === "danger_full_access"
+                ? "full"
+                : "sandbox",
+        }
+      : params;
     return this.validatedRequest(
       CORE_UI_METHODS.PERMISSION_PROFILE_SET,
-      params,
+      wireParams,
       async (value) =>
-        (await loadCodingResponses()).parsePermissionProfileSetResult(value),
+        (await loadCodingResponses()).parsePermissionProfileSetResult(
+          value,
+          params.session_id,
+        ),
     );
   }
 
@@ -688,7 +799,10 @@ export class OctosUiClient {
     profile_id?: string;
   }): Promise<DiffPreviewGetResult> {
     return this.validatedRequest(DIFF_WORKSPACE_GET, params, async (value) =>
-      (await loadCodingResponses()).parseDiffPreviewGetResult(value),
+      (await loadCodingResponses()).parseDiffPreviewGetResult(
+        value,
+        params.session_id,
+      ),
     );
   }
 
@@ -699,7 +813,10 @@ export class OctosUiClient {
       CORE_UI_METHODS.DIFF_PREVIEW_GET,
       params,
       async (value) =>
-        (await loadCodingResponses()).parseDiffPreviewGetResult(value),
+        (await loadCodingResponses()).parseDiffPreviewGetResult(
+          value,
+          params.session_id,
+        ),
     );
   }
 
@@ -795,10 +912,21 @@ export class OctosUiClient {
     return this.validatedRequest(
       CORE_UI_METHODS.CONFIG_CAPABILITIES_LIST,
       {},
-      async (value) =>
-        (await loadWorkspaceResponses()).parseConfigCapabilitiesListResult(
-          value,
-        ),
+      async (value) => {
+        if (
+          isRecord(value) &&
+          isRecord(value.capabilities) &&
+          value.capabilities.version === undefined &&
+          typeof value.capabilities.protocol === "string"
+        ) {
+          this.isSlimServer = true;
+        }
+        const parsed = (
+          await loadWorkspaceResponses()
+        ).parseConfigCapabilitiesListResult(value);
+        if (parsed) this.lastCapabilities = parsed.capabilities;
+        return parsed;
+      },
     );
   }
 
@@ -927,7 +1055,10 @@ export class OctosUiClient {
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_LIST,
       params,
       async (value) =>
-        (await loadOnboardingResponses()).parseProfileLlmListResult(value),
+        (await loadOnboardingResponses()).parseProfileLlmListResult(
+          value,
+          params.session_id,
+        ),
     );
   }
 
@@ -1085,7 +1216,10 @@ export class OctosUiClient {
       CORE_UI_METHODS.SESSION_FILES_READ,
       params,
       async (value) =>
-        (await import("./session.ts")).parseSessionFileReadResult(value),
+        (await import("./session.ts")).parseSessionFileReadResult(
+          value,
+          params.session_id,
+        ),
     );
   }
 
@@ -1116,7 +1250,8 @@ export class OctosUiClient {
       return;
     }
     if (frame.kind === "notification") {
-      for (const listener of this.notificationListeners) listener(frame.value);
+      const normalized = this.normalizeNotification(frame.value);
+      for (const listener of this.notificationListeners) listener(normalized);
       return;
     }
 
@@ -1148,6 +1283,156 @@ export class OctosUiClient {
           { method: pending.method, id },
         ),
       );
+    }
+  }
+
+  private normalizeNotification(
+    notification: RpcNotification,
+  ): RpcNotification {
+    const raw = notification.params;
+    if (
+      !isRecord(raw) ||
+      typeof raw.event_type !== "string" ||
+      !isRecord(raw.payload) ||
+      typeof raw.session_id !== "string"
+    ) {
+      return notification;
+    }
+    const sessionId = raw.session_id;
+    const rawTurnId = typeof raw.turn_id === "string" ? raw.turn_id : undefined;
+    let turnId = rawTurnId;
+    if (rawTurnId) {
+      const aliased = this.turnIdAliases.get(rawTurnId);
+      if (aliased) {
+        turnId = aliased;
+      } else {
+        const pending = this.pendingTurnAliases.get(sessionId);
+        if (pending) {
+          this.turnIdAliases.set(rawTurnId, pending);
+          this.clientToServerTurnId.set(pending, rawTurnId);
+          turnId = pending;
+        }
+      }
+    }
+    const payload = raw.payload;
+    const base: Record<string, unknown> = {
+      session_id: sessionId,
+      ...(turnId ? { turn_id: turnId } : {}),
+    };
+    switch (notification.method) {
+      case CORE_UI_METHODS.MESSAGE_DELTA:
+      case CORE_UI_METHODS.MESSAGE_REASONING_DELTA:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            text: typeof payload.delta === "string" ? payload.delta : "",
+          },
+        };
+      case CORE_UI_METHODS.TOOL_STARTED:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            tool_call_id: payload.tool_call_id,
+            tool_name: payload.name,
+            arguments: payload.arguments,
+          },
+        };
+      case CORE_UI_METHODS.TOOL_PROGRESS:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            tool_call_id: payload.tool_call_id,
+            message: payload.output,
+          },
+        };
+      case CORE_UI_METHODS.TOOL_COMPLETED:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            tool_call_id: payload.tool_call_id,
+            tool_name: payload.name,
+            output_preview: payload.output,
+            success: payload.is_error !== true,
+          },
+        };
+      case CORE_UI_METHODS.TURN_STARTED:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            timestamp: new Date().toISOString(),
+          },
+        };
+      case CORE_UI_METHODS.TURN_COMPLETED: {
+        const usage = isRecord(payload.usage) ? payload.usage : undefined;
+        return {
+          ...notification,
+          params: {
+            ...base,
+            ...(usage
+              ? {
+                  input_tokens: usage.input_tokens,
+                  output_tokens: usage.output_tokens,
+                  cache_read_tokens: usage.cache_read_tokens,
+                }
+              : {}),
+          },
+        };
+      }
+      case CORE_UI_METHODS.TURN_ERROR:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            message:
+              typeof payload.message === "string"
+                ? payload.message
+                : "Unknown server error",
+          },
+        };
+      case CORE_UI_METHODS.APPROVAL_REQUESTED:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            approval_id: payload.request_id,
+            tool_name: payload.tool_name,
+            title: payload.tool_name,
+            body:
+              typeof payload.summary === "string"
+                ? payload.summary
+                : String(payload.tool_name ?? "Approval"),
+            typed_details: payload.input,
+          },
+        };
+      case CORE_UI_METHODS.APPROVAL_DECIDED:
+      case CORE_UI_METHODS.APPROVAL_AUTO_RESOLVED:
+      case CORE_UI_METHODS.APPROVAL_CANCELLED:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            ...payload,
+            approval_id: payload.request_id ?? payload.approval_id,
+          },
+        };
+      case CORE_UI_METHODS.PLAN_UPDATED:
+        return {
+          ...notification,
+          params: {
+            ...base,
+            items: Array.isArray(payload.steps) ? payload.steps : [],
+          },
+        };
+      default:
+        return {
+          ...notification,
+          params: { ...base, ...payload },
+        };
     }
   }
 

@@ -240,7 +240,44 @@ function catalogTokenLimit(value: unknown): number | undefined {
 }
 
 export function parseLlmCatalogResult(value: unknown): LlmCatalogResult | null {
-  if (!isRecord(value) || !isRecord(value.families)) return null;
+  if (!isRecord(value)) return null;
+  // v3-slim: { providers: [{ provider, display_name, default_base_url, default_models, supports_effort }] }
+  if (value.families === undefined && Array.isArray(value.providers)) {
+    const families: LlmCatalogFamily[] = [];
+    for (const item of value.providers) {
+      if (!isRecord(item)) continue;
+      const provider = text(item.provider);
+      if (!provider) continue;
+      const displayName = text(item.display_name);
+      const defaultModels = Array.isArray(item.default_models)
+        ? item.default_models.filter((m): m is string => Boolean(text(m)))
+        : [];
+      const baseUrl = optionalText(item.default_base_url) ?? undefined;
+      const env = `${provider.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
+      const models: LlmCatalogModel[] = (
+        defaultModels.length ? defaultModels : ["default"]
+      ).map((id) => ({
+        id,
+        endpoints: [
+          {
+            id: provider,
+            ...(displayName ? { label: displayName } : {}),
+            ...(baseUrl ? { base_url: baseUrl } : {}),
+            api_key_env: env,
+            api_type: provider,
+          },
+        ],
+      }));
+      families.push({
+        id: provider,
+        env,
+        ...(baseUrl ? { default_base_url: baseUrl } : {}),
+        models,
+      });
+    }
+    return families.length ? { families } : null;
+  }
+  if (!isRecord(value.families)) return null;
   const familyEntries = Object.entries(value.families);
   if (familyEntries.length === 0 || familyEntries.length > MAX_FAMILIES) {
     return null;
@@ -397,8 +434,49 @@ export function parseProfileLlmDeleteResult(
 
 export function parseProfileLlmListResult(
   value: unknown,
+  fallbackSessionId?: string,
 ): ProfileLlmListResult | null {
-  if (!isRecord(value) || !Array.isArray(value.models)) return null;
+  if (!isRecord(value)) return null;
+  // v3-slim: { routes: LlmRouteConfig[], default_model, default_effort }
+  if (value.models === undefined && Array.isArray(value.routes)) {
+    const defaultModel = text(value.default_model);
+    const models: ProfileLlmModel[] = [];
+    for (const route of value.routes) {
+      if (!isRecord(route)) continue;
+      const provider = text(route.provider);
+      if (!provider) continue;
+      const routeId = text(route.id) ?? provider;
+      const routeModels = Array.isArray(route.models)
+        ? route.models.filter((m): m is string => Boolean(text(m)))
+        : [];
+      const list = routeModels.length
+        ? routeModels
+        : defaultModel
+          ? [defaultModel]
+          : [];
+      for (const m of list) {
+        models.push({
+          model: m,
+          provider,
+          title: m,
+          family: provider,
+          route: routeId,
+          selected: defaultModel
+            ? m === defaultModel
+            : route.is_default === true && models.length === 0,
+          available: route.has_api_key !== false,
+        });
+      }
+    }
+    if (models.length && !models.some((m) => m.selected)) {
+      models[0]!.selected = true;
+    }
+    return {
+      session_id: text(value.session_id) ?? fallbackSessionId ?? "",
+      models,
+    };
+  }
+  if (!Array.isArray(value.models)) return null;
   const sessionId = text(value.session_id);
   if (!sessionId || value.models.length > MAX_MODELS) return null;
   const models: ProfileLlmModel[] = [];
@@ -466,8 +544,59 @@ function parseProfileLlmModel(value: unknown): ProfileLlmModel | null {
   };
 }
 
-function parseProfileLlmConfig(value: unknown): ProfileLlmConfigResult | null {
-  if (!isRecord(value) || !Array.isArray(value.fallbacks)) return null;
+function parseProfileLlmConfig(
+  value: unknown,
+  fallbackProfileId?: string,
+): ProfileLlmConfigResult | null {
+  if (!isRecord(value)) return null;
+  // v3-slim: { routes: LlmRouteConfig[], default_model, default_effort }
+  if (value.fallbacks === undefined && Array.isArray(value.routes)) {
+    const defaultModel = text(value.default_model);
+    let profileId = fallbackProfileId ?? "local";
+    const all: ProfileLlmConfiguredModel[] = [];
+    for (const route of value.routes) {
+      if (!isRecord(route)) continue;
+      const provider = text(route.provider);
+      if (!provider) continue;
+      const routeProfileId = text(route.profile_id);
+      if (routeProfileId) profileId = routeProfileId;
+      const routeId = text(route.id);
+      const routeLabel = text(route.label);
+      const routeBaseUrl = text(route.base_url);
+      const routeModels = Array.isArray(route.models)
+        ? route.models.filter((m): m is string => Boolean(text(m)))
+        : [];
+      const list = routeModels.length
+        ? routeModels
+        : defaultModel
+          ? [defaultModel]
+          : [];
+      for (const m of list) {
+        all.push({
+          family_id: provider,
+          model_id: m,
+          route: {
+            ...(routeId ? { route_id: routeId } : {}),
+            ...(routeLabel ? { label: routeLabel } : {}),
+            ...(routeBaseUrl ? { base_url: routeBaseUrl } : {}),
+            api_type: provider,
+          },
+          has_api_key: route.has_api_key !== false,
+          selected: defaultModel
+            ? m === defaultModel
+            : route.is_default === true && all.length === 0,
+          available: route.has_api_key !== false,
+        });
+      }
+    }
+    const primary = all.find((m) => m.selected) ?? all[0] ?? null;
+    if (primary) primary.selected = true;
+    const fallbacks = all
+      .filter((m) => m !== primary)
+      .map((m) => ({ ...m, selected: false }));
+    return { profile_id: profileId, primary, fallbacks };
+  }
+  if (!Array.isArray(value.fallbacks)) return null;
   const profileId = text(value.profile_id);
   if (!profileId || value.fallbacks.length > MAX_MODELS) return null;
 

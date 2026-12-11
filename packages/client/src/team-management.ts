@@ -76,14 +76,21 @@ function checkedRows<T>(raw: unknown, parse: (row: unknown) => T | null): T[] {
 }
 
 function parseRoster(raw: unknown) {
-  if (!isRecord(raw) || !text(raw.tenant_id))
-    throw new Error("Invalid team roster");
+  if (!isRecord(raw)) throw new Error("Invalid team roster");
+  const tenantId = text(raw.tenant_id) ? raw.tenant_id : "default";
+  const rawInvitations = Array.isArray(raw.pending_invitations)
+    ? raw.pending_invitations
+    : Array.isArray(raw.invitations)
+      ? raw.invitations
+      : null;
+  if (!rawInvitations) throw new Error("Invalid team roster");
   return {
-    tenantId: raw.tenant_id,
-    invitations: checkedRows(raw.pending_invitations, (v) => {
+    tenantId,
+    invitations: checkedRows(rawInvitations, (v) => {
       if (!isRecord(v)) return null;
       const seat = seatOf(v.seat);
-      const { invitation_id, email, workspace_id, workspace_label, state } = v;
+      const { invitation_id, email, workspace_id, workspace_label } = v;
+      const state = v.state ?? v.status;
       return text(invitation_id) &&
         text(email) &&
         text(workspace_id) &&
@@ -166,29 +173,30 @@ export type TeamMutation =
 export type TeamManagementCommands = ReturnType<typeof teamManagementCommands>;
 
 function parseIssuedInvitation(raw: unknown) {
+  if (!isRecord(raw) || !text(raw.token))
+    throw new Error("Invalid one-time invitation receipt");
+  const inv = isRecord(raw.invitation) ? raw.invitation : raw;
   if (
-    !isRecord(raw) ||
-    !text(raw.invitation_id) ||
-    !text(raw.token) ||
-    !text(raw.email) ||
-    !text(raw.workspace_id) ||
-    !text(raw.workspace_label) ||
-    !text(raw.expires_at) ||
-    !Number.isFinite(Date.parse(raw.expires_at))
+    !text(inv.invitation_id) ||
+    !text(inv.email) ||
+    !text(inv.workspace_id) ||
+    !text(inv.workspace_label) ||
+    !text(inv.expires_at) ||
+    !Number.isFinite(Date.parse(inv.expires_at))
   ) {
     throw new Error("Invalid one-time invitation receipt");
   }
-  const seat = seatOf(raw.seat);
+  const seat = seatOf(inv.seat);
   if (!seat) throw new Error("Invalid one-time invitation receipt");
   return {
     token: raw.token,
     invitation: {
-      invitation_id: raw.invitation_id,
-      email: raw.email,
-      workspace_id: raw.workspace_id,
-      workspace_label: raw.workspace_label,
+      invitation_id: inv.invitation_id,
+      email: inv.email,
+      workspace_id: inv.workspace_id,
+      workspace_label: inv.workspace_label,
       seat,
-      expires_at: raw.expires_at,
+      expires_at: inv.expires_at,
     },
   };
 }
@@ -201,6 +209,7 @@ export function teamManagementCommands(client: {
     async memberLoginLink(membershipId: string): Promise<string> {
       const raw = await client.request(LOGIN_LINK_METHOD, {
         membership_id: membershipId,
+        user_id: membershipId,
       });
       if (!isRecord(raw) || !text(raw.token))
         throw new Error("Invalid login link");
@@ -212,9 +221,16 @@ export function teamManagementCommands(client: {
     /** A new team workspace; the owner holds it until they invite others. */
     async createWorkspace(label: string) {
       const raw = await client.request(OWNER_METHODS.create, { label });
-      if (!isRecord(raw) || !text(raw.workspace_id))
-        throw new Error("Invalid team workspace");
-      return { workspaceId: raw.workspace_id, roster: await this.roster() };
+      const wsId =
+        isRecord(raw) && text(raw.workspace_id)
+          ? raw.workspace_id
+          : isRecord(raw) &&
+              isRecord(raw.workspace) &&
+              text(raw.workspace.workspace_id)
+            ? raw.workspace.workspace_id
+            : null;
+      if (!wsId) throw new Error("Invalid team workspace");
+      return { workspaceId: wsId, roster: await this.roster() };
     },
     async roster() {
       const [rosterRaw, workspaces] = await Promise.all([

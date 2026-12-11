@@ -1195,7 +1195,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     : null;
   const skillsSettingsAvailable =
     Boolean(protocol.client && session.opened) &&
-    supportsMethod(session.capabilities, APPUI_SKILL_METHODS.LIST);
+    (supportsMethod(session.capabilities, APPUI_SKILL_METHODS.LIST) ||
+      supportsMethod(session.capabilities, APPUI_SKILL_METHODS.SLIM_LIST));
   const connectorsSettingsAvailable =
     Boolean(protocol.client && session.opened) &&
     supportsMethod(session.capabilities, APPUI_INVENTORY_METHODS.MCP);
@@ -5696,7 +5697,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const skillsCapabilities =
     protocol.client &&
     session.opened?.capabilities &&
-    supportsMethod(session.opened.capabilities, APPUI_SKILL_METHODS.LIST)
+    (supportsMethod(session.opened.capabilities, APPUI_SKILL_METHODS.LIST) ||
+      supportsMethod(
+        session.opened.capabilities,
+        APPUI_SKILL_METHODS.SLIM_LIST,
+      ))
       ? { client: protocol.client, capabilities: session.opened.capabilities }
       : null;
   const loadSkills = async () => {

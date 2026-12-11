@@ -212,21 +212,35 @@ function parseList<T>(
 }
 
 export function parseAccess(value: unknown): AdminAccess | null {
-  if (!isRecord(value) || !isRecord(value.user)) return null;
-  const userId = text(value.user.id);
-  const email = text(value.user.email) ?? "";
+  if (!isRecord(value)) return null;
+  if (isRecord(value.user)) {
+    const userId = text(value.user.id);
+    const email = text(value.user.email) ?? "";
+    if (!userId) return null;
+    const portal = isRecord(value.portal) ? value.portal : null;
+    const admin =
+      typeof portal?.can_access_admin_portal === "boolean"
+        ? portal.can_access_admin_portal
+        : value.user.role === "admin";
+    return {
+      userId,
+      email,
+      admin,
+      adminToken: portal?.kind === "bootstrap_admin",
+    };
+  }
+  const userId = text(value.user_id);
   if (!userId) return null;
-  const portal = isRecord(value.portal) ? value.portal : null;
-  // Older Cores have no portal: fall back to the role, which Core enforces.
+  const email = text(value.email) ?? "";
   const admin =
-    typeof portal?.can_access_admin_portal === "boolean"
-      ? portal.can_access_admin_portal
-      : value.user.role === "admin";
+    typeof value.is_admin === "boolean"
+      ? value.is_admin
+      : value.role === "admin";
   return {
     userId,
     email,
     admin,
-    adminToken: portal?.kind === "bootstrap_admin",
+    adminToken: value.is_admin_token === true,
   };
 }
 

@@ -1,5 +1,6 @@
 export const APPUI_SKILL_METHODS = {
   LIST: "profile/skills/list",
+  SLIM_LIST: "skill/list",
   SEARCH: "profile/skills/registry/search",
   INSTALL: "profile/skills/install",
   INSTALL_REVIEWED: "profile/skills/install_reviewed",

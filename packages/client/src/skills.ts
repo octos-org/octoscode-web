@@ -109,10 +109,27 @@ export function parseInstalledSkills(
   value: unknown,
   profileId: string,
 ): InstalledSkill[] | null {
+  if (!isRecord(value) || !rows(value.skills)) return null;
+  // v3-slim skill/list: { skills: [{ name, path, description? }] }
+  if (value.profile_id === undefined && value.count === undefined) {
+    const result: InstalledSkill[] = [];
+    for (const row of value.skills) {
+      if (!isRecord(row) || !name(row.name)) continue;
+      result.push({
+        name: row.name,
+        description: installedDescription(row.description),
+        version: null,
+        toolCount: 0,
+        sourceRepo: null,
+        sourceCommit: null,
+        reviewedAt: null,
+        artifactSha256: null,
+      });
+    }
+    return result;
+  }
   if (
-    !isRecord(value) ||
     value.profile_id !== profileId ||
-    !rows(value.skills) ||
     !count(value.count) ||
     value.count !== value.skills.length
   )
@@ -243,8 +260,11 @@ export function createSkillCommands(
   }
   return {
     async list(): Promise<InstalledSkill[]> {
-      available(APPUI_SKILL_METHODS.LIST);
-      const value = await client.request(APPUI_SKILL_METHODS.LIST, {
+      const method = supportsMethod(capabilities, APPUI_SKILL_METHODS.LIST)
+        ? APPUI_SKILL_METHODS.LIST
+        : APPUI_SKILL_METHODS.SLIM_LIST;
+      available(method);
+      const value = await client.request(method, {
         profile_id: profileId,
       });
       const parsed = parseInstalledSkills(value, profileId);

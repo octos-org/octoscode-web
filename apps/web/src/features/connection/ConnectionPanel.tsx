@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { connectionEndpointError } from "./validation.ts";
 import { EmailSignInFields, useEmailSignIn } from "./EmailSignIn.tsx";
-import { signInWithLink } from "./email-sign-in.ts";
-import { consumeLoginLink } from "./login-link.ts";
+import { signInSolo, signInWithLink } from "./email-sign-in.ts";
+import { clearLoginLink, consumeLoginLink } from "./login-link.ts";
 import { consumeInviteLink } from "../team/invite-link.ts";
 import styles from "./ConnectionPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -85,27 +85,40 @@ export function ConnectionPanel({
   useEffect(() => {
     if (linkStarted.current || connected || pairing) return;
     linkStarted.current = true;
-    const login = consumeLoginLink();
+    const login = value.token.trim() ? null : consumeLoginLink();
     const invite = login || value.token.trim() ? null : consumeInviteLink();
     const link = login
       ? ({ kind: "login", token: login } as const)
       : invite
         ? ({ kind: "invite", token: invite } as const)
         : null;
-    if (!link || connectionEndpointError(value.endpoint)) return;
-    setLinkSignIn("working");
-    void signInWithLink(value.endpoint, link.kind, link.token).then(
-      (result) => {
-        if ("problem" in result) {
-          setLinkSignIn(result.problem);
-          return;
-        }
-        setLinkSignIn(null);
-        const next = { ...value, token: result.token };
+    if (link) {
+      if (connectionEndpointError(value.endpoint)) return;
+      if (link.kind === "login") clearLoginLink();
+      setLinkSignIn("working");
+      void signInWithLink(value.endpoint, link.kind, link.token).then(
+        (result) => {
+          if ("problem" in result) {
+            setLinkSignIn(result.problem);
+            return;
+          }
+          setLinkSignIn(null);
+          const next = { ...value, token: result.token };
+          onChange(next);
+          onConnect(next);
+        },
+      );
+      return;
+    }
+    // Local `--solo` server: obtain a session token automatically on loopback.
+    if (!value.token.trim() && !connectionEndpointError(value.endpoint)) {
+      void signInSolo(value.endpoint).then((solo) => {
+        if (!solo) return;
+        const next = { ...value, token: solo.token };
         onChange(next);
         onConnect(next);
-      },
-    );
+      });
+    }
   }, [connected, pairing, value, onChange, onConnect]);
   const pageOrigin =
     typeof window === "undefined" ? null : window.location.origin;
@@ -149,8 +162,16 @@ export function ConnectionPanel({
       return;
     }
     if (!value.token.trim()) {
-      setValidationError(MISSING_ACCESS_TOKEN);
-      tokenInputRef.current?.focus({ preventScroll: true });
+      void signInSolo(value.endpoint).then((solo) => {
+        if (solo) {
+          const next = { ...value, token: solo.token };
+          onChange(next);
+          onConnect(next);
+          return;
+        }
+        setValidationError(MISSING_ACCESS_TOKEN);
+        tokenInputRef.current?.focus({ preventScroll: true });
+      });
       return;
     }
     onConnect();
