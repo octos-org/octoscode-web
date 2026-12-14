@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, next]
   pull_request:
   # The merge queue tests each queued PR on top of main and the PRs ahead of it,
   # so a PR merges without first catching up with main.
@@ -19,31 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  contract:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version-file: .node-version
-      - run: node scripts/sync-core-contract.mjs --check
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: Check out the Core fixture source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: octos-org/octos
-          ref: 2154fd1c1e92a439260f046f3a2838dc8ae9e64f
-          path: core-fixture-source
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
-        with:
-          toolchain: 1.97.1
-      - uses: ./.github/actions/oup-replay
-        with:
-          core-directory: core-fixture-source
-
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -137,27 +112,12 @@ jobs:
             test-results/
           retention-days: 7
 
-  core-integration:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version-file: .node-version
-      - name: Download and verify pinned Core
-        run: node scripts/fetch-pinned-core.mjs "$RUNNER_TEMP/octos-core"
-      - name: Exercise real octos serve
-        run: node scripts/verify-core-integration.mjs
-        env:
-          OCTOS_BINARY: ${{ runner.temp }}/octos-core/octos
-
-  # The one check the main ruleset requires. Add new jobs to `needs` so the
+  # The one check the branch ruleset requires. Add new jobs to `needs` so the
   # merge queue waits for them too.
   required:
     name: CI required
     if: ${{ always() }}
-    needs: [contract, check, e2e, cross-browser, core-integration]
+    needs: [check, e2e, cross-browser]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

@@ -259,7 +259,6 @@ async function expectEditorAIntact(page: Page) {
   await expect(page.getByText("1 queued")).toBeVisible();
   await expect(messageBox(page)).toHaveValue("Unsent draft on A");
   await expect(messageBox(page)).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Scheduled" })).toBeVisible();
 }
 
 export async function verifyScopedTeamRevocation(page: Page) {

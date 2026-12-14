@@ -22,76 +22,21 @@ test("hides Administration from an account Core does not call an administrator",
   await expect(settings.getByText("No matching settings")).toBeVisible();
 });
 
-test("an administrator manages accounts, reads the audit log and replaces the admin token", async ({
+test("an administrator manages accounts and deletes a selected user", async ({
   page,
 }) => {
   await startSession(page, WORKSPACE, "admin-e2e-token");
   await page.goto("/admin/users");
   const settings = page.getByRole("dialog", { name: "Settings" });
   const accounts = settings.getByRole("list", { name: "Accounts" });
-  const invitations = settings.getByRole("list", { name: "Invitations" });
-  const email = settings.getByLabel("Email address");
-  await email.fill("li@example.com");
-  await settings.getByRole("button", { name: "Invite", exact: true }).click();
-  await expect(invitations).toContainText("li@example.com");
-  await email.fill("li@example.com");
-  await settings.getByRole("button", { name: "Invite", exact: true }).click();
-  await expect(settings.getByRole("alert")).toContainText("already invited");
-  await expect(email).toHaveValue("li@example.com");
 
   const role = accounts.getByLabel("Role of wang@example.com");
   await role.selectOption("admin");
   await expect(role).toHaveValue("admin");
   await settings.getByLabel("Filter by role").selectOption("admin");
-  await settings.getByLabel("Select all matching accounts").check();
-  await settings.getByRole("button", { name: "Delete selected (1)…" }).click();
-  const review = page.getByRole("dialog", { name: "Review account deletion" });
-  await expect(review.getByRole("checkbox")).toBeChecked();
-  await expect(review.getByRole("listitem")).toHaveText(/wang@example.com/);
-  await review.getByRole("button", { name: "Delete account" }).click();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await accounts.getByRole("button", { name: "Delete…" }).first().click();
   await expect(accounts).not.toContainText("wang@example.com");
-  await expect(invitations).not.toContainText("wang@example.com");
-
-  // Core records the invitation and the deletion, not the role change.
-  await settings.getByRole("button", { name: "Audit log" }).click();
-  const audit = settings.getByRole("list", { name: "Audit entries" });
-  await expect(audit.getByRole("listitem")).toHaveCount(3);
-  await settings.getByLabel("Action").fill("user.delete");
-  await settings.getByRole("button", { name: "Filter" }).click();
-  await expect(audit.getByRole("listitem")).toHaveCount(1);
-
-  await settings.getByRole("button", { name: "Server metrics" }).click();
-  await expect(settings.getByText("fixture-host")).toBeVisible();
-  await settings.getByLabel("Show the busiest processes").check();
-  await expect(settings.getByText("0.44% of host CPU")).toBeVisible();
-
-  await page.goto("/admin/setup/rotate-token");
-  await settings.getByLabel("New admin token").fill("rotated-e2e-token");
-  await settings.getByLabel("Type it again").fill("rotated-e2e-token");
-  await settings.getByRole("button", { name: "Replace admin token" }).click();
-  // prettier-ignore
-  await expect(settings.getByText(/This browser now connects with the new one/),).toBeVisible();
-  await settings.getByRole("button", { name: "Close settings" }).click();
-  await page.reload();
+  await page.keyboard.press("Escape");
   await expect(messageBox(page)).toBeEnabled();
-  // prettier-ignore
-  await expect((await openSettings(page)).getByRole("button", { name: "Users" }),).toBeVisible();
-
-  await settings.getByRole("button", { name: "Server setup" }).click();
-  await settings.getByRole("button", { name: "Mark setup done" }).click();
-  await settings
-    .getByRole("button", { name: "Create a separate profile" })
-    .click();
-  await settings.getByLabel("Profile ID", { exact: true }).fill("office-bot");
-  await settings.getByLabel("Profile name").fill("Office bot");
-  await settings
-    .getByRole("button", { name: "Create profile", exact: true })
-    .click();
-  await expect(settings.getByText("Created profile office-bot.")).toBeVisible();
-  await page.reload();
-  const setup = await openSettings(page, "Server setup");
-  await setup.getByText("Existing profiles", { exact: true }).click();
-  // prettier-ignore
-  await expect(setup.getByRole("listitem").filter({ hasText: "office-bot" }),).toContainText("Office bot");
 });

@@ -950,7 +950,7 @@ export class OctosUiClient {
    */
   async stopServer(): Promise<{ stopping: true }> {
     return this.validatedRequest(APPUI_SERVER_METHODS.SHUTDOWN, {}, (value) =>
-      isRecord(value) && value.stopping === true
+      isRecord(value) && (value.stopping === true || value.ok === true)
         ? { stopping: true as const }
         : null,
     );
@@ -1383,17 +1383,31 @@ export class OctosUiClient {
           },
         };
       }
-      case CORE_UI_METHODS.TURN_ERROR:
+      case CORE_UI_METHODS.TURN_ERROR: {
+        const message =
+          typeof payload.message === "string"
+            ? payload.message
+            : "Unknown server error";
+        const bracketCode = /^\[([^\]]+)\]/.exec(message)?.[1]?.toLowerCase();
+        const rawCode =
+          typeof payload.code === "string"
+            ? payload.code.toLowerCase()
+            : bracketCode;
+        const code =
+          rawCode === "cancelled" ||
+          rawCode === "canceled" ||
+          rawCode === "interrupted"
+            ? "interrupted"
+            : rawCode;
         return {
           ...notification,
           params: {
             ...base,
-            message:
-              typeof payload.message === "string"
-                ? payload.message
-                : "Unknown server error",
+            message,
+            ...(code ? { code } : {}),
           },
         };
+      }
       case CORE_UI_METHODS.APPROVAL_REQUESTED:
         return {
           ...notification,
