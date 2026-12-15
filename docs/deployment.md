@@ -255,6 +255,16 @@ downloadable runtime baseline in
 [`core-runtime.json`](../packages/client/core-runtime.json), currently `v2.0.3`;
 see [Feature parity](feature-parity.md).
 
+## Docker Compose
+
+`compose.yml` runs `octos serve` (built by `deploy/octos.Dockerfile` from the
+`OCTOS_REF` branch, default `next`) and this app (the root `Dockerfile`:
+`pnpm build`, then nginx with `deploy/nginx.conf`, whose upstream is rewritten
+to `octos-serve:8080`). Only the web port is published. Sign in with
+`OCTOS_ADMIN_TOKEN`: Octos refuses passwordless `--solo` login for proxied
+requests, so solo mode is not used here. The server's health check is
+`/healthz`.
+
 ## Rollback and health
 
 Keep the preceding immutable archive available. Rollback consists of serving the

@@ -136,6 +136,21 @@ non-goals. The expanded parity implementation is a candidate: fixture and unit
 passes do not establish complete TUI parity or acceptance of the live soak. See
 [Feature parity](docs/feature-parity.md) for the acceptance boundary.
 
+## One-command install (Docker Compose)
+
+Builds Octos 3.0 from source (`next`) and this app, then serves both behind
+nginx:
+
+```sh
+OCTOS_ADMIN_TOKEN=$(openssl rand -hex 24) \
+OCTOS_PROVIDER=openai OCTOS_MODEL=gpt-5 OCTOS_API_KEY=sk-... \
+docker compose up -d --build
+```
+
+Open http://localhost:8044 and sign in with `OCTOS_ADMIN_TOKEN`. `compose.yml`
+explains the model variables and how to add more people with one-time login
+links.
+
 ## Run locally
 
 ### First time, against a real Octos server
