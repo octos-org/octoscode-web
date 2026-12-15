@@ -551,6 +551,8 @@ export function createInventoryCommands(
   sessionId: string,
   profileId: string,
   capabilities: UiProtocolCapabilities,
+  /** Octos 3.0 names a connector by `id` and takes its transport whole. */
+  slim = false,
 ) {
   function available(method: string) {
     if (!supportsMethod(capabilities, method))
@@ -600,6 +602,11 @@ export function createInventoryCommands(
       throw new Error("Invalid or wrong-scope Chat connector response");
     return access;
   }
+  function target(connectorId: string) {
+    return slim
+      ? { id: connectorId }
+      : { session_id: sessionId, connector_id: connectorId };
+  }
   async function manage(
     method: string,
     params: Record<string, unknown>,
@@ -637,10 +644,15 @@ export function createInventoryCommands(
     ): Promise<McpConnectorMutation> {
       if (!nonempty(name) || !nonempty(url))
         throw new Error("A connector name and URL are required");
-      return manage(MCP_CONNECTOR_METHODS.CREATE, {
-        session_id: sessionId,
-        connector: { transport: "http", name, url },
-      });
+      return manage(
+        MCP_CONNECTOR_METHODS.CREATE,
+        slim
+          ? { profile_id: profileId, name, transport: { type: "http", url } }
+          : {
+              session_id: sessionId,
+              connector: { transport: "http", name, url },
+            },
+      );
     },
     /** Stdio takes only an operator allowlist entry, never a command. */
     async createStdioConnector(
@@ -669,21 +681,30 @@ export function createInventoryCommands(
         (patch.url !== undefined && !nonempty(patch.url))
       )
         throw new Error("A valid connector id and patch are required");
-      return manage(MCP_CONNECTOR_METHODS.UPDATE, {
-        session_id: sessionId,
-        connector_id: connectorId,
-        patch: {
-          ...(patch.name === undefined ? {} : { name: patch.name }),
-          ...(patch.url === undefined ? {} : { url: patch.url }),
-        },
-      });
+      const name = patch.name === undefined ? {} : { name: patch.name };
+      return manage(
+        MCP_CONNECTOR_METHODS.UPDATE,
+        slim
+          ? {
+              id: connectorId,
+              ...name,
+              ...(patch.url === undefined
+                ? {}
+                : { transport: { type: "http", url: patch.url } }),
+            }
+          : {
+              session_id: sessionId,
+              connector_id: connectorId,
+              patch: {
+                ...name,
+                ...(patch.url === undefined ? {} : { url: patch.url }),
+              },
+            },
+      );
     },
     async deleteConnector(connectorId: string): Promise<McpConnectorMutation> {
       if (!nonempty(connectorId)) throw new Error("A connector id is required");
-      return manage(MCP_CONNECTOR_METHODS.DELETE, {
-        session_id: sessionId,
-        connector_id: connectorId,
-      });
+      return manage(MCP_CONNECTOR_METHODS.DELETE, target(connectorId));
     },
     async setConnectorEnabled(
       connectorId: string,
@@ -692,8 +713,7 @@ export function createInventoryCommands(
       if (!nonempty(connectorId) || typeof enabled !== "boolean")
         throw new Error("A connector id and enabled state are required");
       return manage(MCP_CONNECTOR_METHODS.SET_ENABLED, {
-        session_id: sessionId,
-        connector_id: connectorId,
+        ...target(connectorId),
         enabled,
       });
     },
@@ -701,10 +721,7 @@ export function createInventoryCommands(
       connectorId: string,
     ): Promise<McpConnectorMutation> {
       if (!nonempty(connectorId)) throw new Error("A connector id is required");
-      return manage(MCP_CONNECTOR_METHODS.RECONNECT, {
-        session_id: sessionId,
-        connector_id: connectorId,
-      });
+      return manage(MCP_CONNECTOR_METHODS.RECONNECT, target(connectorId));
     },
     /** Without a return address the server falls back to a pasted callback. */
     async startOAuth(

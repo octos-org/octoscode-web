@@ -25,6 +25,7 @@ import {
 } from "react";
 import {
   CheckIcon,
+  CronIcon,
   FileIcon,
   GearIcon,
   SearchIcon,
@@ -112,6 +113,9 @@ export interface ProductSidebarProps {
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
   onRecentOutputs?: (() => void) | undefined;
+  goalsAvailable?: boolean;
+  goalsActive?: boolean;
+  onGoals?: (() => void) | undefined;
   onSharedWorkspaces?: (() => void) | undefined;
   sharedByRoot?: ReadonlyMap<string, SharedWorkspace> | undefined;
   /** N86: opens the search palette, the Ctrl+K of a phone. */
@@ -211,6 +215,9 @@ export function ProductSidebar({
   recentOutputsAvailable = false,
   recentOutputsActive = false,
   onRecentOutputs,
+  goalsAvailable = false,
+  goalsActive = false,
+  onGoals,
   onSharedWorkspaces,
   sharedByRoot,
   onSearchEverything,
@@ -1857,6 +1864,19 @@ export function ProductSidebar({
           >
             <FileIcon />
             {!collapsed ? <span>{t("Recent outputs")}</span> : null}
+          </button>
+        ) : null}
+        {goalsAvailable && onGoals ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${goalsActive ? styles.settingsActive : ""}`}
+            aria-current={goalsActive ? "page" : undefined}
+            aria-label={t("Goals")}
+            title={collapsed ? t("Goals") : undefined}
+            onClick={onGoals}
+          >
+            <CronIcon />
+            {!collapsed ? <span>{t("Goals")}</span> : null}
           </button>
         ) : null}
         {onHelp ? (

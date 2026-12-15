@@ -127,6 +127,7 @@ const loadCodingResponses = () => import("./coding.ts");
 const loadTaskResults = () => import("./task-results.ts");
 const loadSessionStatus = () => import("./session-status-result.ts");
 const loadOnboardingResponses = () => import("./onboarding.ts");
+const loadNextLlm = () => import("./next-llm.ts");
 const loadWorkspaceResponses = () => import("./workspace.ts");
 const loadWorkspaceBrowseResponses = () => import("./workspace-browse.ts");
 const loadWorkspaceResults = () => import("./workspace-results.ts");
@@ -256,6 +257,8 @@ export class OctosUiClient {
   private isSlimServer = false;
   private lastCapabilities: UiProtocolCapabilities | null = null;
   private readonly turnIdAliases = new Map<string, string>();
+  /** Octos 3.0 reports usage per turn; the composer shows the session's sum. */
+  private readonly sessionTokens = new Map<string, Record<string, number>>();
   private readonly clientToServerTurnId = new Map<string, string>();
   private readonly pendingTurnAliases = new Map<string, string>();
 
@@ -347,6 +350,11 @@ export class OctosUiClient {
     return () => this.statusListeners.delete(listener);
   }
 
+  async goalCommands() {
+    const { createGoalCommands } = await import("./goals.ts");
+    return createGoalCommands(this.invoke);
+  }
+
   async inventoryCommands(
     sessionId: string,
     profileId: string,
@@ -358,6 +366,7 @@ export class OctosUiClient {
       sessionId,
       profileId,
       capabilities,
+      this.isSlimServer,
     );
   }
 
@@ -558,9 +567,73 @@ export class OctosUiClient {
     return this.validatedRequest(
       CORE_UI_METHODS.SESSION_HYDRATE,
       params,
-      async (value) =>
-        (await import("./hydrate.ts")).parseSessionHydrateResult(value),
+      async (value) => {
+        if (
+          this.isSlimServer &&
+          isRecord(value) &&
+          Array.isArray(value.messages)
+        ) {
+          this.sessionTokens.delete(params.session_id);
+          this.addSessionTokens(
+            params.session_id,
+            value.messages.map((message) =>
+              isRecord(message) ? message.usage : undefined,
+            ),
+          );
+        }
+        return (await import("./hydrate.ts")).parseSessionHydrateResult(value);
+      },
     );
+  }
+
+  /**
+   * Adds turn usage to the session's sum and announces it the way 2.x Core
+   * did (`progress/updated` token_cost_update). Octos 3.0 counts cached
+   * prompt tokens apart from input; the composer counts them as input.
+   */
+  private addSessionTokens(sessionId: string, usages: unknown[]): void {
+    const sum = this.sessionTokens.get(sessionId) ?? {};
+    let changed = false;
+    for (const usage of usages) {
+      if (!isRecord(usage)) continue;
+      for (const key of [
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+      ])
+        if (typeof usage[key] === "number")
+          sum[key] = (sum[key] ?? 0) + usage[key];
+      changed = true;
+    }
+    if (!changed) return;
+    this.sessionTokens.set(sessionId, sum);
+    const notification = this.sessionTokenCost(sessionId)!;
+    for (const listener of this.notificationListeners) listener(notification);
+  }
+
+  /**
+   * The session's token sum so far, as 2.x announced it. A session that is
+   * still opening drops the announcement, so it reads this once hydrated.
+   */
+  sessionTokenCost(sessionId: string) {
+    const sum = this.sessionTokens.get(sessionId);
+    if (!sum) return null;
+    return {
+      jsonrpc: "2.0" as const,
+      method: CORE_UI_METHODS.PROGRESS_UPDATED,
+      params: {
+        session_id: sessionId,
+        metadata: {
+          kind: "token_cost_update",
+          token_cost: {
+            ...sum,
+            input_tokens:
+              (sum.input_tokens ?? 0) + (sum.cache_read_tokens ?? 0),
+          },
+        },
+      },
+    };
   }
 
   async startTurn(params: TurnStartParams): Promise<unknown> {
@@ -891,6 +964,24 @@ export class OctosUiClient {
     );
   }
 
+  /** Octos 3.0 `session/search`: title and message text across the profile's sessions. */
+  async searchSessions(query: string, limit = 20) {
+    const value = await this.request("session/search", { query, limit });
+    const hits = isRecord(value) && Array.isArray(value.hits) ? value.hits : [];
+    return hits.filter(isRecord).flatMap((hit) =>
+      typeof hit.session_id === "string" && typeof hit.snippet === "string"
+        ? [
+            {
+              sessionId: hit.session_id,
+              inMessage: hit.matched_in === "message",
+              // The server marks the matched words **like this**.
+              snippet: hit.snippet.replaceAll("**", ""),
+            },
+          ]
+        : [],
+    );
+  }
+
   async searchSessionHistory(params: HistorySearchParams) {
     return this.validatedRequest(SESSION_HISTORY_SEARCH, params, (value) =>
       parseHistoryPage(value, params),
@@ -900,11 +991,29 @@ export class OctosUiClient {
   async listSessions(
     params: SessionListParams = {},
   ): Promise<SessionListResult> {
+    const { cwd, profile_id } = params;
+    // Octos 3.0 lists by `workspace_root` and returns every profile's
+    // sessions, opened-but-empty ones too; keeping this profile's sessions
+    // that have messages attests the scope 2.x Core attested.
+    const scoped = this.isSlimServer && cwd && profile_id;
     return this.validatedRequest(
       CORE_UI_METHODS.SESSION_LIST,
-      params,
+      scoped ? { workspace_root: cwd } : params,
       async (value) =>
-        (await loadWorkspaceResults()).parseSessionListResult(value),
+        (await loadWorkspaceResults()).parseSessionListResult(
+          scoped && isRecord(value) && Array.isArray(value.sessions)
+            ? {
+                sessions: value.sessions.filter(
+                  (row) =>
+                    isRecord(row) &&
+                    row.profile_id === profile_id &&
+                    row.message_count !== 0,
+                ),
+                workspace_root: cwd,
+                profile_id,
+              }
+            : value,
+        ),
     );
   }
 
@@ -1043,8 +1152,7 @@ export class OctosUiClient {
     return this.validatedRequest(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_CATALOG,
       {},
-      async (value) =>
-        (await loadOnboardingResponses()).parseLlmCatalogResult(value),
+      async (value) => (await loadNextLlm()).catalogFromNext(value),
     );
   }
 
@@ -1053,12 +1161,9 @@ export class OctosUiClient {
   ): Promise<ProfileLlmListResult> {
     return this.validatedRequest(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_LIST,
-      params,
+      params.profile_id ? { profile_id: params.profile_id } : {},
       async (value) =>
-        (await loadOnboardingResponses()).parseProfileLlmListResult(
-          value,
-          params.session_id,
-        ),
+        (await loadNextLlm()).sessionModelsFromNext(value, params.session_id),
     );
   }
 
@@ -1069,60 +1174,119 @@ export class OctosUiClient {
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_LIST,
       params,
       async (value) =>
-        (await loadOnboardingResponses()).parseProfileLlmConfigResult(value),
+        (await loadNextLlm()).configFromNext(value, params.profile_id ?? ""),
     );
   }
 
+  /** Octos 3.0 has one default model per profile; the session follows it. */
   async selectProfileModel(
     params: ProfileLlmSelectParams,
   ): Promise<ProfileLlmSelectResult> {
-    return this.validatedRequest(
-      APPUI_ONBOARDING_METHODS.PROFILE_LLM_SELECT,
-      params,
-      async (value) =>
-        (await loadOnboardingResponses()).parseProfileLlmSelectResult(value),
-    );
+    await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_SELECT, {
+      ...(params.profile_id ? { profile_id: params.profile_id } : {}),
+      model: params.model_id,
+    });
+    return {
+      session_id: params.session_id,
+      selected: {
+        model: params.model_id,
+        provider: params.family_id,
+        title: params.model_id,
+        family: params.family_id,
+        ...(params.route_id ? { route: params.route_id } : {}),
+        selected: true,
+        available: true,
+      },
+      applied: true,
+    };
   }
 
+  /** Drops one model from its route, and the route once it has none left. */
   async deleteProfileModel(
     params: ProfileLlmDeleteParams,
   ): Promise<ProfileLlmDeleteResult> {
-    return this.validatedRequest(
-      APPUI_ONBOARDING_METHODS.PROFILE_LLM_DELETE,
-      params,
-      async (value) =>
-        (await loadOnboardingResponses()).parseProfileLlmDeleteResult(value),
+    const next = await loadNextLlm();
+    const route = next.savedRoute(
+      await this.nextProfileModels(params.profile_id),
+      params.route_id,
     );
+    if (!route) throw new Error("That model is no longer configured.");
+    const models = route.models.filter((model) => model !== params.model_id);
+    if (models.length)
+      await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_UPSERT, {
+        ...route,
+        ...(params.profile_id ? { profile_id: params.profile_id } : {}),
+        models,
+      });
+    else
+      await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_DELETE, {
+        id: route.id,
+      });
+    const config = await this.readProfileLlmConfig(
+      params.profile_id ? { profile_id: params.profile_id } : {},
+    );
+    return { ...config, applied: true };
   }
 
   async fetchLlmModels(
     params: LlmFetchModelsParams,
   ): Promise<LlmFetchModelsResult> {
+    const next = await loadNextLlm();
+    const saved = next.savedRoute(
+      await this.nextProfileModels(params.profile_id),
+      params.selection.route.route_id,
+    );
     return this.validatedRequest(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_FETCH_MODELS,
-      params,
-      async (value) =>
-        (await loadOnboardingResponses()).parseLlmFetchModelsResult(value),
+      next.probeParams(params, saved),
+      (value) => next.fetchFromNext(value, params),
       LLM_PROBE_TIMEOUT_MS,
     );
   }
 
   async testLlmProfile(params: LlmProvisionParams): Promise<LlmTestResult> {
+    const next = await loadNextLlm();
+    const saved = next.savedRoute(
+      await this.nextProfileModels(params.profile_id),
+      params.selection.route.route_id,
+    );
     return this.validatedRequest(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_TEST,
-      params,
-      async (value) =>
-        (await loadOnboardingResponses()).parseLlmTestResult(value),
+      next.probeParams(params, saved),
+      (value) => next.testFromNext(value, params.profile_id ?? ""),
       LLM_PROBE_TIMEOUT_MS,
     );
   }
 
+  /** Adds the model to its saved route (or a new one), then makes it the default when asked. */
   async upsertLlmProfile(params: LlmProvisionParams): Promise<LlmUpsertResult> {
-    return this.validatedRequest(
+    const next = await loadNextLlm();
+    const saved = next.savedRoute(
+      await this.nextProfileModels(params.profile_id),
+      params.selection.route.route_id,
+    );
+    const model = params.selection.model_id;
+    const models = saved?.models.includes(model)
+      ? saved.models
+      : [...(saved?.models ?? []), model];
+    await this.request(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_UPSERT,
-      params,
-      async (value) =>
-        (await loadOnboardingResponses()).parseLlmUpsertResult(value),
+      next.upsertParams(params, saved, models),
+    );
+    if (params.set_primary !== false)
+      await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_SELECT, {
+        ...(params.profile_id ? { profile_id: params.profile_id } : {}),
+        model,
+      });
+    return { profile_id: params.profile_id ?? "", applied: true };
+  }
+
+  private async nextProfileModels(profileId: string | undefined) {
+    return (await loadNextLlm()).readNextProfileModels(
+      await this.request(
+        APPUI_ONBOARDING_METHODS.PROFILE_LLM_LIST,
+        profileId ? { profile_id: profileId } : {},
+      ),
     );
   }
 
@@ -1252,6 +1416,15 @@ export class OctosUiClient {
     if (frame.kind === "notification") {
       const normalized = this.normalizeNotification(frame.value);
       for (const listener of this.notificationListeners) listener(normalized);
+      const params = frame.value.params;
+      if (
+        this.isSlimServer &&
+        frame.value.method === CORE_UI_METHODS.TURN_COMPLETED &&
+        isRecord(params) &&
+        typeof params.session_id === "string" &&
+        isRecord(params.payload)
+      )
+        this.addSessionTokens(params.session_id, [params.payload.usage]);
       return;
     }
 
@@ -1375,7 +1548,10 @@ export class OctosUiClient {
             ...base,
             ...(usage
               ? {
-                  input_tokens: usage.input_tokens,
+                  // Cached prompt tokens are part of the input here, as in 2.x.
+                  input_tokens:
+                    Number(usage.input_tokens ?? 0) +
+                    Number(usage.cache_read_tokens ?? 0),
                   output_tokens: usage.output_tokens,
                   cache_read_tokens: usage.cache_read_tokens,
                 }

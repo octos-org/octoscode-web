@@ -6,6 +6,7 @@ import {
   SESSION_HISTORY_SEARCH,
   supportsSnapshotShares,
 } from "@octos-org/octoscode-client/protocol";
+import { GOAL_METHODS, type Goal } from "@octos-org/octoscode-client/goals";
 import "./styles.css";
 import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
@@ -527,6 +528,10 @@ const ConnectorsSettingsContent = lazyNamed(
   () => import("../features/connectors/ConnectorsSettingsContent.tsx"),
   (module) => module.ConnectorsSettingsContent,
 );
+const GoalsPage = lazyNamed(
+  () => import("../features/goals/GoalsPage.tsx"),
+  (module) => module.GoalsPage,
+);
 const RecentOutputsPage = lazyNamed(
   () => import("../features/recent-outputs/RecentOutputsPage.tsx"),
   (module) => module.RecentOutputsPage,
@@ -885,7 +890,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setSettingsOpen(true);
   };
   const [productRoute, setProductRoute] = useState<
-    "discover" | "recent-outputs" | null
+    "discover" | "recent-outputs" | "goals" | null
   >(null);
   const [discoveryChoice, setDiscoveryChoice] = useState<{
     authority: string;
@@ -899,6 +904,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setDiscoveryChoice(null);
   const discoverRouteActive = productRoute === "discover";
   const recentOutputsRouteActive = productRoute === "recent-outputs";
+  const goalsRouteActive = productRoute === "goals";
   const [revealTurnId, setRevealTurnId] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(() => {
     try {
@@ -4357,6 +4363,40 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     revealRemoteSession();
     return true;
   };
+  const openGoalSession = async (goal: Goal) => {
+    const key = workspaceSessionKey(
+      goal.workspaceRoot,
+      goal.profileId,
+      goal.sessionId,
+    );
+    // The goal's session may not be listed yet (a new goal, a fresh tab).
+    const opened = navigableSessions.some(
+      (item) =>
+        workspaceSessionKey(
+          item.workspaceRoot,
+          item.profileId,
+          item.sessionId,
+        ) === key,
+    )
+      ? await openProductSession(key)
+      : !navigationBlocked &&
+        !activeTurnId &&
+        (await workspaceProduct.openSession({
+          sessionId: goal.sessionId,
+          profileId: goal.profileId,
+          cwd: goal.workspaceRoot,
+          resolveLaunch: false,
+        })) === "opened";
+    if (!opened) return;
+    if (twoModes) setWorkMode("code");
+    setProductRoute(null);
+    setSettingsOpen(false);
+    revealRemoteSession();
+  };
+  const goalCommands = useMemo(
+    () => (goalsRouteActive ? protocol.client?.goalCommands() : undefined),
+    [goalsRouteActive, protocol.client],
+  );
   const dismissSavedLink = () => {
     setSavedLink(null);
     setSavedLinkError(null);
@@ -6227,6 +6267,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 ),
               )}
               recentOutputsActive={recentOutputsRouteActive}
+              goalsAvailable={Boolean(
+                protocol.client &&
+                supportsMethod(session.capabilities, GOAL_METHODS.LIST),
+              )}
+              goalsActive={goalsRouteActive}
+              onGoals={() => {
+                if (compact) setSidebarCollapsed(true);
+                setProductRoute("goals");
+                setSettingsOpen(false);
+              }}
               onRecentOutputs={() => {
                 if (compact) setSidebarCollapsed(true);
                 setRecentOutputPick(null);
@@ -8063,6 +8113,37 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               </Suspense>
             </div>
           )}
+          {goalsRouteActive ? (
+            <div className="conversation recent-outputs-pane">
+              <header className="conversation-header">
+                <button
+                  type="button"
+                  className="scheduled-back"
+                  onClick={onBackFromProductRoute}
+                >
+                  {t("Back")}
+                </button>
+              </header>
+              {goalCommands ? (
+                <Suspense fallback={<DeferredSurface label="Loading goals…" />}>
+                  <GoalsPage
+                    key={protocol.authorityKey}
+                    commands={goalCommands}
+                    workspaceRoot={activeWorkspacePath || null}
+                    workspaceName={activeWorkspaceName}
+                    onOpenSession={(goal) => void openGoalSession(goal)}
+                    onCreated={() =>
+                      setCatalogRefreshNonce((nonce) => nonce + 1)
+                    }
+                  />
+                </Suspense>
+              ) : (
+                <p className="product-route-note">
+                  {t("Connect to a server to see goals.")}
+                </p>
+              )}
+            </div>
+          ) : null}
           {recentOutputsRouteActive ? (
             <div className="conversation recent-outputs-pane">
               <header className="conversation-header">
@@ -8316,6 +8397,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             available: settingsAvailable,
             labels: translateLabels(SETTINGS_LABELS, t),
           }}
+          searchMessages={
+            protocol.client &&
+            supportsMethod(session.capabilities, "session/search")
+              ? protocol.client.searchSessions.bind(protocol.client)
+              : undefined
+          }
           commandsFor={(query) =>
             session.opened && !navigationPending
               ? commandSuggestions(`/${query}`, session.opened.capabilities)

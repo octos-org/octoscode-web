@@ -176,12 +176,7 @@ test("onboards an empty solo server from workspace creation", async ({
   expect(openedSessions()[0]!.session_id).toMatch(/^coding-2:api:web-[0-9a-f-]{36}$/i,);
   expect(providerTests().at(-1)).toMatchObject({
     api_key: "octoscode-web-keyless-probe",
-    selection: {
-      route: {
-        route_id: "custom-openai",
-        base_url: "http://127.0.0.1:11434/v1",
-      },
-    },
+    base_url: "http://127.0.0.1:11434/v1",
   });
   // prettier-ignore
   await expect(page.getByRole("heading", { name: "What can Octos help with?", exact: true, }),).toBeVisible();

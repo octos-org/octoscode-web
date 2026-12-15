@@ -57,6 +57,7 @@ export interface PaletteSetting {
 
 type Hit =
   | { kind: "session"; session: PaletteSession }
+  | { kind: "message"; session: PaletteSession; snippet: string }
   | { kind: "output"; record: RecentOutputRecord }
   | { kind: "template"; template: MyTemplate }
   | { kind: "setting"; setting: PaletteSetting }
@@ -70,6 +71,7 @@ export function SearchPalette({
   templates,
   settings,
   commandsFor,
+  searchMessages,
   onSession,
   onOutput,
   onTemplate,
@@ -101,6 +103,14 @@ export function SearchPalette({
   };
   /** Slash commands for a query; none without an open session. */
   commandsFor: (query: string) => readonly WebCommandSpec[];
+  /** The server's full-text session search, where it has one. */
+  searchMessages?:
+    | ((
+        query: string,
+      ) => Promise<
+        readonly { sessionId: string; inMessage: boolean; snippet: string }[]
+      >)
+    | undefined;
   onSession: (key: string) => void;
   onOutput: (record: RecentOutputRecord) => void;
   onTemplate: (template: MyTemplate) => void;
@@ -117,6 +127,26 @@ export function SearchPalette({
   const [found, setFound] = useState<
     readonly RecentOutputRecord[] | "loading" | "failed" | null
   >(null);
+  const [messages, setMessages] = useState<{
+    query: string;
+    hits: readonly { sessionId: string; inMessage: boolean; snippet: string }[];
+  } | null>(null);
+  // The parent passes a fresh function each render; search once per query.
+  const searchRef = useRef(searchMessages);
+  searchRef.current = searchMessages;
+  const canSearchMessages = Boolean(searchMessages);
+  useEffect(() => {
+    const search = searchRef.current;
+    if (!deferred || !search) return;
+    let current = true;
+    search(deferred).then(
+      (hits) => current && setMessages({ query: deferred, hits }),
+      () => current && setMessages({ query: deferred, hits: [] }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [deferred, canSearchMessages]);
   // Typing right after Ctrl+K lands here, not in the composer. The surface
   // has already noted where focus came from, so it still goes back there.
   useEffect(() => input.current?.focus(), []);
@@ -159,6 +189,22 @@ export function SearchPalette({
           .sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0))
           .map((session) => ({ kind: "session", session })),
       );
+      // Sessions found by their messages, beyond the titles matched above.
+      if (messages?.query === words) {
+        const byId = new Map(
+          sessions.map((session) => [sessionIdOf(session.key), session]),
+        );
+        add(
+          "messages",
+          t("In messages"),
+          messages.hits.flatMap((hit) => {
+            const session = byId.get(hit.sessionId);
+            return session && hit.inMessage
+              ? [{ kind: "message" as const, session, snippet: hit.snippet }]
+              : [];
+          }),
+        );
+      }
       add(
         "templates",
         t("My templates"),
@@ -196,7 +242,16 @@ export function SearchPalette({
         })),
       );
     return list;
-  }, [commandsFor, deferred, found, sessions, settings, t, templates]);
+  }, [
+    commandsFor,
+    deferred,
+    found,
+    messages,
+    sessions,
+    settings,
+    t,
+    templates,
+  ]);
   const hits = groups.flatMap((group) => group.hits);
   const current = Math.min(active, Math.max(0, hits.length - 1));
   useEffect(() => setActive(0), [deferred]);
@@ -211,7 +266,8 @@ export function SearchPalette({
     // Act once the palette has handed focus back, so the composer or dialog
     // the pick lands on keeps it.
     requestAnimationFrame(() => {
-      if (hit.kind === "session") onSession(hit.session.key);
+      if (hit.kind === "session" || hit.kind === "message")
+        onSession(hit.session.key);
       else if (hit.kind === "output") onOutput(hit.record);
       else if (hit.kind === "template") onTemplate(hit.template);
       else if (hit.kind === "setting") onSetting(hit.setting);
@@ -326,6 +382,8 @@ function hitKey(hit: Hit): string {
   switch (hit.kind) {
     case "session":
       return `s:${hit.session.key}`;
+    case "message":
+      return `m:${hit.session.key}`;
     case "output":
       return `o:${hit.record.id}`;
     case "template":
@@ -345,17 +403,31 @@ function describe(
   const [title, detail] =
     hit.kind === "session"
       ? [hit.session.title, hit.session.workspaceLabel]
-      : hit.kind === "output"
-        ? [hit.record.name, hit.record.workspaceLabel]
-        : hit.kind === "template"
-          ? [hit.template.name, hit.template.materials || hit.template.prompt]
-          : hit.kind === "setting"
-            ? [hit.setting.label, labels[hit.setting.section]]
-            : [`/${hit.command.name}`, t(hit.command.description)];
+      : hit.kind === "message"
+        ? [hit.session.title, hit.snippet]
+        : hit.kind === "output"
+          ? [hit.record.name, hit.record.workspaceLabel]
+          : hit.kind === "template"
+            ? [hit.template.name, hit.template.materials || hit.template.prompt]
+            : hit.kind === "setting"
+              ? [hit.setting.label, labels[hit.setting.section]]
+              : [`/${hit.command.name}`, t(hit.command.description)];
   return (
     <>
       <strong>{title}</strong>
       <small>{detail}</small>
     </>
   );
+}
+
+/** A palette session's key is `[workspace, profile, session id]` as JSON. */
+function sessionIdOf(key: string): string | undefined {
+  try {
+    const parts: unknown = JSON.parse(key);
+    return Array.isArray(parts) && typeof parts[2] === "string"
+      ? parts[2]
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }

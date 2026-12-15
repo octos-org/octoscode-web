@@ -17,6 +17,7 @@
     "./team-management": "./src/team-management.ts",
     "./media": "./src/media.ts",
     "./server-url": "./src/server-url.ts",
+    "./goals": "./src/goals.ts",
     "./admin": "./src/admin.ts",
     "./onboarding": "./src/onboarding.ts",
     "./workspace-browse": "./src/workspace-browse.ts",
