@@ -148,17 +148,7 @@ export type {
   WorkspaceListRefusalKind,
   WorkspaceListResult,
 } from "./workspace-browse.ts";
-export {
-  parseLlmCatalogResult,
-  parseLlmFetchModelsResult,
-  parseProfileLlmConfigResult,
-  parseProfileLlmDeleteResult,
-  parseProfileLlmListResult,
-  parseProfileLlmSelectResult,
-  parseLlmTestResult,
-  parseLlmUpsertResult,
-  parseLocalProfileCreateResult,
-} from "./onboarding.ts";
+export { parseLocalProfileCreateResult } from "./onboarding.ts";
 export {
   approvalDiffPreviewId,
   approvalResolutionId,

@@ -2824,6 +2824,51 @@ const catalog: Readonly<Record<string, string>> = {
     "按部署单价执行的单次带上限批准，与服务商实际账单可能存在差异。",
   "This spend approval is missing pricing bounds.":
     "该花费审批缺少价格上限信息。",
+  "In messages": "消息中",
+  Goals: "目标",
+  Goal: "目标",
+  "Octos works on a goal in its own session, one turn at a time: back to back, every few minutes, or on a cron schedule, until it reports the goal done or reaches the turn limit.":
+    "Octos 会在单独的会话里一轮一轮地推进目标：连续执行、每隔几分钟一次或按 cron 计划，直到它报告目标完成或达到轮数上限。",
+  "Keep the main branch green": "保持主分支测试全绿",
+  "Instructions for each turn": "每一轮的指令",
+  "Run the tests, fix the first failure you find, and say GOAL_COMPLETE when everything passes.":
+    "运行测试，修复发现的第一个失败；全部通过后回复 GOAL_COMPLETE。",
+  When: "何时运行",
+  "Back to back until done": "连续运行直到完成",
+  "Every few minutes": "每隔几分钟",
+  "On a cron schedule": "按 cron 计划",
+  "Minutes between turns": "每轮间隔（分钟）",
+  "Cron expression": "Cron 表达式",
+  "Turn limit": "轮数上限",
+  "Server default": "服务器默认",
+  "Runs in {workspace}": "在 {workspace} 中运行",
+  "Runs in the server's default workspace": "在服务器的默认工作区中运行",
+  "Create goal": "创建目标",
+  "Loading goals…": "正在加载目标…",
+  "No goals yet.": "还没有目标。",
+  Active: "进行中",
+  Paused: "已暂停",
+  "Cron {expression}": "Cron {expression}",
+  "Every {minutes} min": "每 {minutes} 分钟",
+  "Every {seconds} s": "每 {seconds} 秒",
+  "{done} of {limit} turns": "已运行 {done}/{limit} 轮",
+  Pause: "暂停",
+  Resume: "继续",
+  "Running…": "运行中…",
+  "Run a turn now": "立即运行一轮",
+  "Open session": "打开会话",
+  "Connect to a server to see goals.": "连接服务器后即可查看目标。",
+  "Official extensions": "官方扩展",
+  "Install them on the machine that runs Octos, then refresh this page.":
+    "在运行 Octos 的机器上安装，然后刷新本页。",
+  Installed: "已安装",
+  "Browser automation, web fetch and web search.":
+    "浏览器自动化、网页抓取和网络搜索。",
+  "Create and read Word, Excel and PowerPoint files.":
+    "创建和读取 Word、Excel、PowerPoint 文件。",
+  "Text to speech and speech to text.": "文字转语音和语音转文字。",
+  "Talk to Octos from Telegram, Discord, Feishu, WeCom or Matrix. Runs as its own bridge, not as a connector.":
+    "通过 Telegram、Discord、飞书、企业微信或 Matrix 与 Octos 对话。它作为独立桥接程序运行，不是连接器。",
 };
 
 export default catalog;

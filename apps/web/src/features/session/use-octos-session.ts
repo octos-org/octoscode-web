@@ -1161,6 +1161,10 @@ export function useOctosSession({
     record.interactions.markRead(record.scope);
     setLaunch(EMPTY_LAUNCH_RUNTIME);
     const authority = record.runtime.currentAuthority();
+    // Octos 3.0 sums usage from the hydrate, before this record was selected.
+    const usage = authority?.client.sessionTokenCost?.(record.scope.sessionId);
+    const tokenCost = usage && parseTokenCostUpdate(usage);
+    if (tokenCost) workspaceController.observeTokenCost(tokenCost);
     if (authority?.client.status === "connected") {
       void codingSafetyController.refreshPermission(authority.client);
       void workspaceController.refresh(authority.client);
