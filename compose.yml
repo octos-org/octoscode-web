@@ -1,0 +1,56 @@
+# One command for octos + octoscode-web:
+#
+#   OCTOS_ADMIN_TOKEN=$(openssl rand -hex 24) \
+#   OCTOS_PROVIDER=openai OCTOS_MODEL=gpt-5 OCTOS_API_KEY=sk-... \
+#   docker compose up -d --build
+#
+# Then open http://localhost:8044 and sign in with OCTOS_ADMIN_TOKEN.
+#
+# Modes:
+# - Single user: sign in with the admin token above. (`octos serve --solo`
+#   passwordless login only works on a direct loopback connection, never
+#   behind this proxy.)
+# - Multi-user: add people with one-time login links:
+#     docker compose exec octos-serve octos user create alice@example.com --name Alice
+#     docker compose exec octos-serve octos user create-login-link alice@example.com --base-url http://localhost:8044
+#
+# Model: OCTOS_PROVIDER is openai (default), openai_compatible, anthropic,
+# gemini or oasp; OCTOS_BASE_URL overrides the provider's address. A route
+# saved later in the web settings takes precedence over these variables.
+
+services:
+  octos-serve:
+    build:
+      context: .
+      dockerfile: deploy/octos.Dockerfile
+      args:
+        OCTOS_REF: ${OCTOS_REF:-next}
+    restart: unless-stopped
+    environment:
+      OCTOS_ADMIN_TOKEN:
+        ${OCTOS_ADMIN_TOKEN:?set OCTOS_ADMIN_TOKEN to a long random secret}
+      OCTOS_PROVIDER: ${OCTOS_PROVIDER:-openai}
+      OCTOS_BASE_URL: ${OCTOS_BASE_URL:-}
+      OCTOS_MODEL: ${OCTOS_MODEL:-}
+      OCTOS_API_KEY: ${OCTOS_API_KEY:-}
+    volumes:
+      - octos-data:/data
+      - ${OCTOS_WORKSPACE:-octos-workspace}:/workspace
+    # Not published: only the web container reaches it.
+    expose:
+      - "8080"
+
+  octoscode-web:
+    build:
+      context: .
+      args:
+        OCTOS_UPSTREAM: octos-serve:8080
+    restart: unless-stopped
+    depends_on:
+      - octos-serve
+    ports:
+      - "${OCTOSCODE_PORT:-8044}:8080"
+
+volumes:
+  octos-data:
+  octos-workspace:
