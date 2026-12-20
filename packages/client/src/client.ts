@@ -38,6 +38,7 @@ import {
 } from "./skill-methods.ts";
 import { MCP_CONNECTOR_MANAGE_V1 } from "./inventory-methods.ts";
 import { createRequest, isRecord, parseIncomingFrame } from "./rpc.ts";
+import { UI_PROTOCOL_V2 } from "./contract.ts";
 import {
   CORE_UI_FEATURES,
   CORE_UI_METHODS,
@@ -553,11 +554,19 @@ export class OctosUiClient {
     return this.validatedRequest(
       CORE_UI_METHODS.SESSION_OPEN,
       wireParams,
-      async (value) =>
-        (await import("./session.ts")).parseSessionOpenResult(
+      async (value) => {
+        const parsed = (await import("./session.ts")).parseSessionOpenResult(
           value,
           this.lastCapabilities ?? undefined,
-        ),
+        );
+        if (
+          parsed?.opened.capabilities?.version.protocol ===
+          UI_PROTOCOL_V2.protocol
+        ) {
+          this.isSlimServer = true;
+        }
+        return parsed;
+      },
     );
   }
 
@@ -1022,18 +1031,20 @@ export class OctosUiClient {
       CORE_UI_METHODS.CONFIG_CAPABILITIES_LIST,
       {},
       async (value) => {
-        if (
-          isRecord(value) &&
-          isRecord(value.capabilities) &&
-          value.capabilities.version === undefined &&
-          typeof value.capabilities.protocol === "string"
-        ) {
-          this.isSlimServer = true;
-        }
         const parsed = (
           await loadWorkspaceResponses()
         ).parseConfigCapabilitiesListResult(value);
-        if (parsed) this.lastCapabilities = parsed.capabilities;
+        if (parsed) {
+          this.lastCapabilities = parsed.capabilities;
+          const isFlatSlimPayload =
+            isRecord(value) &&
+            isRecord(value.capabilities) &&
+            value.capabilities.version === undefined &&
+            typeof value.capabilities.protocol === "string";
+          this.isSlimServer =
+            parsed.capabilities.version.protocol === UI_PROTOCOL_V2.protocol ||
+            isFlatSlimPayload;
+        }
         return parsed;
       },
     );

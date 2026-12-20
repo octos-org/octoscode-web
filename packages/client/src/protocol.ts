@@ -42,6 +42,8 @@ export type { WorkMode } from "./work-mode.ts";
 export {
   coreProtocolCompatibilityError,
   SUPPORTED_OCTOS_CONTRACT,
+  SUPPORTED_UI_PROTOCOLS,
+  UI_PROTOCOL_V2,
 } from "./contract.ts";
 export {
   CORE_UI_FEATURES,
