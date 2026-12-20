@@ -16,13 +16,13 @@ DeepSeek Harness UI reference.
 - `@lezer/yaml@1.0.4` — MIT — https://github.com/lezer-parser/yaml
 - `@napi-rs/canvas-linux-x64-gnu@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
 - `@napi-rs/canvas@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
-- `@shikijs/core@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/engine-javascript@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/engine-oniguruma@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/langs@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/primitive@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/themes@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
-- `@shikijs/types@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/core@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/engine-javascript@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/engine-oniguruma@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/langs@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/primitive@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/themes@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
+- `@shikijs/types@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
 - `@shikijs/vscode-textmate@10.1.0` — MIT — https://github.com/shikijs/vscode-textmate
 - `@tesseract.js-data/chi_sim@1.0.0` — MIT — https://github.com/naptha/tessdata
 - `@tesseract.js-data/eng@1.0.0` — MIT — https://github.com/naptha/tessdata
@@ -52,7 +52,7 @@ DeepSeek Harness UI reference.
 - `decode-named-character-reference@1.3.0` — MIT — https://github.com/wooorm/decode-named-character-reference
 - `dequal@2.0.3` — MIT — https://github.com/lukeed/dequal
 - `devlop@1.1.0` — MIT — https://github.com/wooorm/devlop
-- `dompurify@3.5.0` — (MPL-2.0 OR Apache-2.0) — https://github.com/cure53/DOMPurify
+- `dompurify@3.5.1` — (MPL-2.0 OR Apache-2.0) — https://github.com/cure53/DOMPurify
 - `entities@6.0.1` — BSD-2-Clause — https://github.com/fb55/entities
 - `escape-string-regexp@5.0.0` — MIT — https://github.com/sindresorhus/escape-string-regexp
 - `estree-util-is-identifier-name@3.0.0` — MIT — https://github.com/syntax-tree/estree-util-is-identifier-name
@@ -150,7 +150,7 @@ DeepSeek Harness UI reference.
 - `remark-rehype@11.1.2` — MIT — https://github.com/remarkjs/remark-rehype
 - `remark-stringify@11.0.0` — MIT — https://remark.js.org
 - `scheduler@0.28.0` — MIT — https://react.dev/
-- `shiki@4.6.0` — MIT — https://github.com/shikijs/shiki#readme
+- `shiki@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
 - `space-separated-tokens@2.0.2` — MIT — https://github.com/wooorm/space-separated-tokens
 - `stringify-entities@4.0.4` — MIT — https://github.com/wooorm/stringify-entities
 - `style-to-js@1.1.21` — MIT — https://github.com/remarkablemark/style-to-js
@@ -399,14 +399,14 @@ Applies to:
 
 Applies to:
 
-- `@shikijs/core@4.6.0`
-- `@shikijs/engine-javascript@4.6.0`
-- `@shikijs/engine-oniguruma@4.6.0`
-- `@shikijs/langs@4.6.0`
-- `@shikijs/primitive@4.6.0`
-- `@shikijs/themes@4.6.0`
-- `@shikijs/types@4.6.0`
-- `shiki@4.6.0`
+- `@shikijs/core@4.6.1`
+- `@shikijs/engine-javascript@4.6.1`
+- `@shikijs/engine-oniguruma@4.6.1`
+- `@shikijs/langs@4.6.1`
+- `@shikijs/primitive@4.6.1`
+- `@shikijs/themes@4.6.1`
+- `@shikijs/types@4.6.1`
+- `shiki@4.6.1`
 
     ===== LICENSE =====
     MIT License
@@ -1059,7 +1059,7 @@ Applies to:
 
 Applies to:
 
-- `dompurify@3.5.0`
+- `dompurify@3.5.1`
 
     ===== LICENSE =====
     Apache License
