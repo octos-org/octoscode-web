@@ -337,7 +337,7 @@ export interface TaskOutputDelta {
   text: string;
 }
 
-export type PlanItemStatus = "pending" | "in_progress" | "completed";
+export type PlanItemStatus = "pending" | "in_progress" | "completed" | "failed";
 
 export interface PlanItem {
   id: string;

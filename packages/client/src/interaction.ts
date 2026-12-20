@@ -75,6 +75,174 @@ export function parseApprovalRequested(
   };
 }
 
+/** Normalize an Octos 3.0 slim `PendingApproval` payload into the 2.x notification shape. */
+export function normalizeSlimApprovalPayload(
+  payload: unknown,
+  base: Record<string, unknown> = {},
+): Record<string, unknown> | null {
+  if (!isRecord(payload)) return null;
+  const approvalId =
+    typeof payload.request_id === "string"
+      ? payload.request_id
+      : typeof payload.approval_id === "string"
+        ? payload.approval_id
+        : null;
+  if (!approvalId) return null;
+  const sessionId =
+    typeof base.session_id === "string"
+      ? base.session_id
+      : typeof payload.session_id === "string"
+        ? payload.session_id
+        : undefined;
+  const turnId =
+    typeof base.turn_id === "string"
+      ? base.turn_id
+      : typeof payload.turn_id === "string"
+        ? payload.turn_id
+        : undefined;
+  const toolName =
+    typeof payload.tool_name === "string" ? payload.tool_name : "Tool";
+  const input = isRecord(payload.input) ? payload.input : undefined;
+  const cmd =
+    typeof input?.cmd === "string"
+      ? input.cmd
+      : typeof input?.command === "string"
+        ? input.command
+        : undefined;
+  const filePath =
+    typeof input?.path === "string"
+      ? input.path
+      : typeof input?.file_path === "string"
+        ? input.file_path
+        : undefined;
+  const summary =
+    typeof payload.summary === "string" && payload.summary
+      ? payload.summary
+      : toolName;
+  const body =
+    filePath && !summary.includes(filePath)
+      ? `${summary} (${filePath})`
+      : summary;
+  const typedDetails = input
+    ? {
+        ...input,
+        ...(cmd
+          ? {
+              command: {
+                command_line: cmd,
+                ...(typeof input.cwd === "string" ? { cwd: input.cwd } : {}),
+              },
+            }
+          : {}),
+      }
+    : payload.input;
+  return {
+    ...base,
+    ...(sessionId ? { session_id: sessionId } : {}),
+    ...(turnId ? { turn_id: turnId } : {}),
+    approval_id: approvalId,
+    tool_name: toolName,
+    title: typeof payload.title === "string" ? payload.title : toolName,
+    body: typeof payload.body === "string" ? payload.body : body,
+    ...(typedDetails === undefined ? {} : { typed_details: typedDetails }),
+  };
+}
+
+/** Normalize an Octos 3.0 slim `PendingUserQuestion` payload into the 2.x notification shape. */
+export function normalizeSlimUserQuestionPayload(
+  payload: unknown,
+  base: Record<string, unknown> = {},
+): Record<string, unknown> | null {
+  if (!isRecord(payload)) return null;
+  const questionId =
+    typeof payload.request_id === "string"
+      ? payload.request_id
+      : typeof payload.question_id === "string"
+        ? payload.question_id
+        : null;
+  if (!questionId || !Array.isArray(payload.questions)) return null;
+  const sessionId =
+    typeof base.session_id === "string"
+      ? base.session_id
+      : typeof payload.session_id === "string"
+        ? payload.session_id
+        : undefined;
+  const turnId =
+    typeof base.turn_id === "string"
+      ? base.turn_id
+      : typeof payload.turn_id === "string"
+        ? payload.turn_id
+        : undefined;
+  const questions = payload.questions.filter(isRecord).map((item, index) => {
+    const rawOptions = Array.isArray(item.options) ? item.options : [];
+    const options = rawOptions
+      .map((option) => {
+        if (typeof option === "string") {
+          return { label: option, description: "" };
+        }
+        if (
+          isRecord(option) &&
+          typeof option.label === "string" &&
+          typeof option.description === "string"
+        ) {
+          return { label: option.label, description: option.description };
+        }
+        return null;
+      })
+      .filter(
+        (option): option is { label: string; description: string } =>
+          option !== null,
+      );
+    const header =
+      typeof item.header === "string" && item.header
+        ? item.header
+        : typeof item.id === "string" && item.id
+          ? item.id
+          : `Question ${index + 1}`;
+    const question = typeof item.question === "string" ? item.question : "";
+    return {
+      header,
+      question,
+      options,
+      multi_select: item.multi_select === true,
+      allow_free_text:
+        typeof item.allow_free_text === "boolean" ? item.allow_free_text : true,
+    };
+  });
+  if (!questions.length) return null;
+  const title =
+    typeof payload.title === "string" && payload.title
+      ? payload.title
+      : questions[0]!.question || "Question";
+  const body = typeof payload.body === "string" ? payload.body : "";
+  return {
+    ...base,
+    ...(sessionId ? { session_id: sessionId } : {}),
+    ...(turnId ? { turn_id: turnId } : {}),
+    question_id: questionId,
+    title,
+    body,
+    questions,
+  };
+}
+
+export function userQuestionResolutionId(
+  notification: RpcNotification,
+): string | null {
+  if (
+    notification.method !== "user_question/answered" &&
+    notification.method !== "user_question/cancelled"
+  ) {
+    return null;
+  }
+  if (!isRecord(notification.params)) return null;
+  if (typeof notification.params.question_id === "string")
+    return notification.params.question_id;
+  if (typeof notification.params.request_id === "string")
+    return notification.params.request_id;
+  return null;
+}
+
 export function approvalResolutionId(
   notification: RpcNotification,
 ): string | null {

@@ -138,12 +138,18 @@ const PROVIDERS: readonly {
     tag: "Local models through Ollama",
   },
   {
-    aliases: ["openai"],
+    aliases: ["openai", "openai-responses", "openai_responses"],
     keyUrl: "https://platform.openai.com/api-keys",
     keySteps: "console",
     defaultBaseUrl: "https://api.openai.com/v1",
     name: "OpenAI",
     tag: "GPT models from OpenAI",
+  },
+  {
+    aliases: ["openai_compatible", "oasp"],
+    keyless: true,
+    name: "Local model server",
+    tag: "A model server on your own machine",
   },
   {
     aliases: ["openrouter"],
@@ -160,10 +166,11 @@ const PROVIDERS: readonly {
     tag: "Custom model service configured as r9s",
   },
   {
-    aliases: ["vertex"],
+    aliases: ["vertex", "vertex-anthropic", "vertex_anthropic"],
     keyUrl:
       "https://cloud.google.com/vertex-ai/generative-ai/docs/start/api-keys",
     keySteps: "account",
+    defaultBaseUrl: "https://aiplatform.googleapis.com",
     name: "Google Vertex AI",
     tag: "Models through Google Cloud Vertex AI",
   },

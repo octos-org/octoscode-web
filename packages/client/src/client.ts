@@ -40,6 +40,10 @@ import { MCP_CONNECTOR_MANAGE_V1 } from "./inventory-methods.ts";
 import { createRequest, isRecord, parseIncomingFrame } from "./rpc.ts";
 import { UI_PROTOCOL_V2 } from "./contract.ts";
 import {
+  normalizeSlimApprovalPayload,
+  normalizeSlimUserQuestionPayload,
+} from "./interaction.ts";
+import {
   CORE_UI_FEATURES,
   CORE_UI_METHODS,
 } from "./generated/core-contract.ts";
@@ -282,6 +286,19 @@ export class OctosUiClient {
     return this.currentStatus;
   }
 
+  get isSlim(): boolean {
+    return this.isSlimServer;
+  }
+
+  /** Restore negotiated capabilities on a reconnected transport before `session/open`. */
+  seedCapabilities(capabilities: UiProtocolCapabilities | undefined): void {
+    if (!capabilities) return;
+    this.lastCapabilities = capabilities;
+    if (capabilities.version.protocol === UI_PROTOCOL_V2.protocol) {
+      this.isSlimServer = true;
+    }
+  }
+
   deliveredTextCommands(
     sessionId: string,
     capabilities: UiProtocolCapabilities,
@@ -310,7 +327,12 @@ export class OctosUiClient {
     capabilities: UiProtocolCapabilities,
   ) {
     const { createHistoryCommands } = await import("./history.ts");
-    return createHistoryCommands(this.invoke, sessionId, capabilities);
+    return createHistoryCommands(
+      this.invoke,
+      sessionId,
+      capabilities,
+      this.isSlimServer,
+    );
   }
 
   async steerCommands(sessionId: string, capabilities: UiProtocolCapabilities) {
@@ -666,7 +688,24 @@ export class OctosUiClient {
         typeof rec.filename === "string"
           ? rec.filename
           : handle.split("/").pop() || "file";
-      return { handle, filename };
+      const mimeType =
+        typeof rec.mime_type === "string" && rec.mime_type
+          ? rec.mime_type
+          : typeof rec.mime === "string" && rec.mime
+            ? rec.mime
+            : undefined;
+      const sizeBytes =
+        typeof rec.size_bytes === "number" &&
+        Number.isSafeInteger(rec.size_bytes) &&
+        rec.size_bytes >= 0
+          ? rec.size_bytes
+          : undefined;
+      return {
+        handle,
+        filename,
+        ...(mimeType ? { mime_type: mimeType } : {}),
+        ...(sizeBytes !== undefined ? { size_bytes: sizeBytes } : {}),
+      };
     });
     this.pendingTurnAliases.set(params.session_id, params.turn_id);
     try {
@@ -693,17 +732,27 @@ export class OctosUiClient {
   }
 
   getTurnState(params: TurnStateGetParams): Promise<TurnStateGetResult> {
+    const serverTurnId =
+      this.clientToServerTurnId.get(params.turn_id) ?? params.turn_id;
     return this.validatedRequest(
       CORE_UI_METHODS.TURN_STATE_GET,
-      params,
+      this.isSlimServer ? { session_id: params.session_id } : params,
       async (value) => {
         const result = (
           await import("./turn-state.ts")
-        ).parseTurnStateGetResult(value);
-        return result?.session_id === params.session_id &&
-          result.turn_id === params.turn_id
-          ? result
-          : null;
+        ).parseTurnStateGetResult(
+          value,
+          this.isSlimServer ? params.turn_id : undefined,
+        );
+        if (!result || result.session_id !== params.session_id) return null;
+        if (this.isSlimServer) {
+          const normalizedTurnId =
+            result.turn_id === serverTurnId ? params.turn_id : result.turn_id;
+          return normalizedTurnId === params.turn_id
+            ? { ...result, turn_id: params.turn_id }
+            : null;
+        }
+        return result.turn_id === params.turn_id ? result : null;
       },
     );
   }
@@ -736,6 +785,7 @@ export class OctosUiClient {
       sessionId,
       profileId,
       capabilities,
+      isSlimServer: this.isSlimServer,
     });
   }
 
@@ -826,6 +876,24 @@ export class OctosUiClient {
   respondUserQuestion(
     params: UserQuestionRespondParams,
   ): Promise<UserQuestionRespondResult> {
+    if (this.isSlimServer) {
+      return this.validatedRequest(
+        CORE_UI_METHODS.USER_QUESTION_RESPOND,
+        {
+          session_id: params.session_id,
+          request_id: params.question_id,
+          answers: params.answers,
+        },
+        (value) =>
+          isRecord(value) && value.ok === true
+            ? {
+                question_id: params.question_id,
+                accepted: true,
+                runtime_resumed: true,
+              }
+            : null,
+      );
+    }
     return this.validatedRequest(
       CORE_UI_METHODS.USER_QUESTION_RESPOND,
       params,
@@ -898,6 +966,7 @@ export class OctosUiClient {
         (await loadCodingResponses()).parseDiffPreviewGetResult(
           value,
           params.session_id,
+          params.preview_id,
         ),
     );
   }
@@ -1196,6 +1265,7 @@ export class OctosUiClient {
     await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_SELECT, {
       ...(params.profile_id ? { profile_id: params.profile_id } : {}),
       model: params.model_id,
+      ...(params.route_id ? { route_id: params.route_id } : {}),
     });
     return {
       session_id: params.session_id,
@@ -1275,6 +1345,12 @@ export class OctosUiClient {
     const saved = next.savedRoute(
       await this.nextProfileModels(params.profile_id),
       params.selection.route.route_id,
+      {
+        provider: params.selection.route.api_type || params.selection.family_id,
+        ...(params.selection.route.base_url
+          ? { baseUrl: params.selection.route.base_url }
+          : {}),
+      },
     );
     const model = params.selection.model_id;
     const models = saved?.models.includes(model)
@@ -1323,9 +1399,14 @@ export class OctosUiClient {
   async createWorkspaceFolder(
     params: WorkspaceCreateParams,
   ): Promise<WorkspaceCreateResult> {
+    const wireParams = this.isSlimServer
+      ? {
+          path: `${params.parent.replace(/\/+$/, "")}/${params.name.replace(/^\/+/, "")}`,
+        }
+      : params;
     return this.validatedRequest(
       APPUI_WORKSPACE_BROWSE_METHODS.WORKSPACE_CREATE,
-      params,
+      wireParams,
       async (value) =>
         (await loadWorkspaceBrowseResponses()).parseWorkspaceCreateResult(
           value,
@@ -1430,7 +1511,8 @@ export class OctosUiClient {
       const params = frame.value.params;
       if (
         this.isSlimServer &&
-        frame.value.method === CORE_UI_METHODS.TURN_COMPLETED &&
+        (frame.value.method === CORE_UI_METHODS.TURN_COMPLETED ||
+          frame.value.method === CORE_UI_METHODS.TURN_ERROR) &&
         isRecord(params) &&
         typeof params.session_id === "string" &&
         isRecord(params.payload)
@@ -1553,6 +1635,10 @@ export class OctosUiClient {
         };
       case CORE_UI_METHODS.TURN_COMPLETED: {
         const usage = isRecord(payload.usage) ? payload.usage : undefined;
+        const totalIn = usage
+          ? Number(usage.input_tokens ?? 0) +
+            Number(usage.cache_read_tokens ?? 0)
+          : undefined;
         return {
           ...notification,
           params: {
@@ -1560,10 +1646,10 @@ export class OctosUiClient {
             ...(usage
               ? {
                   // Cached prompt tokens are part of the input here, as in 2.x.
-                  input_tokens:
-                    Number(usage.input_tokens ?? 0) +
-                    Number(usage.cache_read_tokens ?? 0),
+                  input_tokens: totalIn,
                   output_tokens: usage.output_tokens,
+                  tokens_in: totalIn,
+                  tokens_out: usage.output_tokens,
                   cache_read_tokens: usage.cache_read_tokens,
                 }
               : {}),
@@ -1598,7 +1684,7 @@ export class OctosUiClient {
       case CORE_UI_METHODS.APPROVAL_REQUESTED:
         return {
           ...notification,
-          params: {
+          params: normalizeSlimApprovalPayload(payload, base) ?? {
             ...base,
             approval_id: payload.request_id,
             tool_name: payload.tool_name,
@@ -1619,6 +1705,24 @@ export class OctosUiClient {
             ...base,
             ...payload,
             approval_id: payload.request_id ?? payload.approval_id,
+          },
+        };
+      case CORE_UI_METHODS.USER_QUESTION_REQUESTED:
+        return {
+          ...notification,
+          params: normalizeSlimUserQuestionPayload(payload, base) ?? {
+            ...base,
+            ...payload,
+          },
+        };
+      case "user_question/answered":
+      case "user_question/cancelled":
+        return {
+          ...notification,
+          params: {
+            ...base,
+            ...payload,
+            question_id: payload.request_id ?? payload.question_id,
           },
         };
       case CORE_UI_METHODS.PLAN_UPDATED:

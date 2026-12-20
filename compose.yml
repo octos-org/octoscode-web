@@ -14,9 +14,10 @@
 #     docker compose exec octos-serve octos user create alice@example.com --name Alice
 #     docker compose exec octos-serve octos user create-login-link alice@example.com --base-url http://localhost:8044
 #
-# Model: OCTOS_PROVIDER is openai (default), openai_compatible, anthropic,
-# gemini or oasp; OCTOS_BASE_URL overrides the provider's address. A route
-# saved later in the web settings takes precedence over these variables.
+# Model: OCTOS_PROVIDER is openai (default), openai-responses, openai_compatible,
+# anthropic, gemini, vertex, vertex-anthropic or oasp; OCTOS_BASE_URL overrides
+# the provider's address. A route saved later in the web settings takes precedence
+# over these variables.
 
 services:
   octos-serve:
@@ -33,6 +34,8 @@ services:
       OCTOS_BASE_URL: ${OCTOS_BASE_URL:-}
       OCTOS_MODEL: ${OCTOS_MODEL:-}
       OCTOS_API_KEY: ${OCTOS_API_KEY:-}
+      OCTOS_CORS_ORIGINS: ${OCTOS_CORS_ORIGINS:-}
+      OCTOS_ALLOW_PRIVATE_URLS: ${OCTOS_ALLOW_PRIVATE_URLS:-}
     volumes:
       - octos-data:/data
       - ${OCTOS_WORKSPACE:-octos-workspace}:/workspace

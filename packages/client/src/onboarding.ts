@@ -213,6 +213,29 @@ export function parseLocalProfileCreateResult(
   value: unknown,
 ): LocalProfileCreateResult | null {
   if (!isRecord(value)) return null;
+  // v3-slim: { profile: { id, display_name, ... }, user: { id, ... }, created }
+  if (
+    value.profile_id === undefined &&
+    isRecord(value.profile) &&
+    isRecord(value.user) &&
+    typeof value.created === "boolean"
+  ) {
+    const profileId = text(value.profile.id);
+    const userId = text(value.user.id);
+    const name =
+      text(value.profile.display_name) ??
+      text(value.profile.name) ??
+      text(value.user.name) ??
+      profileId;
+    if (!profileId || !userId || !name) return null;
+    return {
+      profile_id: profileId,
+      user_id: userId,
+      name,
+      created: value.created,
+      runtime_mode: "solo",
+    };
+  }
   const profileId = text(value.profile_id);
   const userId = text(value.user_id);
   const name = text(value.name);

@@ -1206,6 +1206,13 @@ export class ActiveSessionRuntime<
           }
         : undefined;
     const authority = this.#replaceTransport(target.config, retainedSession);
+    if (
+      retainedSession?.capabilities &&
+      "seedCapabilities" in authority.client &&
+      typeof authority.client.seedCapabilities === "function"
+    ) {
+      authority.client.seedCapabilities(retainedSession.capabilities);
+    }
     this.#publish();
     try {
       await authority.client.connect();

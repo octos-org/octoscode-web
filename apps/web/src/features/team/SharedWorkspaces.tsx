@@ -178,12 +178,13 @@ function SharedFiles({
     signal?.throwIfAborted();
     const { origin } = httpUrl(endpoint);
     const url = new URL(links[mode], origin);
-    if (
-      url.origin !== origin ||
-      url.username ||
-      url.password ||
-      !url.pathname.startsWith("/api/team/" + mode + "/")
-    ) {
+    const validPath =
+      url.pathname.startsWith("/api/team/" + mode + "/") ||
+      url.pathname.startsWith(
+        `/api/team/${encodeURIComponent(workspace.id)}/`,
+      ) ||
+      url.pathname.startsWith(`/api/team/${workspace.id}/`);
+    if (url.origin !== origin || url.username || url.password || !validPath) {
       throw new Error("Invalid shared file URL");
     }
     const response = await serverFetch({}, url, signal ? { signal } : {});

@@ -141,14 +141,14 @@ export function parseWorkspaceListResult(
     typeof value.current_path === "string"
   ) {
     const canonicalPath = path(value.current_path);
-    if (!canonicalPath || value.entries.length > WORKSPACE_BROWSE_MAX_ENTRIES)
-      return null;
+    if (!canonicalPath) return null;
     let parentPath: string | null = null;
     if (value.parent_path !== null && value.parent_path !== undefined) {
       parentPath = path(value.parent_path);
       if (!parentPath) return null;
     }
     const entries: WorkspaceFolderEntry[] = [];
+    let truncated = false;
     for (const source of value.entries) {
       if (!isRecord(source)) continue;
       if (source.kind !== undefined && source.kind !== "dir") continue;
@@ -156,6 +156,10 @@ export function parseWorkspaceListResult(
       const entryPath = path(source.path);
       if (!name || !entryPath || name.includes("/") || name.includes("\\"))
         continue;
+      if (entries.length >= WORKSPACE_BROWSE_MAX_ENTRIES) {
+        truncated = true;
+        break;
+      }
       entries.push({
         name,
         path: entryPath,
@@ -167,7 +171,7 @@ export function parseWorkspaceListResult(
       parent_path: parentPath,
       writable: true,
       entries,
-      truncated: false,
+      truncated,
       hidden_skipped: 0,
     };
   }

@@ -1946,7 +1946,8 @@ export function useOctosSession({
           typeof raw.title === "string" &&
           (raw.status === "pending" ||
             raw.status === "in_progress" ||
-            raw.status === "completed")
+            raw.status === "completed" ||
+            raw.status === "failed")
             ? [{ id: raw.id, title: raw.title, status: raw.status }]
             : [],
       );

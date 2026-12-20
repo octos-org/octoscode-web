@@ -452,9 +452,17 @@ export function parseMcpConnectorMutation(
   return {
     ...(connector ? { connector } : {}),
     ...(runtime ? { runtime } : {}),
-    created: value.created === true,
-    deleted: value.deleted === true,
-    listed: isRecord(value.status),
+    created:
+      value.created === true ||
+      (value.created === undefined && connector !== null),
+    deleted:
+      value.deleted === true ||
+      (value.deleted === undefined &&
+        value.ok === true &&
+        connector === null &&
+        value.enabled === undefined &&
+        value.status === undefined),
+    listed: isRecord(value.status) || nonempty(value.status),
     ...(value.completed === true ? { completed: true } : {}),
     ...(value.revoked === true ? { revoked: true } : {}),
   };
@@ -511,12 +519,23 @@ function parseSavedConnector(value: unknown): McpConnectorSaved | null {
   if (!isRecord(value) || !nonempty(value.id)) return null;
   const name = nonempty(value.name) ? value.name : value.display_name;
   if (!nonempty(name) || typeof value.enabled !== "boolean") return null;
+  const nestedTransport = isRecord(value.transport) ? value.transport : null;
+  const transport = nonempty(value.transport)
+    ? value.transport
+    : nestedTransport && nonempty(nestedTransport.type)
+      ? nestedTransport.type
+      : undefined;
+  const url = nonempty(value.url)
+    ? value.url
+    : nestedTransport && nonempty(nestedTransport.url)
+      ? nestedTransport.url
+      : undefined;
   return {
     id: value.id,
     name,
     enabled: value.enabled,
-    ...(nonempty(value.transport) ? { transport: value.transport } : {}),
-    ...(nonempty(value.url) ? { url: value.url } : {}),
+    ...(transport ? { transport } : {}),
+    ...(url ? { url } : {}),
     ...(typeof value.oauth === "boolean" ? { oauth: value.oauth } : {}),
   };
 }
@@ -682,15 +701,48 @@ export function createInventoryCommands(
       )
         throw new Error("A valid connector id and patch are required");
       const name = patch.name === undefined ? {} : { name: patch.name };
+      let slimTransport: Record<string, unknown> | undefined;
+      if (slim && patch.url !== undefined) {
+        let existingHeaders: Record<string, string> | undefined;
+        try {
+          const listed = await client.request(APPUI_INVENTORY_METHODS.MCP, {
+            profile_id: profileId,
+            include_disabled: true,
+          });
+          const rows =
+            isRecord(listed) && Array.isArray(listed.connectors)
+              ? listed.connectors
+              : [];
+          const match = rows.find(
+            (row) => isRecord(row) && row.id === connectorId,
+          );
+          if (
+            isRecord(match) &&
+            isRecord(match.transport) &&
+            isRecord(match.transport.headers)
+          ) {
+            const headers: Record<string, string> = {};
+            for (const [k, v] of Object.entries(match.transport.headers)) {
+              if (typeof v === "string") headers[k] = v;
+            }
+            if (Object.keys(headers).length) existingHeaders = headers;
+          }
+        } catch {
+          /* Best-effort header preservation before URL edit. */
+        }
+        slimTransport = {
+          type: "http",
+          url: patch.url,
+          ...(existingHeaders ? { headers: existingHeaders } : {}),
+        };
+      }
       return manage(
         MCP_CONNECTOR_METHODS.UPDATE,
         slim
           ? {
               id: connectorId,
               ...name,
-              ...(patch.url === undefined
-                ? {}
-                : { transport: { type: "http", url: patch.url } }),
+              ...(slimTransport ? { transport: slimTransport } : {}),
             }
           : {
               session_id: sessionId,

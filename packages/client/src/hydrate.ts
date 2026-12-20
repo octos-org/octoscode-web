@@ -1,4 +1,8 @@
-import { parseFileMutationNotice } from "./interaction.ts";
+import {
+  normalizeSlimApprovalPayload,
+  normalizeSlimUserQuestionPayload,
+  parseFileMutationNotice,
+} from "./interaction.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import { isRecord } from "./rpc.ts";
 import { parseProjectionEnvelope } from "./projection.ts";
@@ -52,6 +56,27 @@ export function parseSessionHydrateResult(
                 : [],
           )
         : [];
+      if (Array.isArray(raw.tool_calls)) {
+        for (const [index, tool] of raw.tool_calls.entries()) {
+          if (!isRecord(tool) || typeof tool.name !== "string") continue;
+          const toolCallId =
+            typeof tool.id === "string" && tool.id ? tool.id : undefined;
+          messages.push({
+            seq: raw.seq,
+            role: "tool",
+            content: typeof tool.output === "string" ? tool.output : "",
+            persisted_at: persistedAt,
+            media: [],
+            is_error: tool.is_error === true,
+            tool_name: tool.name,
+            ...(toolCallId ? { tool_call_id: toolCallId } : {}),
+            ...(typeof raw.turn_id === "string"
+              ? { turn_id: raw.turn_id }
+              : {}),
+            message_id: `${typeof raw.id === "string" && raw.id ? raw.id : raw.seq}:tool:${toolCallId ?? index}`,
+          });
+        }
+      }
       messages.push({
         seq: raw.seq,
         role: raw.role,
@@ -72,7 +97,7 @@ export function parseSessionHydrateResult(
         ? [
             {
               turn_id: turnState.active_turn_id,
-              state: "running",
+              state: "active",
               ...(typeof turnState.started_at === "string"
                 ? { started_at: turnState.started_at }
                 : {}),
@@ -80,10 +105,19 @@ export function parseSessionHydrateResult(
           ]
         : [];
     const pendingApprovals = Array.isArray(turnState?.pending_approvals)
-      ? turnState.pending_approvals
+      ? turnState.pending_approvals.map(
+          (entry) =>
+            normalizeSlimApprovalPayload(entry, { session_id: sessionId }) ??
+            entry,
+        )
       : [];
     const pendingQuestions = Array.isArray(turnState?.pending_questions)
-      ? turnState.pending_questions
+      ? turnState.pending_questions.map(
+          (entry) =>
+            normalizeSlimUserQuestionPayload(entry, {
+              session_id: sessionId,
+            }) ?? entry,
+        )
       : [];
     return {
       session_id: sessionId,

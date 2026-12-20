@@ -203,7 +203,7 @@ export function TeamManagementSettings({
     }
   }
 
-  async function copyLoginLink(membershipId: string) {
+  async function copyLoginLink(membershipId: string, userId?: string) {
     setAlert("");
     setNotice("");
     try {
@@ -211,7 +211,7 @@ export function TeamManagementSettings({
       login.pathname = window.location.pathname;
       login.searchParams.set(
         "login",
-        await commands.memberLoginLink(membershipId),
+        await commands.memberLoginLink(membershipId, userId),
       );
       await copyText(login.href, t("Copy this one-time login link"));
       setNotice("Login link copied. It works once, within 24 hours.");
@@ -485,6 +485,9 @@ export function TeamManagementSettings({
                               setDraft({
                                 kind: "setSeat",
                                 membership_id: member.membership_id,
+                                ...(member.user_id
+                                  ? { user_id: member.user_id }
+                                  : {}),
                                 workspace_id: grant.workspace_id,
                                 seat: grant.seat,
                                 member_revision: member.revision,
@@ -499,7 +502,11 @@ export function TeamManagementSettings({
                       !member.is_owner &&
                       button(
                         "Copy login link",
-                        () => void copyLoginLink(member.membership_id),
+                        () =>
+                          void copyLoginLink(
+                            member.membership_id,
+                            member.user_id,
+                          ),
                       )}
                     {!member.is_owner &&
                       button("Remove member", () => {
@@ -513,6 +520,9 @@ export function TeamManagementSettings({
                           void mutate({
                             kind: "remove",
                             membership_id: member.membership_id,
+                            ...(member.user_id
+                              ? { user_id: member.user_id }
+                              : {}),
                             member_revision: member.revision,
                           });
                         }

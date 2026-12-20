@@ -160,6 +160,7 @@ export {
   parseUserQuestionRequested,
   supportsFeature,
   supportsMethod,
+  userQuestionResolutionId,
 } from "./interaction.ts";
 export {
   parseApprovalRespondResult,

@@ -61,6 +61,10 @@ export async function listWorkspaceTree(
   if (options.limit !== undefined) params.limit = options.limit;
   if (options.cursor !== undefined) params.cursor = options.cursor;
   const result = await rpc(CORE_UI_METHODS.SESSION_FILES_LIST, params);
+  const isSlimEntries =
+    isRecord(result) &&
+    !Array.isArray(result.files) &&
+    Array.isArray(result.entries);
   const rawList = isRecord(result)
     ? Array.isArray(result.files)
       ? result.files
@@ -79,18 +83,20 @@ export async function listWorkspaceTree(
           ? entry.name
           : null
       : null;
-    if (
-      !isRecord(entry) ||
-      (entry.kind !== "file" && entry.kind !== "dir") ||
-      !name
-    )
+    const kind =
+      isRecord(entry) && isSlimEntries && entry.kind === "symlink"
+        ? "file"
+        : isRecord(entry) && (entry.kind === "file" || entry.kind === "dir")
+          ? entry.kind
+          : null;
+    if (!isRecord(entry) || !kind || !name)
       throw new Error("session/files.list returned an unreadable tree entry");
     const path = workspaceRelativePath(entry.path);
     if (path === null)
       throw new Error(
         "session/files.list returned an entry outside the workspace",
       );
-    entries.push({ name, path, kind: entry.kind });
+    entries.push({ name, path, kind });
   }
   return {
     entries,
