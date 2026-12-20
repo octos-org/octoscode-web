@@ -669,6 +669,23 @@ export function foldNotification(
           : entry,
       );
     }
+    case CORE_UI_METHODS.FILE_ATTACHED: {
+      const filePath = stringOf(params.handle ?? params.path, "");
+      const fileName =
+        stringOf(params.filename, "") ||
+        filePath.split("/").pop() ||
+        filePath ||
+        "unknown";
+      return upsert(entries, {
+        id: `file-attached:${turnId}:${filePath || fileName}`,
+        kind: "system",
+        title: "File attached",
+        ...(filePath ? { deliveredPath: filePath } : {}),
+        body: fileName,
+        status: "info",
+        turnId,
+      });
+    }
     case CORE_UI_METHODS.ROUTER_FAILOVER:
       return withFailover(entries, params);
     case CORE_UI_METHODS.WARNING:

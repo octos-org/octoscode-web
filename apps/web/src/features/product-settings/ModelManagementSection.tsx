@@ -248,9 +248,15 @@ function validateModelProviderDraft(
     issues.push({ field: "routeLabel", message: "Enter a route label." });
   }
   const baseUrl = draft.route.baseUrl.trim();
+  const allowsWs =
+    draft.familyId.trim().toLowerCase() === "oasp" ||
+    draft.route.apiProtocol.trim().toLowerCase() === "oasp";
+  const allowsMultilineSecret =
+    draft.familyId.trim().toLowerCase().startsWith("vertex") ||
+    draft.route.apiProtocol.trim().toLowerCase().startsWith("vertex");
   if (options.requiresBaseUrl && !baseUrl) {
     issues.push({ field: "baseUrl", message: "Enter a base URL." });
-  } else if (baseUrl && !isHttpUrl(baseUrl)) {
+  } else if (baseUrl && !isEndpointUrl(baseUrl, allowsWs)) {
     issues.push({
       field: "baseUrl",
       message: "Base URL must use http or https.",
@@ -278,7 +284,7 @@ function validateModelProviderDraft(
   ) {
     issues.push({ field: "apiKey", message: "Enter an API key." });
   }
-  if (/\r|\n/.test(draft.apiKey)) {
+  if (!allowsMultilineSecret && /\r|\n/.test(draft.apiKey)) {
     issues.push({
       field: "apiKey",
       message: "API key must be a single line.",
@@ -295,10 +301,11 @@ function probeIssues(
   );
 }
 
-function isHttpUrl(value: string): boolean {
+function isEndpointUrl(value: string, allowWs: boolean): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
+    if (url.protocol === "http:" || url.protocol === "https:") return true;
+    return allowWs && (url.protocol === "ws:" || url.protocol === "wss:");
   } catch {
     return false;
   }
@@ -784,24 +791,49 @@ function ModelProviderEditor({
         ) : (
           <label className={styles.field + " " + styles.wideField}>
             <span className={styles.fieldLabel}>{t("API key")}</span>
-            <input
-              className={styles.input + " " + styles.codeInput}
-              type="password"
-              value={editor.draft.apiKey}
-              disabled={disabled}
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              aria-describedby={apiKeyHintId}
-              aria-invalid={Boolean(issueFor("apiKey")) || undefined}
-              placeholder={
-                credentialConfigured
-                  ? t("Leave blank to keep the configured key")
-                  : t("Enter API key")
-              }
-              onChange={(event) => update({ apiKey: event.target.value })}
-            />
+            {editor.draft.familyId.trim().toLowerCase().startsWith("vertex") ||
+            editor.draft.route.apiProtocol
+              .trim()
+              .toLowerCase()
+              .startsWith("vertex") ? (
+              <textarea
+                className={styles.input + " " + styles.codeInput}
+                rows={4}
+                value={editor.draft.apiKey}
+                disabled={disabled}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-describedby={apiKeyHintId}
+                aria-invalid={Boolean(issueFor("apiKey")) || undefined}
+                placeholder={
+                  credentialConfigured
+                    ? t("Leave blank to keep the configured key")
+                    : t("Enter API key")
+                }
+                onChange={(event) => update({ apiKey: event.target.value })}
+              />
+            ) : (
+              <input
+                className={styles.input + " " + styles.codeInput}
+                type="password"
+                value={editor.draft.apiKey}
+                disabled={disabled}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-describedby={apiKeyHintId}
+                aria-invalid={Boolean(issueFor("apiKey")) || undefined}
+                placeholder={
+                  credentialConfigured
+                    ? t("Leave blank to keep the configured key")
+                    : t("Enter API key")
+                }
+                onChange={(event) => update({ apiKey: event.target.value })}
+              />
+            )}
             <span id={apiKeyHintId} className={styles.fieldHint}>
               {credentialConfigured
                 ? t(

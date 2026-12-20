@@ -208,6 +208,9 @@ export function createSessionAttachmentAccess({
         reference,
         workspaceRoot,
       );
+      if (workspacePath && client.isSlim && canUseBlob) {
+        return downloadBlob(workspacePath, signal);
+      }
       if (
         workspacePath &&
         supportsMethod(capabilities, CORE_UI_METHODS.SESSION_FILES_READ)
@@ -221,6 +224,9 @@ export function createSessionAttachmentAccess({
         reference,
         workspaceRoot,
       );
+      if (workspacePath && client.isSlim && canUseBlob) {
+        return downloadBlob(workspacePath, signal);
+      }
       const canRead = supportsMethod(
         capabilities,
         CORE_UI_METHODS.SESSION_FILES_READ,

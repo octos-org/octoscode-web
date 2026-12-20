@@ -4,11 +4,36 @@ import { isTurnLifecycleState } from "./turn-state-values.ts";
 
 export function parseTurnStateGetResult(
   value: unknown,
+  fallbackTurnId?: string,
 ): TurnStateGetResult | null {
   if (
     !isRecord(value) ||
     typeof value.session_id !== "string" ||
-    !value.session_id ||
+    !value.session_id
+  )
+    return null;
+  // v3-slim TurnStateSnapshot: { session_id, running, active_turn_id?, started_at?, ... }
+  if (value.state === undefined && typeof value.running === "boolean") {
+    const activeTurnId =
+      typeof value.active_turn_id === "string" && value.active_turn_id
+        ? value.active_turn_id
+        : undefined;
+    const turnId = fallbackTurnId || activeTurnId;
+    if (!turnId) return null;
+    const isThisTurnActive =
+      value.running &&
+      (!fallbackTurnId || !activeTurnId || activeTurnId === fallbackTurnId);
+    return {
+      session_id: value.session_id,
+      turn_id: turnId,
+      state: isThisTurnActive ? "active" : "completed",
+      committed_seqs: [],
+      ...(typeof value.started_at === "string"
+        ? { started_at: value.started_at }
+        : {}),
+    };
+  }
+  if (
     typeof value.turn_id !== "string" ||
     !value.turn_id ||
     !isTurnLifecycleState(value.state)

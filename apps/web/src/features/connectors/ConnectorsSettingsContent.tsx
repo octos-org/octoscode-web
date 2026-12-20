@@ -91,7 +91,7 @@ const PERMISSION_ERROR =
   /forbidden|permission denied|not authorized|unauthorized|session ingress|host-managed|profile.*write/i;
 const STDIO_STARTUP_ERROR =
   /^(?:failed to spawn MCP server|MCP initialize failed|MCP handshake timed out)\b/i;
-const NOT_FOUND_ERROR = /mcp_connector not found/i;
+const NOT_FOUND_ERROR = /mcp[_ ]connector not found/i;
 
 /** Why the server says this access cannot manage connectors (T-0056). */
 function manageUnavailableText(
@@ -388,7 +388,9 @@ export function ConnectorsSettingsContent({
         setError(t("This connector is no longer in the saved setup."));
         setErrorDetail(null);
       } else if (
-        /private or loopback MCP endpoints are refused/i.test(message)
+        /private or loopback MCP endpoints are refused|outbound requests to loopback, private/i.test(
+          message,
+        )
       ) {
         setError(
           t(

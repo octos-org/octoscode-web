@@ -330,12 +330,22 @@ export function createSkillCommands(
       };
     },
     async remove(skillName: string): Promise<void> {
-      available(APPUI_SKILL_METHODS.REMOVE);
+      const method = supportsMethod(capabilities, APPUI_SKILL_METHODS.REMOVE)
+        ? APPUI_SKILL_METHODS.REMOVE
+        : APPUI_SKILL_METHODS.SLIM_REMOVE;
+      available(method);
       if (!name(skillName)) throw new Error("A skill name is required");
-      const value = await client.request(APPUI_SKILL_METHODS.REMOVE, {
+      const value = await client.request(method, {
         profile_id: profileId,
         name: skillName,
       });
+      if (method === APPUI_SKILL_METHODS.SLIM_REMOVE) {
+        if (!isRecord(value) || value.ok !== true)
+          throw new Error(
+            "Invalid or wrong-profile skill removal result; refresh before retrying",
+          );
+        return;
+      }
       if (
         !isRecord(value) ||
         value.profile_id !== profileId ||

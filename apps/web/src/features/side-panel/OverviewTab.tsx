@@ -35,7 +35,9 @@ export function planStatusLabel(status: PlanItemStatus): string {
     ? "Completed"
     : status === "in_progress"
       ? "In progress"
-      : "Pending";
+      : status === "failed"
+        ? "Failed"
+        : "Pending";
 }
 
 /** The plan and its progress; updates live. */

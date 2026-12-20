@@ -5,6 +5,7 @@ export const APPUI_SKILL_METHODS = {
   INSTALL: "profile/skills/install",
   INSTALL_REVIEWED: "profile/skills/install_reviewed",
   REMOVE: "profile/skills/remove",
+  SLIM_REMOVE: "skill/remove",
 } as const;
 
 /**

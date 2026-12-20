@@ -8,6 +8,7 @@ import {
   parseUserQuestionRequested,
   supportsFeature,
   supportsMethod,
+  userQuestionResolutionId,
   type ApprovalDecision,
   type ApprovalRequested,
   type ApprovalScope,
@@ -307,6 +308,31 @@ export class SessionInteractionLedger {
           this.keyOf(record) === this.keyOf(config) &&
           record.kind === "approval" &&
           record.requestId === approvalId &&
+          record.generation === generation &&
+          (params.turn_id === undefined || params.turn_id === record.turnId)
+        ) {
+          this.#records.delete(key);
+          this.#invalidate();
+          return true;
+        }
+      }
+    }
+    const questionId = userQuestionResolutionId(notification);
+    if (
+      questionId &&
+      isRecord(params) &&
+      typeof params.session_id === "string" &&
+      matchesSessionScope(
+        config.sessionId,
+        params.session_id,
+        typeof params.topic === "string" ? params.topic : undefined,
+      )
+    ) {
+      for (const [key, record] of this.#records) {
+        if (
+          this.keyOf(record) === this.keyOf(config) &&
+          record.kind === "question" &&
+          record.requestId === questionId &&
           record.generation === generation &&
           (params.turn_id === undefined || params.turn_id === record.turnId)
         ) {

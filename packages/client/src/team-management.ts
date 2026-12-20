@@ -57,10 +57,13 @@ const failureKind = (error: unknown) =>
   error instanceof OctosUiProtocolError && isRecord(error.data)
     ? error.data.kind
     : undefined;
-const isConflict = (error: unknown) => failureKind(error) === CONFLICT_KIND;
+const isConflict = (error: unknown) =>
+  failureKind(error) === CONFLICT_KIND ||
+  (error instanceof OctosUiProtocolError && error.code === -32004);
 /** Core refused because this account is not the team owner. */
 export const notTeamOwner = (error: unknown) =>
-  failureKind(error) === "team_owner_required";
+  failureKind(error) === "team_owner_required" ||
+  (error instanceof OctosUiProtocolError && error.code === -32003);
 
 export type TeamRoster = ReturnType<typeof parseRoster> & {
   workspaces: { id: string; label: string }[];
@@ -84,9 +87,12 @@ function parseRoster(raw: unknown) {
       ? raw.invitations
       : null;
   if (!rawInvitations) throw new Error("Invalid team roster");
+  const filteredInvitations = rawInvitations.filter(
+    (v) => !(isRecord(v) && (v.state ?? v.status) === "accepted"),
+  );
   return {
     tenantId,
-    invitations: checkedRows(rawInvitations, (v) => {
+    invitations: checkedRows(filteredInvitations, (v) => {
       if (!isRecord(v)) return null;
       const seat = seatOf(v.seat);
       const { invitation_id, email, workspace_id, workspace_label } = v;
@@ -163,12 +169,18 @@ export type TeamMutation =
   | {
       kind: "setSeat";
       membership_id: string;
+      user_id?: string | undefined;
       workspace_id: string;
       seat: TeamSeat;
       member_revision: number;
       grant_revision: number;
     }
-  | { kind: "remove"; membership_id: string; member_revision: number };
+  | {
+      kind: "remove";
+      membership_id: string;
+      user_id?: string | undefined;
+      member_revision: number;
+    };
 
 export type TeamManagementCommands = ReturnType<typeof teamManagementCommands>;
 
@@ -206,10 +218,13 @@ export function teamManagementCommands(client: {
 }) {
   return {
     /** A one-time login link token for a member; open it as `?login=<token>`. */
-    async memberLoginLink(membershipId: string): Promise<string> {
+    async memberLoginLink(
+      membershipId: string,
+      userId?: string,
+    ): Promise<string> {
       const raw = await client.request(LOGIN_LINK_METHOD, {
         membership_id: membershipId,
-        user_id: membershipId,
+        user_id: userId ?? membershipId,
       });
       if (!isRecord(raw) || !text(raw.token))
         throw new Error("Invalid login link");
@@ -276,10 +291,12 @@ export function teamManagementCommands(client: {
           case "setSeat":
             await client.request(OWNER_METHODS.setSeat, {
               membership_id: mutation.membership_id,
+              ...(mutation.user_id ? { user_id: mutation.user_id } : {}),
               workspace_id: mutation.workspace_id,
               seat: mutation.seat,
               member_revision: mutation.member_revision,
               grant_revision: mutation.grant_revision,
+              expected_revision: mutation.grant_revision,
             });
             return {
               status: "applied",
@@ -289,7 +306,9 @@ export function teamManagementCommands(client: {
           case "remove":
             await client.request(OWNER_METHODS.remove, {
               membership_id: mutation.membership_id,
+              ...(mutation.user_id ? { user_id: mutation.user_id } : {}),
               member_revision: mutation.member_revision,
+              expected_revision: mutation.member_revision,
             });
             return {
               status: "applied",

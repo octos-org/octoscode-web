@@ -54,12 +54,29 @@ export function uploadedHandleForProfile(
   }
 }
 
+/** Check a v3-slim upload handle (`up/...`) without rejecting admin cross-profile uploads. */
+function isSlimUploadHandle(value: unknown): value is string {
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("up/") ||
+    value.length > 16384
+  )
+    return false;
+  if (value.includes("\\") || /\p{Cc}/u.test(value)) return false;
+  const parts = value.split("/");
+  return (
+    parts.length >= 2 &&
+    parts.every((part) => part !== "" && part !== "." && part !== "..")
+  );
+}
+
 export function createMediaCommands(options: {
   endpoint: string;
   token?: string;
   profileId: string;
   sessionId: string;
   capabilities: UiProtocolCapabilities;
+  isSlimServer?: boolean;
   fetch?: typeof fetch;
 }) {
   function headers(): Headers {
@@ -107,18 +124,40 @@ export function createMediaCommands(options: {
         throw new Error("Upload returned invalid JSON");
       }
       if (
-        !Array.isArray(value) ||
-        value.length !== 1 ||
-        !uploadedHandleForProfile(value[0], options.profileId)
-      )
-        throw new Error(
-          "Upload returned an invalid or wrong-Profile file handle",
-        );
-      return {
-        path: value[0],
-        mime: file.type || "application/octet-stream",
-        size_bytes: file.size,
-      };
+        Array.isArray(value) &&
+        value.length === 1 &&
+        uploadedHandleForProfile(value[0], options.profileId)
+      ) {
+        return {
+          path: value[0],
+          mime: file.type || "application/octet-stream",
+          size_bytes: file.size,
+        };
+      }
+      if (
+        typeof value === "object" &&
+        value !== null &&
+        !Array.isArray(value) &&
+        isSlimUploadHandle((value as Record<string, unknown>).handle)
+      ) {
+        const record = value as Record<string, unknown>;
+        return {
+          path: record.handle as string,
+          mime:
+            typeof record.mime_type === "string" && record.mime_type
+              ? record.mime_type
+              : file.type || "application/octet-stream",
+          size_bytes:
+            typeof record.size_bytes === "number" &&
+            Number.isSafeInteger(record.size_bytes) &&
+            record.size_bytes >= 0
+              ? record.size_bytes
+              : file.size,
+        };
+      }
+      throw new Error(
+        "Upload returned an invalid or wrong-Profile file handle",
+      );
     },
     async download(path: string, signal?: AbortSignal): Promise<Blob> {
       if (
@@ -131,8 +170,17 @@ export function createMediaCommands(options: {
       if (!path || path.length > 16384 || /\p{Cc}/u.test(path))
         throw new Error("Invalid file reference");
       const url = blobApiUrl(options.endpoint, "files");
-      url.searchParams.set("path", path);
-      url.searchParams.set("session", options.sessionId);
+      if (options.isSlimServer) {
+        if (path.startsWith("up/")) {
+          url.searchParams.set("handle", path);
+        } else {
+          url.searchParams.set("session_id", options.sessionId);
+          url.searchParams.set("path", path);
+        }
+      } else {
+        url.searchParams.set("path", path);
+        url.searchParams.set("session", options.sessionId);
+      }
       const response = await request(url, {
         method: "GET",
         ...(signal ? { signal } : {}),

@@ -177,6 +177,7 @@ function parseUnifiedDiffFiles(
 export function parseDiffPreviewGetResult(
   value: unknown,
   fallbackSessionId?: string,
+  fallbackPreviewId?: string,
 ): DiffPreviewGetResult | null {
   if (!isRecord(value)) return null;
   // v3-slim DiffResult: { diff: string, files_changed: string[] }
@@ -194,7 +195,7 @@ export function parseDiffPreviewGetResult(
       source: "workspace",
       preview: {
         session_id: fallbackSessionId ?? "",
-        preview_id: "00000000-0000-4000-8000-000000000000",
+        preview_id: fallbackPreviewId ?? "00000000-0000-4000-8000-000000000000",
         files,
       },
       git: {

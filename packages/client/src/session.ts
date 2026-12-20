@@ -25,6 +25,7 @@ export function parseSessionOpenResult(
         ? { workspace_root: s.workspace_root }
         : {}),
       ...(typeof s.effort === "string" ? { reasoning_effort: s.effort } : {}),
+      ...(s.seat === "editor" || s.seat === "reviewer" ? { seat: s.seat } : {}),
       ...(fallbackCapabilities ? { capabilities: fallbackCapabilities } : {}),
       work_mode: "code",
     };
