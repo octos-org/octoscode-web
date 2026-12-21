@@ -60,7 +60,11 @@ export function parseSessionHydrateResult(
         for (const [index, tool] of raw.tool_calls.entries()) {
           if (!isRecord(tool) || typeof tool.name !== "string") continue;
           const toolCallId =
-            typeof tool.id === "string" && tool.id ? tool.id : undefined;
+            typeof tool.tool_call_id === "string" && tool.tool_call_id
+              ? tool.tool_call_id
+              : typeof tool.id === "string" && tool.id
+                ? tool.id
+                : undefined;
           messages.push({
             seq: raw.seq,
             role: "tool",

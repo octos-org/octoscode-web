@@ -701,48 +701,17 @@ export function createInventoryCommands(
       )
         throw new Error("A valid connector id and patch are required");
       const name = patch.name === undefined ? {} : { name: patch.name };
-      let slimTransport: Record<string, unknown> | undefined;
-      if (slim && patch.url !== undefined) {
-        let existingHeaders: Record<string, string> | undefined;
-        try {
-          const listed = await client.request(APPUI_INVENTORY_METHODS.MCP, {
-            profile_id: profileId,
-            include_disabled: true,
-          });
-          const rows =
-            isRecord(listed) && Array.isArray(listed.connectors)
-              ? listed.connectors
-              : [];
-          const match = rows.find(
-            (row) => isRecord(row) && row.id === connectorId,
-          );
-          if (
-            isRecord(match) &&
-            isRecord(match.transport) &&
-            isRecord(match.transport.headers)
-          ) {
-            const headers: Record<string, string> = {};
-            for (const [k, v] of Object.entries(match.transport.headers)) {
-              if (typeof v === "string") headers[k] = v;
-            }
-            if (Object.keys(headers).length) existingHeaders = headers;
-          }
-        } catch {
-          /* Best-effort header preservation before URL edit. */
-        }
-        slimTransport = {
-          type: "http",
-          url: patch.url,
-          ...(existingHeaders ? { headers: existingHeaders } : {}),
-        };
-      }
       return manage(
         MCP_CONNECTOR_METHODS.UPDATE,
         slim
           ? {
               id: connectorId,
               ...name,
-              ...(slimTransport ? { transport: slimTransport } : {}),
+              // Never echo redacted headers from `mcp/status/list`; the server
+              // preserves decrypted headers on same-origin URL updates.
+              ...(patch.url === undefined
+                ? {}
+                : { transport: { type: "http", url: patch.url } }),
             }
           : {
               session_id: sessionId,
