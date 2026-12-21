@@ -742,7 +742,7 @@ export class OctosUiClient {
           await import("./turn-state.ts")
         ).parseTurnStateGetResult(
           value,
-          this.isSlimServer ? params.turn_id : undefined,
+          this.isSlimServer ? serverTurnId : undefined,
         );
         if (!result || result.session_id !== params.session_id) return null;
         if (this.isSlimServer) {
