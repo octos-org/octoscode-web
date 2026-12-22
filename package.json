@@ -33,10 +33,10 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.65.1",
-    "oxlint": "1.95.0",
-    "prettier": "^3.10.1",
-    "typescript": "~7.0.2",
+    "@playwright/test": "1.66.1",
+    "oxlint": "1.98.0",
+    "prettier": "^3.10.3",
+    "typescript": "~7.1.2",
     "vitest": "^5.1.2"
   }
 }
