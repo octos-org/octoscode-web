@@ -20,7 +20,10 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on:
+      ${{ (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository) &&
+      'octos-linux' || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -43,9 +46,13 @@ jobs:
       - run: pnpm check
       - name: Validate reference nginx configuration
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes nginx
-          sudo nginx -t -c "$PWD/deploy/nginx.conf" -p /etc/nginx
+          if command -v nginx >/dev/null 2>&1; then
+            nginx -t -g "pid /tmp/nginx.pid;" -e /tmp/nginx-test.log -c "$PWD/deploy/nginx.conf" -p /etc/nginx
+          else
+            sudo apt-get update
+            sudo apt-get install --yes nginx
+            sudo nginx -t -c "$PWD/deploy/nginx.conf" -p /etc/nginx
+          fi
       # A change may not add test lines on net (see the script's header). It
       # runs even when an earlier step failed, so both verdicts are in one log.
       - name: Test growth ratchet
@@ -53,7 +60,10 @@ jobs:
         run: node scripts/test-growth.mjs
 
   e2e:
-    runs-on: ubuntu-latest
+    runs-on:
+      ${{ (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository) &&
+      'octos-linux' || 'ubuntu-latest' }}
     timeout-minutes: 20
     # Playwright runs the suite with a single worker on purpose (the specs
     # share one stateful fixture process), so the way to keep it inside the
