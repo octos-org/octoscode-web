@@ -20,10 +20,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on:
-      ${{ (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository) &&
-      'octos-linux' || 'ubuntu-latest' }}
+    runs-on: octos-linux
     timeout-minutes: 15
     permissions:
       contents: read
@@ -60,10 +57,7 @@ jobs:
         run: node scripts/test-growth.mjs
 
   e2e:
-    runs-on:
-      ${{ (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository) &&
-      'octos-linux' || 'ubuntu-latest' }}
+    runs-on: octos-linux
     timeout-minutes: 20
     # Playwright runs the suite with a single worker on purpose (the specs
     # share one stateful fixture process), so the way to keep it inside the
