@@ -605,6 +605,7 @@ export interface HydratedMessage {
   tool_name?: string;
   is_error?: boolean;
   media: string[];
+  unavailable_media?: string[];
 }
 
 export type TurnLifecycleState =

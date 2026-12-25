@@ -435,6 +435,10 @@ function sameTranscript(
         item.role === other.role &&
         item.content === other.content &&
         item.reasoning_content === other.reasoning_content &&
+        item.unavailable_media?.length === other.unavailable_media?.length &&
+        (item.unavailable_media ?? []).every(
+          (name, i) => name === other.unavailable_media?.[i],
+        ) &&
         item.media.length === other.media.length &&
         item.media.every((path, i) => path === other.media[i])
       );

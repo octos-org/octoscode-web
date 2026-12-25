@@ -158,7 +158,7 @@ export const Timeline = memo(function Timeline({
         (entry) =>
           entry.kind !== "assistant" ||
           entry.body.trim() ||
-          Boolean(entry.media?.length),
+          Boolean(entry.media?.length || entry.unavailableMedia?.length),
       ),
     [entries],
   );
@@ -1046,6 +1046,11 @@ function DefaultEntry({
             </>
           )
         ) : null}
+        {entry.unavailableMedia?.map((name, index) => (
+          <p key={index}>
+            {t("Original attachment unavailable")} · <bdi>{name}</bdi>
+          </p>
+        ))}
         {entry.media?.length ? (
           <AttachmentList
             media={entry.media}

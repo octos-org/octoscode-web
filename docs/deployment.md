@@ -35,7 +35,10 @@ Every build emits `/octoscode-web-build.json` with:
 
 - the Web release and source-revision fields (local builds intentionally use
   `dev` / `unknown`; the release workflow injects the exact tag and commit);
-- the UI Protocol version;
+- the accepted protocols (`octos-ui/v2` for Octos 3.0 and `octos-ui/v1alpha1`
+  for 2.x) in `supported_octos_protocols`. The existing
+  `supported_octos_contract` describes the pinned 2.x vocabulary used for
+  compatibility checks.
 - the exact Octos Core revision and protocol blob used by the generated
   vocabulary and checked payload fixtures;
 - the exact released Core tag/revision exercised by the checksummed runtime

@@ -66,6 +66,7 @@ export interface TimelineEntry {
    * handles). Rendered as attachments, never as part of `body`.
    */
   media?: readonly string[];
+  unavailableMedia?: readonly string[];
   /** Server path from an output file_attached envelope, even without a byte count. */
   deliveredPath?: string;
   /** Authoritative delivered sizes from file_attached envelopes, keyed by path. */

@@ -585,6 +585,7 @@ const catalog: Readonly<Record<string, string>> = {
   Permission: "权限",
   Permissions: "权限",
   Plan: "计划",
+  "Original attachment unavailable": "原始附件不可用",
   "Preview unavailable": "预览不可用",
   Primary: "主要",
   "Product navigation": "产品导航",

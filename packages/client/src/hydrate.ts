@@ -47,15 +47,19 @@ export function parseSessionHydrateResult(
           : typeof raw.persisted_at === "string"
             ? raw.persisted_at
             : new Date(0).toISOString();
-      const media = Array.isArray(raw.media)
-        ? raw.media.flatMap((m) =>
-            typeof m === "string"
-              ? [m]
-              : isRecord(m) && typeof m.handle === "string"
-                ? [m.handle]
-                : [],
-          )
-        : [];
+      const media: string[] = [];
+      const unavailable: string[] = [];
+      for (const item of Array.isArray(raw.media) ? raw.media : []) {
+        if (typeof item === "string") media.push(item);
+        else if (isRecord(item) && typeof item.handle === "string") {
+          // A v2 path from migration is history only. Never treat it as a
+          // workspace read, a preview URL or an attachment to resend.
+          if (item.handle.startsWith("v2-ref:")) {
+            if (typeof item.filename === "string")
+              unavailable.push(item.filename);
+          } else if (item.handle) media.push(item.handle);
+        }
+      }
       if (Array.isArray(raw.tool_calls)) {
         for (const [index, tool] of raw.tool_calls.entries()) {
           if (!isRecord(tool) || typeof tool.name !== "string") continue;
@@ -87,6 +91,7 @@ export function parseSessionHydrateResult(
         content: raw.content,
         persisted_at: persistedAt,
         media,
+        ...(unavailable.length ? { unavailable_media: unavailable } : {}),
         ...(typeof raw.turn_id === "string" ? { turn_id: raw.turn_id } : {}),
         ...(typeof raw.id === "string" ? { message_id: raw.id } : {}),
         ...(typeof raw.reasoning === "string" && raw.reasoning

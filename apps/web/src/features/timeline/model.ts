@@ -200,6 +200,9 @@ export function timelineFromHydrate(
       ...(role === "user" || role === "assistant"
         ? {}
         : { serverTitle: true as const }),
+      ...(message.unavailable_media?.length
+        ? { unavailableMedia: message.unavailable_media }
+        : {}),
       // Chat rows carry attachments; system rows keep paths in their text.
       ...(role === "user" || role === "assistant"
         ? { body: message.content, ...withMedia(message.media) }
