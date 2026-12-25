@@ -1,4 +1,3 @@
-import { createBtwCommands, SESSION_BTW_METHOD } from "./btw.ts";
 import { isRecord } from "./rpc.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
@@ -40,15 +39,9 @@ export function bindDeliveredText(
     return null;
 
   const supportsHtml = caps.supported_features.includes(DELIVERED_HTML_FEATURE);
-  const aside = caps.supported_methods.includes(SESSION_BTW_METHOD)
-    ? createBtwCommands({ request }, sessionId, caps)
-    : null;
   return {
     sessionId,
     supportsHtml,
-    ...(aside
-      ? { ask: async (question: string) => (await aside.ask(question)).answer }
-      : {}),
     async open(reference) {
       const result = await request(OPEN, { session_id: sessionId, reference });
       if (

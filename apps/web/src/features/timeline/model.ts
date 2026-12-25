@@ -200,6 +200,9 @@ export function timelineFromHydrate(
       ...(role === "user" || role === "assistant"
         ? {}
         : { serverTitle: true as const }),
+      ...(message.unavailable_media?.length
+        ? { unavailableMedia: message.unavailable_media }
+        : {}),
       // Chat rows carry attachments; system rows keep paths in their text.
       ...(role === "user" || role === "assistant"
         ? { body: message.content, ...withMedia(message.media) }
@@ -668,6 +671,23 @@ export function foldNotification(
           ? { ...entry, turnStartedAtMs }
           : entry,
       );
+    }
+    case CORE_UI_METHODS.FILE_ATTACHED: {
+      const filePath = stringOf(params.handle ?? params.path, "");
+      const fileName =
+        stringOf(params.filename, "") ||
+        filePath.split("/").pop() ||
+        filePath ||
+        "unknown";
+      return upsert(entries, {
+        id: `file-attached:${turnId}:${filePath || fileName}`,
+        kind: "system",
+        title: "File attached",
+        ...(filePath ? { deliveredPath: filePath } : {}),
+        body: fileName,
+        status: "info",
+        turnId,
+      });
     }
     case CORE_UI_METHODS.ROUTER_FAILOVER:
       return withFailover(entries, params);

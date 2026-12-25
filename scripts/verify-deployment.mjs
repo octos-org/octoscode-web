@@ -214,6 +214,14 @@ assert(
   manifest.supported_octos_contract?.protocol === "octos-ui/v1alpha1",
   "build manifest protocol is invalid",
 );
+assert(
+  ["octos-ui/v1alpha1", "octos-ui/v2"].every((protocol) =>
+    manifest.supported_octos_protocols?.some(
+      (entry) => entry.protocol === protocol,
+    ),
+  ),
+  "build must advertise both Octos 2.x and 3.0 protocols",
+);
 for (const key of ["repository", "tag", "version", "revision"]) {
   assert(
     manifest.verified_core_runtime?.[key] === runtime[key],

@@ -67,7 +67,8 @@ export const seatOf = (v: unknown): TeamSeat | undefined =>
 
 export function parseInvitationPreview(v: unknown): InvitationPreview | null {
   if (!isRecord(v)) return null;
-  const state = STATES.find((s) => s === v.state);
+  const rawState = v.state ?? (v.status === "pending" ? "open" : v.status);
+  const state = STATES.find((s) => s === rawState);
   if (!state) return null;
   const preview: InvitationPreview = { state };
   if (text(v.workspace_label)) preview.workspace_label = v.workspace_label;
@@ -80,20 +81,28 @@ export function parseInvitationPreview(v: unknown): InvitationPreview | null {
 export function parseInvitationAcceptance(
   v: unknown,
 ): InvitationAcceptance | null {
-  if (
-    !isRecord(v) ||
-    !text(v.membership_id) ||
-    !text(v.workspace_id) ||
-    !text(v.workspace_label) ||
-    !seatOf(v.seat)
-  )
-    return null;
-  return {
-    membership_id: v.membership_id,
-    workspace_id: v.workspace_id,
-    workspace_label: v.workspace_label,
-    seat: seatOf(v.seat)!,
-  };
+  if (!isRecord(v) || !text(v.workspace_id) || !seatOf(v.seat)) return null;
+  const seat = seatOf(v.seat)!;
+  if (text(v.membership_id) && text(v.workspace_label)) {
+    return {
+      membership_id: v.membership_id,
+      workspace_id: v.workspace_id,
+      workspace_label: v.workspace_label,
+      seat,
+    };
+  }
+  // v3-slim: { ok: true, workspace_id, seat, revision }
+  if (v.ok === true) {
+    return {
+      membership_id: text(v.membership_id) ? v.membership_id : v.workspace_id,
+      workspace_id: v.workspace_id,
+      workspace_label: text(v.workspace_label)
+        ? v.workspace_label
+        : v.workspace_id,
+      seat,
+    };
+  }
+  return null;
 }
 
 export function parseTeamGrantRevoked(
@@ -190,27 +199,36 @@ export function teamCommands(client: {
       });
       if (
         !isRecord(result) ||
-        result.workspace_id !== workspace.id ||
-        !workspaceSeat(result.seat) ||
-        !Array.isArray(result.entries)
+        !Array.isArray(result.entries) ||
+        (result.workspace_id !== undefined &&
+          result.workspace_id !== workspace.id) ||
+        (result.seat !== undefined && !workspaceSeat(result.seat))
       ) {
         throw new Error("Invalid shared file list");
       }
       return result.entries.map((entry) => {
+        const kind =
+          isRecord(entry) && entry.kind === "symlink"
+            ? "file"
+            : isRecord(entry) && (entry.kind === "file" || entry.kind === "dir")
+              ? entry.kind
+              : null;
         if (
           !isRecord(entry) ||
           !relativePath(entry.path) ||
-          (entry.kind !== "file" && entry.kind !== "dir") ||
+          !kind ||
           entry.path.split("/").slice(0, -1).join("/") !== path
         )
           throw new Error("Invalid shared file");
+        const sizeVal =
+          typeof entry.size === "number" ? entry.size : entry.size_bytes;
         return {
           path: entry.path,
-          kind: entry.kind,
-          ...(typeof entry.size === "number" &&
-          Number.isSafeInteger(entry.size) &&
-          entry.size >= 0
-            ? { sizeBytes: entry.size }
+          kind,
+          ...(typeof sizeVal === "number" &&
+          Number.isSafeInteger(sizeVal) &&
+          sizeVal >= 0
+            ? { sizeBytes: sizeVal }
             : {}),
         };
       });
@@ -220,6 +238,9 @@ export function teamCommands(client: {
         workspace_id: workspaceId,
         path,
       });
+      if (isRecord(result) && text(result.url)) {
+        return { preview: result.url, download: result.url };
+      }
       if (
         !isRecord(result) ||
         !text(result.preview_url) ||

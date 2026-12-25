@@ -41,7 +41,6 @@ export interface ApprovalRequested {
 
 export interface ApprovalRespondParams {
   session_ref?: string;
-  rule_commit?: import("./approval-rules.ts").RuleCommit;
   session_id: string;
   approval_id: string;
   decision: ApprovalDecision;
@@ -50,7 +49,6 @@ export interface ApprovalRespondParams {
 }
 
 export interface ApprovalRespondResult {
-  rule_receipt?: unknown;
   approval_id: string;
   accepted: boolean;
   status: string;
@@ -339,7 +337,7 @@ export interface TaskOutputDelta {
   text: string;
 }
 
-export type PlanItemStatus = "pending" | "in_progress" | "completed";
+export type PlanItemStatus = "pending" | "in_progress" | "completed" | "failed";
 
 export interface PlanItem {
   id: string;
@@ -607,6 +605,7 @@ export interface HydratedMessage {
   tool_name?: string;
   is_error?: boolean;
   media: string[];
+  unavailable_media?: string[];
 }
 
 export type TurnLifecycleState =

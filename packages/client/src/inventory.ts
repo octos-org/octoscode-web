@@ -159,11 +159,30 @@ export function parseRuntimeTools(
 ): RuntimeTools | null {
   if (
     !isRecord(value) ||
-    value.session_id !== sessionId ||
-    value.profile_id !== profileId ||
-    !text(value.policy_id) ||
     !Array.isArray(value.tools) ||
     value.tools.length > 10000
+  )
+    return null;
+  // v3-slim: { tools: [{ name, source, description, enabled }] }
+  if (value.session_id === undefined && value.policy_id === undefined) {
+    const tools: RuntimeTool[] = [];
+    for (const row of value.tools) {
+      if (!isRecord(row) || !nonempty(row.name)) continue;
+      tools.push({
+        name: row.name,
+        category: nonempty(row.source) ? row.source : "builtin",
+        status: row.enabled === false ? "disabled" : "available",
+        policy: row.enabled === false ? "deny" : "allow",
+        aliases: [],
+        ...(text(row.description) ? { detail: row.description } : {}),
+      });
+    }
+    return { sessionId, profileId, policyId: "default", tools };
+  }
+  if (
+    value.session_id !== sessionId ||
+    value.profile_id !== profileId ||
+    !text(value.policy_id)
   )
     return null;
   const names = new Set<string>();
@@ -240,8 +259,68 @@ export function parseRuntimeMcp(
   sessionId: string,
   profileId: string,
 ): RuntimeMcp | null {
+  if (!isRecord(value)) return null;
+  // v3-slim: { connectors: [{ connector: { id, profile_id, name, transport, enabled }, state, tools, error }] }
+  if (value.servers === undefined && Array.isArray(value.connectors)) {
+    const servers: RuntimeMcpServer[] = [];
+    const summary = { connected: 0, connecting: 0, failed: 0, disabled: 0 };
+    for (const row of value.connectors) {
+      if (!isRecord(row) || !isRecord(row.connector)) continue;
+      const c = row.connector;
+      if (!nonempty(c.id)) continue;
+      const enabled = c.enabled !== false;
+      const rawState = text(row.state)
+        ? row.state
+        : enabled
+          ? "disconnected"
+          : "disabled";
+      const status =
+        rawState === "error"
+          ? "failed"
+          : rawState === "disconnected"
+            ? enabled
+              ? "failed"
+              : "disabled"
+            : rawState;
+      if (!enabled || status === "disabled") summary.disabled += 1;
+      else if (status === "connected") summary.connected += 1;
+      else if (status === "connecting") summary.connecting += 1;
+      else summary.failed += 1;
+      const toolNames = Array.isArray(row.tools)
+        ? row.tools.flatMap((t) =>
+            isRecord(t) && nonempty(t.name)
+              ? [t.name]
+              : typeof t === "string"
+                ? [t]
+                : [],
+          )
+        : [];
+      const transport =
+        isRecord(c.transport) && text(c.transport.type)
+          ? c.transport.type
+          : text(c.transport)
+            ? c.transport
+            : undefined;
+      servers.push({
+        id: c.id,
+        ...(nonempty(c.name) ? { displayName: c.name } : {}),
+        ...(transport ? { transport } : {}),
+        status,
+        enabled,
+        toolCount: toolNames.length,
+        tools: toolNames,
+        ...(text(row.error) ? { error: row.error } : {}),
+      });
+    }
+    return {
+      sessionId,
+      profileId,
+      servers,
+      summary,
+      management: { canManage: true },
+    };
+  }
   if (
-    !isRecord(value) ||
     value.session_id !== sessionId ||
     value.profile_id !== profileId ||
     !Array.isArray(value.servers) ||
@@ -373,9 +452,17 @@ export function parseMcpConnectorMutation(
   return {
     ...(connector ? { connector } : {}),
     ...(runtime ? { runtime } : {}),
-    created: value.created === true,
-    deleted: value.deleted === true,
-    listed: isRecord(value.status),
+    created:
+      value.created === true ||
+      (value.created === undefined && connector !== null),
+    deleted:
+      value.deleted === true ||
+      (value.deleted === undefined &&
+        value.ok === true &&
+        connector === null &&
+        value.enabled === undefined &&
+        value.status === undefined),
+    listed: isRecord(value.status) || nonempty(value.status),
     ...(value.completed === true ? { completed: true } : {}),
     ...(value.revoked === true ? { revoked: true } : {}),
   };
@@ -432,12 +519,23 @@ function parseSavedConnector(value: unknown): McpConnectorSaved | null {
   if (!isRecord(value) || !nonempty(value.id)) return null;
   const name = nonempty(value.name) ? value.name : value.display_name;
   if (!nonempty(name) || typeof value.enabled !== "boolean") return null;
+  const nestedTransport = isRecord(value.transport) ? value.transport : null;
+  const transport = nonempty(value.transport)
+    ? value.transport
+    : nestedTransport && nonempty(nestedTransport.type)
+      ? nestedTransport.type
+      : undefined;
+  const url = nonempty(value.url)
+    ? value.url
+    : nestedTransport && nonempty(nestedTransport.url)
+      ? nestedTransport.url
+      : undefined;
   return {
     id: value.id,
     name,
     enabled: value.enabled,
-    ...(nonempty(value.transport) ? { transport: value.transport } : {}),
-    ...(nonempty(value.url) ? { url: value.url } : {}),
+    ...(transport ? { transport } : {}),
+    ...(url ? { url } : {}),
     ...(typeof value.oauth === "boolean" ? { oauth: value.oauth } : {}),
   };
 }
@@ -472,6 +570,8 @@ export function createInventoryCommands(
   sessionId: string,
   profileId: string,
   capabilities: UiProtocolCapabilities,
+  /** Octos 3.0 names a connector by `id` and takes its transport whole. */
+  slim = false,
 ) {
   function available(method: string) {
     if (!supportsMethod(capabilities, method))
@@ -521,6 +621,11 @@ export function createInventoryCommands(
       throw new Error("Invalid or wrong-scope Chat connector response");
     return access;
   }
+  function target(connectorId: string) {
+    return slim
+      ? { id: connectorId }
+      : { session_id: sessionId, connector_id: connectorId };
+  }
   async function manage(
     method: string,
     params: Record<string, unknown>,
@@ -558,10 +663,15 @@ export function createInventoryCommands(
     ): Promise<McpConnectorMutation> {
       if (!nonempty(name) || !nonempty(url))
         throw new Error("A connector name and URL are required");
-      return manage(MCP_CONNECTOR_METHODS.CREATE, {
-        session_id: sessionId,
-        connector: { transport: "http", name, url },
-      });
+      return manage(
+        MCP_CONNECTOR_METHODS.CREATE,
+        slim
+          ? { profile_id: profileId, name, transport: { type: "http", url } }
+          : {
+              session_id: sessionId,
+              connector: { transport: "http", name, url },
+            },
+      );
     },
     /** Stdio takes only an operator allowlist entry, never a command. */
     async createStdioConnector(
@@ -590,21 +700,32 @@ export function createInventoryCommands(
         (patch.url !== undefined && !nonempty(patch.url))
       )
         throw new Error("A valid connector id and patch are required");
-      return manage(MCP_CONNECTOR_METHODS.UPDATE, {
-        session_id: sessionId,
-        connector_id: connectorId,
-        patch: {
-          ...(patch.name === undefined ? {} : { name: patch.name }),
-          ...(patch.url === undefined ? {} : { url: patch.url }),
-        },
-      });
+      const name = patch.name === undefined ? {} : { name: patch.name };
+      return manage(
+        MCP_CONNECTOR_METHODS.UPDATE,
+        slim
+          ? {
+              id: connectorId,
+              ...name,
+              // Never echo redacted headers from `mcp/status/list`; the server
+              // preserves decrypted headers on same-origin URL updates.
+              ...(patch.url === undefined
+                ? {}
+                : { transport: { type: "http", url: patch.url } }),
+            }
+          : {
+              session_id: sessionId,
+              connector_id: connectorId,
+              patch: {
+                ...name,
+                ...(patch.url === undefined ? {} : { url: patch.url }),
+              },
+            },
+      );
     },
     async deleteConnector(connectorId: string): Promise<McpConnectorMutation> {
       if (!nonempty(connectorId)) throw new Error("A connector id is required");
-      return manage(MCP_CONNECTOR_METHODS.DELETE, {
-        session_id: sessionId,
-        connector_id: connectorId,
-      });
+      return manage(MCP_CONNECTOR_METHODS.DELETE, target(connectorId));
     },
     async setConnectorEnabled(
       connectorId: string,
@@ -613,8 +734,7 @@ export function createInventoryCommands(
       if (!nonempty(connectorId) || typeof enabled !== "boolean")
         throw new Error("A connector id and enabled state are required");
       return manage(MCP_CONNECTOR_METHODS.SET_ENABLED, {
-        session_id: sessionId,
-        connector_id: connectorId,
+        ...target(connectorId),
         enabled,
       });
     },
@@ -622,10 +742,7 @@ export function createInventoryCommands(
       connectorId: string,
     ): Promise<McpConnectorMutation> {
       if (!nonempty(connectorId)) throw new Error("A connector id is required");
-      return manage(MCP_CONNECTOR_METHODS.RECONNECT, {
-        session_id: sessionId,
-        connector_id: connectorId,
-      });
+      return manage(MCP_CONNECTOR_METHODS.RECONNECT, target(connectorId));
     },
     /** Without a return address the server falls back to a pasted callback. */
     async startOAuth(

@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve, basename } from "node:path";
 
@@ -44,6 +43,22 @@ for (const [reportedLicense, entries] of Object.entries(inventory)) {
         await readFile(resolve(packagePath, "package.json"), "utf8"),
       );
       const key = `${metadata.name}@${metadata.version}`;
+      // pnpm installs only the host's canvas binary. Record the entire
+      // platform matrix declared by the pinned package, so the notices are
+      // identical on a developer's Mac and the Linux release runner.
+      if (metadata.name === "@napi-rs/canvas") {
+        for (const [name, version] of Object.entries(
+          metadata.optionalDependencies,
+        )) {
+          if (!name.startsWith("@napi-rs/canvas-")) continue;
+          addPackage({
+            key: `${name}@${version}`,
+            license: metadata.license,
+            homepage: normalizedHomepage(metadata),
+            notice: await vendoredNotice("canvas-platform"),
+          });
+        }
+      }
       const notice = await readPackageNotice(packagePath, metadata.name);
       const record = {
         key,
@@ -51,11 +66,7 @@ for (const [reportedLicense, entries] of Object.entries(inventory)) {
         homepage: normalizedHomepage(metadata),
         notice,
       };
-      const existing = packages.get(key);
-      if (existing && JSON.stringify(existing) !== JSON.stringify(record)) {
-        throw new Error(`Conflicting license metadata for ${key}`);
-      }
-      packages.set(key, record);
+      addPackage(record);
     }
   }
 }
@@ -82,6 +93,20 @@ if (mode === "--write") {
   );
 }
 
+function addPackage(record) {
+  const existing = packages.get(record.key);
+  if (existing && JSON.stringify(existing) !== JSON.stringify(record)) {
+    throw new Error(`Conflicting license metadata for ${record.key}`);
+  }
+  packages.set(record.key, record);
+}
+
+async function vendoredNotice(name) {
+  const file = resolve(root, "third-party-notices", `${name}.LICENSE`);
+  const text = (await readFile(file, "utf8")).trim();
+  return `===== license (from the package's repository) =====\n${text}`;
+}
+
 async function readPackageNotice(packagePath, packageName) {
   const names = (await readdir(packagePath))
     .filter((name) => /^(?:licen[cs]e|copying|notice)(?:$|[._-])/i.test(name))
@@ -99,16 +124,11 @@ async function readPackageNotice(packagePath, packageName) {
     // repository carries one. The verbatim upstream text is vendored under
     // third-party-notices/ and used only in that case; the notice records that
     // it came from the repository rather than the package.
-    const vendored = resolve(
-      root,
-      "third-party-notices",
-      `${basename(packagePath)}.LICENSE`,
+    return vendoredNotice(
+      packageName.startsWith("@napi-rs/canvas-")
+        ? "canvas-platform"
+        : basename(packagePath),
     );
-    if (existsSync(vendored)) {
-      const text = (await readFile(vendored, "utf8")).trim();
-      return `===== license (from the package's repository) =====\n${text}`;
-    }
-    throw new Error(`No license or notice file found in ${packagePath}`);
   }
   for (const name of BUNDLED_NOTICES[packageName] ?? [])
     files.push({

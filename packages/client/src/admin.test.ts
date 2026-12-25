@@ -30,16 +30,14 @@ describe("Core administration client", () => {
       token: "admin-secret",
       fetch,
     });
-    const refusal = await admin
-      .rotateToken("new-token")
-      .catch((error) => error);
+    const refusal = await admin.loginLink("user-1").catch((error) => error);
     expect(refusal).toMatchObject({
       kind: "conflict",
       code: "already_rotated",
     });
     expect(refusal.serverMessage).toHaveLength(300);
     const [url, init] = fetch.mock.calls[0]!;
-    expect(String(url)).toBe("http://core.test/api/admin/token/rotate");
+    expect(String(url)).toBe("http://core.test/api/admin/users/login-link");
     expect(new Headers(init.headers).get("Authorization")).toBe(
       "Bearer admin-secret",
     );

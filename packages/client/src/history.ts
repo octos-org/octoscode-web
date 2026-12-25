@@ -5,7 +5,7 @@ import {
 import { isRecord } from "./rpc.ts";
 import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { parseSessionHydrateResult } from "./hydrate.ts";
-import { isProtocolUuid } from "./supervision.ts";
+import { isProtocolUuid } from "./protocol-id.ts";
 import type { SessionHydrateResult, UiProtocolCapabilities } from "./types.ts";
 
 // AppUI-only extensions audited against rc11 ui_protocol_transport.rs.
@@ -183,6 +183,7 @@ export function createHistoryCommands(
   client: { request(method: string, params: unknown): Promise<unknown> },
   sessionId: string,
   capabilities: UiProtocolCapabilities,
+  slim = false,
 ) {
   const available = (method: string) => {
     if (!supportsMethod(capabilities, method))
@@ -223,6 +224,38 @@ export function createHistoryCommands(
       available(CORE_UI_METHODS.SESSION_ROLLBACK);
       if (!u32(numTurns) || numTurns === 0)
         throw new Error("Rewind requires a positive turn count");
+      if (slim) {
+        const before = parseSessionHydrateResult(
+          await client.request(CORE_UI_METHODS.SESSION_HYDRATE, {
+            session_id: sessionId,
+          }),
+        );
+        if (!before) throw new Error("Invalid or wrong-session history result");
+        const userSeqs = (before.messages ?? [])
+          .filter((m) => m.role === "user")
+          .map((m) => m.seq);
+        const dropIndex = Math.max(0, userSeqs.length - numTurns);
+        const dropFromSeq = userSeqs[dropIndex];
+        const toSeq =
+          dropFromSeq === undefined ? 0 : Math.max(0, dropFromSeq - 1);
+        const raw = await client.request(CORE_UI_METHODS.SESSION_ROLLBACK, {
+          session_id: sessionId,
+          to_seq: toSeq,
+        });
+        if (!isRecord(raw) || raw.ok !== true)
+          throw new Error("Invalid or wrong-session history result");
+        const after = parseSessionHydrateResult(
+          await client.request(CORE_UI_METHODS.SESSION_HYDRATE, {
+            session_id: sessionId,
+          }),
+        );
+        if (!after || after.session_id !== sessionId)
+          throw new Error("Invalid or wrong-session history result");
+        return {
+          dropped_turns: Math.min(numTurns, userSeqs.length),
+          thread: after,
+        };
+      }
       return validate(
         parseRollbackResult(
           await client.request(CORE_UI_METHODS.SESSION_ROLLBACK, {
@@ -240,6 +273,25 @@ export function createHistoryCommands(
         (copyMessages !== undefined && !u32(copyMessages))
       )
         throw new Error("Invalid conversation branch request");
+      if (slim) {
+        const raw = await client.request(CORE_UI_METHODS.SESSION_FORK, {
+          session_id: sessionId,
+          ...(copyMessages === undefined ? {} : { up_to_seq: copyMessages }),
+        });
+        const forked =
+          isRecord(raw) && isRecord(raw.session) ? raw.session : null;
+        if (
+          !forked ||
+          !text(forked.session_id) ||
+          forked.session_id === sessionId
+        )
+          throw new Error("Invalid or wrong-session history result");
+        return {
+          parent_session_id: sessionId,
+          new_session_id: forked.session_id,
+          copied_messages: copyMessages ?? 0,
+        };
+      }
       return validate(
         parseForkResult(
           await client.request(CORE_UI_METHODS.SESSION_FORK, {

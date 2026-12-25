@@ -3,6 +3,10 @@
 let captured: string | null = null;
 let consumed = false;
 
+export function clearLoginLink(): void {
+  captured = null;
+}
+
 export function consumeLoginLink(): string | null {
   if (consumed) return captured;
   consumed = true;

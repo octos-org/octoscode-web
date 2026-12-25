@@ -136,7 +136,33 @@ non-goals. The expanded parity implementation is a candidate: fixture and unit
 passes do not establish complete TUI parity or acceptance of the live soak. See
 [Feature parity](docs/feature-parity.md) for the acceptance boundary.
 
-## Run locally
+## Connecting to Octos 3.0
+
+This client accepts `octos-ui/v2` (Octos 3.0) and `octos-ui/v1alpha1` (Octos
+2.x). Update Web before switching the server. The connected server advertises
+which actions are available. The 2.x mode and release instructions below apply
+to the legacy server. For a rollback, use the matching
+[Web](https://github.com/octos-org/octoscode-web/tree/release/v2) and
+[Octos](https://github.com/octos-org/octos/tree/release/v2) sources together
+with your original 2.x data.
+
+## One-command install (Docker Compose)
+
+Build Octos 3.0 and Web from source with Docker Compose. Store the admin token
+in your password manager before signing in. Set `OCTOS_API_KEY` in your shell
+for the model provider.
+
+```sh
+export OCTOS_ADMIN_TOKEN="$(openssl rand -hex 24)"
+export OCTOS_PROVIDER=openai OCTOS_MODEL=gpt-5
+docker compose up -d --build
+```
+
+Open http://localhost:8044 and sign in with `OCTOS_ADMIN_TOKEN`. `compose.yml`
+explains the model variables and how to add more people with one-time login
+links.
+
+## Run locally with a 2.x release
 
 ### First time, against a real Octos server
 

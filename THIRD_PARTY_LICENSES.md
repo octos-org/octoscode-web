@@ -14,7 +14,17 @@ DeepSeek Harness UI reference.
 - `@lezer/json@1.0.3` — MIT — https://github.com/lezer-parser/json
 - `@lezer/lr@1.4.13` — MIT — https://code.haverbeke.berlin/lezer/lr
 - `@lezer/yaml@1.0.4` — MIT — https://github.com/lezer-parser/yaml
+- `@napi-rs/canvas-android-arm64@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-darwin-arm64@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-darwin-x64@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-linux-arm-gnueabihf@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-linux-arm64-gnu@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-linux-arm64-musl@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-linux-riscv64-gnu@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
 - `@napi-rs/canvas-linux-x64-gnu@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-linux-x64-musl@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-win32-arm64-msvc@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
+- `@napi-rs/canvas-win32-x64-msvc@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
 - `@napi-rs/canvas@1.0.13` — MIT — https://github.com/Brooooooklyn/canvas
 - `@shikijs/core@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
 - `@shikijs/engine-javascript@4.6.1` — MIT — https://github.com/shikijs/shiki#readme
@@ -273,7 +283,17 @@ Applies to:
 
 Applies to:
 
+- `@napi-rs/canvas-android-arm64@1.0.13`
+- `@napi-rs/canvas-darwin-arm64@1.0.13`
+- `@napi-rs/canvas-darwin-x64@1.0.13`
+- `@napi-rs/canvas-linux-arm-gnueabihf@1.0.13`
+- `@napi-rs/canvas-linux-arm64-gnu@1.0.13`
+- `@napi-rs/canvas-linux-arm64-musl@1.0.13`
+- `@napi-rs/canvas-linux-riscv64-gnu@1.0.13`
 - `@napi-rs/canvas-linux-x64-gnu@1.0.13`
+- `@napi-rs/canvas-linux-x64-musl@1.0.13`
+- `@napi-rs/canvas-win32-arm64-msvc@1.0.13`
+- `@napi-rs/canvas-win32-x64-msvc@1.0.13`
 
     ===== license (from the package's repository) =====
     MIT License

@@ -557,47 +557,32 @@ function configuredModelsForProfile(profileId) {
   return configured;
 }
 
-function sessionModel(model) {
-  return {
-    model: model.model_id,
-    provider: model.family_id,
-    title: modelTitle(model.model_id),
-    family: model.family_id,
-    route: model.route.route_id,
-    selected: model.selected,
-    available: model.available,
-  };
+let mockRouteCount = 0;
+
+function routeId(model) {
+  return `${model.family_id}:${model.route.route_id}`;
 }
 
-function profileModelConfiguration(profileId) {
-  const configured = configuredModelsForProfile(profileId);
-  const selected = configured.find((model) => model.selected) ?? null;
-  return {
-    profile_id: profileId,
-    primary: selected ? configuredModelProjection(selected, true) : null,
-    fallbacks: configured
-      .filter((model) => model !== selected)
-      .map((model) => configuredModelProjection(model, false)),
-  };
-}
-
-function configuredModelProjection(model, selected) {
-  return {
-    family_id: model.family_id,
-    model_id: model.model_id,
-    route: { ...model.route },
-    has_api_key: model.has_api_key,
-    selected,
-    available: model.available,
-    ...(model.context_window ? { context_window: model.context_window } : {}),
-    ...(model.model_hints ? { model_hints: model.model_hints } : {}),
-  };
-}
-
-function modelTitle(modelId) {
-  if (modelId === "glm-5.3-flash") return "GLM 5.3 Flash";
-  if (modelId === "deepseek-v4-pro") return "DeepSeek V4 Pro";
-  return modelId;
+/** Octos 3.0 keeps a profile's models as provider routes. */
+function profileRoutes(profileId) {
+  const routes = new Map();
+  for (const model of configuredModelsForProfile(profileId)) {
+    const id = routeId(model);
+    const route = routes.get(id) ?? {
+      id,
+      profile_id: profileId,
+      provider: model.family_id,
+      label: model.route.label ?? model.family_id,
+      base_url: model.route.base_url ?? "",
+      has_api_key: model.has_api_key,
+      models: [],
+      is_default: false,
+    };
+    route.models.push(model.model_id);
+    route.is_default ||= model.selected;
+    routes.set(id, route);
+  }
+  return [...routes.values()];
 }
 
 /** Bounded body read: a fixture never buffers an unbounded claim. */
@@ -1631,120 +1616,53 @@ sockets.on("connection", (socket, request) => {
       });
     }
     if (request.method === "profile/llm/catalog") {
+      // Octos 3.0 `profile/llm/catalog`: one row per provider.
+      const provider = (id, display_name, default_base_url, models) => ({
+        provider: id,
+        display_name,
+        default_base_url,
+        default_models: models,
+        supports_effort: false,
+      });
       return respond({
-        families: {
-          zai: {
-            env: "ZAI_API_KEY",
-            models: [
-              {
-                id: "glm-5.3-flash",
-                // T-0419: Core's catalog fields; deepseek-v4-pro has no row.
-                context_window: 200000,
-                max_output: 8192,
-                endpoints: [
-                  {
-                    id: "official",
-                    label: "Z.AI Coding Plan",
-                    base_url: "https://api.z.ai/api/coding/paas/v4",
-                    api_key_env: "ZAI_API_KEY",
-                    api_type: "openai",
-                  },
-                ],
-              },
-              {
-                id: "glm-5.3",
-                endpoints: [
-                  {
-                    id: "official",
-                    label: "Z.AI Coding Plan",
-                    base_url: "https://api.z.ai/api/coding/paas/v4",
-                    api_key_env: "ZAI_API_KEY",
-                    api_type: "openai",
-                  },
-                ],
-              },
-            ],
-          },
-          deepseek: {
-            env: "DEEPSEEK_API_KEY",
-            models: [
-              {
-                id: "deepseek-chat",
-                endpoints: [
-                  {
-                    id: "openrouter",
-                    label: "OpenRouter",
-                    base_url: "https://openrouter.ai/api/v1",
-                    api_key_env: "OPENROUTER_API_KEY",
-                    api_type: "openai",
-                  },
-                ],
-              },
-            ],
-          },
-          moonshot: {
-            env: "MOONSHOT_API_KEY",
-            models: [{ id: "kimi-2.5", endpoints: [] }],
-          },
-          dashscope: {
-            env: "DASHSCOPE_API_KEY",
-            models: [{ id: "qwen3-coder", endpoints: [] }],
-          },
-          minimax: {
-            env: "MINIMAX_API_KEY",
-            models: [{ id: "minimax-m3", endpoints: [] }],
-          },
-          ollama: {
-            env: "",
-            models: [{ id: "qwen3", endpoints: [] }],
-          },
-        },
+        providers: [
+          provider(
+            "zai",
+            "Z.AI Coding Plan",
+            "https://api.z.ai/api/coding/paas/v4",
+            ["glm-5.3-flash", "glm-5.3"],
+          ),
+          provider("deepseek", "DeepSeek", "https://api.deepseek.com/v1", [
+            "deepseek-chat",
+          ]),
+          provider("moonshot", "Moonshot", "", ["kimi-2.5"]),
+          provider("dashscope", "DashScope", "", ["qwen3-coder"]),
+          provider("minimax", "MiniMax", "", ["minimax-m3"]),
+          provider("ollama", "Ollama", "", ["qwen3"]),
+        ],
       });
     }
     if (request.method === "profile/llm/list") {
       const profileId = profileIdFor(socket, request.params);
-      if (!request.params?.session_id) {
-        return respond(profileModelConfiguration(profileId));
-      }
+      const configured = configuredModelsForProfile(profileId);
       return respond({
-        session_id: sessionId,
-        models: configuredModelsForProfile(profileId).map(sessionModel),
+        routes: profileRoutes(profileId),
+        default_model:
+          configured.find((model) => model.selected)?.model_id ?? null,
+        default_effort: null,
       });
     }
     if (request.method === "profile/llm/select") {
-      const modelId = request.params?.model_id;
-      const familyId = request.params?.family_id;
-      const routeId = request.params?.route_id ?? "official";
-      const configured = configuredModelsForProfile(
-        profileIdFor(socket, request.params),
-      );
+      const profileId = profileIdFor(socket, request.params);
+      const configured = configuredModelsForProfile(profileId);
       const selected = configured.find(
-        (model) =>
-          model.model_id === modelId &&
-          model.family_id === familyId &&
-          model.route.route_id === routeId,
+        (model) => model.model_id === request.params?.model,
       );
       if (!selected) {
         return rejectRequest(-32602, "Model is not configured");
       }
-      const profileId = profileIdFor(socket, request.params);
       for (const model of configured) model.selected = model === selected;
-      const runtimeModel =
-        effectiveRuntimeModelByProfile.get(profileId) ?? defaultRuntimeModel;
-      return respond({
-        session_id: sessionId,
-        selected: {
-          ...sessionModel(selected),
-          selected: true,
-        },
-        applied: true,
-        restart_required: true,
-        runtime_policy_stamp: runtimePolicyStamp(
-          profileId,
-          runtimeModel,
-          permission,
-        ),
-      });
+      return respond({ profile: { id: profileId } });
     }
     if (request.method === "profile/local/create") {
       // Core owns the final id and may normalize or suffix a colliding request.
@@ -1768,8 +1686,8 @@ sockets.on("connection", (socket, request) => {
       const key = request.params.api_key;
       const rejected = key === "sk-rejected-secret";
       const invalidKeylessProbe =
-        request.params.selection?.family_id === "ollama" &&
-        !request.params.selection?.route?.base_url &&
+        request.params.provider === "ollama" &&
+        !request.params.base_url &&
         key !== "octoscode-web-keyless-probe";
       // T-0781 patterned rejections: each stands in for a classified Core
       // failure so the wizard's guidance mapping is covered without a pool.
@@ -1781,121 +1699,86 @@ sockets.on("connection", (socket, request) => {
             : key === "sk-network-secret"
               ? "failed to send request: tcp connect error: Connection refused (os error 111)"
               : null;
-      const applied = !rejected && !invalidKeylessProbe && patterned === null;
+      const ok = !rejected && !invalidKeylessProbe && patterned === null;
       return respond({
-        profile_id: request.params.profile_id,
-        applied,
-        message: applied
+        ok,
+        message: ok
           ? "Provider test succeeded"
           : (patterned ??
             (rejected
               ? "Provider rejected the supplied credential"
               : "Keyless compatibility probe missing")),
-        ...(!applied
-          ? {
-              error:
-                patterned ??
-                (rejected
-                  ? "Provider rejected the supplied credential"
-                  : "Keyless compatibility probe missing"),
-            }
-          : {}),
+        models: [],
       });
     }
     if (request.method === "profile/llm/fetch_models") {
-      const familyId = request.params.selection?.family_id;
-      const route = request.params.selection?.route;
+      const provider = request.params.provider;
       const profileId = profileIdFor(socket, request.params);
-      const savedCredential = configuredModelsForProfile(profileId).some(
-        (model) =>
-          model.family_id === familyId &&
-          model.route.route_id === route?.route_id &&
-          model.has_api_key,
+      const savedCredential = profileRoutes(profileId).some(
+        (route) => route.id === request.params.id && route.has_api_key,
       );
-      if (
-        !request.params.api_key &&
-        !savedCredential &&
-        familyId !== "ollama"
-      ) {
-        return respond({
-          profile_id: profileId,
-          family_id: familyId,
-          models: [],
-          reason: "no_api_key",
-        });
-      }
+      if (!request.params.api_key && !savedCredential && provider !== "ollama")
+        return respond({ ok: false, message: "no_api_key", models: [] });
       const discovered =
-        familyId === "zai"
+        provider === "zai"
           ? ["glm-5.3-flash", "glm-5.3", "glm-5.2"]
-          : familyId === "deepseek"
+          : provider === "deepseek"
             ? ["deepseek-chat", "deepseek-reasoner"]
-            : familyId === "ollama"
+            : provider === "ollama"
               ? ["qwen3", "gpt-oss:20b"]
               : [];
       return respond({
-        profile_id: profileId,
-        family_id: familyId,
+        ok: discovered.length > 0,
         models: discovered,
-        ...(discovered.length ? {} : { reason: "provider_unavailable" }),
+        ...(discovered.length ? {} : { message: "provider_unavailable" }),
       });
     }
     if (request.method === "profile/llm/upsert") {
+      // A route holds its whole model list; models not sent are removed.
       const profileId = profileIdFor(socket, request.params);
-      const selection = request.params.selection;
-      const route = selection?.route;
       const configured = configuredModelsForProfile(profileId);
-      const existing = configured.find(
-        (model) =>
-          model.family_id === selection?.family_id &&
-          model.model_id === selection?.model_id &&
-          model.route.route_id === route?.route_id,
-      );
-      const next = existing ?? {
-        family_id: selection?.family_id,
-        model_id: selection?.model_id,
-        route: {},
-        has_api_key: false,
-        selected: false,
-        available: true,
+      const { id, provider, label, base_url, api_key, models } = request.params;
+      const old = configured.filter((model) => routeId(model) === id);
+      const route = old[0]?.route ?? {
+        route_id: `r${++mockRouteCount}`,
+        label,
+        base_url,
+        api_type: "openai",
       };
-      next.route = {
-        route_id: route?.route_id,
-        label: route?.label,
-        base_url: route?.base_url,
-        api_key_env: route?.api_key_env,
-        api_type: route?.api_type,
-      };
-      if (request.params.api_key) next.has_api_key = true;
-      if (!existing) configured.push(next);
-      if (
-        request.params.set_primary ||
-        !configured.some((model) => model.selected)
-      ) {
-        for (const model of configured) model.selected = model === next;
+      const hasKey = Boolean(api_key) || old.some((model) => model.has_api_key);
+      for (const model of old) configured.splice(configured.indexOf(model), 1);
+      for (const modelId of models) {
+        const before = old.find((model) => model.model_id === modelId);
+        configured.push({
+          family_id: provider,
+          model_id: modelId,
+          route: { ...route, label, base_url },
+          has_api_key: hasKey,
+          selected: before?.selected ?? false,
+          available: true,
+        });
       }
-      return respond({
-        profile_id: profileId,
-        applied: true,
-      });
+      if (!configured.some((model) => model.selected) && configured[0])
+        configured[0].selected = true;
+      const saved = profileRoutes(profileId).find(
+        (row) => row.id === `${provider}:${route.route_id}`,
+      );
+      return respond({ route: saved });
     }
     if (request.method === "profile/llm/delete") {
       const profileId = profileIdFor(socket, request.params);
       const configured = configuredModelsForProfile(profileId);
-      const index = configured.findIndex(
-        (model) =>
-          model.family_id === request.params.family_id &&
-          model.model_id === request.params.model_id &&
-          model.route.route_id === request.params.route_id,
+      const removed = configured.filter(
+        (model) => routeId(model) === request.params.id,
       );
-      if (index < 0) {
+      if (!removed.length) {
         return rejectRequest(-32602, "Model is not configured");
       }
-      const [deleted] = configured.splice(index, 1);
-      if (deleted?.selected && configured[0]) configured[0].selected = true;
-      return respond({
-        ...profileModelConfiguration(profileId),
-        applied: true,
-      });
+      for (const model of removed)
+        configured.splice(configured.indexOf(model), 1);
+      if (!configured.some((model) => model.selected) && configured[0])
+        configured[0].selected = true;
+      return respond({ ok: true });
     }
     if (request.method === "session/open") {
       const requestedCwd = request.params?.cwd ?? "";

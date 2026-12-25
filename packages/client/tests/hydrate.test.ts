@@ -5,6 +5,27 @@ import {
 } from "../src/hydrate.ts";
 
 describe("session hydrate contract", () => {
+  it("keeps names of unavailable v2 attachments out of downloadable media", () => {
+    const result = parseSessionHydrateResult({
+      session: { session_id: "legacy" },
+      messages: [
+        {
+          seq: 1,
+          role: "assistant",
+          content: "",
+          media: [
+            { handle: "up/abc/report.pdf", filename: "report.pdf" },
+            { handle: "v2-ref:/old/photos/a.png", filename: "a.png" },
+          ],
+        },
+      ],
+    });
+    expect(result?.messages?.[0]).toMatchObject({
+      media: ["up/abc/report.pdf"],
+      unavailable_media: ["a.png"],
+    });
+  });
+
   it("parses authoritative messages and injects session scope into replay envelopes", () => {
     const result = parseSessionHydrateResult({
       session_id: "coding:local:main",

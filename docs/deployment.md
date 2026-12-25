@@ -35,7 +35,10 @@ Every build emits `/octoscode-web-build.json` with:
 
 - the Web release and source-revision fields (local builds intentionally use
   `dev` / `unknown`; the release workflow injects the exact tag and commit);
-- the UI Protocol version;
+- the accepted protocols (`octos-ui/v2` for Octos 3.0 and `octos-ui/v1alpha1`
+  for 2.x) in `supported_octos_protocols`. The existing
+  `supported_octos_contract` describes the pinned 2.x vocabulary used for
+  compatibility checks.
 - the exact Octos Core revision and protocol blob used by the generated
   vocabulary and checked payload fixtures;
 - the exact released Core tag/revision exercised by the checksummed runtime
@@ -254,6 +257,16 @@ acceptance. Historical rc.9/rc.11 evidence is separate from the current
 downloadable runtime baseline in
 [`core-runtime.json`](../packages/client/core-runtime.json), currently `v2.0.3`;
 see [Feature parity](feature-parity.md).
+
+## Docker Compose
+
+`compose.yml` runs `octos serve` (built by `deploy/octos.Dockerfile` from the
+`OCTOS_REF` branch, default `next`) and this app (the root `Dockerfile`:
+`pnpm build`, then nginx with `deploy/nginx.conf`, whose upstream is rewritten
+to `octos-serve:8080`). Only the web port is published. Sign in with
+`OCTOS_ADMIN_TOKEN`: Octos refuses passwordless `--solo` login for proxied
+requests, so solo mode is not used here. The server's health check is
+`/healthz`.
 
 ## Rollback and health
 

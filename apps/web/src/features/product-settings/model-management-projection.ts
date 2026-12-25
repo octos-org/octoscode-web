@@ -129,7 +129,17 @@ function projectFamily(
         : {}),
     };
   });
-  const defaultRoute = suggestions.find((model) => model.route)?.route;
+  const defaultRoute =
+    suggestions.find((model) => model.route)?.route ??
+    (family.default_base_url
+      ? {
+          id: family.id,
+          label: familyLabel(family.id),
+          baseUrl: family.default_base_url,
+          apiProtocol: family.id,
+          apiKeyEnv: family.env ?? "",
+        }
+      : undefined);
   return {
     id: family.id,
     label: familyLabel(family.id),

@@ -73,7 +73,9 @@ export function catalogSessionsFromList(
 ): WorkspaceCatalogSession[] {
   const rows: WorkspaceCatalogSession[] = [];
   for (const entry of entries) {
-    if (!isFullSessionForProfile(entry.id, profileId)) continue;
+    // An Octos 3.0 id names no profile; its listing is already scoped.
+    if (entry.id.includes(":") && !isFullSessionForProfile(entry.id, profileId))
+      continue;
     const updatedAt = entry.updated_at ? Date.parse(entry.updated_at) : NaN;
     rows.push({
       sessionId: entry.id,

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { EXPERT_TEAMS } from "../experts/expert-teams.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {
   loadDiscovery,
@@ -11,7 +10,6 @@ import styles from "./DiscoveryPage.module.css";
 const groups = {
   connector: "Connectors",
   skill: "Skills",
-  team: "Expert teams",
 } as const;
 type Group = keyof typeof groups;
 const categories = Object.keys(groups) as Group[];
@@ -19,14 +17,12 @@ const categories = Object.keys(groups) as Group[];
 export function DiscoveryPage({
   canReviewSkills,
   canAddConnectors,
-  canUseTeams,
   onSelect,
   onSkillSource,
   onConnectorSource,
 }: {
   canReviewSkills: boolean;
   canAddConnectors: boolean;
-  canUseTeams: boolean;
   onSelect: (target: DiscoveryTarget) => void;
   onSkillSource: () => void;
   onConnectorSource: () => void;
@@ -59,7 +55,8 @@ export function DiscoveryPage({
   const term = query.trim().toLocaleLowerCase();
   const matches =
     entries?.filter(
-      (entry) =>
+      (entry): entry is DiscoveryEntry & { kind: Group } =>
+        (entry.kind === "connector" || entry.kind === "skill") &&
         (group === "all" || entry.kind === group) &&
         [entry.name, entry.repo, entry.description, t(groups[entry.kind])].some(
           (value) => value.toLocaleLowerCase().includes(term),
@@ -73,7 +70,7 @@ export function DiscoveryPage({
           <h2 ref={heading} tabIndex={-1} id="discover-heading">
             {t("Discover")}
           </h2>
-          <p>{t("Browse reviewed connectors, skills and expert teams.")}</p>
+          <p>{t("Browse reviewed connectors and skills.")}</p>
         </header>
         <div className={styles.filters}>
           <label>
@@ -125,12 +122,7 @@ export function DiscoveryPage({
               {rows.map((entry) => {
                 const target = entry.target;
                 const available =
-                  target.kind === "skill"
-                    ? canReviewSkills
-                    : target.kind === "team"
-                      ? canUseTeams &&
-                        EXPERT_TEAMS.some((team) => team.id === target.template)
-                      : canAddConnectors;
+                  target.kind === "skill" ? canReviewSkills : canAddConnectors;
                 return (
                   <details
                     key={entry.repo + "/" + entry.name}
@@ -188,9 +180,7 @@ export function DiscoveryPage({
                       <button type="button" onClick={() => onSelect(target)}>
                         {kind === "skill"
                           ? t("Review source")
-                          : kind === "connector"
-                            ? t("Add connector")
-                            : t("Choose team")}
+                          : t("Add connector")}
                       </button>
                     ) : (
                       <p>

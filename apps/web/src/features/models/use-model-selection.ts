@@ -147,7 +147,8 @@ export function useModelSelection(dependencies: ModelSelectionDependencies) {
       setState((snapshot) => ({
         ...snapshot,
         loading: false,
-        fetched: true,
+        // No saved route is no evidence of no model on Octos 3.0.
+        fetched: !result.server_default,
         models: result.models,
       }));
       observeListResult(result.models);

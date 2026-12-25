@@ -4,7 +4,10 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, type ProxyOptions } from "vite";
-import { SUPPORTED_OCTOS_CONTRACT } from "../../packages/client/src/contract.ts";
+import {
+  SUPPORTED_OCTOS_CONTRACT,
+  SUPPORTED_UI_PROTOCOLS,
+} from "../../packages/client/src/contract.ts";
 import coreRuntime from "../../packages/client/core-runtime.json" with { type: "json" };
 
 const VERIFIED_CORE_RUNTIME = {
@@ -227,6 +230,7 @@ export default defineConfig({
                 "unknown",
               ),
               supported_octos_contract: SUPPORTED_OCTOS_CONTRACT,
+              supported_octos_protocols: SUPPORTED_UI_PROTOCOLS,
               verified_core_runtime: VERIFIED_CORE_RUNTIME,
             },
             null,

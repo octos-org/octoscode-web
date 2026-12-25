@@ -15,15 +15,10 @@ import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import {
   ConnectorsIcon,
   ExpertsIcon,
-  FileIcon,
   GearIcon,
-  FolderIcon,
-  MemoryIcon,
   ModelsIcon,
-  ShieldIcon,
   SkillsIcon,
   SearchIcon,
-  UsageIcon,
 } from "../../ui/Icon.tsx";
 import { CloseButton } from "../../ui/CloseButton.tsx";
 import { settingsNavigationIntent } from "./selection-policy.ts";
@@ -86,19 +81,12 @@ export function SettingsDialog({
   const groups: { title: string; sections: SettingsSectionId[] }[] = [
     {
       title: t("Workspace"),
-      sections: ["general", "rules", "connectors", "storage", "team"],
+      sections: ["general", "connectors", "team"],
     },
-    { title: t("Assistant"), sections: ["models", "skills", "memory"] },
+    { title: t("Assistant"), sections: ["models", "skills"] },
     {
       title: t("Administration"),
-      sections: [
-        "setup",
-        "users",
-        "audit",
-        "metrics",
-        "doctor",
-        "operator-tasks",
-      ],
+      sections: ["users"],
     },
   ];
   const sections = groups.flatMap((group) =>
@@ -115,17 +103,9 @@ export function SettingsDialog({
     general: GearIcon,
     models: ModelsIcon,
     skills: SkillsIcon,
-    memory: MemoryIcon,
     connectors: ConnectorsIcon,
-    rules: ShieldIcon,
-    storage: FolderIcon,
     team: ExpertsIcon,
-    setup: ShieldIcon,
     users: ExpertsIcon,
-    audit: FileIcon,
-    metrics: UsageIcon,
-    doctor: ShieldIcon,
-    "operator-tasks": FileIcon,
   };
 
   useLayoutEffect(() => {

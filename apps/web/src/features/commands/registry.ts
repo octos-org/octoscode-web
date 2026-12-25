@@ -5,7 +5,6 @@ import {
   APPUI_CONTEXT_METHODS,
   APPUI_INVENTORY_METHODS,
   APPUI_SKILL_METHODS,
-  APPUI_RESEARCH_METHODS,
   supportsMethod,
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
@@ -19,22 +18,14 @@ export type CommandIntent =
   | "status"
   | "cost"
   | "resume"
-  | "activity"
   | "models"
   | "sessions"
   | "context"
   | "tools"
   | "mcp"
   | "skills"
-  | "research"
-  | "autonomy"
   | "thinking"
   | "attach"
-  | "peers"
-  | "gather"
-  | "btw"
-  | "threads"
-  | "turn"
   | "steer"
   | "theme"
   | "language"
@@ -171,48 +162,6 @@ const WEB_COMMANDS: readonly WebCommandSpec[] = [
     },
   },
   {
-    name: "peer",
-    aliases: [],
-    description: "Prepare native peers and inspect their Sessions",
-    category: "Session",
-    intent: "peers",
-    implemented: true,
-    requirement: { methodsAll: ["peer/prepare"] },
-  },
-  {
-    name: "btw",
-    aliases: ["aside"],
-    description: "Ask a temporary side question without changing the main turn",
-    category: "Session",
-    intent: "btw",
-    implemented: true,
-    requirement: { methodsAll: [CORE_UI_METHODS.SESSION_BTW] },
-  },
-  {
-    name: "threads",
-    aliases: ["thread"],
-    description: "Inspect the server’s native thread graph",
-    category: "Session",
-    intent: "threads",
-    implemented: true,
-    requirement: {
-      methodsAll: [CORE_UI_METHODS.THREAD_GRAPH_GET],
-      featuresAll: [CORE_UI_FEATURES.THREAD_GRAPH_V1],
-    },
-  },
-  {
-    name: "turn",
-    aliases: [],
-    description: "Inspect native state for the active or specified turn",
-    category: "Session",
-    intent: "turn",
-    implemented: true,
-    requirement: {
-      methodsAll: [CORE_UI_METHODS.TURN_STATE_GET],
-      featuresAll: [CORE_UI_FEATURES.TURN_STATE_GET_V1],
-    },
-  },
-  {
     name: "steer",
     aliases: ["steer-mid-turn", "steermode"],
     description:
@@ -230,15 +179,6 @@ const WEB_COMMANDS: readonly WebCommandSpec[] = [
     intent: "approval-scopes",
     implemented: true,
     requirement: { methodsAll: [CORE_UI_METHODS.APPROVAL_SCOPES_LIST] },
-  },
-  {
-    name: "gather",
-    aliases: [],
-    description: "Gather peer results into this Session’s prompt queue",
-    category: "Session",
-    intent: "gather",
-    implemented: true,
-    requirement: { methodsAll: ["peer/gather"] },
   },
   {
     name: "thinking",
@@ -281,14 +221,6 @@ const WEB_COMMANDS: readonly WebCommandSpec[] = [
     description: "Show available commands",
     category: "Help",
     intent: "help",
-    implemented: true,
-  },
-  {
-    name: "activity",
-    aliases: ["act"],
-    description: "Search activity across confirmed sessions",
-    category: "Runtime",
-    intent: "activity",
     implemented: true,
   },
   {
@@ -368,82 +300,6 @@ const WEB_COMMANDS: readonly WebCommandSpec[] = [
     intent: "skills",
     implemented: true,
     requirement: { methodsAll: [APPUI_SKILL_METHODS.LIST] },
-  },
-  {
-    name: "research",
-    aliases: ["lanes"],
-    description: "Manage server research provider lanes",
-    category: "Settings",
-    intent: "research",
-    implemented: true,
-    requirement: { methodsAll: [APPUI_RESEARCH_METHODS.LIST] },
-  },
-  {
-    name: "agents",
-    aliases: ["agent"],
-    description: "Inspect session agents and their output",
-    category: "Runtime",
-    intent: "autonomy",
-    implemented: true,
-    requirement: {
-      methodsAll: [CORE_UI_METHODS.AGENT_LIST],
-      featuresAll: [
-        CORE_UI_FEATURES.CODING_AUTONOMY_V1,
-        CORE_UI_FEATURES.CODING_AGENT_CONTROL_V1,
-      ],
-    },
-  },
-  {
-    name: "goal",
-    aliases: [],
-    description: "Inspect and manage the session goal",
-    category: "Runtime",
-    intent: "autonomy",
-    implemented: true,
-    requirement: {
-      methodsAny: [
-        CORE_UI_METHODS.SESSION_GOAL_GET,
-        CORE_UI_METHODS.SESSION_GOAL_SET,
-        CORE_UI_METHODS.SESSION_GOAL_CLEAR,
-      ],
-      featuresAll: [
-        CORE_UI_FEATURES.CODING_AUTONOMY_V1,
-        CORE_UI_FEATURES.CODING_GOAL_RUNTIME_V1,
-      ],
-    },
-  },
-  {
-    name: "loop",
-    aliases: [],
-    description: "Inspect and manage scheduled loops",
-    category: "Runtime",
-    intent: "autonomy",
-    implemented: true,
-    requirement: {
-      methodsAny: [CORE_UI_METHODS.LOOP_CREATE, CORE_UI_METHODS.LOOP_LIST],
-      featuresAll: [
-        CORE_UI_FEATURES.CODING_AUTONOMY_V1,
-        CORE_UI_FEATURES.CODING_LOOP_RUNTIME_V1,
-      ],
-    },
-  },
-  {
-    name: "monitor",
-    aliases: [],
-    description: "Inspect and manage session monitors",
-    category: "Runtime",
-    intent: "autonomy",
-    implemented: true,
-    requirement: {
-      methodsAny: [
-        CORE_UI_METHODS.MONITOR_CREATE,
-        CORE_UI_METHODS.MONITOR_LIST,
-      ],
-      featuresAll: [
-        CORE_UI_FEATURES.CODING_AUTONOMY_V1,
-        CORE_UI_FEATURES.CODING_MONITOR_RUNTIME_V1,
-      ],
-    },
   },
   {
     name: "resume",

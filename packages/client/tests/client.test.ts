@@ -5,11 +5,6 @@ import {
   OctosUiRequestTimeoutError,
 } from "../src/client.ts";
 import { type PermissionProfileSetParams } from "../src/types.ts";
-import {
-  officialRoute,
-  publicModel,
-  wireModel,
-} from "./fixtures/model-profile.ts";
 import fixture from "./fixtures/ui-protocol-v1.json";
 import {
   clientOver,
@@ -48,15 +43,6 @@ describe("OctosUiClient", () => {
       else await expect(pending).rejects.toThrow("returned an invalid result");
     }
     client.disconnect();
-  });
-
-  // P2d: the Core driver family is STRICT OPT-IN (contract 2800 §1). Without
-  // `external_driver_v1` in client_hello the Core never advertises
-  // session/driver/*, peer/dispatch or peer/control to the web, so a cold
-  // real Core can never reach the seat. The mock advertises regardless of
-  // this list, which is why every mock run passed.
-  it("negotiates the external-master control feature", () => {
-    expect(DEFAULT_UI_FEATURES).toContain("external_driver_v1");
   });
 
   it("rejects connect when the socket closes before opening, carrying the close frame", async () => {
@@ -259,16 +245,20 @@ describe("OctosUiClient", () => {
     ]);
     reply(socket, frames[0]?.id, fixture.task_list.result);
     reply(socket, frames[1]?.id, {
-      families: { local: { env: "", models: [{ id: "local-model" }] } },
+      providers: [{ provider: "openai", default_models: ["gpt-x"] }],
     });
 
     await expect(tasks).resolves.toEqual(fixture.task_list.result);
+    const endpoint = { id: "openai", label: "openai", base_url: "" };
     await expect(catalog).resolves.toEqual({
       families: [
         {
-          id: "local",
-          env: "",
-          models: [{ id: "local-model", endpoints: [] }],
+          id: "openai",
+          default_base_url: "",
+          env: "OPENAI_API_KEY",
+          models: [
+            { id: "gpt-x", endpoints: [{ ...endpoint, api_type: "openai" }] },
+          ],
         },
       ],
     });
@@ -343,45 +333,38 @@ describe("OctosUiClient", () => {
   it("gives LLM probe requests a longer timeout than the default", async () => {
     vi.useFakeTimers();
     try {
-      const { client } = await connectClient({ requestTimeoutMs: 50 });
-
+      const { client, socket } = await connectClient({ requestTimeoutMs: 50 });
       const route = {
-        route_id: "official",
-        label: "Official",
-        base_url: "https://api.z.ai/api/paas/v4",
-        api_key_env: "ZAI_API_KEY",
-        api_type: "openai",
+        route_id: "llm_1",
+        label: "",
+        base_url: "",
+        api_key_env: "",
+        api_type: "",
       };
       const probe = client.testLlmProfile({
         profile_id: "coding",
-        selection: { family_id: "zai", model_id: "glm-5.3-flash", route },
+        selection: { family_id: "openai", model_id: "gpt-x", route },
       });
-      const models = client.fetchLlmModels({
-        profile_id: "coding",
-        selection: { family_id: "zai", route },
-      });
-      const settled = { probe: false, models: false };
-      const probeRejection = expect(probe).rejects.toThrow(
+      let settled = false;
+      const rejection = expect(probe).rejects.toThrow(
         OctosUiRequestTimeoutError,
       );
-      const modelsRejection = expect(models).rejects.toThrow(
-        OctosUiRequestTimeoutError,
-      );
-      void probe.catch(() => {
-        settled.probe = true;
+      void probe.catch(() => (settled = true));
+      // The saved route is read first, under the ordinary timeout.
+      await vi.waitFor(() => expect(socket.send).toHaveBeenCalledTimes(1), {
+        interval: 1,
       });
-      void models.catch(() => {
-        settled.models = true;
+      reply(socket, sentFrame(socket, 0).id, { routes: [] });
+      await vi.waitFor(() => expect(socket.send).toHaveBeenCalledTimes(2), {
+        interval: 1,
       });
+      expect(sentFrame(socket, 1).method).toBe("profile/llm/test");
 
       // A slow provider must not trip the ordinary request timeout.
       await vi.advanceTimersByTimeAsync(50);
-      expect(settled).toEqual({ probe: false, models: false });
-
+      expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(120_000);
-      await probeRejection;
-      await modelsRejection;
-      expect(settled).toEqual({ probe: true, models: true });
+      await rejection;
     } finally {
       vi.useRealTimers();
     }
@@ -505,55 +488,54 @@ describe("OctosUiClient", () => {
     client.disconnect();
   });
 
-  it("emits the exact profile model-management wire contract", async () => {
+  it("adds a model to its Octos 3.0 route and makes it the default", async () => {
     const { socket, client } = await connectClient();
-
-    const scope = { profile_id: "coding" };
-    const selected = publicModel("zai", "glm-5.3-flash", true);
-    const family = { family_id: selected.family_id, route: officialRoute };
-    const selection = { ...family, model_id: selected.model_id };
-    const fetchModels = { ...scope, selection: family };
-    const removeModel = {
-      ...scope,
-      family_id: "zai",
-      model_id: "glm-5.2",
-      route_id: "official",
+    const base_url = "https://api.z.ai/api/paas/v4";
+    const route = {
+      route_id: "llm_1",
+      label: "Z",
+      base_url,
+      api_key_env: "",
+      api_type: "",
     };
-    const testModel = { ...scope, selection };
-    const saveModel = { ...testModel, set_primary: true };
-    const expectedRequests = structuredClone([
-      ["profile/llm/list", scope],
-      ["profile/llm/fetch_models", fetchModels],
-      ["profile/llm/delete", removeModel],
-      ["profile/llm/test", testModel],
-      ["profile/llm/upsert", saveModel],
-    ]);
-    const pending = [
-      client.readProfileLlmConfig(scope),
-      client.fetchLlmModels(fetchModels),
-      client.deleteProfileModel(removeModel),
-      client.testLlmProfile(testModel),
-      client.upsertLlmProfile(saveModel),
-    ];
-    // Provisioning decoders are deferred; wire identity/order remains exact.
-    await vi.waitFor(() => expect(socket.send).toHaveBeenCalledTimes(5));
-    const frames = sentFrames(socket);
-
-    expect(frames.map(({ method, params }) => [method, params])).toEqual(
-      expectedRequests,
-    );
-    const configured = wireModel(selected);
-    const applied = { ...scope, applied: true };
-    const results = [
-      { ...scope, primary: configured, fallbacks: [] },
-      { ...scope, family_id: "zai", models: ["glm-5.3-flash"] },
-      { ...applied, primary: null, fallbacks: [] },
-      { ...applied, message: "Provider connection verified" },
-      applied,
-    ];
-    for (const [index, frame] of frames.entries()) {
-      reply(socket, frame.id, results[index]);
+    const saved = {
+      id: "llm_1",
+      provider: "zai",
+      label: "Z",
+      base_url,
+      has_api_key: true,
+      models: ["glm-5.2"],
+      is_default: true,
+    };
+    const save = client.upsertLlmProfile({
+      profile_id: "coding",
+      api_key: "key",
+      selection: { family_id: "zai", model_id: "glm-5.3", route },
+    });
+    for (const [index, result] of [
+      { routes: [saved], default_model: "glm-5.2" },
+      { route: saved },
+      { profile: {} },
+    ].entries()) {
+      await vi.waitFor(() =>
+        expect(socket.send).toHaveBeenCalledTimes(index + 1),
+      );
+      reply(socket, sentFrame(socket, index).id, result);
     }
-    await expect(Promise.all(pending)).resolves.toHaveLength(5);
+
+    await expect(save).resolves.toEqual({
+      profile_id: "coding",
+      applied: true,
+    });
+    const scope = { profile_id: "coding" };
+    const models = ["glm-5.2", "glm-5.3"];
+    const { has_api_key: _, ...upsert } = { ...saved, ...scope, models };
+    expect(
+      sentFrames(socket).map(({ method, params }) => [method, params]),
+    ).toEqual([
+      ["profile/llm/list", scope],
+      ["profile/llm/upsert", { ...upsert, api_key: "key" }],
+      ["profile/llm/select", { ...scope, model: "glm-5.3" }],
+    ]);
   });
 });

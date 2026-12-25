@@ -1,4 +1,8 @@
-import { parseFileMutationNotice } from "./interaction.ts";
+import {
+  normalizeSlimApprovalPayload,
+  normalizeSlimUserQuestionPayload,
+  parseFileMutationNotice,
+} from "./interaction.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import { isRecord } from "./rpc.ts";
 import { parseProjectionEnvelope } from "./projection.ts";
@@ -19,7 +23,124 @@ import {
 export function parseSessionHydrateResult(
   value: unknown,
 ): SessionHydrateResult | null {
-  if (!isRecord(value) || typeof value.session_id !== "string") return null;
+  if (!isRecord(value)) return null;
+  // v3-slim SessionHydrateResult: { session, messages, turn_state, approval_scopes }
+  if (
+    value.session_id === undefined &&
+    isRecord(value.session) &&
+    typeof value.session.session_id === "string"
+  ) {
+    const sessionId = value.session.session_id;
+    const rawMessages = Array.isArray(value.messages) ? value.messages : [];
+    const messages: HydratedMessage[] = [];
+    for (const raw of rawMessages) {
+      if (
+        !isRecord(raw) ||
+        typeof raw.seq !== "number" ||
+        typeof raw.role !== "string" ||
+        typeof raw.content !== "string"
+      )
+        continue;
+      const persistedAt =
+        typeof raw.created_at === "string"
+          ? raw.created_at
+          : typeof raw.persisted_at === "string"
+            ? raw.persisted_at
+            : new Date(0).toISOString();
+      const media: string[] = [];
+      const unavailable: string[] = [];
+      for (const item of Array.isArray(raw.media) ? raw.media : []) {
+        if (typeof item === "string") media.push(item);
+        else if (isRecord(item) && typeof item.handle === "string") {
+          // A v2 path from migration is history only. Never treat it as a
+          // workspace read, a preview URL or an attachment to resend.
+          if (item.handle.startsWith("v2-ref:")) {
+            if (typeof item.filename === "string")
+              unavailable.push(item.filename);
+          } else if (item.handle) media.push(item.handle);
+        }
+      }
+      if (Array.isArray(raw.tool_calls)) {
+        for (const [index, tool] of raw.tool_calls.entries()) {
+          if (!isRecord(tool) || typeof tool.name !== "string") continue;
+          const toolCallId =
+            typeof tool.tool_call_id === "string" && tool.tool_call_id
+              ? tool.tool_call_id
+              : typeof tool.id === "string" && tool.id
+                ? tool.id
+                : undefined;
+          messages.push({
+            seq: raw.seq,
+            role: "tool",
+            content: typeof tool.output === "string" ? tool.output : "",
+            persisted_at: persistedAt,
+            media: [],
+            is_error: tool.is_error === true,
+            tool_name: tool.name,
+            ...(toolCallId ? { tool_call_id: toolCallId } : {}),
+            ...(typeof raw.turn_id === "string"
+              ? { turn_id: raw.turn_id }
+              : {}),
+            message_id: `${typeof raw.id === "string" && raw.id ? raw.id : raw.seq}:tool:${toolCallId ?? index}`,
+          });
+        }
+      }
+      messages.push({
+        seq: raw.seq,
+        role: raw.role,
+        content: raw.content,
+        persisted_at: persistedAt,
+        media,
+        ...(unavailable.length ? { unavailable_media: unavailable } : {}),
+        ...(typeof raw.turn_id === "string" ? { turn_id: raw.turn_id } : {}),
+        ...(typeof raw.id === "string" ? { message_id: raw.id } : {}),
+        ...(typeof raw.reasoning === "string" && raw.reasoning
+          ? { reasoning_content: raw.reasoning }
+          : {}),
+      });
+    }
+    const turnState = isRecord(value.turn_state) ? value.turn_state : null;
+    const turns: HydratedTurn[] =
+      turnState?.running === true &&
+      typeof turnState.active_turn_id === "string"
+        ? [
+            {
+              turn_id: turnState.active_turn_id,
+              state: "active",
+              ...(typeof turnState.started_at === "string"
+                ? { started_at: turnState.started_at }
+                : {}),
+            },
+          ]
+        : [];
+    const pendingApprovals = Array.isArray(turnState?.pending_approvals)
+      ? turnState.pending_approvals.map(
+          (entry) =>
+            normalizeSlimApprovalPayload(entry, { session_id: sessionId }) ??
+            entry,
+        )
+      : [];
+    const pendingQuestions = Array.isArray(turnState?.pending_questions)
+      ? turnState.pending_questions.map(
+          (entry) =>
+            normalizeSlimUserQuestionPayload(entry, {
+              session_id: sessionId,
+            }) ?? entry,
+        )
+      : [];
+    return {
+      session_id: sessionId,
+      cursor: {
+        stream: sessionId,
+        seq: messages.length,
+      },
+      messages,
+      turns,
+      pending_approvals: pendingApprovals,
+      pending_questions: pendingQuestions,
+    };
+  }
+  if (typeof value.session_id !== "string") return null;
   const sessionId = value.session_id;
   const cursor = parseUiCursor(value.cursor);
   if (!cursor) return null;

@@ -6,11 +6,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  parseTaskUpdated,
-  type OctosUiClient,
-} from "@octos-org/octoscode-client/protocol";
-import { matchesSessionScope } from "../session/scope.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {
   AttentionTracker,
@@ -31,9 +26,7 @@ export interface AttentionInput {
   /** Stable opaque identity; replace on endpoint/auth change, null on disconnect. */
   identity: object | null;
   turns: readonly BackgroundTurnSnapshot[];
-  client: OctosUiClient | null;
   endpoint: string;
-  sessions: readonly BackgroundTurnSessionScope[];
   selectedSession: BackgroundTurnSessionScope | null;
   activeTurnId?: string | null;
   waitingTurnId?: string | null;
@@ -45,9 +38,7 @@ export interface AttentionInput {
 export function useAttention({
   identity,
   turns,
-  client,
   endpoint,
-  sessions,
   selectedSession,
   activeTurnId = null,
   waitingTurnId = null,
@@ -167,23 +158,6 @@ export function useAttention({
     waitingTurnId,
     timeline,
   ]);
-
-  useEffect(() => {
-    if (!settings.enabled || !client) return;
-    return client.subscribeNotifications((frame) => {
-      const update = parseTaskUpdated(frame);
-      if (
-        !update ||
-        (update.state !== "completed" && update.state !== "failed")
-      )
-        return;
-      const scopes = sessions.filter((item) =>
-        matchesSessionScope(item.sessionId, update.sessionId, update.topic),
-      );
-      if (scopes.length === 1)
-        notify(scopes[0]!, "task:" + update.taskId, update.state);
-    });
-  }, [client, notify, sessions, settings.enabled]);
 
   const sessionSettings = useMemo(() => {
     if (!selectedSession || !settings.enabled) return settings;

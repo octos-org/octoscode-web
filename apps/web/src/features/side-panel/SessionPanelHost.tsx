@@ -10,16 +10,10 @@ import type {
   DeliveredTextCommands,
   TurnCommitCommands,
   PlanUpdated,
-  UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
-import type { SessionWorktreeState } from "../review/use-session-worktree.ts";
-import type { SessionRemoteState } from "../review/use-session-remote.ts";
-import type { SupervisedTask } from "../supervision/model.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
-import type { AutonomyClient } from "../autonomy/binding.ts";
-import { AutomationTab } from "./AutomationTab.tsx";
 import { FilesTab, type FilesTabProps } from "./FilesTab.tsx";
 import { OutputsTab } from "./OutputsTab.tsx";
 import { OverviewTab } from "./OverviewTab.tsx";
@@ -33,9 +27,7 @@ import { resolvePanelFile } from "./panel-selection.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./SessionPanelTabs.module.css";
 
-import type { BrowserTabProps } from "./BrowserTab.tsx";
 import type { InstructionsTabProps } from "./InstructionsTab.tsx";
-const BrowserTab = lazy(() => import("./BrowserTab.tsx"));
 const InstructionsTab = lazy(() => import("./InstructionsTab.tsx"));
 const ChangesView = lazy(() =>
   import("../review/ChangesView.tsx").then(({ ChangesView }) => ({
@@ -59,8 +51,6 @@ export interface SessionPanelHostProps {
   only?: readonly SessionPanelTab[] | undefined;
   /** Chat's file-outputs permission entry (T-E), shown above Outputs. */
   headerNote?: React.ReactNode | undefined;
-  renderBackgroundRuns?:
-    ((emptyOutputs?: React.ReactNode) => React.ReactNode) | undefined;
   onCompose: (() => void) | null;
   /** The open Session is a chat on screen. */
   chat?: boolean | undefined;
@@ -77,10 +67,6 @@ export interface SessionPanelHostProps {
   changesUndone?: boolean;
   branchAtOpen?: string | null;
   turnCommit?: TurnCommitCommands | null;
-  worktree?: SessionWorktreeState | null;
-  remote?: SessionRemoteState | null;
-  onFixChecks?: ((prompt: string) => void) | null;
-  turnActive?: boolean;
   diffReview: DiffReviewRuntimeState;
   onOpenPreview: (previewId: string) => void;
   onRefreshChanges: () => void;
@@ -89,24 +75,14 @@ export interface SessionPanelHostProps {
   planAvailable: boolean;
   plan: PlanUpdated | null;
   finishedPlan: PlanUpdated | null;
-  taskListAvailable: boolean;
-  tasks: readonly SupervisedTask[];
-  onOpenTask?: ((taskId: string) => void) | undefined;
 
   delivered: readonly string[];
   access: AttachmentAccess | null;
-  browser: BrowserTabProps | null;
   instructions: InstructionsTabProps | null;
   editCommands?: DeliveredTextCommands | null;
   mayEdit?: boolean;
   editBusy?: boolean;
   editScope?: string;
-  automation: {
-    client: AutonomyClient;
-    sessionId: string;
-    capabilities: UiProtocolCapabilities;
-    authorityKey: string;
-  } | null;
 }
 
 /** The session panel with its tabs wired to the open Session's state. */
@@ -214,9 +190,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       ...props.delivered,
     ].map((path) => outputFileKey(path, props.workspaceRoot)),
   );
-  const outputs =
-    outputFiles.size +
-    props.tasks.filter((task) => task.outputFiles.length).length;
+  const outputs = outputFiles.size;
 
   return (
     <SessionPanel
@@ -226,8 +200,6 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       width={props.width}
       availableWidth={props.availableWidth}
       counts={{ changes: props.changes.length, outputs }}
-      browserAvailable={props.browser !== null}
-      automationAvailable={props.automation !== null}
       instructionsAvailable={props.instructions !== null}
       only={props.only}
       onTabChange={props.onTabChange}
@@ -236,9 +208,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       returnFocusRef={props.returnFocusRef}
       className={props.className}
     >
-      {props.selectedPath &&
-      props.tab !== "instructions" &&
-      props.tab !== "browser" ? (
+      {props.selectedPath && props.tab !== "instructions" ? (
         <div
           className={styles.selection}
           role="group"
@@ -285,29 +255,15 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           ) : null}
         </div>
       ) : null}
-      {props.tab === "browser" && props.browser ? (
-        <Suspense fallback={null}>
-          <BrowserTab key={props.browser.sessionRef} {...props.browser} />
-        </Suspense>
-      ) : props.tab === "instructions" && props.instructions ? (
+      {props.tab === "instructions" && props.instructions ? (
         <Suspense fallback={null}>
           <InstructionsTab {...props.instructions} />
         </Suspense>
-      ) : props.tab === "automation" && props.automation ? (
-        <AutomationTab
-          client={props.automation.client}
-          sessionId={props.automation.sessionId}
-          capabilities={props.automation.capabilities}
-          authorityKey={props.automation.authorityKey}
-        />
       ) : props.tab === "overview" ? (
         <OverviewTab
           planAvailable={props.planAvailable}
           plan={props.plan}
           finishedPlan={props.finishedPlan}
-          taskListAvailable={props.taskListAvailable}
-          tasks={props.tasks}
-          onOpenTask={props.onOpenTask}
         />
       ) : props.tab === "files" ? (
         <FilesTab
@@ -328,10 +284,6 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           <ChangesView
             branchAtOpen={props.branchAtOpen ?? null}
             turnCommit={props.turnCommit ?? null}
-            worktree={props.worktree ?? null}
-            remote={props.remote ?? null}
-            onFixChecks={props.onFixChecks ?? null}
-            turnActive={props.turnActive ?? false}
             state={
               props.selectedPath &&
               !selectedPreviewId &&
@@ -356,7 +308,6 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       ) : (
         <OutputsTab
           headerNote={props.headerNote}
-          renderBackgroundRuns={props.renderBackgroundRuns}
           onCompose={props.onCompose}
           chat={props.chat}
           changes={props.changes}
@@ -369,7 +320,6 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           editScope={props.editScope ?? ""}
           workspaceListed={treeListed}
           folderEntries={treeListed ? (treePage?.entries ?? null) : null}
-          tasks={props.tasks}
           selectedPath={props.selectedPath}
           selected={selected}
           onSelectPath={props.onSelectPath}
@@ -378,7 +328,6 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
               workspaceRelativePath(reference, props.workspaceRoot),
             )
           }
-          onOpenTask={props.onOpenTask}
         />
       )}
     </SessionPanel>

@@ -222,18 +222,32 @@ export function OnboardingPanel({
                 <>
                   <label className={styles.modelField}>
                     <span>{t("Model")}</span>
-                    <select
-                      name="model"
-                      value={modelId}
-                      disabled={busy}
-                      onChange={(event) => setModelId(event.target.value)}
-                    >
-                      {models.map((candidate) => (
-                        <option key={candidate.id} value={candidate.id}>
-                          {candidate.id}
-                        </option>
-                      ))}
-                    </select>
+                    {models.length ? (
+                      <select
+                        name="model"
+                        value={modelId}
+                        disabled={busy}
+                        onChange={(event) => setModelId(event.target.value)}
+                      >
+                        {models.map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.id}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        name="model"
+                        value={modelId}
+                        disabled={busy}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        onChange={(event) => setModelId(event.target.value)}
+                      />
+                    )}
                   </label>
                   <p className={styles.advancedHint}>
                     {modelCapabilityLabels(

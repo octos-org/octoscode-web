@@ -1,4 +1,3 @@
-import { isGatherTitle } from "../peers/gather-message.ts";
 import { useId } from "react";
 import type { RemoteRow } from "../remote/remote-model.ts";
 import { sessionTitleFromPrompt } from "../session/session-title.ts";
@@ -27,18 +26,9 @@ export function SessionActivity({
               disabled={disabled}
               onClick={() => onOpen(row)}
             >
-              <span
-                className={styles.title}
-                title={
-                  row.title && isGatherTitle(row.title)
-                    ? t("Collaborator results")
-                    : (row.title ?? undefined)
-                }
-              >
+              <span className={styles.title} title={row.title ?? undefined}>
                 {row.title
-                  ? isGatherTitle(row.title)
-                    ? t("Collaborator results")
-                    : sessionTitleFromPrompt(row.title)
+                  ? sessionTitleFromPrompt(row.title)
                   : t("Untitled session")}
               </span>
               <span className={styles.status}>

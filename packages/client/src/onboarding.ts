@@ -185,6 +185,11 @@ export interface ProfileLlmModel {
 export interface ProfileLlmListResult {
   session_id: string;
   models: ProfileLlmModel[];
+  /**
+   * Octos 3.0 lists no route for this profile, yet the server may still run
+   * on its own model (`OCTOS_MODEL`, or `octos init` for another profile).
+   */
+  server_default?: true;
 }
 
 export interface ProfileLlmSelectParams extends ProfileLlmListParams {
@@ -201,15 +206,36 @@ export interface ProfileLlmSelectResult {
   runtime_policy_stamp?: unknown;
 }
 
-const MAX_FAMILIES = 100;
 const MAX_MODELS = 500;
-const MAX_ENDPOINTS = 50;
 const MAX_TEXT = 4_096;
 
 export function parseLocalProfileCreateResult(
   value: unknown,
 ): LocalProfileCreateResult | null {
   if (!isRecord(value)) return null;
+  // v3-slim: { profile: { id, display_name, ... }, user: { id, ... }, created }
+  if (
+    value.profile_id === undefined &&
+    isRecord(value.profile) &&
+    isRecord(value.user) &&
+    typeof value.created === "boolean"
+  ) {
+    const profileId = text(value.profile.id);
+    const userId = text(value.user.id);
+    const name =
+      text(value.profile.display_name) ??
+      text(value.profile.name) ??
+      text(value.user.name) ??
+      profileId;
+    if (!profileId || !userId || !name) return null;
+    return {
+      profile_id: profileId,
+      user_id: userId,
+      name,
+      created: value.created,
+      runtime_mode: "solo",
+    };
+  }
   const profileId = text(value.profile_id);
   const userId = text(value.user_id);
   const name = text(value.name);
@@ -232,329 +258,6 @@ export function parseLocalProfileCreateResult(
   };
 }
 
-/** Core defaults a missing limit to 0; a catalog is still usable without one. */
-function catalogTokenLimit(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
-    ? value
-    : undefined;
-}
-
-export function parseLlmCatalogResult(value: unknown): LlmCatalogResult | null {
-  if (!isRecord(value) || !isRecord(value.families)) return null;
-  const familyEntries = Object.entries(value.families);
-  if (familyEntries.length === 0 || familyEntries.length > MAX_FAMILIES) {
-    return null;
-  }
-  let modelCount = 0;
-  const families: LlmCatalogFamily[] = [];
-  for (const [familyId, source] of familyEntries) {
-    if (!text(familyId) || !isRecord(source) || !Array.isArray(source.models)) {
-      return null;
-    }
-    modelCount += source.models.length;
-    if (modelCount > MAX_MODELS) return null;
-    const env = boundedString(source.env);
-    if (env === null) return null;
-    const models: LlmCatalogModel[] = [];
-    for (const modelSource of source.models) {
-      if (!isRecord(modelSource)) return null;
-      const id = text(modelSource.id);
-      if (!id) return null;
-      const endpointSources = modelSource.endpoints ?? [];
-      if (
-        !Array.isArray(endpointSources) ||
-        endpointSources.length > MAX_ENDPOINTS
-      ) {
-        return null;
-      }
-      const endpoints: LlmCatalogEndpoint[] = [];
-      for (const endpointSource of endpointSources) {
-        if (!isRecord(endpointSource)) return null;
-        const endpointId = text(endpointSource.id);
-        if (!endpointId) return null;
-        const label = optionalText(endpointSource.label);
-        const baseUrl = optionalText(endpointSource.base_url);
-        const apiKeyEnv = optionalText(endpointSource.api_key_env);
-        const apiType = optionalText(endpointSource.api_type);
-        if ([label, baseUrl, apiKeyEnv, apiType].includes(null)) return null;
-        endpoints.push({
-          id: endpointId,
-          ...(label ? { label } : {}),
-          ...(baseUrl ? { base_url: baseUrl } : {}),
-          ...(apiKeyEnv ? { api_key_env: apiKeyEnv } : {}),
-          ...(apiType ? { api_type: apiType } : {}),
-        });
-      }
-      const { input, output } = modelSource;
-      const rates =
-        typeof input === "number" &&
-        Number.isFinite(input) &&
-        input >= 0 &&
-        typeof output === "number" &&
-        Number.isFinite(output) &&
-        output >= 0 &&
-        (input > 0 || output > 0)
-          ? { input, output }
-          : undefined;
-      const contextWindow = catalogTokenLimit(modelSource.context_window);
-      const maxOutput = catalogTokenLimit(modelSource.max_output);
-      models.push({
-        id,
-        endpoints,
-        ...(rates ? { rates } : {}),
-        ...(contextWindow === undefined
-          ? {}
-          : { context_window: contextWindow }),
-        ...(maxOutput === undefined ? {} : { max_output: maxOutput }),
-        ...(typeof modelSource.supports_vision === "boolean"
-          ? { supports_vision: modelSource.supports_vision }
-          : {}),
-        ...(typeof modelSource.supports_tools === "boolean"
-          ? { supports_tools: modelSource.supports_tools }
-          : {}),
-      });
-    }
-    if (models.length) {
-      const defaultBaseUrl = optionalText(source.default_base_url);
-      families.push({
-        id: familyId,
-        env,
-        models,
-        ...(defaultBaseUrl ? { default_base_url: defaultBaseUrl } : {}),
-      });
-    }
-  }
-  return families.length ? { families } : null;
-}
-
-export function parseLlmTestResult(value: unknown): LlmTestResult | null {
-  if (!isRecord(value)) return null;
-  const profileId = text(value.profile_id);
-  const message = text(value.message);
-  if (!profileId || !message || typeof value.applied !== "boolean") return null;
-  const error = value.error === undefined ? undefined : text(value.error);
-  if (value.error !== undefined && error === null) return null;
-  return {
-    profile_id: profileId,
-    applied: value.applied,
-    message,
-    ...(error ? { error } : {}),
-  };
-}
-
-export function parseLlmUpsertResult(value: unknown): LlmUpsertResult | null {
-  if (!isRecord(value)) return null;
-  const profileId = text(value.profile_id);
-  if (!profileId || typeof value.applied !== "boolean") return null;
-  return { profile_id: profileId, applied: value.applied };
-}
-
-export function parseProfileLlmConfigResult(
-  value: unknown,
-): ProfileLlmConfigResult | null {
-  const parsed = parseProfileLlmConfig(value);
-  if (!parsed) return null;
-  return parsed;
-}
-
-export function parseLlmFetchModelsResult(
-  value: unknown,
-): LlmFetchModelsResult | null {
-  if (!isRecord(value) || !Array.isArray(value.models)) return null;
-  const profileId = text(value.profile_id);
-  const familyId = text(value.family_id);
-  const reason = optionalText(value.reason);
-  if (
-    !profileId ||
-    !familyId ||
-    reason === null ||
-    value.models.length > MAX_MODELS
-  ) {
-    return null;
-  }
-  const models: string[] = [];
-  for (const source of value.models) {
-    const model = text(source);
-    if (!model) return null;
-    models.push(model);
-  }
-  return {
-    profile_id: profileId,
-    family_id: familyId,
-    models,
-    ...(reason ? { reason } : {}),
-  };
-}
-
-export function parseProfileLlmDeleteResult(
-  value: unknown,
-): ProfileLlmDeleteResult | null {
-  if (!isRecord(value) || typeof value.applied !== "boolean") return null;
-  const config = parseProfileLlmConfig(value);
-  if (!config) return null;
-  return { ...config, applied: value.applied };
-}
-
-export function parseProfileLlmListResult(
-  value: unknown,
-): ProfileLlmListResult | null {
-  if (!isRecord(value) || !Array.isArray(value.models)) return null;
-  const sessionId = text(value.session_id);
-  if (!sessionId || value.models.length > MAX_MODELS) return null;
-  const models: ProfileLlmModel[] = [];
-  for (const source of value.models) {
-    const model = parseProfileLlmModel(source);
-    if (!model) return null;
-    models.push(model);
-  }
-  return { session_id: sessionId, models };
-}
-
-export function parseProfileLlmSelectResult(
-  value: unknown,
-): ProfileLlmSelectResult | null {
-  if (!isRecord(value) || typeof value.applied !== "boolean") return null;
-  const sessionId = text(value.session_id);
-  const selected = parseProfileLlmModel(value.selected);
-  const restartRequired = value.restart_required;
-  if (
-    !sessionId ||
-    !selected ||
-    (restartRequired !== undefined && typeof restartRequired !== "boolean")
-  ) {
-    return null;
-  }
-  return {
-    session_id: sessionId,
-    selected,
-    applied: value.applied,
-    ...(restartRequired === undefined
-      ? {}
-      : { restart_required: restartRequired }),
-    ...(value.runtime_policy_stamp === undefined
-      ? {}
-      : { runtime_policy_stamp: value.runtime_policy_stamp }),
-  };
-}
-
-function parseProfileLlmModel(value: unknown): ProfileLlmModel | null {
-  if (!isRecord(value)) return null;
-  const model = text(value.model);
-  const provider = text(value.provider);
-  const title = text(value.title);
-  const family = optionalText(value.family);
-  const route = optionalText(value.route);
-  if (
-    !model ||
-    !provider ||
-    !title ||
-    family === null ||
-    route === null ||
-    typeof value.selected !== "boolean" ||
-    typeof value.available !== "boolean"
-  ) {
-    return null;
-  }
-  return {
-    model,
-    provider,
-    title,
-    ...(family ? { family } : {}),
-    ...(route ? { route } : {}),
-    selected: value.selected,
-    available: value.available,
-  };
-}
-
-function parseProfileLlmConfig(value: unknown): ProfileLlmConfigResult | null {
-  if (!isRecord(value) || !Array.isArray(value.fallbacks)) return null;
-  const profileId = text(value.profile_id);
-  if (!profileId || value.fallbacks.length > MAX_MODELS) return null;
-
-  let primary: ProfileLlmConfiguredModel | null = null;
-  if (value.primary !== null) {
-    primary = parseProfileLlmConfiguredModel(value.primary);
-    if (!primary || !primary.selected) return null;
-  }
-
-  const fallbacks: ProfileLlmConfiguredModel[] = [];
-  for (const source of value.fallbacks) {
-    const fallback = parseProfileLlmConfiguredModel(source);
-    if (!fallback || fallback.selected) return null;
-    fallbacks.push(fallback);
-  }
-  return { profile_id: profileId, primary, fallbacks };
-}
-
-function parseProfileLlmConfiguredModel(
-  value: unknown,
-): ProfileLlmConfiguredModel | null {
-  if (!isRecord(value) || !isRecord(value.route)) return null;
-  const familyId = text(value.family_id);
-  const modelId = text(value.model_id);
-  if (
-    !familyId ||
-    !modelId ||
-    typeof value.has_api_key !== "boolean" ||
-    typeof value.selected !== "boolean" ||
-    typeof value.available !== "boolean"
-  ) {
-    return null;
-  }
-  const routeId = optionalText(value.route.route_id);
-  const label = optionalText(value.route.label);
-  const baseUrl = optionalText(value.route.base_url);
-  const apiKeyEnv = optionalText(value.route.api_key_env);
-  const apiType = optionalText(value.route.api_type);
-  if ([routeId, label, baseUrl, apiKeyEnv, apiType].includes(null)) return null;
-
-  // A hint newer than this client must not cost the whole configuration. The
-  // entry stays readable but edit-ineligible, so a save can't drop what Core holds.
-  const foreignHints =
-    isRecord(value.model_hints) &&
-    Object.keys(value.model_hints).some((key) => !HINT_KEYS.includes(key));
-  const inference = parseLlmInferenceOverrides(
-    Object.fromEntries(
-      INFERENCE_KEYS.filter((key) => Object.hasOwn(value, key)).map((key) => [
-        key,
-        key === "model_hints" && foreignHints
-          ? Object.fromEntries(
-              Object.entries(
-                value.model_hints as Record<string, unknown>,
-              ).filter(([hint]) => HINT_KEYS.includes(hint)),
-            )
-          : value[key],
-      ]),
-    ),
-  );
-  if (!inference) return null;
-  const editBlocked =
-    foreignHints ||
-    Object.keys(value).some(
-      (key) =>
-        !CONFIGURED_KEYS.includes(key) &&
-        !((key === "cost_per_m" || key === "strong") && value[key] === null),
-    ) ||
-    Object.keys(value.route).some((key) => !ROUTE_KEYS.includes(key));
-
-  return {
-    ...inference,
-    family_id: familyId,
-    model_id: modelId,
-    route: {
-      ...(routeId ? { route_id: routeId } : {}),
-      ...(label ? { label } : {}),
-      ...(baseUrl ? { base_url: baseUrl } : {}),
-      ...(apiKeyEnv ? { api_key_env: apiKeyEnv } : {}),
-      ...(apiType ? { api_type: apiType } : {}),
-    },
-    has_api_key: value.has_api_key,
-    selected: value.selected,
-    available: value.available,
-    ...(editBlocked ? { edit_blocked: true as const } : {}),
-  };
-}
-
 const INFERENCE_KEYS = [
   "temperature",
   "top_p",
@@ -562,29 +265,6 @@ const INFERENCE_KEYS = [
   "reasoning_effort",
   "model_hints",
 ] as const;
-const ROUTE_KEYS = ["route_id", "label", "base_url", "api_key_env", "api_type"];
-// rc11 configured_provider_json includes redundant display/address fields.
-// cost_per_m / strong are outside the accepted write schema. rc11 preserves
-// existing same-address QoS, but the client cannot negotiate that guarantee;
-// conservatively keep those configured entries edit-ineligible.
-const CONFIGURED_KEYS: readonly string[] = [
-  "provider",
-  "model",
-  "family_id",
-  "model_id",
-  "route",
-  "route_id",
-  "base_url",
-  "api_key_env",
-  "has_api_key",
-  "selected",
-  "available",
-  "temperature",
-  "top_p",
-  "context_window",
-  "reasoning_effort",
-  "model_hints",
-];
 const HINT_BOOLEAN_KEYS = [
   "uses_completion_tokens",
   "fixed_temperature",
@@ -681,15 +361,6 @@ function text(value: unknown): string | null {
     value.length <= MAX_TEXT
     ? value
     : null;
-}
-
-function boundedString(value: unknown): string | null {
-  return typeof value === "string" && value.length <= MAX_TEXT ? value : null;
-}
-
-function optionalText(value: unknown): string | null | undefined {
-  if (value === undefined || value === null || value === "") return undefined;
-  return text(value);
 }
 
 export type LocalModelService = "ollama" | "lm_studio";

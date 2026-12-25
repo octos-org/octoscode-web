@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/ui-protocol-v1.json";
-import { makeCaps } from "./fixtures/caps.ts";
 import * as c from "../src/index.ts";
 const diff = fixture.diff_preview_get.result;
 const permissions = fixture.permission_profile_list.result;
@@ -66,68 +65,5 @@ describe("authoritative coding contract fixtures", () => {
     const malformed = structuredClone(diff);
     malformed.preview.preview_id = "not-a-preview-id";
     expect(c.parseDiffPreviewGetResult(malformed)).toBeNull();
-  });
-
-  it("gates storage usage/cleanup capabilities and validates UPCR-2026-R9F618644 payloads", () => {
-    const u = makeCaps({
-      features: [c.STORAGE_USAGE_FEATURE],
-      methods: [c.STORAGE_USAGE_METHOD],
-    });
-    const all = makeCaps({
-      features: [c.STORAGE_USAGE_FEATURE, c.STORAGE_CLEANUP_FEATURE],
-      methods: [
-        c.STORAGE_USAGE_METHOD,
-        c.STORAGE_CLEANUP_PREVIEW_METHOD,
-        c.STORAGE_CLEANUP_APPLY_METHOD,
-      ],
-    });
-    expect(c.supportsStorageUsage(makeCaps())).toBe(false);
-    expect(c.supportsStorageUsage(u)).toBe(true);
-    expect(c.supportsStorageCleanup(u)).toBe(false);
-    expect(c.supportsStorageCleanup(all)).toBe(true);
-    const row = (bytes: number | null, reason: string | null = null) => ({
-      bytes,
-      reason,
-      shared: false,
-      incomplete: false,
-    });
-    const usage = c.parseStorageUsageResult({
-      profile_id: "coding",
-      session_id: "s1",
-      scanned_at: 1700000000,
-      categories: {
-        workspace: row(2048),
-        snapshots: row(null, "snapshots_disabled"),
-        attachments: row(0),
-        history: row(512),
-        deleted_session_residue: row(1024),
-      },
-    });
-    expect(usage?.categories.attachments.bytes).toBe(0);
-    expect(usage?.categories.snapshots.reason).toBe("snapshots_disabled");
-    expect(c.parseStorageUsageResult({ profile_id: "coding" })).toBeNull();
-    const prev = c.parseStorageCleanupPreviewResult({
-      target: "deleted_session_residue",
-      owner_profile_id: "coding",
-      session_id: null,
-      eligible_count: 2,
-      estimated_bytes: 1024,
-      plan_id: "plan-1",
-      expires_at: 1700000600,
-    });
-    expect(prev?.planId).toBe("plan-1");
-    expect(c.parseStorageCleanupPreviewResult({ target: "x" })).toBeNull();
-    const res = c.parseStorageCleanupApplyResult({
-      target: "old_snapshots",
-      removed: 2,
-      skipped: 1,
-      released_bytes: null,
-      failures: [{ item: "snap-1", reason: "remove_failed" }],
-    });
-    expect(res?.failures).toHaveLength(1);
-    const err = new c.OctosUiProtocolError(-32602, "expired", {
-      reason: "plan_expired",
-    });
-    expect(c.readStorageErrorReason(err)).toBe("plan_expired");
   });
 });

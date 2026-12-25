@@ -23,14 +23,19 @@ export async function resolveDraftPrincipal(
   });
   if (!response.ok) return null;
   const value: unknown = await response.json();
-  if (!value || typeof value !== "object" || !("user" in value)) return null;
-  const user = value.user;
-  if (!user || typeof user !== "object" || !("id" in user)) return null;
-  return typeof user.id === "string" &&
-    user.id.trim() &&
-    user.id.length <= 1_024
-    ? user.id
-    : null;
+  if (!value || typeof value !== "object") return null;
+  let id: unknown;
+  if (
+    "user" in value &&
+    value.user &&
+    typeof value.user === "object" &&
+    "id" in value.user
+  ) {
+    id = value.user.id;
+  } else if ("user_id" in value) {
+    id = value.user_id;
+  }
+  return typeof id === "string" && id.trim() && id.length <= 1_024 ? id : null;
 }
 
 export function durableDraftScope(endpoint: string, principal: string): string {

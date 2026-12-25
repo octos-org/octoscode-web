@@ -17,6 +17,27 @@ octoscode-web 是 Octos 的网页客户端。连上你的 Octos 服务器，让 
 文档大多是英文，本页只介绍要点。界面可以切换成中文：在输入框里输入
 `/lang zh`，或在“浏览器偏好”里选择语言。
 
+## 连接 Octos 3.0
+
+当前客户端同时支持 Octos 3.0 的 `octos-ui/v2` 和 2.x 的
+`octos-ui/v1alpha1`。升级时先更新网页，再切换服务器。可用功能以连接的服务器为准。下文的双模式说明和旧版安装步骤适用于 2.x。回滚时，配套使用
+[Web](https://github.com/octos-org/octoscode-web/tree/release/v2) 和
+[Octos](https://github.com/octos-org/octos/tree/release/v2)
+的旧版代码与原有的 2.x 数据。
+
+在项目根目录运行 Docker Compose，从源码构建 Octos
+3.0 和 Web。先在终端设置模型服务的
+`OCTOS_API_KEY`，并把生成的管理员令牌保存到密码管理器中。
+
+```sh
+export OCTOS_ADMIN_TOKEN="$(openssl rand -hex 24)"
+export OCTOS_PROVIDER=openai OCTOS_MODEL=gpt-5
+docker compose up -d --build
+```
+
+打开 <http://localhost:8044>，用 `OCTOS_ADMIN_TOKEN`
+登录。模型配置和一次性登录链接见 [compose.yml](compose.yml)。
+
 ## 两种模式
 
 侧栏顶部的“工作模式”可以在**编码**和**对话**之间切换（手机上在抽屉里）：
@@ -53,7 +74,7 @@ octoscode-web 是 Octos 的网页客户端。连上你的 Octos 服务器，让 
 
 回复中的代码块标有语言，可以单独开关行号、一键复制。编码模式下，达到 20 行的代码块还可以折叠。
 
-## 快速开始
+## 在本机运行 2.x 发布版
 
 在一个空的 home 目录里，Linux 或 Mac 上按下面五步做。令牌随便取一个字符串，所有地方用同一个。
 

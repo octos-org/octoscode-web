@@ -504,24 +504,3 @@ export function NotificationSettings({
     </div>
   );
 }
-
-/** N74: reopens What's new at any time, beside the other browser preferences. */
-export function WhatsNewSettings({ onOpen }: { onOpen: () => void }) {
-  const t = useUiText();
-  return (
-    <div
-      data-setting="whats-new"
-      className={`${styles.settingRow} ${styles.connectionActionsRow}`}
-    >
-      <div className={styles.settingCopy}>
-        <div className={styles.settingTitle}>{t("What's new")}</div>
-        <div className={styles.settingDescription}>
-          {t("The main changes since v0.22, each with a way to it.")}
-        </div>
-      </div>
-      <button type="button" className={styles.secondaryButton} onClick={onOpen}>
-        {t("Show what's new")}
-      </button>
-    </div>
-  );
-}

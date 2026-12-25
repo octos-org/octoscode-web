@@ -27,7 +27,6 @@ import {
   type PromptTurnQueueSnapshot,
 } from "./turn-queue.ts";
 import { RequestAuthorityGate } from "../async/request-authority.ts";
-import { boundedTurnAdmissionError } from "./composer-seat-handover.ts";
 import { turnCollisionFrom } from "./turn-collision.ts";
 import { failureFacts } from "../error/failure.ts";
 
@@ -78,19 +77,6 @@ export interface TurnControllerDependencies {
   steer?: (request: NativeSteerRequest) => Promise<TurnSteerResult>;
   /** Resolve live server support before entering asynchronous steer dispatch. */
   canSteer?: () => boolean;
-  /**
-   * §5.2 composer handover gate (brief 4010 clause b). Called ONCE per user
-   * turn, BEFORE any `turn/start` frame. THIS tab holding the driver seat
-   * would make Core refuse the turn `ExternalMasterHeld`, so the seam must
-   * first release the seat (`next:"internal"`) and only resolve `{ sent: true }`
-   * once the release is CONFIRMED; a refusal resolves `{ sent: false, message }`
-   * and the turn is never started (the draft is kept by the caller). NULL =
-   * the session carries no driver-seat surface at all (ordinary chat): send
-   * directly, exactly as before.
-   */
-  releaseSeatBeforeTurn?: () => Promise<
-    { readonly sent: true } | { readonly sent: false; readonly message: string }
-  >;
   /**
    * A turn refused by handback or a collision never started, so the queue's
    * copy is the ONLY remaining one. Park the turn
@@ -361,36 +347,6 @@ export function createQueueBackedTurnController(options: {
           )
         : addOptimisticUser(current, turn.turnId, turn.text, turn.media),
     );
-    // §5.2: a user prompt crosses the driver seam FIRST. Await the seat
-    // release (or its refusal) BEFORE any turn/start frame is written.
-    const seatGate = currentDependencies.releaseSeatBeforeTurn;
-    if (seatGate && turn.kind !== "review") {
-      const outcome = await seatGate();
-      if (!requestIsCurrent()) return;
-      if (!dependenciesRef.current.canStart()) {
-        attemptedTurns.delete(turn.turnId);
-        preflightTurnId = null;
-        retireLocalDispatch(turn.turnId, "cancelled");
-        startRequests.finish(request);
-        return;
-      }
-      if (!outcome.sent) {
-        retireLocalDispatch(turn.turnId, "rejected");
-        dependenciesRef.current.onTurnNotSentRestore?.(turn, sessionId);
-        dependenciesRef.current.setTimeline((current) =>
-          addSystemMessage(
-            current,
-            `send-error:${turn.turnId}`,
-            "Turn not sent",
-            boundedTurnAdmissionError(outcome.message),
-            "error",
-          ),
-        );
-        settleTurn(turn.turnId, "failed");
-        startRequests.finish(request);
-        return;
-      }
-    }
     try {
       if (turn.kind === "review") {
         if (!currentDependencies.startReview)

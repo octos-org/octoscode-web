@@ -1,7 +1,7 @@
 import { CORE_UI_FEATURES } from "./generated/core-contract.ts";
 import { supportsFeature, supportsMethod } from "./interaction.ts";
 import { isRecord } from "./rpc.ts";
-import { isProtocolUuid } from "./supervision.ts";
+import { isProtocolUuid } from "./protocol-id.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
 /** Handwritten AppUI extension, pinned rc11 ui_protocol_transport.rs:319. */
