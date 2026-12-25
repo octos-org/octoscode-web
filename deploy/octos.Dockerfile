@@ -1,11 +1,11 @@
 # octos server built from source (no 3.0 release binaries yet).
-#   docker build -f deploy/octos.Dockerfile --build-arg OCTOS_REF=next -t octos .
+#   docker build -f deploy/octos.Dockerfile --build-arg OCTOS_REF=main -t octos .
 
 FROM rust:1-bookworm AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential cmake pkg-config \
  && rm -rf /var/lib/apt/lists/*
-ARG OCTOS_REF=next
+ARG OCTOS_REF=main
 RUN git clone --depth 1 --branch "${OCTOS_REF}" https://github.com/octos-org/octos.git /src
 WORKDIR /src
 RUN cargo build --release --locked -p octos-cli --bin octos

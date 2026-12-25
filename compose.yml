@@ -25,7 +25,7 @@ services:
       context: .
       dockerfile: deploy/octos.Dockerfile
       args:
-        OCTOS_REF: ${OCTOS_REF:-next}
+        OCTOS_REF: ${OCTOS_REF:-main}
     restart: unless-stopped
     environment:
       OCTOS_ADMIN_TOKEN:
