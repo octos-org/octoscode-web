@@ -7609,7 +7609,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     {activityLabel &&
                     !conversation.turnRecovery &&
                     !interactions.approval &&
-                    !interactions.question ? (
+                    !interactions.question &&
+                    (Boolean(longWait) ||
+                      turnStarting ||
+                      !(
+                        conversation.showReasoning &&
+                        activityLabel === "Thinking…" &&
+                        conversation.timeline.some(
+                          (entry) =>
+                            entry.kind === "reasoning" &&
+                            entry.status === "running",
+                        )
+                      )) ? (
                       <div className={productStyles.thinkingIndicator}>
                         <OctopusLogo
                           size={18}

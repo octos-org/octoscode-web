@@ -25,11 +25,8 @@ import styles from "./Timeline.module.css";
 import type { RecoveryPrompt, TimelineEntry } from "./entry-model.ts";
 import { toolKind, type ToolKind } from "./tool-kind.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
-import {
-  COLLAPSED_ALL,
-  thinkingSummaryParts,
-  type FoldState,
-} from "./folds.ts";
+import { COLLAPSED_ALL, type FoldState } from "./folds.ts";
+import { KineticThinkingBlock } from "./KineticThinkingBlock.tsx";
 import { toolPreviewPrefix } from "./tool-preview.ts";
 import { isCommandTool, toolTitle } from "./tool-presentation.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";
@@ -360,9 +357,12 @@ export const Timeline = memo(function Timeline({
       false);
   const liveStageVisible = renderedItems.some(
     (item) =>
-      item.type === "steps" &&
-      !turnHasEnded(item.turnId) &&
-      !turnHasAssistantProse(item.turnId),
+      (item.type === "steps" &&
+        !turnHasEnded(item.turnId) &&
+        !turnHasAssistantProse(item.turnId)) ||
+      (item.type === "entry" &&
+        item.entry.kind === "reasoning" &&
+        item.entry.status === "running"),
   );
 
   return (
@@ -607,47 +607,12 @@ function toggleOnActivation(expanded: boolean | undefined, toggle: () => void) {
 
 /** Disclosure state belongs to the reader, so completion never closes it. */
 function ReasoningBlock(props: FoldableBlockProps) {
-  const { entry } = props;
-  const t = useUiText();
-  const running = entry.status === "running";
-  const { seconds, words, unit } = thinkingSummaryParts({
-    body: entry.body,
-    startedAtMs: entry.startedAtMs,
-    endedAtMs: entry.endedAtMs,
-  });
-  const countLabel = t(`{words} ${unit}`, { words });
   return (
-    <details
-      data-timeline-entry={entry.id}
-      className={`${styles.reasoningBlock}${running ? ` ${styles.reasoningBlockLive}` : ""}`}
-      data-live={running}
-      open={props.expanded}
-    >
-      <summary
-        className={styles.reasoningHeader}
-        onClick={toggleOnActivation(props.expanded, () =>
-          props.onToggleFold(entry.id),
-        )}
-      >
-        <ActivityGlyph status={entry.status} />
-        <strong>{running ? t("Thinking…") : t("Thought process")}</strong>
-        {words > 0 ? (
-          <span className={styles.toolStatusLabel}>
-            {seconds
-              ? `${t("{seconds} s", { seconds })} · ${countLabel}`
-              : countLabel}
-          </span>
-        ) : null}
-        <ChevronDownIcon className={styles.chevron} />
-      </summary>
-      <div className={styles.reasoningBody}>
-        {entry.body ? (
-          <pre className={styles.thinkingText}>{entry.body}</pre>
-        ) : (
-          <span className="muted">…</span>
-        )}
-      </div>
-    </details>
+    <KineticThinkingBlock
+      entry={props.entry}
+      expanded={props.expanded}
+      onToggleFold={props.onToggleFold}
+    />
   );
 }
 

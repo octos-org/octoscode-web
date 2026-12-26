@@ -3263,6 +3263,9 @@ const catalog: Readonly<Record<string, string>> = {
   "Turn end": "本轮结束",
   Ephemeral: "临时草稿",
   "OASP anchor request failed": "OASP 锚点请求失败",
+  "{words} characters": "{words} 字",
+  "Live thought stream": "实时思考动态",
+  "Thinking milestones": "思考脉络",
 };
 
 export default catalog;

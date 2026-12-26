@@ -1,0 +1,436 @@
+/* Editorial Frameless Kinetic Thinking — airy, sculptural, zero box-in-box.
+ * Consumes only --dsw-* design tokens (no raw hex/rgb, no sub-11px text). */
+
+.root {
+  position: relative;
+  min-width: 0;
+  border-radius: 10px;
+  interpolate-size: allow-keywords;
+}
+
+.details {
+  min-width: 0;
+}
+
+/* Header: whisper-quiet frameless row; subtle hover surface only on interaction. */
+.header {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 10px 4px 2px;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.header::-webkit-details-marker {
+  display: none;
+}
+
+.header:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.header:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+/* Organic 18px orbital thinking emblem (pure GPU rotation + soft breathing core). */
+.orb {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.orbSvg {
+  display: block;
+  overflow: visible;
+}
+
+.orbitTrack {
+  stroke: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 34%,
+    transparent
+  );
+  stroke-width: 1;
+}
+
+.orbitTrackSoft {
+  stroke: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 20%,
+    transparent
+  );
+  stroke-width: 0.9;
+}
+
+.pearlPrimary {
+  fill: var(--dsw-alias-state-business-primary);
+}
+
+.pearlSecondary {
+  fill: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 68%,
+    var(--dsw-alias-label-primary)
+  );
+}
+
+.orbCore {
+  fill: var(--dsw-alias-state-business-primary);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: orb-breathe 2.4s ease-in-out infinite;
+}
+
+.orbitA {
+  transform-origin: 9px 9px;
+  animation: orbit-spin 5.4s linear infinite;
+}
+
+.orbitB {
+  transform-origin: 9px 9px;
+  animation: orbit-spin-rev 7.2s linear infinite;
+}
+
+.orb[data-flowing="true"] .orbitA {
+  animation-duration: 3.1s;
+}
+
+.orb[data-flowing="true"] .orbitB {
+  animation-duration: 4.3s;
+}
+
+@keyframes orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbit-spin-rev {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(0.72);
+    opacity: 0.55;
+  }
+}
+
+.settledIcon {
+  flex: none;
+  margin-inline: 2px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.title {
+  min-width: 0;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+
+.rootLive .title {
+  color: var(--dsw-alias-label-primary);
+  background-image: linear-gradient(
+    105deg,
+    var(--dsw-alias-label-secondary) 0%,
+    var(--dsw-alias-label-primary) 34%,
+    var(--dsw-alias-state-business-primary) 50%,
+    var(--dsw-alias-label-primary) 66%,
+    var(--dsw-alias-label-secondary) 100%
+  );
+  background-size: 250% 100%;
+  background-position: 125% 0;
+  animation: title-sheen 2.8s ease-in-out infinite;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .rootLive .title {
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+@keyframes title-sheen {
+  from {
+    background-position: 125% 0;
+  }
+  to {
+    background-position: -25% 0;
+  }
+}
+
+.meta {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-micro);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transform: rotate(-90deg);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.root[data-open="true"] .chevron {
+  transform: rotate(0deg);
+}
+
+/* Open frameless Thought Stream anchored by a 2px vertical flowing aurora rail. */
+.railStage {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px 4px 6px 2px;
+}
+
+.railTrack {
+  position: relative;
+  justify-self: center;
+  width: 2px;
+  min-height: 28px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);
+  overflow: hidden;
+}
+
+.railGlow {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 55%;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--dsw-alias-state-business-primary) 50%,
+    transparent 100%
+  );
+  transform: translateY(-110%);
+  animation: rail-flow 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.railStage[data-flowing="true"] .railGlow {
+  animation-duration: 1.55s;
+}
+
+@keyframes rail-flow {
+  0% {
+    transform: translateY(-110%);
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(210%);
+    opacity: 0.25;
+  }
+}
+
+.streamCol {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 1px 0 2px;
+}
+
+/* Atmospheric frameless whisper stream — floats directly on page, no box border! */
+.whisperStream {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.whisperPrev {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-micro);
+  line-height: 1.5;
+  opacity: 0.42;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: opacity 260ms ease;
+}
+
+.whisperCurrent {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  animation: whisper-float 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes whisper-float {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Soft breathing live ink-tip dot right after the active thought sentence. */
+.quillDot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 6px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+  opacity: 0.45;
+  transition: opacity 240ms ease;
+}
+
+.quillDot[data-flowing="true"] {
+  opacity: 0.95;
+  animation: quill-pulse 1.35s ease-in-out infinite;
+}
+
+@keyframes quill-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(0.55);
+    opacity: 0.3;
+  }
+}
+
+/* Minimal frameless prose-outline milestones — quiet vertical rhythm, no clunky pill wall. */
+.milestones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.milestone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-micro);
+  line-height: 1.45;
+}
+
+.milestone[data-active="true"] {
+  color: var(--dsw-alias-label-primary);
+}
+
+.milestoneNode {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dsw-alias-border-l3);
+}
+
+.milestone[data-active="true"] .milestoneNode {
+  background: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 20%, transparent);
+}
+
+.milestoneLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Expanded full reasoning body: anchored cleanly along a subtle left rule. */
+.body {
+  margin: 4px 0 4px 10px;
+  padding: 2px 0 4px 16px;
+  border-inline-start: 1.5px solid var(--dsw-alias-border-l1);
+}
+
+.bodyText {
+  margin: 0;
+  max-height: 28rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--dsw-font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbitA,
+  .orbitB,
+  .orbCore,
+  .rootLive .title,
+  .railGlow,
+  .whisperCurrent,
+  .quillDot[data-flowing="true"] {
+    animation: none;
+  }
+  .rootLive .title {
+    background-image: none;
+    color: var(--dsw-alias-label-primary);
+  }
+  .railGlow {
+    transform: none;
+    height: 100%;
+    opacity: 0.4;
+  }
+}
+
+:global(:root[data-reduced-motion="true"]) .orbitA,
+:global(:root[data-reduced-motion="true"]) .orbitB,
+:global(:root[data-reduced-motion="true"]) .orbCore,
+:global(:root[data-reduced-motion="true"]) .rootLive .title,
+:global(:root[data-reduced-motion="true"]) .railGlow,
+:global(:root[data-reduced-motion="true"]) .whisperCurrent,
+:global(:root[data-reduced-motion="true"]) .quillDot[data-flowing="true"] {
+  animation: none;
+}
+
+:global(:root[data-reduced-motion="true"]) .rootLive .title {
+  background-image: none;
+  color: var(--dsw-alias-label-primary);
+}
