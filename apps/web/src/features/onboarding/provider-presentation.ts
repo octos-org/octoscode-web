@@ -146,7 +146,14 @@ const PROVIDERS: readonly {
     tag: "GPT models from OpenAI",
   },
   {
-    aliases: ["openai_compatible", "oasp"],
+    aliases: ["oasp"],
+    keyless: true,
+    defaultBaseUrl: "ws://127.0.0.1:8000/v1/oasp/ws",
+    name: "OASP",
+    tag: "Stateful Agent Serving Protocol (ws://, wss://, unix://)",
+  },
+  {
+    aliases: ["openai_compatible"],
     keyless: true,
     name: "Local model server",
     tag: "A model server on your own machine",

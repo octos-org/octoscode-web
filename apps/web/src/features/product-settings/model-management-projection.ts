@@ -37,6 +37,9 @@ export function projectModelManagement(
 
   const protocols = new Set<string>(["openai"]);
   for (const family of families) {
+    if (family.defaultRoute?.apiProtocol) {
+      protocols.add(family.defaultRoute.apiProtocol);
+    }
     for (const model of family.models) {
       if (model.route?.apiProtocol) protocols.add(model.route.apiProtocol);
     }
@@ -218,6 +221,7 @@ function familyLabel(id: string): string {
     ollama: "Ollama",
     openai: "OpenAI",
     anthropic: "Anthropic",
+    oasp: "OASP",
   };
   return known[id] ?? titleCase(id);
 }
@@ -241,6 +245,7 @@ function routeLabel(id: string): string {
 function protocolLabel(id: string): string {
   if (id === "openai") return "OpenAI-compatible";
   if (id === "anthropic") return "Anthropic-compatible";
+  if (id === "oasp") return "OASP (WebSocket / Unix socket)";
   return titleCase(id);
 }
 

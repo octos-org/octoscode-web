@@ -1,0 +1,32 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-specific-bubble);
+  color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+  font-family: var(--dsw-font-numeric);
+  font-size: var(--dsw-font-size-micro);
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: baseline;
+  transition:
+    background var(--dsw-motion-feedback) var(--dsw-ease-out),
+    border-color var(--dsw-motion-feedback) var(--dsw-ease-out);
+}
+
+.chip:hover {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}

@@ -13,6 +13,7 @@ import {
   CORE_UI_METHODS,
   isRecord,
   parseProjectionEnvelope,
+  type CitationRef,
   type RpcNotification,
   type TurnMedia,
 } from "@octos-org/octoscode-client/protocol";
@@ -67,6 +68,8 @@ export interface TimelineEntry {
    */
   media?: readonly string[];
   unavailableMedia?: readonly string[];
+  /** Verified inline `[N]` citations returned on notebook-grounded replies. */
+  citations?: readonly CitationRef[];
   /** Server path from an output file_attached envelope, even without a byte count. */
   deliveredPath?: string;
   /** Authoritative delivered sizes from file_attached envelopes, keyed by path. */

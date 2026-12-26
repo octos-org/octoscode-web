@@ -7,10 +7,12 @@ import {
   type RefObject,
 } from "react";
 import type {
+  CitationRef,
   DeliveredTextCommands,
   TurnCommitCommands,
   PlanUpdated,
 } from "@octos-org/octoscode-client/protocol";
+import type { NotebookController } from "../notebook/use-notebook.ts";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
@@ -29,6 +31,16 @@ import styles from "./SessionPanelTabs.module.css";
 
 import type { InstructionsTabProps } from "./InstructionsTab.tsx";
 const InstructionsTab = lazy(() => import("./InstructionsTab.tsx"));
+const SourcesTab = lazy(() =>
+  import("../notebook/SourcesTab.tsx").then(({ SourcesTab }) => ({
+    default: SourcesTab,
+  })),
+);
+const NotesTab = lazy(() =>
+  import("../notebook/NotesTab.tsx").then(({ NotesTab }) => ({
+    default: NotesTab,
+  })),
+);
 const ChangesView = lazy(() =>
   import("../review/ChangesView.tsx").then(({ ChangesView }) => ({
     default: ChangesView,
@@ -79,6 +91,8 @@ export interface SessionPanelHostProps {
   delivered: readonly string[];
   access: AttachmentAccess | null;
   instructions: InstructionsTabProps | null;
+  notebook?: NotebookController | null;
+  onSelectCitation?: ((citation: CitationRef) => void) | undefined;
   editCommands?: DeliveredTextCommands | null;
   mayEdit?: boolean;
   editBusy?: boolean;
@@ -192,6 +206,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
   );
   const outputs = outputFiles.size;
 
+  const notebookAvailable = Boolean(props.notebook?.available);
+
   return (
     <SessionPanel
       presentation={props.presentation}
@@ -199,8 +215,18 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       focusRequest={props.focusRequest}
       width={props.width}
       availableWidth={props.availableWidth}
-      counts={{ changes: props.changes.length, outputs }}
+      counts={{
+        changes: props.changes.length,
+        outputs,
+        ...(notebookAvailable && props.notebook
+          ? {
+              sources: props.notebook.sources.length,
+              notes: props.notebook.notes.length,
+            }
+          : {}),
+      }}
       instructionsAvailable={props.instructions !== null}
+      notebookAvailable={notebookAvailable}
       only={props.only}
       onTabChange={props.onTabChange}
       onWidthChange={props.onWidthChange}
@@ -208,7 +234,10 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       returnFocusRef={props.returnFocusRef}
       className={props.className}
     >
-      {props.selectedPath && props.tab !== "instructions" ? (
+      {props.selectedPath &&
+      props.tab !== "instructions" &&
+      props.tab !== "sources" &&
+      props.tab !== "notes" ? (
         <div
           className={styles.selection}
           role="group"
@@ -255,7 +284,22 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           ) : null}
         </div>
       ) : null}
-      {props.tab === "instructions" && props.instructions ? (
+      {props.tab === "sources" && props.notebook?.available ? (
+        <Suspense fallback={null}>
+          <SourcesTab notebook={props.notebook} access={props.access} />
+        </Suspense>
+      ) : props.tab === "notes" && props.notebook?.available ? (
+        <Suspense fallback={null}>
+          <NotesTab
+            notebook={props.notebook}
+            onSelectCitation={(citation) => {
+              props.notebook?.openCitation(citation);
+              props.onTabChange("sources");
+              props.onSelectCitation?.(citation);
+            }}
+          />
+        </Suspense>
+      ) : props.tab === "instructions" && props.instructions ? (
         <Suspense fallback={null}>
           <InstructionsTab {...props.instructions} />
         </Suspense>

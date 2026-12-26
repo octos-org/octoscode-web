@@ -4,6 +4,7 @@ import {
   CORE_UI_METHODS,
   isProtocolUuid,
   OctosUiProtocolError,
+  type GroundingMode,
   type OctosUiClient,
   type SessionHydrateResult,
   type TurnMedia,
@@ -70,6 +71,11 @@ export interface TurnControllerDependencies {
    * that omits it.
    */
   reasoningEffort?: () => string | undefined;
+  /** Optional active Notebook grounding policy applied on `turn/start`. */
+  notebookGrounding?: () => {
+    groundingMode: GroundingMode;
+    sourceIds: readonly string[];
+  } | null;
   /** Root resolves scoped public commands, fencing full record authority across awaits. */
   startReview?: (
     request: NativeReviewStartRequest,
@@ -383,6 +389,7 @@ export function createQueueBackedTurnController(options: {
       } else {
         preflightTurnId = null;
         dependenciesRef.current.onTurnSent?.(turn.turnId);
+        const grounding = dependenciesRef.current.notebookGrounding?.();
         await client.startTurn({
           session_id: sessionId,
           turn_id: turn.turnId,
@@ -394,6 +401,12 @@ export function createQueueBackedTurnController(options: {
             : {}),
           ...(turn.media?.length
             ? { media: turn.media.map((media) => ({ ...media })) }
+            : {}),
+          ...(grounding
+            ? {
+                grounding_mode: grounding.groundingMode,
+                source_ids: grounding.sourceIds,
+              }
             : {}),
         });
       }

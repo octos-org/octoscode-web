@@ -21,7 +21,8 @@
     "./admin": "./src/admin.ts",
     "./onboarding": "./src/onboarding.ts",
     "./workspace-browse": "./src/workspace-browse.ts",
-    "./session-files": "./src/session-files.ts"
+    "./session-files": "./src/session-files.ts",
+    "./notebook": "./src/notebook.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

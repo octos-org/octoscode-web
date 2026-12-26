@@ -1,5 +1,6 @@
 import type { ContextSnapshot } from "./context.ts";
 import type { TurnMedia } from "./media.ts";
+import type { CitationRef, GroundingMode } from "./notebook.ts";
 
 export interface UiCursor {
   stream: string;
@@ -559,6 +560,7 @@ export interface SessionOpenParams {
   profile_id?: string;
   cwd?: string;
   after?: UiCursor;
+  work_mode?: "chat" | "code" | "notebook";
 }
 
 export interface SessionOpened {
@@ -570,8 +572,8 @@ export interface SessionOpened {
   workspace_root?: string;
   panes?: unknown;
   reasoning_effort?: string | null;
-  /** Durable Chat / Code mode (provisional, T-A); absent reads as Code. */
-  work_mode?: "chat" | "code";
+  /** Durable Chat / Code / Notebook mode; absent reads as Code. */
+  work_mode?: "chat" | "code" | "notebook";
   /** N175: the seat this session was granted in a team workspace. */
   seat?: "editor" | "reviewer";
 }
@@ -606,6 +608,7 @@ export interface HydratedMessage {
   is_error?: boolean;
   media: string[];
   unavailable_media?: string[];
+  citations?: readonly CitationRef[];
 }
 
 export type TurnLifecycleState =
@@ -702,6 +705,8 @@ export interface TurnStartParams {
   topic?: string;
   reasoning_effort?: string;
   media?: TurnMedia[];
+  grounding_mode?: GroundingMode;
+  source_ids?: readonly string[];
 }
 
 export interface ProjectionPayload {

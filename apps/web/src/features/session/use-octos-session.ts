@@ -78,6 +78,7 @@ import {
   type ApprovalRequested,
   type ApprovalScope,
   type ConnectionStatus,
+  type GroundingMode,
   type LaunchResolveResult,
   type PermissionProfileUpdate,
   type PlanUpdated,
@@ -429,7 +430,16 @@ function noopCancelPendingNavigation(): void {}
 
 export function useOctosSession({
   twoModes = false,
-}: { twoModes?: boolean } = {}): OctosSessionRuntime {
+  getNotebookGrounding,
+}: {
+  twoModes?: boolean;
+  getNotebookGrounding?: (sessionId: string) => {
+    groundingMode: GroundingMode;
+    sourceIds: readonly string[];
+  } | null;
+} = {}): OctosSessionRuntime {
+  const notebookGroundingRef = useRef(getNotebookGrounding);
+  notebookGroundingRef.current = getNotebookGrounding;
   const runtimeEventSinkRef = useRef<
     (event: ActiveSessionRuntimeEvent<OctosUiClient>) => void
   >(() => undefined);
@@ -575,6 +585,8 @@ export function useOctosSession({
       isSessionRetired: (sessionId) =>
         deletionFenceRef.current.isRetired(sessionId),
       controllerDependencies: (scope, recordClient) => ({
+        notebookGrounding: () =>
+          notebookGroundingRef.current?.(scope.sessionId) ?? null,
         onTurnSent: (turnId) => {
           const record = recordManagerRef.current?.get(scope);
           const identity = tabIdentity(scope.authorityEpoch);

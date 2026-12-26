@@ -37,6 +37,7 @@ import {
   SKILLS_REVIEWED_INSTALL_FEATURE,
 } from "./skill-methods.ts";
 import { MCP_CONNECTOR_MANAGE_V1 } from "./inventory-methods.ts";
+import { NOTEBOOK_UI_FEATURE } from "./notebook.ts";
 import { createRequest, isRecord, parseIncomingFrame } from "./rpc.ts";
 import { UI_PROTOCOL_V2 } from "./contract.ts";
 import {
@@ -182,6 +183,7 @@ export const DEFAULT_UI_FEATURES = [
   SKILLS_REVIEWED_INSTALL_FEATURE,
   MCP_CONNECTOR_MANAGE_V1,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
+  NOTEBOOK_UI_FEATURE,
   "workspace.session_refs.v1",
 ] as const;
 
@@ -714,6 +716,12 @@ export class OctosUiClient {
         input: text,
         ...(params.reasoning_effort ? { effort: params.reasoning_effort } : {}),
         ...(media.length ? { media } : {}),
+        ...(params.grounding_mode
+          ? { grounding_mode: params.grounding_mode }
+          : {}),
+        ...(params.source_ids?.length
+          ? { source_ids: [...params.source_ids] }
+          : {}),
       });
       if (isRecord(result) && typeof result.turn_id === "string") {
         this.turnIdAliases.set(result.turn_id, params.turn_id);
@@ -805,6 +813,12 @@ export class OctosUiClient {
           },
         ),
     };
+  }
+
+  /** Session-scoped Notebook sources, retrieval, and notes (`notebook.v1`). */
+  async notebookCommands(sessionId: string) {
+    const { createNotebookCommands } = await import("./notebook.ts");
+    return createNotebookCommands(this.invoke, sessionId);
   }
 
   /** Core's administration routes, beside the RPC wire (RFC octos#3456). */
@@ -1643,6 +1657,9 @@ export class OctosUiClient {
           ...notification,
           params: {
             ...base,
+            ...(Array.isArray(payload.citations)
+              ? { citations: payload.citations }
+              : {}),
             ...(usage
               ? {
                   // Cached prompt tokens are part of the input here, as in 2.x.

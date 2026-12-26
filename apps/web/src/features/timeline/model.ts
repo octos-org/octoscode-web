@@ -1,7 +1,9 @@
 import {
   CORE_UI_METHODS,
   isRecord,
+  parseCitationList,
   parseProjectionEnvelope,
+  type CitationRef,
   type RpcNotification,
   type SessionHydrateResult,
   type TurnMedia,
@@ -203,6 +205,7 @@ export function timelineFromHydrate(
       ...(message.unavailable_media?.length
         ? { unavailableMedia: message.unavailable_media }
         : {}),
+      ...(message.citations?.length ? { citations: message.citations } : {}),
       // Chat rows carry attachments; system rows keep paths in their text.
       ...(role === "user" || role === "assistant"
         ? { body: message.content, ...withMedia(message.media) }
@@ -637,14 +640,19 @@ export function foldNotification(
         statusLabel: params.success === false ? "Failed" : "Done",
         failure: params.success === false ? params.output_preview : undefined,
       });
-    case CORE_UI_METHODS.TURN_COMPLETED:
+    case CORE_UI_METHODS.TURN_COMPLETED: {
+      const citations = parseCitationList(params.citations);
+      const withCitations = citations.length
+        ? attachTurnCitations(entries, turnId, citations)
+        : entries;
       return settleTimelineTurn(
-        entries,
+        withCitations,
         turnId,
         "completed",
         usageText(params),
         legacyUsageParts(params),
       );
+    }
     case CORE_UI_METHODS.TURN_ERROR:
       return settleTimelineTurn(
         entries,
@@ -1090,6 +1098,20 @@ export function settleTimelineTurn(
     endedAtMs: durableEndedAtMs ?? endedAtMs,
     ...(usage ? { turnUsage: usage } : {}),
   });
+}
+
+function attachTurnCitations(
+  entries: readonly TimelineEntry[],
+  turnId: string,
+  citations: readonly CitationRef[],
+): TimelineEntry[] {
+  const index = entries.findLastIndex(
+    (entry) => entry.turnId === turnId && entry.kind === "assistant",
+  );
+  if (index < 0) return entries.slice();
+  const updated = entries.slice();
+  updated[index] = { ...updated[index]!, citations };
+  return updated;
 }
 
 function mediaOf(value: unknown): string[] {

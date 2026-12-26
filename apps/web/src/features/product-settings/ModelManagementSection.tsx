@@ -259,7 +259,9 @@ function validateModelProviderDraft(
   } else if (baseUrl && !isEndpointUrl(baseUrl, allowsWs)) {
     issues.push({
       field: "baseUrl",
-      message: "Base URL must use http or https.",
+      message: allowsWs
+        ? "Base URL must use http, https, ws, wss, or unix."
+        : "Base URL must use http or https.",
     });
   }
   if (!draft.route.apiProtocol.trim()) {
@@ -302,6 +304,13 @@ function probeIssues(
 }
 
 function isEndpointUrl(value: string, allowWs: boolean): boolean {
+  if (
+    allowWs &&
+    value.startsWith("unix://") &&
+    value.length > "unix://".length
+  ) {
+    return true;
+  }
   try {
     const url = new URL(value);
     if (url.protocol === "http:" || url.protocol === "https:") return true;

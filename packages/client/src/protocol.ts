@@ -291,3 +291,28 @@ export {
   parseConnectorField,
   type ConnectorRequestScope,
 } from "./connector-elicitation.ts";
+export {
+  NOTEBOOK_UI_FEATURE,
+  NOTEBOOK_METHODS,
+  NOTEBOOK_EVENTS,
+  supportsNotebook,
+  parseCitationRef,
+  parseCitationList,
+  parseNotebookSourceRecord,
+  parseNotebookChunkHit,
+  parseNotebookNoteRecord,
+} from "./notebook.ts";
+export type {
+  GroundingMode,
+  NotebookSourceKind,
+  NotebookSourceStatus,
+  NotebookPageInput,
+  NotebookSourceRecord,
+  NotebookChunkHit,
+  CitationRef,
+  NotebookNoteRecord,
+  NotebookSourceAddInput,
+  NotebookSourceUpdateInput,
+  NotebookNoteUpsertInput,
+  NotebookCommands,
+} from "./notebook.ts";

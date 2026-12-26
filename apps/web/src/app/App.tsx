@@ -1,4 +1,6 @@
 import { ConnectorFieldPrompt } from "../features/connectors/ConnectorFieldPrompt.tsx";
+import { GroundingBar } from "../features/notebook/GroundingBar.tsx";
+import { useNotebook } from "../features/notebook/use-notebook.ts";
 import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
 import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
 import { useAppBadge } from "../features/desktop/app-badge.ts";
@@ -147,6 +149,7 @@ import {
   LOCAL_MODELS_METHOD,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
   SESSION_EXECUTION_ENVIRONMENT_READ,
+  type GroundingMode,
   type PermissionProfileSelection,
   type PlanUpdated,
   type ProfileLlmModel,
@@ -669,6 +672,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // durable work mode and a workspace per chat, and without them the switch
   // shows Chat as unavailable and everything stays Code.
   const [twoModes] = useState(twoModesFlagOn);
+  const notebookTurnSelectionRef = useRef<{
+    sessionId: string;
+    selection: {
+      groundingMode: GroundingMode;
+      sourceIds: readonly string[];
+    } | null;
+  }>({ sessionId: "", selection: null });
   const {
     connection: session,
     protocol,
@@ -678,7 +688,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     models,
     work,
     workspaceProduct,
-  } = useOctosSession({ twoModes });
+  } = useOctosSession({
+    twoModes,
+    getNotebookGrounding: (sessionId) =>
+      notebookTurnSelectionRef.current.sessionId === sessionId
+        ? notebookTurnSelectionRef.current.selection
+        : null,
+  });
   const teamOpenedWorkspaceRoot = session.opened?.workspace_root ?? "";
   const teamOpenedSessionId = session.opened?.session_id ?? "";
   const revokedActiveSession = Boolean(
@@ -1256,6 +1272,38 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     attachmentProfileId,
     attachmentWorkspaceRoot,
   ]);
+  const notebookUpload = useCallback(
+    async (file: File) => {
+      if (!protocol.client || !session.opened || !session.capabilities) {
+        throw new Error("Session is not connected");
+      }
+      const media = await protocol.client.mediaCommands(
+        session.opened.session_id,
+        attachmentProfileId,
+        session.capabilities,
+      );
+      const uploaded = await media.upload(file);
+      return { handle: uploaded.path, mime: uploaded.mime };
+    },
+    [
+      protocol.client,
+      session.opened,
+      session.capabilities,
+      attachmentProfileId,
+    ],
+  );
+  const notebook = useNotebook({
+    client: protocol.client,
+    sessionId: session.opened?.session_id ?? null,
+    capabilities: session.capabilities,
+    sessionWorkMode: session.opened?.work_mode,
+    canWrite: !teamReviewer,
+    uploadFile: notebookUpload,
+  });
+  notebookTurnSelectionRef.current = {
+    sessionId: session.opened?.session_id ?? "",
+    selection: notebook.turnSelection,
+  };
   const [deletedSessionIds, setDeletedSessionIds] = useState<readonly string[]>(
     [],
   );
@@ -3261,7 +3309,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const selectedPanelTab = chatOnScreen ? chatPanelTab : panelLayout.tab;
   const activePanelTab =
-    selectedPanelTab === "instructions" && !instructionsAvailable
+    (selectedPanelTab === "instructions" && !instructionsAvailable) ||
+    ((selectedPanelTab === "sources" || selectedPanelTab === "notes") &&
+      !notebook.available)
       ? chatOnScreen
         ? "outputs"
         : "overview"
@@ -3496,6 +3546,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       editBusy={Boolean(activeTurnId)}
       editScope={JSON.stringify([protocol.authorityKey, editSession])}
       access={attachmentAccess}
+      notebook={notebook}
       instructions={
         instructionsAvailable && protocol.client && session.opened
           ? {
@@ -6579,6 +6630,36 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   <HelpIcon size={compact ? 20 : 16} />
                   {compact ? null : t("Help")}
                 </button>
+                {session.opened && notebook.available ? (
+                  <button
+                    className={
+                      compact
+                        ? productStyles.compactReview
+                        : productStyles.headerAction
+                    }
+                    type="button"
+                    aria-label={t("Open Notebook sources and grounding")}
+                    aria-pressed={notebook.active}
+                    title={t("Open Notebook sources and grounding")}
+                    onClick={(event) => {
+                      event.currentTarget.focus();
+                      notebook.activateNotebook();
+                      showPanel("sources");
+                      setPanelFocusRequest((count) => count + 1);
+                    }}
+                  >
+                    {t("Notebook")}
+                    {notebook.sources.length > 0 ? (
+                      <span
+                        className={productStyles.panelBadge}
+                        aria-hidden="true"
+                      >
+                        {" "}
+                        {notebook.sources.length}
+                      </span>
+                    ) : null}
+                  </button>
+                ) : null}
                 {session.opened ? (
                   <button
                     ref={panelTriggerRef}
@@ -6961,6 +7042,35 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                   : undefined
                               }
                               onSaveTemplate={saveEntryAsTemplate}
+                              onSelectCitation={
+                                notebook.available
+                                  ? (citation) => {
+                                      notebook.openCitation(citation);
+                                      showPanel("sources");
+                                    }
+                                  : undefined
+                              }
+                              onPinToNote={
+                                notebook.available && notebook.canWrite
+                                  ? (entry) => {
+                                      const title =
+                                        entry.body
+                                          .split("\n")
+                                          .find((line) => line.trim())
+                                          ?.replace(/^#+\s*/, "")
+                                          .slice(0, 60) || t("Saved answer");
+                                      void notebook
+                                        .saveNote({
+                                          title,
+                                          contentMarkdown: entry.body,
+                                          ...(entry.citations?.length
+                                            ? { citations: entry.citations }
+                                            : {}),
+                                        })
+                                        .then(() => showPanel("notes"));
+                                    }
+                                  : undefined
+                              }
                               searchQuery={
                                 searchOpen
                                   ? conversationSearch.query
@@ -7505,6 +7615,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     ) : null}
                     {conversation.inputError ? (
                       <p role="alert">{t(conversation.inputError)}</p>
+                    ) : null}
+                    {notebook.active ? (
+                      <GroundingBar
+                        mode={notebook.groundingMode}
+                        selectedCount={notebook.selectedSourceIds.length}
+                        totalCount={notebook.sources.length}
+                        noteCount={notebook.notes.length}
+                        onModeChange={notebook.setGroundingMode}
+                        onOpenSources={() => showPanel("sources")}
+                        onOpenNotes={() => showPanel("notes")}
+                      />
                     ) : null}
                     {conversation.attachments ? (
                       <AttachmentTray

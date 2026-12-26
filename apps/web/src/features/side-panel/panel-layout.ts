@@ -9,6 +9,8 @@ export const SESSION_PANEL_TABS = [
   "changes",
   "outputs",
   "instructions",
+  "sources",
+  "notes",
 ] as const;
 export type SessionPanelTab = (typeof SESSION_PANEL_TABS)[number];
 

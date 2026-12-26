@@ -27,6 +27,8 @@ import {
   shouldShowReplyToc,
 } from "./markdown-headings.ts";
 import { AttachmentAccessContext } from "../timeline/attachment-access.ts";
+import { CitationContext } from "../notebook/citation-context.ts";
+import { decorateCitationChildren } from "../notebook/citation-text.tsx";
 
 const CodeBlock = lazy(() =>
   import("./CodeBlock.tsx").then((module) => ({ default: module.CodeBlock })),
@@ -174,6 +176,28 @@ function MarkdownContent({
   streaming = false,
   tocScopeId,
 }: MarkdownBodyProps) {
+  const { citations, onSelectCitation } = useContext(CitationContext);
+  const citedComponents = useMemo<Components | undefined>(() => {
+    if (!citations.length) return undefined;
+    const decorate = (
+      children: Parameters<typeof decorateCitationChildren>[0],
+    ) => decorateCitationChildren(children, citations, onSelectCitation);
+    return {
+      ...markdownComponents,
+      p({ children }) {
+        return <p>{decorate(children)}</p>;
+      },
+      li({ children }) {
+        return <li>{decorate(children)}</li>;
+      },
+      td({ children }) {
+        return <td>{decorate(children)}</td>;
+      },
+      blockquote({ children }) {
+        return <blockquote>{decorate(children)}</blockquote>;
+      },
+    };
+  }, [citations, onSelectCitation]);
   // Reparsing on every token would compete with the stream itself. A deferred
   // value lets React render the markdown at low priority and skip stale
   // intermediate texts, so a long reply keeps flowing while it formats.
@@ -210,11 +234,15 @@ function MarkdownContent({
     );
   }
   // Heading ids depend on the reply's scope when its contents are shown.
-  const cacheAs = showToc && tocScopeId ? `toc:${tocScopeId}` : "";
+  const cacheAs = citedComponents
+    ? undefined
+    : showToc && tocScopeId
+      ? `toc:${tocScopeId}`
+      : "";
   return (
     <div className="markdown-body">
       {showToc ? <ReplyToc headings={headings} /> : null}
-      {hasMath(text) ? (
+      {hasMath(text) && !citedComponents ? (
         // Until the math chunk resolves the same text renders unformatted
         // rather than blank, so a reply is never briefly missing.
         <Suspense
@@ -222,21 +250,22 @@ function MarkdownContent({
             <PlainMarkdown
               text={text}
               rehypePlugins={headingPlugins}
-              cacheAs={cacheAs}
+              {...(cacheAs !== undefined ? { cacheAs } : {})}
             />
           }
         >
           <MathMarkdown
             text={text}
             extraRehypePlugins={headingPlugins}
-            cacheAs={cacheAs}
+            {...(cacheAs !== undefined ? { cacheAs } : {})}
           />
         </Suspense>
       ) : (
         <PlainMarkdown
           text={text}
+          components={citedComponents ?? markdownComponents}
           rehypePlugins={headingPlugins}
-          cacheAs={cacheAs}
+          {...(cacheAs !== undefined ? { cacheAs } : {})}
         />
       )}
     </div>

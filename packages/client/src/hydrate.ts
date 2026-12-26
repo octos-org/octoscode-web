@@ -5,6 +5,7 @@ import {
 } from "./interaction.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import { isRecord } from "./rpc.ts";
+import { parseCitationList } from "./notebook.ts";
 import { parseProjectionEnvelope } from "./projection.ts";
 import type {
   HydratedFileMutation,
@@ -85,6 +86,7 @@ export function parseSessionHydrateResult(
           });
         }
       }
+      const citations = parseCitationList(raw.citations);
       messages.push({
         seq: raw.seq,
         role: raw.role,
@@ -92,6 +94,7 @@ export function parseSessionHydrateResult(
         persisted_at: persistedAt,
         media,
         ...(unavailable.length ? { unavailable_media: unavailable } : {}),
+        ...(citations.length ? { citations } : {}),
         ...(typeof raw.turn_id === "string" ? { turn_id: raw.turn_id } : {}),
         ...(typeof raw.id === "string" ? { message_id: raw.id } : {}),
         ...(typeof raw.reasoning === "string" && raw.reasoning

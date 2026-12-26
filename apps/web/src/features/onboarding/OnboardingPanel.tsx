@@ -101,7 +101,8 @@ export function OnboardingPanel({
 
   const busy = state.phase !== "ready";
   const routeId = customEndpoint ? CUSTOM_OPENAI_ROUTE : OFFICIAL_ROUTE;
-  const customUrlValid = !customEndpoint || isHttpUrl(baseUrl);
+  const customUrlValid =
+    !customEndpoint || isHttpUrl(baseUrl, familyId === "oasp");
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (step === "service") {
@@ -435,18 +436,30 @@ export function OnboardingPanel({
                       setCustomEndpoint(event.target.checked)
                     }
                   />
-                  <span>{t("Use a custom OpenAI-compatible endpoint")}</span>
+                  <span>
+                    {familyId === "oasp"
+                      ? t("Use a custom OASP endpoint")
+                      : t("Use a custom OpenAI-compatible endpoint")}
+                  </span>
                 </label>
               )}
               {customEndpoint ? (
                 <>
                   <label>
-                    <span>{t("Custom OpenAI-compatible base URL")}</span>
+                    <span>
+                      {familyId === "oasp"
+                        ? t("Custom OASP endpoint URL")
+                        : t("Custom OpenAI-compatible base URL")}
+                    </span>
                     <input
                       name="base-url"
                       type="url"
                       value={baseUrl}
-                      placeholder="http://127.0.0.1:8080/v1"
+                      placeholder={
+                        familyId === "oasp"
+                          ? "ws://127.0.0.1:8000/v1/oasp/ws"
+                          : "http://127.0.0.1:8080/v1"
+                      }
                       disabled={busy}
                       autoComplete="off"
                       spellCheck={false}
@@ -580,11 +593,19 @@ export function OnboardingPanel({
   );
 }
 
-function isHttpUrl(value: string): boolean {
+function isHttpUrl(value: string, allowOasp = false): boolean {
+  const trimmed = value.trim();
+  if (allowOasp && trimmed.startsWith("unix://") && trimmed.length > 7) {
+    return true;
+  }
   try {
-    const url = new URL(value.trim());
+    const url = new URL(trimmed);
+    const allowedProtocol =
+      url.protocol === "http:" ||
+      url.protocol === "https:" ||
+      (allowOasp && (url.protocol === "ws:" || url.protocol === "wss:"));
     return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
+      allowedProtocol &&
       !url.username &&
       !url.password &&
       !url.search &&

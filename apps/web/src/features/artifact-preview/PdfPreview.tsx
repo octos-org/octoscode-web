@@ -12,12 +12,24 @@ const MAX_CANVAS_PIXELS = 4_000_000;
 const MAX_CANVAS_EDGE = 2_048;
 const MAX_PAGE_TEXT_CHARACTERS = 48_000;
 
-export function PdfPreview({ blob, name }: { blob: Blob; name: string }) {
+export function PdfPreview({
+  blob,
+  name,
+  targetPage,
+  highlightQuote,
+}: {
+  blob: Blob;
+  name: string;
+  targetPage?: number | undefined;
+  highlightQuote?: string | undefined;
+}) {
   const t = useUiText();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [document, setDocument] = useState<PDFDocumentProxy>();
   const [pageCount, setPageCount] = useState(0);
-  const [pageNumber, setPageNumber] = useState(1);
+  const [pageNumber, setPageNumber] = useState(
+    targetPage && targetPage >= 1 ? targetPage : 1,
+  );
   const [pageText, setPageText] = useState("");
   const [textOpen, setTextOpen] = useState(false);
   const [textLoading, setTextLoading] = useState(false);
@@ -68,6 +80,9 @@ export function PdfPreview({ blob, name }: { blob: Blob; name: string }) {
             }
             setDocument(value);
             setPageCount(value.numPages);
+            if (targetPage && targetPage >= 1) {
+              setPageNumber(Math.min(value.numPages, targetPage));
+            }
           },
           (reason: unknown) => {
             if (current) {
@@ -90,6 +105,11 @@ export function PdfPreview({ blob, name }: { blob: Blob; name: string }) {
       port?.terminate();
     };
   }, [blob]);
+
+  useEffect(() => {
+    if (!targetPage || !pageCount) return;
+    setPageNumber(Math.min(pageCount, Math.max(1, targetPage)));
+  }, [targetPage, pageCount]);
 
   useEffect(() => {
     if (!document || !canvasRef.current) return;
@@ -268,6 +288,12 @@ export function PdfPreview({ blob, name }: { blob: Blob; name: string }) {
           >
             {t("Next page")}
           </button>
+        </div>
+      ) : null}
+      {highlightQuote ? (
+        <div className={styles.citationBanner} role="note">
+          <strong>{t("Cited passage")}</strong>
+          <p>{highlightQuote}</p>
         </div>
       ) : null}
       {error ? (

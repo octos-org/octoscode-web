@@ -1,0 +1,97 @@
+.verifier {
+  display: grid;
+  gap: var(--dsw-space-2);
+  padding: var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dsw-space-2);
+}
+
+.heading {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dsw-space-2);
+}
+
+.badge {
+  color: var(--dsw-alias-state-business-primary);
+  font-family: var(--dsw-font-numeric);
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 700;
+}
+
+.title {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loc {
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--dsw-font-numeric);
+  font-size: var(--dsw-font-size-xs);
+}
+
+.close {
+  min-height: 26px;
+  padding: 0 var(--dsw-space-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font-size: var(--dsw-font-size-xs);
+}
+
+.close:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.quote {
+  margin: 0;
+  padding: var(--dsw-space-2) var(--dsw-space-3);
+  border-left: 3px solid var(--dsw-alias-highlight);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-xs);
+  line-height: 1.6;
+}
+
+.urlLine {
+  margin: 0;
+  font-size: var(--dsw-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.previewBox {
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+}
+
+.status {
+  margin: 0;
+  padding: var(--dsw-space-3);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-xs);
+}
+
+.error {
+  margin: 0;
+  padding: var(--dsw-space-3);
+  color: var(--dsw-alias-state-error-text);
+  font-size: var(--dsw-font-size-xs);
+}

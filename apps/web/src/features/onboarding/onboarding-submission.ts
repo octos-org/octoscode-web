@@ -170,40 +170,51 @@ function selectionFromCatalog(
       model_id: model.id,
       route: {
         route_id: family.id,
-        label: "Official API",
+        label: family.id === "oasp" ? "OASP" : "Official API",
         api_key_env: family.env,
-        api_type: "openai",
+        api_type: family.id === "oasp" ? "oasp" : "openai",
       },
     };
   }
   if (selection.routeId === CUSTOM_OPENAI_ROUTE) {
     const baseUrl = selection.baseUrl?.trim() ?? "";
-    let parsed: URL;
-    try {
-      parsed = new URL(baseUrl);
-    } catch {
-      throw new Error("Enter a complete custom endpoint URL.");
-    }
-    if (
-      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
-      parsed.username ||
-      parsed.password ||
-      parsed.search ||
-      parsed.hash
-    ) {
-      throw new Error(
-        "Enter an HTTP(S) endpoint without credentials or query parameters.",
-      );
+    const isOasp = family.id === "oasp";
+    const isUnixOasp =
+      isOasp && baseUrl.startsWith("unix://") && baseUrl.length > 7;
+    if (!isUnixOasp) {
+      let parsed: URL;
+      try {
+        parsed = new URL(baseUrl);
+      } catch {
+        throw new Error("Enter a complete custom endpoint URL.");
+      }
+      const allowedScheme =
+        parsed.protocol === "http:" ||
+        parsed.protocol === "https:" ||
+        (isOasp && (parsed.protocol === "ws:" || parsed.protocol === "wss:"));
+      if (
+        !allowedScheme ||
+        parsed.username ||
+        parsed.password ||
+        parsed.search ||
+        parsed.hash
+      ) {
+        throw new Error(
+          isOasp
+            ? "Enter an OASP ws(s)://, http(s)://, or unix:// endpoint without credentials or query parameters."
+            : "Enter an HTTP(S) endpoint without credentials or query parameters.",
+        );
+      }
     }
     return {
       family_id: family.id,
       model_id: model.id,
       route: {
-        route_id: "custom-openai",
-        label: "Custom OpenAI-compatible",
+        route_id: isOasp ? "custom-oasp" : "custom-openai",
+        label: isOasp ? "Custom OASP" : "Custom OpenAI-compatible",
         base_url: baseUrl,
         api_key_env: family.env,
-        api_type: "openai",
+        api_type: isOasp ? "oasp" : "openai",
       },
     };
   }

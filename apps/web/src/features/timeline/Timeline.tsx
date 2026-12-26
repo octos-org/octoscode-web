@@ -12,7 +12,12 @@ import {
   type SyntheticEvent,
 } from "react";
 import { fileMentionParts } from "../composer/file-mentions.ts";
-import type { ApprovalRequested } from "@octos-org/octoscode-client/protocol";
+import type {
+  ApprovalRequested,
+  CitationRef,
+} from "@octos-org/octoscode-client/protocol";
+import { CitationContext } from "../notebook/citation-context.ts";
+import { CitationStrip } from "../notebook/CitationStrip.tsx";
 import { ReplyCodeMode } from "../markdown/reply-code-mode.ts";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { CheckIcon, ChevronDownIcon, FileIcon } from "../../ui/Icon.tsx";
@@ -109,6 +114,8 @@ interface TimelineProps {
   revealEntryId?: string | null | undefined;
   /** Currently landed user-message entry id for subtle visual highlight. */
   highlightedEntryId?: string | null | undefined;
+  onSelectCitation?: ((citation: CitationRef) => void) | undefined;
+  onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
 }
 
 export interface TurnUndoSlot {
@@ -148,6 +155,8 @@ export const Timeline = memo(function Timeline({
   approval,
   revealEntryId = null,
   highlightedEntryId = null,
+  onSelectCitation,
+  onPinToNote,
 }: TimelineProps) {
   const t = useUiText();
   // An assistant row with no text still renders when it delivers files (a
@@ -431,6 +440,8 @@ export const Timeline = memo(function Timeline({
                 item.entry.kind === "user" ? onEditMessage : undefined
               }
               onSaveTemplate={onSaveTemplate}
+              onSelectCitation={onSelectCitation}
+              onPinToNote={onPinToNote}
               compareVersions={compareVersions}
               expanded={entryExpanded(folds, item.entry.id)}
               onToggleFold={toggleFold}
@@ -464,6 +475,8 @@ export const Timeline = memo(function Timeline({
 const TimelineEntryView = memo(function TimelineEntryView({
   onEditMessage,
   onSaveTemplate,
+  onSelectCitation,
+  onPinToNote,
   compareVersions,
   entry,
   highlighted = false,
@@ -476,6 +489,8 @@ const TimelineEntryView = memo(function TimelineEntryView({
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
+  onSelectCitation?: ((citation: CitationRef) => void) | undefined;
+  onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
   compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
@@ -509,6 +524,8 @@ const TimelineEntryView = memo(function TimelineEntryView({
         <DefaultEntry
           onEditMessage={onEditMessage}
           onSaveTemplate={onSaveTemplate}
+          onSelectCitation={onSelectCitation}
+          onPinToNote={onPinToNote}
           compareVersions={compareVersions}
           entry={entry}
           highlighted={highlighted}
@@ -926,6 +943,8 @@ function ActivityGlyph({
 function DefaultEntry({
   onEditMessage,
   onSaveTemplate,
+  onSelectCitation,
+  onPinToNote,
   compareVersions,
   entry,
   highlighted = false,
@@ -935,6 +954,8 @@ function DefaultEntry({
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
+  onSelectCitation?: ((citation: CitationRef) => void) | undefined;
+  onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
   compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
@@ -1016,14 +1037,21 @@ function DefaultEntry({
         ) : null}
         {markdown ? (
           entry.kind === "assistant" ? (
-            <Suspense fallback={<pre>{markdown}</pre>}>
-              <MarkdownBody
-                text={markdown}
-                streaming={running}
-                workspaceLinks
-                tocScopeId={entry.id}
-              />
-            </Suspense>
+            <CitationContext.Provider
+              value={{
+                citations: entry.citations ?? [],
+                onSelectCitation,
+              }}
+            >
+              <Suspense fallback={<pre>{markdown}</pre>}>
+                <MarkdownBody
+                  text={markdown}
+                  streaming={running}
+                  workspaceLinks
+                  tocScopeId={entry.id}
+                />
+              </Suspense>
+            </CitationContext.Provider>
           ) : (
             <>
               <pre>
@@ -1057,7 +1085,15 @@ function DefaultEntry({
             compareVersions={compareVersions}
           />
         ) : null}
-        {onEditMessage || (onSaveTemplate && entry.kind === "user") ? (
+        {entry.kind === "assistant" && entry.citations?.length ? (
+          <CitationStrip
+            citations={entry.citations}
+            onSelect={onSelectCitation}
+          />
+        ) : null}
+        {onEditMessage ||
+        (onSaveTemplate && entry.kind === "user") ||
+        (onPinToNote && entry.kind === "assistant" && !running) ? (
           <div className={styles.messageActions}>
             {onEditMessage && (
               <button
@@ -1075,6 +1111,15 @@ function DefaultEntry({
                 onClick={() => onSaveTemplate(entry)}
               >
                 {t("Save as my template")}
+              </button>
+            ) : null}
+            {onPinToNote && entry.kind === "assistant" && !running ? (
+              <button
+                type="button"
+                className={styles.editMessage}
+                onClick={() => onPinToNote(entry)}
+              >
+                {t("Save to notes")}
               </button>
             ) : null}
           </div>

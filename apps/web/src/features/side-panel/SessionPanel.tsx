@@ -26,6 +26,8 @@ const TAB_LABELS: Record<SessionPanelTab, string> = {
   changes: "Changes",
   outputs: "Outputs",
   instructions: "Instructions",
+  sources: "Sources",
+  notes: "Notes",
 };
 
 const RESIZE_STEP = 16;
@@ -40,6 +42,7 @@ export interface SessionPanelProps {
   /** A count shown after a tab's name, when it has one. */
   counts: Partial<Record<SessionPanelTab, number>>;
   instructionsAvailable: boolean;
+  notebookAvailable?: boolean | undefined;
   /** Only these tabs, in their usual order. */
   only?: readonly SessionPanelTab[] | undefined;
   onTabChange: (tab: SessionPanelTab) => void;
@@ -68,6 +71,8 @@ export function SessionPanel(props: SessionPanelProps) {
   const tabs = SESSION_PANEL_TABS.filter(
     (tab) =>
       (tab !== "instructions" || props.instructionsAvailable) &&
+      ((tab !== "sources" && tab !== "notes") ||
+        Boolean(props.notebookAvailable)) &&
       (!props.only || props.only.includes(tab)),
   );
 

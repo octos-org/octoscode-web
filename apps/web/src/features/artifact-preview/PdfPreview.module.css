@@ -160,3 +160,20 @@
 .note {
   color: var(--dsw-alias-label-tertiary);
 }
+
+.citationBanner {
+  display: grid;
+  gap: var(--dsw-space-1);
+  padding: var(--dsw-space-2) var(--dsw-space-3);
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  border-left: 3px solid var(--dsw-alias-highlight);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-xs);
+}
+
+.citationBanner p {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1.5;
+}
