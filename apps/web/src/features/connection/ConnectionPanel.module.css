@@ -22,6 +22,36 @@
   box-shadow: var(--dsw-shadow-lv2);
 }
 
+.brandRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quickSwitches {
+  display: flex;
+  gap: 6px;
+}
+
+.quickSwitchBtn {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--dsw-font-size-xs);
+}
+
+.quickSwitchBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 .brand {
   display: flex;
   align-items: center;

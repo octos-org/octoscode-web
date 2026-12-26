@@ -387,7 +387,14 @@ import {
 import { SkeletonRows } from "../ui/Skeleton.tsx";
 import { OctopusLogo } from "../ui/OctopusLogo.tsx";
 import { RefreshIcon, MenuIcon, HelpIcon } from "../ui/ShellIcons.tsx";
-import { ArrowLeftIcon, BookOpenIcon, PanelRightIcon } from "../ui/Icon.tsx";
+import {
+  ArrowLeftIcon,
+  BookOpenIcon,
+  MoonIcon,
+  PanelRightIcon,
+  SunIcon,
+} from "../ui/Icon.tsx";
+import { resolveEffectiveTheme } from "./use-theme.ts";
 import { CopySessionLinkButton } from "../features/session-links/CopySessionLinkButton.tsx";
 import {
   readPanelLayout,
@@ -6849,6 +6856,62 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 </div>
               </div>
               <div className="header-actions">
+                <button
+                  className={
+                    compact
+                      ? (productStyles.compactReview ?? "")
+                      : (productStyles.headerAction ?? "")
+                  }
+                  type="button"
+                  aria-label={
+                    preferences.language === "zh"
+                      ? t("Switch to English")
+                      : t("Switch to Chinese")
+                  }
+                  title={
+                    preferences.language === "zh"
+                      ? t("Switch to English")
+                      : t("Switch to Chinese")
+                  }
+                  onClick={() =>
+                    preferences.setLanguage(
+                      preferences.language === "zh" ? "en" : "zh",
+                    )
+                  }
+                >
+                  {preferences.language === "zh" ? "EN" : "中文"}
+                </button>
+                <button
+                  className={
+                    compact
+                      ? (productStyles.compactReview ?? "")
+                      : (productStyles.headerAction ?? "")
+                  }
+                  type="button"
+                  aria-label={
+                    resolveEffectiveTheme(theme) === "dark"
+                      ? t("Switch to light mode")
+                      : t("Switch to dark mode")
+                  }
+                  title={
+                    resolveEffectiveTheme(theme) === "dark"
+                      ? t("Switch to light mode")
+                      : t("Switch to dark mode")
+                  }
+                  onClick={() =>
+                    setTheme(
+                      resolveEffectiveTheme(theme) === "dark"
+                        ? "light"
+                        : "dark",
+                    )
+                  }
+                >
+                  {resolveEffectiveTheme(theme) === "dark" ? (
+                    <SunIcon size={compact ? 18 : 15} />
+                  ) : (
+                    <MoonIcon size={compact ? 18 : 15} />
+                  )}
+                </button>
                 <button
                   ref={helpButtonRef}
                   className={

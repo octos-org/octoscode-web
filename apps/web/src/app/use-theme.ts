@@ -2,6 +2,20 @@ import { useLayoutEffect, useState } from "react";
 
 export type ThemePreference = "system" | "light" | "dark";
 
+export function resolveEffectiveTheme(
+  theme: ThemePreference,
+): "light" | "dark" {
+  if (theme === "light" || theme === "dark") return theme;
+  if (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  ) {
+    return "dark";
+  }
+  return "light";
+}
+
 type ThemeBrowser = Pick<Window, "localStorage">;
 const STORAGE_KEY = "dsw-theme";
 

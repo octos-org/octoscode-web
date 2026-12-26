@@ -1,6 +1,11 @@
 import type { ConnectionStatus } from "@octos-org/octoscode-client/protocol";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
+import {
+  resolveEffectiveTheme,
+  type ThemePreference,
+} from "../../app/use-theme.ts";
+import { usePreferences } from "../preferences/preferences.tsx";
 import { connectionEndpointError } from "./validation.ts";
 import { EmailSignInFields, useEmailSignIn } from "./EmailSignIn.tsx";
 import { signInSolo, signInWithLink } from "./email-sign-in.ts";
@@ -51,6 +56,8 @@ interface ConnectionPanelProps {
   onDisconnect: () => void;
   onForget: () => void;
   onPreferences?: () => void;
+  theme?: ThemePreference;
+  onThemeChange?: (next: ThemePreference) => void;
 }
 
 export function ConnectionPanel({
@@ -70,8 +77,12 @@ export function ConnectionPanel({
   onDisconnect,
   onForget,
   onPreferences,
+  theme = "system",
+  onThemeChange,
 }: ConnectionPanelProps) {
   const t = useUiText();
+  const preferences = usePreferences();
+  const effectiveTheme = resolveEffectiveTheme(theme);
   const connected = status === "connected";
   const connecting = status === "connecting";
   const endpointRef = useRef<HTMLInputElement>(null);
@@ -230,14 +241,89 @@ export function ConnectionPanel({
         }}
         noValidate
       >
-        <div className={styles.brand}>
-          <span className={styles.mark} aria-hidden="true">
-            <OctopusLogo size={30} />
-          </span>
-          <span>
-            <strong>octoscode</strong>
-            <small>web</small>
-          </span>
+        <div className={styles.brandRow}>
+          <div className={styles.brand}>
+            <span className={styles.mark} aria-hidden="true">
+              <OctopusLogo size={30} />
+            </span>
+            <span>
+              <strong>octoscode</strong>
+              <small>web</small>
+            </span>
+          </div>
+          <div className={styles.quickSwitches}>
+            <button
+              type="button"
+              className={styles.quickSwitchBtn}
+              aria-label={
+                preferences.language === "zh"
+                  ? t("Switch to English")
+                  : t("Switch to Chinese")
+              }
+              title={
+                preferences.language === "zh"
+                  ? t("Switch to English")
+                  : t("Switch to Chinese")
+              }
+              onClick={() =>
+                preferences.setLanguage(
+                  preferences.language === "zh" ? "en" : "zh",
+                )
+              }
+            >
+              {preferences.language === "zh" ? "EN" : "中文"}
+            </button>
+            {onThemeChange ? (
+              <button
+                type="button"
+                className={styles.quickSwitchBtn}
+                aria-label={
+                  effectiveTheme === "dark"
+                    ? t("Switch to light mode")
+                    : t("Switch to dark mode")
+                }
+                title={
+                  effectiveTheme === "dark"
+                    ? t("Switch to light mode")
+                    : t("Switch to dark mode")
+                }
+                onClick={() =>
+                  onThemeChange(effectiveTheme === "dark" ? "light" : "dark")
+                }
+              >
+                {effectiveTheme === "dark" ? (
+                  <svg
+                    width={15}
+                    height={15}
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="8" cy="8" r="3" />
+                    <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35 3.6 12.4" />
+                  </svg>
+                ) : (
+                  <svg
+                    width={15}
+                    height={15}
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M13.25 9.85A5.5 5.5 0 0 1 6.15 2.75a5.75 5.75 0 1 0 7.1 7.1Z" />
+                  </svg>
+                )}
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className={styles.heading}>
           <h1 id="connection-title">{t("Connect to Octos")}</h1>

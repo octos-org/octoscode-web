@@ -3099,6 +3099,10 @@ const catalog: Readonly<Record<string, string>> = {
     "调用 financial-analysis 技能完成财报核对、预算差异、现金流预测与 DCF 估值",
   "Runs in Sources + tools mode — deselect Confidential/Restricted sources before running external web research.":
     "将在「来源 + 工具」模式下运行；执行外部网页调研前请先取消勾选机密/绝密来源。",
+  "Switch to Chinese": "切换到中文",
+  "Switch to English": "切换到英文",
+  "Switch to light mode": "切换到浅色模式",
+  "Switch to dark mode": "切换到深色模式",
 };
 
 export default catalog;

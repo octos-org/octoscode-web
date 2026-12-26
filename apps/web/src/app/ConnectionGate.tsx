@@ -108,6 +108,8 @@ interface ConnectionPanelOwnedProps {
   readonly onDisconnect: () => void;
   readonly onForget: () => void;
   readonly onPreferences: () => void;
+  readonly theme?: ThemePreference;
+  readonly onThemeChange?: (next: ThemePreference) => void;
   readonly storageWarning?: string;
 }
 
@@ -439,6 +441,8 @@ export function ConnectionGate() {
     onDisconnect: disconnect,
     onForget: forgetConnection,
     onPreferences: () => setPreferencesOpen(true),
+    theme,
+    onThemeChange: setTheme,
     ...(cleanupFailed ? { storageWarning: STORAGE_CLEAR_WARNING } : {}),
   };
 
