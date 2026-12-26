@@ -7635,7 +7635,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           {longWait ? (
                             <small data-waiting-feedback="true">
                               <br />
-                              {t(longWait.phase)} ·{" "}
+                              {longWait.phase !== activityLabel ? (
+                                <>{t(longWait.phase)} · </>
+                              ) : null}
                               {t("Elapsed {value0}", {
                                 value0: waitDuration,
                               })}

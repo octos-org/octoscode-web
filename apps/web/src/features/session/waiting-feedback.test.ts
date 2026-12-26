@@ -54,4 +54,19 @@ describe("waitingFeedback", () => {
       })?.stalled,
     ).toBe(true);
   });
+
+  it("does not falsely alarm during multi-minute workflow_run execution", () => {
+    const result = waitingFeedback({
+      activityLabel: "Running workflow_run…",
+      turnStarting: false,
+      elapsedMs: 431_000,
+      silentMs: 240_000,
+      hasProgress: true,
+    });
+    expect(result).toEqual({
+      phase: "Running workflow_run…",
+      elapsedSeconds: 431,
+      stalled: false,
+    });
+  });
 });

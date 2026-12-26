@@ -783,6 +783,17 @@ export function buildTurnStageModel(input: {
         workflow && topic
           ? `${workflow} · ${topic}`
           : workflow || topic || humanizeFallbackTool(entry.title);
+      if (entry.status === "running" && rawBody.trim()) {
+        const lastLine = rawBody
+          .trim()
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .at(-1);
+        if (lastLine) {
+          detail = truncateText(lastLine, 56);
+        }
+      }
     } else {
       target =
         toolTargetFull(entry.toolArguments ?? "") ||

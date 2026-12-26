@@ -1,6 +1,10 @@
 const WAITING_FEEDBACK_THRESHOLD_MS = 15_000;
 const START_STALL_THRESHOLD_MS = 20_000;
 const SILENCE_STALL_THRESHOLD_MS = 90_000;
+const LONG_WORKFLOW_STALL_THRESHOLD_MS = 10 * 60_000;
+
+const LONG_RUNNING_TOOL_RE =
+  /\b(workflow_run|deep_search|deep_crawl|invoke_subagent)\b/i;
 
 export interface WaitingFeedback {
   readonly phase: string;
@@ -21,9 +25,12 @@ export function waitingFeedback(input: {
   const threshold = input.thresholdMs ?? WAITING_FEEDBACK_THRESHOLD_MS;
   if (input.elapsedMs < threshold) return null;
   const silentMs = input.silentMs ?? input.elapsedMs;
+  const silenceLimit = LONG_RUNNING_TOOL_RE.test(input.activityLabel)
+    ? LONG_WORKFLOW_STALL_THRESHOLD_MS
+    : SILENCE_STALL_THRESHOLD_MS;
   const stalled = input.turnStarting
     ? input.elapsedMs >= START_STALL_THRESHOLD_MS
-    : silentMs >= SILENCE_STALL_THRESHOLD_MS;
+    : silentMs >= silenceLimit;
   return {
     phase: input.turnStarting
       ? "Waiting for the server to accept this turn"

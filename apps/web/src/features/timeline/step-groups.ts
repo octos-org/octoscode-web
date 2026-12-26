@@ -95,13 +95,14 @@ export function timelineRenderItems(
   for (const entry of entries) {
     const { turnId } = entry;
     // Approvals identify the turn and tool name, but not a call id. Keep all
-    // matching in-flight calls readable; the actual decision stays on its card.
+    // matching in-flight calls pinned and readable; ordinary tool errors stay
+    // inside the turn's collapsible stage so probe/retried failures never flood
+    // the conversation with raw expanded terminal logs.
     const attention =
       entry.kind === "tool" &&
-      (entry.status === "error" ||
-        (entry.status === "running" &&
-          approval?.turnId === turnId &&
-          approval?.toolName === entry.title));
+      entry.status === "running" &&
+      approval?.turnId === turnId &&
+      approval?.toolName === entry.title;
     if (
       turnId &&
       (entry.kind === "tool" ||
