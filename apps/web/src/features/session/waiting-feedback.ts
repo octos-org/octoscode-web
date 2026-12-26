@@ -1,25 +1,36 @@
 const WAITING_FEEDBACK_THRESHOLD_MS = 15_000;
+const START_STALL_THRESHOLD_MS = 20_000;
+const SILENCE_STALL_THRESHOLD_MS = 90_000;
 
 export interface WaitingFeedback {
   readonly phase: string;
   readonly elapsedSeconds: number;
+  /** True only when the turn has been genuinely silent or unaccepted long enough to warrant checking the connection. */
+  readonly stalled: boolean;
 }
 
-/** Preserve the live activity label, but make a long wait understandable. */
+/** Preserve the live activity label, showing calm elapsed time while progressing and connection advice only on true silence. */
 export function waitingFeedback(input: {
   readonly activityLabel: string;
   readonly turnStarting: boolean;
   readonly elapsedMs: number;
+  readonly silentMs?: number;
+  readonly hasProgress?: boolean;
   readonly thresholdMs?: number;
 }): WaitingFeedback | null {
   const threshold = input.thresholdMs ?? WAITING_FEEDBACK_THRESHOLD_MS;
   if (input.elapsedMs < threshold) return null;
+  const silentMs = input.silentMs ?? input.elapsedMs;
+  const stalled = input.turnStarting
+    ? input.elapsedMs >= START_STALL_THRESHOLD_MS
+    : silentMs >= SILENCE_STALL_THRESHOLD_MS;
   return {
     phase: input.turnStarting
       ? "Waiting for the server to accept this turn"
-      : input.activityLabel === "Working…"
+      : !input.hasProgress && input.activityLabel === "Working…"
         ? "Waiting for the model’s first response"
         : input.activityLabel,
     elapsedSeconds: Math.max(0, Math.floor(input.elapsedMs / 1000)),
+    stalled,
   };
 }

@@ -2853,14 +2853,28 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const activeTurnWaitRef = useRef<{
     turnId: string;
     startedAtMs: number;
+    lastActivityAtMs: number;
+    hasProgress: boolean;
+    lastSig: string;
   } | null>(null);
   const [waitNow, setWaitNow] = useState(() => Date.now());
   if (activeTurnId) {
-    if (activeTurnWaitRef.current?.turnId !== activeTurnId)
+    const lastEntry = conversation.timeline.at(-1);
+    const sig = `${conversation.timeline.length}:${lastEntry?.id ?? ""}:${lastEntry?.body.length ?? 0}:${lastEntry?.status ?? ""}:${activityLabel ?? ""}`;
+    if (activeTurnWaitRef.current?.turnId !== activeTurnId) {
+      const now = Date.now();
       activeTurnWaitRef.current = {
         turnId: activeTurnId,
-        startedAtMs: Date.now(),
+        startedAtMs: now,
+        lastActivityAtMs: now,
+        hasProgress: false,
+        lastSig: sig,
       };
+    } else if (activeTurnWaitRef.current.lastSig !== sig) {
+      activeTurnWaitRef.current.lastSig = sig;
+      activeTurnWaitRef.current.lastActivityAtMs = Date.now();
+      activeTurnWaitRef.current.hasProgress = true;
+    }
   } else activeTurnWaitRef.current = null;
   useEffect(() => {
     if (!activeTurnId) return;
@@ -2874,6 +2888,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         elapsedMs: activeTurnWaitRef.current
           ? waitNow - activeTurnWaitRef.current.startedAtMs
           : 0,
+        silentMs: activeTurnWaitRef.current
+          ? waitNow - activeTurnWaitRef.current.lastActivityAtMs
+          : 0,
+        hasProgress: activeTurnWaitRef.current?.hasProgress ?? false,
       })
     : null;
   const localizedActivityLabel = activityLabel
@@ -7599,12 +7617,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               {t("Elapsed {value0}", {
                                 value0: waitDuration,
                               })}
-                              <br />
-                              <span aria-live="polite">
-                                {t(
-                                  "You can stop this turn, check the connection, or retry.",
-                                )}
-                              </span>
+                              {longWait.stalled ? (
+                                <>
+                                  <br />
+                                  <span aria-live="polite">
+                                    {t(
+                                      "You can stop this turn, check the connection, or retry.",
+                                    )}
+                                  </span>
+                                </>
+                              ) : null}
                             </small>
                           ) : null}
                         </span>
