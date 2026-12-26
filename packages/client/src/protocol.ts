@@ -308,6 +308,7 @@ export type {
   NotebookSourceStatus,
   NotebookPageInput,
   NotebookSourceRecord,
+  NotebookSourceChunksResult,
   NotebookChunkHit,
   CitationRef,
   NotebookNoteRecord,

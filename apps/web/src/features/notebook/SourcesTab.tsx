@@ -1,7 +1,32 @@
-import { useRef, useState, type DragEvent as ReactDragEvent } from "react";
-import type { CitationRef } from "@octos-org/octoscode-client/protocol";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+} from "react";
+import type {
+  CitationRef,
+  NotebookSourceRecord,
+} from "@octos-org/octoscode-client/protocol";
+import {
+  AlertTriangleIcon,
+  FileIcon,
+  FolderIcon,
+  GlobeIcon,
+  SearchIcon,
+  StickyNoteIcon,
+  TrashIcon,
+  UploadIcon,
+} from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
+import {
+  SENSITIVITY_LEVELS,
+  SensitivityBadge,
+  isSensitiveLabel,
+} from "./SensitivityBadge.tsx";
+import { SourceInspector } from "./SourceInspector.tsx";
 import { SourceVerifier } from "./SourceVerifier.tsx";
 import type { NotebookController } from "./use-notebook.ts";
 import styles from "./SourcesTab.module.css";
@@ -12,36 +37,96 @@ interface SourcesTabProps {
 }
 
 const ACCEPTED_FILES =
-  ".pdf,.md,.markdown,.txt,.csv,.json,.html,.htm,.ts,.tsx,.js,.jsx,.py,.rs,.yaml,.yml,.toml";
+  ".pdf,.docx,.pptx,.xlsx,.md,.markdown,.txt,.csv,.tsv,.json,.html,.htm,.ts,.tsx,.js,.jsx,.py,.rs,.yaml,.yml,.toml";
 
-/** Sources panel tab: upload/paste/URL ingestion, selection checkboxes, FTS search, and citation verifier. */
+function sourceIcon(source: NotebookSourceRecord) {
+  switch (source.kind) {
+    case "url":
+      return <GlobeIcon size={14} />;
+    case "workspace_file":
+      return <FolderIcon size={14} />;
+    case "note":
+      return <StickyNoteIcon size={14} />;
+    default:
+      return <FileIcon size={14} />;
+  }
+}
+
+/**
+ * Sources panel / rail: file/Office/PDF upload with scanned-PDF OCR handoff,
+ * paste/URL/workspace ingestion with sensitivity classification, scoped FTS5 + CJK
+ * passage search, Source Inspector, and inline Citation Source Verifier.
+ */
 export function SourcesTab({ notebook, access }: SourcesTabProps) {
   const t = useUiText();
+  const formId = useId();
+  const sensSelectId = useId();
+  const titleFieldId = useId();
+  const bodyFieldId = useId();
+  const urlFieldId = useId();
+  const wsPathFieldId = useId();
+  const searchFieldId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [composerKind, setComposerKind] = useState<"none" | "text" | "url">(
-    "none",
-  );
+
+  const [composerKind, setComposerKind] = useState<
+    "none" | "text" | "url" | "workspace"
+  >("none");
   const [titleInput, setTitleInput] = useState("");
   const [textInput, setTextInput] = useState("");
   const [urlInput, setUrlInput] = useState("");
+  const [wsPathInput, setWsPathInput] = useState("");
+  const [defaultSensitivity, setDefaultSensitivity] = useState<string>("");
   const [searchDraft, setSearchDraft] = useState(notebook.searchQuery);
   const [dragging, setDragging] = useState(false);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [sensitivityFilter, setSensitivityFilter] = useState<
+    "all" | "sensitive"
+  >("all");
+  const textBodyRef = useRef<HTMLTextAreaElement>(null);
+  const urlInputRef = useRef<HTMLInputElement>(null);
+  const wsPathInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const intent = notebook.sourceComposerIntent;
+    if (!intent) return;
+    setComposerKind(intent);
+    notebook.clearSourceComposerIntent();
+    requestAnimationFrame(() => {
+      if (intent === "text") textBodyRef.current?.focus();
+      else if (intent === "url") urlInputRef.current?.focus();
+      else if (intent === "workspace") wsPathInputRef.current?.focus();
+    });
+  }, [notebook.sourceComposerIntent, notebook.clearSourceComposerIntent]);
+
+  const hasSensitiveSources = notebook.sources.some((s) =>
+    isSensitiveLabel(s.sensitivity_label),
+  );
+  const visibleSources =
+    sensitivityFilter === "sensitive" && hasSensitiveSources
+      ? notebook.sources.filter((s) => isSensitiveLabel(s.sensitivity_label))
+      : notebook.sources;
+
+  const readySources = notebook.sources.filter((s) => s.status === "ready");
   const allSelected =
-    notebook.sources.length > 0 &&
-    notebook.sources.every((source) => source.selected);
+    readySources.length > 0 && readySources.every((source) => source.selected);
 
   const handleDrop = (event: ReactDragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragging(false);
     if (!notebook.canWrite) return;
     const files = [...event.dataTransfer.files];
-    if (files.length) void notebook.addFiles(files);
+    if (files.length) {
+      void notebook.addFiles(files, defaultSensitivity || undefined);
+    }
   };
 
   const submitText = async () => {
     if (!textInput.trim()) return;
-    await notebook.addTextSource(titleInput, textInput);
+    await notebook.addTextSource(
+      titleInput,
+      textInput,
+      defaultSensitivity || undefined,
+    );
     setTitleInput("");
     setTextInput("");
     setComposerKind("none");
@@ -49,9 +134,25 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
 
   const submitUrl = async () => {
     if (!urlInput.trim()) return;
-    await notebook.addUrlSource(urlInput, titleInput);
+    await notebook.addUrlSource(
+      urlInput,
+      titleInput,
+      defaultSensitivity || undefined,
+    );
     setTitleInput("");
     setUrlInput("");
+    setComposerKind("none");
+  };
+
+  const submitWorkspace = async () => {
+    if (!wsPathInput.trim()) return;
+    await notebook.addWorkspaceFile(
+      wsPathInput,
+      titleInput,
+      defaultSensitivity || undefined,
+    );
+    setTitleInput("");
+    setWsPathInput("");
     setComposerKind("none");
   };
 
@@ -61,6 +162,20 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
       )
     : undefined;
 
+  const inspectedSource = notebook.inspectedSourceId
+    ? notebook.sources.find(
+        (source) => source.id === notebook.inspectedSourceId,
+      )
+    : undefined;
+
+  const liveStatus = notebook.uploadStatus
+    ? notebook.uploadStatus
+    : notebook.searching
+      ? t("Searching passages…")
+      : notebook.searchSubmitted
+        ? t("{count} matching passages", { count: notebook.searchHits.length })
+        : "";
+
   return (
     <div
       className={`${styles.root}${dragging ? ` ${styles.dragging}` : ""}`}
@@ -69,9 +184,18 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
         event.preventDefault();
         setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          return;
+        }
+        setDragging(false);
+      }}
       onDrop={handleDrop}
     >
+      <div className="sr-only" aria-live="polite">
+        {liveStatus}
+      </div>
+
       {notebook.error ? (
         <div className={styles.errorBanner} role="alert">
           <span>{notebook.error}</span>
@@ -81,12 +205,65 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
         </div>
       ) : null}
 
+      {notebook.uploadStatus ? (
+        <div className={styles.progressBanner} role="status">
+          <span>{notebook.uploadStatus}</span>
+        </div>
+      ) : null}
+
+      {notebook.scannedPdfPending ? (
+        <div className={styles.ocrBanner} role="status">
+          <div className={styles.ocrHead}>
+            <AlertTriangleIcon size={14} />
+            <strong>
+              {t("{name} appears to be a scanned PDF", {
+                name: notebook.scannedPdfPending.file.name,
+              })}
+            </strong>
+          </div>
+          <p className={styles.ocrCopy}>
+            {t(
+              "No embedded text layer was found. Run in-browser OCR to index pages with citations.",
+            )}
+          </p>
+          <div className={styles.formButtons}>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              disabled={notebook.busy}
+              onClick={() => void notebook.runOcrForScannedPdf()}
+            >
+              {t("Run OCR (browser)")}
+            </button>
+            <button
+              type="button"
+              className={styles.actionButton}
+              disabled={notebook.busy}
+              onClick={notebook.dismissScannedPdf}
+            >
+              {t("Dismiss")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {notebook.activeCitation ? (
         <SourceVerifier
           citation={notebook.activeCitation}
+          citationList={notebook.activeCitationList}
+          onStepCitation={notebook.stepCitation}
           source={citedSource}
           access={access}
+          readSourceChunks={notebook.readSourceChunks}
           onClose={notebook.clearCitation}
+        />
+      ) : null}
+
+      {inspectedSource ? (
+        <SourceInspector
+          source={inspectedSource}
+          notebook={notebook}
+          onClose={() => notebook.inspectSource(null)}
         />
       ) : null}
 
@@ -101,7 +278,9 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
           onChange={(event) => {
             const files = [...(event.target.files ?? [])];
             event.target.value = "";
-            if (files.length) void notebook.addFiles(files);
+            if (files.length) {
+              void notebook.addFiles(files, defaultSensitivity || undefined);
+            }
           }}
         />
         <button
@@ -110,6 +289,7 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
           disabled={!notebook.canWrite || notebook.busy}
           onClick={() => fileInputRef.current?.click()}
         >
+          <UploadIcon size={14} />
           {t("Upload files")}
         </button>
         <button
@@ -117,10 +297,12 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
           className={styles.actionButton}
           disabled={!notebook.canWrite || notebook.busy}
           aria-expanded={composerKind === "text"}
+          aria-controls={`${formId}-text`}
           onClick={() =>
             setComposerKind((current) => (current === "text" ? "none" : "text"))
           }
         >
+          <StickyNoteIcon size={13} />
           {t("Paste text")}
         </button>
         <button
@@ -128,30 +310,75 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
           className={styles.actionButton}
           disabled={!notebook.canWrite || notebook.busy}
           aria-expanded={composerKind === "url"}
+          aria-controls={`${formId}-url`}
           onClick={() =>
             setComposerKind((current) => (current === "url" ? "none" : "url"))
           }
         >
+          <GlobeIcon size={13} />
           {t("Add URL")}
+        </button>
+        <button
+          type="button"
+          className={styles.actionButton}
+          disabled={!notebook.canWrite || notebook.busy}
+          aria-expanded={composerKind === "workspace"}
+          aria-controls={`${formId}-workspace`}
+          onClick={() =>
+            setComposerKind((current) =>
+              current === "workspace" ? "none" : "workspace",
+            )
+          }
+        >
+          <FolderIcon size={13} />
+          {t("Workspace file")}
         </button>
       </div>
 
-      {!notebook.canWrite ? (
+      {notebook.canWrite ? (
+        <div className={styles.sensitivityRow}>
+          <label htmlFor={sensSelectId} className={styles.inlineLabel}>
+            {t("Default sensitivity")}
+          </label>
+          <select
+            id={sensSelectId}
+            className={styles.select}
+            value={defaultSensitivity}
+            onChange={(event) => setDefaultSensitivity(event.target.value)}
+          >
+            <option value="">{t("Unclassified")}</option>
+            {SENSITIVITY_LEVELS.map((level) => (
+              <option key={level} value={level}>
+                {t(level)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
         <p className={styles.readOnlyNote}>
           {t("Read-only access: you can search and verify sources.")}
         </p>
-      ) : null}
+      )}
 
       {composerKind === "text" ? (
-        <div className={styles.inlineForm}>
+        <div id={`${formId}-text`} className={styles.inlineForm}>
+          <label htmlFor={titleFieldId} className="sr-only">
+            {t("Source title (optional)")}
+          </label>
           <input
+            id={titleFieldId}
             type="text"
             className={styles.input}
             placeholder={t("Source title (optional)")}
             value={titleInput}
             onChange={(event) => setTitleInput(event.target.value)}
           />
+          <label htmlFor={bodyFieldId} className="sr-only">
+            {t("Paste document or notes to index…")}
+          </label>
           <textarea
+            ref={textBodyRef}
+            id={bodyFieldId}
             className={styles.textarea}
             rows={5}
             placeholder={t("Paste document or notes to index…")}
@@ -179,15 +406,24 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
       ) : null}
 
       {composerKind === "url" ? (
-        <div className={styles.inlineForm}>
+        <div id={`${formId}-url`} className={styles.inlineForm}>
+          <label htmlFor={urlFieldId} className="sr-only">
+            {t("Source URL")}
+          </label>
           <input
+            ref={urlInputRef}
+            id={urlFieldId}
             type="url"
             className={styles.input}
             placeholder="https://…"
             value={urlInput}
             onChange={(event) => setUrlInput(event.target.value)}
           />
+          <label htmlFor={titleFieldId} className="sr-only">
+            {t("Source title (optional)")}
+          </label>
           <input
+            id={titleFieldId}
             type="text"
             className={styles.input}
             placeholder={t("Source title (optional)")}
@@ -214,42 +450,177 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
         </div>
       ) : null}
 
+      {composerKind === "workspace" ? (
+        <div id={`${formId}-workspace`} className={styles.inlineForm}>
+          <label htmlFor={wsPathFieldId} className="sr-only">
+            {t("Workspace file path")}
+          </label>
+          <input
+            ref={wsPathInputRef}
+            id={wsPathFieldId}
+            type="text"
+            className={styles.input}
+            placeholder={t("docs/architecture.md")}
+            value={wsPathInput}
+            onChange={(event) => setWsPathInput(event.target.value)}
+          />
+          <label htmlFor={titleFieldId} className="sr-only">
+            {t("Source title (optional)")}
+          </label>
+          <input
+            id={titleFieldId}
+            type="text"
+            className={styles.input}
+            placeholder={t("Source title (optional)")}
+            value={titleInput}
+            onChange={(event) => setTitleInput(event.target.value)}
+          />
+          <div className={styles.formButtons}>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              disabled={notebook.busy || !wsPathInput.trim()}
+              onClick={() => void submitWorkspace()}
+            >
+              {t("Index file")}
+            </button>
+            <button
+              type="button"
+              className={styles.actionButton}
+              onClick={() => setComposerKind("none")}
+            >
+              {t("Cancel")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <form
-        className={styles.searchRow}
+        className={styles.searchBlock}
         onSubmit={(event) => {
           event.preventDefault();
           void notebook.runSearch(searchDraft);
         }}
       >
-        <input
-          type="search"
-          className={styles.input}
-          placeholder={t("Search indexed passages…")}
-          aria-label={t("Search indexed passages…")}
-          value={searchDraft}
-          onChange={(event) => {
-            const value = event.target.value;
-            setSearchDraft(value);
-            if (!value.trim()) notebook.clearSearch();
-          }}
-        />
-        <button
-          type="submit"
-          className={styles.actionButton}
-          disabled={notebook.searching || !searchDraft.trim()}
-        >
-          {t("Search")}
-        </button>
+        <div className={styles.searchRow}>
+          <label htmlFor={searchFieldId} className="sr-only">
+            {t("Search indexed passages…")}
+          </label>
+          <input
+            id={searchFieldId}
+            type="search"
+            className={styles.input}
+            placeholder={t("Search indexed passages…")}
+            value={searchDraft}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSearchDraft(value);
+              if (!value.trim()) notebook.clearSearch();
+            }}
+          />
+          <button
+            type="submit"
+            className={styles.actionButton}
+            disabled={notebook.searching || !searchDraft.trim()}
+          >
+            <SearchIcon size={13} />
+            {t("Search")}
+          </button>
+        </div>
+        {notebook.sources.length > 1 ? (
+          <div
+            className={styles.scopeRow}
+            role="group"
+            aria-label={t("Search scope")}
+          >
+            <button
+              type="button"
+              className={styles.scopeBtn}
+              aria-pressed={notebook.searchScope === "all"}
+              onClick={() => {
+                notebook.setSearchScope("all");
+                if (searchDraft.trim())
+                  void notebook.runSearch(searchDraft, "all");
+              }}
+            >
+              {t("All sources")}
+            </button>
+            <button
+              type="button"
+              className={styles.scopeBtn}
+              aria-pressed={notebook.searchScope === "active"}
+              onClick={() => {
+                notebook.setSearchScope("active");
+                if (searchDraft.trim())
+                  void notebook.runSearch(searchDraft, "active");
+              }}
+            >
+              {t("Active only")}
+            </button>
+          </div>
+        ) : null}
       </form>
 
-      {notebook.searchHits.length > 0 ? (
-        <div className={styles.hits} aria-label={t("Passage search results")}>
-          <div className={styles.sectionHeader}>
-            <strong>
-              {t("{count} matching passages", {
-                count: notebook.searchHits.length,
+      {notebook.searchSubmitted && !notebook.searching ? (
+        notebook.searchHits.length > 0 ? (
+          <div className={styles.hits} aria-label={t("Passage search results")}>
+            <div className={styles.sectionHeader}>
+              <strong>
+                {t("{count} matching passages", {
+                  count: notebook.searchHits.length,
+                })}
+              </strong>
+              <button
+                type="button"
+                className={styles.subtleButton}
+                onClick={() => {
+                  setSearchDraft("");
+                  notebook.clearSearch();
+                }}
+              >
+                {t("Clear")}
+              </button>
+            </div>
+            {notebook.searchHits.map((hit, idx) => {
+              const asCitation: CitationRef = {
+                index: idx + 1,
+                source_id: hit.source_id,
+                source_title: hit.source_title,
+                chunk_id: hit.chunk_id,
+                ...(hit.page !== undefined ? { page: hit.page } : {}),
+                ...(hit.line_start !== undefined
+                  ? { line_start: hit.line_start }
+                  : {}),
+                ...(hit.line_end !== undefined
+                  ? { line_end: hit.line_end }
+                  : {}),
+                quote: hit.snippet,
+              };
+              return (
+                <button
+                  key={hit.chunk_id}
+                  type="button"
+                  className={styles.hitCard}
+                  onClick={() => notebook.openCitation(asCitation)}
+                >
+                  <div className={styles.hitHead}>
+                    <strong>{hit.source_title}</strong>
+                    {hit.page !== undefined ? (
+                      <span>{t("p. {page}", { page: hit.page })}</span>
+                    ) : null}
+                  </div>
+                  <p className={styles.hitSnippet}>{hit.snippet}</p>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className={styles.noHits}>
+            <span>
+              {t('No passages matched "{query}".', {
+                query: notebook.searchQuery,
               })}
-            </strong>
+            </span>
             <button
               type="button"
               className={styles.subtleButton}
@@ -261,44 +632,14 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
               {t("Clear")}
             </button>
           </div>
-          {notebook.searchHits.map((hit, idx) => {
-            const asCitation: CitationRef = {
-              index: idx + 1,
-              source_id: hit.source_id,
-              source_title: hit.source_title,
-              chunk_id: hit.chunk_id,
-              ...(hit.page !== undefined ? { page: hit.page } : {}),
-              ...(hit.line_start !== undefined
-                ? { line_start: hit.line_start }
-                : {}),
-              ...(hit.line_end !== undefined ? { line_end: hit.line_end } : {}),
-              quote: hit.snippet,
-            };
-            return (
-              <button
-                key={hit.chunk_id}
-                type="button"
-                className={styles.hitCard}
-                onClick={() => notebook.openCitation(asCitation)}
-              >
-                <div className={styles.hitHead}>
-                  <strong>{hit.source_title}</strong>
-                  {hit.page !== undefined ? (
-                    <span>{t("p. {page}", { page: hit.page })}</span>
-                  ) : null}
-                </div>
-                <p className={styles.hitSnippet}>{hit.snippet}</p>
-              </button>
-            );
-          })}
-        </div>
+        )
       ) : null}
 
       <div className={styles.sectionHeader}>
         <strong>
-          {t("Sources ({count})", { count: notebook.sources.length })}
+          {t("Sources ({count})", { count: visibleSources.length })}
         </strong>
-        {notebook.sources.length > 0 && notebook.canWrite ? (
+        {readySources.length > 0 && notebook.canWrite ? (
           <button
             type="button"
             className={styles.subtleButton}
@@ -310,58 +651,146 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
         ) : null}
       </div>
 
+      {hasSensitiveSources ? (
+        <div
+          className={styles.scopeRow}
+          role="group"
+          aria-label={t("Filter by sensitivity")}
+        >
+          <button
+            type="button"
+            className={styles.scopeBtn}
+            aria-pressed={sensitivityFilter === "all"}
+            onClick={() => setSensitivityFilter("all")}
+          >
+            {t("All")}
+          </button>
+          <button
+            type="button"
+            className={styles.scopeBtn}
+            aria-pressed={sensitivityFilter === "sensitive"}
+            onClick={() => setSensitivityFilter("sensitive")}
+          >
+            {t("Confidential+")}
+          </button>
+        </div>
+      ) : null}
+
       {notebook.loading && notebook.sources.length === 0 ? (
-        <p className={styles.empty}>{t("Loading sources…")}</p>
+        <div className={styles.skeletons} aria-label={t("Loading sources…")}>
+          <div className={styles.skeletonRow} />
+          <div className={styles.skeletonRow} />
+          <div className={styles.skeletonRow} />
+        </div>
       ) : notebook.sources.length === 0 ? (
         <p className={styles.empty}>
           {t(
-            "Drop PDF, Markdown, CSV, or text files here, or paste notes and URLs to ground answers with clickable citations.",
+            "Drop PDF, DOCX, PPTX, XLSX, Markdown, CSV, or text files here, or paste notes and URLs to ground answers with clickable citations.",
           )}
         </p>
       ) : (
         <ul className={styles.list}>
-          {notebook.sources.map((source) => (
-            <li key={source.id} className={styles.sourceItem}>
-              <label className={styles.sourceLabel}>
+          {visibleSources.map((source) => {
+            const isReady = source.status === "ready";
+            const isInspected = notebook.inspectedSourceId === source.id;
+            return (
+              <li
+                key={source.id}
+                className={`${styles.sourceItem}${isInspected ? ` ${styles.sourceInspected}` : ""}`}
+              >
                 <input
                   type="checkbox"
-                  checked={source.selected}
-                  disabled={!notebook.canWrite || notebook.busy}
+                  className={styles.checkbox}
+                  checked={isReady && source.selected}
+                  disabled={!notebook.canWrite || notebook.busy || !isReady}
+                  aria-label={t("Include {name} in grounding", {
+                    name: source.title,
+                  })}
                   onChange={(event) =>
                     void notebook.toggleSource(source.id, event.target.checked)
                   }
                 />
-                <span className={styles.sourceInfo}>
-                  <span className={styles.sourceTitle}>{source.title}</span>
-                  <span className={styles.sourceMeta}>
-                    {source.page_count !== undefined
-                      ? t("{pages} pages · {words} words", {
-                          pages: source.page_count,
-                          words: source.word_count,
-                        })
-                      : t("{chunks} chunks · {words} words", {
-                          chunks: source.chunk_count,
-                          words: source.word_count,
-                        })}
-                    {source.sensitivity_label
-                      ? ` · ${source.sensitivity_label}`
-                      : ""}
-                  </span>
-                </span>
-              </label>
-              {notebook.canWrite ? (
                 <button
                   type="button"
-                  className={styles.removeButton}
-                  disabled={notebook.busy}
-                  aria-label={t("Remove {name}", { name: source.title })}
-                  onClick={() => void notebook.removeSource(source.id)}
+                  className={styles.sourceInspectBtn}
+                  onClick={() =>
+                    notebook.inspectSource(isInspected ? null : source.id)
+                  }
                 >
-                  {t("Remove")}
+                  <span className={styles.sourceTitleRow}>
+                    <span className={styles.sourceKindIcon}>
+                      {sourceIcon(source)}
+                    </span>
+                    <span className={styles.sourceTitle}>{source.title}</span>
+                  </span>
+                  <span className={styles.sourceMetaRow}>
+                    <span className={styles.sourceMeta}>
+                      {source.status === "indexing"
+                        ? t("Indexing…")
+                        : source.status === "failed"
+                          ? source.error_message || t("Indexing failed")
+                          : source.page_count !== undefined
+                            ? source.page_count === 1
+                              ? t("1 page · {words} words", {
+                                  words: source.word_count,
+                                })
+                              : t("{pages} pages · {words} words", {
+                                  pages: source.page_count,
+                                  words: source.word_count,
+                                })
+                            : source.chunk_count === 1
+                              ? t("1 chunk · {words} words", {
+                                  words: source.word_count,
+                                })
+                              : t("{chunks} chunks · {words} words", {
+                                  chunks: source.chunk_count,
+                                  words: source.word_count,
+                                })}
+                    </span>
+                    <SensitivityBadge
+                      label={source.sensitivity_label}
+                      compact
+                    />
+                  </span>
                 </button>
-              ) : null}
-            </li>
-          ))}
+                {notebook.canWrite ? (
+                  confirmRemoveId === source.id ? (
+                    <div className={styles.inlineConfirm}>
+                      <button
+                        type="button"
+                        className={styles.removeConfirmBtn}
+                        disabled={notebook.busy}
+                        onClick={() => {
+                          setConfirmRemoveId(null);
+                          void notebook.removeSource(source.id);
+                        }}
+                      >
+                        {t("Confirm")}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.subtleButton}
+                        onClick={() => setConfirmRemoveId(null)}
+                      >
+                        {t("Cancel")}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.removeButton}
+                      disabled={notebook.busy}
+                      aria-label={t("Remove {name}", { name: source.title })}
+                      title={t("Remove {name}", { name: source.title })}
+                      onClick={() => setConfirmRemoveId(source.id)}
+                    >
+                      <TrashIcon size={13} />
+                    </button>
+                  )
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

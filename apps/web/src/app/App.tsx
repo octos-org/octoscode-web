@@ -1,5 +1,8 @@
 import { ConnectorFieldPrompt } from "../features/connectors/ConnectorFieldPrompt.tsx";
 import { GroundingBar } from "../features/notebook/GroundingBar.tsx";
+import { NotebookGuide } from "../features/notebook/NotebookGuide.tsx";
+import { NotebookSourcesRail } from "../features/notebook/NotebookSourcesRail.tsx";
+import type { StudioPreset } from "../features/notebook/studio-presets.ts";
 import { useNotebook } from "../features/notebook/use-notebook.ts";
 import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
 import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
@@ -384,7 +387,7 @@ import {
 import { SkeletonRows } from "../ui/Skeleton.tsx";
 import { OctopusLogo } from "../ui/OctopusLogo.tsx";
 import { RefreshIcon, MenuIcon, HelpIcon } from "../ui/ShellIcons.tsx";
-import { ArrowLeftIcon, PanelRightIcon } from "../ui/Icon.tsx";
+import { ArrowLeftIcon, BookOpenIcon, PanelRightIcon } from "../ui/Icon.tsx";
 import { CopySessionLinkButton } from "../features/session-links/CopySessionLinkButton.tsx";
 import {
   readPanelLayout,
@@ -603,8 +606,36 @@ const SavedSessionLinkPanel = lazyNamed(
 
 const COMMAND_PALETTE_ID = "composer-command-palette";
 
-/** Chat outputs and, when advertised, instruction sources. */
+/** Chat outputs and, when advertised, instruction sources and Notebook panels. */
 const CHAT_PANEL_TABS: readonly SessionPanelTab[] = ["outputs", "instructions"];
+const CHAT_NOTEBOOK_TABS: readonly SessionPanelTab[] = [
+  "sources",
+  "studio",
+  "notes",
+  "outputs",
+  "instructions",
+];
+const DESKTOP_NOTEBOOK_RIGHT_TABS_CODE: readonly SessionPanelTab[] = [
+  "studio",
+  "notes",
+  "files",
+  "changes",
+  "outputs",
+];
+const DESKTOP_NOTEBOOK_RIGHT_TABS_CHAT: readonly SessionPanelTab[] = [
+  "studio",
+  "notes",
+  "outputs",
+  "instructions",
+];
+const MOBILE_NOTEBOOK_TABS: readonly SessionPanelTab[] = [
+  "sources",
+  "studio",
+  "notes",
+  "outputs",
+  "files",
+  "changes",
+];
 
 /**
  * N90: a control loads its code and binds to the open session. Only a changed
@@ -3304,31 +3335,64 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       session.opened &&
       supportsMethod(session.opened.capabilities, INSTRUCTIONS_READ),
     );
-  const [chatPanelTab, setChatPanelTab] = useState<"outputs" | "instructions">(
-    "outputs",
+  const [chatPanelTab, setChatPanelTab] = useState<SessionPanelTab>("outputs");
+  const [sourcesRailCollapsed, setSourcesRailCollapsed] = useState(false);
+  const [wideDesktop, setWideDesktop] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1180 : true,
   );
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia("(min-width: 1180px)");
+    const sync = () => setWideDesktop(mql.matches);
+    sync();
+    mql.addEventListener("change", sync);
+    return () => mql.removeEventListener("change", sync);
+  }, []);
+
+  const notebookSourcesRailOpen =
+    !compact &&
+    wideDesktop &&
+    Boolean(session.opened) &&
+    notebook.active &&
+    !sourcesRailCollapsed &&
+    !productRoute &&
+    !modeHomeActive;
+
   const selectedPanelTab = chatOnScreen ? chatPanelTab : panelLayout.tab;
-  const activePanelTab =
+  const activePanelTab: SessionPanelTab =
     (selectedPanelTab === "instructions" && !instructionsAvailable) ||
-    ((selectedPanelTab === "sources" || selectedPanelTab === "notes") &&
+    ((selectedPanelTab === "sources" ||
+      selectedPanelTab === "studio" ||
+      selectedPanelTab === "notes") &&
       !notebook.available)
       ? chatOnScreen
         ? "outputs"
         : "overview"
-      : selectedPanelTab;
-  const chatOutputsOnly = chatOnScreen && !instructionsAvailable;
+      : notebookSourcesRailOpen && selectedPanelTab === "sources"
+        ? "studio"
+        : selectedPanelTab;
+  const chatOutputsOnly =
+    chatOnScreen && !instructionsAvailable && !notebook.available;
   const panelOpen = compact
     ? panelDrawerOpen
     : chatOnScreen
       ? chatPanelOpen
       : panelLayout.open;
   const showPanel = (tab: SessionPanelTab, overlay = compact) => {
+    if (tab === "sources" && !overlay && wideDesktop && notebook.available) {
+      notebook.activateNotebook();
+      setSourcesRailCollapsed(false);
+      return;
+    }
     if (chatOnScreen) {
-      setChatPanelTab(
+      const allowedChatTab: SessionPanelTab =
         tab === "instructions" && instructionsAvailable
           ? "instructions"
-          : "outputs",
-      );
+          : (tab === "sources" || tab === "studio" || tab === "notes") &&
+              notebook.available
+            ? tab
+            : "outputs";
+      setChatPanelTab(allowedChatTab);
       if (overlay) setPanelDrawerOpen(true);
       else setChatPanelOpen(true);
       return;
@@ -3466,13 +3530,130 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     conversation.timeline.findLast((entry) => entry.turnId !== undefined)
       ?.turnId ?? null;
   const turnUndone = useSessionTurnUndone(turnUndoScope, latestTurnId);
+  const [notebookGuideOpen, setNotebookGuideOpen] = useState(false);
+  const pendingStudioRef = useRef<{
+    sessionId: string;
+    titlePrefix: string;
+    label: string;
+    baselineCount: number;
+    seenRunning: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    setNotebookGuideOpen(false);
+  }, [session.opened?.session_id]);
+
+  useEffect(() => {
+    const pending = pendingStudioRef.current;
+    if (!pending) return;
+    if (pending.sessionId !== session.opened?.session_id) {
+      pendingStudioRef.current = null;
+      return;
+    }
+    if (activeTurnId) {
+      pending.seenRunning = true;
+      return;
+    }
+    const assistantEntries = conversation.timeline.filter(
+      (entry) => entry.kind === "assistant" && entry.body.trim().length > 0,
+    );
+    if (assistantEntries.length <= pending.baselineCount) {
+      if (pending.seenRunning) pendingStudioRef.current = null;
+      return;
+    }
+    const latest = assistantEntries.at(-1);
+    if (!latest) return;
+    pendingStudioRef.current = null;
+    const headingMatch = /^#{1,6}\s+(.+)$/m.exec(latest.body);
+    const cleanedBody =
+      headingMatch &&
+      headingMatch.index !== undefined &&
+      headingMatch.index < 240
+        ? latest.body.slice(headingMatch.index).trim()
+        : latest.body;
+    const firstHeading =
+      headingMatch?.[1]?.trim().slice(0, 56) ||
+      cleanedBody
+        .split("\n")
+        .find((line) => line.trim())
+        ?.replace(/^#+\s*/, "")
+        .slice(0, 48) ||
+      pending.label;
+    void notebook
+      .saveNote({
+        title: `${pending.titlePrefix} ${firstHeading}`,
+        contentMarkdown: cleanedBody,
+        ...(latest.citations?.length ? { citations: latest.citations } : {}),
+      })
+      .then((saved) => {
+        if (saved) {
+          notebook.markEntryPinned(latest.id);
+          showPanel("studio");
+        }
+      });
+  }, [
+    activeTurnId,
+    conversation.timeline,
+    session.opened?.session_id,
+    notebook,
+  ]);
+
+  const handleGenerateStudioPreset = (preset: StudioPreset) => {
+    if (!session.opened || activeTurnId || !notebook.canWrite) return;
+    notebook.activateNotebook();
+    notebook.setGroundingMode("strict_sources");
+    pendingStudioRef.current = {
+      sessionId: session.opened.session_id,
+      titlePrefix: preset.titlePrefix,
+      label: t(preset.title),
+      baselineCount: conversation.timeline.filter(
+        (entry) => entry.kind === "assistant" && entry.body.trim().length > 0,
+      ).length,
+      seenRunning: false,
+    };
+    const prompt =
+      preferences.language === "zh" ? preset.promptZh : preset.promptEn;
+    void submit(prompt);
+  };
+
+  const handleSynthesizeNotes = (
+    selectedNotes: readonly import("@octos-org/octoscode-client/protocol").NotebookNoteRecord[],
+  ) => {
+    if (!selectedNotes.length || activeTurnId || !notebook.canWrite) return;
+    notebook.activateNotebook();
+    const digest = selectedNotes
+      .map(
+        (note, idx) =>
+          `### Note ${idx + 1}: ${note.title}\n${note.content_markdown.slice(0, 1200)}`,
+      )
+      .join("\n\n");
+    const prompt =
+      preferences.language === "zh"
+        ? `请综合以下 ${selectedNotes.length} 条研究笔记，结合当前激活的笔记本资料，整理一份结构化综合结论（标注出处引用）：\n\n${digest}`
+        : `Synthesize the following ${selectedNotes.length} research notes together with the active notebook sources into a cohesive executive summary with citations:\n\n${digest}`;
+    void submit(prompt);
+  };
+
+  const panelOnlyTabs =
+    notebookSourcesRailOpen && !compact
+      ? chatOnScreen
+        ? DESKTOP_NOTEBOOK_RIGHT_TABS_CHAT
+        : DESKTOP_NOTEBOOK_RIGHT_TABS_CODE
+      : chatOnScreen
+        ? notebook.available
+          ? CHAT_NOTEBOOK_TABS
+          : CHAT_PANEL_TABS
+        : notebook.active && compact
+          ? MOBILE_NOTEBOOK_TABS
+          : undefined;
+
   const sessionPanel = (presentation: "column" | "drawer") => (
     <SessionPanelHost
       key={`${protocol.authorityKey}:${session.opened?.session_id ?? ""}`}
       presentation={presentation}
       className={productStyles.panelSlot}
       tab={activePanelTab}
-      only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
+      only={panelOnlyTabs}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
       onCompose={
@@ -3492,8 +3673,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         workspaceMainRef.current?.clientWidth ?? window.innerWidth
       }
       onTabChange={(tab) => {
-        if (chatOnScreen)
-          setChatPanelTab(tab === "instructions" ? tab : "outputs");
+        if (chatOnScreen) setChatPanelTab(tab);
         else setPanelLayout((current) => ({ ...current, tab }));
       }}
       onWidthChange={(width) =>
@@ -3547,6 +3727,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       editScope={JSON.stringify([protocol.authorityKey, editSession])}
       access={attachmentAccess}
       notebook={notebook}
+      sourcesRailOpen={notebookSourcesRailOpen}
+      language={preferences.language}
+      turnRunning={Boolean(activeTurnId)}
+      onGenerateStudioPreset={handleGenerateStudioPreset}
+      onSynthesizeNotes={handleSynthesizeNotes}
+      onJumpToSource={(sourceId) => {
+        notebook.inspectSource(sourceId);
+        if (!compact && wideDesktop) setSourcesRailCollapsed(false);
+        else showPanel("sources");
+      }}
+      onSelectCitation={(citation, list) => {
+        notebook.openCitation(citation, list);
+        if (!compact && wideDesktop) setSourcesRailCollapsed(false);
+        else showPanel("sources");
+      }}
       instructions={
         instructionsAvailable && protocol.client && session.opened
           ? {
@@ -6473,15 +6668,39 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         <main
           id="workspace-main"
           ref={workspaceMainRef}
-          className={`${productStyles.workspaceMain} ${panelColumn ? productStyles.workspaceMainWithPanel : ""}`}
+          className={`${productStyles.workspaceMain} ${
+            notebookSourcesRailOpen && panelColumn
+              ? productStyles.workspaceMainNotebook3Pane
+              : notebookSourcesRailOpen
+                ? productStyles.workspaceMainWithSourcesRail
+                : panelColumn
+                  ? productStyles.workspaceMainWithPanel
+                  : ""
+          }`}
           tabIndex={-1}
         >
+          {notebookSourcesRailOpen ? (
+            <SurfaceBoundary
+              key={`nb-sources:${activeSessionKey}`}
+              name="Notebook sources"
+              inlineErrorClassName={productStyles.sourcesRailSlot}
+              onDismiss={() => setSourcesRailCollapsed(true)}
+              fallback={<DeferredSurface label="Loading sources…" />}
+            >
+              <NotebookSourcesRail
+                className={productStyles.sourcesRailSlot}
+                notebook={notebook}
+                access={attachmentAccess}
+                onCollapse={() => setSourcesRailCollapsed(true)}
+              />
+            </SurfaceBoundary>
+          ) : null}
           <section
             className="conversation"
             hidden={
               productRoute !== null || remoteView === "home" || modeHomeActive
             }
-            {...(attachmentsAvailable
+            {...(attachmentsAvailable || (notebook.active && notebook.canWrite)
               ? {
                   onDragOver: (event: ReactDragEvent) => {
                     if (!event.dataTransfer.types.includes("Files")) return;
@@ -6501,7 +6720,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     setComposerDropping(false);
                     if (!event.dataTransfer.files.length) return;
                     event.preventDefault();
-                    void attachFiles([...event.dataTransfer.files]);
+                    const dropped = [...event.dataTransfer.files];
+                    if (notebook.active && notebook.canWrite) {
+                      void notebook.addFiles(dropped);
+                    } else if (attachmentsAvailable) {
+                      void attachFiles(dropped);
+                    }
                   },
                   onPaste: (event: ReactClipboardEvent) => {
                     if (
@@ -6510,10 +6734,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     )
                       return;
                     event.preventDefault();
-                    void attachFiles(
-                      [...event.clipboardData.files],
-                      "clipboard",
-                    );
+                    if (attachmentsAvailable) {
+                      void attachFiles(
+                        [...event.clipboardData.files],
+                        "clipboard",
+                      );
+                    }
                   },
                 }
               : {})}
@@ -6632,23 +6858,47 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 </button>
                 {session.opened && notebook.available ? (
                   <button
-                    className={
+                    className={`${
                       compact
                         ? productStyles.compactReview
                         : productStyles.headerAction
-                    }
+                    }${notebook.active ? ` ${productStyles.headerActionActive}` : ""}`}
                     type="button"
-                    aria-label={t("Open Notebook sources and grounding")}
+                    aria-label={
+                      notebook.active
+                        ? t("Exit Notebook workspace")
+                        : t("Open Notebook workspace")
+                    }
                     aria-pressed={notebook.active}
-                    title={t("Open Notebook sources and grounding")}
+                    title={
+                      notebook.active
+                        ? t("Exit Notebook workspace")
+                        : t("Open Notebook workspace")
+                    }
                     onClick={(event) => {
                       event.currentTarget.focus();
-                      notebook.activateNotebook();
-                      showPanel("sources");
-                      setPanelFocusRequest((count) => count + 1);
+                      if (notebook.active) {
+                        notebook.deactivateNotebook();
+                        if (
+                          activePanelTab === "sources" ||
+                          activePanelTab === "studio" ||
+                          activePanelTab === "notes"
+                        ) {
+                          if (compact) closePanelDrawer();
+                          else closePanelColumn();
+                        }
+                      } else {
+                        notebook.activateNotebook();
+                        setSourcesRailCollapsed(false);
+                        showPanel(
+                          !compact && wideDesktop ? "studio" : "sources",
+                        );
+                        setPanelFocusRequest((count) => count + 1);
+                      }
                     }}
                   >
-                    {t("Notebook")}
+                    <BookOpenIcon size={compact ? 18 : 15} />
+                    {compact ? null : t("Notebook")}
                     {notebook.sources.length > 0 ? (
                       <span
                         className={productStyles.panelBadge}
@@ -7044,12 +7294,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               onSaveTemplate={saveEntryAsTemplate}
                               onSelectCitation={
                                 notebook.available
-                                  ? (citation) => {
-                                      notebook.openCitation(citation);
-                                      showPanel("sources");
+                                  ? (citation, list) => {
+                                      notebook.openCitation(citation, list);
+                                      if (!compact && wideDesktop) {
+                                        notebook.activateNotebook();
+                                        setSourcesRailCollapsed(false);
+                                      } else {
+                                        showPanel("sources");
+                                      }
                                     }
                                   : undefined
                               }
+                              pinnedEntryIds={notebook.pinnedEntryIds}
                               onPinToNote={
                                 notebook.available && notebook.canWrite
                                   ? (entry) => {
@@ -7067,7 +7323,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                             ? { citations: entry.citations }
                                             : {}),
                                         })
-                                        .then(() => showPanel("notes"));
+                                        .then((saved) => {
+                                          if (saved) {
+                                            notebook.markEntryPinned(entry.id);
+                                            showPanel("notes");
+                                          }
+                                        });
                                     }
                                   : undefined
                               }
@@ -7139,52 +7400,82 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 conversation.timeline.length === 0 &&
                                 !openingSession &&
                                 session.recovery.phase === "healthy" ? (
-                                  <TaskTemplateHome
-                                    variant="session"
-                                    activity={activity}
-                                    language={preferences.language}
-                                    workspaceName={activeWorkspaceName}
-                                    resume={chatOnScreen ? null : resumeTarget}
-                                    chat={chatOnScreen}
-                                    catalog={templateCatalog}
-                                    notice={templateHomeNotice}
-                                    mine={{
-                                      templates: myTemplates,
-                                      ...myTemplateHandlers,
-                                    }}
-                                    writeAccess={
-                                      templateWriteProfile
-                                        ? {
-                                            busy:
-                                              safety.permission.busy ||
-                                              Boolean(permissionTransition) ||
-                                              runtimeMutationBlocked,
-                                            onAllow: () =>
-                                              void safety.updatePermission(
-                                                templateWriteProfile,
-                                              ),
-                                          }
-                                        : null
-                                    }
-                                    readAccess={
-                                      appliedTemplate &&
-                                      templatePermission?.sessionKey ===
-                                        activeSessionKey
-                                        ? {
-                                            action: templatePermission.action,
-                                            busy: templatePermission.busy,
-                                            error: templatePermission.error,
-                                          }
-                                        : null
-                                    }
-                                    templatesDisabled={
-                                      templatePermission?.sessionKey ===
-                                        activeSessionKey &&
-                                      templatePermission.busy
-                                    }
-                                    {...templateShortcuts}
-                                    onUse={chooseTemplate}
-                                  />
+                                  notebook.active ? (
+                                    <NotebookGuide
+                                      notebook={notebook}
+                                      language={preferences.language}
+                                      onAskQuestion={(prompt) => {
+                                        notebook.setGroundingMode(
+                                          "strict_sources",
+                                        );
+                                        void submit(prompt);
+                                      }}
+                                      onGeneratePreset={
+                                        handleGenerateStudioPreset
+                                      }
+                                      onOpenSources={(intent) => {
+                                        if (intent) {
+                                          notebook.requestSourceComposer(
+                                            intent,
+                                          );
+                                        }
+                                        if (!compact && wideDesktop) {
+                                          setSourcesRailCollapsed(false);
+                                        } else {
+                                          showPanel("sources");
+                                        }
+                                      }}
+                                    />
+                                  ) : (
+                                    <TaskTemplateHome
+                                      variant="session"
+                                      activity={activity}
+                                      language={preferences.language}
+                                      workspaceName={activeWorkspaceName}
+                                      resume={
+                                        chatOnScreen ? null : resumeTarget
+                                      }
+                                      chat={chatOnScreen}
+                                      catalog={templateCatalog}
+                                      notice={templateHomeNotice}
+                                      mine={{
+                                        templates: myTemplates,
+                                        ...myTemplateHandlers,
+                                      }}
+                                      writeAccess={
+                                        templateWriteProfile
+                                          ? {
+                                              busy:
+                                                safety.permission.busy ||
+                                                Boolean(permissionTransition) ||
+                                                runtimeMutationBlocked,
+                                              onAllow: () =>
+                                                void safety.updatePermission(
+                                                  templateWriteProfile,
+                                                ),
+                                            }
+                                          : null
+                                      }
+                                      readAccess={
+                                        appliedTemplate &&
+                                        templatePermission?.sessionKey ===
+                                          activeSessionKey
+                                          ? {
+                                              action: templatePermission.action,
+                                              busy: templatePermission.busy,
+                                              error: templatePermission.error,
+                                            }
+                                          : null
+                                      }
+                                      templatesDisabled={
+                                        templatePermission?.sessionKey ===
+                                          activeSessionKey &&
+                                        templatePermission.busy
+                                      }
+                                      {...templateShortcuts}
+                                      onUse={chooseTemplate}
+                                    />
+                                  )
                                 ) : undefined
                               }
                             />
@@ -7616,15 +7907,76 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     {conversation.inputError ? (
                       <p role="alert">{t(conversation.inputError)}</p>
                     ) : null}
+                    {notebook.active &&
+                    notebookGuideOpen &&
+                    conversation.timeline.length > 0 ? (
+                      <NotebookGuide
+                        notebook={notebook}
+                        language={preferences.language}
+                        onClose={() => setNotebookGuideOpen(false)}
+                        onAskQuestion={(prompt) => {
+                          setNotebookGuideOpen(false);
+                          notebook.setGroundingMode("strict_sources");
+                          void submit(prompt);
+                        }}
+                        onGeneratePreset={(preset) => {
+                          setNotebookGuideOpen(false);
+                          handleGenerateStudioPreset(preset);
+                        }}
+                        onOpenSources={(intent) => {
+                          if (intent) notebook.requestSourceComposer(intent);
+                          if (!compact && wideDesktop) {
+                            setSourcesRailCollapsed(false);
+                          } else {
+                            showPanel("sources");
+                          }
+                        }}
+                      />
+                    ) : null}
                     {notebook.active ? (
                       <GroundingBar
                         mode={notebook.groundingMode}
+                        sources={notebook.sources}
                         selectedCount={notebook.selectedSourceIds.length}
                         totalCount={notebook.sources.length}
                         noteCount={notebook.notes.length}
+                        modelLocality={(() => {
+                          const m = models.state.models.find(
+                            (entry) => entry.selected,
+                          );
+                          if (!m) return null;
+                          const key = (m.family ?? m.provider).toLowerCase();
+                          return key === "oasp" ||
+                            key === "ollama" ||
+                            key === "lmstudio" ||
+                            key === "vllm" ||
+                            key === "openai_compatible"
+                            ? "local_oasp"
+                            : "cloud";
+                        })()}
+                        modelProviderLabel={
+                          models.state.models.find((entry) => entry.selected)
+                            ?.provider
+                        }
                         onModeChange={notebook.setGroundingMode}
-                        onOpenSources={() => showPanel("sources")}
+                        onOpenSources={() => {
+                          if (!compact && wideDesktop) {
+                            setSourcesRailCollapsed(false);
+                          } else {
+                            showPanel("sources");
+                          }
+                        }}
+                        onOpenStudio={() => showPanel("studio")}
+                        onToggleGuide={
+                          conversation.timeline.length > 0
+                            ? () => setNotebookGuideOpen((open) => !open)
+                            : undefined
+                        }
+                        guideOpen={notebookGuideOpen}
                         onOpenNotes={() => showPanel("notes")}
+                        onDeselectSensitive={() =>
+                          void notebook.deselectSensitiveSources()
+                        }
                       />
                     ) : null}
                     {conversation.attachments ? (
@@ -7767,11 +8119,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         placeholder={
                           (session.connected || session.opened) &&
                           codingCapabilities.turnStartAvailable
-                            ? chatOnScreen
-                              ? t("Ask Octos anything…")
-                              : t(
-                                  "Ask Octos to change, explain, or review code…",
-                                )
+                            ? notebook.active
+                              ? t("Ask a grounded question about your sources…")
+                              : chatOnScreen
+                                ? t("Ask Octos anything…")
+                                : t(
+                                    "Ask Octos to change, explain, or review code…",
+                                  )
                             : session.connected
                               ? t("This server cannot start coding turns")
                               : t("Connect a workspace to begin")

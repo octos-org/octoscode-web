@@ -172,6 +172,15 @@ describe("notebook client protocol decoders & commands", () => {
           return { session_id: "ses_1", sources: [sampleSource] };
         case NOTEBOOK_METHODS.SOURCE_SEARCH:
           return { session_id: "ses_1", query: "ARR", hits: [sampleHit] };
+        case NOTEBOOK_METHODS.SOURCE_CHUNKS:
+          return {
+            session_id: "ses_1",
+            source_id: "src_1",
+            source_title: "Q3-Board.pdf",
+            total_chunks: 3,
+            highlight_chunk_id: "chk_2",
+            chunks: [sampleHit],
+          };
         case NOTEBOOK_METHODS.NOTE_PROMOTE_TO_SOURCE:
           return { note: sampleNote, source: sampleSource };
         default:
@@ -183,6 +192,13 @@ describe("notebook client protocol decoders & commands", () => {
     expect((await commands.searchSources("ARR", { limit: 5 }))[0]?.page).toBe(
       2,
     );
+    const chunkWin = await commands.readSourceChunks({
+      aroundChunkId: "chk_2",
+      window: 1,
+    });
+    expect(chunkWin.total_chunks).toBe(3);
+    expect(chunkWin.highlight_chunk_id).toBe("chk_2");
+    expect(chunkWin.chunks[0]?.chunk_id).toBe("chk_2");
     const promoted = await commands.promoteNote("note_1");
     expect(promoted.note.id).toBe("note_1");
     expect(promoted.source.id).toBe("src_1");

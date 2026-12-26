@@ -13,6 +13,7 @@ export const NOTEBOOK_METHODS = {
   SOURCE_UPDATE: "notebook/source/update",
   SOURCE_REMOVE: "notebook/source/remove",
   SOURCE_SEARCH: "notebook/source/search",
+  SOURCE_CHUNKS: "notebook/source/chunks",
   NOTE_LIST: "notebook/note/list",
   NOTE_UPSERT: "notebook/note/upsert",
   NOTE_DELETE: "notebook/note/delete",
@@ -117,6 +118,15 @@ export interface NotebookNoteUpsertInput {
   citations?: readonly CitationRef[];
 }
 
+export interface NotebookSourceChunksResult {
+  session_id: string;
+  source_id: string;
+  source_title: string;
+  total_chunks: number;
+  highlight_chunk_id?: string;
+  chunks: NotebookChunkHit[];
+}
+
 export interface NotebookCommands {
   listSources(): Promise<NotebookSourceRecord[]>;
   addSource(input: NotebookSourceAddInput): Promise<NotebookSourceRecord>;
@@ -126,6 +136,13 @@ export interface NotebookCommands {
     query: string,
     options?: { sourceIds?: readonly string[]; limit?: number },
   ): Promise<NotebookChunkHit[]>;
+  readSourceChunks(options: {
+    sourceId?: string;
+    aroundChunkId?: string;
+    window?: number;
+    offset?: number;
+    limit?: number;
+  }): Promise<NotebookSourceChunksResult>;
   listNotes(): Promise<NotebookNoteRecord[]>;
   upsertNote(input: NotebookNoteUpsertInput): Promise<NotebookNoteRecord>;
   deleteNote(noteId: string): Promise<boolean>;
@@ -402,6 +419,43 @@ export function createNotebookCommands(
         const parsed = parseNotebookChunkHit(item);
         return parsed ? [parsed] : [];
       });
+    },
+
+    async readSourceChunks(options) {
+      const result = await invoke.request(NOTEBOOK_METHODS.SOURCE_CHUNKS, {
+        session_id: sessionId,
+        ...(options.sourceId ? { source_id: options.sourceId } : {}),
+        ...(options.aroundChunkId
+          ? { around_chunk_id: options.aroundChunkId }
+          : {}),
+        ...(options.window !== undefined ? { window: options.window } : {}),
+        ...(options.offset !== undefined ? { offset: options.offset } : {}),
+        ...(options.limit !== undefined ? { limit: options.limit } : {}),
+      });
+      if (
+        !isRecord(result) ||
+        !isNonEmptyString(result.source_id) ||
+        !isNonEmptyString(result.source_title) ||
+        typeof result.total_chunks !== "number" ||
+        !Array.isArray(result.chunks)
+      ) {
+        throw new Error(
+          `${NOTEBOOK_METHODS.SOURCE_CHUNKS} returned an invalid result`,
+        );
+      }
+      return {
+        session_id: sessionId,
+        source_id: result.source_id,
+        source_title: result.source_title,
+        total_chunks: result.total_chunks,
+        ...(typeof result.highlight_chunk_id === "string"
+          ? { highlight_chunk_id: result.highlight_chunk_id }
+          : {}),
+        chunks: result.chunks.flatMap((item) => {
+          const parsed = parseNotebookChunkHit(item);
+          return parsed ? [parsed] : [];
+        }),
+      };
     },
 
     async listNotes() {

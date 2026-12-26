@@ -354,17 +354,19 @@ export function OnboardingPanel({
                   </small>
                 </div>
               ) : null}
-              {requiresApiKey && keyGuide?.defaultBaseUrl ? (
+              {keyGuide?.defaultBaseUrl && !localModel ? (
                 <small className={styles.defaultBase}>
                   {t("Default address: {value0} · usually no need to change", {
                     value0: keyGuide.defaultBaseUrl,
                   })}
                 </small>
               ) : null}
-              {requiresApiKey ? (
+              {requiresApiKey || (familyId === "oasp" && !localModel) ? (
                 <label className={styles.secret}>
                   <span>
-                    {customEndpoint ? t("API key (optional)") : t("API key")}
+                    {customEndpoint || familyId === "oasp"
+                      ? t("API key (optional)")
+                      : t("API key")}
                   </span>
                   <span className={styles.secretRow}>
                     <input
@@ -404,7 +406,7 @@ export function OnboardingPanel({
                     </small>
                   ) : null}
                   <small>
-                    {customEndpoint
+                    {customEndpoint || familyId === "oasp"
                       ? t(
                           "Leave it empty if your endpoint needs no key. A key is sent only to your Octos server for test and save; never stored by this browser client.",
                         )
@@ -445,6 +447,45 @@ export function OnboardingPanel({
               )}
               {customEndpoint ? (
                 <>
+                  {familyId === "oasp" ? (
+                    <div
+                      className={styles.oaspPresets}
+                      role="group"
+                      aria-label={t("OASP transport presets")}
+                    >
+                      <button
+                        type="button"
+                        className={styles.oaspPresetBtn}
+                        aria-pressed={baseUrl.trim().startsWith("ws://")}
+                        disabled={busy}
+                        onClick={() =>
+                          setBaseUrl("ws://127.0.0.1:8000/v1/oasp/ws")
+                        }
+                      >
+                        {t("Local WS")}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.oaspPresetBtn}
+                        aria-pressed={baseUrl.trim().startsWith("wss://")}
+                        disabled={busy}
+                        onClick={() =>
+                          setBaseUrl("wss://oasp.example.com/v1/oasp/ws")
+                        }
+                      >
+                        {t("TLS WSS")}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.oaspPresetBtn}
+                        aria-pressed={baseUrl.trim().startsWith("unix://")}
+                        disabled={busy}
+                        onClick={() => setBaseUrl("unix:///var/run/oasp.sock")}
+                      >
+                        {t("Unix Socket")}
+                      </button>
+                    </div>
+                  ) : null}
                   <label>
                     <span>
                       {familyId === "oasp"
@@ -453,7 +494,8 @@ export function OnboardingPanel({
                     </span>
                     <input
                       name="base-url"
-                      type="url"
+                      type={familyId === "oasp" ? "text" : "url"}
+                      inputMode="url"
                       value={baseUrl}
                       placeholder={
                         familyId === "oasp"
@@ -469,9 +511,13 @@ export function OnboardingPanel({
                   {/* Sibling, not a label child: the field's accessible name
                       must stay exactly the span text (existing e2e contract). */}
                   <small className={styles.advancedHint}>
-                    {t(
-                      "Required only for self-hosted or proxy services. Paste the http(s)://…/v1 address of your OpenAI-compatible service; the key above becomes optional if this endpoint needs none.",
-                    )}
+                    {familyId === "oasp"
+                      ? t(
+                          "Connect to a stateful OASP server over WebSocket (ws://, wss://), Unix socket (unix:///path/to/oasp.sock), or HTTP(S).",
+                        )
+                      : t(
+                          "Required only for self-hosted or proxy services. Paste the http(s)://…/v1 address of your OpenAI-compatible service; the key above becomes optional if this endpoint needs none.",
+                        )}
                   </small>
                 </>
               ) : null}

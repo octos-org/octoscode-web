@@ -1,47 +1,55 @@
+.wrap {
+  display: grid;
+  gap: 6px;
+  margin-bottom: var(--dsw-space-2);
+}
+
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--dsw-space-2);
-  padding: var(--dsw-space-2) var(--dsw-space-3);
+  padding: 6px var(--dsw-space-3);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--dsw-font-size-xs);
 }
 
 .modes {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-specific-selector);
+  gap: 4px;
 }
 
 .modeButton {
-  min-height: 24px;
-  padding: 0 var(--dsw-space-2);
-  border: 0;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font-size: var(--dsw-font-size-xs);
   font-weight: 500;
+  transition:
+    background var(--dsw-motion-feedback) var(--dsw-ease-out),
+    border-color var(--dsw-motion-feedback) var(--dsw-ease-out),
+    color var(--dsw-motion-feedback) var(--dsw-ease-out);
 }
 
 .modeButton:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
 .modeButton[aria-pressed="true"] {
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsw-shadow-lv1);
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-specific-bubble);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 .meta {
@@ -52,17 +60,113 @@
 }
 
 .linkButton {
-  min-height: 24px;
-  padding: 0 var(--dsw-space-2);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font-size: var(--dsw-font-size-xs);
-  font-variant-numeric: tabular-nums;
+  transition: background var(--dsw-motion-feedback) var(--dsw-ease-out);
 }
 
 .linkButton:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.modeButton:focus-visible,
+.linkButton:focus-visible,
+.warnBtn:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.localityLocal,
+.localityCloud {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 500;
+}
+
+.localityLocal {
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 12%,
+    transparent
+  );
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.localityCloud {
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-text);
+}
+
+.warnBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dsw-space-2);
+  padding: 6px var(--dsw-space-3);
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--dsw-alias-state-warn-text) 45%,
+      var(--dsw-alias-border-l2)
+    );
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-text);
+  font-size: var(--dsw-font-size-xs);
+}
+
+.warnCopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.warnActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.warnBtn {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--dsw-alias-state-warn-text) 55%,
+      var(--dsw-alias-border-l2)
+    );
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 500;
+}
+
+.warnBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (pointer: coarse) {
+  .modeButton,
+  .linkButton,
+  .warnBtn {
+    min-height: 44px;
+  }
 }

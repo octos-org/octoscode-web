@@ -25,6 +25,8 @@ export interface FilesTabProps {
   onOpenChange: (change: SessionFileChange) => void;
   /** Open a workspace file that is not a change (tree mode): select + preview. */
   onOpenPath: (path: string) => void;
+  /** Optional one-click indexing into Notebook sources when Notebook is active. */
+  onAddToNotebook?: ((path: string) => void) | undefined;
 }
 
 function isOutsideWorkspace(path: string): boolean {
@@ -57,6 +59,7 @@ function WorkspaceTree({
   changes,
   onOpenChange,
   onOpenPath,
+  onAddToNotebook,
 }: {
   root: string;
   selectedPath: string | null;
@@ -66,6 +69,7 @@ function WorkspaceTree({
   changes: readonly SessionFileChange[];
   onOpenChange: (change: SessionFileChange) => void;
   onOpenPath: (path: string) => void;
+  onAddToNotebook?: ((path: string) => void) | undefined;
 }) {
   const t = useUiText();
   const [folders, setFolders] = useState<Map<string, TreeFolderState>>(
@@ -175,6 +179,9 @@ function WorkspaceTree({
               change={change ?? null}
               onOpen={() =>
                 change ? onOpenChange(change) : onOpenPath(entry.path)
+              }
+              onAddToNotebook={
+                onAddToNotebook ? () => onAddToNotebook(entry.path) : undefined
               }
             />
           </li>,
@@ -323,11 +330,13 @@ function TreeFileRow({
   selected,
   change,
   onOpen,
+  onAddToNotebook,
 }: {
   name: string;
   selected: boolean;
   change: SessionFileChange | null;
   onOpen: () => void;
+  onAddToNotebook?: (() => void) | undefined;
 }) {
   const t = useUiText();
   const status = !change
@@ -338,40 +347,53 @@ function TreeFileRow({
         ? "deleted"
         : "modified";
   return (
-    <button
-      type="button"
-      className={styles.treeRow}
-      aria-current={selected ? "true" : undefined}
-      title={
-        change
-          ? change.previewId
-            ? t("Show the change to {name}", { name })
-            : t("The server kept no diff for this change.")
-          : t("Preview {name}", { name })
-      }
-      onClick={onOpen}
-    >
-      <span className={styles.treeChevron} />
-      <FileIcon size={15} />
-      <span className={styles.treeName}>{name}</span>
-      {status ? (
-        <span className={`file-status status-${status}`} aria-hidden="true">
-          {status === "added" ? "A" : status === "deleted" ? "D" : "M"}
-        </span>
+    <div className={styles.treeFileWrap}>
+      <button
+        type="button"
+        className={styles.treeRow}
+        aria-current={selected ? "true" : undefined}
+        title={
+          change
+            ? change.previewId
+              ? t("Show the change to {name}", { name })
+              : t("The server kept no diff for this change.")
+            : t("Preview {name}", { name })
+        }
+        onClick={onOpen}
+      >
+        <span className={styles.treeChevron} />
+        <FileIcon size={15} />
+        <span className={styles.treeName}>{name}</span>
+        {status ? (
+          <span className={`file-status status-${status}`} aria-hidden="true">
+            {status === "added" ? "A" : status === "deleted" ? "D" : "M"}
+          </span>
+        ) : null}
+        {status ? (
+          <span className="sr-only">
+            {", "}
+            {t(
+              status === "added"
+                ? "New"
+                : status === "deleted"
+                  ? "Deleted"
+                  : "Edited",
+            )}
+          </span>
+        ) : null}
+      </button>
+      {onAddToNotebook ? (
+        <button
+          type="button"
+          className={styles.treeNotebookBtn}
+          title={t("Add {name} to Notebook sources", { name })}
+          aria-label={t("Add {name} to Notebook sources", { name })}
+          onClick={onAddToNotebook}
+        >
+          +
+        </button>
       ) : null}
-      {status ? (
-        <span className="sr-only">
-          {", "}
-          {t(
-            status === "added"
-              ? "New"
-              : status === "deleted"
-                ? "Deleted"
-                : "Edited",
-          )}
-        </span>
-      ) : null}
-    </button>
+    </div>
   );
 }
 
@@ -397,6 +419,7 @@ export function FilesTab(props: FilesTabProps) {
       changes={props.changes}
       onOpenChange={props.onOpenChange}
       onOpenPath={props.onOpenPath}
+      onAddToNotebook={props.onAddToNotebook}
     />
   );
 }

@@ -1,18 +1,25 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  vertical-align: baseline;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  margin: 0 2px;
-  padding: 0 5px;
+  min-width: 22px;
+  min-height: 22px;
+  margin: 0 3px;
+  padding: 0 6px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 999px;
   background: var(--dsw-specific-bubble);
   color: var(--dsw-alias-state-business-primary);
   cursor: pointer;
   font-family: var(--dsw-font-numeric);
-  font-size: var(--dsw-font-size-micro);
+  font-size: var(--dsw-font-size-xs);
   font-weight: 600;
   line-height: 1;
   vertical-align: baseline;
@@ -28,5 +35,101 @@
 
 .chip:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+
+.popover {
+  position: absolute;
+  z-index: 40;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: grid;
+  width: min(280px, 72vw);
+  gap: 6px;
+  padding: var(--dsw-space-2) var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-specific-menu);
+  box-shadow: var(--dsw-shadow-lv2);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.popoverBelow {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.popoverAlignStart {
+  left: 0;
+  transform: none;
+}
+
+.popoverAlignEnd {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.popHeader {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.popBadge {
+  flex: none;
+  color: var(--dsw-alias-state-business-primary);
+  font-family: var(--dsw-font-numeric);
+  font-weight: 700;
+}
+
+.popIcon {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.popTitle {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popLoc {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--dsw-font-numeric);
+}
+
+.popQuote {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-left: var(--dsw-space-2);
+  border-left: 2px solid var(--dsw-alias-highlight);
+  color: var(--dsw-alias-label-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.popHint {
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 500;
+}
+
+@media (pointer: coarse) {
+  .chip {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 8px;
+  }
 }

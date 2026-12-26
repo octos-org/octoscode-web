@@ -148,7 +148,8 @@ function projectFamily(
     label: familyLabel(family.id),
     models: suggestions,
     ...(defaultRoute ? { defaultRoute } : {}),
-    credentialRequirement: family.env ? "required" : "none",
+    credentialRequirement:
+      family.id === "oasp" ? "optional" : family.env ? "required" : "none",
     requiresBaseUrl: false,
   };
 }

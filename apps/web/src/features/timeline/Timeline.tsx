@@ -114,8 +114,11 @@ interface TimelineProps {
   revealEntryId?: string | null | undefined;
   /** Currently landed user-message entry id for subtle visual highlight. */
   highlightedEntryId?: string | null | undefined;
-  onSelectCitation?: ((citation: CitationRef) => void) | undefined;
+  onSelectCitation?:
+    | ((citation: CitationRef, allCitations?: readonly CitationRef[]) => void)
+    | undefined;
   onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
+  pinnedEntryIds?: ReadonlySet<string> | undefined;
 }
 
 export interface TurnUndoSlot {
@@ -157,6 +160,7 @@ export const Timeline = memo(function Timeline({
   highlightedEntryId = null,
   onSelectCitation,
   onPinToNote,
+  pinnedEntryIds,
 }: TimelineProps) {
   const t = useUiText();
   // An assistant row with no text still renders when it delivers files (a
@@ -442,6 +446,7 @@ export const Timeline = memo(function Timeline({
               onSaveTemplate={onSaveTemplate}
               onSelectCitation={onSelectCitation}
               onPinToNote={onPinToNote}
+              pinnedToNote={Boolean(pinnedEntryIds?.has(item.entry.id))}
               compareVersions={compareVersions}
               expanded={entryExpanded(folds, item.entry.id)}
               onToggleFold={toggleFold}
@@ -477,6 +482,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
   onSaveTemplate,
   onSelectCitation,
   onPinToNote,
+  pinnedToNote = false,
   compareVersions,
   entry,
   highlighted = false,
@@ -489,8 +495,11 @@ const TimelineEntryView = memo(function TimelineEntryView({
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
-  onSelectCitation?: ((citation: CitationRef) => void) | undefined;
+  onSelectCitation?:
+    | ((citation: CitationRef, allCitations?: readonly CitationRef[]) => void)
+    | undefined;
   onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
+  pinnedToNote?: boolean;
   compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
@@ -526,6 +535,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
           onSaveTemplate={onSaveTemplate}
           onSelectCitation={onSelectCitation}
           onPinToNote={onPinToNote}
+          pinnedToNote={pinnedToNote}
           compareVersions={compareVersions}
           entry={entry}
           highlighted={highlighted}
@@ -945,6 +955,7 @@ function DefaultEntry({
   onSaveTemplate,
   onSelectCitation,
   onPinToNote,
+  pinnedToNote = false,
   compareVersions,
   entry,
   highlighted = false,
@@ -954,8 +965,11 @@ function DefaultEntry({
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
-  onSelectCitation?: ((citation: CitationRef) => void) | undefined;
+  onSelectCitation?:
+    | ((citation: CitationRef, allCitations?: readonly CitationRef[]) => void)
+    | undefined;
   onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
+  pinnedToNote?: boolean;
   compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
@@ -1040,7 +1054,9 @@ function DefaultEntry({
             <CitationContext.Provider
               value={{
                 citations: entry.citations ?? [],
-                onSelectCitation,
+                onSelectCitation: onSelectCitation
+                  ? (citation) => onSelectCitation(citation, entry.citations)
+                  : undefined,
               }}
             >
               <Suspense fallback={<pre>{markdown}</pre>}>
@@ -1117,9 +1133,10 @@ function DefaultEntry({
               <button
                 type="button"
                 className={styles.editMessage}
+                disabled={pinnedToNote}
                 onClick={() => onPinToNote(entry)}
               >
-                {t("Save to notes")}
+                {pinnedToNote ? t("Saved to notes ✓") : t("Save to notes")}
               </button>
             ) : null}
           </div>

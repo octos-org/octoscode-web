@@ -193,8 +193,29 @@ function MarkdownContent({
       td({ children }) {
         return <td>{decorate(children)}</td>;
       },
+      th({ children }) {
+        return <th>{decorate(children)}</th>;
+      },
       blockquote({ children }) {
         return <blockquote>{decorate(children)}</blockquote>;
+      },
+      h1({ children, ...rest }) {
+        return <h1 {...rest}>{decorate(children)}</h1>;
+      },
+      h2({ children, ...rest }) {
+        return <h2 {...rest}>{decorate(children)}</h2>;
+      },
+      h3({ children, ...rest }) {
+        return <h3 {...rest}>{decorate(children)}</h3>;
+      },
+      h4({ children, ...rest }) {
+        return <h4 {...rest}>{decorate(children)}</h4>;
+      },
+      h5({ children, ...rest }) {
+        return <h5 {...rest}>{decorate(children)}</h5>;
+      },
+      h6({ children, ...rest }) {
+        return <h6 {...rest}>{decorate(children)}</h6>;
       },
     };
   }, [citations, onSelectCitation]);
@@ -242,13 +263,14 @@ function MarkdownContent({
   return (
     <div className="markdown-body">
       {showToc ? <ReplyToc headings={headings} /> : null}
-      {hasMath(text) && !citedComponents ? (
+      {hasMath(text) ? (
         // Until the math chunk resolves the same text renders unformatted
         // rather than blank, so a reply is never briefly missing.
         <Suspense
           fallback={
             <PlainMarkdown
               text={text}
+              components={citedComponents ?? markdownComponents}
               rehypePlugins={headingPlugins}
               {...(cacheAs !== undefined ? { cacheAs } : {})}
             />
@@ -256,6 +278,7 @@ function MarkdownContent({
         >
           <MathMarkdown
             text={text}
+            components={citedComponents ?? markdownComponents}
             extraRehypePlugins={headingPlugins}
             {...(cacheAs !== undefined ? { cacheAs } : {})}
           />

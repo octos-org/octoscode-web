@@ -1,0 +1,58 @@
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  padding: 1px 7px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.compact {
+  min-height: 18px;
+  padding: 0 6px;
+}
+
+.public {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.internal {
+  border-color: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 40%,
+    var(--dsw-alias-border-l2)
+  );
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 12%,
+    transparent
+  );
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.confidential {
+  border-color: color-mix(
+    in srgb,
+    var(--dsw-alias-state-warn-text) 45%,
+    var(--dsw-alias-border-l2)
+  );
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-text);
+}
+
+.restricted {
+  border-color: color-mix(
+    in srgb,
+    var(--dsw-alias-state-error-text) 45%,
+    var(--dsw-alias-border-l2)
+  );
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-text);
+}

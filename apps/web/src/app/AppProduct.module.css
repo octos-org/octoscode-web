@@ -229,6 +229,53 @@
   grid-area: 1 / 2;
 }
 
+/* Dedicated 2-pane / 3-pane Enterprise NotebookLM workspace on wide desktop:
+   Left rail = Sources, Center = Grounded Chat + Guide, Right rail = Studio & Notes. */
+.workspaceMainWithSourcesRail {
+  grid-template-columns: 328px minmax(0, 1fr);
+}
+
+.workspaceMainWithSourcesRail > * {
+  grid-area: 1 / 2;
+}
+
+.workspaceMainWithSourcesRail > .sourcesRailSlot {
+  grid-area: 1 / 1;
+}
+
+.workspaceMainNotebook3Pane {
+  grid-template-columns:
+    328px
+    minmax(0, 1fr)
+    clamp(
+      320px,
+      var(--session-panel-width, 360px),
+      max(320px, calc(100% - 708px))
+    );
+}
+
+.workspaceMainNotebook3Pane > * {
+  grid-area: 1 / 2;
+}
+
+.workspaceMainNotebook3Pane > .sourcesRailSlot {
+  grid-area: 1 / 1;
+}
+
+.workspaceMainNotebook3Pane > .panelSlot {
+  grid-area: 1 / 3;
+}
+
+.headerActionActive {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 12%,
+    transparent
+  );
+  color: var(--dsw-alias-state-business-primary);
+}
+
 .panelBadge {
   position: absolute;
   top: -5px;

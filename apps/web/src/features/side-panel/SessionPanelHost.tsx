@@ -9,9 +9,11 @@ import {
 import type {
   CitationRef,
   DeliveredTextCommands,
+  NotebookNoteRecord,
   TurnCommitCommands,
   PlanUpdated,
 } from "@octos-org/octoscode-client/protocol";
+import type { StudioPreset } from "../notebook/studio-presets.ts";
 import type { NotebookController } from "../notebook/use-notebook.ts";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
@@ -34,6 +36,11 @@ const InstructionsTab = lazy(() => import("./InstructionsTab.tsx"));
 const SourcesTab = lazy(() =>
   import("../notebook/SourcesTab.tsx").then(({ SourcesTab }) => ({
     default: SourcesTab,
+  })),
+);
+const StudioTab = lazy(() =>
+  import("../notebook/StudioTab.tsx").then(({ StudioTab }) => ({
+    default: StudioTab,
   })),
 );
 const NotesTab = lazy(() =>
@@ -92,7 +99,16 @@ export interface SessionPanelHostProps {
   access: AttachmentAccess | null;
   instructions: InstructionsTabProps | null;
   notebook?: NotebookController | null;
-  onSelectCitation?: ((citation: CitationRef) => void) | undefined;
+  sourcesRailOpen?: boolean | undefined;
+  language?: "en" | "zh" | undefined;
+  turnRunning?: boolean | undefined;
+  onGenerateStudioPreset?: ((preset: StudioPreset) => void) | undefined;
+  onSynthesizeNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onJumpToSource?: ((sourceId: string) => void) | undefined;
+  onSelectCitation?:
+    | ((citation: CitationRef, allCitations?: readonly CitationRef[]) => void)
+    | undefined;
   editCommands?: DeliveredTextCommands | null;
   mayEdit?: boolean;
   editBusy?: boolean;
@@ -237,6 +253,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       {props.selectedPath &&
       props.tab !== "instructions" &&
       props.tab !== "sources" &&
+      props.tab !== "studio" &&
       props.tab !== "notes" ? (
         <div
           className={styles.selection}
@@ -288,15 +305,37 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
         <Suspense fallback={null}>
           <SourcesTab notebook={props.notebook} access={props.access} />
         </Suspense>
+      ) : props.tab === "studio" && props.notebook?.available ? (
+        <Suspense fallback={null}>
+          <StudioTab
+            notebook={props.notebook}
+            language={props.language ?? "en"}
+            turnRunning={Boolean(props.turnRunning)}
+            onGeneratePreset={(preset) =>
+              props.onGenerateStudioPreset?.(preset)
+            }
+            onSelectCitation={(citation, list) => {
+              props.notebook?.openCitation(citation, list);
+              if (!props.sourcesRailOpen) props.onTabChange("sources");
+              props.onSelectCitation?.(citation, list);
+            }}
+          />
+        </Suspense>
       ) : props.tab === "notes" && props.notebook?.available ? (
         <Suspense fallback={null}>
           <NotesTab
             notebook={props.notebook}
-            onSelectCitation={(citation) => {
-              props.notebook?.openCitation(citation);
-              props.onTabChange("sources");
-              props.onSelectCitation?.(citation);
+            onSelectCitation={(citation, list) => {
+              props.notebook?.openCitation(citation, list);
+              if (!props.sourcesRailOpen) props.onTabChange("sources");
+              props.onSelectCitation?.(citation, list);
             }}
+            onJumpToSource={(sourceId) => {
+              props.notebook?.inspectSource(sourceId);
+              if (!props.sourcesRailOpen) props.onTabChange("sources");
+              props.onJumpToSource?.(sourceId);
+            }}
+            onSynthesizeNotes={props.onSynthesizeNotes}
           />
         </Suspense>
       ) : props.tab === "instructions" && props.instructions ? (
@@ -321,6 +360,11 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
             props.onOpenPath
               ? props.onOpenPath(path)
               : (props.onSelectPath(path), props.onTabChange("outputs"))
+          }
+          onAddToNotebook={
+            props.notebook?.available && props.notebook.canWrite
+              ? (path) => void props.notebook?.addWorkspaceFile(path)
+              : undefined
           }
         />
       ) : props.tab === "changes" ? (

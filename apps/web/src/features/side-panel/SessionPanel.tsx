@@ -27,6 +27,7 @@ const TAB_LABELS: Record<SessionPanelTab, string> = {
   outputs: "Outputs",
   instructions: "Instructions",
   sources: "Sources",
+  studio: "Studio",
   notes: "Notes",
 };
 
@@ -68,12 +69,13 @@ export function SessionPanel(props: SessionPanelProps) {
   const columnRef = useRef<HTMLElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const drag = useRef<{ x: number; width: number } | null>(null);
-  const tabs = SESSION_PANEL_TABS.filter(
+  const orderedTabs = props.only ?? SESSION_PANEL_TABS;
+  const tabs = orderedTabs.filter(
     (tab) =>
+      SESSION_PANEL_TABS.includes(tab) &&
       (tab !== "instructions" || props.instructionsAvailable) &&
-      ((tab !== "sources" && tab !== "notes") ||
-        Boolean(props.notebookAvailable)) &&
-      (!props.only || props.only.includes(tab)),
+      ((tab !== "sources" && tab !== "studio" && tab !== "notes") ||
+        Boolean(props.notebookAvailable)),
   );
 
   useEffect(() => {

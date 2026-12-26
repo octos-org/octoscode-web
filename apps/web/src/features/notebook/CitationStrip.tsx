@@ -4,37 +4,45 @@ import styles from "./CitationStrip.module.css";
 
 interface CitationStripProps {
   citations: readonly CitationRef[];
-  onSelect?: ((citation: CitationRef) => void) | undefined;
+  onSelect?:
+    | ((citation: CitationRef, allCitations: readonly CitationRef[]) => void)
+    | undefined;
 }
 
-/** Compact clickable reference strip shown under a grounded assistant reply. */
+/** Semantic clickable reference strip shown under a grounded assistant reply or note. */
 export function CitationStrip({ citations, onSelect }: CitationStripProps) {
   const t = useUiText();
   if (!citations.length) return null;
   return (
-    <div className={styles.strip} role="list" aria-label={t("Citations")}>
+    <ul className={styles.strip} aria-label={t("Citations")}>
       {citations.map((citation) => {
         const loc =
           citation.page !== undefined
             ? t("p. {page}", { page: citation.page })
             : citation.line_start !== undefined
-              ? t("line {line}", { line: citation.line_start })
+              ? t("Line {line}", { line: citation.line_start })
               : null;
         return (
-          <button
+          <li
             key={`${citation.index}-${citation.chunk_id}`}
-            type="button"
-            role="listitem"
-            className={styles.pill}
-            title={citation.quote}
-            onClick={() => onSelect?.(citation)}
+            className={styles.item}
           >
-            <span className={styles.index}>{citation.index}</span>
-            <span className={styles.title}>{citation.source_title}</span>
-            {loc ? <span className={styles.loc}>{loc}</span> : null}
-          </button>
+            <button
+              type="button"
+              className={styles.pill}
+              aria-label={t("Open citation {index}: {title}", {
+                index: citation.index,
+                title: citation.source_title,
+              })}
+              onClick={() => onSelect?.(citation, citations)}
+            >
+              <span className={styles.index}>{citation.index}</span>
+              <span className={styles.title}>{citation.source_title}</span>
+              {loc ? <span className={styles.loc}>{loc}</span> : null}
+            </button>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

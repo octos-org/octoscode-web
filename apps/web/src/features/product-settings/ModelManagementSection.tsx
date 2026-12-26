@@ -220,6 +220,13 @@ function configuredProviderDraft(
   };
 }
 
+function isOaspDraft(draft: ModelProviderDraft): boolean {
+  return (
+    draft.familyId.trim().toLowerCase() === "oasp" ||
+    draft.route.apiProtocol.trim().toLowerCase() === "oasp"
+  );
+}
+
 function validateModelProviderDraft(
   draft: ModelProviderDraft,
   options: {
@@ -248,9 +255,7 @@ function validateModelProviderDraft(
     issues.push({ field: "routeLabel", message: "Enter a route label." });
   }
   const baseUrl = draft.route.baseUrl.trim();
-  const allowsWs =
-    draft.familyId.trim().toLowerCase() === "oasp" ||
-    draft.route.apiProtocol.trim().toLowerCase() === "oasp";
+  const allowsWs = isOaspDraft(draft);
   const allowsMultilineSecret =
     draft.familyId.trim().toLowerCase().startsWith("vertex") ||
     draft.route.apiProtocol.trim().toLowerCase().startsWith("vertex");
@@ -272,6 +277,7 @@ function validateModelProviderDraft(
   }
   if (
     options.credentialRequirement !== "none" &&
+    (!allowsWs || draft.apiKey.trim().length > 0) &&
     !draft.route.apiKeyEnv.trim()
   ) {
     issues.push({
@@ -470,6 +476,37 @@ function GlmFlashGuidance() {
   );
 }
 
+function OaspGuidance() {
+  const t = useUiText();
+  const facts = [
+    ["Transports", "ws:// · wss:// · unix:// · http(s)://"],
+    ["Session reuse", "Stateful KV-context continuation (ctx_id)"],
+    ["Authentication", "Optional bearer token (keyless local or TLS gateway)"],
+    [
+      "Notebook privacy",
+      "Recommended local route for Confidential / Restricted sources",
+    ],
+  ] as const;
+  return (
+    <aside className={styles.guidance} aria-label={t("OASP endpoint guidance")}>
+      <div className={styles.guidanceHeading}>
+        <div>
+          <strong>{t("OASP stateful serving guidance")}</strong>
+          <span>{t("Open Agent Serving Protocol")}</span>
+        </div>
+      </div>
+      <dl className={styles.guidanceGrid}>
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt>{t(name)}</dt>
+            <dd>{t(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </aside>
+  );
+}
+
 function ModelProviderEditor({
   editor,
   families,
@@ -502,8 +539,10 @@ function ModelProviderEditor({
   const selectedFamily = families.find(
     (family) => family.id === editor.draft.familyId,
   );
-  const credentialRequirement =
-    selectedFamily?.credentialRequirement ?? "optional";
+  const isOasp = isOaspDraft(editor.draft);
+  const credentialRequirement = isOasp
+    ? "optional"
+    : (selectedFamily?.credentialRequirement ?? "optional");
   const requiresBaseUrl = selectedFamily?.requiresBaseUrl ?? !selectedFamily;
   const credentialConfigured = draftCredentialConfigured(editor);
   const issues = validateModelProviderDraft(editor.draft, {
@@ -742,7 +781,7 @@ function ModelProviderEditor({
               type="text"
               value={editor.draft.route.apiKeyEnv}
               disabled={disabled}
-              placeholder={t("ZAI_API_KEY")}
+              placeholder={isOasp ? "OASP_API_KEY" : t("ZAI_API_KEY")}
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
@@ -755,9 +794,13 @@ function ModelProviderEditor({
               <span className={styles.fieldError}>{issueFor("apiKeyEnv")}</span>
             ) : (
               <span className={styles.fieldHint}>
-                {t(
-                  "Octos stores the write-only key under this environment-name reference; the value itself is never read back.",
-                )}
+                {isOasp
+                  ? t(
+                      "Optional for OASP. Leave blank for local or trusted cluster endpoints.",
+                    )
+                  : t(
+                      "Octos stores the write-only key under this environment-name reference; the value itself is never read back.",
+                    )}
               </span>
             )}
           </label>
@@ -767,13 +810,22 @@ function ModelProviderEditor({
           <span className={styles.fieldLabel}>{t("Base URL")}</span>
           <input
             className={styles.input + " " + styles.codeInput}
-            type="url"
+            type={
+              editor.draft.familyId.trim().toLowerCase() === "oasp" ||
+              editor.draft.route.apiProtocol.trim().toLowerCase() === "oasp"
+                ? "text"
+                : "url"
+            }
+            inputMode="url"
             value={editor.draft.route.baseUrl}
             disabled={disabled}
             placeholder={
-              requiresBaseUrl
-                ? "https://provider.example/v1"
-                : t("Provider default")
+              editor.draft.familyId.trim().toLowerCase() === "oasp" ||
+              editor.draft.route.apiProtocol.trim().toLowerCase() === "oasp"
+                ? "ws://127.0.0.1:8000/v1/oasp/ws"
+                : requiresBaseUrl
+                  ? "https://provider.example/v1"
+                  : t("Provider default")
             }
             autoCapitalize="none"
             autoCorrect="off"
@@ -781,11 +833,64 @@ function ModelProviderEditor({
             aria-invalid={Boolean(issueFor("baseUrl")) || undefined}
             onChange={(event) => updateRoute({ baseUrl: event.target.value })}
           />
+          {editor.draft.familyId.trim().toLowerCase() === "oasp" ||
+          editor.draft.route.apiProtocol.trim().toLowerCase() === "oasp" ? (
+            <div
+              className={styles.oaspPresetRow}
+              role="group"
+              aria-label={t("OASP transport presets")}
+            >
+              <button
+                type="button"
+                className={styles.oaspPresetChip}
+                aria-pressed={editor.draft.route.baseUrl
+                  .trim()
+                  .startsWith("ws://")}
+                disabled={disabled}
+                onClick={() =>
+                  updateRoute({ baseUrl: "ws://127.0.0.1:8000/v1/oasp/ws" })
+                }
+              >
+                {t("Local WS")}
+              </button>
+              <button
+                type="button"
+                className={styles.oaspPresetChip}
+                aria-pressed={editor.draft.route.baseUrl
+                  .trim()
+                  .startsWith("wss://")}
+                disabled={disabled}
+                onClick={() =>
+                  updateRoute({ baseUrl: "wss://oasp.example.com/v1/oasp/ws" })
+                }
+              >
+                {t("TLS WSS")}
+              </button>
+              <button
+                type="button"
+                className={styles.oaspPresetChip}
+                aria-pressed={editor.draft.route.baseUrl
+                  .trim()
+                  .startsWith("unix://")}
+                disabled={disabled}
+                onClick={() =>
+                  updateRoute({ baseUrl: "unix:///var/run/oasp.sock" })
+                }
+              >
+                {t("Unix Socket")}
+              </button>
+            </div>
+          ) : null}
           {issueFor("baseUrl") ? (
             <span className={styles.fieldError}>{issueFor("baseUrl")}</span>
           ) : (
             <span className={styles.fieldHint}>
-              {t("Model discovery tests the unsaved endpoint shown here.")}
+              {editor.draft.familyId.trim().toLowerCase() === "oasp" ||
+              editor.draft.route.apiProtocol.trim().toLowerCase() === "oasp"
+                ? t(
+                    "Supports ws://, wss://, unix:///path/to/oasp.sock, or http(s):// endpoints.",
+                  )
+                : t("Model discovery tests the unsaved endpoint shown here.")}
             </span>
           )}
         </label>
@@ -893,6 +998,10 @@ function ModelProviderEditor({
 
       {editor.draft.modelId.trim().toLowerCase() === "glm-5.3-flash" ? (
         <GlmFlashGuidance />
+      ) : null}
+      {editor.draft.familyId.trim().toLowerCase() === "oasp" ||
+      editor.draft.route.apiProtocol.trim().toLowerCase() === "oasp" ? (
+        <OaspGuidance />
       ) : null}
 
       {feedback ? (
@@ -1103,7 +1212,9 @@ export function ModelManagementSection({
     );
     const requirements = {
       credentialConfigured: draftCredentialConfigured(editor),
-      credentialRequirement: family?.credentialRequirement ?? "optional",
+      credentialRequirement: isOaspDraft(editor.draft)
+        ? "optional"
+        : (family?.credentialRequirement ?? "optional"),
       requiresBaseUrl: family?.requiresBaseUrl ?? !family,
       identityAvailable:
         editor.mode === "edit" || !configuredIdentityExists(providers, editor),
@@ -1120,7 +1231,9 @@ export function ModelManagementSection({
     );
     const requirements = {
       credentialConfigured: draftCredentialConfigured(editor),
-      credentialRequirement: family?.credentialRequirement ?? "optional",
+      credentialRequirement: isOaspDraft(editor.draft)
+        ? "optional"
+        : (family?.credentialRequirement ?? "optional"),
       requiresBaseUrl: family?.requiresBaseUrl ?? !family,
     } satisfies Parameters<typeof validateModelProviderDraft>[1];
     return probeIssues(validateModelProviderDraft(editor.draft, requirements))

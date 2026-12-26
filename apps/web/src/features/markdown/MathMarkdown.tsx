@@ -3,7 +3,7 @@
  * through KaTeX. Split out of MarkdownBody so the KaTeX stylesheet, fonts and
  * plugin code stay out of the transcript chunk every session loads.
  */
-import ReactMarkdown, { type Options } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -13,10 +13,12 @@ import { cachedMarkdown } from "./markdown-cache.ts";
 
 export function MathMarkdown({
   text,
+  components = markdownComponents,
   extraRehypePlugins,
   cacheAs,
 }: {
   text: string;
+  components?: Components;
   extraRehypePlugins?: Options["rehypePlugins"];
   /** A finished reply: names this renderer's settings for the parse cache. */
   cacheAs?: string;
@@ -31,7 +33,7 @@ export function MathMarkdown({
   const options = {
     remarkPlugins: [remarkGfm, remarkMath],
     rehypePlugins,
-    components: markdownComponents,
+    components,
     urlTransform: safeUrlTransform,
     children: text,
   };
