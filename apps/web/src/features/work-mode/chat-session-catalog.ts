@@ -5,6 +5,7 @@ import type {
 } from "@octos-org/octoscode-client/protocol";
 import { isFullSessionForProfile } from "../resume/resume-binding.ts";
 import type { WorkspaceCatalogSession } from "../session/workspace-session-catalog.ts";
+import { meaningfulSessionTitle } from "../session/session-title.ts";
 import { errorMessage } from "../../shared/errors.ts";
 
 /**
@@ -41,7 +42,7 @@ function chatSessionsFromList(
       sessionId: entry.id,
       profileId,
       workspaceRoot: entry.workspace_root,
-      title: entry.title?.trim() || null,
+      title: meaningfulSessionTitle(entry.title),
       lastPrompt: entry.last_prompt?.trim() || null,
       updatedAt: Number.isFinite(updatedAt) ? updatedAt : null,
       ...(entry.active_turn === undefined

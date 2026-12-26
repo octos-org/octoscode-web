@@ -39,9 +39,9 @@ import {
   terminalEntriesByTurn,
   renderItemId,
   withHydratedReceipts,
-  summarizeSteps,
   timelineRenderItems,
 } from "./step-groups.ts";
+import { LiveTurnStage } from "./LiveTurnStage.tsx";
 import { parseTextPlan, type TextPlan } from "./text-plan.ts";
 import { TurnActivityIndicator } from "./TurnActivityIndicator.tsx";
 import type { TurnActivity } from "./turn-activity.ts";
@@ -336,6 +336,34 @@ export const Timeline = memo(function Timeline({
     );
   }
 
+  const renderedItems = withHydratedReceipts(
+    items.slice(startIndex),
+    terminals,
+  );
+  const turnHasAssistantProse = (turnId: string): boolean =>
+    turnEntries
+      .get(turnId)
+      ?.some(
+        (entry) =>
+          entry.kind === "assistant" &&
+          entry.title !== "Background agent" &&
+          entry.body.trim().length > 0,
+      ) ?? false;
+  const turnHasEnded = (turnId: string): boolean =>
+    terminals.has(turnId) ||
+    (turnEntries
+      .get(turnId)
+      ?.some(
+        (entry) => entry.turnSettled || entry.textTerminal !== undefined,
+      ) ??
+      false);
+  const liveStageVisible = renderedItems.some(
+    (item) =>
+      item.type === "steps" &&
+      !turnHasEnded(item.turnId) &&
+      !turnHasAssistantProse(item.turnId),
+  );
+
   return (
     <div
       ref={timelineRef}
@@ -387,7 +415,7 @@ export const Timeline = memo(function Timeline({
           })}
         </button>
       ) : null}
-      {withHydratedReceipts(items.slice(startIndex), terminals).map((item) =>
+      {renderedItems.map((item) =>
         item.type === "summary" ? (
           <TurnSummary
             key={item.entry.id}
@@ -415,10 +443,14 @@ export const Timeline = memo(function Timeline({
           <StepGroup
             key={item.id}
             id={item.id}
+            turnId={item.turnId}
             entries={item.entries}
             all={item.all}
             failedTurn={failedTurns.has(item.turnId)}
             recovered={recovered}
+            turnEnded={turnHasEnded(item.turnId)}
+            hasAssistantProse={turnHasAssistantProse(item.turnId)}
+            showThinking={showThinking}
             folds={folds}
             onToggleFold={toggleFold}
             onSetFold={setFold}
@@ -467,7 +499,7 @@ export const Timeline = memo(function Timeline({
       ) : null}
       {collaboratorResults}
       {fileOutputRecovery}
-      <TurnActivityIndicator activity={activity} />
+      {liveStageVisible ? null : <TurnActivityIndicator activity={activity} />}
     </div>
   );
 });
@@ -794,10 +826,14 @@ function StepFollowUps({
 /** Ordinary steps share a disclosure while the turn runs and after it ends. */
 function StepGroup({
   id,
+  turnId,
   entries,
   all,
   failedTurn,
   recovered,
+  turnEnded,
+  hasAssistantProse,
+  showThinking,
   folds,
   onToggleFold,
   onSetFold,
@@ -805,10 +841,14 @@ function StepGroup({
   label,
 }: {
   id: string;
+  turnId: string;
   entries: readonly TimelineEntry[];
   all: readonly TimelineEntry[];
   failedTurn: boolean;
   recovered: ReadonlySet<string>;
+  turnEnded: boolean;
+  hasAssistantProse: boolean;
+  showThinking: boolean;
   folds: FoldState | undefined;
   onToggleFold: (id: string) => void;
   onSetFold: (id: string, open: boolean) => void;
@@ -816,105 +856,55 @@ function StepGroup({
   /** Chat names this group Activity, alongside its step count. */
   label?: string | undefined;
 }) {
-  const t = useUiText();
-  const summary = summarizeSteps(all, recovered);
-  const countLabel =
-    summary.steps === 1
-      ? t("Ran 1 step")
-      : t("Ran {count} steps", { count: summary.steps });
   // A block the reader opened before the turn ended keeps its group open, so
   // ending a turn never hides what someone is reading.
   const expanded = folds
-    ? (folds[id] ??
-      (folds[COLLAPSED_ALL] === false
-        ? false
-        : entries.some((entry) => folds[entry.id] === true)))
-    : undefined;
+    ? Boolean(
+        folds[id] ??
+        (folds[COLLAPSED_ALL] === false
+          ? false
+          : entries.some((entry) => folds[entry.id] === true)),
+      )
+    : false;
   return (
     <>
-      <details
-        className={styles.stepGroup}
-        data-step-group={id}
-        data-timeline-entry={id}
-        data-turn-id={entries[0]?.turnId}
-        open={expanded}
+      <LiveTurnStage
+        id={id}
+        turnId={turnId}
+        all={all}
+        failedTurn={failedTurn}
+        recovered={recovered}
+        turnEnded={turnEnded}
+        hasAssistantProse={hasAssistantProse}
+        showThinking={showThinking}
+        detailsOpen={expanded}
+        onToggleDetails={(open) => onSetFold(id, open)}
+        onInspectEntry={(entryId) => {
+          onSetFold(id, true);
+          onSetFold(entryId, true);
+        }}
+        label={label}
       >
-        <summary
-          className={styles.stepGroupHeader}
-          onClick={toggleOnActivation(expanded, () => onSetFold(id, !expanded))}
-        >
-          <strong>{label ?? countLabel}</strong>
-          {label && summary.steps > 0 && <span>{countLabel}</span>}
-          {summary.seconds ? (
-            <span className={styles.toolStatusLabel}>
-              {t("{seconds} s", { seconds: summary.seconds })}
-            </span>
-          ) : null}
-          {failedTurn ? (
-            summary.failed + summary.retried ? (
-              <span className={styles.stepGroupNote} data-tone="error">
-                {t(
-                  summary.failed + summary.retried === 1
-                    ? "1 step failed"
-                    : "{count} steps failed",
-                  {
-                    count: summary.failed + summary.retried,
-                  },
-                )}
-              </span>
-            ) : null
+        {entries.map((entry) =>
+          entry.kind === "tool" ? (
+            <ToolBlock
+              key={entry.id}
+              entry={entry}
+              expanded={entryExpanded(folds, entry.id)}
+              onToggleFold={onToggleFold}
+              workspaceFileReadAvailable={workspaceFileReadAvailable}
+              grouped
+            />
           ) : (
-            <>
-              {summary.retried ? (
-                <span className={styles.stepGroupNote}>
-                  {t(
-                    summary.retried === 1
-                      ? "1 failed step repeated successfully"
-                      : "{count} failed steps repeated successfully",
-                    {
-                      count: summary.retried,
-                    },
-                  )}
-                </span>
-              ) : null}
-              {summary.failed ? (
-                <span className={styles.stepGroupNote} data-tone="error">
-                  {t(
-                    summary.failed === 1
-                      ? "1 step failed"
-                      : "{count} steps failed",
-                    { count: summary.failed },
-                  )}
-                </span>
-              ) : null}
-            </>
-          )}
-          <ChevronDownIcon className={styles.chevron} />
-        </summary>
-        {expanded !== false && (
-          <div className={styles.stepGroupBody}>
-            {entries.map((entry) =>
-              entry.kind === "tool" ? (
-                <ToolBlock
-                  key={entry.id}
-                  entry={entry}
-                  expanded={entryExpanded(folds, entry.id)}
-                  onToggleFold={onToggleFold}
-                  workspaceFileReadAvailable={workspaceFileReadAvailable}
-                  grouped
-                />
-              ) : (
-                <ReasoningBlock
-                  key={entry.id}
-                  entry={entry}
-                  expanded={entryExpanded(folds, entry.id)}
-                  onToggleFold={onToggleFold}
-                />
-              ),
-            )}
-          </div>
+            <ReasoningBlock
+              key={entry.id}
+              entry={entry}
+              expanded={entryExpanded(folds, entry.id)}
+              onToggleFold={onToggleFold}
+            />
+          ),
         )}
-      </details>
+      </LiveTurnStage>
       <StepFollowUps
         entries={entries}
         workspaceFileReadAvailable={workspaceFileReadAvailable}

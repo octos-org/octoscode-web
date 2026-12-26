@@ -10,6 +10,7 @@ import {
 } from "@octos-org/octoscode-client/protocol";
 import { isFullSessionForProfile } from "../resume/resume-binding.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { meaningfulSessionTitle } from "./session-title.ts";
 import type { ForkOrigin, KnownSessionRef } from "./known-session-registry.ts";
 
 /**
@@ -90,7 +91,7 @@ export function catalogSessionsFromList(
         : {}),
       profileId,
       workspaceRoot,
-      title: entry.title?.trim() || null,
+      title: meaningfulSessionTitle(entry.title),
       lastPrompt: entry.last_prompt?.trim() || null,
       updatedAt: Number.isFinite(updatedAt) ? updatedAt : null,
       ...(entry.active_turn === undefined

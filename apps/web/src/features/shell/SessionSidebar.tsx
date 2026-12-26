@@ -337,6 +337,9 @@ export function projectSessionWorkspaces(
               title:
                 row.title ??
                 (selected ? activePromptTitle : null) ??
+                (row.lastPrompt
+                  ? sessionTitleFromPrompt(row.lastPrompt)
+                  : null) ??
                 t("New chat"),
             },
             row.updatedAt,
@@ -390,6 +393,9 @@ export function projectSessionWorkspaces(
               : backgroundPrompt
                 ? sessionTitleFromPrompt(backgroundPrompt)
                 : null) ??
+            (item.lastPrompt
+              ? sessionTitleFromPrompt(item.lastPrompt)
+              : null) ??
             (selected && sessionError ? item.sessionId : null) ??
             t("New session"),
           lastPrompt: item.lastPrompt ?? null,

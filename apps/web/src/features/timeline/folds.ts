@@ -94,6 +94,8 @@ const TARGET_KEYS = [
   "file",
   "url",
   "query",
+  "workflow",
+  "topic",
   "pattern",
   "name",
 ] as const;
