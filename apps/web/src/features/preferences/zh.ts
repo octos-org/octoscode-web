@@ -3087,6 +3087,18 @@ const catalog: Readonly<Record<string, string>> = {
   "Filter by sensitivity": "按密级筛选",
   "1 page · {words} words": "1 页 · {words} 词",
   "1 chunk · {words} words": "1 个片段 · {words} 词",
+  "Octos Skill workflows": "Octos 技能工作流",
+  "Editable PPTX Deck": "可编辑 PPTX 演示稿",
+  "Use installed pptx / office skill to generate a real editable .pptx presentation":
+    "调用已安装的 pptx / office 技能生成真正可编辑的 .pptx 文件",
+  "Deep Research Report": "深度调研报告",
+  "Combine notebook sources with multi-round web deep-research & citations":
+    "结合笔记本资料与多轮深度网页调研，生成双源引用报告",
+  "Financial Analysis & Model": "财务分析与估值模型",
+  "Run statements, variance bridges, cash forecasts, and DCF valuation via financial-analysis skill":
+    "调用 financial-analysis 技能完成财报核对、预算差异、现金流预测与 DCF 估值",
+  "Runs in Sources + tools mode — deselect Confidential/Restricted sources before running external web research.":
+    "将在「来源 + 工具」模式下运行；执行外部网页调研前请先取消勾选机密/绝密来源。",
 };
 
 export default catalog;

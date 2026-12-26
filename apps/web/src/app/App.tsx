@@ -3601,7 +3601,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const handleGenerateStudioPreset = (preset: StudioPreset) => {
     if (!session.opened || activeTurnId || !notebook.canWrite) return;
     notebook.activateNotebook();
-    notebook.setGroundingMode("strict_sources");
+    notebook.setGroundingMode(preset.groundingMode);
+    notebookTurnSelectionRef.current = {
+      sessionId: session.opened.session_id,
+      selection:
+        preset.groundingMode === "hybrid" &&
+        notebook.selectedSourceIds.length === 0
+          ? null
+          : {
+              groundingMode: preset.groundingMode,
+              sourceIds: notebook.selectedSourceIds,
+            },
+    };
     pendingStudioRef.current = {
       sessionId: session.opened.session_id,
       titlePrefix: preset.titlePrefix,

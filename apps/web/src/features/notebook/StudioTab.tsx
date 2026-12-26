@@ -4,9 +4,11 @@ import type {
   NotebookNoteRecord,
 } from "@octos-org/octoscode-client/protocol";
 import {
+  AlertTriangleIcon,
   BookOpenIcon,
   CopyIcon,
   DownloadIcon,
+  GlobeIcon,
   LayersIcon,
   SparkIcon,
   StickyNoteIcon,
@@ -14,7 +16,9 @@ import {
 import { useUiText } from "../preferences/ui-text.tsx";
 import { CitationContext } from "./citation-context.ts";
 import { CitationStrip } from "./CitationStrip.tsx";
+import { isSensitiveLabel, highestSensitivity } from "./SensitivityBadge.tsx";
 import {
+  SKILL_STUDIO_PRESETS,
   STUDIO_PRESETS,
   stripStudioPrefix,
   studioBadgeForTitle,
@@ -59,8 +63,12 @@ function presetIcon(id: StudioPreset["id"]) {
   switch (id) {
     case "briefing":
       return <BookOpenIcon size={15} />;
+    case "deep_research":
+      return <GlobeIcon size={15} />;
     case "comparison":
     case "deck_outline":
+    case "pptx_deck":
+    case "financial_analysis":
       return <LayersIcon size={15} />;
     default:
       return <SparkIcon size={15} />;
@@ -87,6 +95,16 @@ export function StudioTab({
     notebook.selectedSourceIds.length > 0 &&
     !turnRunning &&
     !notebook.busy;
+  const canRunSkillPreset = (preset: StudioPreset) =>
+    notebook.canWrite &&
+    !turnRunning &&
+    !notebook.busy &&
+    (!preset.requiresSources || notebook.selectedSourceIds.length > 0);
+  const activeSensitive = isSensitiveLabel(
+    highestSensitivity(
+      notebook.sources.filter((s) => s.selected && s.status === "ready"),
+    ) ?? undefined,
+  );
 
   const studioOutputs: readonly NotebookNoteRecord[] = notebook.notes.filter(
     (note) => studioBadgeForTitle(note.title) !== null,
@@ -143,6 +161,51 @@ export function StudioTab({
               <span className={styles.presetIcon}>{presetIcon(preset.id)}</span>
               <strong className={styles.presetTitle}>{t(preset.title)}</strong>
             </span>
+            <span className={styles.presetDesc}>{t(preset.description)}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className={styles.sectionHeader}>
+        <span className={styles.sectionLabel}>
+          <LayersIcon size={14} />
+          <strong>{t("Octos Skill workflows")}</strong>
+        </span>
+        <span className={styles.skillModePill}>{t("Sources + tools")}</span>
+      </div>
+      {activeSensitive ? (
+        <p className={styles.skillWarn} role="note">
+          <AlertTriangleIcon size={13} />
+          {t(
+            "Runs in Sources + tools mode — deselect Confidential/Restricted sources before running external web research.",
+          )}
+        </p>
+      ) : null}
+      <div
+        className={styles.presetGrid}
+        role="group"
+        aria-label={t("Octos Skill workflows")}
+      >
+        {SKILL_STUDIO_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            className={styles.presetCard}
+            disabled={!canRunSkillPreset(preset)}
+            title={
+              preset.requiresSources && notebook.selectedSourceIds.length === 0
+                ? t("Add or select at least one source first")
+                : t(preset.description)
+            }
+            onClick={() => onGeneratePreset(preset)}
+          >
+            <span className={styles.presetHead}>
+              <span className={styles.presetIcon}>{presetIcon(preset.id)}</span>
+              <strong className={styles.presetTitle}>{t(preset.title)}</strong>
+            </span>
+            {preset.skillName ? (
+              <span className={styles.skillTag}>{preset.skillName}</span>
+            ) : null}
             <span className={styles.presetDesc}>{t(preset.description)}</span>
           </button>
         ))}

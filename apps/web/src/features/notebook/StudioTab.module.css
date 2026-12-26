@@ -116,6 +116,43 @@
   font-size: var(--dsw-font-size-xs);
 }
 
+.skillModePill {
+  padding: 1px 7px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-xs);
+}
+
+.skillTag {
+  display: inline-flex;
+  width: fit-content;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dsw-specific-bubble);
+  color: var(--dsw-alias-state-business-primary);
+  font-family: var(--dsw-font-family-code);
+  font-size: var(--dsw-font-size-micro);
+}
+
+.skillWarn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-state-warning-text);
+  border-radius: var(--dsw-radius-sm);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-warning-text) 10%,
+    transparent
+  );
+  color: var(--dsw-alias-state-warning-text);
+  font-size: var(--dsw-font-size-xs);
+  line-height: 1.4;
+}
+
 .empty {
   margin: 0;
   padding: var(--dsw-space-4);
