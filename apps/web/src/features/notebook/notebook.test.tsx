@@ -118,6 +118,7 @@ function mockController(
     promoteNote: async () => undefined,
     pinnedEntryIds: new Set(),
     markEntryPinned: () => undefined,
+    mediaProxy: async () => null,
     refresh: async () => undefined,
     ...overrides,
   };

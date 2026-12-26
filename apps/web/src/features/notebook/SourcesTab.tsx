@@ -37,7 +37,7 @@ interface SourcesTabProps {
 }
 
 const ACCEPTED_FILES =
-  ".pdf,.docx,.pptx,.xlsx,.md,.markdown,.txt,.csv,.tsv,.json,.html,.htm,.ts,.tsx,.js,.jsx,.py,.rs,.yaml,.yml,.toml";
+  ".pdf,.docx,.pptx,.xlsx,.md,.markdown,.txt,.csv,.tsv,.json,.html,.htm,.ts,.tsx,.js,.jsx,.py,.rs,.yaml,.yml,.toml,.wav,.mp3,.m4a,.ogg,.webm,.flac";
 
 function sourceIcon(source: NotebookSourceRecord) {
   switch (source.kind) {

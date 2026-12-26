@@ -83,6 +83,54 @@
   border-color: var(--dsw-alias-state-business-primary);
 }
 
+.asrBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--dsw-space-3) 4px;
+}
+
+.asrBtn,
+.asrUploadBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--dsw-font-size-xs);
+  white-space: nowrap;
+}
+
+.asrBtn:hover:not(:disabled),
+.asrUploadBtn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.asrBtnActive {
+  border-color: var(--dsw-alias-state-error-text);
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-text);
+}
+
+.asrBtn:disabled,
+.asrUploadBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.asrError {
+  color: var(--dsw-alias-state-error-text);
+  font-size: var(--dsw-font-size-xs);
+}
+
 .filePicker p {
   margin: 0;
   padding: 9px 12px;

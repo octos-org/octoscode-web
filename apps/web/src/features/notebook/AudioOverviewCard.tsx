@@ -1,0 +1,699 @@
+import { useEffect, useId, useRef, useState } from "react";
+import type {
+  PodcastTurnInput,
+  VoiceRecord,
+} from "@octos-org/octoscode-client/media-proxy";
+import {
+  DownloadIcon,
+  SparkIcon,
+  TrashIcon,
+  UploadIcon,
+} from "../../ui/Icon.tsx";
+import { useUiText } from "../preferences/ui-text.tsx";
+import type { NotebookController } from "./use-notebook.ts";
+import styles from "./AudioOverviewCard.module.css";
+
+export interface AudioOverviewCardProps {
+  notebook: NotebookController;
+  language: "en" | "zh";
+  turnRunning: boolean;
+  /** Optional external markdown (e.g. a saved Studio deliverable) pushed via "Listen". */
+  seedContent?: { title: string; markdown: string; nonce: number } | null;
+  onRunAgentPodcast: () => void;
+}
+
+interface GeneratedEpisode {
+  title: string;
+  objectUrl: string;
+  filename: string;
+  durationSec: number | null;
+  turnCount: number;
+  hostALabel: string;
+  hostBLabel: string;
+  turns: PodcastTurnInput[];
+}
+
+function cleanSpokenText(raw: string): string {
+  return raw
+    .replace(/\[[0-9:,\s-]+\]/g, "")
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/[#*_`>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function draftDialogueFromMarkdown(
+  title: string,
+  markdown: string,
+  lang: "en" | "zh",
+): string {
+  const lines = markdown
+    .split(/\n+/)
+    .map((line) => cleanSpokenText(line))
+    .filter((line) => line.length >= 16);
+  const picks = lines.slice(0, 6);
+
+  if (lang === "zh") {
+    const out = [
+      `Host A: 大家好，欢迎收听今天的笔记本深度音频概览，本期主题是《${title}》。`,
+      `Host B: 我们直接看资料里的核心要点。${picks[0] ?? "这份文档梳理了最关键的事实脉络与风险点。"}`,
+    ];
+    picks.slice(1, 5).forEach((snippet, idx) => {
+      const speaker = idx % 2 === 0 ? "Host A" : "Host B";
+      const lead =
+        idx === 0
+          ? "这里还有一个非常值得关注的细节："
+          : idx === 1
+            ? "补充一点关键依据："
+            : idx === 2
+              ? "从实际影响来看，"
+              : "总结起来，";
+      out.push(`${speaker}: ${lead}${snippet.slice(0, 140)}`);
+    });
+    out.push(
+      "Host A: 感谢收听本期智能笔记本播客，完整引用和原文页码可以在左侧来源栏随时核验。",
+    );
+    return out.join("\n");
+  }
+
+  const out = [
+    `Host A: Welcome to today's NotebookLM Audio Overview covering ${title}.`,
+    `Host B: Let's jump straight into the core takeaway. ${picks[0] ?? "The source lays out the main evidence and operational risks."}`,
+  ];
+  picks.slice(1, 5).forEach((snippet, idx) => {
+    const speaker = idx % 2 === 0 ? "Host A" : "Host B";
+    out.push(`${speaker}: ${snippet.slice(0, 160)}`);
+  });
+  out.push(
+    "Host A: That wraps up this Audio Overview. Click any citation in the notebook to inspect the original page.",
+  );
+  return out.join("\n");
+}
+
+function parseDialogueScript(
+  script: string,
+  hostAVoice: string,
+  hostBVoice: string,
+): PodcastTurnInput[] {
+  const turns: PodcastTurnInput[] = [];
+  let nextIsA = true;
+  for (const rawLine of script.split(/\n+/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const match =
+      /^(Host\s*A|Host\s*B|主持[人]?A|主持[人]?B|A|B)\s*[:：]\s*(.+)$/i.exec(
+        line,
+      );
+    if (match) {
+      const label = match[1]!.toUpperCase();
+      const text = cleanSpokenText(match[2]!);
+      if (!text) continue;
+      const isB = label.endsWith("B");
+      turns.push({
+        speaker: isB ? "Host B" : "Host A",
+        voice: isB ? hostBVoice : hostAVoice,
+        text,
+      });
+      nextIsA = isB;
+    } else {
+      const text = cleanSpokenText(line);
+      if (!text) continue;
+      turns.push({
+        speaker: nextIsA ? "Host A" : "Host B",
+        voice: nextIsA ? hostAVoice : hostBVoice,
+        text,
+      });
+      nextIsA = !nextIsA;
+    }
+  }
+  return turns;
+}
+
+function formatDuration(sec: number | null): string {
+  if (sec === null || !Number.isFinite(sec) || sec <= 0) return "";
+  const total = Math.round(sec);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/**
+ * NotebookLM-style Audio Overview & Voice Cloning card inside StudioTab.
+ * Lazy-loaded with StudioTab so initial JS/CSS budgets remain untouched.
+ */
+export function AudioOverviewCard({
+  notebook,
+  language,
+  turnRunning,
+  seedContent,
+  onRunAgentPodcast,
+}: AudioOverviewCardProps) {
+  const t = useUiText();
+  const hostAId = useId();
+  const hostBId = useId();
+  const cloneNameId = useId();
+  const cloneLangId = useId();
+  const scriptId = useId();
+
+  const [voices, setVoices] = useState<VoiceRecord[]>([]);
+  const [voicesReady, setVoicesReady] = useState(false);
+  const [hostAVoice, setHostAVoice] = useState(
+    language === "zh" ? "host_a" : "ellen",
+  );
+  const [hostBVoice, setHostBVoice] = useState("host_b");
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const [cloneName, setCloneName] = useState("");
+  const [cloneLang, setCloneLang] = useState<"Chinese" | "English">(
+    language === "zh" ? "Chinese" : "English",
+  );
+  const [cloneClip, setCloneClip] = useState<{
+    blob: Blob;
+    filename: string;
+  } | null>(null);
+  const [recordingClone, setRecordingClone] = useState(false);
+  const [cloneBusy, setCloneBusy] = useState(false);
+  const [scriptOpen, setScriptOpen] = useState(false);
+  const [scriptDraft, setScriptDraft] = useState("");
+  const [synthesizing, setSynthesizing] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [episode, setEpisode] = useState<GeneratedEpisode | null>(null);
+
+  const cloneRecorderRef = useRef<MediaRecorder | null>(null);
+  const cloneStreamRef = useRef<MediaStream | null>(null);
+  const cloneChunksRef = useRef<Blob[]>([]);
+  const cloneFileRef = useRef<HTMLInputElement>(null);
+  const prevUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void notebook
+      .mediaProxy()
+      .then((api) => (api ? api.listVoices() : []))
+      .then((list) => {
+        if (!active) return;
+        setVoices(list);
+        setVoicesReady(true);
+      })
+      .catch(() => {
+        if (active) setVoicesReady(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [notebook.mediaProxy]);
+
+  useEffect(() => {
+    return () => {
+      if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
+      cloneStreamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!seedContent) return;
+    const drafted = draftDialogueFromMarkdown(
+      seedContent.title,
+      seedContent.markdown,
+      language,
+    );
+    setScriptDraft(drafted);
+    setScriptOpen(true);
+    setError(null);
+  }, [seedContent?.nonce]);
+
+  const reloadVoices = async () => {
+    const api = await notebook.mediaProxy();
+    if (!api) return;
+    const list = await api.listVoices();
+    setVoices(list);
+    setVoicesReady(true);
+  };
+
+  async function toggleCloneRecord() {
+    if (recordingClone) {
+      cloneRecorderRef.current?.stop();
+      return;
+    }
+    setError(null);
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setError(
+        t(
+          "Browser microphone recording is unavailable; upload an audio clip instead.",
+        ),
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      cloneStreamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      cloneChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) cloneChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        cloneStreamRef.current = null;
+        cloneRecorderRef.current = null;
+        const type = recorder.mimeType || "audio/webm";
+        const blob = new Blob(cloneChunksRef.current, { type });
+        cloneChunksRef.current = [];
+        setRecordingClone(false);
+        if (blob.size > 0) {
+          setCloneClip({
+            blob,
+            filename: `clone-sample-${Date.now()}.webm`,
+          });
+        }
+      };
+      cloneRecorderRef.current = recorder;
+      setRecordingClone(true);
+      recorder.start();
+    } catch {
+      setRecordingClone(false);
+      setError(
+        t("Microphone access was denied. Check your browser permissions."),
+      );
+    }
+  }
+
+  async function submitVoiceClone() {
+    if (!cloneClip || !cloneName.trim()) return;
+    setCloneBusy(true);
+    setError(null);
+    try {
+      const api = await notebook.mediaProxy();
+      if (!api) throw new Error(t("Server connection is not ready"));
+      const registered = await api.registerVoice({
+        audio: cloneClip.blob,
+        filename: cloneClip.filename,
+        name: cloneName.trim(),
+        lang: cloneLang,
+      });
+      await reloadVoices();
+      setHostAVoice(registered.id);
+      setCloneName("");
+      setCloneClip(null);
+      setCloneOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Voice cloning failed"));
+    } finally {
+      setCloneBusy(false);
+    }
+  }
+
+  async function handleDeleteVoice(id: string) {
+    setError(null);
+    try {
+      const api = await notebook.mediaProxy();
+      if (!api) return;
+      await api.deleteVoice(id);
+      await reloadVoices();
+      if (hostAVoice === id) setHostAVoice("host_a");
+      if (hostBVoice === id) setHostBVoice("host_b");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : t("Failed to remove voice"),
+      );
+    }
+  }
+
+  async function synthesizePodcast() {
+    setSynthesizing(true);
+    setError(null);
+    try {
+      const api = await notebook.mediaProxy();
+      if (!api) throw new Error(t("Server connection is not ready"));
+
+      let script = scriptDraft.trim();
+      let episodeTitle = seedContent?.title || t("Notebook Audio Overview");
+
+      if (!script) {
+        const selectedSources = notebook.sources.filter(
+          (s) => s.selected && s.status === "ready",
+        );
+        if (selectedSources.length === 0) {
+          throw new Error(
+            t("Select at least one source or enter a dialogue script first."),
+          );
+        }
+        episodeTitle = selectedSources[0]!.title;
+        const chunkRes = await notebook.readSourceChunks({
+          sourceId: selectedSources[0]!.id,
+          offset: 0,
+          limit: 4,
+        });
+        const excerpt = (chunkRes?.chunks ?? [])
+          .map((c) => c.snippet)
+          .join("\n\n");
+        script = draftDialogueFromMarkdown(episodeTitle, excerpt, language);
+        setScriptDraft(script);
+      }
+
+      const turns = parseDialogueScript(script, hostAVoice, hostBVoice);
+      if (turns.length === 0) {
+        throw new Error(t("Dialogue script has no speakable lines."));
+      }
+
+      const result = await api.generatePodcast({
+        turns,
+        pause_ms: 300,
+        response_format: "mp3",
+        title: episodeTitle,
+      });
+      const blob = await api.fetchMediaBlob(result.handle);
+      const objectUrl = URL.createObjectURL(blob);
+      if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
+      prevUrlRef.current = objectUrl;
+
+      const labelFor = (id: string) =>
+        voices.find((v) => v.id === id)?.name ?? id;
+      setEpisode({
+        title: episodeTitle,
+        objectUrl,
+        filename: result.filename,
+        durationSec: result.duration_sec ?? null,
+        turnCount: result.turn_count,
+        hostALabel: labelFor(hostAVoice),
+        hostBLabel: labelFor(hostBVoice),
+        turns,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : t("Podcast synthesis failed"),
+      );
+    } finally {
+      setSynthesizing(false);
+    }
+  }
+
+  const customVoices = voices.filter((v) => !v.builtin);
+  const voiceOptions =
+    voices.length > 0
+      ? voices
+      : [
+          {
+            id: "host_a",
+            name: "Host A (Default)",
+            lang: "Chinese",
+            builtin: true,
+          },
+          {
+            id: "host_b",
+            name: "Host B (Default)",
+            lang: "Chinese",
+            builtin: true,
+          },
+          {
+            id: "ellen",
+            name: "Ellen (Built-in)",
+            lang: "English",
+            builtin: true,
+          },
+        ];
+
+  return (
+    <section
+      className={styles.card}
+      aria-label={t("Audio Overview & Voice Clone")}
+    >
+      <div className={styles.topRow}>
+        <div className={styles.titleRow}>
+          <span className={styles.waveBadge} aria-hidden="true">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M3 12v3a9 9 0 0 0 18 0v-3" />
+              <path d="M4 13h2v6H4zM18 13h2v6h-2z" />
+            </svg>
+          </span>
+          <div>
+            <strong className={styles.title}>{t("Audio Overview")}</strong>
+            <span className={styles.sub}>
+              {t("Two-host NotebookLM podcast · Qwen3-TTS voice cloning")}
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className={styles.ghostBtn}
+          aria-expanded={cloneOpen}
+          onClick={() => setCloneOpen((v) => !v)}
+        >
+          {cloneOpen ? t("Close clone") : t("Clone voice")}
+        </button>
+      </div>
+
+      <div className={styles.voiceGrid}>
+        <label className={styles.voiceField} htmlFor={hostAId}>
+          <span>{t("Host A")}</span>
+          <select
+            id={hostAId}
+            className={styles.select}
+            value={hostAVoice}
+            onChange={(e) => setHostAVoice(e.target.value)}
+          >
+            {voiceOptions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} {!v.builtin ? "★" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.voiceField} htmlFor={hostBId}>
+          <span>{t("Host B")}</span>
+          <select
+            id={hostBId}
+            className={styles.select}
+            value={hostBVoice}
+            onChange={(e) => setHostBVoice(e.target.value)}
+          >
+            {voiceOptions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} {!v.builtin ? "★" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {cloneOpen ? (
+        <div className={styles.cloneDrawer}>
+          <div className={styles.cloneFields}>
+            <input
+              id={cloneNameId}
+              type="text"
+              className={styles.input}
+              placeholder={t("Voice name (e.g. Executive Host)")}
+              value={cloneName}
+              onChange={(e) => setCloneName(e.target.value)}
+            />
+            <select
+              id={cloneLangId}
+              className={styles.select}
+              aria-label={t("Voice language")}
+              value={cloneLang}
+              onChange={(e) =>
+                setCloneLang(
+                  e.target.value === "English" ? "English" : "Chinese",
+                )
+              }
+            >
+              <option value="Chinese">{t("Chinese")}</option>
+              <option value="English">{t("English")}</option>
+            </select>
+          </div>
+          <div className={styles.cloneActions}>
+            <button
+              type="button"
+              className={
+                recordingClone
+                  ? `${styles.secondaryBtn} ${styles.recordingBtn}`
+                  : styles.secondaryBtn
+              }
+              disabled={cloneBusy}
+              onClick={() => void toggleCloneRecord()}
+            >
+              {recordingClone ? t("Stop sample") : t("Record 5–15s")}
+            </button>
+            <input
+              ref={cloneFileRef}
+              type="file"
+              hidden
+              accept=".wav,.mp3,.m4a,.ogg,.webm,.flac,audio/*"
+              aria-label={t("Upload voice reference clip")}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) setCloneClip({ blob: f, filename: f.name });
+              }}
+            />
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              disabled={cloneBusy}
+              onClick={() => cloneFileRef.current?.click()}
+            >
+              <UploadIcon size={12} />
+              {cloneClip ? cloneClip.filename.slice(0, 18) : t("Upload clip")}
+            </button>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              disabled={cloneBusy || !cloneClip || !cloneName.trim()}
+              onClick={() => void submitVoiceClone()}
+            >
+              {cloneBusy ? t("Cloning…") : t("Register voice")}
+            </button>
+          </div>
+          {customVoices.length > 0 ? (
+            <ul className={styles.cloneList}>
+              {customVoices.map((v) => (
+                <li key={v.id} className={styles.cloneItem}>
+                  <span>
+                    ★ {v.name} ({v.lang}
+                    {v.duration_sec ? ` · ${v.duration_sec}s` : ""})
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    aria-label={t("Delete voice {name}", { name: v.name })}
+                    onClick={() => void handleDeleteVoice(v.id)}
+                  >
+                    <TrashIcon size={12} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className={styles.actionRow}>
+        <button
+          type="button"
+          className={styles.primaryBtn}
+          disabled={
+            synthesizing ||
+            (!scriptDraft.trim() && notebook.selectedSourceIds.length === 0)
+          }
+          onClick={() => void synthesizePodcast()}
+        >
+          {synthesizing ? t("Synthesizing MP3…") : t("Generate podcast")}
+        </button>
+        <button
+          type="button"
+          className={styles.secondaryBtn}
+          disabled={
+            turnRunning ||
+            notebook.busy ||
+            !notebook.canWrite ||
+            notebook.selectedSourceIds.length === 0
+          }
+          title={t(
+            "Ask Octos to write a deep cited dialogue script and generate a full podcast via podcast-voice skill",
+          )}
+          onClick={onRunAgentPodcast}
+        >
+          <SparkIcon size={12} />
+          {t("AI full episode")}
+        </button>
+        <button
+          type="button"
+          className={styles.ghostBtn}
+          aria-expanded={scriptOpen}
+          onClick={() => setScriptOpen((v) => !v)}
+        >
+          {scriptOpen ? t("Hide script") : t("Script")}
+        </button>
+      </div>
+
+      {scriptOpen ? (
+        <div className={styles.scriptBox}>
+          <label htmlFor={scriptId} className="sr-only">
+            {t("Podcast dialogue script")}
+          </label>
+          <textarea
+            id={scriptId}
+            className={styles.textarea}
+            rows={5}
+            placeholder={t(
+              "Host A: Opening line...\nHost B: Response grounded in sources...",
+            )}
+            value={scriptDraft}
+            onChange={(e) => setScriptDraft(e.target.value)}
+          />
+        </div>
+      ) : null}
+
+      {error ? (
+        <p className={styles.errorText} role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {episode ? (
+        <div className={styles.playerBox}>
+          <div className={styles.playerMeta}>
+            <strong className={styles.playerTitle}>{episode.title}</strong>
+            <span className={styles.durationPill}>
+              {formatDuration(episode.durationSec) ||
+                `${episode.turnCount} turns`}
+            </span>
+          </div>
+          <audio
+            className={styles.audio}
+            controls
+            preload="metadata"
+            src={episode.objectUrl}
+          />
+          <div className={styles.playerFoot}>
+            <span className={styles.voicePair}>
+              {episode.hostALabel} · {episode.hostBLabel}
+            </span>
+            <div className={styles.playerLinks}>
+              <button
+                type="button"
+                className={styles.ghostBtn}
+                onClick={() => setShowTranscript((v) => !v)}
+              >
+                {showTranscript ? t("Hide transcript") : t("Transcript")}
+              </button>
+              <a
+                className={styles.downloadLink}
+                href={episode.objectUrl}
+                download={episode.filename}
+              >
+                <DownloadIcon size={12} />
+                MP3
+              </a>
+            </div>
+          </div>
+          {showTranscript ? (
+            <ol className={styles.transcript}>
+              {episode.turns.map((turn, i) => (
+                <li key={i}>
+                  <strong>{turn.speaker ?? "Host"}:</strong> {turn.text}
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </div>
+      ) : !voicesReady ? (
+        <p className={styles.mutedNote}>
+          {t(
+            "Connect OCTOS_TTS_URL to enable instant two-host audio & voice cloning.",
+          )}
+        </p>
+      ) : null}
+    </section>
+  );
+}

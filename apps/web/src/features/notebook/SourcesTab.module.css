@@ -113,10 +113,12 @@
 .removeConfirmBtn,
 .scopeBtn {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
   min-height: var(--dsw-control-h-sm);
   padding: 0 var(--dsw-space-2);
+  white-space: nowrap;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-sm);
   background: transparent;
@@ -241,7 +243,13 @@
 
 .searchRow {
   display: flex;
+  min-width: 0;
   gap: var(--dsw-space-1);
+}
+
+.searchRow .input {
+  min-width: 0;
+  flex: 1;
 }
 
 .scopeRow {

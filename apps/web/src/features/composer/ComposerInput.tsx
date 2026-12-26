@@ -3,6 +3,7 @@ import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
 import { clearVimPending, reduceVimEdit, resetVimMode } from "./vim-edit.ts";
 import { PhoneDictation } from "./PhoneDictation.tsx";
+import { VoiceInputBar } from "./VoiceInputBar.tsx";
 import {
   useFileMentions,
   WorkspaceReferencePicker,
@@ -48,6 +49,9 @@ interface ComposerInputProps {
   onQueue?(): void;
   onSendPendingNow?(): void;
   onInterrupt(): void;
+  onTranscribeAudio?:
+    | ((audio: Blob, filename: string, language: string) => Promise<string>)
+    | undefined;
 }
 
 /** Cold, browser-only editing. The captured parent still owns all admission. */
@@ -331,6 +335,19 @@ export function ComposerInput(props: ComposerInputProps) {
         aria-activedescendant={mentions.selectedId ?? props.selectedCommandId}
         rows={3}
       />
+      {props.onTranscribeAudio && !props.disabled ? (
+        <VoiceInputBar
+          language={language}
+          disabled={props.disabled}
+          onTranscribe={props.onTranscribeAudio}
+          onTranscript={(text) => {
+            const draft = textarea.current?.value ?? props.value;
+            props.onChange(
+              draft + (draft && !/\s$/.test(draft) ? " " : "") + text,
+            );
+          }}
+        />
+      ) : null}
       {props.phoneDictation && !props.disabled && (
         <PhoneDictation
           key={JSON.stringify([props.recordKey, language])}

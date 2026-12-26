@@ -8190,6 +8190,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           if (conversation.interruptible)
                             void conversation.interrupt();
                         }}
+                        onTranscribeAudio={
+                          protocol.client
+                            ? async (audio, filename, language) => {
+                                const proxy =
+                                  await protocol.client!.mediaProxyCommands();
+                                const res = await proxy.transcribeAudio(
+                                  audio,
+                                  filename,
+                                  language,
+                                );
+                                return res.text;
+                              }
+                            : undefined
+                        }
                         placeholder={
                           (session.connected || session.opened) &&
                           codingCapabilities.turnStartAvailable

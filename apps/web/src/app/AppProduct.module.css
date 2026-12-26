@@ -163,6 +163,8 @@
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   padding: 0 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;

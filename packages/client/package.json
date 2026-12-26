@@ -16,6 +16,7 @@
     "./team": "./src/team.ts",
     "./team-management": "./src/team-management.ts",
     "./media": "./src/media.ts",
+    "./media-proxy": "./src/media-proxy.ts",
     "./server-url": "./src/server-url.ts",
     "./goals": "./src/goals.ts",
     "./admin": "./src/admin.ts",

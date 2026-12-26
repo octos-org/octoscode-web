@@ -1,10 +1,13 @@
 .inspector {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--dsw-space-3);
   padding: var(--dsw-space-3);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
+  overflow: hidden;
 }
 
 .header {
@@ -100,14 +103,16 @@
 
 .actionRow {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--dsw-space-2);
+  gap: var(--dsw-space-1);
 }
 
 .confirmGroup {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: var(--dsw-space-1);
 }
 
@@ -115,10 +120,12 @@
 .primaryButton,
 .dangerButton {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
   min-height: 28px;
   padding: 0 var(--dsw-space-2);
+  white-space: nowrap;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-sm);
   background: transparent;

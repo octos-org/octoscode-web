@@ -8,7 +8,9 @@ export interface StudioPreset {
     | "timeline"
     | "comparison"
     | "deck_outline"
+    | "podcast_episode"
     | "pptx_deck"
+    | "interactive_website"
     | "deep_research"
     | "financial_analysis";
   title: string;
@@ -102,32 +104,60 @@ export const STUDIO_PRESETS: readonly StudioPreset[] = [
 
 export const SKILL_STUDIO_PRESETS: readonly StudioPreset[] = [
   {
+    id: "podcast_episode",
+    title: "AI Podcast Episode",
+    description:
+      "Read podcast-voice skill to script a grounded two-host episode and render MP3",
+    titlePrefix: "[Studio: Podcast]",
+    groundingMode: "hybrid",
+    skillName: "podcast-voice",
+    requiresSources: true,
+    promptEn:
+      "Read `podcast-voice/SKILL.md` and use `notebook_retrieve` to script a grounded 8–12 turn two-host NotebookLM podcast from the active sources, then synthesize `output/podcast.mp3` via `$OCTOS_TTS_URL/v1/audio/podcast`. Return the saved audio path, voices used, and the written dialogue transcript with [N] inline citations.",
+    promptZh:
+      "请先读取 `podcast-voice/SKILL.md` 并结合 `notebook_retrieve`，围绕当前选中的笔记本资料撰写一段 8–12 轮双人对话播客脚本，并调用 `$OCTOS_TTS_URL/v1/audio/podcast` 合成保存 `output/podcast.mp3`；回复中提供音频路径、所用音色以及附带 [N] 行内引用的完整逐字稿。",
+  },
+  {
     id: "pptx_deck",
     title: "Editable PPTX Deck",
     description:
-      "Use installed pptx / office skill to generate a real editable .pptx presentation",
+      "Use pptx / office & image-gen skills to build an editable .pptx deck",
     titlePrefix: "[Studio: PPTX Deck]",
     groundingMode: "hybrid",
     skillName: "pptx",
     requiresSources: true,
     promptEn:
-      "Use the installed `pptx` / `office` Octos skill (`octos-office` MCP) together with `notebook_retrieve` to synthesize the active notebook sources into an executive-ready, natively editable `.pptx` deck saved in the workspace. Cite source facts inline with [N] in your summary and report the delivered `.pptx` file path.",
+      "Read `pptx/SKILL.md` (and `image-gen/SKILL.md` if cover artwork helps) and use `octos-office` MCP with `notebook_retrieve` to synthesize the active notebook sources into an executive-ready, natively editable `.pptx` deck saved in the workspace. Cite source facts inline with [N] in your summary and report the delivered `.pptx` file path.",
     promptZh:
-      "请结合已安装的 `pptx` / `office` Octos 技能（`octos-office` MCP）与 `notebook_retrieve`，基于当前选中的笔记本资料生成一份可直接编辑的高管 `.pptx` 演示文稿并保存到工作区；在回复摘要中附带 [N] 行内引用并给出交付的 `.pptx` 文件路径。",
+      "请先读取 `pptx/SKILL.md`（如需封面配图可按需读取 `image-gen/SKILL.md`），结合 `octos-office` MCP 与 `notebook_retrieve`，基于当前选中的笔记本资料生成一份可直接编辑的高管 `.pptx` 演示文稿并保存到工作区；在回复摘要中附带 [N] 行内引用并给出交付的 `.pptx` 文件路径。",
+  },
+  {
+    id: "interactive_website",
+    title: "Interactive Website & Publish",
+    description:
+      "Build a cited interactive HTML microsite ready to preview or publish",
+    titlePrefix: "[Studio: Website]",
+    groundingMode: "hybrid",
+    skillName: "web-publish",
+    requiresSources: true,
+    promptEn:
+      "Read `web-publish/SKILL.md` and use `notebook_retrieve` to build a responsive, offline-capable interactive HTML microsite saved to `site/index.html` with KPI cards, filterable tables or charts, light/dark toggle, and clickable [N] source citations linked to an evidence appendix. Report the workspace path and how to publish when ready.",
+    promptZh:
+      "请先读取 `web-publish/SKILL.md` 并结合 `notebook_retrieve`，基于当前选中资料构建一个可离线打开的响应式交互网页 `site/index.html`（含核心指标卡、可筛选表格/图表、深浅色切换与可点击 [N] 来源证据附录），汇报文件路径并说明发布方式。",
   },
   {
     id: "deep_research",
     title: "Deep Research Report",
     description:
-      "Combine notebook sources with multi-round web deep-research & citations",
+      "Run multi-round web deep_research workflow cross-checked with notebook sources",
     titlePrefix: "[Studio: Deep Research]",
     groundingMode: "hybrid",
     skillName: "deep-research",
     requiresSources: false,
     promptEn:
-      "Use the installed `deep-research` / `web-tools` Octos skill alongside `notebook_retrieve` to run a structured multi-round research investigation that cross-checks our active notebook sources against authoritative external references. Deliver a cited executive research report separating internal source citations [N] from external web URLs.",
+      'Read `deep-research/SKILL.md`, gather active notebook evidence with `notebook_retrieve`, and call `workflow_run` with `driver: "web-tools"` and `workflow: "deep_research"` to cross-check against authoritative external sources. Deliver a cited executive research report separating internal source citations [N] from external web URLs.',
     promptZh:
-      "请结合已安装的 `deep-research` / `web-tools` Octos 技能与 `notebook_retrieve`，围绕当前笔记本资料开展多轮深度调研与外部交叉验证，输出带引用的深度研究报告，清晰区分内部来源引用 [N] 与外部权威链接。",
+      '请先读取 `deep-research/SKILL.md`，用 `notebook_retrieve` 提取当前笔记本资料，并调用 `workflow_run`（`driver: "web-tools"`, `workflow: "deep_research"`）开展多轮深度调研与外部交叉验证，输出清晰区分内部引用 [N] 与外部权威链接的研究报告。',
   },
   {
     id: "financial_analysis",
@@ -139,9 +169,9 @@ export const SKILL_STUDIO_PRESETS: readonly StudioPreset[] = [
     skillName: "financial-analysis",
     requiresSources: true,
     promptEn:
-      "Follow the installed `financial-analysis` Octos skill (`SKILL.md` and its `finance.py` / `valuation.py` / `workbook.py` helpers) together with `notebook_retrieve` to analyze all financial statements, metrics, budgets, cash flows, or valuation inputs from the active notebook sources. Produce a reconciled management summary with inline [N] citations, variance/margin tables, and an `.xlsx` analysis workbook when structured figures are available.",
+      "Read `financial-analysis/SKILL.md` and use `notebook_retrieve` to analyze financial statements, metrics, budgets, cash flows, or valuation inputs from the active notebook sources. Produce a reconciled management summary with inline [N] citations, variance/margin tables, and an `.xlsx` analysis workbook when structured figures are available.",
     promptZh:
-      "请遵循已安装的 `financial-analysis` Octos 技能（`SKILL.md` 及 `finance.py`/`valuation.py`/`workbook.py` 辅助工具）并配合 `notebook_retrieve`，对当前选中资料中的财务报表、指标、预算差异、现金流或估值输入进行严谨分析与核对，输出带 [N] 行内引用的管理层分析摘要、差异/利润率对比表，并在具备结构化数据时交付可复算的 `.xlsx` 分析工作簿。",
+      "请先读取 `financial-analysis/SKILL.md` 并配合 `notebook_retrieve`，对当前选中资料中的财务报表、指标、预算差异、现金流或估值输入进行核对与建模，输出带 [N] 行内引用的管理层摘要、差异/利润率对比表，并在具备结构化数据时交付可复算的 `.xlsx` 工作簿。",
   },
 ];
 

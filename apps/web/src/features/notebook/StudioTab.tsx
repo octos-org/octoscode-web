@@ -14,6 +14,7 @@ import {
   StickyNoteIcon,
 } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { AudioOverviewCard } from "./AudioOverviewCard.tsx";
 import { CitationContext } from "./citation-context.ts";
 import { CitationStrip } from "./CitationStrip.tsx";
 import { isSensitiveLabel, highestSensitivity } from "./SensitivityBadge.tsx";
@@ -64,6 +65,7 @@ function presetIcon(id: StudioPreset["id"]) {
     case "briefing":
       return <BookOpenIcon size={15} />;
     case "deep_research":
+    case "interactive_website":
       return <GlobeIcon size={15} />;
     case "comparison":
     case "deck_outline":
@@ -82,6 +84,7 @@ function presetIcon(id: StudioPreset["id"]) {
  */
 export function StudioTab({
   notebook,
+  language,
   turnRunning,
   onGeneratePreset,
   onSelectCitation,
@@ -89,6 +92,11 @@ export function StudioTab({
   const t = useUiText();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [audioSeed, setAudioSeed] = useState<{
+    title: string;
+    markdown: string;
+    nonce: number;
+  } | null>(null);
 
   const canGenerate =
     notebook.canWrite &&
@@ -120,8 +128,22 @@ export function StudioTab({
     });
   };
 
+  const podcastPreset = SKILL_STUDIO_PRESETS.find(
+    (p) => p.id === "podcast_episode",
+  );
+
   return (
     <div className={styles.root}>
+      <AudioOverviewCard
+        notebook={notebook}
+        language={language}
+        turnRunning={turnRunning}
+        seedContent={audioSeed}
+        onRunAgentPodcast={() => {
+          if (podcastPreset) onGeneratePreset(podcastPreset);
+        }}
+      />
+
       <div className={styles.header}>
         <div className={styles.headingRow}>
           <SparkIcon size={15} className={styles.accentIcon} />
@@ -290,6 +312,20 @@ export function StudioTab({
                 />
 
                 <div className={styles.outputActions}>
+                  <button
+                    type="button"
+                    className={styles.actionButton}
+                    onClick={() =>
+                      setAudioSeed({
+                        title: cleanTitle,
+                        markdown: note.content_markdown,
+                        nonce: Date.now(),
+                      })
+                    }
+                  >
+                    <SparkIcon size={13} />
+                    {t("Listen")}
+                  </button>
                   <button
                     type="button"
                     className={styles.actionButton}

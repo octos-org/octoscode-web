@@ -3103,6 +3103,67 @@ const catalog: Readonly<Record<string, string>> = {
   "Switch to English": "切换到英文",
   "Switch to light mode": "切换到浅色模式",
   "Switch to dark mode": "切换到深色模式",
+  "Voice input": "语音输入",
+  "Voice input (ASR)": "语音输入（ASR 转写）",
+  "Stop & transcribe": "停止并转写",
+  "Stop recording and transcribe": "停止录音并转写",
+  "Audio clip": "导入语音",
+  "Transcribe audio clip": "上传音频文件转写",
+  "Transcribe an audio file into the prompt": "上传音频文件并转写到输入框",
+  "Voice transcription failed": "语音转写失败",
+  "Browser microphone recording is unavailable; upload an audio clip instead.":
+    "当前浏览器无法调用麦克风录音，请改用上传音频片段。",
+  "Audio Overview": "音频播客概览",
+  "Audio Overview & Voice Clone": "音频播客与音色克隆",
+  "Two-host NotebookLM podcast · Qwen3-TTS voice cloning":
+    "双人 NotebookLM 风格播客 · 支持 Qwen3-TTS 音色克隆",
+  "Clone voice": "克隆音色",
+  "Close clone": "收起克隆",
+  "Host A": "主持人 A",
+  "Host B": "主持人 B",
+  "Voice name (e.g. Executive Host)": "音色名称（如：高管主播）",
+  "Voice language": "音色语种",
+  Chinese: "中文",
+  "Record 5–15s": "录制 5–15 秒",
+  "Stop sample": "停止录制",
+  "Upload clip": "上传音频样音",
+  "Upload voice reference clip": "上传声音克隆参考音频",
+  "Register voice": "注册克隆音色",
+  "Cloning…": "正在克隆…",
+  "Voice cloning failed": "音色克隆失败",
+  "Delete voice {name}": "删除音色 {name}",
+  "Failed to remove voice": "删除音色失败",
+  "Generate podcast": "合成双人播客",
+  "Synthesizing MP3…": "正在合成 MP3…",
+  "AI full episode": "AI 深度播客",
+  "Ask Octos to write a deep cited dialogue script and generate a full podcast via podcast-voice skill":
+    "调用 podcast-voice 技能基于来源撰写带引用的双人播客脚本并生成音频",
+  Script: "编辑脚本",
+  "Hide script": "收起脚本",
+  "Podcast dialogue script": "播客对话脚本",
+  "Host A: Opening line...\nHost B: Response grounded in sources...":
+    "Host A: 开场白...\nHost B: 结合资料的回应...",
+  Transcript: "逐字稿",
+  "Hide transcript": "收起逐字稿",
+  "Notebook Audio Overview": "笔记本音频概览",
+  "Select at least one source or enter a dialogue script first.":
+    "请先勾选至少一份来源，或输入播客对话脚本。",
+  "Dialogue script has no speakable lines.": "对话脚本没有可朗读的台词。",
+  "Podcast synthesis failed": "播客合成失败",
+  "Server connection is not ready": "服务端连接尚未就绪",
+  "Connect OCTOS_TTS_URL to enable instant two-host audio & voice cloning.":
+    "配置 OCTOS_TTS_URL 后即可开启双人播客合成与音色克隆。",
+  Listen: "听播客",
+  "AI Podcast Episode": "AI 深度播客",
+  "Read podcast-voice skill to script a grounded two-host episode and render MP3":
+    "调用 podcast-voice 技能基于资料撰写双人脚本并合成 MP3",
+  "Use pptx / office & image-gen skills to build an editable .pptx deck":
+    "结合 pptx / office 与 image-gen 技能生成可编辑 .pptx 演示稿",
+  "Interactive Website & Publish": "交互网页与发布",
+  "Build a cited interactive HTML microsite ready to preview or publish":
+    "构建带可点击引用的响应式交互 HTML 网站并支持一键发布",
+  "Run multi-round web deep_research workflow cross-checked with notebook sources":
+    "调用多轮网页 deep_research 工作流并与笔记本来源交叉核验",
 };
 
 export default catalog;

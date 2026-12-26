@@ -12,6 +12,7 @@ import {
   type OctosUiClient,
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
+import type { MediaProxyCommands } from "@octos-org/octoscode-client/media-proxy";
 import { errorMessage } from "../../shared/errors.ts";
 import {
   extractPdfPages,
@@ -128,6 +129,7 @@ export interface NotebookController {
   promoteNote: (noteId: string) => Promise<void>;
   pinnedEntryIds: ReadonlySet<string>;
   markEntryPinned: (entryId: string) => void;
+  mediaProxy: () => Promise<MediaProxyCommands | null>;
   refresh: () => Promise<void>;
 }
 
@@ -795,6 +797,11 @@ export function useNotebook({
     });
   }, []);
 
+  const mediaProxy = useCallback(async () => {
+    if (!client) return null;
+    return client.mediaProxyCommands();
+  }, [client]);
+
   return {
     available,
     active,
@@ -848,6 +855,7 @@ export function useNotebook({
     promoteNote,
     pinnedEntryIds,
     markEntryPinned,
+    mediaProxy,
     refresh,
   };
 }

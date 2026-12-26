@@ -815,6 +815,17 @@ export class OctosUiClient {
     };
   }
 
+  /** Authenticated multimodal proxy (ASR, TTS, voice cloning, podcast, image gen). */
+  async mediaProxyCommands() {
+    const { createMediaProxyCommands } = await import("./media-proxy.ts");
+    return createMediaProxyCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
   /** Session-scoped Notebook sources, retrieval, and notes (`notebook.v1`). */
   async notebookCommands(sessionId: string) {
     const { createNotebookCommands } = await import("./notebook.ts");
