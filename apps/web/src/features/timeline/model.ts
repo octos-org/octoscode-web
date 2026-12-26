@@ -16,6 +16,7 @@ import {
   type TimelineEntry,
   type TimelineKind,
   type TimelineStatus,
+  type TimelineTurnUsage,
 } from "./entry-model.ts";
 import { structuredWritePath, writtenArtifactPath } from "./artifact-tools.ts";
 
@@ -183,6 +184,10 @@ export function timelineFromHydrate(
       role === "user" &&
       turnId !== undefined &&
       userInputsByTurn.get(turnId) === 1;
+    const turnUsage =
+      role === "assistant" && message.usage
+        ? projectionUsageParts(message.usage)
+        : undefined;
     hydrateEntry({
       id: soleUserOfTurn ? `user:${turnId}` : `hydrated:${stableId}`,
       kind:
@@ -206,6 +211,7 @@ export function timelineFromHydrate(
         ? { unavailableMedia: message.unavailable_media }
         : {}),
       ...(message.citations?.length ? { citations: message.citations } : {}),
+      ...(turnUsage ? { turnUsage } : {}),
       // Chat rows carry attachments; system rows keep paths in their text.
       ...(role === "user" || role === "assistant"
         ? { body: message.content, ...withMedia(message.media) }
@@ -1051,7 +1057,7 @@ export function settleTimelineTurn(
   turnId: string,
   outcome: string,
   body = "",
-  usage?: { input: number; output: number },
+  usage?: TimelineTurnUsage,
   errorCode?: string,
 ): TimelineEntry[] {
   const previousTerminal = entries.find(
@@ -1464,7 +1470,9 @@ function failoverReason(reason: string): string {
 
 function legacyUsageParts(
   value: Record<string, unknown>,
-): { input: number; output: number } | undefined {
+): TimelineTurnUsage | undefined {
+  const nested = projectionUsageParts(value.usage);
+  if (nested) return nested;
   const input = typeof value.tokens_in === "number" ? value.tokens_in : null;
   const output = typeof value.tokens_out === "number" ? value.tokens_out : null;
   return input === null && output === null
@@ -1472,23 +1480,59 @@ function legacyUsageParts(
     : { input: input ?? 0, output: output ?? 0 };
 }
 
-function projectionUsageParts(
-  value: unknown,
-): { input: number; output: number } | undefined {
+function projectionUsageParts(value: unknown): TimelineTurnUsage | undefined {
   if (!isRecord(value)) return undefined;
   const input =
     typeof value.input_tokens === "number" ? value.input_tokens : null;
   const output =
     typeof value.output_tokens === "number" ? value.output_tokens : null;
-  return input === null && output === null
-    ? undefined
-    : { input: input ?? 0, output: output ?? 0 };
+  const cacheRead =
+    typeof value.cache_read_tokens === "number"
+      ? value.cache_read_tokens
+      : undefined;
+  const cacheWrite =
+    typeof value.cache_write_tokens === "number"
+      ? value.cache_write_tokens
+      : undefined;
+  const semanticBoundaryId =
+    typeof value.semantic_boundary_id === "string" && value.semantic_boundary_id
+      ? value.semantic_boundary_id
+      : undefined;
+  const semanticRestoredTokens =
+    typeof value.semantic_restored_tokens === "number"
+      ? value.semantic_restored_tokens
+      : undefined;
+  const semanticAnchorCount =
+    typeof value.semantic_anchor_count === "number"
+      ? value.semantic_anchor_count
+      : undefined;
+  const tokPerS =
+    typeof value.tok_per_s === "number" && Number.isFinite(value.tok_per_s)
+      ? value.tok_per_s
+      : undefined;
+  if (
+    input === null &&
+    output === null &&
+    cacheRead === undefined &&
+    semanticRestoredTokens === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    input: input ?? 0,
+    output: output ?? 0,
+    ...(cacheRead !== undefined ? { cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+    ...(semanticBoundaryId !== undefined ? { semanticBoundaryId } : {}),
+    ...(semanticRestoredTokens !== undefined ? { semanticRestoredTokens } : {}),
+    ...(semanticAnchorCount !== undefined ? { semanticAnchorCount } : {}),
+    ...(tokPerS !== undefined ? { tokPerS } : {}),
+  };
 }
 
 function usageText(value: Record<string, unknown>): string {
-  const input = typeof value.tokens_in === "number" ? value.tokens_in : null;
-  const output = typeof value.tokens_out === "number" ? value.tokens_out : null;
-  return input === null && output === null
-    ? "The server settled this turn."
-    : `${input ?? 0} in · ${output ?? 0} out`;
+  const parts = legacyUsageParts(value);
+  return parts
+    ? `${parts.input} in · ${parts.output} out`
+    : "The server settled this turn.";
 }

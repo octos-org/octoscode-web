@@ -592,6 +592,17 @@ export interface SessionHydrateParams {
   >;
 }
 
+export interface TurnUsageMetrics {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  semantic_boundary_id?: string;
+  semantic_restored_tokens?: number;
+  semantic_anchor_count?: number;
+  tok_per_s?: number;
+}
+
 export interface HydratedMessage {
   seq: number;
   role: string;
@@ -609,6 +620,7 @@ export interface HydratedMessage {
   media: string[];
   unavailable_media?: string[];
   citations?: readonly CitationRef[];
+  usage?: TurnUsageMetrics;
 }
 
 export type TurnLifecycleState =

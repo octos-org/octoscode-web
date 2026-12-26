@@ -34,6 +34,7 @@ import { toolPreviewPrefix } from "./tool-preview.ts";
 import { isCommandTool, toolTitle } from "./tool-presentation.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { TurnSummary } from "./TurnSummary.tsx";
+import { kvCacheBadgeStats } from "./turn-summary.ts";
 import { recoveredFailuresByTurn } from "./turn-summary.ts";
 import {
   terminalEntriesByTurn,
@@ -1000,6 +1001,21 @@ function DefaultEntry({
           ...(entry.turnId ? { turnId: entry.turnId } : {}),
         }
       : undefined);
+  const kv =
+    entry.kind === "assistant" && !running
+      ? kvCacheBadgeStats(entry.turnUsage)
+      : null;
+  const kvTitle = kv
+    ? [
+        kv.boundaryId ? t("Anchor {id}", { id: kv.boundaryId }) : null,
+        kv.anchorCount !== undefined
+          ? t("{count} anchors", { count: kv.anchorCount })
+          : null,
+        kv.tokPerS !== undefined ? `${kv.tokPerS.toFixed(1)} tok/s` : null,
+      ]
+        .filter((part): part is string => Boolean(part))
+        .join(" · ") || undefined
+    : undefined;
   return (
     <article
       data-timeline-entry={entry.id}
@@ -1097,10 +1113,21 @@ function DefaultEntry({
             onSelect={onSelectCitation}
           />
         ) : null}
-        {onEditMessage ||
+        {kv ||
+        onEditMessage ||
         (onSaveTemplate && entry.kind === "user") ||
         (onPinToNote && entry.kind === "assistant" && !running) ? (
           <div className={styles.messageActions}>
+            {kv ? (
+              <span className={styles.kvBadge} title={kvTitle}>
+                {kv.hitPercent !== null
+                  ? t("KV hit {percent}% · {tokens}", {
+                      percent: kv.hitPercent,
+                      tokens: kv.compactTokens,
+                    })
+                  : t("KV cache {tokens}", { tokens: kv.compactTokens })}
+              </span>
+            ) : null}
             {onEditMessage && (
               <button
                 type="button"

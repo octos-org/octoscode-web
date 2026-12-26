@@ -27,6 +27,17 @@ export interface RecoveryPrompt {
   media: readonly TurnMedia[];
 }
 
+export interface TimelineTurnUsage {
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  semanticBoundaryId?: string;
+  semanticRestoredTokens?: number;
+  semanticAnchorCount?: number;
+  tokPerS?: number;
+}
+
 export interface TimelineEntry {
   id: string;
   kind: TimelineKind;
@@ -57,7 +68,7 @@ export interface TimelineEntry {
   failedBeforeWork?: true;
   /** The original upload references, before Core replaces them with landed paths. */
   submittedMedia?: readonly TurnMedia[];
-  turnUsage?: { input: number; output: number } | undefined;
+  turnUsage?: TimelineTurnUsage | undefined;
   toolArguments?: string | undefined;
   /** Explicit terminal state from this owner's hydrate/live lifecycle. */
   textTerminal?: "completed" | "errored" | "interrupted";

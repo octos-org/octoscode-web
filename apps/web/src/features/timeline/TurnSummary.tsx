@@ -5,7 +5,7 @@ import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { useState, type ReactNode } from "react";
 import type { RecoveryPrompt, TimelineEntry } from "./entry-model.ts";
 import { failedTurnAction, turnFailureReason } from "./turn-recovery.ts";
-import { summarizeTurn } from "./turn-summary.ts";
+import { kvCacheBadgeStats, summarizeTurn } from "./turn-summary.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./TurnSummary.module.css";
 import { FailureDetails } from "../error/ErrorNotice.tsx";
@@ -60,6 +60,18 @@ export function TurnSummary({
     terminal,
   );
   const seconds = summary.seconds ?? detailSeconds;
+  const kv = kvCacheBadgeStats(summary.usage);
+  const kvTitle = kv
+    ? [
+        kv.boundaryId ? t("Anchor {id}", { id: kv.boundaryId }) : null,
+        kv.anchorCount !== undefined
+          ? t("{count} anchors", { count: kv.anchorCount })
+          : null,
+        kv.tokPerS !== undefined ? `${kv.tokPerS.toFixed(1)} tok/s` : null,
+      ]
+        .filter((part): part is string => Boolean(part))
+        .join(" · ") || undefined
+    : undefined;
   const recorded = summary.changedFiles.length + summary.unlistedChanges;
   const failed = terminal.status === "error";
   const outcome =
@@ -132,6 +144,16 @@ export function TurnSummary({
           {seconds !== undefined ? (
             <span>{t("Duration {seconds}s", { seconds })}</span>
           ) : null}
+          {kv ? (
+            <span className={styles.kvBadge} title={kvTitle}>
+              {kv.hitPercent !== null
+                ? t("KV hit {percent}% · {tokens}", {
+                    percent: kv.hitPercent,
+                    tokens: kv.compactTokens,
+                  })
+                : t("KV cache {tokens}", { tokens: kv.compactTokens })}
+            </span>
+          ) : null}
           {summary.retriedSteps ? (
             <span className={styles.retried}>
               {t(
@@ -186,7 +208,20 @@ export function TurnSummary({
         ) : null}
         {summary.usage ? (
           <p className={styles.meta}>
-            {t("{input} tokens in · {output} tokens out", summary.usage)}
+            {t("{input} tokens in · {output} tokens out", {
+              input: summary.usage.input,
+              output: summary.usage.output,
+            })}
+            {kv
+              ? ` · ${
+                  kv.hitPercent !== null
+                    ? t("KV hit {percent}% · {tokens}", {
+                        percent: kv.hitPercent,
+                        tokens: kv.compactTokens,
+                      })
+                    : t("KV cache {tokens}", { tokens: kv.compactTokens })
+                }${kvTitle ? ` (${kvTitle})` : ""}`
+              : ""}
           </p>
         ) : null}
         {undo?.({ turnId, changed: recorded > 0 || summary.changesUnknown })}

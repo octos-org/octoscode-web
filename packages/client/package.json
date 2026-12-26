@@ -23,7 +23,8 @@
     "./onboarding": "./src/onboarding.ts",
     "./workspace-browse": "./src/workspace-browse.ts",
     "./session-files": "./src/session-files.ts",
-    "./notebook": "./src/notebook.ts"
+    "./notebook": "./src/notebook.ts",
+    "./oasp-anchors": "./src/oasp-anchors.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -465,8 +465,29 @@ section.toolBlock > .toolHeader {
 .messageActions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--dsw-space-2);
   margin-top: var(--dsw-space-1);
+}
+
+.kvBadge {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-end: auto;
+  padding: 1px 8px;
+  border: 1px solid
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 26%, transparent);
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 10%,
+    transparent
+  );
+  color: var(--dsw-alias-state-business-primary);
+  font-size: var(--dsw-font-size-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
 }
 
 .editMessage {

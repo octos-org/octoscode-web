@@ -3756,6 +3756,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       planAvailable={planAvailable}
       plan={livePlan}
       finishedPlan={finishedPlan}
+      oaspClient={protocol.client}
+      sessionId={session.opened?.session_id ?? null}
+      onOpenForkedSession={(forked) => {
+        void moveToProductSession(
+          workspaceSessionKey(
+            forked.workspace_root,
+            forked.profile_id,
+            forked.session_id,
+          ),
+        );
+      }}
       delivered={deliveredFiles}
       editCommands={deliveredTextCommands}
       mayEdit={mayEditDeliveredText}
@@ -9435,6 +9446,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             initialSnapshot={liveContext}
             usage={workspaceProduct.state.tokenCost}
             turnBusy={runtimeMutationBlocked}
+            onOpenForkedSession={(forked) => {
+              void moveToProductSession(
+                workspaceSessionKey(
+                  forked.workspace_root,
+                  forked.profile_id,
+                  forked.session_id,
+                ),
+              );
+            }}
             onClose={() => setContextOpen(false)}
           />
         </Suspense>

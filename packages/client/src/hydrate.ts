@@ -14,6 +14,7 @@ import type {
   ImGroupSender,
   ProjectionEnvelopeV2,
   SessionHydrateResult,
+  TurnUsageMetrics,
 } from "./types.ts";
 import {
   copyOptionalStrings,
@@ -87,6 +88,7 @@ export function parseSessionHydrateResult(
         }
       }
       const citations = parseCitationList(raw.citations);
+      const usage = parseTurnUsage(raw.usage);
       messages.push({
         seq: raw.seq,
         role: raw.role,
@@ -95,6 +97,7 @@ export function parseSessionHydrateResult(
         media,
         ...(unavailable.length ? { unavailable_media: unavailable } : {}),
         ...(citations.length ? { citations } : {}),
+        ...(usage ? { usage } : {}),
         ...(typeof raw.turn_id === "string" ? { turn_id: raw.turn_id } : {}),
         ...(typeof raw.id === "string" ? { message_id: raw.id } : {}),
         ...(typeof raw.reasoning === "string" && raw.reasoning
@@ -316,6 +319,7 @@ function parseHydratedMessage(value: unknown): HydratedMessage | null {
   ) {
     return null;
   }
+  const usage = parseTurnUsage(value.usage);
   return {
     seq: value.seq,
     role: value.role,
@@ -325,7 +329,64 @@ function parseHydratedMessage(value: unknown): HydratedMessage | null {
       ? { is_error: value.is_error }
       : {}),
     media: (value.media as string[] | undefined) ?? [],
+    ...(usage ? { usage } : {}),
     ...copyOptionalStrings(value, optionalStrings),
+  };
+}
+
+function parseTurnUsage(value: unknown): TurnUsageMetrics | undefined {
+  if (!isRecord(value)) return undefined;
+  const input =
+    typeof value.input_tokens === "number" ? value.input_tokens : null;
+  const output =
+    typeof value.output_tokens === "number" ? value.output_tokens : null;
+  const cacheRead =
+    typeof value.cache_read_tokens === "number"
+      ? value.cache_read_tokens
+      : undefined;
+  const cacheWrite =
+    typeof value.cache_write_tokens === "number"
+      ? value.cache_write_tokens
+      : undefined;
+  const semanticBoundaryId =
+    typeof value.semantic_boundary_id === "string" && value.semantic_boundary_id
+      ? value.semantic_boundary_id
+      : undefined;
+  const semanticRestored =
+    typeof value.semantic_restored_tokens === "number"
+      ? value.semantic_restored_tokens
+      : undefined;
+  const semanticAnchors =
+    typeof value.semantic_anchor_count === "number"
+      ? value.semantic_anchor_count
+      : undefined;
+  const tokPerS =
+    typeof value.tok_per_s === "number" && Number.isFinite(value.tok_per_s)
+      ? value.tok_per_s
+      : undefined;
+  if (
+    input === null &&
+    output === null &&
+    cacheRead === undefined &&
+    semanticRestored === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    input_tokens: input ?? 0,
+    output_tokens: output ?? 0,
+    ...(cacheRead !== undefined ? { cache_read_tokens: cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cache_write_tokens: cacheWrite } : {}),
+    ...(semanticBoundaryId !== undefined
+      ? { semantic_boundary_id: semanticBoundaryId }
+      : {}),
+    ...(semanticRestored !== undefined
+      ? { semantic_restored_tokens: semanticRestored }
+      : {}),
+    ...(semanticAnchors !== undefined
+      ? { semantic_anchor_count: semanticAnchors }
+      : {}),
+    ...(tokPerS !== undefined ? { tok_per_s: tokPerS } : {}),
   };
 }
 

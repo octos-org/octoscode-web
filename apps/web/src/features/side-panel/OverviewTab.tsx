@@ -1,11 +1,20 @@
+import { lazy, Suspense } from "react";
 import type {
+  OctosUiClient,
   PlanItem,
   PlanItemStatus,
   PlanUpdated,
 } from "@octos-org/octoscode-client/protocol";
+import type { OaspAnchorForkSession } from "@octos-org/octoscode-client/oasp-anchors";
 import { CheckIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./SessionPanelTabs.module.css";
+
+const OaspAnchorsCard = lazy(() =>
+  import("../context/OaspAnchorsCard.tsx").then(({ OaspAnchorsCard }) => ({
+    default: OaspAnchorsCard,
+  })),
+);
 
 export interface OverviewTabProps {
   planAvailable: boolean;
@@ -13,6 +22,10 @@ export interface OverviewTabProps {
   plan: PlanUpdated | null;
   /** The last plan this view saw, after its turn ended. */
   finishedPlan: PlanUpdated | null;
+  oaspClient?: OctosUiClient | null | undefined;
+  sessionId?: string | null | undefined;
+  turnRunning?: boolean | undefined;
+  onOpenForkedSession?: ((session: OaspAnchorForkSession) => void) | undefined;
 }
 
 export function planProgress(items: readonly PlanItem[]) {
@@ -115,6 +128,18 @@ export function OverviewTab(props: OverviewTabProps) {
           </p>
         )}
       </section>
+      {props.oaspClient && props.sessionId ? (
+        <Suspense fallback={null}>
+          <OaspAnchorsCard
+            client={props.oaspClient}
+            sessionId={props.sessionId}
+            turnBusy={Boolean(props.turnRunning)}
+            compact
+            hideWhenUnavailable
+            onOpenForkedSession={props.onOpenForkedSession}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

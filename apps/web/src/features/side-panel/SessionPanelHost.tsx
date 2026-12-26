@@ -10,9 +10,11 @@ import type {
   CitationRef,
   DeliveredTextCommands,
   NotebookNoteRecord,
+  OctosUiClient,
   TurnCommitCommands,
   PlanUpdated,
 } from "@octos-org/octoscode-client/protocol";
+import type { OaspAnchorForkSession } from "@octos-org/octoscode-client/oasp-anchors";
 import type { StudioPreset } from "../notebook/studio-presets.ts";
 import type { NotebookController } from "../notebook/use-notebook.ts";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
@@ -94,6 +96,9 @@ export interface SessionPanelHostProps {
   planAvailable: boolean;
   plan: PlanUpdated | null;
   finishedPlan: PlanUpdated | null;
+  oaspClient?: OctosUiClient | null | undefined;
+  sessionId?: string | null | undefined;
+  onOpenForkedSession?: ((session: OaspAnchorForkSession) => void) | undefined;
 
   delivered: readonly string[];
   access: AttachmentAccess | null;
@@ -347,6 +352,10 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           planAvailable={props.planAvailable}
           plan={props.plan}
           finishedPlan={props.finishedPlan}
+          oaspClient={props.oaspClient}
+          sessionId={props.sessionId}
+          turnRunning={props.turnRunning}
+          onOpenForkedSession={props.onOpenForkedSession}
         />
       ) : props.tab === "files" ? (
         <FilesTab

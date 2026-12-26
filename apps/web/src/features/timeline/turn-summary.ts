@@ -1,8 +1,54 @@
 import { isCommandTool } from "./tool-presentation.ts";
 import { turnSeconds } from "./turn-receipt-source.ts";
-import type { TimelineEntry } from "./entry-model.ts";
+import type { TimelineEntry, TimelineTurnUsage } from "./entry-model.ts";
 import { toolTargetFull } from "./folds.ts";
 import { outputFileKey } from "./session-file-read.ts";
+
+export interface KvCacheBadgeStats {
+  cachedTokens: number;
+  hitPercent: number | null;
+  compactTokens: string;
+  boundaryId?: string;
+  anchorCount?: number;
+  tokPerS?: number;
+}
+
+export function formatCompactTokens(tokens: number): string {
+  if (tokens >= 1_000_000) {
+    return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  }
+  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
+  return String(tokens);
+}
+
+export function kvCacheBadgeStats(
+  usage: TimelineTurnUsage | undefined,
+): KvCacheBadgeStats | null {
+  if (!usage) return null;
+  const cachedTokens = Math.max(
+    usage.cacheRead ?? 0,
+    usage.semanticRestoredTokens ?? 0,
+  );
+  if (cachedTokens <= 0) return null;
+  // octos-llm reports `input` as uncached prompt tokens and `cacheRead` as cached tokens.
+  const totalPrompt = usage.input + (usage.cacheRead ?? cachedTokens);
+  const hitPercent =
+    totalPrompt > 0
+      ? Math.min(100, Math.round((cachedTokens / totalPrompt) * 100))
+      : null;
+  return {
+    cachedTokens,
+    hitPercent,
+    compactTokens: formatCompactTokens(cachedTokens),
+    ...(usage.semanticBoundaryId
+      ? { boundaryId: usage.semanticBoundaryId }
+      : {}),
+    ...(usage.semanticAnchorCount !== undefined
+      ? { anchorCount: usage.semanticAnchorCount }
+      : {}),
+    ...(usage.tokPerS !== undefined ? { tokPerS: usage.tokPerS } : {}),
+  };
+}
 
 export interface TurnSummaryData {
   seconds?: number | undefined;
@@ -16,7 +62,7 @@ export interface TurnSummaryData {
   failedSteps: number;
   /** Failed steps a later call of the same tool in the turn succeeded at. */
   retriedSteps: number;
-  usage?: { input: number; output: number } | undefined;
+  usage?: TimelineTurnUsage | undefined;
 }
 
 const FILE_PATH_KEYS = ["path", "file_path", "filepath", "filePath", "file"];

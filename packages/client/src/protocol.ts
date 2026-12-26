@@ -239,6 +239,7 @@ export type {
   SessionOpenParams,
   SessionOpenResult,
   TurnStartParams,
+  TurnUsageMetrics,
   UiCursor,
   UiProtocolCapabilities,
   UiProtocolVersion,

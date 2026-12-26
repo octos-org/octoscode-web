@@ -8,9 +8,11 @@ import {
   type TokenCostUpdate,
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
+import type { OaspAnchorForkSession } from "@octos-org/octoscode-client/oasp-anchors";
 import { boundedErrorMessage } from "../../shared/errors.ts";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ContextPanel } from "./ContextPanel.tsx";
+import { OaspAnchorsCard } from "./OaspAnchorsCard.tsx";
 import styles from "./ContextPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
@@ -21,6 +23,7 @@ interface Props {
   initialSnapshot: ContextSnapshot | null;
   usage: TokenCostUpdate | null;
   turnBusy: boolean;
+  onOpenForkedSession?: ((session: OaspAnchorForkSession) => void) | undefined;
   onClose: () => void;
 }
 
@@ -32,6 +35,7 @@ export function ContextDialog({
   initialSnapshot,
   usage,
   turnBusy,
+  onOpenForkedSession,
   onClose,
 }: Props) {
   const t = useUiText();
@@ -149,6 +153,15 @@ export function ContextDialog({
         mode={mode}
         onCompact={() => setConfirming(true)}
         onModeChange={(next) => void mutate(next)}
+      />
+      <OaspAnchorsCard
+        client={client}
+        sessionId={sessionId}
+        turnBusy={busy || turnBusy}
+        onOpenForkedSession={(forked) => {
+          onOpenForkedSession?.(forked);
+          onClose();
+        }}
       />
       {turnBusy ? (
         <p role="status">

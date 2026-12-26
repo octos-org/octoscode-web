@@ -826,6 +826,17 @@ export class OctosUiClient {
     });
   }
 
+  /** Session-scoped OASP v0.3.0 semantic KV & anchor management (`oasp.semantic.v1`). */
+  async oaspAnchorCommands() {
+    const { createOaspAnchorCommands } = await import("./oasp-anchors.ts");
+    return createOaspAnchorCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
   /** Session-scoped Notebook sources, retrieval, and notes (`notebook.v1`). */
   async notebookCommands(sessionId: string) {
     const { createNotebookCommands } = await import("./notebook.ts");
