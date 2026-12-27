@@ -1682,6 +1682,7 @@ export class OctosUiClient {
             ...(Array.isArray(payload.citations)
               ? { citations: payload.citations }
               : {}),
+            ...(Array.isArray(payload.media) ? { media: payload.media } : {}),
             ...(usage
               ? {
                   // Cached prompt tokens are part of the input here, as in 2.x.

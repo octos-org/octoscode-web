@@ -3661,10 +3661,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       if (!isRecord(event.params)) return;
       if (event.params.session_id !== currentSessionId) return;
       if (activeTurnIdRef.current) return;
+      const body = isRecord(event.params.payload)
+        ? event.params.payload
+        : event.params;
       const suggestion =
-        typeof event.params.suggestion === "string"
-          ? event.params.suggestion.trim()
-          : "";
+        typeof body.suggestion === "string" ? body.suggestion.trim() : "";
       if (!suggestion) return;
       setFollowUpSuggestion({
         sessionId: currentSessionId,
