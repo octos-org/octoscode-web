@@ -3266,6 +3266,7 @@ const catalog: Readonly<Record<string, string>> = {
   "{words} characters": "{words} 字",
   "Live thought stream": "实时思考动态",
   "Thinking milestones": "思考脉络",
+  "Use follow-up suggestion": "采纳追问建议",
 };
 
 export default catalog;

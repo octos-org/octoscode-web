@@ -32,6 +32,9 @@ interface ComposerInputProps {
   value: string;
   disabled: boolean;
   placeholder: string;
+  /** Contextual follow-up research prompt shown as ghost placeholder; Tab accepts it. */
+  followUpSuggestion?: string | null | undefined;
+  onDismissFollowUp?: (() => void) | undefined;
   /**
    * Honest refusal to send (T-0359): on the phone remote, a session the
    * server cannot run or that is read-only replaces the textarea with this
@@ -135,6 +138,14 @@ export function ComposerInput(props: ComposerInputProps) {
       {props.attachmentNotice.text}
     </p>
   );
+  const activeFollowUp =
+    !props.value &&
+    !props.disabled &&
+    !props.sendBlockedReason &&
+    !commandMode &&
+    props.followUpSuggestion?.trim()
+      ? props.followUpSuggestion.trim()
+      : null;
   if (props.sendBlockedReason) {
     return (
       <>
@@ -174,7 +185,7 @@ export function ComposerInput(props: ComposerInputProps) {
         }}
         value={props.value}
         disabled={props.disabled}
-        placeholder={props.placeholder}
+        placeholder={activeFollowUp ?? props.placeholder}
         aria-label={t("Message Octos")}
         data-vim-mode={vimMode ? mode.current.mode : "off"}
         onChange={(event) => {
@@ -222,6 +233,33 @@ export function ComposerInput(props: ComposerInputProps) {
             return;
           }
           const target = event.currentTarget;
+          if (
+            activeFollowUp &&
+            !event.repeat &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            !event.shiftKey
+          ) {
+            if (event.key === "Tab") {
+              event.preventDefault();
+              if (vimMode && mode.current.mode !== "insert") {
+                mode.current = {
+                  ...mode.current,
+                  mode: "insert",
+                  pending: null,
+                };
+                renderMode((n) => n + 1);
+              }
+              replace(activeFollowUp, activeFollowUp.length);
+              return;
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              props.onDismissFollowUp?.();
+              return;
+            }
+          }
           if (
             !props.commandCount &&
             !event.repeat &&
@@ -335,6 +373,18 @@ export function ComposerInput(props: ComposerInputProps) {
         aria-activedescendant={mentions.selectedId ?? props.selectedCommandId}
         rows={3}
       />
+      {activeFollowUp ? (
+        <div className={styles.followUpHint}>
+          <button
+            type="button"
+            className={styles.followUpChip}
+            onClick={() => replace(activeFollowUp, activeFollowUp.length)}
+          >
+            <kbd>Tab</kbd>
+            <span>{t("Use follow-up suggestion")}</span>
+          </button>
+        </div>
+      ) : null}
       {props.onTranscribeAudio && !props.disabled ? (
         <VoiceInputBar
           language={language}

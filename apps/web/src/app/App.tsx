@@ -8,7 +8,9 @@ import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
 import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
 import { useAppBadge } from "../features/desktop/app-badge.ts";
 import {
+  isRecord,
   SESSION_HISTORY_SEARCH,
+  TURN_FOLLOWUP_SUGGESTED,
   supportsSnapshotShares,
 } from "@octos-org/octoscode-client/protocol";
 import { GOAL_METHODS, type Goal } from "@octos-org/octoscode-client/goals";
@@ -3637,6 +3639,39 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     session.opened?.session_id,
     notebook,
   ]);
+
+  const [followUpSuggestion, setFollowUpSuggestion] = useState<{
+    sessionId: string;
+    text: string;
+  } | null>(null);
+  const activeTurnIdRef = useRef<string | null>(activeTurnId);
+  activeTurnIdRef.current = activeTurnId;
+  useEffect(() => {
+    setFollowUpSuggestion(null);
+  }, [session.opened?.session_id]);
+  useEffect(() => {
+    if (activeTurnId) setFollowUpSuggestion(null);
+  }, [activeTurnId]);
+  useEffect(() => {
+    const client = protocol.client;
+    const currentSessionId = session.opened?.session_id ?? null;
+    if (!client || !currentSessionId) return;
+    return client.subscribeNotifications((event) => {
+      if (event.method !== TURN_FOLLOWUP_SUGGESTED) return;
+      if (!isRecord(event.params)) return;
+      if (event.params.session_id !== currentSessionId) return;
+      if (activeTurnIdRef.current) return;
+      const suggestion =
+        typeof event.params.suggestion === "string"
+          ? event.params.suggestion.trim()
+          : "";
+      if (!suggestion) return;
+      setFollowUpSuggestion({
+        sessionId: currentSessionId,
+        text: suggestion,
+      });
+    });
+  }, [protocol.client, session.opened?.session_id]);
 
   // Automatically render newly produced previewable deliverables (.html, .md,
   // .pdf, .svg, images, media) in the desktop side panel when a live turn finishes.
@@ -8258,6 +8293,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           phoneSendBlockedReason ?? reviewerBlockedReason
                         }
                         value={draft}
+                        followUpSuggestion={
+                          !activeTurnId &&
+                          followUpSuggestion &&
+                          followUpSuggestion.sessionId ===
+                            session.opened?.session_id
+                            ? followUpSuggestion.text
+                            : null
+                        }
+                        onDismissFollowUp={() => setFollowUpSuggestion(null)}
                         onChange={(value) => {
                           draftRef.current = value;
                           setDraft(value);

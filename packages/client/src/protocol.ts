@@ -1,3 +1,5 @@
+export const TURN_FOLLOWUP_SUGGESTED = "turn/followup_suggested";
+
 export {
   SESSION_HISTORY_SEARCH,
   type HistoryHit,
