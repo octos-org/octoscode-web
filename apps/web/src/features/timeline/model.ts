@@ -648,11 +648,13 @@ export function foldNotification(
       });
     case CORE_UI_METHODS.TURN_COMPLETED: {
       const citations = parseCitationList(params.citations);
-      const withCitations = citations.length
+      const media = mediaOf(params.media);
+      let next = citations.length
         ? attachTurnCitations(entries, turnId, citations)
         : entries;
+      if (media.length) next = attachTurnMedia(next, turnId, media);
       return settleTimelineTurn(
-        withCitations,
+        next,
         turnId,
         "completed",
         usageText(params),
@@ -1117,6 +1119,24 @@ function attachTurnCitations(
   if (index < 0) return entries.slice();
   const updated = entries.slice();
   updated[index] = { ...updated[index]!, citations };
+  return updated;
+}
+
+function attachTurnMedia(
+  entries: readonly TimelineEntry[],
+  turnId: string,
+  media: readonly string[],
+): TimelineEntry[] {
+  const index = entries.findLastIndex(
+    (entry) => entry.turnId === turnId && entry.kind === "assistant",
+  );
+  if (index < 0) return entries.slice();
+  const updated = entries.slice();
+  const existing = updated[index]!.media ?? [];
+  updated[index] = {
+    ...updated[index]!,
+    media: [...new Set([...existing, ...media])],
+  };
   return updated;
 }
 

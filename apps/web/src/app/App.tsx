@@ -3474,7 +3474,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     () => [
       ...new Set(
         conversation.timeline.flatMap((entry) =>
-          entry.kind === "assistant" ? (entry.media ?? []) : [],
+          entry.kind === "assistant"
+            ? (entry.media ?? [])
+            : entry.deliveredPath
+              ? [entry.deliveredPath]
+              : [],
         ),
       ),
     ],

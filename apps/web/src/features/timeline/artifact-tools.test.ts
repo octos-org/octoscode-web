@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
 import { isInternalScratchPath } from "./artifact-tools.ts";
 import type { TimelineEntry } from "./entry-model.ts";
+import { foldNotification } from "./model.ts";
 import { summarizeTurn } from "./turn-summary.ts";
 
 describe("isInternalScratchPath", () => {
@@ -109,5 +111,30 @@ describe("summarizeTurn scratch filtering", () => {
       "research/asml-supply-chain/report.md",
     ]);
     expect(summary.outputFiles).toEqual([]);
+  });
+});
+
+describe("TURN_COMPLETED media attachment", () => {
+  it("attaches workflow deliverables to the live assistant entry on turn/completed", () => {
+    const base: TimelineEntry[] = [
+      {
+        id: "assistant:turn-1",
+        turnId: "turn-1",
+        kind: "assistant",
+        title: "Assistant",
+        status: "running",
+        body: "Done.",
+      },
+    ];
+    const next = foldNotification(base, {
+      jsonrpc: "2.0",
+      method: CORE_UI_METHODS.TURN_COMPLETED,
+      params: {
+        turn_id: "turn-1",
+        media: ["research/asml-supply-chain/report.md"],
+      },
+    });
+    const assistant = next.find((e) => e.id === "assistant:turn-1");
+    expect(assistant?.media).toEqual(["research/asml-supply-chain/report.md"]);
   });
 });
