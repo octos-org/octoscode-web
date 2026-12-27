@@ -62,4 +62,28 @@ describe("authenticated blob transport candidate", () => {
     expect(uploadedHandleForProfile(handle("p1/.."), "p1")).toBe(false);
     expect(uploadedHandleForProfile("/private/key", "p1")).toBe(false);
   });
+
+  it("distinguishes missing workspace files (404) from connection/permission failures", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("missing", { status: 404 }))
+      .mockResolvedValueOnce(new Response("boom", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const client = new OctosUiClient(options);
+      const commands = await client.mediaCommands(
+        options.sessionId,
+        options.profileId,
+        capabilities,
+      );
+      await expect(commands.download("gone.md")).rejects.toThrow(
+        "no longer in the workspace",
+      );
+      await expect(commands.download("err.md")).rejects.toThrow(
+        "Authenticated file transfer failed",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import { isCommandTool } from "./tool-presentation.ts";
+import { isInternalScratchPath } from "./artifact-tools.ts";
 import { turnSeconds } from "./turn-receipt-source.ts";
 import type { TimelineEntry, TimelineTurnUsage } from "./entry-model.ts";
 import { toolTargetFull } from "./folds.ts";
@@ -139,13 +140,15 @@ export function summarizeTurn(
   const changed = new Set(
     Array.from(changes?.keys() ?? [], (path) =>
       outputFileKey(path, workspaceRoot),
-    ),
+    ).filter((path) => !isInternalScratchPath(path, workspaceRoot)),
   );
   // One entry per file: a file the turn wrote by its relative path and sent
   // by its absolute one (T-0629) is listed once, as the workspace names it.
   const output = new Set<string>();
-  const addOutput = (path: string) =>
-    output.add(outputFileKey(path, workspaceRoot));
+  const addOutput = (path: string) => {
+    const key = outputFileKey(path, workspaceRoot);
+    if (!isInternalScratchPath(key, workspaceRoot)) output.add(key);
+  };
   const recovered = recoveredFailures(turn);
   let failedSteps = 0;
   let retriedSteps = 0;
@@ -169,8 +172,10 @@ export function summarizeTurn(
         : "");
     if (FILE_TOOLS.has(name)) {
       if (entry.status === "complete") {
-        if (target) changed.add(outputFileKey(target, workspaceRoot));
-        else changesUnknown = true;
+        if (target) {
+          const key = outputFileKey(target, workspaceRoot);
+          if (!isInternalScratchPath(key, workspaceRoot)) changed.add(key);
+        } else changesUnknown = true;
       }
     } else if (
       !READ_ONLY_TOOLS.has(name) &&
@@ -181,8 +186,10 @@ export function summarizeTurn(
       changesUnknown = true;
       const receipt = isCommandTool(name) ? commandReceipt(entry.body) : null;
       if (receipt) {
-        for (const path of receipt.paths)
-          changed.add(outputFileKey(path, workspaceRoot));
+        for (const path of receipt.paths) {
+          const key = outputFileKey(path, workspaceRoot);
+          if (!isInternalScratchPath(key, workspaceRoot)) changed.add(key);
+        }
         unlistedChanges += Math.max(0, receipt.count - receipt.paths.length);
       }
     }

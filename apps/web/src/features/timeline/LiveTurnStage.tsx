@@ -32,6 +32,7 @@ interface LiveTurnStageProps {
   detailsOpen: boolean;
   onToggleDetails: (open: boolean) => void;
   onInspectEntry: (entryId: string) => void;
+  workspaceRoot?: string | undefined;
   /** Optional chat label (e.g. Activity) shown when settled. */
   label?: string | undefined;
   /** Underlying full tool + reasoning inspector blocks rendered when details are expanded. */
@@ -90,6 +91,7 @@ export function LiveTurnStage({
   detailsOpen,
   onToggleDetails,
   onInspectEntry,
+  workspaceRoot,
   label,
   children,
 }: LiveTurnStageProps) {
@@ -106,8 +108,9 @@ export function LiveTurnStage({
         turnEnded,
         hasAssistantProse,
         nowMs,
+        workspaceRoot,
       }),
-    [all, recovered, turnEnded, hasAssistantProse, nowMs],
+    [all, recovered, turnEnded, hasAssistantProse, nowMs, workspaceRoot],
   );
 
   // Tick elapsed counter cleanly at 1Hz only while this turn is live.

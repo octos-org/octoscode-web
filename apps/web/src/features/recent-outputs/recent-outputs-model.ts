@@ -10,6 +10,7 @@ import {
   type ArtifactKind,
 } from "../artifact-preview/artifact-kind.ts";
 import { attachmentName } from "../timeline/attachments.ts";
+import { isInternalScratchPath } from "../timeline/artifact-tools.ts";
 
 type RecentOutputCategory =
   "document" | "code" | "data" | "image" | "media" | "other";
@@ -174,7 +175,8 @@ function extractSessionDeliveries(
     const deliveredAtMs = parseTimestampMs(message.persisted_at);
     for (const rawRef of media) {
       const reference = typeof rawRef === "string" ? rawRef.trim() : "";
-      if (!reference) continue;
+      if (!reference || isInternalScratchPath(reference, session.workspaceRoot))
+        continue;
       const name = attachmentName(reference);
       const kind = artifactKind(reference);
       const category = categoryOfArtifactKind(kind);

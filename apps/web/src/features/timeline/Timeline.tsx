@@ -29,6 +29,7 @@ import { COLLAPSED_ALL, type FoldState } from "./folds.ts";
 import { KineticThinkingBlock } from "./KineticThinkingBlock.tsx";
 import { toolPreviewPrefix } from "./tool-preview.ts";
 import { isCommandTool, toolTitle } from "./tool-presentation.ts";
+import { isInternalScratchPath } from "./artifact-tools.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { TurnSummary } from "./TurnSummary.tsx";
 import { kvCacheBadgeStats } from "./turn-summary.ts";
@@ -456,6 +457,7 @@ export const Timeline = memo(function Timeline({
             onToggleFold={toggleFold}
             onSetFold={setFold}
             workspaceFileReadAvailable={workspaceFileReadAvailable}
+            workspaceRoot={workspaceRoot}
             label={chat ? t("Activity") : undefined}
           />
         ) : item.attention ? (
@@ -467,6 +469,7 @@ export const Timeline = memo(function Timeline({
             expanded={true}
             onToggleFold={toggleFold}
             workspaceFileReadAvailable={workspaceFileReadAvailable}
+            workspaceRoot={workspaceRoot}
           />
         ) : (
           <ReplyCodeMode key={item.entry.id} value={chat ? "chat" : "code"}>
@@ -620,6 +623,7 @@ function ReasoningBlock(props: FoldableBlockProps) {
 function ToolBlock(
   props: FoldableBlockProps & {
     workspaceFileReadAvailable: boolean;
+    workspaceRoot?: string | undefined;
     /** Inside a step group, which renders the files itself. */
     grouped?: boolean;
     pinned?: boolean;
@@ -720,6 +724,7 @@ function ToolBlock(
         <StepFollowUps
           entries={[entry]}
           workspaceFileReadAvailable={props.workspaceFileReadAvailable}
+          workspaceRoot={props.workspaceRoot}
         />
       )}
     </>
@@ -768,14 +773,17 @@ function withoutDeliveredStepFiles(
 function StepFollowUps({
   entries,
   workspaceFileReadAvailable,
+  workspaceRoot = "",
 }: {
   entries: readonly TimelineEntry[];
   workspaceFileReadAvailable: boolean;
+  workspaceRoot?: string | undefined;
 }) {
   const files = entries.flatMap((entry) =>
     entry.kind === "tool" &&
     entry.status === "complete" &&
     entry.artifactPath &&
+    !isInternalScratchPath(entry.artifactPath, workspaceRoot) &&
     workspaceFileReadAvailable
       ? [entry.artifactPath]
       : [],
@@ -804,6 +812,7 @@ function StepGroup({
   onToggleFold,
   onSetFold,
   workspaceFileReadAvailable,
+  workspaceRoot = "",
   label,
 }: {
   id: string;
@@ -819,6 +828,7 @@ function StepGroup({
   onToggleFold: (id: string) => void;
   onSetFold: (id: string, open: boolean) => void;
   workspaceFileReadAvailable: boolean;
+  workspaceRoot?: string | undefined;
   /** Chat names this group Activity, alongside its step count. */
   label?: string | undefined;
 }) {
@@ -849,6 +859,7 @@ function StepGroup({
           onSetFold(id, true);
           onSetFold(entryId, true);
         }}
+        workspaceRoot={workspaceRoot}
         label={label}
       >
         {entries.map((entry) =>
@@ -859,6 +870,7 @@ function StepGroup({
               expanded={entryExpanded(folds, entry.id)}
               onToggleFold={onToggleFold}
               workspaceFileReadAvailable={workspaceFileReadAvailable}
+              workspaceRoot={workspaceRoot}
               grouped
             />
           ) : (
@@ -874,6 +886,7 @@ function StepGroup({
       <StepFollowUps
         entries={entries}
         workspaceFileReadAvailable={workspaceFileReadAvailable}
+        workspaceRoot={workspaceRoot}
       />
     </>
   );

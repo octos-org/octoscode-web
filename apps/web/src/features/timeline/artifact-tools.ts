@@ -53,3 +53,52 @@ function validPath(value: unknown): string | null {
     ? normalized
     : null;
 }
+
+function stripPrivateTmp(path: string): string {
+  return path.startsWith("/private/tmp/")
+    ? path.slice("/private".length)
+    : path;
+}
+
+/**
+ * Internal agent scratch/state paths (`.octos/*`, `__pycache__/*`, workspace
+ * `tmp/*`/`.tmp/*`, or out-of-workspace `/tmp/*`) that should not be surfaced
+ * as user-facing preview/download cards or deliverables.
+ */
+export function isInternalScratchPath(
+  path: string,
+  workspaceRoot = "",
+): boolean {
+  const normalized = path.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  if (!normalized) return false;
+  let relative = normalized;
+  let insideWorkspace = false;
+  if (workspaceRoot) {
+    const normRoot = stripPrivateTmp(
+      workspaceRoot.replace(/\\/g, "/").replace(/\/+$/, ""),
+    );
+    const normPath = stripPrivateTmp(normalized);
+    if (normRoot && normPath.startsWith(`${normRoot}/`)) {
+      relative = normPath.slice(normRoot.length + 1);
+      insideWorkspace = true;
+    }
+  }
+  const segments = relative.split("/").filter(Boolean);
+  if (segments.length === 0) return false;
+  if (segments.includes(".octos") || segments.includes("__pycache__")) {
+    return true;
+  }
+  if (
+    !relative.startsWith("/") &&
+    (segments[0] === "tmp" || segments[0] === ".tmp")
+  ) {
+    return true;
+  }
+  if (
+    !insideWorkspace &&
+    (normalized.startsWith("/tmp/") || normalized.startsWith("/private/tmp/"))
+  ) {
+    return Boolean(workspaceRoot);
+  }
+  return false;
+}

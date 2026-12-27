@@ -20,6 +20,7 @@ import type { NotebookController } from "../notebook/use-notebook.ts";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
+import { isInternalScratchPath } from "../timeline/artifact-tools.ts";
 import { FilesTab, type FilesTabProps } from "./FilesTab.tsx";
 import { OutputsTab } from "./OutputsTab.tsx";
 import { OverviewTab } from "./OverviewTab.tsx";
@@ -220,9 +221,15 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
   const outputFiles = new Set(
     [
       ...props.changes
-        .filter((change) => change.operation !== "delete")
+        .filter(
+          (change) =>
+            change.operation !== "delete" &&
+            !isInternalScratchPath(change.path, props.workspaceRoot),
+        )
         .map((change) => change.path),
-      ...props.delivered,
+      ...props.delivered.filter(
+        (path) => !isInternalScratchPath(path, props.workspaceRoot),
+      ),
     ].map((path) => outputFileKey(path, props.workspaceRoot)),
   );
   const outputs = outputFiles.size;

@@ -11,6 +11,7 @@
 import type { TimelineEntry } from "./entry-model.ts";
 import { toolTargetFull } from "./folds.ts";
 import { isCommandTool, normalizeToolName } from "./tool-presentation.ts";
+import { isInternalScratchPath } from "./artifact-tools.ts";
 
 export type StageArchetype =
   | "retrieve"
@@ -575,8 +576,16 @@ export function buildTurnStageModel(input: {
   turnEnded: boolean;
   hasAssistantProse: boolean;
   nowMs?: number | undefined;
+  workspaceRoot?: string | undefined;
 }): TurnStageModel {
-  const { entries, recovered, turnEnded, hasAssistantProse, nowMs } = input;
+  const {
+    entries,
+    recovered,
+    turnEnded,
+    hasAssistantProse,
+    nowMs,
+    workspaceRoot = "",
+  } = input;
   const entityMap = new Map<string, MutableEntity>();
   const steps: StageStepItem[] = [];
   let latestReasoning: TimelineEntry | null = null;
@@ -681,15 +690,17 @@ export function buildTurnStageModel(input: {
             metric = { key: "{count} lines", params: { count: lineCount } };
           }
         }
-        mergeEntity(entityMap, {
-          id: `file:${argPath}`,
-          kind: "file",
-          label: base || argPath,
-          title: argPath,
-          snippet: rawBody.trim() ? truncateText(rawBody, 180) : undefined,
-          state: entry.status === "running" ? "reading" : "verified",
-          entryId: entry.id,
-        });
+        if (!isInternalScratchPath(argPath, workspaceRoot)) {
+          mergeEntity(entityMap, {
+            id: `file:${argPath}`,
+            kind: "file",
+            label: base || argPath,
+            title: argPath,
+            snippet: rawBody.trim() ? truncateText(rawBody, 180) : undefined,
+            state: entry.status === "running" ? "reading" : "verified",
+            entryId: entry.id,
+          });
+        }
       } else {
         target = toolTargetFull(entry.toolArguments ?? "");
       }
@@ -746,14 +757,16 @@ export function buildTurnStageModel(input: {
               ? { key: "Delivered" }
               : { key: "Updated" };
         }
-        mergeEntity(entityMap, {
-          id: `file:${argPath}`,
-          kind: "file",
-          label: base || argPath,
-          title: argPath,
-          state: entry.status === "running" ? "reading" : "verified",
-          entryId: entry.id,
-        });
+        if (!isInternalScratchPath(argPath, workspaceRoot)) {
+          mergeEntity(entityMap, {
+            id: `file:${argPath}`,
+            kind: "file",
+            label: base || argPath,
+            title: argPath,
+            state: entry.status === "running" ? "reading" : "verified",
+            entryId: entry.id,
+          });
+        }
       } else {
         target =
           readStringField(argsObj, ["cmd", "command"]) ||
