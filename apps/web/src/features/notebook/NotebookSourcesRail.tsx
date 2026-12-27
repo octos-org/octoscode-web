@@ -15,6 +15,7 @@ const SourcesTab = lazy(() =>
 interface NotebookSourcesRailProps {
   notebook: NotebookController;
   access: AttachmentAccess | null;
+  onOpenWorkspaceFile?: ((path: string) => void) | undefined;
   onCollapse: () => void;
   className?: string | undefined;
 }
@@ -26,6 +27,7 @@ interface NotebookSourcesRailProps {
 export function NotebookSourcesRail({
   notebook,
   access,
+  onOpenWorkspaceFile,
   onCollapse,
   className,
 }: NotebookSourcesRailProps) {
@@ -50,7 +52,11 @@ export function NotebookSourcesRail({
       </header>
       <div className={styles.body} tabIndex={0}>
         <Suspense fallback={null}>
-          <SourcesTab notebook={notebook} access={access} />
+          <SourcesTab
+            notebook={notebook}
+            access={access}
+            onOpenWorkspaceFile={onOpenWorkspaceFile}
+          />
         </Suspense>
       </div>
     </aside>

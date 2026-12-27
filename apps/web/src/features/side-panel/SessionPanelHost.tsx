@@ -315,7 +315,15 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
       ) : null}
       {props.tab === "sources" && props.notebook?.available ? (
         <Suspense fallback={null}>
-          <SourcesTab notebook={props.notebook} access={props.access} />
+          <SourcesTab
+            notebook={props.notebook}
+            access={props.access}
+            onOpenWorkspaceFile={(path) =>
+              props.onOpenPath
+                ? props.onOpenPath(path)
+                : (props.onSelectPath(path), props.onTabChange("outputs"))
+            }
+          />
         </Suspense>
       ) : props.tab === "studio" && props.notebook?.available ? (
         <Suspense fallback={null}>

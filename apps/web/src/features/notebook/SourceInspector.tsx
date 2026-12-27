@@ -22,6 +22,7 @@ import styles from "./SourceInspector.module.css";
 interface SourceInspectorProps {
   source: NotebookSourceRecord;
   notebook: NotebookController;
+  onOpenWorkspaceFile?: ((path: string) => void) | undefined;
   onClose: () => void;
 }
 
@@ -47,6 +48,7 @@ function sourceKindIcon(kind: NotebookSourceRecord["kind"]) {
 export function SourceInspector({
   source,
   notebook,
+  onOpenWorkspaceFile,
   onClose,
 }: SourceInspectorProps) {
   const t = useUiText();
@@ -117,9 +119,20 @@ export function SourceInspector({
           <strong className={styles.title}>{source.title}</strong>
           <SensitivityBadge label={source.sensitivity_label} compact />
         </div>
-        <button type="button" className={styles.button} onClick={onClose}>
-          {t("Close")}
-        </button>
+        <div className={styles.pager}>
+          {source.workspace_path && onOpenWorkspaceFile ? (
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => onOpenWorkspaceFile(source.workspace_path!)}
+            >
+              {t("Preview")}
+            </button>
+          ) : null}
+          <button type="button" className={styles.button} onClick={onClose}>
+            {t("Close")}
+          </button>
+        </div>
       </header>
 
       <div className={styles.metaRow}>

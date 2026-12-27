@@ -56,7 +56,8 @@ const SandboxPreview = lazy(() =>
   })),
 );
 
-const TEXT_PAGE_CHARACTERS = 48_000;
+const MARKDOWN_PAGE_CHARACTERS = 500_000;
+const CODE_PAGE_CHARACTERS = 120_000;
 /** Shared with the transcript thumbnail, which drops itself on the same failure. */
 export const BROKEN_IMAGE =
   "This image can't be shown. The file may be damaged; download it to check.";
@@ -636,14 +637,22 @@ function PaginatedText({
   emptyLabel: string;
 }) {
   const t = useUiText();
-  const [limit, setLimit] = useState(TEXT_PAGE_CHARACTERS);
+  const pageCharacters =
+    kind === "markdown" ? MARKDOWN_PAGE_CHARACTERS : CODE_PAGE_CHARACTERS;
+  const [limit, setLimit] = useState(pageCharacters);
   const visible = text.slice(0, limit);
   const localMore = text.length > visible.length;
   if (!text && !hasMore) {
     return <div className={styles.message}>{emptyLabel}</div>;
   }
   return (
-    <div className={styles.textPage}>
+    <div
+      className={
+        kind === "markdown"
+          ? `${styles.textPage} ${styles.markdownPage}`
+          : styles.textPage
+      }
+    >
       {kind === "markdown" ? (
         <MarkdownBody text={visible} />
       ) : (
@@ -653,16 +662,27 @@ function PaginatedText({
         />
       )}
       {localMore || (hasMore && onLoadMore) ? (
-        <button
-          className={styles.loadMore}
-          type="button"
-          onClick={() => {
-            if (localMore) setLimit((value) => value + TEXT_PAGE_CHARACTERS);
-            else onLoadMore?.();
-          }}
-        >
-          {localMore ? t("Show more") : t("Load more artifact")}
-        </button>
+        <div className={styles.loadMoreRow}>
+          <button
+            className={styles.loadMore}
+            type="button"
+            onClick={() => {
+              if (localMore) setLimit((value) => value + pageCharacters);
+              else onLoadMore?.();
+            }}
+          >
+            {localMore ? t("Show more") : t("Load more artifact")}
+          </button>
+          {localMore ? (
+            <button
+              className={styles.loadMore}
+              type="button"
+              onClick={() => setLimit(text.length)}
+            >
+              {t("Show all")}
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

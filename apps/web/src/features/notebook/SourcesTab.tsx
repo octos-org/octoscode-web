@@ -34,6 +34,7 @@ import styles from "./SourcesTab.module.css";
 interface SourcesTabProps {
   notebook: NotebookController;
   access: AttachmentAccess | null;
+  onOpenWorkspaceFile?: ((path: string) => void) | undefined;
 }
 
 const ACCEPTED_FILES =
@@ -57,7 +58,11 @@ function sourceIcon(source: NotebookSourceRecord) {
  * paste/URL/workspace ingestion with sensitivity classification, scoped FTS5 + CJK
  * passage search, Source Inspector, and inline Citation Source Verifier.
  */
-export function SourcesTab({ notebook, access }: SourcesTabProps) {
+export function SourcesTab({
+  notebook,
+  access,
+  onOpenWorkspaceFile,
+}: SourcesTabProps) {
   const t = useUiText();
   const formId = useId();
   const sensSelectId = useId();
@@ -263,6 +268,7 @@ export function SourcesTab({ notebook, access }: SourcesTabProps) {
         <SourceInspector
           source={inspectedSource}
           notebook={notebook}
+          onOpenWorkspaceFile={onOpenWorkspaceFile}
           onClose={() => notebook.inspectSource(null)}
         />
       ) : null}

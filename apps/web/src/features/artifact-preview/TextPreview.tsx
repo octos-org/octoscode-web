@@ -7,10 +7,16 @@ interface Position {
   line: number;
 }
 const firstLine: Position = { offset: 0, line: 1 };
-const pageSize = 100;
+const DEFAULT_PAGE_SIZE = 500;
+const SHOW_ALL_LINE_LIMIT = 5_000;
 
 // Keep only the matching lines on this page, even for a file with millions of blank lines.
-function pageOfLines(text: string, start: Position, query: string) {
+function pageOfLines(
+  text: string,
+  start: Position,
+  query: string,
+  limit = DEFAULT_PAGE_SIZE,
+) {
   const breaks = /\r\n|\r|\n/g;
   const rows: { line: number; value: string; match: number; length: number }[] =
     [];
@@ -25,7 +31,7 @@ function pageOfLines(text: string, start: Position, query: string) {
     const value = text.slice(offset, newline?.index ?? text.length);
     const match = search?.exec(value);
     if (!search || match) {
-      if (rows.length === pageSize) {
+      if (rows.length === limit) {
         next = { line, offset };
         break;
       }
@@ -101,10 +107,12 @@ export function TextPreview({
   const t = useUiText();
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<Position[]>([firstLine]);
+  const [showAll, setShowAll] = useState(false);
   const start = history.at(-1)!;
+  const limit = showAll ? SHOW_ALL_LINE_LIMIT : DEFAULT_PAGE_SIZE;
   const { rows, next } = useMemo(
-    () => pageOfLines(text, start, query),
-    [text, start, query],
+    () => pageOfLines(text, start, query, limit),
+    [text, start, query, limit],
   );
   return (
     <div className={styles.reader}>
@@ -143,6 +151,17 @@ export function TextPreview({
             >
               {t("Next page")}
             </button>
+            {next && !showAll && (
+              <button
+                type="button"
+                onClick={() => {
+                  setHistory([firstLine]);
+                  setShowAll(true);
+                }}
+              >
+                {t("Show all")}
+              </button>
+            )}
           </>
         )}
       </div>

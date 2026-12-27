@@ -6847,6 +6847,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 className={productStyles.sourcesRailSlot}
                 notebook={notebook}
                 access={attachmentAccess}
+                onOpenWorkspaceFile={(path) => {
+                  panelSelection.select(path);
+                  showPanel("outputs", true);
+                }}
                 onCollapse={() => setSourcesRailCollapsed(true)}
               />
             </SurfaceBoundary>

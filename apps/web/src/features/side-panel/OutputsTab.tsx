@@ -132,7 +132,7 @@ export function OutputsTab(props: OutputsTabProps) {
         </p>
       ) : null;
     return (
-      <div className={styles.stack}>
+      <div className={styles.previewPane}>
         <div className={styles.selectionActions}>
           <button
             type="button"

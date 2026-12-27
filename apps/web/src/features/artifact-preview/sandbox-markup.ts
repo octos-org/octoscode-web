@@ -33,7 +33,7 @@ export function sanitizeSandboxMarkup(
   profile: "html" | "svg" = "html",
 ): string {
   const sanitized = DOMPurify.sanitize(source, {
-    USE_PROFILES: { [profile]: true },
+    USE_PROFILES: profile === "svg" ? { svg: true } : { html: true, svg: true },
     FORBID_TAGS: [
       ...NAVIGATION_TAGS,
       "style",
@@ -41,6 +41,9 @@ export function sanitizeSandboxMarkup(
       "input",
       "button",
       "foreignObject",
+      "use",
+      "image",
+      "feImage",
       "math",
     ],
     FORBID_ATTR: ["style", ...URL_ATTRIBUTES],
