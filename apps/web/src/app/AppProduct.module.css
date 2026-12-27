@@ -218,8 +218,8 @@
     minmax(0, 1fr)
     clamp(
       300px,
-      var(--session-panel-width, 380px),
-      max(300px, calc(100% - 380px))
+      var(--session-panel-width, 420px),
+      max(300px, calc(100% - 280px))
     );
 }
 
@@ -247,12 +247,12 @@
 
 .workspaceMainNotebook3Pane {
   grid-template-columns:
-    328px
-    minmax(0, 1fr)
+    clamp(240px, 22%, 296px)
+    minmax(280px, 1fr)
     clamp(
-      320px,
-      var(--session-panel-width, 360px),
-      max(320px, calc(100% - 708px))
+      300px,
+      var(--session-panel-width, 420px),
+      max(300px, calc(100% - 540px))
     );
 }
 

@@ -2,6 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { NotebookSourceRecord } from "@octos-org/octoscode-client/protocol";
 import { TextPreview } from "./TextPreview.tsx";
+import { sanitizeSandboxCss } from "./sandbox-markup.ts";
+import { sandboxDocument } from "./sandbox-document.ts";
+import { clampPanelWidth } from "../side-panel/panel-layout.ts";
 import { SourceInspector } from "../notebook/SourceInspector.tsx";
 import type { NotebookController } from "../notebook/use-notebook.ts";
 
@@ -60,5 +63,39 @@ describe("SourceInspector full-file preview trigger", () => {
     );
     expect(html).toContain(">Preview<");
     expect(html).toContain(">Close<");
+  });
+});
+
+describe("HTML sandbox CSS sanitization and panel width clamping", () => {
+  it("strips external URLs, @import, and style breakouts while keeping safe CSS and local SVG refs", () => {
+    const raw = `
+      @import url("https://evil.example/a.css");
+      :root { --accent: #3f7f00; }
+      .hero { background: linear-gradient(135deg, #0f1b0d, #1d3316); }
+      .leak { background-image: url("https://evil.example/px.png"); }
+      .chart path { fill: url(#stockFill); }
+      .break { content: "</style><script>alert(1)</script>"; }
+    `;
+    const cleaned = sanitizeSandboxCss(raw);
+    expect(cleaned).not.toContain("@import");
+    expect(cleaned).not.toContain("evil.example");
+    expect(cleaned).not.toContain("</style");
+    expect(cleaned).toContain("--accent: #3f7f00");
+    expect(cleaned).toContain("linear-gradient");
+    expect(cleaned).toContain("url(#stockFill)");
+  });
+
+  it("embeds sanitized styles and tab-panel fallback under strict script-free CSP", () => {
+    const doc = sandboxDocument("<section>Hi</section>", ".hero{color:green}");
+    expect(doc).toContain("script-src 'none'");
+    expect(doc).toContain("style-src 'unsafe-inline'");
+    expect(doc).toContain(".hero{color:green}");
+    expect(doc).toContain(".tab-panel");
+  });
+
+  it("allows wide side-panel resizing while keeping conversation readable", () => {
+    expect(clampPanelWidth(820, 1160)).toBe(820);
+    expect(clampPanelWidth(1000, 1160)).toBe(880);
+    expect(clampPanelWidth(200, 1160)).toBe(300);
   });
 });

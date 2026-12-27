@@ -3505,7 +3505,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       "--session-panel-width",
       `${panelLayout.width}px`,
     );
-  }, [panelLayout.width]);
+  }, [
+    panelLayout.width,
+    panelColumn,
+    notebookSourcesRailOpen,
+    session.opened?.session_id,
+  ]);
   // T-0433: undo / redo of the latest turn, inside its summary. Offered only
   // to servers that advertise both snapshot methods; whether this turn has an
   // undo point is Core's answer, read by the control itself.
@@ -3814,9 +3819,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }
       }
       width={panelLayout.width}
-      availableWidth={() =>
-        workspaceMainRef.current?.clientWidth ?? window.innerWidth
-      }
+      availableWidth={() => {
+        const mainWidth =
+          workspaceMainRef.current?.clientWidth ?? window.innerWidth;
+        return notebookSourcesRailOpen
+          ? Math.max(0, mainWidth - 260)
+          : mainWidth;
+      }}
       onTabChange={(tab) => {
         if (chatOnScreen) setChatPanelTab(tab);
         else setPanelLayout((current) => ({ ...current, tab }));

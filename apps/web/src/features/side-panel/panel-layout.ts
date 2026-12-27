@@ -16,10 +16,10 @@ export const SESSION_PANEL_TABS = [
 export type SessionPanelTab = (typeof SESSION_PANEL_TABS)[number];
 
 export const PANEL_MIN_WIDTH = 300;
-export const PANEL_MAX_WIDTH = 720;
-export const PANEL_DEFAULT_WIDTH = 380;
+export const PANEL_MAX_WIDTH = 1200;
+export const PANEL_DEFAULT_WIDTH = 420;
 /** The conversation keeps at least this much room beside the panel. */
-const CONVERSATION_MIN_WIDTH = 380;
+const CONVERSATION_MIN_WIDTH = 280;
 
 export interface SessionPanelLayout {
   open: boolean;

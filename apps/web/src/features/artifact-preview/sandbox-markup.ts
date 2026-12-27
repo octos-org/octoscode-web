@@ -23,6 +23,48 @@ const URL_ATTRIBUTES = [
   "target",
   "xlink:href",
 ];
+const STYLE_BLOCK_RE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+const SCRIPT_TAG_RE = /<script\b/i;
+
+/**
+ * Strips network-fetching, breakout, and legacy script CSS constructs while
+ * preserving safe layout/theme CSS and local `#id` SVG gradient references.
+ */
+export function sanitizeSandboxCss(css: string): string {
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@import\b[^;]*(?:;|$)/gi, "")
+    .replace(/url\s*\(([^)]*)\)/gi, (match, raw: string) => {
+      const trimmed = raw.trim().replace(/^['"]|['"]$/g, "");
+      return /^#[A-Za-z0-9_-]+$/.test(trimmed) ? match : "none";
+    })
+    .replace(/expression\s*\([^)]*\)/gi, "")
+    .replace(/-moz-binding\s*:[^;]*(?:;|$)/gi, "")
+    .replace(/behavior\s*:[^;]*(?:;|$)/gi, "")
+    .replace(/<\/style/gi, "");
+}
+
+function sanitizeImageSrcAttributes(root: Document): void {
+  for (const element of root.querySelectorAll("[src]")) {
+    const value = element.getAttribute("src") ?? "";
+    if (
+      element.localName !== "img" ||
+      !/^data:image\/(?:png|gif|jpe?g|webp);base64,/i.test(value)
+    ) {
+      element.removeAttribute("src");
+    }
+  }
+}
+
+function sanitizeInlineStyleAttributes(root: Document): void {
+  for (const element of root.querySelectorAll("[style]")) {
+    const cleaned = sanitizeSandboxCss(
+      element.getAttribute("style") ?? "",
+    ).trim();
+    if (cleaned) element.setAttribute("style", cleaned);
+    else element.removeAttribute("style");
+  }
+}
 
 /**
  * CSP does not block a sandboxed frame's own link navigation. Remove every
@@ -49,14 +91,106 @@ export function sanitizeSandboxMarkup(
     FORBID_ATTR: ["style", ...URL_ATTRIBUTES],
   });
   const document = new DOMParser().parseFromString(sanitized, "text/html");
-  for (const element of document.querySelectorAll("[src]")) {
-    const value = element.getAttribute("src") ?? "";
-    if (
-      element.localName !== "img" ||
-      !/^data:image\/(?:png|gif|jpe?g|webp);base64,/i.test(value)
-    ) {
-      element.removeAttribute("src");
+  sanitizeImageSrcAttributes(document);
+  return document.body.innerHTML;
+}
+
+/**
+ * Sanitizes a self-contained HTML artifact for script-free (`sandbox=""`)
+ * styled preview: preserves sanitized `<style>` blocks and inline styles so
+ * reports, tables, cards, and SVG CSS variables render faithfully while
+ * keeping scripts, forms, navigation, and network access completely inert.
+ */
+export function sanitizeSandboxHtml(source: string): {
+  body: string;
+  styles: string;
+  hasScripts: boolean;
+} {
+  const styles: string[] = [];
+  for (const match of source.matchAll(STYLE_BLOCK_RE)) {
+    const cleaned = sanitizeSandboxCss(match[1] ?? "").trim();
+    if (cleaned) styles.push(cleaned);
+  }
+  const hasScripts = SCRIPT_TAG_RE.test(source);
+  const sanitized = DOMPurify.sanitize(source, {
+    USE_PROFILES: { html: true, svg: true },
+    FORBID_TAGS: [
+      ...NAVIGATION_TAGS,
+      "style",
+      "script",
+      "foreignObject",
+      "use",
+      "image",
+      "feImage",
+      "math",
+    ],
+    FORBID_ATTR: [...URL_ATTRIBUTES],
+  });
+  const document = new DOMParser().parseFromString(sanitized, "text/html");
+  sanitizeImageSrcAttributes(document);
+  sanitizeInlineStyleAttributes(document);
+  return {
+    body: document.body.innerHTML,
+    styles: styles.join("\n"),
+    hasScripts,
+  };
+}
+
+const INTERACTIVE_CSP =
+  "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
+
+const INTERACTIVE_FORBIDDEN_ATTRS = new Set([
+  "action",
+  "background",
+  "data",
+  "formaction",
+  "ping",
+  "poster",
+  "srcset",
+  "xlink:href",
+]);
+
+/**
+ * Prepares an opt-in interactive HTML document for an opaque-origin
+ * (`sandbox="allow-scripts"`, no `allow-same-origin`) offline frame. Strips
+ * external scripts, stylesheets, navigation targets, and subresource URLs,
+ * and prepends an offline CSP before any inline script can execute.
+ */
+export function prepareInteractiveSandboxHtml(source: string): string {
+  const doc = new DOMParser().parseFromString(source, "text/html");
+  for (const element of doc.querySelectorAll(
+    "base, iframe, object, embed, link, form, foreignObject, use, image, feImage, script[src], meta[http-equiv]",
+  )) {
+    element.remove();
+  }
+  for (const styleEl of doc.querySelectorAll("style")) {
+    styleEl.textContent = sanitizeSandboxCss(styleEl.textContent ?? "");
+  }
+  sanitizeInlineStyleAttributes(doc);
+  sanitizeImageSrcAttributes(doc);
+  for (const anchor of doc.querySelectorAll("a")) {
+    const href = (anchor.getAttribute("href") ?? "").trim();
+    anchor.removeAttribute("target");
+    anchor.removeAttribute("ping");
+    if (!href.startsWith("#")) {
+      anchor.removeAttribute("href");
     }
   }
-  return document.body.innerHTML;
+  for (const element of doc.querySelectorAll("*")) {
+    for (const attr of Array.from(element.attributes)) {
+      if (INTERACTIVE_FORBIDDEN_ATTRS.has(attr.name.toLowerCase())) {
+        element.removeAttribute(attr.name);
+      }
+    }
+  }
+  const head = doc.head || doc.createElement("head");
+  if (!doc.head) doc.documentElement.prepend(head);
+  const cspMeta = doc.createElement("meta");
+  cspMeta.setAttribute("http-equiv", "Content-Security-Policy");
+  cspMeta.setAttribute("content", INTERACTIVE_CSP);
+  const refMeta = doc.createElement("meta");
+  refMeta.setAttribute("name", "referrer");
+  refMeta.setAttribute("content", "no-referrer");
+  head.prepend(cspMeta, refMeta);
+  return `<!doctype html>${doc.documentElement.outerHTML}`;
 }

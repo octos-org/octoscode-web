@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -69,6 +70,7 @@ export function SessionPanel(props: SessionPanelProps) {
   const columnRef = useRef<HTMLElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const drag = useRef<{ x: number; width: number } | null>(null);
+  const [resizing, setResizing] = useState(false);
   const orderedTabs = props.only ?? SESSION_PANEL_TABS;
   const tabs = orderedTabs.filter(
     (tab) =>
@@ -173,7 +175,11 @@ export function SessionPanel(props: SessionPanelProps) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, width: props.width };
+    const renderedWidth = Math.round(
+      columnRef.current?.getBoundingClientRect().width ?? props.width,
+    );
+    drag.current = { x: event.clientX, width: renderedWidth };
+    setResizing(true);
   };
 
   const onResizePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -183,6 +189,7 @@ export function SessionPanel(props: SessionPanelProps) {
 
   const endResize = () => {
     drag.current = null;
+    setResizing(false);
   };
 
   const body = (
@@ -259,6 +266,7 @@ export function SessionPanel(props: SessionPanelProps) {
     <aside
       ref={columnRef}
       className={`${styles.column} ${props.className ?? ""}`}
+      data-resizing={resizing ? "true" : undefined}
       aria-labelledby={headingId}
       onKeyDown={onColumnKeyDown}
     >
