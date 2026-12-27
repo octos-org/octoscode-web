@@ -102,3 +102,103 @@ export function isInternalScratchPath(
   }
   return false;
 }
+
+function autoPreviewPriority(path: string): number {
+  const dot = path.lastIndexOf(".");
+  if (dot < 0) return 0;
+  const ext = path.slice(dot + 1).toLowerCase();
+  if (ext === "html" || ext === "htm") return 5;
+  if (ext === "md" || ext === "markdown") return 4;
+  if (ext === "pdf" || ext === "svg") return 3;
+  if (
+    ext === "png" ||
+    ext === "jpg" ||
+    ext === "jpeg" ||
+    ext === "webp" ||
+    ext === "gif"
+  ) {
+    return 2;
+  }
+  if (
+    ext === "csv" ||
+    ext === "mp3" ||
+    ext === "wav" ||
+    ext === "m4a" ||
+    ext === "ogg" ||
+    ext === "mp4" ||
+    ext === "webm"
+  ) {
+    return 1;
+  }
+  return 0;
+}
+
+function normalizeDeliverableForPanel(
+  path: string,
+  workspaceRoot: string,
+): string {
+  const normalized = path.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  if (!workspaceRoot) return normalized;
+  const root = stripPrivateTmp(
+    workspaceRoot.replace(/\\/g, "/").replace(/\/+$/, ""),
+  );
+  const candidate = stripPrivateTmp(normalized);
+  if (root && candidate.startsWith(`${root}/`)) {
+    return candidate.slice(root.length + 1);
+  }
+  return normalized;
+}
+
+/**
+ * Pick the highest-priority previewable deliverable (`.html` > `.md` > `.pdf`/`.svg`
+ * > images > `.csv`/media) produced in `turnId` for automatic rendering in the
+ * side panel when a turn finishes. Ignores `.octos/*` scratch paths, user uploads
+ * (`up/*`), and code files (`.rs`/`.ts`/`.py`).
+ */
+export function pickAutoPreviewDeliverable(
+  entries: readonly {
+    kind: string;
+    turnId?: string | undefined;
+    status?: string | undefined;
+    media?: readonly string[] | undefined;
+    deliveredPath?: string | undefined;
+    artifactPath?: string | undefined;
+  }[],
+  turnId: string,
+  workspaceRoot = "",
+): string | null {
+  let bestPath: string | null = null;
+  let bestPriority = 0;
+  const consider = (raw: string) => {
+    const trimmed = raw.trim();
+    if (
+      !trimmed ||
+      trimmed.startsWith("up/") ||
+      trimmed.startsWith("pf/") ||
+      isInternalScratchPath(trimmed, workspaceRoot)
+    ) {
+      return;
+    }
+    const rel = normalizeDeliverableForPanel(trimmed, workspaceRoot);
+    const priority = autoPreviewPriority(rel);
+    if (priority > 0 && priority >= bestPriority) {
+      bestPriority = priority;
+      bestPath = rel;
+    }
+  };
+  for (const entry of entries) {
+    if (entry.turnId !== turnId) continue;
+    if (entry.kind === "assistant") {
+      for (const path of entry.media ?? []) consider(path);
+    } else if (entry.kind === "system" && entry.deliveredPath) {
+      consider(entry.deliveredPath);
+    } else if (
+      entry.kind === "tool" &&
+      entry.status === "complete" &&
+      entry.artifactPath
+    ) {
+      consider(entry.artifactPath);
+    }
+  }
+  return bestPath;
+}

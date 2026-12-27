@@ -396,6 +396,7 @@ import {
 } from "../ui/Icon.tsx";
 import { resolveEffectiveTheme } from "./use-theme.ts";
 import { CopySessionLinkButton } from "../features/session-links/CopySessionLinkButton.tsx";
+import { pickAutoPreviewDeliverable } from "../features/timeline/artifact-tools.ts";
 import {
   readPanelLayout,
   writePanelLayout,
@@ -3608,6 +3609,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         ?.replace(/^#+\s*/, "")
         .slice(0, 48) ||
       pending.label;
+    const finishedTurnId = latest.turnId;
+    const hasAutoDeliverable = Boolean(
+      finishedTurnId &&
+      pickAutoPreviewDeliverable(
+        conversation.timeline,
+        finishedTurnId,
+        activeWorkspacePath,
+      ),
+    );
     void notebook
       .saveNote({
         title: `${pending.titlePrefix} ${firstHeading}`,
@@ -3617,14 +3627,73 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       .then((saved) => {
         if (saved) {
           notebook.markEntryPinned(latest.id);
-          showPanel("studio");
+          if (!hasAutoDeliverable) showPanel("studio");
         }
       });
   }, [
     activeTurnId,
+    activeWorkspacePath,
     conversation.timeline,
     session.opened?.session_id,
     notebook,
+  ]);
+
+  // Automatically render newly produced previewable deliverables (.html, .md,
+  // .pdf, .svg, images, media) in the desktop side panel when a live turn finishes.
+  const prevTurnForPreviewRef = useRef<{
+    sessionId: string | null;
+    turnId: string | null;
+  }>({ sessionId: null, turnId: null });
+  const autoPreviewedTurnRef = useRef<string | null>(null);
+  useEffect(() => {
+    const currentSessionId = session.opened?.session_id ?? null;
+    if (!currentSessionId) {
+      prevTurnForPreviewRef.current = { sessionId: null, turnId: null };
+      return;
+    }
+    if (prevTurnForPreviewRef.current.sessionId !== currentSessionId) {
+      prevTurnForPreviewRef.current = {
+        sessionId: currentSessionId,
+        turnId: activeTurnId,
+      };
+      return;
+    }
+    if (activeTurnId) {
+      prevTurnForPreviewRef.current.turnId = activeTurnId;
+      return;
+    }
+    const finishedTurnId = prevTurnForPreviewRef.current.turnId;
+    if (!finishedTurnId || autoPreviewedTurnRef.current === finishedTurnId) {
+      return;
+    }
+    prevTurnForPreviewRef.current.turnId = null;
+    const terminal = conversation.timeline.find(
+      (entry) => entry.id === `terminal:${finishedTurnId}`,
+    );
+    if (
+      terminal &&
+      (terminal.latestTurnOutcome === "failed" ||
+        terminal.latestTurnOutcome === "interrupted")
+    ) {
+      return;
+    }
+    const deliverable = pickAutoPreviewDeliverable(
+      conversation.timeline,
+      finishedTurnId,
+      activeWorkspacePath,
+    );
+    if (!deliverable) return;
+    autoPreviewedTurnRef.current = finishedTurnId;
+    if (!compact) {
+      panelSelection.select(deliverable);
+      showPanel("outputs", false);
+    }
+  }, [
+    activeTurnId,
+    activeWorkspacePath,
+    compact,
+    conversation.timeline,
+    session.opened?.session_id,
   ]);
 
   const handleGenerateStudioPreset = (preset: StudioPreset) => {

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
-import { isInternalScratchPath } from "./artifact-tools.ts";
+import {
+  isInternalScratchPath,
+  pickAutoPreviewDeliverable,
+} from "./artifact-tools.ts";
 import type { TimelineEntry } from "./entry-model.ts";
 import { foldNotification } from "./model.ts";
 import { summarizeTurn } from "./turn-summary.ts";
@@ -136,5 +139,78 @@ describe("TURN_COMPLETED media attachment", () => {
     });
     const assistant = next.find((e) => e.id === "assistant:turn-1");
     expect(assistant?.media).toEqual(["research/asml-supply-chain/report.md"]);
+  });
+});
+
+describe("pickAutoPreviewDeliverable", () => {
+  it("prefers HTML microsites over Markdown reports and ignores scratch/code/uploads", () => {
+    const entries: TimelineEntry[] = [
+      {
+        id: "t1",
+        turnId: "turn-1",
+        kind: "tool",
+        title: "write_file",
+        status: "complete",
+        body: "ok",
+        artifactPath: ".octos/tmp/draft.md",
+      },
+      {
+        id: "t2",
+        turnId: "turn-1",
+        kind: "tool",
+        title: "write_file",
+        status: "complete",
+        body: "ok",
+        artifactPath: "src/main.rs",
+      },
+      {
+        id: "a1",
+        turnId: "turn-1",
+        kind: "assistant",
+        title: "Assistant",
+        status: "complete",
+        body: "Built site.",
+        media: [
+          "up/abc123/input.pdf",
+          "research/asml-supply-chain/report.md",
+          "/Users/ychen/notebook/site/index.html",
+        ],
+      },
+    ];
+    expect(
+      pickAutoPreviewDeliverable(entries, "turn-1", "/Users/ychen/notebook"),
+    ).toBe("site/index.html");
+  });
+
+  it("picks Markdown reports for deep_research turns and returns null for code-only turns", () => {
+    const reportTurn: TimelineEntry[] = [
+      {
+        id: "f1",
+        turnId: "turn-2",
+        kind: "system",
+        title: "File attached",
+        status: "info",
+        body: "report.md",
+        deliveredPath: "research/asml-supply-chain/report.md",
+      },
+    ];
+    expect(
+      pickAutoPreviewDeliverable(reportTurn, "turn-2", "/Users/ychen/notebook"),
+    ).toBe("research/asml-supply-chain/report.md");
+
+    const codeTurn: TimelineEntry[] = [
+      {
+        id: "c1",
+        turnId: "turn-3",
+        kind: "tool",
+        title: "write_file",
+        status: "complete",
+        body: "ok",
+        artifactPath: "src/app.ts",
+      },
+    ];
+    expect(
+      pickAutoPreviewDeliverable(codeTurn, "turn-3", "/Users/ychen/notebook"),
+    ).toBeNull();
   });
 });
