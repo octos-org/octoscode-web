@@ -110,7 +110,7 @@ export type ModelSettingsClient = Pick<
   | "upsertLlmProfile"
   | "fetchLlmModels"
   | "deleteProfileModel"
->;
+> & { readonly isSlim?: boolean };
 
 export interface ModelSettingsControllerDependencies {
   client: () => ModelSettingsClient | null;
@@ -430,7 +430,7 @@ export class ModelSettingsController {
     const profileId = this.#dependencies.profileId().trim();
     if (
       !client ||
-      !profileId ||
+      (!profileId && !client.isSlim) ||
       this.#busy ||
       !supported(this.#state.capabilities)
     ) {

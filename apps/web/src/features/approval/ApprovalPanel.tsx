@@ -22,7 +22,11 @@ interface ApprovalPanelProps {
   approval: ApprovalRequested;
   busy: boolean;
   error: string | null;
-  onDecide: (decision: ApprovalDecision, scope: ApprovalScope) => void;
+  onDecide: (
+    decision: ApprovalDecision,
+    scope: ApprovalScope,
+    scopeOverride?: string,
+  ) => void;
   onInterrupt?: (() => void) | undefined;
   onReviewDiff?: (previewId: string) => void;
   /**
@@ -33,6 +37,7 @@ interface ApprovalPanelProps {
   chatConnectorConsent: boolean;
   /** Stays in reach here: the card covers the dock while it waits. */
   notice?: ReactNode;
+  instructions?: ReactNode;
 }
 
 export function ApprovalPanel({
@@ -45,6 +50,7 @@ export function ApprovalPanel({
   onceOnly = false,
   chatConnectorConsent,
   notice,
+  instructions,
 }: ApprovalPanelProps) {
   const t = useUiText();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -55,6 +61,13 @@ export function ApprovalPanel({
   const isSpend = spend !== undefined;
   const canApproveConnector = chatConnectorConsent && Boolean(connector);
   const allowSession = !isConnector && !isSpend && !onceOnly;
+  const suggestedScope =
+    allowSession && approval.suggestedScope?.trim()
+      ? approval.suggestedScope.trim()
+      : null;
+  const suggestedScopeLabel = suggestedScope
+    ? suggestedScope.replace(/^exec_command:/, "")
+    : null;
   const allowOnce =
     (!isConnector || canApproveConnector) &&
     (!isSpend || Boolean(spend)) &&
@@ -86,6 +99,7 @@ export function ApprovalPanel({
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
       busy ||
+      event.target instanceof HTMLTextAreaElement ||
       event.target instanceof HTMLSelectElement ||
       event.ctrlKey ||
       event.metaKey ||
@@ -100,6 +114,9 @@ export function ApprovalPanel({
     } else if (event.key.toLowerCase() === "y" && allowOnce) {
       event.preventDefault();
       onDecide("approve", "request");
+    } else if (event.key.toLowerCase() === "p" && suggestedScope) {
+      event.preventDefault();
+      onDecide("approve", "session", suggestedScope);
     } else if (event.key.toLowerCase() === "s" && allowSession) {
       event.preventDefault();
       onDecide("approve", "session");
@@ -246,6 +263,7 @@ export function ApprovalPanel({
           </p>
         ) : null}
       </div>
+      {instructions}
       <div className="approval-actions">
         {previewId && onReviewDiff ? (
           <button
@@ -275,6 +293,19 @@ export function ApprovalPanel({
             onClick={() => onDecide("approve", "chat_connector_tool")}
           >
             {t("Always allow this tool in this chat")}
+          </button>
+        ) : null}
+        {suggestedScope && suggestedScopeLabel ? (
+          <button
+            className="takeover-button"
+            type="button"
+            disabled={busy}
+            title={suggestedScope}
+            onClick={() => onDecide("approve", "session", suggestedScope)}
+          >
+            {t("Allow `{prefix}` (session)", { prefix: suggestedScopeLabel }) +
+              " "}
+            <kbd>P</kbd>
           </button>
         ) : null}
         {allowSession ? (

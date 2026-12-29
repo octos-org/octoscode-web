@@ -178,6 +178,7 @@ export interface ProfileLlmModel {
   title: string;
   family?: string;
   route?: string;
+  route_label?: string;
   selected: boolean;
   available: boolean;
 }

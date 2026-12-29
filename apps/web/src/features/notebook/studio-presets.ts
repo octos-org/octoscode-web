@@ -1,27 +1,76 @@
 import type { GroundingMode } from "@octos-org/octoscode-client/protocol";
+import type { TimelineEntry } from "../timeline/model.ts";
 
-export interface StudioPreset {
-  id:
-    | "briefing"
-    | "study_guide"
-    | "faq"
-    | "timeline"
-    | "comparison"
-    | "deck_outline"
-    | "podcast_episode"
-    | "pptx_deck"
-    | "interactive_website"
-    | "deep_research"
-    | "financial_analysis";
+export function studioNoteForTurn(
+  timeline: readonly TimelineEntry[],
+  turnId: string,
+  titlePrefix: string,
+  label: string,
+) {
+  const reply = timeline.findLast(
+    (entry) =>
+      entry.turnId === turnId &&
+      entry.kind === "assistant" &&
+      entry.body.trim(),
+  );
+  if (!reply) return null;
+  const heading = /^#{1,6}\s+(.+)$/m.exec(reply.body);
+  const contentMarkdown =
+    heading && heading.index < 240
+      ? reply.body.slice(heading.index).trim()
+      : reply.body;
+  const title =
+    heading?.[1]?.trim().slice(0, 56) ||
+    contentMarkdown
+      .split("\n")
+      .find((line) => line.trim())
+      ?.replace(/^#+\s*/, "")
+      .slice(0, 48) ||
+    label;
+  return {
+    entryId: reply.id,
+    title: `${titlePrefix} ${title}`,
+    contentMarkdown,
+    ...(reply.citations?.length ? { citations: reply.citations } : {}),
+  };
+}
+
+interface StudioPresetInfo {
   title: string;
   description: string;
   titlePrefix: string;
   groundingMode: Exclude<GroundingMode, "open">;
   skillName?: string;
   requiresSources?: boolean;
-  promptEn: string;
-  promptZh: string;
 }
+
+export const DEEP_RESEARCH_PRESET = {
+  id: "deep_research",
+  title: "Deep Research",
+  description: "Choose a topic and ask for a cited report or an editable PPTX",
+  titlePrefix: "[Studio: Deep Research]",
+  groundingMode: "hybrid",
+  skillName: "deep-research",
+  requiresSources: false,
+} as const;
+
+export type StudioPreset =
+  | typeof DEEP_RESEARCH_PRESET
+  | (StudioPresetInfo & {
+      id:
+        | "briefing"
+        | "study_guide"
+        | "faq"
+        | "timeline"
+        | "comparison"
+        | "deck_outline"
+        | "podcast_episode"
+        | "pptx_deck"
+        | "interactive_website"
+        | "financial_analysis";
+      promptEn: string;
+      promptZh: string;
+    });
 
 export const STUDIO_PRESETS: readonly StudioPreset[] = [
   {
@@ -121,15 +170,15 @@ export const SKILL_STUDIO_PRESETS: readonly StudioPreset[] = [
     id: "pptx_deck",
     title: "Editable PPTX Deck",
     description:
-      "Use pptx / office & image-gen skills to build an editable .pptx deck",
+      "Create an editable PowerPoint with the pptx skill and Office tools",
     titlePrefix: "[Studio: PPTX Deck]",
     groundingMode: "hybrid",
     skillName: "pptx",
     requiresSources: true,
     promptEn:
-      "Read `pptx/SKILL.md` (and `image-gen/SKILL.md` if cover artwork helps) and use `octos-office` MCP with `notebook_retrieve` to synthesize the active notebook sources into an executive-ready, natively editable `.pptx` deck saved in the workspace. Cite source facts inline with [N] in your summary and report the delivered `.pptx` file path.",
+      "Read `pptx/SKILL.md` and retrieve the selected sources with `notebook_retrieve`. Create an editable .pptx in this workspace using the Office MCP tools. For a simple title-and-bullets presentation, call `mcp__office__office_create_pptx` directly with output and slides, then check the text with `mcp__office__office_extract`. For a designed deck, follow the skill's native layout and review instructions with `mcp__office__pptx_tool`. Use image generation only if installed and needed. Report the saved .pptx path and summarize the source facts with [N] citations.",
     promptZh:
-      "请先读取 `pptx/SKILL.md`（如需封面配图可按需读取 `image-gen/SKILL.md`），结合 `octos-office` MCP 与 `notebook_retrieve`，基于当前选中的笔记本资料生成一份可直接编辑的高管 `.pptx` 演示文稿并保存到工作区；在回复摘要中附带 [N] 行内引用并给出交付的 `.pptx` 文件路径。",
+      "请先读取 `pptx/SKILL.md`，用 `notebook_retrieve` 检索选中的资料，通过 Office MCP 在当前工作区生成可编辑的 .pptx。仅需标题和要点的简单演示稿，请直接调用 `mcp__office__office_create_pptx`，传入 output 和 slides，再用 `mcp__office__office_extract` 核对文字。需要设计排版时，按技能中的原生排版与审阅流程使用 `mcp__office__pptx_tool`。只在已安装且需要配图时使用图片生成技能。回复中给出保存的 .pptx 路径，并在摘要中用 [N] 引用资料。",
   },
   {
     id: "interactive_website",
@@ -145,20 +194,7 @@ export const SKILL_STUDIO_PRESETS: readonly StudioPreset[] = [
     promptZh:
       "请先读取 `web-publish/SKILL.md` 并结合 `notebook_retrieve`，基于当前选中资料构建一个可离线打开的响应式交互网页 `site/index.html`（含核心指标卡、可筛选表格/图表、深浅色切换与可点击 [N] 来源证据附录），汇报文件路径并说明发布方式。",
   },
-  {
-    id: "deep_research",
-    title: "Deep Research Report",
-    description:
-      "Run multi-round web deep_research workflow cross-checked with notebook sources",
-    titlePrefix: "[Studio: Deep Research]",
-    groundingMode: "hybrid",
-    skillName: "deep-research",
-    requiresSources: false,
-    promptEn:
-      'Read `deep-research/SKILL.md`, gather active notebook evidence with `notebook_retrieve`, and call `workflow_run` with `driver: "web-tools"` and `workflow: "deep_research"` to cross-check against authoritative external sources. Deliver a cited executive research report separating internal source citations [N] from external web URLs.',
-    promptZh:
-      '请先读取 `deep-research/SKILL.md`，用 `notebook_retrieve` 提取当前笔记本资料，并调用 `workflow_run`（`driver: "web-tools"`, `workflow: "deep_research"`）开展多轮深度调研与外部交叉验证，输出清晰区分内部引用 [N] 与外部权威链接的研究报告。',
-  },
+  DEEP_RESEARCH_PRESET,
   {
     id: "financial_analysis",
     title: "Financial Analysis & Model",

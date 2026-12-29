@@ -1,5 +1,6 @@
 import {
   CORE_UI_METHODS,
+  completeMessageCount,
   supportsMethod,
   type OctosUiClient,
   type SessionHydrateResult,
@@ -213,8 +214,7 @@ export function createHistoryBinding({
               (message) => message.role === "user",
             );
             const turn =
-              messages?.length === copiedMessages &&
-              messages.every((message, index) => message.seq === index) &&
+              completeMessageCount(child.payload.hydrated) === copiedMessages &&
               users?.every((message) => message.thread_id)
                 ? new Set(users.map((message) => message.thread_id)).size
                 : null;

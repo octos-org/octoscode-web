@@ -3,6 +3,7 @@ import {
   applyContextNotification,
   CORE_UI_METHODS,
   supportsMethod,
+  supportsNotebook,
   type ContextSnapshot,
   type OctosUiClient,
   type TokenCostUpdate,
@@ -23,6 +24,7 @@ interface Props {
   initialSnapshot: ContextSnapshot | null;
   usage: TokenCostUpdate | null;
   turnBusy: boolean;
+  canWrite?: boolean;
   onOpenForkedSession?: ((session: OaspAnchorForkSession) => void) | undefined;
   onClose: () => void;
 }
@@ -35,6 +37,7 @@ export function ContextDialog({
   initialSnapshot,
   usage,
   turnBusy,
+  canWrite = true,
   onOpenForkedSession,
   onClose,
 }: Props) {
@@ -154,15 +157,18 @@ export function ContextDialog({
         onCompact={() => setConfirming(true)}
         onModeChange={(next) => void mutate(next)}
       />
-      <OaspAnchorsCard
-        client={client}
-        sessionId={sessionId}
-        turnBusy={busy || turnBusy}
-        onOpenForkedSession={(forked) => {
-          onOpenForkedSession?.(forked);
-          onClose();
-        }}
-      />
+      {supportsNotebook(capabilities) ? (
+        <OaspAnchorsCard
+          client={client}
+          sessionId={sessionId}
+          canWrite={canWrite}
+          turnBusy={busy || turnBusy}
+          onOpenForkedSession={(forked) => {
+            onOpenForkedSession?.(forked);
+            onClose();
+          }}
+        />
+      ) : null}
       {turnBusy ? (
         <p role="status">
           {t("Context changes are available when this session is idle.")}

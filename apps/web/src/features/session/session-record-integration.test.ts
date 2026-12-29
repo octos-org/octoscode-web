@@ -5,6 +5,7 @@ import {
   type SessionHydrateResult,
 } from "@octos-org/octoscode-client";
 import { SessionDeletionFence } from "./session-deletion-fence.ts";
+import { studioNoteForTurn } from "../notebook/studio-presets.ts";
 import {
   deferred,
   enqueue,
@@ -25,6 +26,51 @@ import {
 // folding, background FIFO drain, loss freeze without ambiguous replay, and
 // recovery superseded by epoch/client/evict/abort or a scope mismatch.
 describe("SessionRecordManager real record/controller/runtime integration", () => {
+  it("saves only the successful Studio turn while its background queue drains", async () => {
+    const h = harness();
+    const notebook = await open(h, "A");
+    const other = await open(h, "B");
+    h.manager.select(notebook.scope);
+    const saved: string[] = [];
+    const generate = (turnId: string) =>
+      notebook.controller.enqueueTurn({
+        turnId,
+        text: "Generate a briefing",
+        onCompleted(id, timeline) {
+          const result = studioNoteForTurn(
+            timeline,
+            id,
+            "[Studio: Briefing Doc]",
+            "Briefing",
+          );
+          if (result) saved.push(result.contentMarkdown);
+        },
+      });
+    expect(generate("brief")).toBe(true);
+    enqueue(notebook, "follow-up");
+    h.manager.select(other.scope);
+    h.client.emit(
+      envelope("A", "brief", 1, "assistant_delta", {
+        text: "# Report\nBird count",
+      }),
+    );
+    h.client.emit(terminal("A", "brief", 2));
+    expect(saved).toEqual(["# Report\nBird count"]);
+    h.client.emit(
+      envelope("A", "follow-up", 3, "assistant_delta", { text: "Nia" }),
+    );
+    h.client.emit(terminal("A", "follow-up", 4));
+    expect(generate("stopped")).toBe(true);
+    h.client.emit(
+      envelope("A", "stopped", 5, "assistant_delta", { text: "Partial" }),
+    );
+    h.client.emit(
+      envelope("A", "stopped", 6, "turn_terminal", { outcome: "interrupted" }),
+    );
+    expect(saved).toEqual(["# Report\nBird count"]);
+    h.manager.suspendRecords();
+  });
+
   it("isolates workspaces sharing an ID and folds the owning turn exactly once", async () => {
     const h = harness({ presentation: true });
     const defaults = h.client.openedFor;

@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { MicrophoneIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {
   phoneSpeechService,
@@ -16,6 +17,7 @@ export function PhoneDictation({
 }) {
   const t = useUiText();
   const description = useId();
+  const [expanded, setExpanded] = useState(false);
   const [service, setService] = useState<DictationService | null>(null);
   const [phase, setPhase] = useState<
     "idle" | "starting" | "listening" | "finishing"
@@ -138,74 +140,94 @@ export function PhoneDictation({
 
   if (!service && !message) return null;
   return (
-    <div className={styles.dictation}>
-      {service && (
-        <button
-          type="button"
-          aria-describedby={description}
-          aria-pressed={phase === "listening" || phase === "starting"}
-          onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0 || active.current)
-              return;
-            pointer.current = event.pointerId;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            start();
-          }}
-          onPointerUp={(event) => {
-            if (pointer.current !== event.pointerId) return;
-            pointer.current = null;
-            finish();
-          }}
-          onLostPointerCapture={(event) => {
-            if (pointer.current === event.pointerId) cancel();
-          }}
-          onPointerCancel={cancel}
-          onContextMenu={(event) => event.preventDefault()}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              cancel();
-              return;
-            }
-            if (event.key !== " " && event.key !== "Enter") return;
-            event.preventDefault();
-            if (!event.repeat) start();
-          }}
-          onKeyUp={(event) => {
-            if (event.key === " " || event.key === "Enter") {
-              event.preventDefault();
-              finish();
-            }
-          }}
-          onBlur={() => {
-            if (active.current && phase !== "finishing") cancel();
-          }}
-          onClick={(event) => {
-            // Assistive technologies can activate a button without a pointer or key event.
-            if (event.detail === 0) {
-              if (active.current) finish();
-              else start();
-            }
-          }}
-        >
-          {t(
-            phase === "starting"
-              ? "Starting microphone…"
-              : phase === "listening"
-                ? "Release to finish"
-                : phase === "finishing"
-                  ? "Transcribing…"
-                  : "Hold to talk",
+    <>
+      <button
+        type="button"
+        className={styles.dictationToggle}
+        aria-label={t("Voice input")}
+        title={t("Voice input")}
+        aria-expanded={expanded}
+        onClick={() => {
+          if (expanded) {
+            cancel();
+            setMessage("");
+          }
+          setExpanded(!expanded);
+        }}
+      >
+        <MicrophoneIcon size={18} />
+      </button>
+      {expanded && (
+        <div className={styles.dictation}>
+          {service && (
+            <button
+              type="button"
+              aria-describedby={description}
+              aria-pressed={phase === "listening" || phase === "starting"}
+              onPointerDown={(event) => {
+                if (!event.isPrimary || event.button !== 0 || active.current)
+                  return;
+                pointer.current = event.pointerId;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                start();
+              }}
+              onPointerUp={(event) => {
+                if (pointer.current !== event.pointerId) return;
+                pointer.current = null;
+                finish();
+              }}
+              onLostPointerCapture={(event) => {
+                if (pointer.current === event.pointerId) cancel();
+              }}
+              onPointerCancel={cancel}
+              onContextMenu={(event) => event.preventDefault()}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  cancel();
+                  return;
+                }
+                if (event.key !== " " && event.key !== "Enter") return;
+                event.preventDefault();
+                if (!event.repeat) start();
+              }}
+              onKeyUp={(event) => {
+                if (event.key === " " || event.key === "Enter") {
+                  event.preventDefault();
+                  finish();
+                }
+              }}
+              onBlur={() => {
+                if (active.current && phase !== "finishing") cancel();
+              }}
+              onClick={(event) => {
+                // Assistive technologies can activate a button without a pointer or key event.
+                if (event.detail === 0) {
+                  if (active.current) finish();
+                  else start();
+                }
+              }}
+            >
+              {t(
+                phase === "starting"
+                  ? "Starting microphone…"
+                  : phase === "listening"
+                    ? "Release to finish"
+                    : phase === "finishing"
+                      ? "Transcribing…"
+                      : "Hold to talk",
+              )}
+            </button>
           )}
-        </button>
+          {service && (
+            <span id={description}>
+              {service.local
+                ? t("Audio stays on this device.")
+                : t("Your browser may send audio to its speech service.")}
+            </span>
+          )}
+          {message && <span role="status">{t(message)}</span>}
+        </div>
       )}
-      {service && (
-        <span id={description}>
-          {service.local
-            ? t("Audio stays on this device.")
-            : t("Your browser may send audio to its speech service.")}
-        </span>
-      )}
-      {message && <span role="status">{t(message)}</span>}
-    </div>
+    </>
   );
 }

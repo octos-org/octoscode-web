@@ -10,8 +10,8 @@ export const COMPOSER_BAR_ZH_COPY: Readonly<Record<string, string>> =
     "Model: {model}": "模型：{model}",
     "Model: {model}. {pending} after the server restarts":
       "模型：{model}。服务器重启后改用 {pending}",
-    "Sets this Profile’s default model for every session. The server may need a restart to switch.":
-      "改的是这个配置档案的默认模型，所有会话都会用它；服务器可能要重启才会切换。",
+    "Changes the profile default from the next turn. Sessions with a model override keep it.":
+      "从下一轮起切换默认模型。单独指定了模型的会话保持原设置。",
     Skills: "技能",
     "Loading skills…": "正在加载技能…",
     "Couldn't load this Profile's skills.": "没能加载这个配置档案的技能。",

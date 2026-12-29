@@ -53,6 +53,32 @@ function message(
 }
 
 describe("canonical hydrate recovery", () => {
+  it("keeps interrupted text, the new input and the final text in chronological order", () => {
+    const segment = (method: string, text: string) => ({
+      jsonrpc: "2.0" as const,
+      method,
+      params: { session_id: "s", turn_id: "same", text },
+    });
+    let entries = foldNotification(
+      [],
+      segment("message/delta", "Earlier text"),
+    );
+    entries = foldNotification(
+      entries,
+      segment("turn/steer_applied", "New instruction"),
+    );
+    entries = foldNotification(
+      entries,
+      segment("message/delta", "Revised reply"),
+    );
+    expect(entries.map(({ kind, body }) => [kind, body])).toEqual([
+      ["assistant", "Earlier text"],
+      ["user", "New instruction"],
+      ["assistant", "Revised reply"],
+    ]);
+    expect(entries[0]?.status).toBe("complete");
+  });
+
   // Replayed entries carry wall-clock start/end stamps. Tests that build the
   // same snapshot twice must compare equal, so pin the clock for the file.
   beforeEach(() => {

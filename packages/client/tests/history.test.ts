@@ -10,6 +10,27 @@ import { bindTurnCommit, TURN_COMMIT_FEATURE } from "../src/turn-commit.ts";
 import { makeCaps } from "./fixtures/caps.ts";
 const turnId = "00000000-0000-4000-8000-000000000001";
 describe("conversation and workspace history contracts", () => {
+  it("sends the branch title and reports the count actually copied by v2", async () => {
+    const request = vi.fn().mockResolvedValue({
+      session: { session_id: "child", message_count: 4 },
+    });
+    const commands = createHistoryCommands(
+      { request },
+      "parent",
+      makeCaps({ methods: ["session/fork"] }),
+      true,
+    );
+    await expect(commands.fork("Research notes")).resolves.toEqual({
+      parent_session_id: "parent",
+      new_session_id: "child",
+      copied_messages: 4,
+    });
+    expect(request).toHaveBeenCalledWith("session/fork", {
+      session_id: "parent",
+      title: "Research notes",
+    });
+  });
+
   it("rejects invalid topic bytes and out-of-range u32 counts before dispatch", async () => {
     const request = vi.fn();
     const commands = createHistoryCommands(

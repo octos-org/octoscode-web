@@ -36,9 +36,11 @@ export function modelGroups(
     models: entries.map((model) => ({
       id: modelOptionId(model),
       name: model.title || model.model,
-      ...(model.title && model.title !== model.model
-        ? { description: model.model }
-        : {}),
+      ...(model.route_label
+        ? { description: model.route_label }
+        : model.title && model.title !== model.model
+          ? { description: model.model }
+          : {}),
       available: model.available,
       ...(!model.available
         ? { unavailableReason: "This configured model is unavailable." }
@@ -70,6 +72,8 @@ export function findModel(
 }
 
 function providerLabel(provider: string): string {
+  if (provider === "oasp") return "OASP";
+  if (provider === "openai_compatible") return "OpenAI compatible";
   return provider
     .split(/[-_]/)
     .filter(Boolean)

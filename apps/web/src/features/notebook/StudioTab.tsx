@@ -1,8 +1,11 @@
+import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+import { useSkillsList } from "../skills/use-skills-list.ts";
 import { lazy, Suspense, useState } from "react";
 import type {
   CitationRef,
   NotebookNoteRecord,
 } from "@octos-org/octoscode-client/protocol";
+import type { MediaCapabilities } from "@octos-org/octoscode-client/media-proxy";
 import {
   AlertTriangleIcon,
   BookOpenIcon,
@@ -38,6 +41,8 @@ export interface StudioTabProps {
   notebook: NotebookController;
   language: "en" | "zh";
   turnRunning: boolean;
+  mediaCapabilities?: MediaCapabilities | null | undefined;
+  loadSkills?: (() => Promise<InstalledSkill[]>) | undefined;
   onGeneratePreset: (preset: StudioPreset) => void;
   onSelectCitation: (
     citation: CitationRef,
@@ -86,6 +91,8 @@ export function StudioTab({
   notebook,
   language,
   turnRunning,
+  mediaCapabilities,
+  loadSkills,
   onGeneratePreset,
   onSelectCitation,
 }: StudioTabProps) {
@@ -97,6 +104,17 @@ export function StudioTab({
     markdown: string;
     nonce: number;
   } | null>(null);
+
+  const inventory = useSkillsList(Boolean(loadSkills), () =>
+    loadSkills ? loadSkills() : Promise.resolve([]),
+  );
+  const installed = (preset: StudioPreset) =>
+    inventory.status === "ready" &&
+    inventory.skills.some((skill) => skill.name === preset.skillName);
+  const available = SKILL_STUDIO_PRESETS.filter(installed);
+  const unavailable = SKILL_STUDIO_PRESETS.filter(
+    (preset) => !installed(preset),
+  );
 
   const canGenerate =
     notebook.canWrite &&
@@ -134,15 +152,22 @@ export function StudioTab({
 
   return (
     <div className={styles.root}>
-      <AudioOverviewCard
-        notebook={notebook}
-        language={language}
-        turnRunning={turnRunning}
-        seedContent={audioSeed}
-        onRunAgentPodcast={() => {
-          if (podcastPreset) onGeneratePreset(podcastPreset);
-        }}
-      />
+      {mediaCapabilities?.tts && (
+        <AudioOverviewCard
+          notebook={notebook}
+          language={language}
+          turnRunning={turnRunning}
+          mediaCapabilities={mediaCapabilities}
+          seedContent={audioSeed}
+          podcastSkillAvailable={Boolean(
+            podcastPreset && installed(podcastPreset),
+          )}
+          onRunAgentPodcast={() => {
+            if (podcastPreset && installed(podcastPreset))
+              onGeneratePreset(podcastPreset);
+          }}
+        />
+      )}
 
       <div className={styles.header}>
         <div className={styles.headingRow}>
@@ -208,7 +233,7 @@ export function StudioTab({
         role="group"
         aria-label={t("Octos Skill workflows")}
       >
-        {SKILL_STUDIO_PRESETS.map((preset) => (
+        {available.map((preset) => (
           <button
             key={preset.id}
             type="button"
@@ -232,6 +257,31 @@ export function StudioTab({
           </button>
         ))}
       </div>
+
+      {inventory.status === "error" ? (
+        <p className={styles.subtitle} role="alert">
+          {t("Installed skills could not be read.")}
+        </p>
+      ) : loadSkills && inventory.status !== "ready" ? (
+        <p className={styles.subtitle} role="status">
+          {t("Loading skills…")}
+        </p>
+      ) : unavailable.length || !mediaCapabilities?.tts ? (
+        <details className={styles.unavailable}>
+          <summary>{t("Requires setup")}</summary>
+          {!mediaCapabilities?.tts && (
+            <p>{t("Audio overview needs speech synthesis on the server.")}</p>
+          )}
+          {unavailable.map((preset) => (
+            <p key={preset.id}>
+              {t(preset.title)} ·{" "}
+              {t("Requires the {name} skill", {
+                name: preset.skillName ?? preset.id,
+              })}
+            </p>
+          ))}
+        </details>
+      ) : null}
 
       {turnRunning ? (
         <p className={styles.generating} role="status" aria-live="polite">
@@ -312,20 +362,22 @@ export function StudioTab({
                 />
 
                 <div className={styles.outputActions}>
-                  <button
-                    type="button"
-                    className={styles.actionButton}
-                    onClick={() =>
-                      setAudioSeed({
-                        title: cleanTitle,
-                        markdown: note.content_markdown,
-                        nonce: Date.now(),
-                      })
-                    }
-                  >
-                    <SparkIcon size={13} />
-                    {t("Listen")}
-                  </button>
+                  {mediaCapabilities?.tts && (
+                    <button
+                      type="button"
+                      className={styles.actionButton}
+                      onClick={() =>
+                        setAudioSeed({
+                          title: cleanTitle,
+                          markdown: note.content_markdown,
+                          nonce: Date.now(),
+                        })
+                      }
+                    >
+                      <SparkIcon size={13} />
+                      {t("Listen")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={styles.actionButton}

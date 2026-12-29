@@ -17,6 +17,7 @@ const EXPANDED_LIMIT = 40;
 export interface OaspAnchorsCardProps {
   client: OctosUiClient;
   sessionId: string;
+  canWrite?: boolean;
   turnBusy?: boolean;
   compact?: boolean;
   hideWhenUnavailable?: boolean;
@@ -64,10 +65,7 @@ function computeCheckpointHitPercent(
   cp: OaspCheckpointSummary | undefined,
 ): { percent: number | null; restored: number } | null {
   if (!cp) return null;
-  const restored = Math.max(
-    cp.restored_prefix_tokens ?? 0,
-    cp.cache_read_tokens ?? 0,
-  );
+  const restored = cp.restored_prefix_tokens ?? cp.cache_read_tokens;
   if (restored <= 0) return null;
   const total =
     cp.restored_prefix_tokens !== undefined &&
@@ -90,6 +88,7 @@ function sortAnchors(anchors: readonly OaspAnchorItem[]): OaspAnchorItem[] {
 export function OaspAnchorsCard({
   client,
   sessionId,
+  canWrite = true,
   turnBusy = false,
   compact = false,
   hideWhenUnavailable = false,
@@ -130,6 +129,7 @@ export function OaspAnchorsCard({
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
+    setData(null);
     setShowAll(false);
     setStatusNote(null);
     void loadAnchors(controller.signal);
@@ -226,13 +226,13 @@ export function OaspAnchorsCard({
     return (
       <section
         className={`${styles.card}${compact ? ` ${styles.compact}` : ""}`}
-        aria-label={t("OASP semantic KV")}
+        aria-label={t("OASP context cache")}
       >
         <div className={styles.header}>
-          <h3>{t("OASP semantic KV")}</h3>
+          <h3>{t("OASP context cache")}</h3>
         </div>
         <p className={styles.muted}>
-          {t("OASP semantic KV is available when using an OASP route.")}
+          {t("Cache details are unavailable for this session.")}
         </p>
       </section>
     );
@@ -249,13 +249,15 @@ export function OaspAnchorsCard({
   return (
     <section
       className={`${styles.card}${compact ? ` ${styles.compact}` : ""}`}
-      aria-label={t("OASP semantic KV")}
+      aria-label={t("OASP context cache")}
     >
       <div className={styles.header}>
         <div className={styles.titleGroup}>
-          <h3>{t("OASP semantic KV")}</h3>
-          {data?.semantic_v1 ? (
-            <span className={styles.protoBadge}>oasp.semantic.v1</span>
+          <h3>{t("OASP context cache")}</h3>
+          {data?.semantic_v1 && !error ? (
+            <span className={styles.protoBadge} title="oasp.semantic.v1">
+              {t("Connected")}
+            </span>
           ) : null}
         </div>
         <button
@@ -269,17 +271,62 @@ export function OaspAnchorsCard({
       </div>
 
       {loading && !data ? (
-        <p className={styles.muted}>{t("Loading semantic KV anchors…")}</p>
+        <p className={styles.muted}>{t("Loading cache details…")}</p>
+      ) : null}
+
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
       ) : null}
 
       {data?.available ? (
         <>
+          {data.model ? (
+            <div className={styles.model}>
+              <span>{data.model}</span>
+              {data.route_label && data.route_label !== data.model ? (
+                <span className={styles.route}>{data.route_label}</span>
+              ) : null}
+            </div>
+          ) : null}
+          {data.context_window !== undefined ? (
+            <dl className={styles.limits}>
+              <div>
+                <dt className={styles.metricLabel}>{t("Context window")}</dt>
+                <dd className={styles.metricValue}>
+                  {t("{count} tokens", {
+                    count: data.context_window.toLocaleString(),
+                  })}
+                </dd>
+              </div>
+              {data.last_max_output_tokens !== undefined ? (
+                <div>
+                  <dt className={styles.metricLabel}>
+                    {t("Last output limit")}
+                  </dt>
+                  <dd className={styles.metricValue}>
+                    {t("{count} tokens", {
+                      count: data.last_max_output_tokens.toLocaleString(),
+                    })}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
+          <p className={styles.muted}>
+            {t(
+              "OASP reuses earlier context so the model can process less text on the next turn.",
+            )}
+          </p>
           {hit || checkpoint?.tok_per_s !== undefined || totalAnchors > 0 ? (
             <div className={styles.metrics}>
               {hit ? (
                 <div className={styles.metricCell}>
                   <span className={styles.metricLabel}>
-                    {t("KV cache hit")}
+                    {checkpoint?.re_prefill_tokens !== undefined
+                      ? t("Last request reuse")
+                      : t("Last turn reuse")}
                   </span>
                   <strong className={styles.metricValue}>
                     {hit.percent !== null
@@ -287,47 +334,26 @@ export function OaspAnchorsCard({
                       : formatCompactTokens(hit.restored)}
                   </strong>
                   <span className={styles.metricSub}>
-                    {t("Restored tokens")}: {formatCompactTokens(hit.restored)}
+                    {t("{count} tokens reused", {
+                      count: formatCompactTokens(hit.restored),
+                    })}
                   </span>
                 </div>
               ) : null}
               <div className={styles.metricCell}>
                 <span className={styles.metricLabel}>
-                  {t("Semantic anchors")}
+                  {data.anchor_scope === "server"
+                    ? t("Server checkpoints")
+                    : t("Cache checkpoints")}
                 </span>
                 <strong className={styles.metricValue}>{totalAnchors}</strong>
                 {checkpoint?.tok_per_s !== undefined ? (
                   <span className={styles.metricSub}>
                     {checkpoint.tok_per_s.toFixed(1)} tok/s
                   </span>
-                ) : data.engine_epoch_id ? (
-                  <span
-                    className={styles.metricSub}
-                    title={data.engine_epoch_id}
-                  >
-                    {data.engine_epoch_id.slice(0, 12)}
-                  </span>
                 ) : null}
               </div>
             </div>
-          ) : null}
-
-          {checkpoint?.restored_boundary_id ? (
-            <div className={styles.latestRow}>
-              <span className={styles.metricLabel}>{t("Latest anchor")}</span>
-              <code
-                className={styles.anchorId}
-                title={checkpoint.restored_boundary_id}
-              >
-                {checkpoint.restored_boundary_id}
-              </code>
-            </div>
-          ) : null}
-
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
           ) : null}
 
           {statusNote ? (
@@ -335,107 +361,133 @@ export function OaspAnchorsCard({
               {statusNote}
             </p>
           ) : null}
-
-          {sortedAnchors.length > 0 ? (
-            <>
-              <ul className={styles.anchorList}>
-                {visibleAnchors.map((anchor, index) => {
-                  const tone = tierTone(anchor.tier);
-                  const kindKey = kindLabelKey(anchor.kind);
-                  const isBusyHere =
-                    activeAction?.boundaryId === anchor.boundary_id;
-                  const actionsDisabled = turnBusy || Boolean(activeAction);
-                  return (
-                    <li
-                      key={`${anchor.ctx_id ?? ""}:${anchor.boundary_id}:${anchor.token_pos}:${index}`}
-                      className={styles.anchorRow}
-                    >
-                      <div className={styles.anchorHead}>
-                        <code
-                          className={styles.anchorId}
-                          title={anchor.boundary_id}
-                        >
-                          {anchor.boundary_id}
-                        </code>
-                        <span className={styles.tierBadge} data-tone={tone}>
-                          {tierBadgeLabel(anchor.tier)}
-                        </span>
-                      </div>
-                      <div className={styles.anchorMeta}>
-                        <span>{formatCompactTokens(anchor.token_pos)} tok</span>
-                        {kindKey ? (
-                          <span>{t(kindKey)}</span>
-                        ) : anchor.kind ? (
-                          <span>{anchor.kind}</span>
-                        ) : null}
-                        {anchor.auto_detected ? (
-                          <span className={styles.autoTag}>
-                            {t("Auto-detected")}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className={styles.anchorActions}>
-                        <button
-                          type="button"
-                          className={styles.actionButton}
-                          disabled={actionsDisabled}
-                          onClick={() => void handlePrefetch(anchor)}
-                        >
-                          {isBusyHere && activeAction?.op === "prefetch"
-                            ? t("Prefetching…")
-                            : t("Prefetch L1")}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.actionButton}
-                          disabled={actionsDisabled}
-                          onClick={() => void handleFork(anchor)}
-                        >
-                          {isBusyHere && activeAction?.op === "fork"
-                            ? t("Forking…")
-                            : t("Fork branch")}
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.actionButton} ${styles.dangerButton}`}
-                          disabled={actionsDisabled}
-                          onClick={() => void handleDrop(anchor)}
-                        >
-                          {isBusyHere && activeAction?.op === "drop"
-                            ? t("Dropping…")
-                            : t("Drop anchor")}
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              {sortedAnchors.length > COLLAPSED_LIMIT ? (
-                <button
-                  type="button"
-                  className={styles.toggleMore}
-                  onClick={() => setShowAll((current) => !current)}
+          <details key={sessionId} className={styles.details}>
+            <summary>{t("Cache details and actions")}</summary>
+            {data.anchor_scope === "server" ? (
+              <p className={styles.muted}>
+                {t(
+                  "This list includes checkpoints from other sessions on this server.",
+                )}
+              </p>
+            ) : null}
+            {turnBusy && canWrite ? (
+              <p className={styles.muted}>
+                {t("Cache actions are available after this turn finishes.")}
+              </p>
+            ) : null}
+            {checkpoint?.restored_boundary_id ? (
+              <div className={styles.latestRow}>
+                <span className={styles.metricLabel}>{t("Latest anchor")}</span>
+                <code
+                  className={styles.anchorId}
+                  title={checkpoint.restored_boundary_id}
                 >
-                  {showAll
-                    ? t("Show fewer anchors")
-                    : sortedAnchors.length > EXPANDED_LIMIT
-                      ? t("Show top {shown} of {total} anchors", {
-                          shown: EXPANDED_LIMIT,
-                          total: sortedAnchors.length,
-                        })
-                      : t("Show all {count} anchors", {
-                          count: sortedAnchors.length,
-                        })}
-                </button>
-              ) : null}
-            </>
-          ) : (
-            <p className={styles.muted}>
-              {t(
-                "No semantic anchors recorded yet. Run a turn to materialize checkpoints.",
-              )}
-            </p>
-          )}
+                  {checkpoint.restored_boundary_id}
+                </code>
+              </div>
+            ) : null}
+
+            {sortedAnchors.length > 0 ? (
+              <>
+                <ul className={styles.anchorList}>
+                  {visibleAnchors.map((anchor, index) => {
+                    const tone = tierTone(anchor.tier);
+                    const kindKey = kindLabelKey(anchor.kind);
+                    const isBusyHere =
+                      activeAction?.boundaryId === anchor.boundary_id;
+                    const actionsDisabled = turnBusy || Boolean(activeAction);
+                    return (
+                      <li
+                        key={`${anchor.ctx_id ?? ""}:${anchor.boundary_id}:${anchor.token_pos}:${index}`}
+                        className={styles.anchorRow}
+                      >
+                        <div className={styles.anchorHead}>
+                          <code
+                            className={styles.anchorId}
+                            title={anchor.boundary_id}
+                          >
+                            {anchor.boundary_id}
+                          </code>
+                          <span className={styles.tierBadge} data-tone={tone}>
+                            {tierBadgeLabel(anchor.tier)}
+                          </span>
+                        </div>
+                        <div className={styles.anchorMeta}>
+                          <span>
+                            {formatCompactTokens(anchor.token_pos)} tok
+                          </span>
+                          {kindKey ? (
+                            <span>{t(kindKey)}</span>
+                          ) : anchor.kind ? (
+                            <span>{anchor.kind}</span>
+                          ) : null}
+                          {anchor.auto_detected ? (
+                            <span className={styles.autoTag}>
+                              {t("Auto-detected")}
+                            </span>
+                          ) : null}
+                        </div>
+                        {canWrite ? (
+                          <div className={styles.anchorActions}>
+                            <button
+                              type="button"
+                              className={styles.actionButton}
+                              disabled={actionsDisabled}
+                              onClick={() => void handlePrefetch(anchor)}
+                            >
+                              {isBusyHere && activeAction?.op === "prefetch"
+                                ? t("Prefetching…")
+                                : t("Prefetch L1")}
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.actionButton}
+                              disabled={actionsDisabled}
+                              onClick={() => void handleFork(anchor)}
+                            >
+                              {isBusyHere && activeAction?.op === "fork"
+                                ? t("Forking…")
+                                : t("Fork branch")}
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.actionButton} ${styles.dangerButton}`}
+                              disabled={actionsDisabled}
+                              onClick={() => void handleDrop(anchor)}
+                            >
+                              {isBusyHere && activeAction?.op === "drop"
+                                ? t("Dropping…")
+                                : t("Drop anchor")}
+                            </button>
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {sortedAnchors.length > COLLAPSED_LIMIT ? (
+                  <button
+                    type="button"
+                    className={styles.toggleMore}
+                    onClick={() => setShowAll((current) => !current)}
+                  >
+                    {showAll
+                      ? t("Show fewer anchors")
+                      : sortedAnchors.length > EXPANDED_LIMIT
+                        ? t("Show top {shown} of {total} anchors", {
+                            shown: EXPANDED_LIMIT,
+                            total: sortedAnchors.length,
+                          })
+                        : t("Show all {count} anchors", {
+                            count: sortedAnchors.length,
+                          })}
+                  </button>
+                ) : null}
+              </>
+            ) : (
+              <p className={styles.muted}>{t("No cache checkpoints yet.")}</p>
+            )}
+          </details>
         </>
       ) : null}
     </section>

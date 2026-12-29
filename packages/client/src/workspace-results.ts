@@ -186,6 +186,9 @@ function parseSessionEntry(
     id,
     ...(fork ? { fork_origin: fork } : {}),
     message_count: value.message_count,
+    ...(isNonEmptyString(value.profile_id)
+      ? { profile_id: value.profile_id }
+      : {}),
     ...optionalString(value.title, "title"),
     ...optionalString(value.updated_at, "updated_at"),
     ...optionalString(value.last_prompt, "last_prompt"),

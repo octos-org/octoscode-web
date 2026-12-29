@@ -254,19 +254,26 @@ export function createSkillCommands(
   capabilities: UiProtocolCapabilities,
 ) {
   function available(method: string) {
-    if (!name(profileId)) throw new Error("A confirmed profile is required");
+    if (
+      !name(profileId) &&
+      !(profileId === "" && method === APPUI_SKILL_METHODS.SLIM_LIST)
+    )
+      throw new Error("A confirmed profile is required");
     if (!supportsMethod(capabilities, method))
       throw new Error(`${method} is not advertised by this server`);
   }
   return {
     async list(): Promise<InstalledSkill[]> {
-      const method = supportsMethod(capabilities, APPUI_SKILL_METHODS.LIST)
-        ? APPUI_SKILL_METHODS.LIST
-        : APPUI_SKILL_METHODS.SLIM_LIST;
+      const method =
+        profileId && supportsMethod(capabilities, APPUI_SKILL_METHODS.LIST)
+          ? APPUI_SKILL_METHODS.LIST
+          : APPUI_SKILL_METHODS.SLIM_LIST;
+      // The slim server resolves the signed-in user's profile before session/open.
       available(method);
-      const value = await client.request(method, {
-        profile_id: profileId,
-      });
+      const value = await client.request(
+        method,
+        profileId ? { profile_id: profileId } : {},
+      );
       const parsed = parseInstalledSkills(value, profileId);
       if (!parsed) throw new Error("Invalid or wrong-profile installed skills");
       return parsed;

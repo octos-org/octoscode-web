@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type {
+  MediaCapabilities,
   PodcastTurnInput,
   VoiceRecord,
 } from "@octos-org/octoscode-client/media-proxy";
@@ -17,8 +18,10 @@ export interface AudioOverviewCardProps {
   notebook: NotebookController;
   language: "en" | "zh";
   turnRunning: boolean;
+  mediaCapabilities?: MediaCapabilities | null | undefined;
   /** Optional external markdown (e.g. a saved Studio deliverable) pushed via "Listen". */
   seedContent?: { title: string; markdown: string; nonce: number } | null;
+  podcastSkillAvailable: boolean;
   onRunAgentPodcast: () => void;
 }
 
@@ -143,10 +146,15 @@ export function AudioOverviewCard({
   notebook,
   language,
   turnRunning,
+  mediaCapabilities,
   seedContent,
+  podcastSkillAvailable,
   onRunAgentPodcast,
 }: AudioOverviewCardProps) {
   const t = useUiText();
+  const ttsAvailable = Boolean(mediaCapabilities?.tts);
+  const canCloneVoice =
+    Boolean(mediaCapabilities?.voice_clone) && notebook.canWrite;
   const hostAId = useId();
   const hostBId = useId();
   const cloneNameId = useId();
@@ -184,10 +192,16 @@ export function AudioOverviewCard({
   const prevUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!ttsAvailable) {
+      setVoices([]);
+      setVoicesReady(false);
+      return;
+    }
     let active = true;
+    const controller = new AbortController();
     void notebook
       .mediaProxy()
-      .then((api) => (api ? api.listVoices() : []))
+      .then((api) => (api ? api.listVoices(controller.signal) : []))
       .then((list) => {
         if (!active) return;
         setVoices(list);
@@ -198,13 +212,26 @@ export function AudioOverviewCard({
       });
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [notebook.mediaProxy]);
+  }, [notebook.mediaProxy, ttsAvailable]);
 
   useEffect(() => {
     return () => {
       if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
+      const recorder = cloneRecorderRef.current;
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        try {
+          if (recorder.state !== "inactive") recorder.stop();
+        } catch {
+          // ignore cleanup error
+        }
+        cloneRecorderRef.current = null;
+      }
       cloneStreamRef.current?.getTracks().forEach((track) => track.stop());
+      cloneStreamRef.current = null;
     };
   }, []);
 
@@ -442,50 +469,54 @@ export function AudioOverviewCard({
             </span>
           </div>
         </div>
-        <button
-          type="button"
-          className={styles.ghostBtn}
-          aria-expanded={cloneOpen}
-          onClick={() => setCloneOpen((v) => !v)}
-        >
-          {cloneOpen ? t("Close clone") : t("Clone voice")}
-        </button>
+        {canCloneVoice ? (
+          <button
+            type="button"
+            className={styles.ghostBtn}
+            aria-expanded={cloneOpen}
+            onClick={() => setCloneOpen((v) => !v)}
+          >
+            {cloneOpen ? t("Close clone") : t("Clone voice")}
+          </button>
+        ) : null}
       </div>
 
-      <div className={styles.voiceGrid}>
-        <label className={styles.voiceField} htmlFor={hostAId}>
-          <span>{t("Host A")}</span>
-          <select
-            id={hostAId}
-            className={styles.select}
-            value={hostAVoice}
-            onChange={(e) => setHostAVoice(e.target.value)}
-          >
-            {voiceOptions.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name} {!v.builtin ? "★" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={styles.voiceField} htmlFor={hostBId}>
-          <span>{t("Host B")}</span>
-          <select
-            id={hostBId}
-            className={styles.select}
-            value={hostBVoice}
-            onChange={(e) => setHostBVoice(e.target.value)}
-          >
-            {voiceOptions.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name} {!v.builtin ? "★" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {ttsAvailable ? (
+        <div className={styles.voiceGrid}>
+          <label className={styles.voiceField} htmlFor={hostAId}>
+            <span>{t("Host A")}</span>
+            <select
+              id={hostAId}
+              className={styles.select}
+              value={hostAVoice}
+              onChange={(e) => setHostAVoice(e.target.value)}
+            >
+              {voiceOptions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name} {!v.builtin ? "★" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.voiceField} htmlFor={hostBId}>
+            <span>{t("Host B")}</span>
+            <select
+              id={hostBId}
+              className={styles.select}
+              value={hostBVoice}
+              onChange={(e) => setHostBVoice(e.target.value)}
+            >
+              {voiceOptions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name} {!v.builtin ? "★" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      ) : null}
 
-      {cloneOpen ? (
+      {canCloneVoice && cloneOpen ? (
         <div className={styles.cloneDrawer}>
           <div className={styles.cloneFields}>
             <input
@@ -578,21 +609,25 @@ export function AudioOverviewCard({
       ) : null}
 
       <div className={styles.actionRow}>
-        <button
-          type="button"
-          className={styles.primaryBtn}
-          disabled={
-            synthesizing ||
-            (!scriptDraft.trim() && notebook.selectedSourceIds.length === 0)
-          }
-          onClick={() => void synthesizePodcast()}
-        >
-          {synthesizing ? t("Synthesizing MP3…") : t("Generate podcast")}
-        </button>
+        {ttsAvailable ? (
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={
+              synthesizing ||
+              (!scriptDraft.trim() && notebook.selectedSourceIds.length === 0)
+            }
+            onClick={() => void synthesizePodcast()}
+          >
+            {synthesizing ? t("Synthesizing MP3…") : t("Generate podcast")}
+          </button>
+        ) : null}
         <button
           type="button"
           className={styles.secondaryBtn}
           disabled={
+            !ttsAvailable ||
+            !podcastSkillAvailable ||
             turnRunning ||
             notebook.busy ||
             !notebook.canWrite ||
@@ -606,14 +641,16 @@ export function AudioOverviewCard({
           <SparkIcon size={12} />
           {t("AI full episode")}
         </button>
-        <button
-          type="button"
-          className={styles.ghostBtn}
-          aria-expanded={scriptOpen}
-          onClick={() => setScriptOpen((v) => !v)}
-        >
-          {scriptOpen ? t("Hide script") : t("Script")}
-        </button>
+        {ttsAvailable ? (
+          <button
+            type="button"
+            className={styles.ghostBtn}
+            aria-expanded={scriptOpen}
+            onClick={() => setScriptOpen((v) => !v)}
+          >
+            {scriptOpen ? t("Hide script") : t("Script")}
+          </button>
+        ) : null}
       </div>
 
       {scriptOpen ? (

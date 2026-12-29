@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
@@ -140,7 +141,7 @@ function PermissionMenu({
   return (
     <div
       id={menuId}
-      className={`${styles.menu} ${styles.permissionMenu}`}
+      className={`${styles.menu} ${styles.composerMenu}`}
       role="menu"
       aria-label={labels.menu}
       aria-busy={state.status === "loading"}
@@ -318,8 +319,11 @@ export function PermissionControl(props: PermissionControlProps) {
   const current = options.find((option) => option.id === selectedId);
   const unavailable = state.status === "unavailable";
   const loading = state.status === "loading";
+  // A failed change locks further writes, but its error and re-read action
+  // must remain reachable from the same menu.
+  const canRetry = state.status === "error" && props.onRetry !== undefined;
   const triggerDisabled =
-    locked || unavailable || (loading && current === undefined);
+    (locked && !canRetry) || unavailable || (loading && current === undefined);
   const label =
     current !== undefined
       ? permissionName(current)
@@ -455,6 +459,7 @@ export function PermissionControl(props: PermissionControlProps) {
 
 interface ModelMenuProps extends Omit<ModelControlProps, "onSelect"> {
   menuId: string;
+  footer?: ReactNode;
   /** One line above the list, e.g. what choosing a model changes. */
   note?: string | undefined;
   className?: string | undefined;
@@ -467,6 +472,7 @@ interface ModelMenuProps extends Omit<ModelControlProps, "onSelect"> {
 /** Exported grouped catalog surface; disabled entries remain explainable. */
 export function ModelMenu({
   menuId,
+  footer,
   note,
   className = styles.modelMenu,
   state,
@@ -564,6 +570,7 @@ export function ModelMenu({
       {state.status === "ready" && count === 0 ? (
         <div className={styles.status}>{labels.empty}</div>
       ) : null}
+      {footer}
     </div>
   );
 }

@@ -52,10 +52,10 @@ describe("SourceInspector full-file preview trigger", () => {
     busy: false,
   } as unknown as NotebookController;
 
-  it("renders a Preview action when a source maps to a workspace file", () => {
+  it("renders a Preview action when a source maps to a workspace file and ignores non-http source URLs", () => {
     const html = renderToStaticMarkup(
       <SourceInspector
-        source={source}
+        source={{ ...source, source_url: "javascript:alert(1)" }}
         notebook={stubNotebook}
         onOpenWorkspaceFile={() => {}}
         onClose={() => {}}
@@ -63,6 +63,7 @@ describe("SourceInspector full-file preview trigger", () => {
     );
     expect(html).toContain(">Preview<");
     expect(html).toContain(">Close<");
+    expect(html).not.toContain("javascript:");
   });
 });
 
@@ -75,11 +76,13 @@ describe("HTML sandbox CSS sanitization and panel width clamping", () => {
       .leak { background-image: url("https://evil.example/px.png"); }
       .chart path { fill: url(#stockFill); }
       .break { content: "</style><script>alert(1)</script>"; }
+      .nested { content: "</st</styleyle><a href='https://breakout.test'>x</a>"; }
     `;
     const cleaned = sanitizeSandboxCss(raw);
     expect(cleaned).not.toContain("@import");
     expect(cleaned).not.toContain("evil.example");
     expect(cleaned).not.toContain("</style");
+    expect(cleaned).not.toContain("<");
     expect(cleaned).toContain("--accent: #3f7f00");
     expect(cleaned).toContain("linear-gradient");
     expect(cleaned).toContain("url(#stockFill)");

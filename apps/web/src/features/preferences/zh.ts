@@ -1,6 +1,113 @@
 /** Cold Simplified Chinese UI catalog. Never applied to model/user/server prose. */
 
 const catalog: Readonly<Record<string, string>> = {
+  "Enter ID or fetch models": "填写 ID 或获取可用模型",
+  "Manage models…": "管理模型…",
+  "Select a model": "选择模型",
+  "Model unavailable": "模型不可用",
+  "Enter the text": "请输入",
+  "Saved routes": "已有线路",
+  "New route": "新建线路",
+  "Uses the saved endpoint and credentials. Edit the route to change them.":
+    "沿用已保存的服务地址和密钥。如需修改，请编辑这条线路。",
+  Provider: "提供商",
+  "Provider deleted.": "已删除提供商。",
+  "The first model becomes the default. Octos saves the key with the endpoint.":
+    "首个模型会成为默认模型。Octos 按服务地址保存密钥。",
+  "Provider route": "服务线路",
+  "Session override": "会话指定模型",
+  "No key saved": "未保存密钥",
+  "Enter a model ID or fetch the models offered by this endpoint.":
+    "可直接填写模型 ID，或从服务地址获取可用模型。",
+  "All sessions using this profile follow the selected model from their next turn, unless they specify a model.":
+    "此配置档案中的会话从下一轮起使用所选模型，单独指定模型的会话除外。",
+  "No models are configured for this profile.": "此配置档案尚未添加模型。",
+  "Create a presentation": "创建演示文稿",
+  "Start a research report": "开始调研报告",
+  "Create a website": "创建网站",
+  "File type": "文件类型",
+  "Could not read the slide outline. Download the presentation to view it.":
+    "无法读取幻灯片大纲。请下载演示文稿后查看。",
+  "Slide outline · {count} slides": "幻灯片大纲 · 共 {count} 页",
+  "Slide {number}": "第 {number} 页",
+  "No text on this slide": "此页没有文本",
+  "Include source files": "包括源材料",
+  Space: "空间",
+  Suggested: "推荐",
+  Folders: "文件夹",
+  Research: "调研",
+  Slides: "演示文稿",
+  Sheets: "表格",
+  Sites: "网站",
+  Templates: "模板",
+  "Search templates": "搜索模板",
+  "Search Space": "搜索空间中的文件",
+  "Loading Space…": "正在加载空间…",
+  "Connect to a server to open Space.": "连接服务器后即可打开空间。",
+  Create: "创建",
+  "Browse all templates": "浏览全部模板",
+  "File categories": "文件分类",
+  "Sort and filter": "排序和筛选",
+  "Newest first": "最近更新",
+  "Oldest first": "最早更新",
+  "File name": "文件名",
+  "All workspaces": "全部工作区",
+  "Attached to replies": "仅显示回复中的附件",
+  "Reset filters": "重置筛选",
+  "Grid view": "网格视图",
+  "List view": "列表视图",
+  "Just now": "刚刚",
+  "Start with a template": "从模板开始",
+  "Hide templates": "隐藏模板",
+  "Report template": "报告模板",
+  "Slides template": "演示文稿模板",
+  "Site template": "网站模板",
+  "Files in Space": "空间中的文件",
+  "Some files could not be listed.": "部分文件无法列出。",
+  "No files in this view": "此视图中暂无文件",
+  "View all files": "查看全部文件",
+  "Reports, slides, sites and other workspace files will appear here.":
+    "调研报告、演示文稿、网站和工作区中的其他文件会显示在这里。",
+  "Load more files": "加载更多文件",
+  "Open workspace": "打开工作区",
+  "Loading files…": "正在加载文件…",
+  "Open a session to use a skill.": "打开会话后即可使用技能。",
+  "Message Dot": "给 Dot 发消息",
+  "Dot workspace": "Dot 工作台",
+  "File attached": "已附上文件",
+  "Requires setup": "需要配置",
+  "Audio overview needs speech synthesis on the server.":
+    "音频概览需要服务器启用语音合成。",
+  "Requires the {name} skill": "需要安装 {name} 技能",
+  "Answer from the selected sources.": "根据已选来源回答。",
+  "Use selected sources and permitted tools.": "使用已选来源和获准的工具。",
+  "Chat without including Notebook sources.": "对话时不附加 Notebook 来源。",
+  "Change folder": "切换文件夹",
+  "Search plugins": "搜索插件",
+  "Search skills": "搜索技能",
+  Manage: "管理",
+  Filter: "筛选",
+  "Manage connectors": "管理连接器",
+  "Remove {name} from the composer": "从输入框移除 {name}",
+  "Use {name} in the composer": "在输入框使用 {name}",
+  "Installed skill": "已安装的技能",
+  "Installed plugins could not be read.": "无法读取已安装的插件。",
+  "No matches found.": "没有匹配项。",
+  "Open a session to see its installed plugins and skills.":
+    "打开会话后即可查看已安装的插件和技能。",
+  "No items in this view.": "当前筛选下没有结果。",
+  Plugins: "插件",
+  More: "更多",
+  "Open Dot in a new tab": "在新标签页打开 Dot",
+  "Cloud assistant": "云端助手",
+  "Connect to Dot": "连接 Dot",
+  "Cloud server address": "云端服务地址",
+  "Use HTTPS or WSS to connect to a cloud assistant.":
+    "请使用 HTTPS 或 WSS 连接云端助手。",
+  "Sign in to your cloud Octos server. This tab has its own conversations and files.":
+    "登录你的云端 Octos 服务。此标签页的会话与文件独立保存。",
+  "Enter the HTTPS or WSS address of your Octos service.":
+    "请输入 Octos 服务的 HTTPS 或 WSS 地址。",
   "Build a website": "创建网站",
   "Website presets": "建站预设",
   "Website preset": "建站预设",
@@ -776,6 +883,14 @@ const catalog: Readonly<Record<string, string>> = {
   "The server returned an invalid catalog.": "服务器返回了无效目录。",
   "The workspace attached to this session.": "此会话关联的工作区。",
   "Thinking effort": "思考强度",
+  Thinking: "思考",
+  "Thinking effort · {level}": "思考强度 · {level}",
+  "Follow profile settings": "沿用当前配置的默认强度",
+  "Direct answers": "直接回答",
+  "Quick checks": "快速核对信息",
+  "Everyday tasks": "日常问答与写作",
+  "Complex problems": "分析复杂问题",
+  "Most thorough, takes longer": "深入推理，耗时更长",
   "This Octos server does not advertise profile model management.":
     "此 Octos 服务器未声明支持配置档案模型管理。",
   "This Octos server does not advertise provider management.":
@@ -895,6 +1010,18 @@ const catalog: Readonly<Record<string, string>> = {
   "Send prompt": "发送提示",
   "Steer prompt": "发送到当前轮次",
   "Update this turn": "补充这一轮",
+  "Add to this turn": "追加到本轮",
+  "Add instructions for this turn": "补充本轮指令",
+  "Your instructions take effect after you decide this request.":
+    "补充指令会在你处理当前审批后生效。",
+  "Add queued prompt {index} to this turn": "将第 {index} 条排队消息追加到本轮",
+  "Use the current turn’s sources, tools and reasoning effort":
+    "沿用本轮的来源、工具和思考强度",
+  "Enter adds to this turn with its current settings. Tab queues for later.":
+    "按 Enter 追加到本轮，沿用本轮设置。按 Tab 排到下一轮。",
+  "This message will start after the current response.":
+    "本轮回复结束后会发送这条消息。",
+  "Stop and send next (Ctrl+X)": "中断并发送下一条 (Ctrl+X)",
   "Queue for next turn": "排到下一轮",
   "Send now (Ctrl+X)": "立即发送（Ctrl+X）",
   "Interrupt the current response and send pending input":
@@ -976,6 +1103,19 @@ const catalog: Readonly<Record<string, string>> = {
     "请先勾选上方的复选框，才能启用此按钮。",
   "Network allowed": "允许联网",
   "Network blocked": "禁止联网",
+  "Read files without editing. No network access.":
+    "仅可读取文件，无法编辑或联网。",
+  "Read files without editing. Network allowed.":
+    "仅可读取文件，无法编辑。允许联网。",
+  "Edit workspace files. Shell network access is blocked.":
+    "可编辑工作区文件。Shell 命令无法访问网络。",
+  "Edit workspace files. Network allowed.": "可编辑工作区文件。允许联网。",
+  "Edit any file without sandbox limits. No network access.":
+    "可编辑任意文件，不受沙箱限制。禁止联网。",
+  "Edit any file without sandbox limits. Network allowed.":
+    "可编辑任意文件，不受沙箱限制。允许联网。",
+  "The server does not support this permission combination.":
+    "服务器不支持这种权限组合。",
   "Describe a change, investigate a bug, or ask how the code works.":
     "描述一项更改、排查一个缺陷，或询问代码的工作方式。",
   "Settings sections": "设置分类",
@@ -2202,7 +2342,9 @@ const catalog: Readonly<Record<string, string>> = {
   "Native review rejected": "代码审查未被接受",
   "Native review outcome unknown": "代码审查结果未知",
   "Review requested for current project changes.": "已请求审查当前项目的改动。",
-  "Steering accepted": "插话已被接受",
+  "Steering accepted": "已收到，等待加入本轮",
+  "Could not add to this turn": "未能追加到本轮",
+  "Your message was returned to the composer.": "消息已退回输入框。",
   "Switched to the fallback model": "已切换到备用模型",
   "Steering queued": "插话已排队",
   "Steering returned to queue": "插话已退回队列",
@@ -2277,8 +2419,10 @@ const catalog: Readonly<Record<string, string>> = {
   "Copy link": "复制链接",
   "Phone link": "手机接续链接",
   "Phone link copied.": "手机接续链接已复制。",
-  "Open this link on your phone, then enter your server token. The link includes these folder paths, but no token.":
-    "在手机上打开链接，再输入访问令牌。链接包含以下文件夹路径，不含访问令牌。",
+  "This address works only on this computer. To continue on a phone, open Notebook using a web address and a server address the phone can reach.":
+    "当前地址仅限本机访问。要在手机上继续，请使用手机可访问的网页地址和服务器地址打开 Notebook。",
+  "Open this link on your phone, enter your server token, then choose the conversation. The link includes the folders below and omits the token.":
+    "在手机上打开链接，输入服务器令牌，再选择要继续的对话。链接只包含服务器地址和以下文件夹路径，不含令牌。",
   "Could not create a phone link. Check the server address and the number of folders.":
     "无法生成手机接续链接，请检查服务器地址和文件夹数量。",
   "This phone link is invalid. Copy a new link from your computer.":
@@ -3095,7 +3239,11 @@ const catalog: Readonly<Record<string, string>> = {
   "Editable PPTX Deck": "可编辑 PPTX 演示稿",
   "Use installed pptx / office skill to generate a real editable .pptx presentation":
     "调用已安装的 pptx / office 技能生成真正可编辑的 .pptx 文件",
-  "Deep Research Report": "深度调研报告",
+  "Deep Research": "深度调研",
+  "What should I research and deliver? Try “Investigate solar power and make a 6-slide PPTX with sources.”":
+    "输入主题和交付要求，如“调研太阳能发电，做成 6 页带出处的 PPTX”",
+  "Research the web and any selected sources. Ask for a report or an editable PPTX.":
+    "结合网页与已选资料调研，可直接要求生成报告或可编辑的 PPTX。",
   "Combine notebook sources with multi-round web deep-research & citations":
     "结合笔记本资料与多轮深度网页调研，生成双源引用报告",
   "Financial Analysis & Model": "财务分析与估值模型",
@@ -3161,13 +3309,13 @@ const catalog: Readonly<Record<string, string>> = {
   "AI Podcast Episode": "AI 深度播客",
   "Read podcast-voice skill to script a grounded two-host episode and render MP3":
     "调用 podcast-voice 技能基于资料撰写双人脚本并合成 MP3",
-  "Use pptx / office & image-gen skills to build an editable .pptx deck":
-    "结合 pptx / office 与 image-gen 技能生成可编辑 .pptx 演示稿",
+  "Create an editable PowerPoint with the pptx skill and Office tools":
+    "使用 pptx 技能和 Office 工具生成可编辑的演示稿",
   "Interactive Website & Publish": "交互网页与发布",
   "Build a cited interactive HTML microsite ready to preview or publish":
     "构建带可点击引用的响应式交互 HTML 网站并支持一键发布",
-  "Run multi-round web deep_research workflow cross-checked with notebook sources":
-    "调用多轮网页 deep_research 工作流并与笔记本来源交叉核验",
+  "Choose a topic and ask for a cited report or an editable PPTX":
+    "输入调研主题，指定带出处的报告或可编辑的 PPTX",
   "Search notebook sources": "检索笔记本来源",
   "Search sources for {target}": "在来源中检索 {target}",
   "Run workflow": "执行工作流",
@@ -3205,10 +3353,11 @@ const catalog: Readonly<Record<string, string>> = {
   "Retrieving from {count} queries": "正在并行检索 {count} 组来源",
   "Running {count} actions": "正在并行执行 {count} 项操作",
   "Running {count} steps in parallel": "正在并行执行 {count} 个步骤",
-  "Synthesizing from {count} sources": "正在综合 {count} 份来源撰写结论",
-  "Reasoning through next steps": "正在深度推理",
-  "Analyzing {count} sources": "正在梳理 {count} 份来源",
-  "Planning next step": "正在规划下一步",
+  "Waiting for the model’s response": "正在等待模型回复",
+  "Report · {collected} collected · {cited} cited":
+    "报告收集 {collected} 条 · 引用 {cited} 条",
+  "1 link found": "发现 1 个链接",
+  "{count} links found": "发现 {count} 个链接",
   "{minutes}m {seconds}s": "{minutes} 分 {seconds} 秒",
   "1 source": "1 份来源",
   "{count} sources": "{count} 份来源",
@@ -3233,16 +3382,26 @@ const catalog: Readonly<Record<string, string>> = {
   "KV cache {tokens}": "KV 缓存 {tokens}",
   "Anchor {id}": "锚点 {id}",
   "{count} anchors": "{count} 个锚点",
-  "OASP semantic KV": "OASP 语义 KV 缓存",
-  "OASP semantic KV is available when using an OASP route.":
-    "使用 OASP 路由时可查看并管理语义 KV 缓存锚点。",
-  "Loading semantic KV anchors…": "正在加载语义 KV 锚点…",
-  "KV cache hit": "KV 缓存命中",
-  "Restored tokens": "复用前缀",
-  "Semantic anchors": "语义锚点",
+  "OASP context cache": "OASP 上下文缓存",
+  "Context window": "上下文窗口",
+  "Last output limit": "上次输出上限",
+  "Cache details are unavailable for this session.":
+    "当前会话暂时没有可用的缓存信息。",
+  "Loading cache details…": "正在加载缓存信息…",
+  "OASP reuses earlier context so the model can process less text on the next turn.":
+    "OASP 会复用已有上下文，减少模型下一轮需要重新处理的内容。",
+  "Last request reuse": "最近一次请求复用率",
+  "Last turn reuse": "上一轮上下文复用率",
+  "{count} tokens reused": "已复用 {count} 个词元",
+  "Server checkpoints": "服务器缓存点",
+  "Cache checkpoints": "缓存点",
+  "Cache details and actions": "缓存详情与操作",
+  "This list includes checkpoints from other sessions on this server.":
+    "列表可能包含同一服务器上其他会话的缓存点。",
+  "Cache actions are available after this turn finishes.":
+    "本轮结束后可操作缓存。",
+  "No cache checkpoints yet.": "暂无缓存点。",
   "Latest anchor": "最近复用锚点",
-  "No semantic anchors recorded yet. Run a turn to materialize checkpoints.":
-    "尚未生成语义锚点，发送一轮消息后将自动建立缓存检查点。",
   "Prefetch L1": "预热 L1",
   "Prefetching…": "预热中…",
   "Fork branch": "按锚点分叉",

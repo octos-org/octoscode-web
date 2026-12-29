@@ -152,7 +152,8 @@ function normalizeDeliverableForPanel(
 /**
  * Pick the highest-priority previewable deliverable (`.html` > `.md` > `.pdf`/`.svg`
  * > images > `.csv`/media) produced in `turnId` for automatic rendering in the
- * side panel when a turn finishes. Ignores `.octos/*` scratch paths, user uploads
+ * side panel. While the turn runs, only an explicit file attachment is ready
+ * to preview. A tool write can still be a draft. Ignores scratch paths, uploads
  * (`up/*`), and code files (`.rs`/`.ts`/`.py`).
  */
 export function pickAutoPreviewDeliverable(
@@ -166,6 +167,7 @@ export function pickAutoPreviewDeliverable(
   }[],
   turnId: string,
   workspaceRoot = "",
+  phase: "running" | "finished" = "finished",
 ): string | null {
   let bestPath: string | null = null;
   let bestPriority = 0;
@@ -188,10 +190,12 @@ export function pickAutoPreviewDeliverable(
   };
   for (const entry of entries) {
     if (entry.turnId !== turnId) continue;
-    if (entry.kind === "assistant") {
-      for (const path of entry.media ?? []) consider(path);
-    } else if (entry.kind === "system" && entry.deliveredPath) {
+    if (entry.kind === "system" && entry.deliveredPath) {
       consider(entry.deliveredPath);
+    } else if (phase === "running") {
+      continue;
+    } else if (entry.kind === "assistant") {
+      for (const path of entry.media ?? []) consider(path);
     } else if (
       entry.kind === "tool" &&
       entry.status === "complete" &&

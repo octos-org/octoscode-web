@@ -66,14 +66,13 @@ function ordered(models: NextProfileModels) {
   const routes = [...models.routes].sort(
     (left, right) => Number(right.is_default) - Number(left.is_default),
   );
-  const defaultModel =
-    models.defaultModel ??
-    routes.find((route) => route.models.length)?.models[0];
+  const primary = routes[0];
+  const defaultModel = models.defaultModel ?? primary?.models[0];
   return routes.flatMap((route) =>
     route.models.map((model) => ({
       route,
       model,
-      selected: model === defaultModel,
+      selected: route === primary && model === defaultModel,
     })),
   );
 }
@@ -123,6 +122,7 @@ export function sessionModelsFromNext(
         title: model,
         family: route.provider,
         route: route.id,
+        route_label: route.label,
         selected,
         available: true,
       }),
@@ -166,22 +166,24 @@ function effectiveProvider(params: {
   return params.selection.family_id;
 }
 
-/** The saved route a 2.x selection points at, by route id or matching (provider, base_url). */
+/** Explicit IDs win. A new label at a shared endpoint identifies a distinct route. */
 export function savedRoute(
   models: NextProfileModels | null,
   routeId: string,
-  match?: { provider?: string; baseUrl?: string },
+  match?: { provider?: string; baseUrl?: string; label?: string },
 ) {
   if (!models) return null;
   const byId = models.routes.find((route) => route.id === routeId);
   if (byId) return byId;
   if (!match?.provider) return null;
   const provider = match.provider.trim().toLowerCase();
+  const label = match.label?.trim();
   const baseUrl = (match.baseUrl ?? "").trim().replace(/\/+$/, "");
   return (
     models.routes.find((route) => {
       if (route.provider.trim().toLowerCase() !== provider) return false;
-      if (!baseUrl) return true;
+      if (label && label !== route.label.trim()) return false;
+      if (!baseUrl) return false;
       return route.base_url.trim().replace(/\/+$/, "") === baseUrl;
     }) ?? null
   );

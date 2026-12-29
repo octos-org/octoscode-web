@@ -101,6 +101,15 @@ export function ChevronDownIcon({ size = 14, className }: IconProps) {
   );
 }
 
+export function MicrophoneIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 20 20", className)}>
+      <rect x="7" y="1.5" width="6" height="11" rx="3" />
+      <path d="M4 9.5a6 6 0 0 0 12 0M10 15.5v3" />
+    </svg>
+  );
+}
+
 export function CheckIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...svgProps(size, "0 0 16 16", className)}>
@@ -345,6 +354,27 @@ export function MoonIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...svgProps(size, "0 0 16 16", className)}>
       <path d="M13.25 9.85A5.5 5.5 0 0 1 6.15 2.75a5.75 5.75 0 1 0 7.1 7.1Z" />
+    </svg>
+  );
+}
+
+export function SpaceIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 20 20", className)}>
+      <path d="M6 5.4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-1.5" />
+      <path d="M4 5.5h5.2L14.5 11v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2Z" />
+      <path d="M9 5.5V9a2 2 0 0 0 2 2h3.5" />
+    </svg>
+  );
+}
+
+export function PluginsIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 20 20", className)}>
+      <rect x="2" y="2" width="6" height="6" rx="1.8" />
+      <rect x="12" y="2" width="6" height="6" rx="1.8" />
+      <rect x="2" y="12" width="6" height="6" rx="1.8" />
+      <path d="M12 15h6m-3-3v6" />
     </svg>
   );
 }

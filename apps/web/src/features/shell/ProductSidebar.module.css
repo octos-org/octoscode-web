@@ -10,7 +10,8 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 280px;
+  width: clamp(264px, 22vw, 332px);
+  max-width: 100%;
   min-width: 0;
   height: 100%;
   padding: 6px var(--sidebar-inline-padding);
@@ -36,7 +37,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--dsw-space-2);
-  height: 60px;
+  height: 52px;
   padding: var(--dsw-space-2) 0 var(--dsw-space-2) var(--dsw-space-1);
   margin-bottom: 8px;
   box-sizing: border-box;
@@ -63,6 +64,29 @@
   cursor: pointer;
 }
 
+.cloudAddress {
+  display: flex;
+  align-items: center;
+  margin: -10px 0 8px;
+  padding: 6px 10px 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font-size: 0.8125rem;
+}
+
+.cloudAddress:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.cloudAddress span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .brandStatic {
   cursor: default;
 }
@@ -87,7 +111,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 1.0625rem;
+  font-size: 1.1875rem;
   font-weight: 600;
   line-height: 1.5rem;
 }
@@ -165,43 +189,27 @@
   display: none;
 }
 
-.newSession {
-  flex: none;
+.primaryNav {
   display: flex;
+  flex-direction: column;
+  flex: none;
+  margin-bottom: 22px;
+  max-height: 52%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.moreActions {
+  padding-inline-start: 20px;
+}
+
+.collapsed .primaryNav {
+  margin-bottom: 6px;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: calc(1.375rem + 2 * var(--dsw-space-2));
-  padding: var(--dsw-space-2) var(--dsw-space-4);
-  margin: 0 2px 8px;
-  box-sizing: border-box;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--dsw-alias-button-elevated-fill);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-weight: 500;
-  line-height: 1.375rem;
-  cursor: pointer;
 }
 
-.newSession:hover {
-  background: var(--dsw-alias-button-floating-hover);
-}
-
-.collapsed .newSession {
-  align-self: flex-start;
-  width: 36px;
-  height: 36px;
+.collapsed .moreActions {
   padding: 0;
-  margin: 0 0 12px;
-  border-color: transparent;
-  background: transparent;
-}
-
-.collapsed .newSession:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .regionArea {
@@ -241,7 +249,7 @@
   justify-content: flex-end;
   gap: var(--dsw-space-1);
   height: 36px;
-  padding-left: var(--dsw-space-1);
+  padding-left: 10px;
   margin: 2px 8px 4px 0;
   box-sizing: border-box;
   border-radius: 12px;
@@ -251,7 +259,9 @@
 
 .sectionLabel {
   flex: none;
-  max-width: 45%;
+  max-width: 47%;
+  font-size: 0.8125rem;
+  font-weight: 500;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -645,7 +655,8 @@
   flex-direction: column;
   align-items: stretch;
   width: 100%;
-  min-height: calc(1.5rem + var(--dsw-space-2));
+  min-height: 36px;
+  justify-content: center;
   padding: 0 var(--dsw-space-2);
   box-sizing: border-box;
   border: 0;
@@ -760,9 +771,7 @@
 
 .sessionRow.selected,
 .searchResultRow.selected {
-  border-inline-start: 2px solid var(--dsw-alias-state-business-primary);
-  padding-inline-start: 6px;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .rowMenuButton {
@@ -1018,27 +1027,33 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  padding-top: 6px;
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
 }
 
+.newSession,
 .settings {
   --dsw-press-scale: none;
   display: flex;
   align-items: center;
-  gap: var(--dsw-space-2);
+  gap: 12px;
   width: 100%;
   height: 36px;
+  flex: none;
+  text-decoration: none;
+  box-sizing: border-box;
   padding: 0 10px;
   border: 0;
   border-radius: 10px;
   overflow: hidden;
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-primary);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
+.newSession:hover,
 .settings:hover:not(:disabled),
 .settingsActive {
   background: var(--dsw-alias-interactive-bg-hover);
@@ -1046,8 +1061,38 @@
 }
 
 .settingsActive {
-  border-inline-start: 2px solid var(--dsw-alias-state-business-primary);
-  padding-inline-start: 8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.primaryNav svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+
+.settings.account {
+  height: 44px;
+  padding-inline: 6px 10px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--profile-avatar-fill);
+  color: var(--profile-avatar-ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.accountName {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .settings:disabled {
@@ -1066,10 +1111,18 @@
   align-items: center;
 }
 
+.collapsed .newSession,
 .collapsed .settings {
   justify-content: center;
   width: 36px;
   padding: 0;
+}
+
+@media (max-height: 530px) {
+  .primaryNav {
+    margin-bottom: 4px;
+    max-height: 42%;
+  }
 }
 
 .visuallyHidden {

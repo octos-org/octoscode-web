@@ -22,6 +22,27 @@ import {
   parseUiCursor,
 } from "./wire-decoders.ts";
 
+/** Return the persisted row count only for an unbroken, complete history. */
+export function completeMessageCount(
+  history: SessionHydrateResult,
+): number | null {
+  const messages = history.messages;
+  if (!messages || history.omitted_messages) return null;
+  if (history.message_count === undefined) {
+    return messages.every((row, index) => row.seq === index)
+      ? messages.length
+      : null;
+  }
+  // v2 starts at 1. A tool call precedes and shares its parent record's seq.
+  let count = 0;
+  for (const [index, row] of messages.entries()) {
+    if (row.seq !== count + 1) return null;
+    if (row.role === "tool" && messages[index + 1]?.seq === row.seq) continue;
+    count++;
+  }
+  return count === history.message_count ? count : null;
+}
+
 export function parseSessionHydrateResult(
   value: unknown,
 ): SessionHydrateResult | null {
@@ -38,11 +59,11 @@ export function parseSessionHydrateResult(
     for (const raw of rawMessages) {
       if (
         !isRecord(raw) ||
-        typeof raw.seq !== "number" ||
+        !isNonNegativeInteger(raw.seq) ||
         typeof raw.role !== "string" ||
         typeof raw.content !== "string"
       )
-        continue;
+        return null;
       const persistedAt =
         typeof raw.created_at === "string"
           ? raw.created_at
@@ -98,7 +119,9 @@ export function parseSessionHydrateResult(
         ...(unavailable.length ? { unavailable_media: unavailable } : {}),
         ...(citations.length ? { citations } : {}),
         ...(usage ? { usage } : {}),
-        ...(typeof raw.turn_id === "string" ? { turn_id: raw.turn_id } : {}),
+        ...(typeof raw.turn_id === "string"
+          ? { turn_id: raw.turn_id, thread_id: raw.turn_id }
+          : {}),
         ...(typeof raw.id === "string" ? { message_id: raw.id } : {}),
         ...(typeof raw.reasoning === "string" && raw.reasoning
           ? { reasoning_content: raw.reasoning }
@@ -136,6 +159,9 @@ export function parseSessionHydrateResult(
       : [];
     return {
       session_id: sessionId,
+      message_count: isNonNegativeInteger(value.session.message_count)
+        ? value.session.message_count
+        : rawMessages.length,
       cursor: {
         stream: sessionId,
         seq: messages.length,

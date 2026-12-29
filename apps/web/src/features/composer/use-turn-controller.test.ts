@@ -1,10 +1,12 @@
 import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
+  OctosUiProtocolError,
   OctosUiRequestTimeoutError,
   type OctosUiClient,
 } from "@octos-org/octoscode-client";
 import type { TimelineEntry } from "../timeline/model.ts";
+import type { NotebookTurnSelection } from "../notebook/use-notebook.ts";
 import {
   createQueueBackedTurnController,
   type TurnDispatchStateEvent,
@@ -22,6 +24,141 @@ import { deferred } from "../session/session-record-test-fixture.ts";
 // to a replacement transport. Before changing the controller, expect these to
 // fail if a prompt could be sent twice, skipped, or sent over another turn.
 describe("queue-backed turn controller async authority", () => {
+  it("restores rejected active-only text instead of starting a new turn", async () => {
+    const client = fakeClient();
+    const restore = vi.fn();
+    const { controller } = renderController(client, {
+      canSteerActiveOnly: () => true,
+      onTurnNotSentRestore: restore,
+      steer: async ({ markSent }) => {
+        markSent();
+        throw new OctosUiProtocolError(-32600, "turn ended");
+      },
+    });
+    controller.enqueuePrompt("question");
+    await Promise.resolve();
+    const prompt = {
+      turnId: "37972cea-5591-4a58-9061-6f6b15b8d260",
+      text: "clarification",
+    };
+    expect(controller.submitTurn(prompt)).toBe(true);
+    await Promise.resolve();
+    expect(restore).toHaveBeenCalledWith(prompt, "session-a");
+    expect(controller.snapshot().pending).toHaveLength(0);
+    expect(client.startTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves only a chosen queued text into the exact live Notebook turn", async () => {
+    const client = fakeClient();
+    const selection: NotebookTurnSelection = {
+      groundingMode: "hybrid",
+      sourceIds: ["s"],
+    };
+    const received: string[] = [];
+    const { controller, activeTurnId } = renderController(client, {
+      notebookGrounding: () => selection,
+      canSteerActiveOnly: () => true,
+      steer: async ({ expectedTurnId, text, markSent }) => {
+        markSent();
+        received.push(text);
+        return { steered: true, turn_id: expectedTurnId };
+      },
+    });
+    controller.enqueuePrompt("question");
+    await Promise.resolve();
+    const owner = activeTurnId();
+    controller.enqueuePrompt("next");
+    controller.enqueuePrompt("clarification");
+    const id = controller.snapshot().pending[1]!.turnId;
+    expect(controller.steerQueued(id, "previous")).toBe(false);
+    expect(controller.steerQueued(id, owner)).toBe(true);
+    expect(controller.steerQueued(id, owner)).toBe(false);
+    await Promise.resolve();
+    expect(received).toEqual(["clarification"]);
+    expect(activeTurnId()).toBe(owner);
+    expect(controller.snapshot().pending.map((p) => p.text)).toEqual(["next"]);
+    expect(client.interruptTurn).not.toHaveBeenCalled();
+    expect(client.startTurn).toHaveBeenCalledTimes(1);
+    controller.observeSteerDropped(
+      turnNotification("turn/steer_dropped", "session-a", owner, {
+        reason: "interrupted",
+        inputs: ["clarification"],
+      }),
+    );
+    expect(controller.snapshot().pending.map((p) => p.text)).toEqual([
+      "clarification",
+      "next",
+    ]);
+  });
+
+  it("keeps a Notebook message queued if steering could start a new turn or change its sources", async () => {
+    let activeOnly = false;
+    let source = "one";
+    const { controller } = renderController(fakeClient(), {
+      notebookGrounding: () => ({
+        groundingMode: "strict_sources",
+        sourceIds: [source],
+      }),
+      canSteerActiveOnly: () => activeOnly,
+      steer: vi.fn(),
+    });
+    controller.enqueuePrompt("question");
+    await Promise.resolve();
+    expect(controller.canSteerText(undefined)).toBe(false);
+    activeOnly = true;
+    expect(controller.canSteerText(undefined)).toBe(true);
+    source = "two";
+    expect(controller.canSteerText(undefined)).toBe(false);
+    controller.enqueuePrompt("with the second source");
+    expect(controller.canSteerQueued(controller.snapshot().pending[0]!)).toBe(
+      false,
+    );
+  });
+
+  it("keeps each queued Notebook selection through edits and session switches", () => {
+    const client = fakeClient();
+    const ids = ["ridge"];
+    let selection: NotebookTurnSelection | null = {
+      groundingMode: "strict_sources",
+      sourceIds: ids,
+    };
+    const { controller } = renderController(client, {
+      notebookGrounding: () => selection,
+    });
+    controller.enqueueTurn({ turnId: "first", text: "field note" });
+    controller.enqueueTurn({ turnId: "second", text: "which tag?" });
+    ids.pop();
+    controller.enqueueTurn({ turnId: "third", text: "no sources" });
+    selection = null;
+    controller.enqueueTurn({ turnId: "fourth", text: "ordinary question" });
+    controller.settleTurn("first");
+    selection = { groundingMode: "hybrid", sourceIds: ["lagoon"] };
+    controller.settleTurn("second");
+    controller.settleTurn("third");
+    expect(client.startTurn).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        turn_id: "second",
+        grounding_mode: "strict_sources",
+        source_ids: ["ridge"],
+      }),
+    );
+    expect(client.startTurn).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        turn_id: "third",
+        grounding_mode: "strict_sources",
+        source_ids: [],
+      }),
+    );
+    expect(client.startTurn).toHaveBeenNthCalledWith(
+      4,
+      expect.not.objectContaining({
+        grounding_mode: expect.anything(),
+      }),
+    );
+  });
+
   it("treats a start timeout as an unknown outcome instead of a rejection", async () => {
     const start = deferred<void>();
     const client = fakeClient(() => start.promise);

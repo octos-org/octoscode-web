@@ -13,6 +13,8 @@ import {
   MCP_CONNECTOR_METHODS,
 } from "../src/inventory-methods.ts";
 import type { UiProtocolCapabilities } from "../src/types.ts";
+import { APPUI_SKILL_METHODS } from "../src/skill-methods.ts";
+import { createSkillCommands } from "../src/skills.ts";
 import { makeCaps } from "./fixtures/caps.ts";
 
 const scope = { session_id: "s1", profile_id: "p1" };
@@ -36,6 +38,46 @@ function inventory(
 const connectorTarget = { session_id: scope.session_id, connector_id: "mcp-1" };
 const mcpStatus = { ...scope, servers: [], summary };
 describe("runtime inventory contracts", () => {
+  it("keeps the signed-in slim profile inventory read-only before a session opens", async () => {
+    const caps = makeCaps({
+      methods: [
+        APPUI_INVENTORY_METHODS.MCP,
+        APPUI_SKILL_METHODS.SLIM_LIST,
+        APPUI_SKILL_METHODS.SLIM_REMOVE,
+        MCP_CONNECTOR_METHODS.CREATE,
+      ],
+    });
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ connectors: [] })
+      .mockResolvedValueOnce({ skills: [] });
+    const commands = createInventoryCommands({ request }, "", "", caps, true);
+    const skills = createSkillCommands({ request }, "", caps);
+    expect((await commands.mcp()).servers).toEqual([]);
+    expect(await skills.list()).toEqual([]);
+    await expect(
+      commands.createHttpConnector("search", "https://example.org"),
+    ).rejects.toThrow("confirmed session");
+    await expect(skills.remove("research")).rejects.toThrow(
+      "confirmed profile",
+    );
+    await expect(
+      createInventoryCommands({ request }, "", "", caps).mcp(),
+    ).rejects.toThrow("confirmed session");
+    expect(request.mock.calls).toEqual([
+      [APPUI_INVENTORY_METHODS.MCP, { include_disabled: true }],
+      [APPUI_SKILL_METHODS.SLIM_LIST, {}],
+    ]);
+  });
+  it("rejects an advertised slim connector listed for a different profile", () => {
+    expect(
+      parseRuntimeMcp(
+        { connectors: [{ connector: { id: "1", profile_id: "p2" } }] },
+        "s1",
+        "p1",
+      ),
+    ).toBeNull();
+  });
   it("projects MCP management fields without connector configuration", () => {
     const result = parseRuntimeMcp(
       {

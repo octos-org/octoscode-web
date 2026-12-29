@@ -1,82 +1,100 @@
 .wrap {
+  container-type: inline-size;
   display: grid;
   gap: 6px;
-  margin-bottom: var(--dsw-space-2);
+  padding: 8px 10px 0;
+}
+
+.bar,
+.modes,
+.meta,
+.sensitivity {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 
 .bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
-  gap: var(--dsw-space-2);
-  padding: 6px var(--dsw-space-3);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
 }
-
-.modes {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.modeButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 2px 10px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-  font-size: var(--dsw-font-size-xs);
-  font-weight: 500;
-  transition:
-    background var(--dsw-motion-feedback) var(--dsw-ease-out),
-    border-color var(--dsw-motion-feedback) var(--dsw-ease-out),
-    color var(--dsw-motion-feedback) var(--dsw-ease-out);
-}
-
-.modeButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.modeButton[aria-pressed="true"] {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: var(--dsw-specific-bubble);
-  color: var(--dsw-alias-state-business-primary);
-}
-
 .meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--dsw-space-2);
+  gap: 1px;
 }
-
+.modePicker {
+  position: relative;
+}
+.modeButton,
 .linkButton {
   display: inline-flex;
+  gap: 6px;
+  min-height: 30px;
   align-items: center;
-  gap: 4px;
-  min-height: 26px;
-  padding: 2px 6px;
+  padding: 3px 10px;
   border: 0;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: 999px;
+  white-space: nowrap;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-  font-size: var(--dsw-font-size-xs);
-  transition: background var(--dsw-motion-feedback) var(--dsw-ease-out);
+  font: inherit;
+  font-size: 0.8125rem;
 }
-
-.linkButton:hover {
+.linkButton {
+  padding-inline: 8px;
+  font-size: 0.75rem;
+}
+.modeButton:hover,
+.linkButton:hover,
+.linkButton[aria-pressed="true"],
+.modeButton[aria-expanded="true"],
+.modePicker > .modeButton {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+.modeButton[aria-pressed="true"] {
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.modeMenu {
+  display: grid;
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(302px, 100cqw);
+  max-height: 48dvh;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 6px;
+  background: var(--dsw-specific-menu);
+  border: 1px solid var(--dsw-alias-border-l2);
+  box-shadow: var(--dsw-shadow-lv3);
+}
+.modeMenu button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.modeMenu button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.modeMenu small {
+  display: block;
+  margin-top: 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 
 .modeButton:focus-visible,
@@ -163,10 +181,43 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+@container (max-width: 594px) {
+  .linkButton span {
+    display: none;
+  }
+  .linkButton {
+    padding-inline: 6px;
+  }
+}
+
+@container (max-width: 445px) {
+  .modeButton {
+    font-size: 0.75rem;
+    padding-inline: 6px;
+  }
+  .modePicker .modeButton span {
+    display: none;
+  }
+  .linkButton {
+    min-width: 32px;
+    justify-content: center;
+  }
+}
+
+@container (max-width: 327px) {
+  .modeButton span {
+    display: none;
+  }
+  .modeButton {
+    min-width: 32px;
+    justify-content: center;
+  }
+}
+
 @media (pointer: coarse) {
   .modeButton,
   .linkButton,
   .warnBtn {
-    min-height: 44px;
+    min-height: 38px;
   }
 }

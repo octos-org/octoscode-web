@@ -155,13 +155,14 @@
   position: relative;
   display: inline-flex;
   box-sizing: border-box;
-  height: 32px;
+  height: 34px;
+  min-width: 34px;
   min-height: 32px;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: none;
+  border-radius: 18px;
   padding: 0 8px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -234,7 +235,7 @@
 /* Dedicated 2-pane / 3-pane Enterprise NotebookLM workspace on wide desktop:
    Left rail = Sources, Center = Grounded Chat + Guide, Right rail = Studio & Notes. */
 .workspaceMainWithSourcesRail {
-  grid-template-columns: 328px minmax(0, 1fr);
+  grid-template-columns: clamp(258px, 21vw, 312px) minmax(0, 1fr);
 }
 
 .workspaceMainWithSourcesRail > * {
@@ -269,28 +270,29 @@
 }
 
 .headerActionActive {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: color-mix(
-    in srgb,
-    var(--dsw-alias-state-business-primary) 12%,
-    transparent
-  );
-  color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+@container chat-header (max-width: 600px) {
+  .actionText {
+    display: none;
+  }
 }
 
 .panelBadge {
   position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 18px;
+  top: -3px;
+  right: -2px;
+  min-width: 15px;
   border-radius: 999px;
-  padding: 0 5px;
-  background: var(--dsw-alias-state-business-primary);
+  padding: 0 4px;
+  background: var(--dsw-alias-label-primary);
   color: var(--dsw-alias-bg-base);
   font-size: var(--dsw-font-size-micro);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  line-height: 1.125rem;
+  line-height: 15px;
   text-align: center;
 }
 

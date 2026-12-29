@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { catalogFromNext, configFromNext, probeParams } from "./next-llm.ts";
+import {
+  catalogFromNext,
+  configFromNext,
+  probeParams,
+  readNextProfileModels,
+  savedRoute,
+  sessionModelsFromNext,
+} from "./next-llm.ts";
 import {
   createNotebookCommands,
   NOTEBOOK_METHODS,
@@ -12,6 +19,41 @@ import {
 } from "./notebook.ts";
 
 describe("OASP provider route projection", () => {
+  it("distinguishes routes that advertise the same model before a session opens", () => {
+    const profile = {
+      default_model: "DeepSeek-V4.1-Flash",
+      routes: ["West", "East"].map((label) => ({
+        id: label.toLowerCase(),
+        provider: "oasp",
+        label,
+        models: ["DeepSeek-V4.1-Flash"],
+        is_default: label === "East",
+      })),
+    };
+    const menu = sessionModelsFromNext(profile, "");
+    expect(
+      menu?.models.map(({ route_label, selected }) => [route_label, selected]),
+    ).toEqual([
+      ["East", true],
+      ["West", false],
+    ]);
+    const config = configFromNext(profile, "");
+    expect(config?.primary?.route.route_id).toBe("east");
+    expect(config?.fallbacks[0]?.selected).toBe(false);
+    const baseUrl = "ws://127.0.0.1:8000/v1/oasp/ws";
+    const saved = readNextProfileModels({
+      ...profile,
+      routes: profile.routes.map((route) => ({ ...route, base_url: baseUrl })),
+    });
+    const endpoint = { provider: "oasp", baseUrl };
+    expect(savedRoute(saved, "oasp", { ...endpoint, label: "East" })?.id).toBe(
+      "east",
+    );
+    expect(
+      savedRoute(saved, "oasp", { ...endpoint, label: "North" }),
+    ).toBeNull();
+  });
+
   it("projects keyless OASP catalog entries and preserves ws:// endpoints", () => {
     const catalog = catalogFromNext({
       providers: [
@@ -189,6 +231,8 @@ describe("notebook client protocol decoders & commands", () => {
     });
     const commands = createNotebookCommands({ request }, "ses_1");
     expect((await commands.listSources()).length).toBe(1);
+    expect(await commands.searchSources("ARR", { sourceIds: [] })).toEqual([]);
+    expect(request).toHaveBeenCalledTimes(1);
     expect((await commands.searchSources("ARR", { limit: 5 }))[0]?.page).toBe(
       2,
     );

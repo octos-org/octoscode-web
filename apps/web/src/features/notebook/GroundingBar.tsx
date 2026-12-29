@@ -1,3 +1,5 @@
+import { useRef, useState } from "react";
+import { useOutsideDismiss } from "../product-controls/SessionControlBar.tsx";
 import type {
   GroundingMode,
   NotebookSourceRecord,
@@ -5,6 +7,10 @@ import type {
 import {
   AlertTriangleIcon,
   BookOpenIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  FileIcon,
+  GlobeIcon,
   LayersIcon,
   ShieldIcon,
   SparkIcon,
@@ -27,6 +33,8 @@ interface GroundingBarProps {
   modelLocality?: "local_oasp" | "cloud" | null | undefined;
   modelProviderLabel?: string | undefined;
   onModeChange: (mode: GroundingMode) => void;
+  composingResearch?: boolean;
+  onResearch?: (() => void) | undefined;
   onOpenSources: () => void;
   onOpenNotes: () => void;
   onOpenStudio?: (() => void) | undefined;
@@ -49,6 +57,8 @@ export function GroundingBar({
   modelLocality,
   modelProviderLabel,
   onModeChange,
+  composingResearch = false,
+  onResearch,
   onOpenSources,
   onOpenNotes,
   onOpenStudio,
@@ -57,6 +67,37 @@ export function GroundingBar({
   onDeselectSensitive,
 }: GroundingBarProps) {
   const t = useUiText();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useOutsideDismiss(menuOpen, rootRef, () => setMenuOpen(false));
+  const options = {
+    strict_sources: {
+      label: t("Sources only"),
+      Icon: ShieldIcon,
+      description: t("Answer from the selected sources."),
+    },
+    hybrid: {
+      label: t("Sources + tools"),
+      Icon: LayersIcon,
+      description: t("Use selected sources and permitted tools."),
+    },
+    open: {
+      label: t("Standard"),
+      Icon: SparkIcon,
+      description: t("Chat without including Notebook sources."),
+    },
+  };
+  const active = options[mode];
+  const sourceSummary = t("{selected} of {total} sources active", {
+    selected: selectedCount,
+    total: totalCount,
+  });
+  const notesSummary = t("Notes ({count})", { count: noteCount });
+  const closeMenu = () => {
+    setMenuOpen(false);
+    buttonRef.current?.focus();
+  };
   const activeSources = sources.filter(
     (s) => s.selected && s.status === "ready",
   );
@@ -73,40 +114,130 @@ export function GroundingBar({
       aria-label={t("Notebook grounding")}
     >
       <div className={styles.bar}>
-        <div
-          className={styles.modes}
-          role="group"
-          aria-label={t("Grounding mode")}
-        >
+        <div className={styles.modes}>
+          <div
+            ref={rootRef}
+            className={styles.modePicker}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && menuOpen) {
+                event.preventDefault();
+                event.stopPropagation();
+                closeMenu();
+              }
+            }}
+          >
+            <button
+              type="button"
+              ref={buttonRef}
+              className={styles.modeButton}
+              aria-expanded={menuOpen}
+              aria-label={active.label}
+              title={active.description}
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              <active.Icon size={15} />
+              <span>{active.label}</span> <ChevronDownIcon size={12} />
+            </button>
+            {menuOpen && (
+              <div
+                className={styles.modeMenu}
+                role="group"
+                aria-label={t("Grounding mode")}
+              >
+                {(Object.keys(options) as GroundingMode[]).map((value) => {
+                  const { Icon, label, description } = options[value];
+                  return (
+                    <button
+                      type="button"
+                      key={value}
+                      aria-pressed={mode === value && !composingResearch}
+                      onClick={() => {
+                        onModeChange(value);
+                        closeMenu();
+                      }}
+                    >
+                      <Icon size={16} />
+                      <span>
+                        {label}
+                        <small>{description}</small>
+                      </span>
+                      {mode === value && !composingResearch && (
+                        <CheckIcon size={16} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          {onResearch ? (
+            <button
+              type="button"
+              className={styles.modeButton}
+              aria-pressed={composingResearch}
+              aria-label={t("Deep Research")}
+              title={t(
+                "Research the web and any selected sources. Ask for a report or an editable PPTX.",
+              )}
+              onClick={
+                composingResearch ? () => onModeChange("hybrid") : onResearch
+              }
+            >
+              <GlobeIcon size={15} />
+              <span>{t("Deep Research")}</span>
+            </button>
+          ) : null}
+        </div>
+        <div className={styles.meta}>
           <button
             type="button"
-            className={styles.modeButton}
-            aria-pressed={mode === "strict_sources"}
-            onClick={() => onModeChange("strict_sources")}
+            className={styles.linkButton}
+            onClick={onOpenSources}
+            title={sourceSummary}
+            aria-label={sourceSummary}
           >
-            <ShieldIcon size={13} />
-            {t("Sources only")}
+            <FileIcon size={15} />
+            {selectedCount}/{totalCount}
           </button>
+          {onOpenStudio && (
+            <button
+              type="button"
+              className={styles.linkButton}
+              title={t("Studio")}
+              aria-label={t("Studio")}
+              onClick={onOpenStudio}
+            >
+              <SparkIcon size={15} />
+              <span>{t("Studio")}</span>
+            </button>
+          )}
+          {onToggleGuide && (
+            <button
+              type="button"
+              className={styles.linkButton}
+              title={t("Guide")}
+              aria-label={t("Guide")}
+              aria-pressed={guideOpen}
+              onClick={onToggleGuide}
+            >
+              <BookOpenIcon size={15} />
+              <span>{t("Guide")}</span>
+            </button>
+          )}
           <button
             type="button"
-            className={styles.modeButton}
-            aria-pressed={mode === "hybrid"}
-            onClick={() => onModeChange("hybrid")}
+            className={styles.linkButton}
+            onClick={onOpenNotes}
+            title={notesSummary}
+            aria-label={notesSummary}
           >
-            <LayersIcon size={13} />
-            {t("Sources + tools")}
-          </button>
-          <button
-            type="button"
-            className={styles.modeButton}
-            aria-pressed={mode === "open"}
-            onClick={() => onModeChange("open")}
-          >
-            {t("Standard")}
+            <StickyNoteIcon size={15} />
+            <span>{notesSummary}</span>
           </button>
         </div>
-
-        <div className={styles.meta}>
+      </div>
+      {topSensitivity && (
+        <div className={styles.sensitivity}>
           {topSensitivity ? (
             <SensitivityBadge label={topSensitivity} compact />
           ) : null}
@@ -125,49 +256,8 @@ export function GroundingBar({
                   })}
             </span>
           ) : null}
-          <button
-            type="button"
-            className={styles.linkButton}
-            onClick={onOpenSources}
-          >
-            <BookOpenIcon size={13} />
-            {t("{selected} of {total} sources active", {
-              selected: selectedCount,
-              total: totalCount,
-            })}
-          </button>
-          {onOpenStudio ? (
-            <button
-              type="button"
-              className={styles.linkButton}
-              onClick={onOpenStudio}
-            >
-              <SparkIcon size={13} />
-              {t("Studio")}
-            </button>
-          ) : null}
-          {onToggleGuide ? (
-            <button
-              type="button"
-              className={styles.linkButton}
-              aria-pressed={guideOpen}
-              onClick={onToggleGuide}
-            >
-              <BookOpenIcon size={13} />
-              {t("Guide")}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={styles.linkButton}
-            onClick={onOpenNotes}
-          >
-            <StickyNoteIcon size={13} />
-            {t("Notes ({count})", { count: noteCount })}
-          </button>
         </div>
-      </div>
-
+      )}
       {zeroSourceStrict ? (
         <div className={styles.warnBanner} role="status">
           <span className={styles.warnCopy}>

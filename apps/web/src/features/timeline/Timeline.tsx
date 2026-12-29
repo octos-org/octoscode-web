@@ -734,9 +734,8 @@ function ToolBlock(
 const stepsWithoutFile = new WeakMap<TimelineEntry, TimelineEntry>();
 
 /**
- * A file a step wrote and its turn then sent with `send_file` is one file: it
- * shows once, where it was sent, not also under the step that wrote it. The
- * stripped copy is cached so the step's row keeps its memo identity.
+ * Show one file card per turn and workspace path. During the turn the first
+ * successful write owns the card. The final reply takes it over on delivery.
  */
 function withoutDeliveredStepFiles(
   entries: readonly TimelineEntry[],
@@ -747,26 +746,41 @@ function withoutDeliveredStepFiles(
     const relative = workspaceRelativeArtifactPath(path, workspaceRoot);
     return relative ? `${turnId}\0${relative}` : "";
   };
-  const delivered = new Set(
+  const shown = new Set(
     entries.flatMap((entry) =>
       entry.kind === "assistant" && entry.turnId
         ? (entry.media ?? []).map((path) => key(entry.turnId!, path))
         : [],
     ),
   );
-  delivered.delete("");
-  return entries.map((entry) => {
-    if (entry.kind !== "tool" || !entry.turnId || !entry.artifactPath)
-      return entry;
-    if (!delivered.has(key(entry.turnId, entry.artifactPath))) return entry;
-    let stripped = stepsWithoutFile.get(entry);
-    if (!stripped) {
-      const { artifactPath: _sent, ...rest } = entry;
-      stripped = rest;
-      stepsWithoutFile.set(entry, stripped);
-    }
-    return stripped;
-  });
+  shown.delete("");
+  // The attachment event can arrive after the reply. Keep it in the
+  // transcript for downloads, but let the reply's card represent it here.
+  return entries
+    .filter(
+      (entry) =>
+        entry.kind !== "system" ||
+        !entry.turnId ||
+        !entry.deliveredPath ||
+        !shown.has(key(entry.turnId, entry.deliveredPath)),
+    )
+    .map((entry) => {
+      if (entry.kind !== "tool" || !entry.turnId || !entry.artifactPath)
+        return entry;
+      const fileKey = key(entry.turnId, entry.artifactPath);
+      if (!fileKey) return entry;
+      if (!shown.has(fileKey)) {
+        if (entry.status === "complete") shown.add(fileKey);
+        return entry;
+      }
+      let stripped = stepsWithoutFile.get(entry);
+      if (!stripped) {
+        const { artifactPath: _sent, ...rest } = entry;
+        stripped = rest;
+        stepsWithoutFile.set(entry, stripped);
+      }
+      return stripped;
+    });
 }
 
 /** The files a step wrote, still reachable when the step itself is folded. */

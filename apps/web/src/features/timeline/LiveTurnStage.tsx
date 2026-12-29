@@ -173,17 +173,25 @@ export function LiveTurnStage({
       ? label
       : t(model.headline.key, model.headline.params);
 
-  const sourceTotal = model.webEntityCount + model.sourceEntityCount;
-  const entityCounter =
+  const linkCounter =
+    model.webEntityCount > 0
+      ? model.webEntityCount === 1
+        ? t("1 link found")
+        : t("{count} links found", { count: model.webEntityCount })
+      : null;
+  const sourceTotal = model.sourceEntityCount;
+  const sourceCounter =
     sourceTotal > 0
       ? sourceTotal === 1
         ? t("1 source")
         : t("{count} sources", { count: sourceTotal })
-      : model.fileEntityCount > 0
-        ? model.fileEntityCount === 1
-          ? t("1 file")
-          : t("{count} files", { count: model.fileEntityCount })
-        : null;
+      : null;
+  const fileCounter =
+    model.fileEntityCount > 0
+      ? model.fileEntityCount === 1
+        ? t("1 file")
+        : t("{count} files", { count: model.fileEntityCount })
+      : null;
 
   const stepsCounter =
     model.totalToolCount > 0
@@ -198,6 +206,18 @@ export function LiveTurnStage({
 
   const showStepsCounter =
     Boolean(stepsCounter) && (showLiveBody || Boolean(label));
+  const counters = [
+    model.report
+      ? t("Report · {collected} collected · {cited} cited", model.report)
+      : null,
+    linkCounter,
+    sourceCounter,
+    fileCounter,
+    showStepsCounter ? stepsCounter : null,
+    model.elapsedSeconds !== undefined && model.elapsedSeconds > 0
+      ? formatDuration(model.elapsedSeconds)
+      : null,
+  ].filter(Boolean);
 
   return (
     <section
@@ -228,23 +248,9 @@ export function LiveTurnStage({
             {headlineText}
           </span>
           <span className={styles.counters}>
-            {entityCounter ? <span>{entityCounter}</span> : null}
-            {entityCounter && showStepsCounter ? (
-              <span className={styles.counterDot} aria-hidden="true">
-                ·
-              </span>
-            ) : null}
-            {showStepsCounter ? <span>{stepsCounter}</span> : null}
-            {model.elapsedSeconds !== undefined && model.elapsedSeconds > 0 ? (
-              <>
-                {entityCounter || showStepsCounter ? (
-                  <span className={styles.counterDot} aria-hidden="true">
-                    ·
-                  </span>
-                ) : null}
-                <span>{formatDuration(model.elapsedSeconds)}</span>
-              </>
-            ) : null}
+            {counters.map((value) => (
+              <span key={value}>{value}</span>
+            ))}
           </span>
           {!failedTurn && model.retriedCount > 0 ? (
             <span className={styles.statusNote}>

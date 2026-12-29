@@ -1,3 +1,4 @@
+import { isDotWindow } from "../features/connection/dot.ts";
 import {
   lazy,
   Suspense,
@@ -298,7 +299,7 @@ export function ConnectionGate() {
 
   // Probe only the last saved origin when this tab has no credential.
   useEffect(() => {
-    if (pairingLink || handoff.kind !== "none") return;
+    if (isDotWindow || pairingLink || handoff.kind !== "none") return;
     if (restoreConnectionRef.current || connection.token.trim()) return;
     const last = loadDurableEndpoint(browserStorage("localStorage"));
     if (!last) return;

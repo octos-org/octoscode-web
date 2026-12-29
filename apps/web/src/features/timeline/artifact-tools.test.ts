@@ -143,6 +143,37 @@ describe("TURN_COMPLETED media attachment", () => {
 });
 
 describe("pickAutoPreviewDeliverable", () => {
+  it("previews a delivered workflow report during its turn, leaving draft writes for completion", () => {
+    const entries: TimelineEntry[] = [
+      {
+        id: "tool:write",
+        turnId: "t1",
+        kind: "tool",
+        title: "write_file",
+        status: "complete",
+        body: "ok",
+        artifactPath: "site/index.html",
+      },
+    ];
+    expect(pickAutoPreviewDeliverable(entries, "t1", "", "running")).toBeNull();
+    const delivered = foldNotification(entries, {
+      jsonrpc: "2.0",
+      method: CORE_UI_METHODS.FILE_ATTACHED,
+      params: {
+        turn_id: "t1",
+        handle: "research/report.md",
+        filename: "report.md",
+      },
+    });
+    expect(pickAutoPreviewDeliverable(delivered, "t1", "", "running")).toBe(
+      "research/report.md",
+    );
+    expect(
+      pickAutoPreviewDeliverable(delivered, "t2", "", "running"),
+    ).toBeNull();
+    expect(pickAutoPreviewDeliverable(delivered, "t1")).toBe("site/index.html");
+  });
+
   it("prefers HTML microsites over Markdown reports and ignores scratch/code/uploads", () => {
     const entries: TimelineEntry[] = [
       {

@@ -30,11 +30,16 @@ import {
   GearIcon,
   SearchIcon,
   SlidersIcon,
-  SparkIcon,
+  BookOpenIcon,
+  PluginsIcon,
+  SpaceIcon,
+  PencilIcon,
 } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import { CloseIcon, HelpIcon, MoreIcon } from "../../ui/ShellIcons.tsx";
 import { svgProps } from "../../ui/svg-props.ts";
+import { CloudIcon } from "../../ui/ShellIcons.tsx";
+import { isDotWindow } from "../connection/dot.ts";
 import styles from "./ProductSidebar.module.css";
 import {
   DeleteSessionDialog,
@@ -106,9 +111,12 @@ export interface ProductSidebarProps {
   loading?: boolean;
   error?: string | null;
   brandName?: string;
+  cloudAddress?: string | undefined;
   sessionLimit?: number;
   settingsActive?: boolean;
   onDiscover?: () => void;
+  onNotebook?: (() => void) | undefined;
+  notebookActive?: boolean;
   discoverActive?: boolean;
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
@@ -207,10 +215,13 @@ export function ProductSidebar({
   selectedSessionId,
   loading = false,
   error = null,
-  brandName = "Octoscode",
+  brandName = isDotWindow ? "Dot" : "Octoscode",
+  cloudAddress,
   sessionLimit = DEFAULT_SESSION_LIMIT,
   settingsActive = false,
   onDiscover,
+  onNotebook,
+  notebookActive,
   discoverActive,
   recentOutputsAvailable = false,
   recentOutputsActive = false,
@@ -253,6 +264,8 @@ export function ProductSidebar({
 }: ProductSidebarProps) {
   const sessionCreationAvailable = creationOffered && !chatMode;
   const t = useUiText();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const accountLabel = historyProfile || t("Settings");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
@@ -1012,12 +1025,24 @@ export function ProductSidebar({
     items[nextIndex]?.focus();
   };
 
+  const globalSearch = onSearchEverything ? (
+    <button
+      type="button"
+      className={styles.iconButton}
+      aria-label={t("Search everything")}
+      aria-keyshortcuts="Control+K Meta+K"
+      title={t("Search everything")}
+      onClick={onSearchEverything}
+    >
+      <SearchIcon size={18} />
+    </button>
+  ) : null;
+
   return (
     <aside
       className={`${styles.root} ${collapsed ? styles.collapsed : ""}`}
       aria-label={t("Product navigation")}
     >
-      {modeSwitch && !collapsed ? modeSwitch : null}
       <div className={styles.logoRow}>
         {!collapsed ? (
           sessionCreationAvailable ? (
@@ -1031,7 +1056,11 @@ export function ProductSidebar({
             >
               <span className={styles.brandIdentity} aria-hidden="true">
                 <span className={styles.brandMark}>
-                  <OctopusLogo size={24} />
+                  {isDotWindow ? (
+                    <CloudIcon size={24} />
+                  ) : (
+                    <OctopusLogo size={24} />
+                  )}
                 </span>
                 <span className={styles.brandName}>{brandName}</span>
               </span>
@@ -1040,13 +1069,18 @@ export function ProductSidebar({
             <div className={`${styles.brand} ${styles.brandStatic}`}>
               <span className={styles.brandIdentity}>
                 <span className={styles.brandMark}>
-                  <OctopusLogo size={24} />
+                  {isDotWindow ? (
+                    <CloudIcon size={24} />
+                  ) : (
+                    <OctopusLogo size={24} />
+                  )}
                 </span>
                 <span className={styles.brandName}>{brandName}</span>
               </span>
             </div>
           )
         ) : null}
+        {!collapsed && globalSearch}
         <button
           type="button"
           className={`${styles.iconButton} ${styles.toggle}`}
@@ -1057,7 +1091,11 @@ export function ProductSidebar({
           {collapsed ? (
             <>
               <span className={styles.railMark} aria-hidden="true">
-                <OctopusLogo size={24} />
+                {isDotWindow ? (
+                  <CloudIcon size={24} />
+                ) : (
+                  <OctopusLogo size={24} />
+                )}
               </span>
               <PanelIcon className={styles.panelIcon} />
             </>
@@ -1067,42 +1105,170 @@ export function ProductSidebar({
         </button>
       </div>
 
-      {sessionCreationAvailable ? (
+      {cloudAddress && !collapsed && (
         <button
           type="button"
-          className={styles.newSession}
-          aria-label={t("New session")}
-          title={collapsed ? t("New session") : undefined}
-          onClick={() => onNewSession()}
+          className={styles.cloudAddress}
+          onClick={onSettings}
+          aria-label={`${t("Cloud server address")} · ${cloudAddress} · ${t("Settings")}`}
+          title={cloudAddress}
         >
-          <OctopusLogo size={18} />
-          {!collapsed ? <span>{t("New session")}</span> : null}
+          <span>{cloudAddress}</span>
         </button>
-      ) : chatMode && onNewChat ? (
-        <button
-          type="button"
-          className={styles.newSession}
-          aria-label={t("New chat")}
-          title={collapsed ? t("New chat") : undefined}
-          onClick={onNewChat}
-        >
-          <OctopusLogo size={18} />
-          {!collapsed ? <span>{t("New chat")}</span> : null}
-        </button>
-      ) : null}
+      )}
+      {modeSwitch && !collapsed ? modeSwitch : null}
+
+      <div className={styles.primaryNav}>
+        {collapsed && globalSearch}
+        {sessionCreationAvailable ? (
+          <button
+            type="button"
+            className={styles.newSession}
+            aria-label={t("New session")}
+            title={collapsed ? t("New session") : undefined}
+            onClick={() => onNewSession()}
+          >
+            <PencilIcon size={18} />
+            {!collapsed ? <span>{t("New session")}</span> : null}
+          </button>
+        ) : chatMode && onNewChat ? (
+          <button
+            type="button"
+            className={styles.newSession}
+            aria-label={t("New chat")}
+            title={collapsed ? t("New chat") : undefined}
+            onClick={onNewChat}
+          >
+            <PencilIcon size={18} />
+            {!collapsed ? <span>{t("New chat")}</span> : null}
+          </button>
+        ) : null}
+
+        {!isDotWindow && (
+          <a
+            className={styles.settings}
+            href="?dot=1"
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t("Open Dot in a new tab")}
+            aria-label={t("Open Dot in a new tab")}
+          >
+            <CloudIcon size={20} />
+            {!collapsed && <span>Dot</span>}
+          </a>
+        )}
+        {recentOutputsAvailable && onRecentOutputs ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${recentOutputsActive ? styles.settingsActive : ""}`}
+            aria-current={recentOutputsActive ? "page" : undefined}
+            aria-label={t("Space")}
+            title={collapsed ? t("Space") : undefined}
+            data-recent-outputs-nav="entry"
+            onClick={onRecentOutputs}
+          >
+            <SpaceIcon size={19} />
+            {!collapsed ? <span>{t("Space")}</span> : null}
+          </button>
+        ) : null}
+        {onNotebook ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${notebookActive ? styles.settingsActive : ""}`}
+            aria-label={t("Notebook")}
+            aria-current={notebookActive ? "page" : undefined}
+            title={collapsed ? t("Notebook") : undefined}
+            onClick={onNotebook}
+          >
+            <BookOpenIcon size={18} />
+            {!collapsed && <span>{t("Notebook")}</span>}
+          </button>
+        ) : null}
+        {onDiscover && (
+          <button
+            type="button"
+            className={`${styles.settings} ${discoverActive ? styles.settingsActive : ""}`}
+            aria-current={discoverActive ? "page" : undefined}
+            aria-label={t("Plugins")}
+            title={collapsed ? t("Plugins") : undefined}
+            onClick={onDiscover}
+          >
+            <PluginsIcon size={19} />
+            {!collapsed && <span>{t("Plugins")}</span>}
+          </button>
+        )}
+
+        {onSharedWorkspaces || (goalsAvailable && onGoals) || onHelp ? (
+          <button
+            type="button"
+            className={styles.settings}
+            aria-expanded={moreOpen}
+            aria-label={t("More")}
+            title={collapsed ? t("More") : undefined}
+            onClick={() => setMoreOpen(!moreOpen)}
+          >
+            <MoreIcon size={18} />
+            {!collapsed && <span>{t("More")}</span>}
+          </button>
+        ) : null}
+        {moreOpen ? (
+          <div className={styles.moreActions}>
+            {onSharedWorkspaces ? (
+              <button
+                type="button"
+                className={styles.settings}
+                aria-label={t("Shared workspaces")}
+                title={collapsed ? t("Shared workspaces") : undefined}
+                onClick={onSharedWorkspaces}
+              >
+                <FileIcon />
+                {!collapsed ? <span>{t("Shared workspaces")}</span> : null}
+              </button>
+            ) : null}
+            {goalsAvailable && onGoals ? (
+              <button
+                type="button"
+                className={`${styles.settings} ${goalsActive ? styles.settingsActive : ""}`}
+                aria-current={goalsActive ? "page" : undefined}
+                aria-label={t("Goals")}
+                title={collapsed ? t("Goals") : undefined}
+                onClick={onGoals}
+              >
+                <CronIcon />
+                {!collapsed ? <span>{t("Goals")}</span> : null}
+              </button>
+            ) : null}
+            {onHelp ? (
+              <button
+                type="button"
+                className={styles.settings}
+                aria-label={t("Help")}
+                title={collapsed ? t("Help") : undefined}
+                aria-haspopup="dialog"
+                onClick={onHelp}
+              >
+                <HelpIcon />
+                {!collapsed ? <span>{t("Help")}</span> : null}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       <div className={styles.regionArea}>
         {collapsed ? (
           <div className={styles.railActions}>
-            <button
-              type="button"
-              className={styles.railButton}
-              aria-label={t("Search sessions")}
-              title={t("Search sessions")}
-              onClick={openSearch}
-            >
-              <SearchIcon size={18} />
-            </button>
+            {!onSearchEverything && (
+              <button
+                type="button"
+                className={styles.railButton}
+                aria-label={t("Search sessions")}
+                title={t("Search sessions")}
+                onClick={openSearch}
+              >
+                <SearchIcon size={18} />
+              </button>
+            )}
             {sessionCreationAvailable ? (
               <button
                 type="button"
@@ -1814,94 +1980,29 @@ export function ProductSidebar({
       </div>
 
       <div className={styles.footer}>
-        {onSearchEverything ? (
-          <button
-            type="button"
-            className={styles.settings}
-            aria-label={t("Search everything")}
-            aria-keyshortcuts="Control+K Meta+K"
-            title={collapsed ? t("Search everything") : undefined}
-            onClick={onSearchEverything}
-          >
-            <SearchIcon size={18} />
-            {!collapsed ? <span>{t("Search everything")}</span> : null}
-          </button>
-        ) : null}
-        {onDiscover && (
-          <button
-            type="button"
-            className={`${styles.settings} ${discoverActive ? styles.settingsActive : ""}`}
-            aria-current={discoverActive ? "page" : undefined}
-            aria-label={t("Discover")}
-            title={collapsed ? t("Discover") : undefined}
-            onClick={onDiscover}
-          >
-            <SparkIcon />
-            {!collapsed && <span>{t("Discover")}</span>}
-          </button>
-        )}
-        {onSharedWorkspaces ? (
-          <button
-            type="button"
-            className={styles.settings}
-            aria-label={t("Shared workspaces")}
-            title={collapsed ? t("Shared workspaces") : undefined}
-            onClick={onSharedWorkspaces}
-          >
-            <FileIcon />
-            {!collapsed ? <span>{t("Shared workspaces")}</span> : null}
-          </button>
-        ) : null}
-        {recentOutputsAvailable && onRecentOutputs ? (
-          <button
-            type="button"
-            className={`${styles.settings} ${recentOutputsActive ? styles.settingsActive : ""}`}
-            aria-current={recentOutputsActive ? "page" : undefined}
-            aria-label={t("Recent outputs")}
-            title={collapsed ? t("Recent outputs") : undefined}
-            data-recent-outputs-nav="entry"
-            onClick={onRecentOutputs}
-          >
-            <FileIcon />
-            {!collapsed ? <span>{t("Recent outputs")}</span> : null}
-          </button>
-        ) : null}
-        {goalsAvailable && onGoals ? (
-          <button
-            type="button"
-            className={`${styles.settings} ${goalsActive ? styles.settingsActive : ""}`}
-            aria-current={goalsActive ? "page" : undefined}
-            aria-label={t("Goals")}
-            title={collapsed ? t("Goals") : undefined}
-            onClick={onGoals}
-          >
-            <CronIcon />
-            {!collapsed ? <span>{t("Goals")}</span> : null}
-          </button>
-        ) : null}
-        {onHelp ? (
-          <button
-            type="button"
-            className={styles.settings}
-            aria-label={t("Help")}
-            title={collapsed ? t("Help") : undefined}
-            aria-haspopup="dialog"
-            onClick={onHelp}
-          >
-            <HelpIcon />
-            {!collapsed ? <span>{t("Help")}</span> : null}
-          </button>
-        ) : null}
         <button
           type="button"
-          className={`${styles.settings} ${settingsActive ? styles.settingsActive : ""}`}
+          className={`${styles.settings} ${styles.account} ${settingsActive ? styles.settingsActive : ""}`}
           aria-current={settingsActive ? "page" : undefined}
-          aria-label={t("Settings")}
-          title={collapsed ? t("Settings") : undefined}
+          aria-label={
+            historyProfile && !collapsed
+              ? `${accountLabel} · ${t("Settings")}`
+              : t("Settings")
+          }
+          title={t("Settings")}
           onClick={onSettings}
         >
+          {!collapsed && (
+            <>
+              {historyProfile && (
+                <span className={styles.avatar} aria-hidden="true">
+                  {accountLabel.charAt(0).toUpperCase()}
+                </span>
+              )}
+              <span className={styles.accountName}>{accountLabel}</span>
+            </>
+          )}
           <GearIcon size={18} />
-          {!collapsed ? <span>{t("Settings")}</span> : null}
         </button>
       </div>
     </aside>

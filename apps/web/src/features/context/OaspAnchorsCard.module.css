@@ -52,9 +52,42 @@
     transparent
   );
   color: var(--dsw-alias-state-business-primary);
-  font-family: var(--dsw-font-mono);
   font-size: var(--dsw-font-size-micro);
   line-height: 1.35;
+}
+
+.model {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--dsw-space-1) var(--dsw-space-2);
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.route {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.details {
+  min-width: 0;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: 0.8125rem;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.details summary {
+  padding-top: var(--dsw-space-2);
+  cursor: pointer;
+}
+
+.details > * + * {
+  margin-top: var(--dsw-space-2);
 }
 
 .refreshButton {
@@ -77,6 +110,21 @@
 .refreshButton:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-2);
+  margin: 0;
+}
+
+.limits > div {
+  flex: 1 0 max-content;
+}
+
+.limits dd {
+  margin: 2px 0 0;
 }
 
 .metrics {

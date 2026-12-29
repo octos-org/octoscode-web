@@ -1,6 +1,6 @@
 .rail {
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: 60px minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--dsw-alias-border-l1);
@@ -13,8 +13,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--dsw-space-2);
-  padding: 0 10px 0 14px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  padding: 0 12px 0 18px;
 }
 
 .titleGroup {
@@ -26,13 +25,13 @@
 
 .icon {
   flex: none;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .title {
   margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--dsw-font-size-button);
+  font-size: 1rem;
   font-weight: 600;
 }
 
@@ -51,7 +50,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: var(--dsw-space-3);
+  padding: 4px 15px 20px;
   outline: none;
 }
 

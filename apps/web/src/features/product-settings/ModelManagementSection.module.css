@@ -241,11 +241,17 @@
 }
 
 .providerMeta,
+.managedEndpoint,
 .providerEndpoint,
 .credentialStatus {
   color: var(--dsw-alias-label-tertiary);
   font-size: 0.75rem;
   line-height: 1.125rem;
+}
+
+.managedEndpoint {
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .providerEndpoint {
@@ -304,7 +310,18 @@
   gap: 8px;
 }
 
+.protocolDetails summary {
+  cursor: pointer;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.8125rem;
+}
+
+.protocolDetails[open] summary {
+  margin-bottom: 8px;
+}
+
 .editor {
+  scroll-margin-top: 12px;
   display: flex;
   flex-direction: column;
   gap: 16px;

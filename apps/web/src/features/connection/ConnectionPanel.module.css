@@ -16,10 +16,9 @@
   margin-top: clamp(24px, 8vh, 80px);
   gap: var(--dsw-space-5);
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 18px;
+  border-radius: 24px;
   padding: var(--dsw-space-6);
   background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--dsw-shadow-lv2);
 }
 
 .brandRow {
@@ -34,13 +33,13 @@
   gap: 6px;
 }
 
-.quickSwitchBtn {
-  display: inline-flex;
-  height: 30px;
-  align-items: center;
-  padding: 0 8px;
+.quickSwitchBtn,
+.cancel {
+  min-height: 34px;
+  padding: 0 10px;
+  white-space: nowrap;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border-radius: 18px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -48,7 +47,9 @@
   font-size: var(--dsw-font-size-xs);
 }
 
-.quickSwitchBtn:hover {
+.quickSwitchBtn:hover,
+.cancel:hover,
+.showToken:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
@@ -115,15 +116,13 @@
   gap: 14px;
 }
 
-.fields > label,
 .tokenField {
   display: grid;
   gap: 7px;
   margin: 0;
 }
 
-.fieldHeading label,
-.tokenField > label {
+.tokenField label {
   color: var(--dsw-alias-label-secondary);
   font-size: 0.8125rem;
   font-weight: 500;
@@ -168,9 +167,6 @@
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family-code);
   font-size: 0.8125rem;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
 }
 
 .fields input:focus {
@@ -222,10 +218,6 @@
   cursor: pointer;
 }
 
-.showToken:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
 .error {
   display: grid;
   gap: 3px;
@@ -254,19 +246,16 @@
 .connect {
   height: var(--dsw-control-h-lg);
   border: 0;
-  border-radius: var(--dsw-radius-control);
-  background: var(--dsw-alias-button-info-fill);
-  color: var(--dsw-alias-label-on-accent);
+  border-radius: 24px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
   cursor: pointer;
   font-size: 0.875rem;
   font-weight: 550;
-  transition:
-    background-color var(--dsw-motion-feedback) var(--dsw-ease-out),
-    scale var(--dsw-motion-feedback) var(--dsw-ease-out);
 }
 
 .connect:hover:not(:disabled) {
-  background: var(--dsw-alias-button-info-hover);
+  opacity: 0.88;
 }
 
 .connect:disabled {
@@ -299,16 +288,6 @@
   animation: spin 800ms linear infinite;
 }
 
-.cancel {
-  min-height: 36px;
-  padding: 0 var(--dsw-space-3);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-}
-
 .footer {
   display: flex;
   justify-content: center;
@@ -333,7 +312,8 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.forget:disabled {
+.forget:disabled,
+.discovered button:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -364,14 +344,23 @@
   }
 }
 
+@media (max-width: 365px) {
+  .card {
+    padding: 18px;
+    margin-top: 8px;
+  }
+  .brand > span:last-child {
+    display: grid;
+    gap: 0;
+  }
+  .brand small {
+    font-size: 0.625rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;
-  }
-
-  .fields input,
-  .connect {
-    transition: none;
   }
 }
 
@@ -398,9 +387,4 @@
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   font-size: var(--dsw-font-size-button);
-}
-
-.discovered button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }

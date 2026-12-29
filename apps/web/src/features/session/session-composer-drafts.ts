@@ -172,7 +172,12 @@ export class SessionComposerDrafts {
     this.options.changed();
     return restore.text;
   }
-  enqueue(record: Record, text: string, queueOnly = false): boolean {
+  enqueue(
+    record: Record,
+    text: string,
+    queueOnly = false,
+    onCompleted?: PromptTurn["onCompleted"],
+  ): boolean {
     if (!this.options.isRetained(record)) return false;
     const draft = this.get(record);
     const admit = (media: TurnMedia[]) =>
@@ -181,6 +186,7 @@ export class SessionComposerDrafts {
         : record.controller.submitTurn)({
         turnId: randomUUID(),
         text,
+        ...(onCompleted ? { onCompleted } : {}),
         ...(draft.effort ? { reasoningEffort: draft.effort } : {}),
         ...(media.length ? { media } : {}),
       });

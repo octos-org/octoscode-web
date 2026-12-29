@@ -402,12 +402,12 @@ export function createNotebookCommands(
     },
 
     async searchSources(query, options) {
+      // Omitting a filter searches every source. An empty selection matches none.
+      if (options?.sourceIds?.length === 0) return [];
       const result = await invoke.request(NOTEBOOK_METHODS.SOURCE_SEARCH, {
         session_id: sessionId,
         query,
-        ...(options?.sourceIds?.length
-          ? { source_ids: [...options.sourceIds] }
-          : {}),
+        ...(options?.sourceIds ? { source_ids: [...options.sourceIds] } : {}),
         ...(options?.limit !== undefined ? { limit: options.limit } : {}),
       });
       if (!isRecord(result) || !Array.isArray(result.hits)) {

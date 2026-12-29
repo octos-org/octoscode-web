@@ -14,10 +14,6 @@ import {
 } from "@octos-org/octoscode-client/protocol";
 import type { MediaProxyCommands } from "@octos-org/octoscode-client/media-proxy";
 import { errorMessage } from "../../shared/errors.ts";
-import {
-  extractPdfPages,
-  extractPdfPagesWithOcr,
-} from "../artifact-preview/pdf-extract.ts";
 import { highestSensitivity, isSensitiveLabel } from "./SensitivityBadge.tsx";
 import { stripStudioPrefix } from "./studio-presets.ts";
 
@@ -58,7 +54,8 @@ export interface NotebookController {
   notes: readonly NotebookNoteRecord[];
   selectedSourceIds: readonly string[];
   groundingMode: GroundingMode;
-  setGroundingMode: (mode: GroundingMode) => void;
+  composingResearch: boolean;
+  setGroundingMode: (mode: GroundingMode | "research") => void;
   activateNotebook: () => void;
   deactivateNotebook: () => void;
   turnSelection: NotebookTurnSelection | null;
@@ -121,6 +118,7 @@ export interface NotebookController {
   removeSource: (sourceId: string) => Promise<void>;
   saveNote: (input: {
     noteId?: string;
+    entryId?: string;
     title: string;
     contentMarkdown: string;
     citations?: readonly CitationRef[];
@@ -128,7 +126,6 @@ export interface NotebookController {
   deleteNote: (noteId: string) => Promise<void>;
   promoteNote: (noteId: string) => Promise<void>;
   pinnedEntryIds: ReadonlySet<string>;
-  markEntryPinned: (entryId: string) => void;
   mediaProxy: () => Promise<MediaProxyCommands | null>;
   refresh: () => Promise<void>;
 }
@@ -159,14 +156,17 @@ export function useNotebook({
   const [sources, setSources] = useState<NotebookSourceRecord[]>([]);
   const [notes, setNotes] = useState<NotebookNoteRecord[]>([]);
   const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busyCount, setBusyCount] = useState(0);
+  const busy = busyCount > 0;
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [scannedPdfPending, setScannedPdfPending] =
-    useState<ScannedPdfPending | null>(null);
+  const [scannedPdfQueue, setScannedPdfQueue] = useState<ScannedPdfPending[]>(
+    [],
+  );
+  const scannedPdfPending = scannedPdfQueue[0] ?? null;
   const [userGroundingMode, setUserGroundingMode] = useState<{
     sessionId: string;
-    mode: GroundingMode;
+    mode: GroundingMode | "research";
   } | null>(null);
   const [workspaceOpenOverride, setWorkspaceOpenOverride] = useState<{
     sessionId: string;
@@ -189,10 +189,31 @@ export function useNotebook({
   const [sourceComposerIntent, setSourceComposerIntent] = useState<
     "text" | "url" | "workspace" | null
   >(null);
-  const [pinnedEntryIds, setPinnedEntryIds] = useState<Set<string>>(
-    () => new Set(),
+  // A background save can finish while another session is visible. Only
+  // notes in the open notebook should mark their originating replies saved.
+  const [entryByNote, setEntryByNote] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
   );
+  const pinnedEntryIds = useMemo(() => {
+    const entries = new Set<string>();
+    for (const note of notes) {
+      const entryId = entryByNote.get(note.id);
+      if (entryId) entries.add(entryId);
+    }
+    return entries;
+  }, [notes, entryByNote]);
   const refreshEpoch = useRef(0);
+  const searchEpoch = useRef(0);
+  // Studio can finish on a background record. It still saves to its own
+  // session, but must not populate the currently visible notebook.
+  const visible = useRef({ client, sessionId });
+  visible.current = { client, sessionId };
+  const isVisible = useCallback(
+    () =>
+      visible.current.client === client &&
+      visible.current.sessionId === sessionId,
+    [client, sessionId],
+  );
 
   const refresh = useCallback(async () => {
     if (!available || !client || !sessionId) return;
@@ -216,17 +237,18 @@ export function useNotebook({
   }, [available, client, sessionId]);
 
   useEffect(() => {
+    searchEpoch.current += 1;
     setSources([]);
     setNotes([]);
     setSearchQuery("");
     setSearchHits([]);
     setSearchSubmitted(false);
+    setSearching(false);
     setActiveCitation(null);
     setActiveCitationList([]);
     setInspectedSourceId(null);
-    setScannedPdfPending(null);
+    setScannedPdfQueue([]);
     setUploadStatus(null);
-    setPinnedEntryIds(new Set());
     setError(null);
     if (!available) return;
     void refresh();
@@ -234,7 +256,8 @@ export function useNotebook({
 
   useEffect(() => {
     if (!available || !client || !sessionId) return;
-    return client.subscribeNotifications((event) => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = client.subscribeNotifications((event) => {
       if (
         event.method !== NOTEBOOK_EVENTS.SOURCE_UPDATED &&
         event.method !== NOTEBOOK_EVENTS.NOTE_UPDATED
@@ -244,19 +267,32 @@ export function useNotebook({
       if (!isRecord(event.params) || event.params.session_id !== sessionId) {
         return;
       }
-      void refresh();
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void refresh();
+      }, 120);
     });
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [available, client, sessionId, refresh]);
 
-  const groundingMode: GroundingMode =
+  const selectedMode =
     userGroundingMode && userGroundingMode.sessionId === sessionId
       ? userGroundingMode.mode
       : sessionWorkMode === "notebook" || sources.length > 0
         ? "strict_sources"
         : "open";
+  // Research is a composer choice. Its tool and source permissions are Hybrid.
+  const composingResearch = selectedMode === "research";
+  const groundingMode: GroundingMode = composingResearch
+    ? "hybrid"
+    : selectedMode;
 
   const setGroundingMode = useCallback(
-    (mode: GroundingMode) => {
+    (mode: GroundingMode | "research") => {
       if (!sessionId) return;
       setUserGroundingMode({ sessionId, mode });
     },
@@ -299,28 +335,36 @@ export function useNotebook({
       : naturalActive);
 
   const turnSelection = useMemo<NotebookTurnSelection | null>(() => {
-    if (!available || !active || groundingMode === "open") return null;
-    if (groundingMode === "hybrid" && selectedSourceIds.length === 0) {
-      return null;
+    if (!available) return null;
+    if (!active || groundingMode === "open") {
+      // Durable `work_mode: "notebook"` sessions default omitted `grounding_mode`
+      // to `strict_sources` on the server; send `"open"` explicitly so Standard
+      // mode and Exit Notebook reliably escape strict grounding.
+      return sessionWorkMode === "notebook"
+        ? { groundingMode: "open", sourceIds: [] }
+        : null;
     }
     return { groundingMode, sourceIds: selectedSourceIds };
-  }, [available, active, groundingMode, selectedSourceIds]);
+  }, [available, active, groundingMode, selectedSourceIds, sessionWorkMode]);
 
   const withBusy = useCallback(
     async <T>(action: () => Promise<T>): Promise<T | null> => {
       if (!available || !client || !sessionId) return null;
-      setBusy(true);
-      setError(null);
+      const foreground = isVisible();
+      if (foreground) {
+        setBusyCount((n) => n + 1);
+        setError(null);
+      }
       try {
         return await action();
       } catch (reason) {
-        setError(errorMessage(reason));
+        if (isVisible()) setError(errorMessage(reason));
         return null;
       } finally {
-        setBusy(false);
+        if (foreground) setBusyCount((n) => Math.max(0, n - 1));
       }
     },
-    [available, client, sessionId],
+    [available, client, sessionId, isVisible],
   );
 
   const openCitation = useCallback(
@@ -382,7 +426,7 @@ export function useNotebook({
       if (!files.length || !canWrite || !available || !client || !sessionId) {
         return;
       }
-      setBusy(true);
+      setBusyCount((n) => n + 1);
       setError(null);
       const failures: string[] = [];
       try {
@@ -394,6 +438,8 @@ export function useNotebook({
           try {
             if (isPdfFile(file)) {
               setUploadStatus(`${progressPrefix}${file.name}…`);
+              const { extractPdfPages } =
+                await import("../artifact-preview/pdf-extract.ts");
               const pages = await extractPdfPages(file, (p, total) => {
                 setUploadStatus(
                   `${progressPrefix}${file.name} (${p}/${total})`,
@@ -401,11 +447,14 @@ export function useNotebook({
               });
               const uploaded = uploadFile ? await uploadFile(file) : null;
               if (pages.length === 0) {
-                setScannedPdfPending({
-                  file,
-                  ...(uploaded ? { fileHandle: uploaded.handle } : {}),
-                  ...(sensitivityLabel ? { sensitivityLabel } : {}),
-                });
+                setScannedPdfQueue((current) => [
+                  ...current,
+                  {
+                    file,
+                    ...(uploaded ? { fileHandle: uploaded.handle } : {}),
+                    ...(sensitivityLabel ? { sensitivityLabel } : {}),
+                  },
+                ]);
                 continue;
               }
               const added = await commands.addSource({
@@ -463,7 +512,7 @@ export function useNotebook({
         }
       } finally {
         setUploadStatus(null);
-        setBusy(false);
+        setBusyCount((n) => Math.max(0, n - 1));
       }
     },
     [canWrite, available, client, sessionId, uploadFile, activateNotebook],
@@ -480,9 +529,11 @@ export function useNotebook({
       return;
     }
     const pending = scannedPdfPending;
-    setBusy(true);
+    setBusyCount((n) => n + 1);
     setError(null);
     try {
+      const { extractPdfPagesWithOcr } =
+        await import("../artifact-preview/pdf-extract.ts");
       const pages = await extractPdfPagesWithOcr(
         pending.file,
         "chi_sim+eng",
@@ -506,13 +557,15 @@ export function useNotebook({
         selected: true,
       });
       setSources((current) => upsertSourceById(current, added));
-      setScannedPdfPending(null);
+      setScannedPdfQueue((current) =>
+        current.filter((item) => item !== pending),
+      );
       activateNotebook();
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
       setUploadStatus(null);
-      setBusy(false);
+      setBusyCount((n) => Math.max(0, n - 1));
     }
   }, [
     scannedPdfPending,
@@ -677,11 +730,13 @@ export function useNotebook({
   const runSearch = useCallback(
     async (query: string, scopeOverride?: "all" | "active") => {
       const effectiveScope = scopeOverride ?? searchScope;
+      const epoch = ++searchEpoch.current;
       setSearchQuery(query);
       const trimmed = query.trim();
       if (!trimmed || !available || !client || !sessionId) {
         setSearchHits([]);
         setSearchSubmitted(false);
+        setSearching(false);
         return;
       }
       setSearching(true);
@@ -691,33 +746,30 @@ export function useNotebook({
         const commands = await client.notebookCommands(sessionId);
         const hits = await commands.searchSources(trimmed, {
           limit: 12,
-          ...(effectiveScope === "active" && selectedSourceIds.length > 0
+          ...(effectiveScope === "active"
             ? { sourceIds: selectedSourceIds }
             : {}),
         });
-        setSearchHits(hits);
+        if (epoch === searchEpoch.current) setSearchHits(hits);
       } catch (reason) {
-        setError(errorMessage(reason));
+        if (epoch === searchEpoch.current) setError(errorMessage(reason));
       } finally {
-        setSearching(false);
+        if (epoch === searchEpoch.current) setSearching(false);
       }
     },
     [available, client, sessionId, searchScope, selectedSourceIds],
   );
 
   const clearSearch = useCallback(() => {
+    searchEpoch.current += 1;
     setSearchQuery("");
     setSearchHits([]);
     setSearchSubmitted(false);
+    setSearching(false);
   }, []);
 
-  const saveNote = useCallback(
-    async (input: {
-      noteId?: string;
-      title: string;
-      contentMarkdown: string;
-      citations?: readonly CitationRef[];
-    }) => {
+  const saveNote = useCallback<NotebookController["saveNote"]>(
+    async (input) => {
       if (!canWrite) return null;
       return withBusy(async () => {
         const commands = await client!.notebookCommands(sessionId!);
@@ -727,6 +779,11 @@ export function useNotebook({
           content_markdown: input.contentMarkdown,
           ...(input.citations?.length ? { citations: input.citations } : {}),
         });
+        const { entryId } = input;
+        if (entryId) {
+          setEntryByNote((current) => new Map(current).set(saved.id, entryId));
+        }
+        if (!isVisible()) return saved;
         setNotes((current) => {
           const exists = current.some((item) => item.id === saved.id);
           return exists
@@ -736,7 +793,7 @@ export function useNotebook({
         return saved;
       });
     },
-    [canWrite, withBusy, client, sessionId],
+    [canWrite, withBusy, client, sessionId, isVisible],
   );
 
   const deleteNote = useCallback(
@@ -788,74 +845,136 @@ export function useNotebook({
     [canWrite, withBusy, client, sessionId, sources, activateNotebook],
   );
 
-  const markEntryPinned = useCallback((entryId: string) => {
-    setPinnedEntryIds((current) => {
-      if (current.has(entryId)) return current;
-      const next = new Set(current);
-      next.add(entryId);
-      return next;
-    });
-  }, []);
+  const dismissError = useCallback(() => setError(null), []);
+  const dismissScannedPdf = useCallback(
+    () => setScannedPdfQueue((current) => current.slice(1)),
+    [],
+  );
+  const clearCitation = useCallback(() => setActiveCitation(null), []);
+  const clearSourceComposerIntent = useCallback(
+    () => setSourceComposerIntent(null),
+    [],
+  );
 
   const mediaProxy = useCallback(async () => {
     if (!client) return null;
     return client.mediaProxyCommands();
   }, [client]);
 
-  return {
-    available,
-    active,
-    canWrite,
-    loading,
-    busy,
-    uploadStatus,
-    error,
-    dismissError: () => setError(null),
-    scannedPdfPending,
-    dismissScannedPdf: () => setScannedPdfPending(null),
-    runOcrForScannedPdf,
-    sources,
-    notes,
-    selectedSourceIds,
-    groundingMode,
-    setGroundingMode,
-    activateNotebook,
-    deactivateNotebook,
-    turnSelection,
-    searchQuery,
-    searchScope,
-    setSearchScope,
-    searchHits,
-    searchSubmitted,
-    searching,
-    runSearch,
-    clearSearch,
-    activeCitation,
-    activeCitationList,
-    openCitation,
-    stepCitation,
-    clearCitation: () => setActiveCitation(null),
-    inspectedSourceId,
-    inspectSource: setInspectedSourceId,
-    sourceComposerIntent,
-    requestSourceComposer: setSourceComposerIntent,
-    clearSourceComposerIntent: () => setSourceComposerIntent(null),
-    readSourceChunks,
-    addFiles,
-    addTextSource,
-    addUrlSource,
-    addWorkspaceFile,
-    updateSource,
-    toggleSource,
-    selectAllSources,
-    deselectSensitiveSources,
-    removeSource,
-    saveNote,
-    deleteNote,
-    promoteNote,
-    pinnedEntryIds,
-    markEntryPinned,
-    mediaProxy,
-    refresh,
-  };
+  return useMemo(
+    () => ({
+      available,
+      active,
+      canWrite,
+      loading,
+      busy,
+      uploadStatus,
+      error,
+      dismissError,
+      scannedPdfPending,
+      dismissScannedPdf,
+      runOcrForScannedPdf,
+      sources,
+      notes,
+      selectedSourceIds,
+      groundingMode,
+      composingResearch,
+      setGroundingMode,
+      activateNotebook,
+      deactivateNotebook,
+      turnSelection,
+      searchQuery,
+      searchScope,
+      setSearchScope,
+      searchHits:
+        searchScope === "active"
+          ? searchHits.filter((hit) =>
+              selectedSourceIds.includes(hit.source_id),
+            )
+          : searchHits,
+      searchSubmitted,
+      searching,
+      runSearch,
+      clearSearch,
+      activeCitation,
+      activeCitationList,
+      openCitation,
+      stepCitation,
+      clearCitation,
+      inspectedSourceId,
+      inspectSource: setInspectedSourceId,
+      sourceComposerIntent,
+      requestSourceComposer: setSourceComposerIntent,
+      clearSourceComposerIntent,
+      readSourceChunks,
+      addFiles,
+      addTextSource,
+      addUrlSource,
+      addWorkspaceFile,
+      updateSource,
+      toggleSource,
+      selectAllSources,
+      deselectSensitiveSources,
+      removeSource,
+      saveNote,
+      deleteNote,
+      promoteNote,
+      pinnedEntryIds,
+      mediaProxy,
+      refresh,
+    }),
+    [
+      available,
+      active,
+      canWrite,
+      loading,
+      busy,
+      uploadStatus,
+      error,
+      dismissError,
+      scannedPdfPending,
+      dismissScannedPdf,
+      runOcrForScannedPdf,
+      sources,
+      notes,
+      selectedSourceIds,
+      groundingMode,
+      composingResearch,
+      setGroundingMode,
+      activateNotebook,
+      deactivateNotebook,
+      turnSelection,
+      searchQuery,
+      searchScope,
+      searchHits,
+      searchSubmitted,
+      searching,
+      runSearch,
+      clearSearch,
+      activeCitation,
+      activeCitationList,
+      openCitation,
+      stepCitation,
+      clearCitation,
+      inspectedSourceId,
+      sourceComposerIntent,
+      clearSourceComposerIntent,
+      readSourceChunks,
+      addFiles,
+      addTextSource,
+      addUrlSource,
+      addWorkspaceFile,
+      updateSource,
+      toggleSource,
+      selectAllSources,
+      deselectSensitiveSources,
+      removeSource,
+      saveNote,
+      deleteNote,
+      promoteNote,
+      pinnedEntryIds,
+      mediaProxy,
+      refresh,
+    ],
+  );
 }

@@ -16,16 +16,26 @@ const OaspAnchorsCard = lazy(() =>
   })),
 );
 
+const CollabPanel = lazy(() =>
+  import("../collab/CollabPanel.tsx").then(({ CollabPanel }) => ({
+    default: CollabPanel,
+  })),
+);
+
 export interface OverviewTabProps {
   planAvailable: boolean;
   /** The live plan, while its turn runs. */
   plan: PlanUpdated | null;
   /** The last plan this view saw, after its turn ended. */
   finishedPlan: PlanUpdated | null;
+  oaspAvailable?: boolean | undefined;
   oaspClient?: OctosUiClient | null | undefined;
   sessionId?: string | null | undefined;
+  canWrite?: boolean | undefined;
   turnRunning?: boolean | undefined;
   onOpenForkedSession?: ((session: OaspAnchorForkSession) => void) | undefined;
+  onBranchSwitched?: (() => void | Promise<void>) | undefined;
+  onInsertCommand?: ((slashCommand: string) => void) | undefined;
 }
 
 export function planProgress(items: readonly PlanItem[]) {
@@ -128,15 +138,28 @@ export function OverviewTab(props: OverviewTabProps) {
           </p>
         )}
       </section>
-      {props.oaspClient && props.sessionId ? (
+      {props.oaspAvailable && props.oaspClient && props.sessionId ? (
         <Suspense fallback={null}>
           <OaspAnchorsCard
             client={props.oaspClient}
             sessionId={props.sessionId}
+            canWrite={props.canWrite ?? true}
             turnBusy={Boolean(props.turnRunning)}
             compact
             hideWhenUnavailable
             onOpenForkedSession={props.onOpenForkedSession}
+          />
+        </Suspense>
+      ) : null}
+      {props.oaspClient && props.sessionId ? (
+        <Suspense fallback={null}>
+          <CollabPanel
+            client={props.oaspClient}
+            sessionId={props.sessionId}
+            canWrite={props.canWrite ?? true}
+            turnRunning={Boolean(props.turnRunning)}
+            onBranchSwitched={props.onBranchSwitched}
+            onInsertCommand={props.onInsertCommand}
           />
         </Suspense>
       ) : null}

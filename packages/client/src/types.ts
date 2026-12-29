@@ -36,6 +36,7 @@ export interface ApprovalRequested {
   body: string;
   approvalKind?: string;
   risk?: string;
+  suggestedScope?: string;
   typedDetails?: unknown;
   renderHints?: unknown;
 }
@@ -46,6 +47,7 @@ export interface ApprovalRespondParams {
   approval_id: string;
   decision: ApprovalDecision;
   approval_scope?: ApprovalScope;
+  scope?: string;
   client_note?: string;
 }
 
@@ -417,6 +419,9 @@ export interface TokenCostUpdate {
 }
 
 export interface SessionListParams {
+  /** Page of authorized sessions on Octos 3.0. */
+  limit?: number;
+  offset?: number;
   cwd?: string;
   /** Profile whose `<cwd>/.octos/<profile>` store to list; same scope rules
    *  as `session/open` (`profile_id`). */
@@ -444,6 +449,8 @@ export interface LaunchResolveResult {
 }
 
 export interface SessionListEntry {
+  /** Unscoped 3.0 listings identify each row's own profile. */
+  profile_id?: string;
   fork_origin?: {
     parent_session_id: string;
     copied_messages: number;
@@ -571,6 +578,8 @@ export interface SessionOpened {
   capabilities?: UiProtocolCapabilities;
   workspace_root?: string;
   panes?: unknown;
+  /** Explicit session model. When absent, the server uses the profile default. */
+  model?: string;
   reasoning_effort?: string | null;
   /** Durable Chat / Code / Notebook mode; absent reads as Code. */
   work_mode?: "chat" | "code" | "notebook";
@@ -681,6 +690,8 @@ export interface HydratedFileMutation {
 export interface SessionHydrateResult {
   session_id: string;
   cursor: UiCursor;
+  /** v2 counts persisted records before embedded tool calls are expanded. */
+  message_count?: number;
   context?: unknown;
   context_state?: unknown;
   messages?: HydratedMessage[];

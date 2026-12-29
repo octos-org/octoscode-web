@@ -23,7 +23,6 @@ const URL_ATTRIBUTES = [
   "target",
   "xlink:href",
 ];
-const STYLE_BLOCK_RE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
 const SCRIPT_TAG_RE = /<script\b/i;
 
 /**
@@ -31,17 +30,26 @@ const SCRIPT_TAG_RE = /<script\b/i;
  * preserving safe layout/theme CSS and local `#id` SVG gradient references.
  */
 export function sanitizeSandboxCss(css: string): string {
-  return css
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/@import\b[^;]*(?:;|$)/gi, "")
-    .replace(/url\s*\(([^)]*)\)/gi, (match, raw: string) => {
-      const trimmed = raw.trim().replace(/^['"]|['"]$/g, "");
-      return /^#[A-Za-z0-9_-]+$/.test(trimmed) ? match : "none";
-    })
-    .replace(/expression\s*\([^)]*\)/gi, "")
-    .replace(/-moz-binding\s*:[^;]*(?:;|$)/gi, "")
-    .replace(/behavior\s*:[^;]*(?:;|$)/gi, "")
-    .replace(/<\/style/gi, "");
+  let out = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  // Loop until fixed point so nested `@im@import;port` or `</st</styleyle>`
+  // constructs cannot reassemble forbidden directives or tag closings.
+  let previous: string;
+  do {
+    previous = out;
+    out = out
+      .replace(/@import\b[^;]*(?:;|$)/gi, "")
+      .replace(/url\s*\(([^)]*)\)/gi, (match, raw: string) => {
+        const trimmed = raw.trim().replace(/^['"]|['"]$/g, "");
+        return /^#[A-Za-z0-9_-]+$/.test(trimmed) ? match : "none";
+      })
+      .replace(/expression\s*\([^)]*\)/gi, "")
+      .replace(/-moz-binding\s*:[^;]*(?:;|$)/gi, "")
+      .replace(/behavior\s*:[^;]*(?:;|$)/gi, "")
+      .replace(/<\/style/gi, "");
+  } while (out !== previous);
+  // Escape any remaining `<` as CSS `\3c ` so HTML tag breakout from `<style>`
+  // is structurally impossible.
+  return out.replace(/</g, "\\3c ");
 }
 
 function sanitizeImageSrcAttributes(root: Document): void {
@@ -106,12 +114,17 @@ export function sanitizeSandboxHtml(source: string): {
   styles: string;
   hasScripts: boolean;
 } {
+  const parsedSource = new DOMParser().parseFromString(source, "text/html");
   const styles: string[] = [];
-  for (const match of source.matchAll(STYLE_BLOCK_RE)) {
-    const cleaned = sanitizeSandboxCss(match[1] ?? "").trim();
+  for (const styleEl of parsedSource.querySelectorAll("style")) {
+    if (styleEl.closest("template, noscript, script, textarea, title")) {
+      continue;
+    }
+    const cleaned = sanitizeSandboxCss(styleEl.textContent ?? "").trim();
     if (cleaned) styles.push(cleaned);
   }
-  const hasScripts = SCRIPT_TAG_RE.test(source);
+  const hasScripts =
+    parsedSource.querySelector("script") !== null || SCRIPT_TAG_RE.test(source);
   const sanitized = DOMPurify.sanitize(source, {
     USE_PROFILES: { html: true, svg: true },
     FORBID_TAGS: [
@@ -159,9 +172,18 @@ const INTERACTIVE_FORBIDDEN_ATTRS = new Set([
 export function prepareInteractiveSandboxHtml(source: string): string {
   const doc = new DOMParser().parseFromString(source, "text/html");
   for (const element of doc.querySelectorAll(
-    "base, iframe, object, embed, link, form, foreignObject, use, image, feImage, script[src], meta[http-equiv]",
+    "area, base, iframe, object, embed, link, form, foreignObject, use, image, feImage, meta[http-equiv]",
   )) {
     element.remove();
+  }
+  for (const script of doc.querySelectorAll("script")) {
+    if (
+      script.hasAttribute("src") ||
+      script.hasAttribute("href") ||
+      script.hasAttribute("xlink:href")
+    ) {
+      script.remove();
+    }
   }
   for (const styleEl of doc.querySelectorAll("style")) {
     styleEl.textContent = sanitizeSandboxCss(styleEl.textContent ?? "");

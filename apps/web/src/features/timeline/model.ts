@@ -598,6 +598,37 @@ export function foldNotification(
   }
 
   switch (notification.method) {
+    case "turn/steer_applied": {
+      if (
+        turnId === "unscoped" ||
+        typeof params.text !== "string" ||
+        !params.text.trim()
+      )
+        return entries.slice();
+      const id = nextNoticeId(entries, `steered:${turnId}`);
+      // Keep the visible reply before the new instruction. The next deltas
+      // must start fresh rows, even though the turn identity stays the same.
+      const previous = entries.flatMap((entry): TimelineEntry[] => {
+        if (
+          entry.id !== `assistant:${turnId}` &&
+          entry.id !== `reasoning:${turnId}`
+        )
+          return [entry];
+        if (!entry.body.trim() && !entry.media?.length) return [];
+        return [{ ...entry, id: `${entry.id}:${id}`, status: "complete" }];
+      });
+      return [
+        ...previous,
+        {
+          id,
+          kind: "user",
+          title: "You",
+          body: params.text,
+          status: "complete",
+          turnId,
+        },
+      ];
+    }
     case CORE_UI_METHODS.MESSAGE_DELTA:
       return appendText(
         settleReasoning(entries, turnId),

@@ -33,23 +33,19 @@ const MODES: readonly PermissionProfileMode[] = [
   "workspace_write",
   "danger_full_access",
 ];
-const NETWORKS: readonly PermissionNetworkPolicy[] = ["allow", "deny"];
 
 export function permissionOptions(
   result: PermissionProfileListResult | null,
   defaultSelection?: PermissionProfileSelection | undefined,
 ): SessionPermissionOption[] {
   if (!result) return [];
-  const advertised = [result.current, ...result.profiles];
-  const modes = MODES.filter((mode) =>
-    advertised.some((profile) => profile.mode === mode),
-  );
-  const networks = NETWORKS.filter((network) =>
-    advertised.some((profile) => profile.network === network),
-  );
-  const selections = modes.flatMap((mode) =>
-    networks.map((network) => ({ mode, network })),
-  );
+  // Each profile is one grant. Combining the network policy from one
+  // profile with the file permissions of another can widen access.
+  const profiles = new Map<string, PermissionProfileSelection>();
+  for (const profile of [...result.profiles, result.current]) {
+    profiles.set(permissionOptionId(profile.mode, profile.network), profile);
+  }
+  const selections = [...profiles.values()];
   selections.sort((left, right) => {
     const leftDefault = sameSelection(left, defaultSelection) ? 1 : 0;
     const rightDefault = sameSelection(right, defaultSelection) ? 1 : 0;
@@ -106,7 +102,9 @@ function permissionDescription(
     case "read_only":
       return `Read files without editing. ${networkCopy}`;
     case "workspace_write":
-      return `Edit workspace files. ${networkCopy}`;
+      return network === "deny"
+        ? "Edit workspace files. Shell network access is blocked."
+        : "Edit workspace files. Network allowed.";
     case "danger_full_access":
       return `Edit any file without sandbox limits. ${networkCopy}`;
   }

@@ -1,3 +1,4 @@
+import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
 import {
   lazy,
   Suspense,
@@ -15,6 +16,7 @@ import type {
   PlanUpdated,
 } from "@octos-org/octoscode-client/protocol";
 import type { OaspAnchorForkSession } from "@octos-org/octoscode-client/oasp-anchors";
+import type { MediaCapabilities } from "@octos-org/octoscode-client/media-proxy";
 import type { StudioPreset } from "../notebook/studio-presets.ts";
 import type { NotebookController } from "../notebook/use-notebook.ts";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
@@ -99,7 +101,11 @@ export interface SessionPanelHostProps {
   finishedPlan: PlanUpdated | null;
   oaspClient?: OctosUiClient | null | undefined;
   sessionId?: string | null | undefined;
+  canWrite?: boolean | undefined;
+  mediaCapabilities?: MediaCapabilities | null | undefined;
   onOpenForkedSession?: ((session: OaspAnchorForkSession) => void) | undefined;
+  onBranchSwitched?: (() => void | Promise<void>) | undefined;
+  onInsertCommand?: ((slashCommand: string) => void) | undefined;
 
   delivered: readonly string[];
   access: AttachmentAccess | null;
@@ -108,6 +114,7 @@ export interface SessionPanelHostProps {
   sourcesRailOpen?: boolean | undefined;
   language?: "en" | "zh" | undefined;
   turnRunning?: boolean | undefined;
+  loadStudioSkills?: (() => Promise<InstalledSkill[]>) | undefined;
   onGenerateStudioPreset?: ((preset: StudioPreset) => void) | undefined;
   onSynthesizeNotes?:
     ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
@@ -331,6 +338,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
             notebook={props.notebook}
             language={props.language ?? "en"}
             turnRunning={Boolean(props.turnRunning)}
+            mediaCapabilities={props.mediaCapabilities}
+            loadSkills={props.loadStudioSkills}
             onGeneratePreset={(preset) =>
               props.onGenerateStudioPreset?.(preset)
             }
@@ -367,10 +376,14 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
           planAvailable={props.planAvailable}
           plan={props.plan}
           finishedPlan={props.finishedPlan}
+          oaspAvailable={notebookAvailable}
           oaspClient={props.oaspClient}
           sessionId={props.sessionId}
+          canWrite={props.canWrite}
           turnRunning={props.turnRunning}
           onOpenForkedSession={props.onOpenForkedSession}
+          onBranchSwitched={props.onBranchSwitched}
+          onInsertCommand={props.onInsertCommand}
         />
       ) : props.tab === "files" ? (
         <FilesTab

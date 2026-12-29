@@ -86,6 +86,10 @@ export function createSessionAttachmentAccess({
                 workspaceRoot,
               );
               if (!path || !canReadWorkspace) return null;
+              if (client.isSlim && canUseBlob) {
+                const sizeBytes = getSizeMetadata?.(reference);
+                if (sizeBytes !== undefined) return { sizeBytes };
+              }
               try {
                 return {
                   sizeBytes: await readSessionFileSize(client, sessionId, path),

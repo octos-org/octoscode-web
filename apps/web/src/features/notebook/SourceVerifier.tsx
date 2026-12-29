@@ -44,6 +44,18 @@ interface SourceVerifierProps {
   onClose: () => void;
 }
 
+function safeExternalUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function renderHighlightedChunk(text: string, quote: string) {
   const cleanQuote = quote.replace(/…+$/g, "").replace(/^…+/g, "").trim();
   if (cleanQuote.length < 6) return text;
@@ -144,10 +156,12 @@ export function SourceVerifier({
     };
   }, [isUploadedPdf, source?.file_handle, access]);
 
-  // Load surrounding context chunks for non-PDF sources (or PDFs without a blob).
+  // Load surrounding context chunks for non-PDF sources, or as a fallback when
+  // an uploaded PDF blob is unavailable or fails to load.
+  const shouldLoadChunks = !isUploadedPdf || !access || pdfError !== null;
   useEffect(() => {
     setChunks([]);
-    if (!readSourceChunks || isUploadedPdf) return;
+    if (!readSourceChunks || !shouldLoadChunks) return;
     let live = true;
     setChunksLoading(true);
     void readSourceChunks({ aroundChunkId: citation.chunk_id, window: 1 })
@@ -160,7 +174,7 @@ export function SourceVerifier({
     return () => {
       live = false;
     };
-  }, [citation.chunk_id, isUploadedPdf, readSourceChunks]);
+  }, [citation.chunk_id, shouldLoadChunks, readSourceChunks]);
 
   const location =
     citation.page !== undefined
@@ -191,14 +205,15 @@ export function SourceVerifier({
     }
   };
 
+  const safeUrl = safeExternalUrl(source?.source_url);
   const renderBody = (inModal: boolean) => (
     <>
       <blockquote className={styles.quote}>{citation.quote}</blockquote>
-      {source?.source_url ? (
+      {safeUrl ? (
         <p className={styles.urlLine}>
           <GlobeIcon size={13} />
-          <a href={source.source_url} target="_blank" rel="noreferrer">
-            {source.source_url}
+          <a href={safeUrl} target="_blank" rel="noopener noreferrer">
+            {safeUrl}
           </a>
         </p>
       ) : null}
@@ -227,9 +242,10 @@ export function SourceVerifier({
             </Suspense>
           ) : null}
         </div>
-      ) : chunksLoading ? (
+      ) : null}
+      {shouldLoadChunks && chunksLoading ? (
         <p className={styles.status}>{t("Loading source context…")}</p>
-      ) : chunks.length > 0 ? (
+      ) : shouldLoadChunks && chunks.length > 0 ? (
         <div
           className={inModal ? styles.modalContextBox : styles.contextBox}
           aria-label={t("Surrounding source context")}

@@ -1,6 +1,7 @@
 .root {
   display: grid;
-  gap: var(--dsw-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
   border-radius: var(--dsw-radius-md);
 }
 
@@ -77,10 +78,47 @@
   line-height: 1.45;
 }
 
-.actions {
+.addSources {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--dsw-space-1);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  height: 38px;
+  width: 100%;
+  border-radius: 22px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-weight: 500;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.addSources[aria-expanded="true"],
+.addSources:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.addSources[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+
+.actions {
+  display: grid;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+.actions .actionButton {
+  gap: 10px;
+  min-height: 34px;
+  border: none;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  padding: 0 12px;
 }
 
 .sensitivityRow {
@@ -243,34 +281,48 @@
 
 .searchRow {
   display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
-  gap: var(--dsw-space-1);
+  padding-inline: 14px 4px;
+  background: var(--dsw-specific-tip);
+  border-radius: 22px;
 }
-
+.searchRow:focus-within {
+  box-shadow: 0 0 0 1px var(--dsw-alias-label-tertiary);
+}
 .searchRow .input {
   min-width: 0;
+  min-height: 36px;
   flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.8125rem;
 }
-
+.searchRow .actionButton {
+  border: none;
+  border-radius: 50%;
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
 .scopeRow {
   display: inline-flex;
   gap: 4px;
 }
-
 .scopeBtn {
-  min-height: 24px;
-  padding: 0 8px;
-  color: var(--dsw-alias-label-secondary);
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--dsw-alias-label-tertiary);
 }
-
 .scopeBtn[aria-pressed="true"] {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: color-mix(
-    in srgb,
-    var(--dsw-alias-state-business-primary) 12%,
-    transparent
-  );
-  color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
   font-weight: 500;
 }
 
@@ -364,21 +416,26 @@
 .sourceItem {
   display: flex;
   align-items: center;
-  gap: var(--dsw-space-2);
-  padding: 6px var(--dsw-space-2);
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-1);
-  transition: border-color var(--dsw-motion-feedback) var(--dsw-ease-out);
+  gap: 9px;
+  padding: 9px 5px;
+  border-radius: 12px;
+  background: transparent;
 }
-
+.sourceItem:hover,
 .sourceInspected {
-  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+@media (hover: hover) {
+  .sourceItem:not(:hover, :focus-within) .removeButton {
+    opacity: 0;
+  }
 }
 
 .checkbox {
   flex: none;
-  accent-color: var(--dsw-alias-state-business-primary);
+  accent-color: var(--dsw-alias-label-primary);
+  width: 15px;
+  height: 15px;
   cursor: pointer;
 }
 
@@ -411,11 +468,14 @@
 .sourceTitle {
   min-width: 0;
   overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--dsw-font-size-xs);
+  font-size: 0.875rem;
+  line-height: 1.38;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .sourceMetaRow {

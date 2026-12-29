@@ -13,6 +13,8 @@ import {
   AlertTriangleIcon,
   FileIcon,
   FolderIcon,
+  PlusIcon,
+  ChevronDownIcon,
   GlobeIcon,
   SearchIcon,
   StickyNoteIcon,
@@ -73,6 +75,7 @@ export function SourcesTab({
   const searchFieldId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [adding, setAdding] = useState(false);
   const [composerKind, setComposerKind] = useState<
     "none" | "text" | "url" | "workspace"
   >("none");
@@ -273,93 +276,117 @@ export function SourcesTab({
         />
       ) : null}
 
-      <div className={styles.actions}>
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          hidden
-          accept={ACCEPTED_FILES}
-          aria-label={t("Upload notebook sources")}
-          onChange={(event) => {
-            const files = [...(event.target.files ?? [])];
-            event.target.value = "";
-            if (files.length) {
-              void notebook.addFiles(files, defaultSensitivity || undefined);
-            }
-          }}
-        />
-        <button
-          type="button"
-          className={styles.primaryButton}
-          disabled={!notebook.canWrite || notebook.busy}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <UploadIcon size={14} />
-          {t("Upload files")}
-        </button>
-        <button
-          type="button"
-          className={styles.actionButton}
-          disabled={!notebook.canWrite || notebook.busy}
-          aria-expanded={composerKind === "text"}
-          aria-controls={`${formId}-text`}
-          onClick={() =>
-            setComposerKind((current) => (current === "text" ? "none" : "text"))
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        hidden
+        accept={ACCEPTED_FILES}
+        aria-label={t("Upload notebook sources")}
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (files.length) {
+            setAdding(false);
+            void notebook.addFiles(files, defaultSensitivity || undefined);
           }
-        >
-          <StickyNoteIcon size={13} />
-          {t("Paste text")}
-        </button>
-        <button
-          type="button"
-          className={styles.actionButton}
-          disabled={!notebook.canWrite || notebook.busy}
-          aria-expanded={composerKind === "url"}
-          aria-controls={`${formId}-url`}
-          onClick={() =>
-            setComposerKind((current) => (current === "url" ? "none" : "url"))
-          }
-        >
-          <GlobeIcon size={13} />
-          {t("Add URL")}
-        </button>
-        <button
-          type="button"
-          className={styles.actionButton}
-          disabled={!notebook.canWrite || notebook.busy}
-          aria-expanded={composerKind === "workspace"}
-          aria-controls={`${formId}-workspace`}
-          onClick={() =>
-            setComposerKind((current) =>
-              current === "workspace" ? "none" : "workspace",
-            )
-          }
-        >
-          <FolderIcon size={13} />
-          {t("Workspace file")}
-        </button>
-      </div>
+        }}
+      />
+      {notebook.canWrite && (
+        <>
+          <button
+            type="button"
+            className={styles.addSources}
+            aria-expanded={adding}
+            aria-controls={formId}
+            onClick={() => setAdding(!adding)}
+          >
+            <PlusIcon size={16} />
+            {t("Add sources")}
+            <ChevronDownIcon size={13} />
+          </button>
+          {adding && (
+            <div id={formId} className={styles.actions}>
+              <button
+                type="button"
+                className={styles.actionButton}
+                disabled={notebook.busy}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <UploadIcon size={14} />
+                {t("Upload files")}
+              </button>
+              <button
+                type="button"
+                className={styles.actionButton}
+                disabled={!notebook.canWrite || notebook.busy}
+                aria-expanded={composerKind === "text"}
+                aria-controls={`${formId}-text`}
+                onClick={() => {
+                  setComposerKind("text");
+                  setAdding(false);
+                  requestAnimationFrame(() => textBodyRef.current?.focus());
+                }}
+              >
+                <StickyNoteIcon size={13} />
+                {t("Paste text")}
+              </button>
+              <button
+                type="button"
+                className={styles.actionButton}
+                disabled={!notebook.canWrite || notebook.busy}
+                aria-expanded={composerKind === "url"}
+                aria-controls={`${formId}-url`}
+                onClick={() => {
+                  setComposerKind("url");
+                  setAdding(false);
+                  requestAnimationFrame(() => urlInputRef.current?.focus());
+                }}
+              >
+                <GlobeIcon size={13} />
+                {t("Add URL")}
+              </button>
+              <button
+                type="button"
+                className={styles.actionButton}
+                disabled={!notebook.canWrite || notebook.busy}
+                aria-expanded={composerKind === "workspace"}
+                aria-controls={`${formId}-workspace`}
+                onClick={() => {
+                  setComposerKind("workspace");
+                  setAdding(false);
+                  requestAnimationFrame(() => wsPathInputRef.current?.focus());
+                }}
+              >
+                <FolderIcon size={13} />
+                {t("Workspace file")}
+              </button>
+            </div>
+          )}
+        </>
+      )}
 
       {notebook.canWrite ? (
-        <div className={styles.sensitivityRow}>
-          <label htmlFor={sensSelectId} className={styles.inlineLabel}>
-            {t("Default sensitivity")}
-          </label>
-          <select
-            id={sensSelectId}
-            className={styles.select}
-            value={defaultSensitivity}
-            onChange={(event) => setDefaultSensitivity(event.target.value)}
-          >
-            <option value="">{t("Unclassified")}</option>
-            {SENSITIVITY_LEVELS.map((level) => (
-              <option key={level} value={level}>
-                {t(level)}
-              </option>
-            ))}
-          </select>
-        </div>
+        (adding || composerKind !== "none" || defaultSensitivity) && (
+          <div className={styles.sensitivityRow}>
+            <label htmlFor={sensSelectId} className={styles.inlineLabel}>
+              {t("Default sensitivity")}
+            </label>
+            <select
+              id={sensSelectId}
+              className={styles.select}
+              value={defaultSensitivity}
+              onChange={(event) => setDefaultSensitivity(event.target.value)}
+            >
+              <option value="">{t("Unclassified")}</option>
+              {SENSITIVITY_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {t(level)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )
       ) : (
         <p className={styles.readOnlyNote}>
           {t("Read-only access: you can search and verify sources.")}
@@ -529,11 +556,12 @@ export function SourcesTab({
             className={styles.actionButton}
             disabled={notebook.searching || !searchDraft.trim()}
           >
-            <SearchIcon size={13} />
-            {t("Search")}
+            <SearchIcon size={15} />
+            <span className="sr-only">{t("Search")}</span>
           </button>
         </div>
-        {notebook.sources.length > 1 ? (
+        {notebook.sources.length > 0 &&
+        (searchDraft.trim() || notebook.searchScope === "active") ? (
           <div
             className={styles.scopeRow}
             role="group"

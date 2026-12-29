@@ -5,6 +5,8 @@ import {
   OctosUiRequestTimeoutError,
 } from "../src/client.ts";
 import { type PermissionProfileSetParams } from "../src/types.ts";
+import { UI_PROTOCOL_V2 } from "../src/contract.ts";
+import { makeCaps } from "./fixtures/caps.ts";
 import fixture from "./fixtures/ui-protocol-v1.json";
 import {
   clientOver,
@@ -19,6 +21,78 @@ import {
 } from "./fixtures/socket-client.ts";
 
 describe("OctosUiClient", () => {
+  it("never sends a slim permission change that drops the requested network policy", async () => {
+    const { socket, client } = await connectClient();
+    client.seedCapabilities({ ...makeCaps(), version: UI_PROTOCOL_V2 });
+    for (const update of [
+      { mode: "workspace_write", network: "allow" },
+      { mode: "danger_full_access", network: "deny" },
+      { mode: "read_only", network: "allow" },
+      { network: "allow" },
+    ] as const) {
+      await expect(
+        client.setPermissionProfile({ session_id: "s1", update }),
+      ).rejects.toThrow("permission combination");
+    }
+    expect(socket.send).not.toHaveBeenCalled();
+
+    const pending = client.setPermissionProfile({
+      session_id: "s1",
+      update: { mode: "workspace_write", network: "deny" },
+    });
+    const frame = sentFrame(socket, -1);
+    expect(frame.params).toEqual({ session_id: "s1", profile: "sandbox" });
+    reply(socket, frame.id, { ok: true, profile: "sandbox" });
+    await expect(pending).resolves.toMatchObject({
+      current: { mode: "workspace_write", network: "deny" },
+      applied: true,
+    });
+    client.disconnect();
+  });
+
+  it("distinguishes turning reasoning off from clearing an effort override on v2", async () => {
+    const { socket, client } = await connectClient();
+    client.seedCapabilities({
+      ...makeCaps({ features: ["turn.effort_default.v1"] }),
+      version: UI_PROTOCOL_V2,
+    });
+    for (const choice of ["high", "none", undefined]) {
+      const pending = client.startTurn({
+        session_id: "s1",
+        turn_id: choice ?? "reset",
+        input: [{ kind: "text", text: "How?" }],
+        ...(choice ? { reasoning_effort: choice } : {}),
+      });
+      const frame = sentFrame(socket, -1);
+      expect(frame.params).toMatchObject({ effort: choice ?? "default" });
+      reply(socket, frame.id, { session_id: "s1", turn_id: frame.id });
+      await pending;
+    }
+    client.disconnect();
+  });
+
+  it("preserves an explicit empty Notebook selection on the v2 wire", async () => {
+    const { socket, client } = await connectClient();
+    client.seedCapabilities({ ...makeCaps(), version: UI_PROTOCOL_V2 });
+    const pending = client.startTurn({
+      session_id: "s1",
+      turn_id: "t1",
+      input: [{ kind: "text", text: "Which survey?" }],
+      grounding_mode: "strict_sources",
+      source_ids: [],
+    });
+    const frame = sentFrame(socket, -1);
+    expect(frame.params).not.toHaveProperty("effort");
+    expect(frame.params).toMatchObject({
+      input: "Which survey?",
+      grounding_mode: "strict_sources",
+      source_ids: [],
+    });
+    reply(socket, frame.id, { session_id: "s1", turn_id: "remote" });
+    await pending;
+    client.disconnect();
+  });
+
   it("negotiates lifecycle lookup and verifies the exact requested turn scope", async () => {
     expect(DEFAULT_UI_FEATURES).toContain("state.turn_state_get.v1");
     const { socket, client } = await connectClient();
@@ -535,7 +609,10 @@ describe("OctosUiClient", () => {
     ).toEqual([
       ["profile/llm/list", scope],
       ["profile/llm/upsert", { ...upsert, api_key: "key" }],
-      ["profile/llm/select", { ...scope, model: "glm-5.3" }],
+      [
+        "profile/llm/select",
+        { ...scope, model: "glm-5.3", route_id: saved.id },
+      ],
     ]);
   });
 });

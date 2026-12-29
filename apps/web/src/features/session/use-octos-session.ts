@@ -74,11 +74,12 @@ import {
   parseTokenCostUpdate,
   supportsFeature,
   supportsMethod,
+  supportsTurnFollowUp,
+  TURN_STEER_ACTIVE_ONLY,
   type ApprovalDecision,
   type ApprovalRequested,
   type ApprovalScope,
   type ConnectionStatus,
-  type GroundingMode,
   type LaunchResolveResult,
   type PermissionProfileUpdate,
   type PlanUpdated,
@@ -102,7 +103,11 @@ import {
   PermissionTransitions,
 } from "../review/permission-transitions.ts";
 import type { TurnRecoveryState } from "../composer/use-turn-controller.ts";
-import type { PromptTurnQueueSnapshot } from "../composer/turn-queue.ts";
+import type {
+  PromptTurn,
+  PromptTurnQueueSnapshot,
+} from "../composer/turn-queue.ts";
+import type { NotebookTurnSelection } from "../notebook/use-notebook.ts";
 import type { TimelineEntry } from "../timeline/model.ts";
 import type { SessionRecoverySnapshot } from "./durable-session.ts";
 import type { SessionRecordRecoveryResult } from "./session-record-manager.ts";
@@ -182,6 +187,12 @@ export interface WatchedSessionRef {
   workspaceRoot: string;
 }
 
+export interface PromptSubmissionOptions {
+  queueOnly?: boolean;
+  expectedSteerTurn?: string;
+  onCompleted?: PromptTurn["onCompleted"];
+}
+
 export interface OctosSessionRuntime {
   connection: {
     status: ConnectionStatus;
@@ -230,15 +241,15 @@ export interface OctosSessionRuntime {
     continueWithoutTurn: () => void;
     interruptible: boolean;
     interruptingTurnId: string | null;
-    enqueuePrompt: (
-      text: string,
-      queueOnly?: boolean,
-      expectedSteerTurn?: string,
-    ) => boolean;
+    enqueuePrompt: (text: string, options?: PromptSubmissionOptions) => boolean;
     redoRequest: (text: string, media: readonly TurnMedia[]) => boolean;
     canSendPendingNow: boolean;
     sendPendingNow: () => Promise<void>;
     cancelQueuedPrompt: (turnId: string) => boolean;
+    canSteerQueued: (turn: PromptTurn) => boolean;
+    steerQueued: (turnId: string, expectedTurnId: string) => boolean;
+    canFollowUpQueued: (turn: PromptTurn) => boolean;
+    followUpQueued: (turnId: string, expectedTurnId: string) => boolean;
     steeringEnabled: boolean;
     steerUnknown: boolean;
     retrySteerDelivery: () => void;
@@ -266,6 +277,7 @@ export interface OctosSessionRuntime {
     respondApproval: (
       decision: ApprovalDecision,
       scope: ApprovalScope,
+      scopeOverride?: string,
     ) => Promise<void>;
     respondQuestion: (answers: UserQuestionAnswer[]) => Promise<void>;
   };
@@ -375,6 +387,7 @@ export interface OctosSessionRuntime {
     currentTurnId(): string | null;
     claimConnectorRequest(turnId: string, id: string): boolean;
     refreshCapabilities(): Promise<void>;
+    rehydrateActiveSession(): Promise<void>;
     historyBinding(
       applyPrefill?: HistoryBindingOptions["applyPrefill"],
       onForkOpened?: HistoryBindingOptions["onForkOpened"],
@@ -433,10 +446,7 @@ export function useOctosSession({
   getNotebookGrounding,
 }: {
   twoModes?: boolean;
-  getNotebookGrounding?: (sessionId: string) => {
-    groundingMode: GroundingMode;
-    sourceIds: readonly string[];
-  } | null;
+  getNotebookGrounding?: (sessionId: string) => NotebookTurnSelection | null;
 } = {}): OctosSessionRuntime {
   const notebookGroundingRef = useRef(getNotebookGrounding);
   notebookGroundingRef.current = getNotebookGrounding;
@@ -627,6 +637,41 @@ export function useOctosSession({
               CORE_UI_FEATURES.TURN_STEER_DROPPED_V1,
             )
           );
+        },
+        canSteerActiveOnly: () =>
+          supportsFeature(
+            recordManagerRef.current?.get(scope)?.runtime.currentAuthority()
+              ?.capabilities,
+            TURN_STEER_ACTIVE_ONLY,
+          ),
+        canFollowUp: () =>
+          supportsTurnFollowUp(
+            recordManagerRef.current?.get(scope)?.runtime.currentAuthority()
+              ?.capabilities,
+          ),
+        followUp: async (request) => {
+          const record = recordManagerRef.current?.get(scope);
+          const authority = record?.runtime.currentAuthority();
+          if (
+            !record ||
+            !authority ||
+            record.closed ||
+            !record.runtime.isCurrent(authority) ||
+            authority.client !== request.client ||
+            !request.isCurrent()
+          ) {
+            throw new Error("Follow-up authority changed before dispatch.");
+          }
+          const commands = await authority.client.collabCommands();
+          if (!request.isCurrent()) {
+            throw new Error("Follow-up authority changed before dispatch.");
+          }
+          return commands.turnFollowUp({
+            session_id: scope.sessionId,
+            expected_turn_id: request.expectedTurnId,
+            require_active: true,
+            text: request.text,
+          });
         },
         steer: async (request) => {
           const record = recordManagerRef.current?.get(scope);
@@ -887,8 +932,11 @@ export function useOctosSession({
     ),
     enqueuePrompt: (
       text: string,
-      queueOnly = false,
-      expectedSteerTurn?: string,
+      {
+        queueOnly,
+        expectedSteerTurn,
+        onCompleted,
+      }: PromptSubmissionOptions = {},
     ) => {
       // A confirmation can outlive the turn shown on the composer button.
       if (
@@ -899,7 +947,7 @@ export function useOctosSession({
       )
         return false;
       return viewRecord
-        ? composerDrafts.enqueue(viewRecord, text, queueOnly)
+        ? composerDrafts.enqueue(viewRecord, text, queueOnly, onCompleted)
         : false;
     },
     redoRequest: (text: string, media: readonly TurnMedia[]) =>
@@ -1260,6 +1308,10 @@ export function useOctosSession({
     }
     if (event.type === "authenticated") {
       configureCodingSurfaces(event.authority.capabilities);
+      // The slim profile is accessible as soon as the user signs in.
+      if (event.authority.client.isSlim && !currentSessionId()) {
+        void modelController.refresh(event.authority.client);
+      }
       setLaunch(EMPTY_LAUNCH_RUNTIME);
       markTransitioning(false);
       // The pool reconnected its one socket. Freeze every persistent record and
@@ -1679,7 +1731,13 @@ export function useOctosSession({
     codingSafetyController.configureCapabilities(capabilities);
     setPlanState((current) => ({
       ...current,
-      available: supportsMethod(capabilities, CORE_UI_METHODS.PLAN_UPDATED),
+      available:
+        supportsMethod(capabilities, CORE_UI_METHODS.PLAN_UPDATED) ||
+        Boolean(
+          capabilities?.supported_notifications.includes(
+            CORE_UI_METHODS.PLAN_UPDATED,
+          ),
+        ),
     }));
     workspaceController.configureCapabilities(capabilities);
     modelController.configureCapabilities(capabilities);
@@ -1933,7 +1991,10 @@ export function useOctosSession({
       resetPlan();
       modelController.reset();
       const capabilities = activeRuntime.currentAuthority()?.capabilities;
-      if (capabilities) configureCodingSurfaces(capabilities);
+      if (capabilities) {
+        configureCodingSurfaces(capabilities);
+        if (currentClient()?.isSlim) void modelController.refresh();
+      }
     }
     publishBackgroundTurns();
   };
@@ -2091,6 +2152,22 @@ export function useOctosSession({
           ? viewRecord.controller.sendPendingNow()
           : Promise.resolve(),
       cancelQueuedPrompt: turnController.cancelQueuedPrompt,
+      canSteerQueued: (turn) =>
+        viewRecord?.controller.canSteerQueued(turn) ?? false,
+      steerQueued: (turnId, expectedTurnId) =>
+        viewRecord &&
+        !viewRecord.closed &&
+        recordManager.get(viewRecord.scope) === viewRecord
+          ? viewRecord.controller.steerQueued(turnId, expectedTurnId)
+          : false,
+      canFollowUpQueued: (turn) =>
+        viewRecord?.controller.canFollowUpQueued(turn) ?? false,
+      followUpQueued: (turnId, expectedTurnId) =>
+        viewRecord &&
+        !viewRecord.closed &&
+        recordManager.get(viewRecord.scope) === viewRecord
+          ? viewRecord.controller.followUpQueued(turnId, expectedTurnId)
+          : false,
       steeringEnabled: viewRecord?.controller.steeringEnabled() ?? false,
       steerUnknown: viewRecord?.controller.steerUnknown() ?? false,
       retrySteerDelivery: () => {
@@ -2141,11 +2218,15 @@ export function useOctosSession({
     },
     interactions: {
       ...interactionSnapshot,
-      respondApproval: (decision, scope) =>
+      respondApproval: (decision, scope, scopeOverride) =>
         interactionLedger?.getSnapshot().approval ===
         interactionSnapshot.approval
-          ? (interactionLedger?.respondApproval(decision, scope) ??
-            Promise.resolve())
+          ? (interactionLedger?.respondApproval(
+              decision,
+              scope,
+              undefined,
+              scopeOverride,
+            ) ?? Promise.resolve())
           : Promise.resolve(),
       respondQuestion: (answers) =>
         interactionLedger?.getSnapshot().question ===
@@ -2238,6 +2319,20 @@ export function useOctosSession({
             authority.client,
             authority.sessionId,
           );
+      },
+      rehydrateActiveSession: async () => {
+        const authority = viewRecord?.runtime.currentAuthority();
+        const engine = viewRecord ? recordManager.engineFor(viewRecord) : null;
+        if (!viewRecord || !authority || !engine || !isViewCurrent()) return;
+        const lease = engine.acquireHistoryMutation(viewRecord, authority, {
+          workspaceWide: false,
+        });
+        if (!lease) return;
+        try {
+          await engine.rehydrateRecord(viewRecord, authority, lease);
+        } finally {
+          lease.release();
+        }
       },
       currentTurnId: () =>
         isViewCurrent()

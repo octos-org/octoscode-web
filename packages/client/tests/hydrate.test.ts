@@ -1,10 +1,42 @@
 import { describe, expect, it } from "vitest";
 import {
+  completeMessageCount,
   parseReplayLossyEvent,
   parseSessionHydrateResult,
 } from "../src/hydrate.ts";
 
 describe("session hydrate contract", () => {
+  it("counts v2 persisted messages once even when one reply projects several tools", () => {
+    const history = parseSessionHydrateResult({
+      session: { session_id: "s", message_count: 2 },
+      messages: [
+        { seq: 1, role: "user", content: "summarize", turn_id: "t" },
+        {
+          seq: 2,
+          role: "assistant",
+          content: "done",
+          turn_id: "t",
+          tool_calls: [{ name: "read_file" }, { name: "search" }],
+        },
+      ],
+    })!;
+    expect(history.messages?.map((row) => row.seq)).toEqual([1, 2, 2, 2]);
+    expect(completeMessageCount(history)).toBe(2);
+    expect(completeMessageCount({ ...history, message_count: 3 })).toBeNull();
+    expect(
+      completeMessageCount({
+        ...history,
+        messages: history.messages!.slice(1),
+      }),
+    ).toBeNull();
+    expect(
+      completeMessageCount({
+        ...history,
+        messages: [...history.messages!, history.messages!.at(-1)!],
+      }),
+    ).toBeNull();
+  });
+
   it("keeps names of unavailable v2 attachments out of downloadable media", () => {
     const result = parseSessionHydrateResult({
       session: { session_id: "legacy" },
@@ -81,6 +113,7 @@ describe("session hydrate contract", () => {
     });
     expect(result?.messages?.map((m) => m.seq)).toEqual([1, 6]);
     expect(result?.omitted_messages).toEqual({ count: 4, after_seq: 1 });
+    expect(completeMessageCount(result!)).toBeNull();
     expect(result?.replayed_projection_envelopes).toBeUndefined();
   });
 

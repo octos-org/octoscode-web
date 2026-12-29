@@ -54,6 +54,7 @@ export function VoiceInputBar({
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const unmountedRef = useRef(false);
 
   useEffect(() => {
     if (phase !== "recording") return;
@@ -65,13 +66,22 @@ export function VoiceInputBar({
   }, [phase]);
 
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
-      try {
-        recorderRef.current?.stop();
-      } catch {
-        // ignore cleanup error
+      unmountedRef.current = true;
+      const recorder = recorderRef.current;
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onstop = null;
+        try {
+          if (recorder.state !== "inactive") recorder.stop();
+        } catch {
+          // ignore cleanup error
+        }
+        recorderRef.current = null;
       }
       streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
     };
   }, []);
 
@@ -82,20 +92,24 @@ export function VoiceInputBar({
     setStatusError(null);
     try {
       const text = (await onTranscribe(blob, filename, asrLang)).trim();
+      if (unmountedRef.current) return;
       if (text) {
         onTranscript(text);
       } else {
         setStatusError(t("No speech was recognized. Try again."));
       }
     } catch (error) {
+      if (unmountedRef.current) return;
       setStatusError(
         error instanceof Error
           ? error.message
           : t("Voice transcription failed"),
       );
     } finally {
-      setPhase("idle");
-      setElapsedSec(0);
+      if (!unmountedRef.current) {
+        setPhase("idle");
+        setElapsedSec(0);
+      }
     }
   }
 

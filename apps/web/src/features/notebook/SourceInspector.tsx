@@ -28,6 +28,18 @@ interface SourceInspectorProps {
 
 const PAGE_LIMIT = 5;
 
+function safeExternalUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function sourceKindIcon(kind: NotebookSourceRecord["kind"]) {
   switch (kind) {
     case "url":
@@ -151,16 +163,19 @@ export function SourceInspector({
         {source.workspace_path ? (
           <code className={styles.pathCode}>{source.workspace_path}</code>
         ) : null}
-        {source.source_url ? (
-          <a
-            className={styles.urlLink}
-            href={source.source_url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {source.source_url}
-          </a>
-        ) : null}
+        {(() => {
+          const safeUrl = safeExternalUrl(source.source_url);
+          return safeUrl ? (
+            <a
+              className={styles.urlLink}
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {safeUrl}
+            </a>
+          ) : null;
+        })()}
       </div>
 
       {source.status === "failed" && source.error_message ? (

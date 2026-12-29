@@ -12,6 +12,7 @@ import type { TimelineEntry } from "./entry-model.ts";
 import { toolTargetFull } from "./folds.ts";
 import { isCommandTool, normalizeToolName } from "./tool-presentation.ts";
 import { isInternalScratchPath } from "./artifact-tools.ts";
+import { outputFileKey } from "./session-file-read.ts";
 
 export type StageArchetype =
   | "retrieve"
@@ -77,12 +78,12 @@ export interface TurnStageModel {
   readonly webEntityCount: number;
   readonly sourceEntityCount: number;
   readonly fileEntityCount: number;
+  readonly report?: { collected: number; cited: number } | undefined;
   readonly thoughtWhisper: string | null;
   readonly headline: StageHeadline;
 }
 
 const MAX_VISIBLE_STEPS = 4;
-const MAX_ENTITIES = 32;
 
 const RETRIEVE_RE =
   /^(notebook_retrieve|grep|glob|find_files?|search_files?|memory_search|ripgrep)$/i;
@@ -188,7 +189,13 @@ function canonicalWebKey(url: string): string {
     const parsed = new URL(url);
     const host = parsed.hostname.replace(/^www\./i, "").toLowerCase();
     const path = parsed.pathname.replace(/\/+$/, "");
-    return `web:${host}${path}`;
+    // Queries can identify distinct sources (e.g. OpenReview forum IDs).
+    const query = new URLSearchParams();
+    for (const [key, value] of parsed.searchParams) {
+      if (!/^(utm_.*|gclid|fbclid)$/i.test(key)) query.append(key, value);
+    }
+    query.sort();
+    return `web:${host}${path}${query.size ? "?" + query : ""}`;
   } catch {
     return `web:${url.toLowerCase()}`;
   }
@@ -228,7 +235,6 @@ function mergeEntity(
 ): void {
   const existing = map.get(incoming.id);
   if (!existing) {
-    if (map.size >= MAX_ENTITIES * 2) return;
     map.set(incoming.id, {
       ...incoming,
       pages: incoming.pages ? new Set(incoming.pages) : undefined,
@@ -325,7 +331,6 @@ function parseWebSearchHits(body: string): ParsedWebHit[] {
           url: parsed.url,
           domain: parsed.domain,
         });
-        if (hits.length >= 10) break;
       }
     }
   }
@@ -334,6 +339,7 @@ function parseWebSearchHits(body: string): ParsedWebHit[] {
 }
 
 interface ParsedNotebookHit {
+  sourceId: string;
   sourceTitle: string;
   page?: number | undefined;
   snippet?: string | undefined;
@@ -365,7 +371,8 @@ function parseNotebookRetrieveHits(body: string): ParsedNotebookHit[] {
     const snippet = cleanedLines.length
       ? truncateText(cleanedLines.join(" "), 180)
       : undefined;
-    hits.push({ sourceTitle, page, snippet });
+    const sourceId = /\bsource_id:\s*([^,\s)]+)/.exec(meta)?.[1] ?? sourceTitle;
+    hits.push({ sourceId, sourceTitle, page, snippet });
   }
   return hits;
 }
@@ -489,16 +496,9 @@ function buildHeadline(input: {
   isLive: boolean;
   running: readonly StageStepItem[];
   latestReasoningRunning: boolean;
-  entityCount: number;
   totalToolCount: number;
 }): StageHeadline {
-  const {
-    isLive,
-    running,
-    latestReasoningRunning,
-    entityCount,
-    totalToolCount,
-  } = input;
+  const { isLive, running, latestReasoningRunning, totalToolCount } = input;
   if (!isLive) {
     return totalToolCount === 1
       ? { key: "Ran 1 step" }
@@ -556,18 +556,38 @@ function buildHeadline(input: {
     return { key: "Running {count} steps in parallel", params: { count } };
   }
 
-  if (latestReasoningRunning) {
-    return entityCount > 0
-      ? {
-          key: "Synthesizing from {count} sources",
-          params: { count: entityCount },
-        }
-      : { key: "Reasoning through next steps" };
-  }
+  return latestReasoningRunning
+    ? { key: "Thinking…" }
+    : { key: "Waiting for the model’s response" };
+}
 
-  return entityCount > 0
-    ? { key: "Analyzing {count} sources", params: { count: entityCount } }
-    : { key: "Planning next step" };
+function reportCounts(body: string): TurnStageModel["report"] {
+  // A bounded preview may end inside the report or the worker log. Both
+  // come after the counts, so keep the complete metadata in that case.
+  const summary = parseArgsObject(
+    body
+      .replace(/,\s*"worker_turns"\s*:\s*\[[\s\S]*$/, "}")
+      .replace(/,\s*"synthesis"\s*:\s*\{[\s\S]*$/, "}}"),
+  );
+  const result = summary?.finalize;
+  if (
+    !result ||
+    typeof result !== "object" ||
+    !("sources" in result) ||
+    !("cited_count" in result)
+  )
+    return;
+  const { sources: collected, cited_count: cited } = result;
+  if (
+    typeof collected === "number" &&
+    Number.isSafeInteger(collected) &&
+    typeof cited === "number" &&
+    Number.isSafeInteger(cited) &&
+    cited >= 0 &&
+    collected >= cited
+  ) {
+    return { collected, cited };
+  }
 }
 
 export function buildTurnStageModel(input: {
@@ -587,6 +607,7 @@ export function buildTurnStageModel(input: {
     workspaceRoot = "",
   } = input;
   const entityMap = new Map<string, MutableEntity>();
+  let report: TurnStageModel["report"];
   const steps: StageStepItem[] = [];
   let latestReasoning: TimelineEntry | null = null;
   let earliestStart: number | undefined;
@@ -630,7 +651,7 @@ export function buildTurnStageModel(input: {
       target =
         readStringField(argsObj, ["query", "q", "topic", "keyword"]) ||
         toolTargetFull(entry.toolArguments ?? "");
-      if (entry.status !== "running" && rawBody.trim()) {
+      if (entry.status === "complete" && rawBody.trim()) {
         const hits = parseWebSearchHits(rawBody);
         if (hits.length > 0) {
           metric =
@@ -675,7 +696,12 @@ export function buildTurnStageModel(input: {
             title: parsed.title,
             url: parsed.url,
             snippet: parsed.snippet,
-            state: entry.status === "running" ? "reading" : "verified",
+            state:
+              entry.status === "running"
+                ? "reading"
+                : entry.status === "complete"
+                  ? "verified"
+                  : "discovered",
             entryId: entry.id,
           });
         } else {
@@ -692,7 +718,7 @@ export function buildTurnStageModel(input: {
         }
         if (!isInternalScratchPath(argPath, workspaceRoot)) {
           mergeEntity(entityMap, {
-            id: `file:${argPath}`,
+            id: `file:${outputFileKey(argPath, workspaceRoot)}`,
             kind: "file",
             label: base || argPath,
             title: argPath,
@@ -722,7 +748,7 @@ export function buildTurnStageModel(input: {
           detail = truncateText(titles[0] ?? "", 44);
           for (const hit of hits) {
             mergeEntity(entityMap, {
-              id: `source:${hit.sourceTitle}`,
+              id: `source:${hit.sourceId}`,
               kind: "source",
               label: truncateText(hit.sourceTitle, 24),
               title: hit.sourceTitle,
@@ -759,7 +785,7 @@ export function buildTurnStageModel(input: {
         }
         if (!isInternalScratchPath(argPath, workspaceRoot)) {
           mergeEntity(entityMap, {
-            id: `file:${argPath}`,
+            id: `file:${outputFileKey(argPath, workspaceRoot)}`,
             kind: "file",
             label: base || argPath,
             title: argPath,
@@ -779,6 +805,10 @@ export function buildTurnStageModel(input: {
       }
     } else if (archetype === "orchestrate") {
       const workflow = readStringField(argsObj, ["workflow", "name", "role"]);
+      if (normalizedName === "workflow_run" && entry.status === "complete") {
+        const counts = reportCounts(rawBody);
+        if (counts) report = counts;
+      }
       const nestedInput =
         argsObj?.input &&
         typeof argsObj.input === "object" &&
@@ -852,7 +882,6 @@ export function buildTurnStageModel(input: {
   // authoritative read sources always sit at the front of the shelf.
   const entities: StageEntity[] = [...entityMap.values()]
     .sort((a, b) => STATE_RANK[b.state] - STATE_RANK[a.state])
-    .slice(0, MAX_ENTITIES)
     .map((item) => {
       const sortedPages = item.pages
         ? [...item.pages].sort((x, y) => x - y)
@@ -898,7 +927,6 @@ export function buildTurnStageModel(input: {
     isLive,
     running,
     latestReasoningRunning,
-    entityCount: entities.length,
     totalToolCount: steps.length,
   });
 
@@ -919,6 +947,7 @@ export function buildTurnStageModel(input: {
     webEntityCount,
     sourceEntityCount,
     fileEntityCount,
+    report,
     thoughtWhisper,
     headline,
   };

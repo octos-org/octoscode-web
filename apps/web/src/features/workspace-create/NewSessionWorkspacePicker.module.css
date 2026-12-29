@@ -33,9 +33,11 @@
 }
 
 .hero {
-  width: min(560px, calc(100vw - 40px));
-  max-height: min(680px, calc(100vh - 112px));
-  box-shadow: var(--dsw-shadow-lv2);
+  width: min(560px, 100%);
+  max-height: min(650px, max(422px, calc(100dvh - 196px)));
+  box-shadow: none;
+  border-radius: 22px;
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .header {
@@ -43,7 +45,7 @@
   display: flex;
   flex: none;
   gap: 10px;
-  padding: 28px 28px 18px;
+  padding: 24px 24px 16px;
 }
 
 .heading {
@@ -103,18 +105,16 @@
    follow the folder count made the whole dialog jump on every step in or out.
    The browse view holds one height and scrolls its list instead. */
 .body[data-workspace-browser="true"] {
-  /* `flex: none` matters: as a flex child the body otherwise grows to its
-     content and the height below is ignored, which is what made the card jump. */
-  flex: none;
-  height: 520px;
-  max-height: calc(100vh - 220px);
-  min-height: 320px;
-  overflow: hidden;
+  /* Keep the controls visible as the viewport shrinks. Only the list
+     changes height when opening a folder with a different entry count. */
+  flex: 0 1 456px;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .body[data-workspace-browser="true"] .workspaceList {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 96px;
   overflow-y: auto;
 }
 
@@ -470,7 +470,7 @@
   min-width: 76px;
   height: var(--dsw-control-h-md);
   padding: 7px 14px;
-  border-radius: var(--dsw-radius-control);
+  border-radius: 999px;
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 500;
@@ -504,12 +504,12 @@
 
 .primaryButton {
   border: 1px solid transparent;
-  background: var(--dsw-alias-button-info-fill);
-  color: var(--dsw-alias-label-on-accent);
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
 }
 
 .primaryButton:hover:not(:disabled) {
-  background: var(--dsw-alias-button-info-hover);
+  background: var(--dsw-alias-label-secondary);
 }
 
 .addButton:disabled,
@@ -537,8 +537,7 @@
     padding: 0;
   }
 
-  .surface,
-  .hero {
+  .surface:not(.hero) {
     width: 100%;
     max-height: calc(100vh - 24px);
     border-right: none;
@@ -548,13 +547,61 @@
   }
 
   .hero {
-    width: calc(100% - 24px);
-    border: 1px solid var(--dsw-alias-border-l1);
-    border-radius: 18px;
+    width: 100%;
+    border-radius: 20px;
   }
 
   .header {
-    padding: 24px 22px 16px;
+    padding: 18px 16px 12px;
+  }
+
+  .sessionMark {
+    display: none;
+  }
+
+  .title {
+    font-size: 1.125rem;
+    line-height: 1.375rem;
+  }
+
+  .description {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+
+  .back {
+    margin-top: 0;
+  }
+
+  .footer {
+    flex-wrap: wrap;
+  }
+
+  .footer button {
+    min-width: 0;
+    height: auto;
+    min-height: 36px;
+    padding: 7px 10px;
+    line-height: 1.125rem;
+  }
+
+  .body[data-workspace-browser="true"] .footer {
+    align-items: stretch;
+  }
+
+  .body[data-workspace-browser="true"] .footer button {
+    flex: 1;
+    padding-inline: 6px;
+  }
+
+  .body .browseRow .secondaryButton {
+    min-width: 52px;
+    padding-inline: 8px;
+  }
+
+  .body .browseRow .workspace {
+    padding-inline: 6px;
+    gap: 6px;
   }
 
   .body {
@@ -646,6 +693,7 @@
 }
 
 .browseRow .workspace {
+  min-width: 0;
   min-height: 44px;
 }
 

@@ -70,6 +70,27 @@ for (const required of [
     `upload proxy is missing ${required}`,
   );
 }
+for (const [route, limit] of [
+  ["/api/audio/transcriptions", "26m"],
+  ["/api/audio/voices/register", "16m"],
+]) {
+  const escaped = route.replaceAll("/", "\\/");
+  const block = effectiveNginx.match(
+    new RegExp(`location\\s*=\\s*${escaped}\\s*\\{([^}]+)\\}`),
+  )?.[1];
+  assert(block, `audio upload route ${route} needs an exact proxy location`);
+  for (const required of [
+    `client_max_body_size ${limit};`,
+    "proxy_pass http://octos_appui;",
+    "proxy_request_buffering off;",
+    "proxy_buffering off;",
+  ]) {
+    assert(
+      block.includes(required),
+      `audio proxy ${route} is missing ${required}`,
+    );
+  }
+}
 const viewerListener = "listen 127.0.0.1:8081;";
 const [application, viewer] = effectiveNginx.split(viewerListener);
 assert(viewer, "public shares require a dedicated viewer listener");
@@ -94,8 +115,8 @@ const bodyLimits = [
   ...application.matchAll(/client_max_body_size\s+([^;]+);/g),
 ].map((match) => match[1].trim());
 assert(
-  JSON.stringify(bodyLimits) === JSON.stringify(["1m", "51m"]),
-  "only the exact upload route may override the general 1 MiB body limit",
+  JSON.stringify(bodyLimits) === JSON.stringify(["1m", "51m", "26m", "16m"]),
+  "only the exact upload routes may override the general 1 MiB body limit",
 );
 assert(
   effectiveNginx.includes("img-src 'self' data: blob:"),

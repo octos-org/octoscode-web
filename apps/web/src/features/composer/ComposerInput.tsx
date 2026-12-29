@@ -1,15 +1,26 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
 import { clearVimPending, reduceVimEdit, resetVimMode } from "./vim-edit.ts";
+import { isDotWindow } from "../connection/dot.ts";
 import { PhoneDictation } from "./PhoneDictation.tsx";
-import { VoiceInputBar } from "./VoiceInputBar.tsx";
 import {
   useFileMentions,
   WorkspaceReferencePicker,
   type MentionTree,
 } from "./use-file-mentions.tsx";
 import styles from "./ComposerInput.module.css";
+
+const VoiceInputBar = lazy(() =>
+  import("./VoiceInputBar.tsx").then((m) => ({ default: m.VoiceInputBar })),
+);
 
 interface ComposerInputProps {
   recordKey: string;
@@ -178,201 +189,218 @@ export function ComposerInput(props: ComposerInputProps) {
           />
         )}
       {mentions.menu}
-      <textarea
-        ref={(node) => {
-          textarea.current = node;
-          if (props.inputRef) props.inputRef.current = node;
-        }}
-        value={props.value}
-        disabled={props.disabled}
-        placeholder={activeFollowUp ?? props.placeholder}
-        aria-label={t("Message Octos")}
-        data-vim-mode={vimMode ? mode.current.mode : "off"}
-        onChange={(event) => {
-          mentions.update(event.currentTarget);
-          props.onChange(event.currentTarget.value);
-        }}
-        onSelect={(event) => mentions.update(event.currentTarget)}
-        onBlur={() => {
-          mentions.dismiss();
-          mode.current = {
-            ...mode.current,
-            ...clearVimPending(mode.current),
-          };
-          selection.current = null;
-        }}
-        onKeyDown={(event) => {
-          if (
-            event.defaultPrevented ||
-            document.activeElement !== event.currentTarget
-          )
-            return;
-          // Native IME owns commit/cancel, including Safari's composing keyCode.
-          if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      <div className={styles.editor}>
+        <textarea
+          ref={(node) => {
+            textarea.current = node;
+            if (props.inputRef) props.inputRef.current = node;
+          }}
+          value={props.value}
+          disabled={props.disabled}
+          placeholder={activeFollowUp ?? props.placeholder}
+          aria-label={isDotWindow ? t("Message Dot") : t("Message Octos")}
+          data-vim-mode={vimMode ? mode.current.mode : "off"}
+          onChange={(event) => {
+            mentions.update(event.currentTarget);
+            props.onChange(event.currentTarget.value);
+          }}
+          onSelect={(event) => mentions.update(event.currentTarget)}
+          onBlur={() => {
+            mentions.dismiss();
             mode.current = {
               ...mode.current,
               ...clearVimPending(mode.current),
             };
-            return;
-          }
-          if (mentions.keyDown(event)) return;
-          if (
-            props.commandCount &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
-            ["ArrowDown", "ArrowUp", "Escape"].includes(event.key)
-          ) {
-            event.preventDefault();
-            mode.current = {
-              ...mode.current,
-              ...clearVimPending(mode.current),
-            };
-            if (event.key === "Escape") props.onCommandDismiss();
-            else props.onCommandMove(event.key === "ArrowDown" ? 1 : -1);
-            return;
-          }
-          const target = event.currentTarget;
-          if (
-            activeFollowUp &&
-            !event.repeat &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
-            !event.shiftKey
-          ) {
-            if (event.key === "Tab") {
-              event.preventDefault();
-              if (vimMode && mode.current.mode !== "insert") {
-                mode.current = {
-                  ...mode.current,
-                  mode: "insert",
-                  pending: null,
-                };
-                renderMode((n) => n + 1);
-              }
-              replace(activeFollowUp, activeFollowUp.length);
-              return;
-            }
-            if (event.key === "Escape") {
-              event.preventDefault();
-              props.onDismissFollowUp?.();
-              return;
-            }
-          }
-          if (
-            !props.commandCount &&
-            !event.repeat &&
-            !event.metaKey &&
-            !event.altKey &&
-            !event.shiftKey
-          ) {
+            selection.current = null;
+          }}
+          onKeyDown={(event) => {
             if (
-              event.ctrlKey &&
-              event.key.toLowerCase() === "x" &&
-              target.selectionStart === target.selectionEnd &&
-              props.onSendPendingNow
-            ) {
-              event.preventDefault();
-              props.onSendPendingNow();
+              event.defaultPrevented ||
+              document.activeElement !== event.currentTarget
+            )
+              return;
+            // Native IME owns commit/cancel, including Safari's composing keyCode.
+            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+              mode.current = {
+                ...mode.current,
+                ...clearVimPending(mode.current),
+              };
               return;
             }
+            if (mentions.keyDown(event)) return;
             if (
+              props.commandCount &&
               !event.ctrlKey &&
-              event.key === "Tab" &&
-              props.value.trim() &&
-              props.onQueue
+              !event.metaKey &&
+              !event.altKey &&
+              ["ArrowDown", "ArrowUp", "Escape"].includes(event.key)
             ) {
               event.preventDefault();
-              props.onQueue();
+              mode.current = {
+                ...mode.current,
+                ...clearVimPending(mode.current),
+              };
+              if (event.key === "Escape") props.onCommandDismiss();
+              else props.onCommandMove(event.key === "ArrowDown" ? 1 : -1);
               return;
             }
-          }
+            const target = event.currentTarget;
+            if (
+              activeFollowUp &&
+              !event.repeat &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey &&
+              !event.shiftKey
+            ) {
+              if (event.key === "Tab") {
+                event.preventDefault();
+                if (vimMode && mode.current.mode !== "insert") {
+                  mode.current = {
+                    ...mode.current,
+                    mode: "insert",
+                    pending: null,
+                  };
+                  renderMode((n) => n + 1);
+                }
+                replace(activeFollowUp, activeFollowUp.length);
+                return;
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                props.onDismissFollowUp?.();
+                return;
+              }
+            }
+            if (
+              !props.commandCount &&
+              !event.repeat &&
+              !event.metaKey &&
+              !event.altKey &&
+              !event.shiftKey
+            ) {
+              if (
+                event.ctrlKey &&
+                event.key.toLowerCase() === "x" &&
+                target.selectionStart === target.selectionEnd &&
+                props.onSendPendingNow
+              ) {
+                event.preventDefault();
+                props.onSendPendingNow();
+                return;
+              }
+              if (
+                !event.ctrlKey &&
+                event.key === "Tab" &&
+                props.value.trim() &&
+                props.onQueue
+              ) {
+                event.preventDefault();
+                props.onQueue();
+                return;
+              }
+            }
 
-          const edit = reduceVimEdit(
-            {
-              ...mode.current,
-              text: props.value,
-              selectionStart: target.selectionStart,
-              selectionEnd: target.selectionEnd,
-              selectionDirection: target.selectionDirection,
-            },
-            event,
-          );
-          if (
-            edit.mode !== mode.current.mode ||
-            edit.pending !== mode.current.pending
-          )
-            renderMode((n) => n + 1);
-          mode.current = {
-            ...mode.current,
-            mode: edit.mode,
-            pending: edit.pending,
-          };
-          if (edit.consumed) {
-            event.preventDefault();
-            selection.current = {
-              recordKey: props.recordKey,
-              text: edit.text,
-              start: edit.selectionStart,
-              end: edit.selectionEnd,
-              direction: edit.selectionDirection,
-            };
-            props.onChange(edit.text);
-            // Pure motions may leave the controlled text unchanged.
-            target.setSelectionRange(
-              edit.selectionStart,
-              edit.selectionEnd,
-              edit.selectionDirection,
+            const edit = reduceVimEdit(
+              {
+                ...mode.current,
+                text: props.value,
+                selectionStart: target.selectionStart,
+                selectionEnd: target.selectionEnd,
+                selectionDirection: target.selectionDirection,
+              },
+              event,
             );
-            renderMode((n) => n + 1);
-            return;
-          }
-          if (
-            (event.key === "Enter" && event.altKey) ||
-            (event.key.toLowerCase() === "j" && event.ctrlKey)
-          ) {
-            event.preventDefault();
-            const start = target.selectionStart;
-            const next = `${props.value.slice(0, start)}\n${props.value.slice(target.selectionEnd)}`;
-            selection.current = {
-              recordKey: props.recordKey,
-              text: next,
-              start: start + 1,
-              end: start + 1,
-              direction: "none",
+            if (
+              edit.mode !== mode.current.mode ||
+              edit.pending !== mode.current.pending
+            )
+              renderMode((n) => n + 1);
+            mode.current = {
+              ...mode.current,
+              mode: edit.mode,
+              pending: edit.pending,
             };
-            props.onChange(next);
-          } else if (
-            event.key === "Enter" &&
-            !event.shiftKey &&
-            !event.ctrlKey &&
-            !event.metaKey
-          ) {
-            event.preventDefault();
-            props.onSubmit();
-          } else if (
-            event.key === "Escape" &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey
-          ) {
-            event.preventDefault();
-            props.onInterrupt();
+            if (edit.consumed) {
+              event.preventDefault();
+              selection.current = {
+                recordKey: props.recordKey,
+                text: edit.text,
+                start: edit.selectionStart,
+                end: edit.selectionEnd,
+                direction: edit.selectionDirection,
+              };
+              props.onChange(edit.text);
+              // Pure motions may leave the controlled text unchanged.
+              target.setSelectionRange(
+                edit.selectionStart,
+                edit.selectionEnd,
+                edit.selectionDirection,
+              );
+              renderMode((n) => n + 1);
+              return;
+            }
+            if (
+              (event.key === "Enter" && event.altKey) ||
+              (event.key.toLowerCase() === "j" && event.ctrlKey)
+            ) {
+              event.preventDefault();
+              const start = target.selectionStart;
+              const next = `${props.value.slice(0, start)}\n${props.value.slice(target.selectionEnd)}`;
+              selection.current = {
+                recordKey: props.recordKey,
+                text: next,
+                start: start + 1,
+                end: start + 1,
+                direction: "none",
+              };
+              props.onChange(next);
+            } else if (
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.ctrlKey &&
+              !event.metaKey
+            ) {
+              event.preventDefault();
+              props.onSubmit();
+            } else if (
+              event.key === "Escape" &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey
+            ) {
+              event.preventDefault();
+              props.onInterrupt();
+            }
+          }}
+          aria-autocomplete={
+            commandMode || mentions.active ? "list" : undefined
           }
-        }}
-        aria-autocomplete={commandMode || mentions.active ? "list" : undefined}
-        aria-haspopup={commandMode || mentions.active ? "listbox" : undefined}
-        aria-controls={
-          mentions.active
-            ? mentions.listId
-            : props.commandCount > 0
-              ? props.paletteId
-              : undefined
-        }
-        aria-activedescendant={mentions.selectedId ?? props.selectedCommandId}
-        rows={3}
-      />
+          aria-haspopup={commandMode || mentions.active ? "listbox" : undefined}
+          aria-controls={
+            mentions.active
+              ? mentions.listId
+              : props.commandCount > 0
+                ? props.paletteId
+                : undefined
+          }
+          aria-activedescendant={mentions.selectedId ?? props.selectedCommandId}
+          rows={1}
+        />
+        {props.phoneDictation && !props.disabled && (
+          <PhoneDictation
+            key={JSON.stringify([props.recordKey, language])}
+            language={language === "zh" ? "zh-CN" : "en-US"}
+            onText={(text) => {
+              const draft = textarea.current?.value;
+              if (draft !== undefined)
+                props.onChange(
+                  draft + (draft && !/\s$/.test(draft) ? "\n" : "") + text,
+                );
+            }}
+          />
+        )}
+      </div>
       {activeFollowUp ? (
         <div className={styles.followUpHint}>
           <button
@@ -386,31 +414,20 @@ export function ComposerInput(props: ComposerInputProps) {
         </div>
       ) : null}
       {props.onTranscribeAudio && !props.disabled ? (
-        <VoiceInputBar
-          language={language}
-          disabled={props.disabled}
-          onTranscribe={props.onTranscribeAudio}
-          onTranscript={(text) => {
-            const draft = textarea.current?.value ?? props.value;
-            props.onChange(
-              draft + (draft && !/\s$/.test(draft) ? " " : "") + text,
-            );
-          }}
-        />
-      ) : null}
-      {props.phoneDictation && !props.disabled && (
-        <PhoneDictation
-          key={JSON.stringify([props.recordKey, language])}
-          language={language === "zh" ? "zh-CN" : "en-US"}
-          onText={(text) => {
-            const draft = textarea.current?.value;
-            if (draft !== undefined)
+        <Suspense fallback={null}>
+          <VoiceInputBar
+            language={language}
+            disabled={props.disabled}
+            onTranscribe={props.onTranscribeAudio}
+            onTranscript={(text) => {
+              const draft = textarea.current?.value ?? props.value;
               props.onChange(
-                draft + (draft && !/\s$/.test(draft) ? "\n" : "") + text,
+                draft + (draft && !/\s$/.test(draft) ? " " : "") + text,
               );
-          }}
-        />
-      )}
+            }}
+          />
+        </Suspense>
+      ) : null}
       {vimMode ? (
         <small className="field-note" aria-live="polite">
           {t(mode.current.mode === "insert" ? "Vim · Insert" : "Vim · Normal")}

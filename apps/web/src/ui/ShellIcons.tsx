@@ -43,3 +43,12 @@ export function MoreIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+export function CloudIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 20 20", className)}>
+      <path d="M5 15.75a3.75 3.75 0 0 1-.6-7.45 5.6 5.6 0 0 1 10.92-.37A4 4 0 0 1 15 15.75Z" />
+      <circle cx="10" cy="10.5" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

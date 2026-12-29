@@ -24,6 +24,11 @@ export interface OaspCheckpointSummary {
 export interface OaspSessionAnchorsResult {
   available: boolean;
   semantic_v1: boolean;
+  model?: string;
+  context_window?: number;
+  last_max_output_tokens?: number;
+  route_label?: string;
+  anchor_scope?: "session" | "server";
   engine_epoch_id?: string;
   server_ctx_id?: string;
   latest_checkpoint?: OaspCheckpointSummary;
@@ -115,13 +120,21 @@ export function createOaspAnchorCommands(options: {
 
   return {
     async list(sessionId, signal) {
-      return requestJson<OaspSessionAnchorsResult>(
-        `sessions/${encodeURIComponent(sessionId)}/oasp/anchors`,
+      const response = await serverFetch(
+        options,
+        api(`sessions/${encodeURIComponent(sessionId)}/oasp/anchors`),
         {
           method: "GET",
           ...(signal ? { signal } : {}),
         },
       );
+      if (response.status === 404) {
+        return { available: false, semantic_v1: false, anchors: [] };
+      }
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response));
+      }
+      return (await response.json()) as OaspSessionAnchorsResult;
     },
 
     async prefetch(sessionId, input, signal) {

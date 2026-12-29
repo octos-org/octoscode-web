@@ -292,7 +292,6 @@ export function WorkspaceFolderBrowser({
         </p>
       ) : null}
 
-      <div className={styles.formSpacer} />
       <div className={styles.footer}>
         <button
           type="button"
@@ -300,7 +299,7 @@ export function WorkspaceFolderBrowser({
           disabled={state.creating}
           onClick={onBack}
         >
-          {t("Back to the path")}
+          {t("Enter path manually")}
         </button>
         <button
           type="button"

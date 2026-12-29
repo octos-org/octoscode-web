@@ -45,11 +45,17 @@ export function PhoneHandoffDialog({
                 "Could not create a phone link. Check the server address and the number of folders.",
               )}
             </p>
+          ) : !link ? (
+            <p role="status">
+              {t(
+                "This address works only on this computer. To continue on a phone, open Notebook using a web address and a server address the phone can reach.",
+              )}
+            </p>
           ) : (
             <>
               <p>
                 {t(
-                  "Open this link on your phone, then enter your server token. The link includes these folder paths, but no token.",
+                  "Open this link on your phone, enter your server token, then choose the conversation. The link includes the folders below and omits the token.",
                 )}
               </p>
               <ul>
@@ -64,14 +70,14 @@ export function PhoneHandoffDialog({
                 aria-label={t("Phone link")}
                 readOnly
                 rows={3}
-                value={link!}
+                value={link}
                 onFocus={(event) => event.currentTarget.select()}
               />
               <button
                 type="button"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(link!);
+                    await navigator.clipboard.writeText(link);
                     setCopyState("copied");
                   } catch {
                     setCopyState("manual");

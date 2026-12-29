@@ -1,3 +1,4 @@
+import { isDotWindow } from "./features/connection/dot.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { DesktopFrame } from "./features/desktop/DesktopFrame.tsx";
@@ -15,6 +16,7 @@ import "./app/base.css";
 
 // Discard legacy URL credentials before processing pairing and sign-in links.
 stripLegacyAdminCredentials();
+if (isDotWindow) document.title = "Dot · Octos";
 
 // WEB-PAIRING-CONTRACT-5100 §Client step 3: read `octos`/`pair` and rewrite the
 // address before the first render. The HTML referrer policy also protects

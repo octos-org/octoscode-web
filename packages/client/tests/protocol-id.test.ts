@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isProtocolUuid } from "../src/protocol-id.ts";
+import { isProtocolUuid, isSteerTurnId } from "../src/protocol-id.ts";
 
 // Rust `uuid` 1.20 `Uuid::parse_str` / `try_parse` (parser.rs 147-162) accepts
 // EXACTLY these byte shapes: 32-byte simple; 36-byte hyphenated; 38-byte
@@ -8,6 +8,16 @@ import { isProtocolUuid } from "../src/protocol-id.ts";
 // (never normalized). Nil is a valid version-agnostic UUID.
 const CANON = "936da01f-9abd-4d9d-80c7-02af85c822a8";
 const SIMPLE = "936da01f9abd4d9d80c702af85c822a8";
+
+it("keeps slim server turn ids scoped to active-only steering", () => {
+  const id = `trn_${SIMPLE}`;
+  expect(isSteerTurnId(id, true)).toBe(true);
+  expect(isSteerTurnId(CANON, false)).toBe(true);
+  expect(isProtocolUuid(id)).toBe(false);
+  expect(isSteerTurnId(id, false)).toBe(false);
+  expect(isSteerTurnId(`trn_${CANON}`, true)).toBe(false);
+  expect(isSteerTurnId(`${id}f`, true)).toBe(false);
+});
 
 const ACCEPTED: string[] = [
   // Genuine forms, including upper/mixed-case HEX.

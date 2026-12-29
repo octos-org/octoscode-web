@@ -9,6 +9,11 @@ export const PEERS_APP_BINDING_UI_FEATURE = "peers.app_binding.v1";
 export const BOARD_UI_FEATURE = "board.v1";
 export const OASP_CONTROL_UI_FEATURE = "oasp.control.v1";
 export const CODEMODE_UI_FEATURE = "codemode.v1";
+export const TURN_FOLLOW_UP_UI_FEATURE = "turn.follow_up.v1";
+export const SESSION_TREE_UI_FEATURE = "session.tree.v1";
+export const SESSION_CHECKPOINTS_UI_FEATURE = "session.checkpoints.v1";
+export const EXTENSIONS_UI_FEATURE = "extensions.v1";
+export const COMMANDS_UI_FEATURE = "commands.v1";
 
 export const PEER_METHODS = {
   PREPARE: "peer/prepare",
@@ -42,6 +47,29 @@ export const OASP_CONTROL_METHODS = {
   ANCHOR_DROP: "oasp/anchor/drop",
 } as const;
 
+export const TURN_QUEUE_METHODS = {
+  FOLLOW_UP: "turn/follow_up",
+} as const;
+
+export const SESSION_TREE_METHODS = {
+  GET: "session/tree/get",
+  SWITCH: "session/tree/switch",
+} as const;
+
+export const SESSION_CHECKPOINT_METHODS = {
+  LIST: "session/checkpoints/list",
+  RESTORE: "session/checkpoint/restore",
+} as const;
+
+export const EXTENSION_METHODS = {
+  LIST: "extension/list",
+} as const;
+
+export const COMMAND_METHODS = {
+  LIST: "command/list",
+  EXPAND: "command/expand",
+} as const;
+
 export const COLLAB_EVENTS = {
   PEER_UPDATED: "peer/updated",
   PEER_INPUT: "peer/input",
@@ -51,6 +79,7 @@ export const COLLAB_EVENTS = {
   BOARD_TASK_UPDATED: "board/task/updated",
   BUDGET_WARNING: "budget/warning",
   SUBAGENT_UPDATED: "subagent/updated",
+  TURN_FOLLOW_UP_APPLIED: "turn/follow_up_applied",
 } as const;
 
 export type PeerKind = "task" | "host_app";
@@ -147,6 +176,90 @@ export interface OaspStatusResult {
   engine_load?: OaspEngineLoad;
 }
 
+export interface TurnFollowUpResult {
+  turn_id: string;
+  queued: boolean;
+}
+
+export interface SessionTreeNode {
+  id: string;
+  parent_id?: string;
+  seq: number;
+  turn_id?: string;
+  role: string;
+  preview: string;
+  branch_summary?: string;
+  is_active_path: boolean;
+  child_count: number;
+  created_at: string;
+}
+
+export interface SessionTreeGetResult {
+  session_id: string;
+  active_leaf_id?: string;
+  nodes: SessionTreeNode[];
+}
+
+export interface SessionTreeSwitchResult {
+  session_id: string;
+  active_leaf_id?: string;
+  generated_summary?: string;
+  messages: unknown[];
+}
+
+export interface WorkspaceCheckpointInfo {
+  checkpoint_id: string;
+  session_id: string;
+  turn_id: string;
+  label: string;
+  changed_files: number;
+  created_at: string;
+}
+
+export interface SessionCheckpointsListResult {
+  session_id: string;
+  checkpoints: WorkspaceCheckpointInfo[];
+}
+
+export interface SessionCheckpointRestoreResult {
+  session_id: string;
+  checkpoint_id: string;
+  removed_added_files: string[];
+  restored_modified_files: string[];
+  recreated_deleted_files: string[];
+}
+
+export interface ExtensionSummary {
+  name: string;
+  source: string;
+  path?: string;
+  tools: string[];
+  hooks: string[];
+}
+
+export interface ExtensionListResult {
+  session_id: string;
+  extensions: ExtensionSummary[];
+}
+
+export interface CommandSummary {
+  name: string;
+  description: string;
+  argument_hint?: string;
+  source: string;
+  path: string;
+}
+
+export interface CommandListResult {
+  session_id: string;
+  commands: CommandSummary[];
+}
+
+export interface CommandExpandResult {
+  command: CommandSummary;
+  prompt: string;
+}
+
 export function supportsPeers(caps: UiProtocolCapabilities | null | undefined): boolean {
   return supportsFeature(caps ?? undefined, PEERS_UI_FEATURE);
 }
@@ -161,6 +274,28 @@ export function supportsOaspControl(caps: UiProtocolCapabilities | null | undefi
 
 export function supportsCodeMode(caps: UiProtocolCapabilities | null | undefined): boolean {
   return supportsFeature(caps ?? undefined, CODEMODE_UI_FEATURE);
+}
+
+export function supportsTurnFollowUp(caps: UiProtocolCapabilities | null | undefined): boolean {
+  return supportsFeature(caps ?? undefined, TURN_FOLLOW_UP_UI_FEATURE);
+}
+
+export function supportsSessionTree(caps: UiProtocolCapabilities | null | undefined): boolean {
+  return supportsFeature(caps ?? undefined, SESSION_TREE_UI_FEATURE);
+}
+
+export function supportsSessionCheckpoints(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
+  return supportsFeature(caps ?? undefined, SESSION_CHECKPOINTS_UI_FEATURE);
+}
+
+export function supportsExtensions(caps: UiProtocolCapabilities | null | undefined): boolean {
+  return supportsFeature(caps ?? undefined, EXTENSIONS_UI_FEATURE);
+}
+
+export function supportsCommands(caps: UiProtocolCapabilities | null | undefined): boolean {
+  return supportsFeature(caps ?? undefined, COMMANDS_UI_FEATURE);
 }
 
 export interface RpcInvoker {
@@ -278,5 +413,64 @@ export function createCollabCommands(rpc: RpcInvoker) {
         boundary_id: boundaryId,
         unpin,
       }),
+    turnFollowUp: (params: {
+      session_id: string;
+      text: string;
+      expected_turn_id?: string;
+      require_active?: boolean;
+    }) =>
+      rpc.request<TurnFollowUpResult>(TURN_QUEUE_METHODS.FOLLOW_UP, {
+        session_id: params.session_id,
+        ...(params.expected_turn_id ? { expected_turn_id: params.expected_turn_id } : {}),
+        ...(params.require_active !== undefined ? { require_active: params.require_active } : {}),
+        input: [{ kind: "text", text: params.text }],
+      }),
+    getSessionTree: (sessionId: string) =>
+      rpc.request<SessionTreeGetResult>(SESSION_TREE_METHODS.GET, {
+        session_id: sessionId,
+      }),
+    switchSessionBranch: (params: {
+      session_id: string;
+      target_message_id?: string | null;
+      branch_summary?: string;
+      summarize?: boolean;
+      inject_summary?: boolean;
+    }) =>
+      rpc.request<SessionTreeSwitchResult>(SESSION_TREE_METHODS.SWITCH, {
+        session_id: params.session_id,
+        ...(params.target_message_id !== undefined
+          ? { target_message_id: params.target_message_id }
+          : {}),
+        ...(params.branch_summary ? { branch_summary: params.branch_summary } : {}),
+        ...(params.summarize !== undefined ? { summarize: params.summarize } : {}),
+        ...(params.inject_summary !== undefined
+          ? { inject_summary: params.inject_summary }
+          : {}),
+      }),
+    listSessionCheckpoints: (sessionId: string) =>
+      rpc.request<SessionCheckpointsListResult>(SESSION_CHECKPOINT_METHODS.LIST, {
+        session_id: sessionId,
+      }),
+    restoreSessionCheckpoint: (sessionId: string, checkpointId: string) =>
+      rpc.request<SessionCheckpointRestoreResult>(SESSION_CHECKPOINT_METHODS.RESTORE, {
+        session_id: sessionId,
+        checkpoint_id: checkpointId,
+      }),
+    listExtensions: (sessionId: string) =>
+      rpc.request<ExtensionListResult>(EXTENSION_METHODS.LIST, {
+        session_id: sessionId,
+      }),
+    listCommands: (sessionId: string) =>
+      rpc.request<CommandListResult>(COMMAND_METHODS.LIST, {
+        session_id: sessionId,
+      }),
+    expandCommand: (sessionId: string, name: string, argumentsText = "") =>
+      rpc.request<CommandExpandResult>(COMMAND_METHODS.EXPAND, {
+        session_id: sessionId,
+        name,
+        arguments: argumentsText,
+      }),
   };
 }
+
+export type CollabCommands = ReturnType<typeof createCollabCommands>;

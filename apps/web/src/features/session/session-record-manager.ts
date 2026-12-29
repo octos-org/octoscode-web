@@ -921,8 +921,12 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     const terminal = terminalTurnId(notification);
     if (terminal) {
       const outcome = terminalTurnOutcome(notification) ?? "failed";
+      const { active } = record.controller.queueSnapshot();
       record.interactions.settleTurn(record.scope, terminal);
       record.controller.settleTurn(terminal, outcome);
+      if (outcome === "completed" && active?.turnId === terminal) {
+        active.onCompleted?.(terminal, record.timeline);
+      }
     }
     this.#recordChanged(record);
   }

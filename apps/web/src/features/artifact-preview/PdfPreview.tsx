@@ -28,12 +28,53 @@ function normalizeSearchToken(raw: string): string {
     .trim();
 }
 
+const HIGHLIGHT_STOP_WORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "that",
+  "this",
+  "are",
+  "was",
+  "were",
+  "have",
+  "has",
+  "had",
+  "not",
+  "but",
+  "its",
+  "into",
+  "our",
+  "their",
+  "they",
+  "can",
+  "will",
+  "may",
+  "per",
+  "all",
+  "any",
+  "use",
+]);
+
+function hasNonAscii(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 0x7f) return true;
+  }
+  return false;
+}
+
 function extractHighlightTokens(quote: string): string[] {
   const cleaned = normalizeSearchToken(quote);
   if (!cleaned) return [];
   const words = cleaned
     .split(/\s+/)
-    .filter((tok) => tok.length >= 2)
+    .filter((tok) =>
+      hasNonAscii(tok)
+        ? tok.length >= 2
+        : tok.length >= 3 && !HIGHLIGHT_STOP_WORDS.has(tok),
+    )
     .sort((a, b) => b.length - a.length);
   return [...new Set(words)].slice(0, 14);
 }
@@ -220,7 +261,10 @@ export function PdfPreview({
                     const matched = tokens.some(
                       (tok) =>
                         norm.includes(tok) ||
-                        (norm.length >= 2 &&
+                        ((hasNonAscii(norm)
+                          ? norm.length >= 2
+                          : norm.length >= 4 &&
+                            !HIGHLIGHT_STOP_WORDS.has(norm)) &&
                           quote.toLowerCase().includes(norm)),
                     );
                     if (!matched) continue;

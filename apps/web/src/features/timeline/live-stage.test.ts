@@ -55,6 +55,82 @@ describe("MCP tool normalization and universal archetypes", () => {
 });
 
 describe("buildTurnStageModel", () => {
+  it("keeps the workflow counts distinct from links even when the worker log is truncated", () => {
+    const model = buildTurnStageModel({
+      entries: [
+        toolEntry({
+          id: "report",
+          title: "workflow_run",
+          body: '{"finalize":{"cited_count":27,"sources":86},"status":"completed","worker_turns":[{"summary":"part',
+        }),
+      ],
+      recovered: new Set(),
+      turnEnded: false,
+      hasAssistantProse: false,
+    });
+    expect(model.report).toEqual({ collected: 86, cited: 27 });
+    expect(model.webEntityCount).toBe(0);
+  });
+
+  it("reads the collected and cited totals when the report exceeds the preview", () => {
+    const model = buildTurnStageModel({
+      entries: [
+        toolEntry({
+          id: "long-report",
+          title: "workflow_run",
+          body: '{"finalize":{"cited_count":4,"sources":11,"status":"ok","synthesis":{"references":[{"title":"first"}],"text":"partial…',
+        }),
+      ],
+      recovered: new Set(),
+      turnEnded: true,
+      hasAssistantProse: true,
+    });
+    expect(model.report).toEqual({ collected: 11, cited: 4 });
+  });
+
+  it("keeps every distinct result past the collapsed list and separates files from sources", () => {
+    const urls = Array.from(
+      { length: 86 },
+      (_, i) => `https://example.org/forum?id=${i}`,
+    );
+    const entries = [
+      toolEntry({
+        id: "web",
+        title: "web_search",
+        body: [...urls, urls[0] + "&utm_source=search"].join("\n"),
+      }),
+      toolEntry({
+        id: "read",
+        title: "read_file",
+        toolArguments: JSON.stringify({ path: "/repo/report.md" }),
+      }),
+      toolEntry({
+        id: "write",
+        title: "edit_file",
+        toolArguments: JSON.stringify({ path: "report.md" }),
+      }),
+      toolEntry({
+        id: "notebook",
+        title: "notebook_retrieve",
+        body: '[1] Source: "paper.pdf" (source_id: a, chunk_id: c1)\nFirst\n[2] Source: "paper.pdf" (source_id: b, chunk_id: c2)\nSecond',
+      }),
+    ];
+    const model = buildTurnStageModel({
+      entries,
+      recovered: new Set(),
+      turnEnded: false,
+      hasAssistantProse: false,
+      workspaceRoot: "/repo",
+    });
+    expect(model.webEntityCount).toBe(86);
+    expect(model.sourceEntityCount).toBe(2);
+    expect(model.fileEntityCount).toBe(1);
+    expect(model.entities.some((entity) => entity.url === urls.at(-1))).toBe(
+      true,
+    );
+    expect(model.headline.params).toBeUndefined();
+  });
+
   it("extracts web search hits, upgrades fetched URLs to verified, and aggregates notebook pages", () => {
     const entries: TimelineEntry[] = [
       toolEntry({

@@ -21,6 +21,8 @@ export function supportsMethod(
   );
 }
 
+export const TURN_STEER_ACTIVE_ONLY = "turn.steer_active_only.v1";
+
 export function supportsFeature(
   capabilities: UiProtocolCapabilities | undefined,
   feature: string,
@@ -66,6 +68,9 @@ export function parseApprovalRequested(
       ? { approvalKind: value.approval_kind }
       : {}),
     ...(typeof value.risk === "string" ? { risk: value.risk } : {}),
+    ...(typeof value.suggested_scope === "string"
+      ? { suggestedScope: value.suggested_scope }
+      : {}),
     ...(value.typed_details === undefined
       ? {}
       : { typedDetails: value.typed_details }),
@@ -144,6 +149,9 @@ export function normalizeSlimApprovalPayload(
     tool_name: toolName,
     title: typeof payload.title === "string" ? payload.title : toolName,
     body: typeof payload.body === "string" ? payload.body : body,
+    ...(typeof payload.suggested_scope === "string"
+      ? { suggested_scope: payload.suggested_scope }
+      : {}),
     ...(typedDetails === undefined ? {} : { typed_details: typedDetails }),
   };
 }

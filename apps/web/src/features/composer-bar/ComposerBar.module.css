@@ -2,21 +2,46 @@
 .row {
   display: flex;
   min-width: 0;
-  /* A full line on phones, so the actions wrap below it. Not a size
-     container: the shared trigger hides labels in narrow containers, and
-     here the labels are the point. */
-  flex: 1 1 18rem;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }
 
-.leftMenu {
-  left: 0;
+@media (min-width: 561px) {
+  .leftMenu {
+    left: 0;
+  }
+
+  .rightMenu {
+    right: 0;
+  }
 }
 
-.rightMenu {
-  right: 0;
+.dial {
+  flex: none;
+}
+
+.effortTrigger[aria-expanded="true"] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.effortMenu [role="menuitemradio"] {
+  gap: var(--dsw-space-3);
+  padding-inline: var(--dsw-space-3);
+}
+
+.effortMenu [aria-checked="true"] svg {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.effortMenu [aria-checked="true"] {
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 7%,
+    transparent
+  );
 }
 
 .menuFooter {
@@ -43,8 +68,20 @@
 }
 
 .usagePanel {
+  overflow-y: auto;
+  gap: 16px;
+  overscroll-behavior: contain;
   width: min(300px, calc(100vw - 32px));
   padding: 12px;
+}
+
+.usagePanel section {
+  flex: none;
+}
+.usagePanel strong {
+  display: block;
+  font-size: 0.875rem;
+  margin-bottom: 8px;
 }
 
 .usagePanel dl {
@@ -79,19 +116,94 @@
   line-height: 1.125rem;
 }
 
-/* 美-9: icon-only chips on phones (the folder, the "+" that folds Skills and
-   Images). */
 .iconTrigger {
   justify-content: center;
-  width: var(--dsw-control-h-sm);
+  width: 32px;
+  height: 32px;
   padding: 0;
+  color: var(--dsw-alias-label-primary);
 }
 
-.attachWithLimits {
-  display: flex;
+.usageCompact {
+  display: none;
   align-items: center;
   gap: 4px;
-  max-width: 100%;
+}
+
+.usageLabel {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.addMenu {
+  overflow-y: auto;
+  max-height: min(460px, 63dvh);
+  width: min(336px, calc(100vw - 36px));
+  border-radius: 18px;
+  padding: 7px;
+}
+
+@media (max-width: 560px) {
+  .addMenu,
+  .usagePanel {
+    width: auto;
+    left: 16px;
+    right: 16px;
+  }
+}
+
+.addMenu > * {
+  flex: none;
+}
+
+.addMenu .fileLimits {
+  padding: 6px 10px;
+}
+
+@container (max-width: 700px) {
+  .usageLabel {
+    display: none;
+  }
+  .usageCompact {
+    display: inline-flex;
+  }
+}
+
+@container (max-width: 640px) {
+  .usageCompact span {
+    display: none;
+  }
+  .row .modelTrigger {
+    max-width: clamp(84px, calc(100cqw - 326px), 180px);
+  }
+}
+
+@container (max-width: 420px) {
+  .row {
+    gap: 1px;
+  }
+  .row .modelTrigger {
+    max-width: clamp(64px, calc(100cqw - 218px), 135px);
+  }
+  .effortTrigger span {
+    display: none;
+  }
+  :global(.composer-actions) {
+    gap: 3px;
+  }
+}
+
+.addMenu .addOption {
+  gap: 10px;
+  align-items: center;
+  border-radius: 11px;
+  font-size: 0.875rem;
+}
+
+.submenuIcon {
+  margin-left: auto;
+  transform: rotate(-90deg);
 }
 
 .fileLimits {
@@ -172,6 +284,22 @@
 @media (pointer: coarse) {
   .iconTrigger {
     width: var(--dsw-control-h-lg);
+    height: var(--dsw-control-h-lg);
+  }
+
+  @container (min-width: 421px) and (max-width: 640px) {
+    .row .modelTrigger {
+      max-width: clamp(72px, calc(100cqw - 356px), 180px);
+    }
+  }
+
+  @container (max-width: 420px) {
+    .row .modelTrigger {
+      max-width: clamp(54px, calc(100cqw - 236px), 160px);
+    }
+    :global(.composer-actions) {
+      gap: 0;
+    }
   }
 
   .menuFooter {

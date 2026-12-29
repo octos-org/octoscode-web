@@ -18,7 +18,8 @@ export interface ModelsSettingsContentProps {
   state: ModelsCapabilityState;
   groups: readonly ModelProviderGroup[];
   selected: ModelSelection | null;
-  runtimeModel: string | null;
+  sessionModel: string | null;
+  route: string | undefined;
   restartRequired: boolean;
   selectionEnabled: boolean;
   locked: boolean;
@@ -42,7 +43,8 @@ export function ModelsSettingsContent({
   state,
   groups,
   selected,
-  runtimeModel,
+  sessionModel,
+  route,
   restartRequired,
   selectionEnabled,
   locked,
@@ -55,7 +57,6 @@ export function ModelsSettingsContent({
   const selectedName = groups
     .find((group) => group.id === selected?.providerId)
     ?.models.find((model) => model.id === selected?.modelId)?.name;
-  const runtimeName = runtimeModel?.trim() || null;
 
   return (
     <div
@@ -70,7 +71,7 @@ export function ModelsSettingsContent({
           </h2>
           <p className={styles.sectionIntro}>
             {t(
-              "Sets the default for the active Octos profile and affects every Session using that profile. This is not a Session-only override.",
+              "All sessions using this profile follow the selected model from their next turn, unless they specify a model.",
             )}
           </p>
         </div>
@@ -87,23 +88,38 @@ export function ModelsSettingsContent({
         ) : null}
       </div>
 
-      <div className={styles.modelTruth}>
-        <span>
-          <strong>{t("Session runtime")}</strong>
-          {runtimeName ?? t("Not reported by this server")}
-        </span>
-        <span>
-          <strong>{t("Profile default")}</strong>
-          {selectedName ?? t("Not reported by this server")}
-        </span>
-      </div>
+      {ready &&
+      (sessionModel ||
+        (selectedName &&
+          (groups.length > 1 || groups[0]?.models.length !== 1))) ? (
+        <div className={styles.modelTruth}>
+          {selectedName ? (
+            <span>
+              <strong>{t("Profile default")}</strong>
+              {selectedName}
+            </span>
+          ) : null}
+          {route ? (
+            <span>
+              <strong>{t("Provider route")}</strong>
+              {route}
+            </span>
+          ) : null}
+          {sessionModel ? (
+            <span>
+              <strong>{t("Session override")}</strong>
+              {sessionModel}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {restartRequired ? (
         <div className={styles.restartNotice} role="status">
           {t("Profile default is") + " "}
           {selectedName ?? t("saved")}
           {t(". This Octos process is still serving") + " "}
-          {runtimeName ?? t("its current runtime model")}
+          {t("its current runtime model")}
           {t(". Restart Octos to apply the new default.")}
         </div>
       ) : null}
@@ -135,7 +151,9 @@ export function ModelsSettingsContent({
       ) : null}
 
       {empty ? (
-        <div className={styles.emptyState}>{t("No models are available.")}</div>
+        <div className={styles.emptyState}>
+          {t("No models are configured for this profile.")}
+        </div>
       ) : null}
 
       {ready && !empty && !selectionEnabled ? (

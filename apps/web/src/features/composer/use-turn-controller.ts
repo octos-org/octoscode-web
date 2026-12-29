@@ -3,8 +3,8 @@ import { randomUUID } from "../../shared/uuid.ts";
 import {
   CORE_UI_METHODS,
   isProtocolUuid,
+  isSteerTurnId,
   OctosUiProtocolError,
-  type GroundingMode,
   type OctosUiClient,
   type SessionHydrateResult,
   type TurnMedia,
@@ -71,18 +71,21 @@ export interface TurnControllerDependencies {
    * that omits it.
    */
   reasoningEffort?: () => string | undefined;
-  /** Optional active Notebook grounding policy applied on `turn/start`. */
-  notebookGrounding?: () => {
-    groundingMode: GroundingMode;
-    sourceIds: readonly string[];
-  } | null;
+  /** Read at admission, before another session or mode can become active. */
+  notebookGrounding?: () => PromptTurn["grounding"] | null;
   /** Root resolves scoped public commands, fencing full record authority across awaits. */
   startReview?: (
     request: NativeReviewStartRequest,
   ) => Promise<ReviewStartResult>;
   steer?: (request: NativeSteerRequest) => Promise<TurnSteerResult>;
+  followUp?: (request: NativeFollowUpRequest) => Promise<{
+    turn_id: string;
+    queued: boolean;
+  }>;
   /** Resolve live server support before entering asynchronous steer dispatch. */
   canSteer?: () => boolean;
+  canSteerActiveOnly?: () => boolean;
+  canFollowUp?: () => boolean;
   /**
    * A turn refused by handback or a collision never started, so the queue's
    * copy is the ONLY remaining one. Park the turn
@@ -100,6 +103,14 @@ interface NativeSteerRequest {
   readonly text: string;
   isCurrent(): boolean;
   markSent(): void;
+}
+
+interface NativeFollowUpRequest {
+  readonly client: OctosUiClient;
+  readonly sessionId: string;
+  readonly expectedTurnId: string;
+  readonly text: string;
+  isCurrent(): boolean;
 }
 
 interface NativeReviewStartRequest {
@@ -162,6 +173,10 @@ export interface QueueBackedTurnController {
   enqueueTurn: (turn: PromptTurn) => boolean;
   /** Explicit user submission only; peer/gather submissions keep enqueueTurn FIFO. */
   submitTurn: (turn: PromptTurn) => boolean;
+  canSteerQueued: (turn: PromptTurn) => boolean;
+  steerQueued: (turnId: string, expectedTurnId: string) => boolean;
+  canFollowUpQueued: (turn: PromptTurn) => boolean;
+  followUpQueued: (turnId: string, expectedTurnId: string) => boolean;
   setSteeringEnabled: (enabled: boolean) => void;
   steeringEnabled: () => boolean;
   steerUnknown: () => boolean;
@@ -389,7 +404,7 @@ export function createQueueBackedTurnController(options: {
       } else {
         preflightTurnId = null;
         dependenciesRef.current.onTurnSent?.(turn.turnId);
-        const grounding = dependenciesRef.current.notebookGrounding?.();
+        const { grounding } = turn;
         await client.startTurn({
           session_id: sessionId,
           turn_id: turn.turnId,
@@ -643,7 +658,15 @@ export function createQueueBackedTurnController(options: {
       snapshot.pending.some((pending) => pending.turnId === turn.turnId)
     )
       return false;
-    const { startNow } = queueOf().enqueue({ ...turn, text: turn.text.trim() });
+    const grounding =
+      turn.kind === "review"
+        ? null
+        : dependenciesRef.current.notebookGrounding?.();
+    const { startNow } = queueOf().enqueue({
+      ...turn,
+      text: turn.text.trim(),
+      ...(grounding ? { grounding } : {}),
+    });
     sync();
     if (startNow) void startTurn(turn);
     return true;
@@ -666,6 +689,7 @@ export function createQueueBackedTurnController(options: {
 
   function restageSteers(turns: readonly PromptTurn[]): void {
     if (!turns.length) return;
+    for (const turn of turns) steerAdmittedIds.delete(turn.turnId);
     const active = queue.snapshot().active;
     if (!active || !attemptedTurns.has(active.turnId)) {
       queue.restoreActive(turns[0]!, Boolean(active));
@@ -688,12 +712,17 @@ export function createQueueBackedTurnController(options: {
 
   const canSteerText = (
     reasoningEffort: PromptTurn["reasoningEffort"],
+    grounding = dependenciesRef.current.notebookGrounding?.(),
   ): boolean => {
     const current = dependenciesRef.current;
     const snapshot = queue.snapshot();
     const active = snapshot.active;
     const client = current.client();
     const sessionId = current.sessionId();
+    const activeOnly = current.canSteerActiveOnly?.() === true;
+    // A hydrated turn has no local copy of its original composer settings.
+    // A steer uses the admitted turn's scope and never sends new settings.
+    const resumed = activeOnly && active?.origin !== undefined;
     return !(
       !steeringEnabled ||
       recovery ||
@@ -702,18 +731,104 @@ export function createQueueBackedTurnController(options: {
       !client ||
       !sessionId ||
       !active ||
+      active.kind ||
+      !isSteerTurnId(active.turnId, activeOnly) ||
+      (!activeOnly &&
+        (active.grounding || grounding || snapshot.pending.length)) ||
+      (!resumed &&
+        (reasoningEffort !== active.reasoningEffort ||
+          active.grounding?.groundingMode !== grounding?.groundingMode ||
+          active.grounding?.sourceIds.length !== grounding?.sourceIds.length ||
+          active.grounding?.sourceIds.some(
+            (id) => !grounding?.sourceIds.includes(id),
+          ))) ||
       !attemptedTurns.has(active.turnId) ||
       dispatchingTurnId !== null ||
       !current.canStart() ||
-      snapshot.pending.length ||
       interruptingTurnId ||
       steerInFlight ||
-      steerUnknown ||
-      reasoningEffort !== active.reasoningEffort
+      steerUnknown
     );
   };
 
-  const submitTurn = (candidate: PromptTurn): boolean => {
+  const canSteerQueued = (turn: PromptTurn): boolean =>
+    !turn.kind &&
+    !turn.media?.length &&
+    !turn.onCompleted &&
+    dependenciesRef.current.canSteerActiveOnly?.() === true &&
+    canSteerText(turn.reasoningEffort, turn.grounding ?? null);
+
+  const canFollowUpQueued = (turn: PromptTurn): boolean => {
+    const current = dependenciesRef.current;
+    const active = queue.snapshot().active;
+    return Boolean(
+      !turn.kind &&
+        !turn.media?.length &&
+        !turn.onCompleted &&
+        !recovery &&
+        current.followUp &&
+        current.canFollowUp?.() !== false &&
+        current.client() &&
+        current.sessionId() &&
+        active &&
+        !active.kind &&
+        attemptedTurns.has(active.turnId) &&
+        dispatchingTurnId === null &&
+        current.canStart() &&
+        !interruptingTurnId,
+    );
+  };
+
+  const pendingFollowUps: Array<{ id: string; ownerTurnId: string; text: string }> =
+    [];
+
+  const followUpQueued = (turnId: string, expectedTurnId: string): boolean => {
+    const current = dependenciesRef.current;
+    const snapshot = queue.snapshot();
+    const active = snapshot.active;
+    const client = current.client();
+    const sessionId = current.sessionId();
+    if (!active || active.turnId !== expectedTurnId || !client || !sessionId)
+      return false;
+    const candidate = snapshot.pending.find((turn) => turn.turnId === turnId);
+    if (!candidate || !canFollowUpQueued(candidate) || !current.followUp)
+      return false;
+    if (!queue.removePending(candidate.turnId)) return false;
+    const text = candidate.text.trim();
+    const epoch = steerEpoch;
+    const isCurrent = () =>
+      epoch === steerEpoch &&
+      dependenciesRef.current.client() === client &&
+      dependenciesRef.current.sessionId() === sessionId;
+    const markerId = `follow_up:${candidate.turnId}`;
+    pendingFollowUps.push({ id: markerId, ownerTurnId: active.turnId, text });
+    reportSteer(candidate, "Follow-up queued on server", text);
+    sync();
+    void (async () => {
+      try {
+        await current.followUp!({
+          client,
+          sessionId,
+          expectedTurnId: active.turnId,
+          text,
+          isCurrent,
+        });
+      } catch {
+        if (!isCurrent()) return;
+        const idx = pendingFollowUps.findIndex((item) => item.id === markerId);
+        if (idx >= 0) pendingFollowUps.splice(idx, 1);
+        restageSteers([candidate]);
+        reportSteer(
+          candidate,
+          "Follow-up returned to local queue",
+          text,
+        );
+      }
+    })();
+    return true;
+  };
+
+  const submitTurn = (candidate: PromptTurn, fromQueue = false): boolean => {
     const current = dependenciesRef.current;
     const active = queue.snapshot().active;
     const client = current.client();
@@ -724,20 +839,31 @@ export function createQueueBackedTurnController(options: {
       !sessionId ||
       candidate.kind ||
       candidate.media?.length ||
-      !canSteerText(candidate.reasoningEffort)
+      candidate.onCompleted ||
+      !(fromQueue
+        ? canSteerQueued(candidate)
+        : canSteerText(candidate.reasoningEffort))
     )
-      return enqueueTurn(candidate);
+      return fromQueue ? false : enqueueTurn(candidate);
     if (
       !current.canEnqueue() ||
       !candidate.text.trim() ||
-      !isProtocolUuid(active.turnId) ||
       !isProtocolUuid(candidate.turnId) ||
       attemptedTurns.has(candidate.turnId) ||
       steerAdmittedIds.has(candidate.turnId) ||
       retainedSteers.some((entry) => entry.turn.turnId === candidate.turnId)
     )
       return false;
-    const turn = { ...candidate, text: candidate.text.trim() };
+    if (fromQueue && !queue.removePending(candidate.turnId)) return false;
+    const activeOnly = current.canSteerActiveOnly?.() === true;
+    const grounding = fromQueue
+      ? candidate.grounding
+      : current.notebookGrounding?.();
+    const turn = {
+      ...candidate,
+      text: candidate.text.trim(),
+      ...(grounding ? { grounding } : {}),
+    };
     steerAdmittedIds.add(turn.turnId);
     const entry = {
       turn,
@@ -779,12 +905,12 @@ export function createQueueBackedTurnController(options: {
         if (!isCurrent()) return;
         if (
           !entry.sent ||
-          !isProtocolUuid(result.turn_id) ||
+          !isSteerTurnId(result.turn_id, activeOnly) ||
           typeof result.steered !== "boolean" ||
           (result.steered && result.turn_id !== active.turnId)
         )
           throw new Error("Invalid native steering receipt");
-        if (entry.returned) return;
+        if (entry.returned || !retainedSteers.includes(entry)) return;
         if (!result.steered) {
           // Core's atomic no-active fallback already STARTED this new UUID.
           // Adopt it without sending a second start or losing a waiting draft.
@@ -824,10 +950,22 @@ export function createQueueBackedTurnController(options: {
           reportSteer(turn, STEERING_ACCEPTED, turn.text);
         }
       } catch (reason) {
-        if (!isCurrent() || entry.returned) return;
+        if (!isCurrent() || entry.returned || !retainedSteers.includes(entry))
+          return;
         if (!entry.sent || reason instanceof OctosUiProtocolError) {
           const index = retainedSteers.indexOf(entry);
           if (index >= 0) retainedSteers.splice(index, 1);
+          // A stale active-only request has no authority to start a new turn.
+          // A promoted prompt already had permission to stay queued.
+          if (activeOnly && !fromQueue && current.onTurnNotSentRestore) {
+            current.onTurnNotSentRestore(turn, sessionId);
+            reportSteer(
+              turn,
+              "Could not add to this turn",
+              "Your message was returned to the composer.",
+            );
+            return;
+          }
           restageSteers([turn]);
           reportSteer(
             turn,
@@ -913,7 +1051,9 @@ export function createQueueBackedTurnController(options: {
     }
     const params = notification.params;
     if (
-      notification.method !== CORE_UI_METHODS.TURN_STEER_DROPPED ||
+      (notification.method !== CORE_UI_METHODS.TURN_STEER_DROPPED &&
+        notification.method !== "turn/steer_applied" &&
+        notification.method !== "turn/follow_up_applied") ||
       !notificationMatchesSessionScope(
         notification,
         dependenciesRef.current.sessionId(),
@@ -924,10 +1064,49 @@ export function createQueueBackedTurnController(options: {
     )
       return;
     const value = params as Record<string, unknown>;
+    if (notification.method === "turn/follow_up_applied") {
+      const idx = pendingFollowUps.findIndex(
+        (item) =>
+          item.text === value.text &&
+          (typeof value.turn_id !== "string" ||
+            item.ownerTurnId === value.turn_id),
+      );
+      if (idx >= 0) {
+        const [applied] = pendingFollowUps.splice(idx, 1);
+        const turnId = applied!.id.slice("follow_up:".length);
+        dependenciesRef.current.setTimeline((entries) =>
+          entries.filter((entry) => entry.id !== `steer:${turnId}`),
+        );
+        sync();
+      }
+      return;
+    }
     if (
       typeof value.session_id !== "string" ||
       !value.session_id ||
-      !isProtocolUuid(value.turn_id) ||
+      !isSteerTurnId(
+        value.turn_id,
+        dependenciesRef.current.canSteerActiveOnly?.() === true,
+      )
+    )
+      return;
+    if (notification.method === "turn/steer_applied") {
+      const index = retainedSteers.findIndex(
+        (entry) =>
+          entry.sent &&
+          entry.ownerTurnId === value.turn_id &&
+          entry.turn.text === value.text,
+      );
+      if (index < 0) return;
+      const [applied] = retainedSteers.splice(index, 1);
+      dependenciesRef.current.setTimeline((entries) =>
+        entries.filter((entry) => entry.id !== `steer:${applied!.turn.turnId}`),
+      );
+      steerUnknown = false;
+      sync();
+      return;
+    }
+    if (
       typeof value.reason !== "string" ||
       !Array.isArray(value.inputs) ||
       value.inputs.length > 10000 ||
@@ -1396,6 +1575,15 @@ export function createQueueBackedTurnController(options: {
     },
     enqueueTurn,
     submitTurn,
+    canSteerQueued,
+    steerQueued: (turnId, expectedTurnId) => {
+      const snapshot = queue.snapshot();
+      if (snapshot.active?.turnId !== expectedTurnId) return false;
+      const candidate = snapshot.pending.find((turn) => turn.turnId === turnId);
+      return candidate ? submitTurn(candidate, true) : false;
+    },
+    canFollowUpQueued,
+    followUpQueued,
     setSteeringEnabled: (enabled) => {
       steeringEnabled = enabled;
       sync();

@@ -267,6 +267,8 @@ export function parseRuntimeMcp(
     for (const row of value.connectors) {
       if (!isRecord(row) || !isRecord(row.connector)) continue;
       const c = row.connector;
+      if (profileId && nonempty(c.profile_id) && c.profile_id !== profileId)
+        return null;
       if (!nonempty(c.id)) continue;
       const enabled = c.enabled !== false;
       const rawState = text(row.state)
@@ -576,6 +578,8 @@ export function createInventoryCommands(
   function available(method: string) {
     if (!supportsMethod(capabilities, method))
       throw new Error(`${method} is not advertised by this server`);
+    // Only the slim profile inventory is readable before session/open.
+    if (slim && !sessionId && method === APPUI_INVENTORY_METHODS.MCP) return;
     if (!sessionId || !profileId)
       throw new Error("A confirmed session and profile are required");
   }
@@ -590,8 +594,8 @@ export function createInventoryCommands(
   async function mcp(): Promise<RuntimeMcp> {
     available(APPUI_INVENTORY_METHODS.MCP);
     const value = await client.request(APPUI_INVENTORY_METHODS.MCP, {
-      session_id: sessionId,
-      profile_id: profileId,
+      ...(sessionId && { session_id: sessionId }),
+      ...(profileId && { profile_id: profileId }),
       include_disabled: true,
     });
     const result = parseRuntimeMcp(value, sessionId, profileId);

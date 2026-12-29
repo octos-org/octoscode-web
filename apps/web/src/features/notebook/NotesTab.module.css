@@ -41,7 +41,7 @@
   gap: var(--dsw-space-2);
   padding: var(--dsw-space-2) var(--dsw-space-3);
   border: 1px solid var(--dsw-alias-state-business-primary);
-  border-radius: var(--dsw-radius-md);
+  border-radius: 16px;
   background: color-mix(
     in srgb,
     var(--dsw-alias-state-business-primary) 10%,
@@ -63,10 +63,11 @@
 
 .editor {
   display: grid;
+  min-width: 0;
   gap: var(--dsw-space-2);
   padding: var(--dsw-space-3);
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
+  border-radius: 16px;
   background: var(--dsw-alias-bg-layer-1);
 }
 
@@ -152,10 +153,10 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 28px;
-  padding: 0 var(--dsw-space-2);
+  min-height: 32px;
+  padding: 0 var(--dsw-space-3);
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
+  border-radius: 999px;
   background: transparent;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
@@ -164,15 +165,14 @@
 }
 
 .primaryButton {
-  border-color: var(--dsw-alias-button-info-fill);
-  background: var(--dsw-alias-button-info-fill);
-  color: var(--dsw-alias-label-on-accent);
+  border-color: transparent;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
   font-weight: 500;
 }
 
 .primaryButton:hover:not(:disabled) {
-  border-color: var(--dsw-alias-button-info-hover);
-  background: var(--dsw-alias-button-info-hover);
+  opacity: 0.86;
 }
 
 .subtleButton {
@@ -216,8 +216,8 @@
 .empty {
   margin: 0;
   padding: var(--dsw-space-4);
-  border: 1px dashed var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
+  border-radius: 16px;
+  background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-xs);
   line-height: 1.5;
@@ -237,7 +237,7 @@
   gap: var(--dsw-space-2);
   padding: var(--dsw-space-3);
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
+  border-radius: 16px;
   background: var(--dsw-alias-bg-layer-1);
 }
 

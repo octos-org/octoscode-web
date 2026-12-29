@@ -24,6 +24,7 @@ export function parseSessionOpenResult(
       ...(typeof s.workspace_root === "string"
         ? { workspace_root: s.workspace_root }
         : {}),
+      ...(isNonEmptyString(s.model) ? { model: s.model } : {}),
       ...(typeof s.effort === "string" ? { reasoning_effort: s.effort } : {}),
       ...(s.seat === "editor" || s.seat === "reviewer" ? { seat: s.seat } : {}),
       ...(fallbackCapabilities ? { capabilities: fallbackCapabilities } : {}),

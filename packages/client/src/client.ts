@@ -40,9 +40,12 @@ import { MCP_CONNECTOR_MANAGE_V1 } from "./inventory-methods.ts";
 import { NOTEBOOK_UI_FEATURE } from "./notebook.ts";
 import { createRequest, isRecord, parseIncomingFrame } from "./rpc.ts";
 import { UI_PROTOCOL_V2 } from "./contract.ts";
+import { slimPermissionProfileId } from "./permission-profiles.ts";
 import {
   normalizeSlimApprovalPayload,
   normalizeSlimUserQuestionPayload,
+  supportsFeature,
+  TURN_STEER_ACTIVE_ONLY,
 } from "./interaction.ts";
 import {
   CORE_UI_FEATURES,
@@ -138,6 +141,7 @@ const loadWorkspaceResponses = () => import("./workspace.ts");
 const loadWorkspaceBrowseResponses = () => import("./workspace-browse.ts");
 const loadWorkspaceResults = () => import("./workspace-results.ts");
 const loadInteractionResponses = () => import("./interaction-responses.ts");
+const TURN_EFFORT_DEFAULT = "turn.effort_default.v1";
 
 /**
  * Core feature that OPTS a connection into the whole external-driver family
@@ -169,6 +173,8 @@ export const DEFAULT_UI_FEATURES = [
   CORE_UI_FEATURES.SESSION_HYDRATE_V1,
   CORE_UI_FEATURES.THREAD_GRAPH_V1,
   CORE_UI_FEATURES.TURN_STATE_GET_V1,
+  TURN_EFFORT_DEFAULT,
+  TURN_STEER_ACTIVE_ONLY,
   CORE_UI_FEATURES.TURN_STEER_DROPPED_V1,
   CORE_UI_FEATURES.USER_QUESTION_V1,
   CORE_UI_FEATURES.PLAN_TODOS_V1,
@@ -339,7 +345,12 @@ export class OctosUiClient {
 
   async steerCommands(sessionId: string, capabilities: UiProtocolCapabilities) {
     const { createSteerCommands } = await import("./steer.ts");
-    return createSteerCommands(this.invoke, sessionId, capabilities);
+    return createSteerCommands(
+      this.invoke,
+      sessionId,
+      capabilities,
+      this.clientToServerTurnId,
+    );
   }
 
   async skillCommands(profileId: string, capabilities: UiProtocolCapabilities) {
@@ -378,6 +389,18 @@ export class OctosUiClient {
   async goalCommands() {
     const { createGoalCommands } = await import("./goals.ts");
     return createGoalCommands(this.invoke);
+  }
+
+  async collabCommands() {
+    const { createCollabCommands } = await import("./collab.ts");
+    return createCollabCommands({
+      request: <T = unknown>(method: string, params?: Record<string, unknown>) =>
+        this.request(method, params) as Promise<T>,
+    });
+  }
+
+  getCapabilities(): UiProtocolCapabilities | undefined {
+    return this.lastCapabilities ?? undefined;
   }
 
   async inventoryCommands(
@@ -709,19 +732,24 @@ export class OctosUiClient {
         ...(sizeBytes !== undefined ? { size_bytes: sizeBytes } : {}),
       };
     });
+    // An omitted composer selection means profile default. On v2 the wire
+    // must reset explicitly or a previous session override stays in force.
+    const effort =
+      params.reasoning_effort ??
+      (supportsFeature(this.lastCapabilities ?? undefined, TURN_EFFORT_DEFAULT)
+        ? "default"
+        : undefined);
     this.pendingTurnAliases.set(params.session_id, params.turn_id);
     try {
       const result = await this.request(CORE_UI_METHODS.TURN_START, {
         session_id: params.session_id,
         input: text,
-        ...(params.reasoning_effort ? { effort: params.reasoning_effort } : {}),
+        ...(effort ? { effort } : {}),
         ...(media.length ? { media } : {}),
         ...(params.grounding_mode
           ? { grounding_mode: params.grounding_mode }
           : {}),
-        ...(params.source_ids?.length
-          ? { source_ids: [...params.source_ids] }
-          : {}),
+        ...(params.source_ids ? { source_ids: [...params.source_ids] } : {}),
       });
       if (isRecord(result) && typeof result.turn_id === "string") {
         this.turnIdAliases.set(result.turn_id, params.turn_id);
@@ -878,6 +906,7 @@ export class OctosUiClient {
           session_id: params.session_id,
           request_id: params.approval_id,
           decision,
+          ...(params.scope ? { scope: params.scope } : {}),
         },
         (value) =>
           isRecord(value) && value.ok === true
@@ -960,12 +989,7 @@ export class OctosUiClient {
     const wireParams = this.isSlimServer
       ? {
           session_id: params.session_id,
-          profile:
-            params.update.mode === "read_only"
-              ? "read_only"
-              : params.update.mode === "danger_full_access"
-                ? "full"
-                : "sandbox",
+          profile: slimPermissionProfileId(params.update),
         }
       : params;
     return this.validatedRequest(
@@ -1288,7 +1312,7 @@ export class OctosUiClient {
   ): Promise<ProfileLlmConfigResult> {
     return this.validatedRequest(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_LIST,
-      params,
+      params.profile_id ? { profile_id: params.profile_id } : {},
       async (value) =>
         (await loadNextLlm()).configFromNext(value, params.profile_id ?? ""),
     );
@@ -1338,6 +1362,7 @@ export class OctosUiClient {
     else
       await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_DELETE, {
         id: route.id,
+        ...(params.profile_id ? { profile_id: params.profile_id } : {}),
       });
     const config = await this.readProfileLlmConfig(
       params.profile_id ? { profile_id: params.profile_id } : {},
@@ -1383,6 +1408,9 @@ export class OctosUiClient {
       params.selection.route.route_id,
       {
         provider: params.selection.route.api_type || params.selection.family_id,
+        ...(params.selection.route.label
+          ? { label: params.selection.route.label }
+          : {}),
         ...(params.selection.route.base_url
           ? { baseUrl: params.selection.route.base_url }
           : {}),
@@ -1392,14 +1420,23 @@ export class OctosUiClient {
     const models = saved?.models.includes(model)
       ? saved.models
       : [...(saved?.models ?? []), model];
-    await this.request(
+    const result = await this.request(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_UPSERT,
       next.upsertParams(params, saved, models),
     );
+    if (
+      !isRecord(result) ||
+      !isRecord(result.route) ||
+      typeof result.route.id !== "string" ||
+      !result.route.id
+    ) {
+      throw new Error("Octos did not return the saved model route.");
+    }
     if (params.set_primary !== false)
       await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_SELECT, {
         ...(params.profile_id ? { profile_id: params.profile_id } : {}),
         model,
+        route_id: result.route.id,
       });
     return { profile_id: params.profile_id ?? "", applied: true };
   }
@@ -1691,6 +1728,10 @@ export class OctosUiClient {
                   tokens_in: totalIn,
                   tokens_out: usage.output_tokens,
                   cache_read_tokens: usage.cache_read_tokens,
+                  // Preserve raw OUP v2 usage (uncached input + semantic KV telemetry)
+                  // so live TurnSummary matches hydrated session telemetry without
+                  // double-counting cache_read_tokens.
+                  usage,
                 }
               : {}),
           },

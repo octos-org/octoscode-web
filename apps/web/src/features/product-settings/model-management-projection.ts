@@ -149,7 +149,11 @@ function projectFamily(
     models: suggestions,
     ...(defaultRoute ? { defaultRoute } : {}),
     credentialRequirement:
-      family.id === "oasp" ? "optional" : family.env ? "required" : "none",
+      family.id === "oasp" || family.id === "openai_compatible"
+        ? "optional"
+        : family.env
+          ? "required"
+          : "none",
     requiresBaseUrl: false,
   };
 }
@@ -221,6 +225,11 @@ function familyLabel(id: string): string {
     deepseek: "DeepSeek",
     ollama: "Ollama",
     openai: "OpenAI",
+    "openai-responses": "OpenAI Responses",
+    openai_compatible: "OpenAI compatible",
+    gemini: "Gemini",
+    vertex: "Vertex AI · Gemini",
+    "vertex-anthropic": "Vertex AI · Anthropic",
     anthropic: "Anthropic",
     oasp: "OASP",
   };

@@ -184,7 +184,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.counterDot {
+.counters > span + span::before {
+  content: "·";
+  margin-inline-end: 6px;
   opacity: 0.55;
 }
 

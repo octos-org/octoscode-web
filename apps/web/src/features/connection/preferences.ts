@@ -14,8 +14,14 @@ import {
   type ForkOrigin,
 } from "../session/known-session-registry.ts";
 
-const DURABLE_KEY = "octoscode-web.connection.v2";
-const TAB_STATE_KEY = "octoscode-web.tab-connection.v3";
+import { isDotWindow } from "./dot.ts";
+
+const DURABLE_KEY = isDotWindow
+  ? "octoscode-web.dot.connection.v2"
+  : "octoscode-web.connection.v2";
+const TAB_STATE_KEY = isDotWindow
+  ? "octoscode-web.dot.tab-connection.v3"
+  : "octoscode-web.tab-connection.v3";
 
 const LIMITS = {
   endpoint: 2_048,

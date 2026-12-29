@@ -352,16 +352,6 @@ function PickerBody({
             onChoose={onBrowseChoose}
             onBack={() => onViewChange("add")}
           />
-          <div className={styles.footer}>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              disabled={creating}
-              onClick={() => onViewChange("add")}
-            >
-              {t("Enter path manually")}
-            </button>
-          </div>
         </>
       ) : (
         <form

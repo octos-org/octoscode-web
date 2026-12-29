@@ -12,21 +12,6 @@ import {
 import { attachmentName } from "../timeline/attachments.ts";
 import { isInternalScratchPath } from "../timeline/artifact-tools.ts";
 
-type RecentOutputCategory =
-  "document" | "code" | "data" | "image" | "media" | "other";
-
-export type RecentOutputFilter = "all" | RecentOutputCategory;
-
-export const RECENT_OUTPUT_FILTERS: readonly RecentOutputFilter[] = [
-  "all",
-  "document",
-  "code",
-  "data",
-  "image",
-  "media",
-  "other",
-];
-
 export const RECENT_OUTPUT_SESSION_PAGE = 24;
 
 export interface RecentOutputSession {
@@ -44,7 +29,6 @@ export interface RecentOutputRecord {
   reference: string;
   name: string;
   kind: ArtifactKind;
-  category: RecentOutputCategory;
   sessionId: string;
   profileId: string;
   workspaceRoot: string;
@@ -57,30 +41,6 @@ export interface RecentOutputRecord {
 
 export interface RecentOutputHydrateClient {
   hydrateSession(params: SessionHydrateParams): Promise<SessionHydrateResult>;
-}
-
-function categoryOfArtifactKind(kind: ArtifactKind): RecentOutputCategory {
-  switch (kind) {
-    case "markdown":
-    case "pdf":
-    case "html":
-    case "text":
-      return "document";
-    case "code":
-      return "code";
-    case "csv":
-    case "json":
-    case "yaml":
-      return "data";
-    case "image":
-    case "svg":
-      return "image";
-    case "audio":
-    case "video":
-      return "media";
-    case "unsupported":
-      return "other";
-  }
 }
 
 export function formatTypeLabel(
@@ -117,6 +77,7 @@ export function formatTypeLabel(
         : { key: "Code" };
     case "text":
       return { key: "Text" };
+    case "pptx":
     case "unsupported":
       return ext
         ? { key: ext.toUpperCase(), literal: ext.toUpperCase() }
@@ -179,14 +140,12 @@ function extractSessionDeliveries(
         continue;
       const name = attachmentName(reference);
       const kind = artifactKind(reference);
-      const category = categoryOfArtifactKind(kind);
       const sizeBytes = sizes.get(reference);
       const record: RecentOutputRecord = {
         id: `${session.sessionId}\0${reference}`,
         reference,
         name,
         kind,
-        category,
         sessionId: session.sessionId,
         profileId: session.profileId,
         workspaceRoot: session.workspaceRoot,
@@ -223,14 +182,6 @@ export function sortRecentOutputs(
   );
 }
 
-export function filterRecentOutputs(
-  records: readonly RecentOutputRecord[],
-  filter: RecentOutputFilter,
-): RecentOutputRecord[] {
-  if (filter === "all") return [...records];
-  return records.filter((record) => record.category === filter);
-}
-
 /** N86: every word must appear in the name, folder or type; newest first. */
 export function searchRecentOutputs(
   records: readonly RecentOutputRecord[],
@@ -251,24 +202,6 @@ export function searchRecentOutputs(
       return words.every((word) => text.includes(word));
     }),
   );
-}
-
-export function countByCategory(
-  records: readonly RecentOutputRecord[],
-): Record<RecentOutputFilter, number> {
-  const counts: Record<RecentOutputFilter, number> = {
-    all: records.length,
-    document: 0,
-    code: 0,
-    data: 0,
-    image: 0,
-    media: 0,
-    other: 0,
-  };
-  for (const record of records) {
-    counts[record.category] += 1;
-  }
-  return counts;
 }
 
 export function orderSessionsForRecentOutputs(

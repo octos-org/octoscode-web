@@ -12,9 +12,8 @@
   justify-items: center;
   gap: var(--dsw-space-3);
   padding: var(--dsw-space-6) var(--dsw-space-5);
-  border: 1.5px dashed var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-layer-1);
+  border: 1px dashed transparent;
+  border-radius: 20px;
   text-align: center;
   transition:
     border-color var(--dsw-motion-feedback) var(--dsw-ease-out),
@@ -47,7 +46,8 @@
 .heroTitle {
   margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 1.125rem;
+  font-size: clamp(1.25rem, 2.5vw, 1.625rem);
+  letter-spacing: -0.025em;
   font-weight: 600;
 }
 
@@ -74,7 +74,7 @@
   min-height: 36px;
   padding: 0 var(--dsw-space-3);
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
+  border-radius: 999px;
   cursor: pointer;
   font-size: var(--dsw-font-size-button);
   font-weight: 500;
@@ -82,14 +82,13 @@
 }
 
 .primaryCta {
-  border-color: var(--dsw-alias-button-info-fill);
-  background: var(--dsw-alias-button-info-fill);
-  color: var(--dsw-alias-label-on-accent);
+  border-color: transparent;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
 }
 
 .primaryCta:hover:not(:disabled) {
-  border-color: var(--dsw-alias-button-info-hover);
-  background: var(--dsw-alias-button-info-hover);
+  opacity: 0.86;
 }
 
 .secondaryCta {

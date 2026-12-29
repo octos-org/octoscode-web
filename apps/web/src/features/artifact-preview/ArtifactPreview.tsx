@@ -40,6 +40,7 @@ const CodeBlock = lazy(() =>
 );
 const StructuredPreview = lazy(() => import("./StructuredPreview.tsx"));
 
+const PptxPreview = lazy(() => import("./PptxPreview.tsx"));
 const PdfPreview = lazy(() =>
   import("./PdfPreview.tsx").then((module) => ({
     default: module.PdfPreview,
@@ -595,6 +596,7 @@ function ArtifactBody({
       </>
     );
   }
+  if (kind === "pptx" && blob) return <PptxPreview blob={blob} />;
   if (kind === "pdf" && blob) return <PdfPreview blob={blob} name={name} />;
   if (kind === "csv" && blob) return <CsvPreview blob={blob} />;
   if (kind === "image" && blob)

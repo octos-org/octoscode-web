@@ -24,10 +24,33 @@ describe("listWorkspaceTree", () => {
     expect(result).toEqual({
       entries: [
         { name: "src", path: "src", kind: "dir" },
-        { name: "main.rs", path: "src/main.rs", kind: "file" },
+        {
+          name: "main.rs",
+          path: "src/main.rs",
+          kind: "file",
+          sizeBytes: ENTRY.size_bytes,
+          modifiedAt: Date.parse(ENTRY.modified_at),
+        },
       ],
       nextCursor: "src/main.rs",
     });
+  });
+
+  it("keeps slim symlinks distinguishable from regular files and missing timestamps unknown", async () => {
+    const result = await listWorkspaceTree(
+      async () => ({
+        entries: [
+          { name: "link", path: "link", kind: "symlink" },
+          { name: "empty", path: "empty", kind: "file", size_bytes: 0 },
+        ],
+      }),
+      "s1",
+      { path: "" },
+    );
+    expect(result.entries).toEqual([
+      { name: "link", path: "link", kind: "file", symlink: true },
+      { name: "empty", path: "empty", kind: "file", sizeBytes: 0 },
+    ]);
   });
 
   it("rejects malformed entries and workspace escapes instead of showing them", async () => {

@@ -28,10 +28,95 @@ interface TaskTemplateCopy {
 export interface TaskTemplate {
   id: string;
   category: TaskTemplateCategory;
+  output?: "research" | "slides" | "site";
   access: TaskTemplateAccess;
   network: "none" | "ask" | "sources";
   copy: Readonly<Record<UiLanguage, TaskTemplateCopy>>;
 }
+
+const SPACE_TEMPLATES = [
+  {
+    id: "research-report",
+    output: "research",
+    category: "general",
+    access: "write",
+    network: "ask",
+    copy: {
+      en: {
+        title: "Research report",
+        summary: "A cited Markdown report with a short summary.",
+        materials:
+          "Describe a research question and the scope of the evidence you need.",
+        prompt:
+          "Use the deep-research skill.\nResearch [topic or decision] for [audience]. Compare reliable sources, cite each major claim, and explain uncertainty. Save one Markdown report in a dedicated research folder. Summarize the findings and link to the report.",
+        example:
+          "Research report.md\nSummary · Key findings · Limitations · References",
+      },
+      zh: {
+        title: "调研报告",
+        summary: "生成带引用的 Markdown 报告和简短摘要。",
+        materials: "说明你关心的问题和调研范围。",
+        prompt:
+          "使用 deep-research 技能。\n围绕【调研主题或待决策的问题】，为【目标读者】开展深度调研。对比可靠来源，为关键观点标注出处，说明尚不确定的部分。在独立调研目录中保存一份 Markdown 报告，回复时概括结论并附报告链接。",
+        example: "调研报告.md\n摘要 · 关键发现 · 局限 · 参考资料",
+      },
+    },
+  },
+  {
+    id: "presentation-deck",
+    output: "slides",
+    category: "office",
+    access: "write",
+    network: "none",
+    copy: {
+      en: {
+        title: "Presentation",
+        summary: "Build an editable PowerPoint deck from your material.",
+        materials:
+          "Give a topic, audience, slide count and your report or other source material.",
+        prompt:
+          "Use the pptx skill.\nCreate an editable PowerPoint deck on [topic] for [audience], with [slide count] slides. Use [report or material] as the source. Include citations where relevant and check the rendered slides. Deliver the .pptx file.",
+        example:
+          "Presentation.pptx\nOpening · Findings · Comparison · Next steps",
+      },
+      zh: {
+        title: "演示文稿",
+        summary: "根据已有资料制作可编辑的 PowerPoint 演示文稿。",
+        materials: "提供主题、听众、页数和用作依据的报告或资料。",
+        prompt:
+          "使用 pptx 技能。\n以【已有报告或资料】为依据，围绕【演示主题】为【目标听众】制作【页数】页可编辑 PowerPoint。在需要处标注来源，检查渲染后的每页排版，交付 .pptx 文件。",
+        example: "演示文稿.pptx\n开场 · 核心发现 · 对比 · 下一步",
+      },
+    },
+  },
+  {
+    id: "single-page-site",
+    output: "site",
+    category: "code",
+    access: "write",
+    network: "none",
+    copy: {
+      en: {
+        title: "Website",
+        summary: "A responsive HTML site you can preview in Space.",
+        materials:
+          "Describe the purpose and give any text, images or other material to include.",
+        prompt:
+          "Build a responsive, accessible site about [topic] for [audience] using [provided material]. Save it as a self-contained index.html in a new folder under site. Check desktop and mobile layout. Return the file for preview without publishing it.",
+        example:
+          "site/project/index.html\nIntroduction · Highlights · Resources",
+      },
+      zh: {
+        title: "网站",
+        summary: "制作可在空间内预览的自适应 HTML 网站。",
+        materials: "说明网站用途，提供希望使用的文字、图片或其他资料。",
+        prompt:
+          "根据【已提供的资料】，围绕【网站主题】为【目标受众】制作适配手机和桌面的无障碍网站。在 site 下的新目录内保存独立可用的 index.html。检查排版，返回文件供预览，不要对外发布。",
+        example: "site/project/index.html\n简介 · 亮点 · 资料",
+      },
+    },
+  },
+] as const satisfies readonly TaskTemplate[];
 
 export const TASK_TEMPLATES = [
   {
@@ -283,6 +368,7 @@ export const TASK_TEMPLATES = [
       },
     },
   },
+  ...SPACE_TEMPLATES,
 ] as const satisfies readonly TaskTemplate[];
 
 export const TASK_TEMPLATE_CATEGORIES: readonly TaskTemplateCategory[] = [

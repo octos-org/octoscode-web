@@ -27,7 +27,7 @@ export type SessionStripState =
   | { kind: "retry-needed" };
 
 export interface SessionStatusStripProps {
-  /** Effective model label, or null when not reported. */
+  /** Runtime model or explicitly labelled profile selection, when available. */
   model: string | null;
   /** Effective permission mode label, or null when unknown. */
   permissionMode: string | null;

@@ -44,6 +44,7 @@ export interface SessionInteractionSnapshot {
 export interface SessionInteractionResolution {
   decision?: ApprovalDecision;
   approvalScope?: ApprovalScope;
+  scopeOverride?: string;
   clientNote?: string;
   answer?: UserQuestionAnswer;
   answers?: UserQuestionAnswer[];
@@ -54,6 +55,7 @@ export interface SessionInteractionClient {
     approval_id: string;
     decision: ApprovalDecision;
     approval_scope?: ApprovalScope;
+    scope?: string;
     client_note?: string;
   }): Promise<unknown>;
   respondUserQuestion(params: {
@@ -384,6 +386,7 @@ export class SessionInteractionLedger {
     decision: ApprovalDecision,
     scope?: ApprovalScope,
     note?: string,
+    scopeOverride?: string,
   ): Promise<void> => {
     const record = [...this.#records.values()].find(
       (pending) => pending.approval,
@@ -392,6 +395,7 @@ export class SessionInteractionLedger {
     await this.#respond(record, {
       decision,
       ...(scope ? { approvalScope: scope } : {}),
+      ...(scopeOverride ? { scopeOverride } : {}),
       ...(note ? { clientNote: note } : {}),
     });
   };
@@ -469,6 +473,9 @@ export class SessionInteractionLedger {
           decision: resolution.decision,
           ...(resolution.approvalScope
             ? { approval_scope: resolution.approvalScope }
+            : {}),
+          ...(resolution.scopeOverride
+            ? { scope: resolution.scopeOverride }
             : {}),
           ...(resolution.clientNote
             ? { client_note: resolution.clientNote }

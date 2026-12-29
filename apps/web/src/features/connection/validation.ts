@@ -1,3 +1,6 @@
+import { isDotWindow } from "./dot.ts";
+import { loopbackOrigin } from "./pairing.ts";
+
 /** Validate before opening a socket or remembering an address. */
 export function connectionEndpointError(endpoint: string): string | null {
   if (!endpoint.trim()) return "Enter the address of your Octos server.";
@@ -12,6 +15,13 @@ export function connectionEndpointError(endpoint: string): string | null {
   }
   if (url.username || url.password || url.search || url.hash) {
     return "Use the server address without credentials, query parameters, or a fragment. Enter your access token in its own field.";
+  }
+  if (
+    isDotWindow &&
+    (url.protocol === "ws:" || url.protocol === "http:") &&
+    !loopbackOrigin(serverOrigin(endpoint))
+  ) {
+    return "Use HTTPS or WSS to connect to a cloud assistant.";
   }
   return null;
 }
