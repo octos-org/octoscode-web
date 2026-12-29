@@ -1,10 +1,12 @@
-import type {
-  PermissionProfileSetParams,
-  PermissionProfileSetResult,
+import {
+  UI_PROTOCOL_V2,
+  type PermissionProfileSetParams,
+  type PermissionProfileSetResult,
 } from "@octos-org/octoscode-client/protocol";
 import type { StorageLike } from "../connection/preferences.ts";
 import { bindWebSessionIdToProfile } from "../session/session-identity.ts";
 import {
+  defaultNetworkForPermissionMode,
   isDefaultsNetworkPolicy,
   isDefaultsPermissionMode,
   type DefaultsNetworkPolicy,
@@ -46,12 +48,24 @@ const MAX_GATES = 32;
  * profile is "other-profile".
  */
 export function launchMatch(
-  opened: { readonly session_id: string; readonly active_profile_id?: string },
+  opened: {
+    readonly session_id: string;
+    readonly active_profile_id?: string;
+    readonly capabilities?: { readonly version?: { readonly protocol?: string } };
+  },
   launchId: string,
 ): "exact" | "other-profile" | "none" {
   const id = opened.session_id;
   if (
     id === bindWebSessionIdToProfile(launchId, opened.active_profile_id ?? "")
+  )
+    return "exact";
+  // Slim v2 servers store profile_id out-of-band on the session record instead
+  // of prefixing `<profile>:api:` onto session_id, so an echoed bare launchId
+  // is an exact match for the created session.
+  if (
+    id === launchId &&
+    opened.capabilities?.version?.protocol === UI_PROTOCOL_V2.protocol
   )
     return "exact";
   return id === launchId || id.endsWith(`:api:${launchId}`)
@@ -112,7 +126,10 @@ export function loadPermissionDefaultGates(
     if (isDefaultsPermissionMode(mode) && isDefaultsNetworkPolicy(network))
       gates[sessionId] = {
         mode,
-        network,
+        network:
+          mode === "danger_full_access" && network === "deny"
+            ? defaultNetworkForPermissionMode(mode)
+            : network,
         phase: phase === "other-profile" ? "other-profile" : "failed",
       };
   }

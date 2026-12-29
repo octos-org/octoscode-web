@@ -230,6 +230,8 @@ export interface TemplateNotice {
   kind: "applied" | "pending";
   templateId: string;
   sampleFile?: string | undefined;
+  /** True once the user explicitly kept or selected a different permission. */
+  permissionOverridden?: boolean | undefined;
   /** Applied only, and only while the message box still holds the template. */
   onUndo?: (() => void) | undefined;
   /** Pending only: drop the selection before a folder is chosen. */
@@ -547,7 +549,9 @@ export function TaskTemplateHome({
                     : copy.pending
                   : notice.sampleFile
                     ? copy.sampleApplied
-                    : noticeTemplate.access === "read" && !readAccess?.error
+                    : noticeTemplate.access === "read" &&
+                        !notice.permissionOverridden &&
+                        !readAccess?.error
                       ? copy.appliedReadOnly
                       : copy.applied,
                 { title: noticeTitle, file: notice.sampleFile ?? "" },

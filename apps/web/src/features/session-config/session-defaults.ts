@@ -61,6 +61,28 @@ export function isDefaultsNetworkPolicy(
   return NETWORKS.includes(value as DefaultsNetworkPolicy);
 }
 
+/**
+ * Default network policy paired with a new-session permission mode.
+ * `SettingsDefaultsSection` selects the preset by mode only, and slim servers
+ * pair `danger_full_access` with `allow` (`full`) and `read_only` /
+ * `workspace_write` with `deny`.
+ */
+export function defaultNetworkForPermissionMode(
+  mode: DefaultsPermissionMode,
+): DefaultsNetworkPolicy {
+  return mode === "danger_full_access" ? "allow" : "deny";
+}
+
+export function normalizeSessionDefaults(
+  value: SessionDefaults,
+): SessionDefaults {
+  const network =
+    value.permissionMode === "danger_full_access" && value.network === "deny"
+      ? "allow"
+      : value.network;
+  return network === value.network ? value : { ...value, network };
+}
+
 function scopedKey(endpoint?: string): string {
   const origin = endpoint?.trim();
   return origin
@@ -105,7 +127,7 @@ function parse(value: string | null): SessionDefaults | null {
     .slice(0, MAX_READ_ALLOW_PATHS)
     .map(sanitizePath)
     .filter((path): path is string => path !== null);
-  return {
+  return normalizeSessionDefaults({
     permissionMode: candidate.permissionMode as DefaultsPermissionMode,
     network: candidate.network as DefaultsNetworkPolicy,
     sandbox: {
@@ -113,7 +135,7 @@ function parse(value: string | null): SessionDefaults | null {
       networkAccess: sandbox.networkAccess,
       readAllowPaths,
     },
-  };
+  });
 }
 
 /** Load this browser's new-session defaults; null when none/corrupt. */
@@ -130,14 +152,15 @@ export function saveSessionDefaults(
   storage: StorageLike,
   endpoint?: string,
 ): void {
+  const normalized = normalizeSessionDefaults(value);
   const stored: StoredDefaults = {
     version: 1,
-    permissionMode: value.permissionMode,
-    network: value.network,
+    permissionMode: normalized.permissionMode,
+    network: normalized.network,
     sandbox: {
-      enabled: value.sandbox.enabled,
-      networkAccess: value.sandbox.networkAccess,
-      readAllowPaths: value.sandbox.readAllowPaths
+      enabled: normalized.sandbox.enabled,
+      networkAccess: normalized.sandbox.networkAccess,
+      readAllowPaths: normalized.sandbox.readAllowPaths
         .slice(0, MAX_READ_ALLOW_PATHS)
         .map((path) => path.trim().slice(0, MAX_PATH_LENGTH))
         .filter((path) => path !== ""),

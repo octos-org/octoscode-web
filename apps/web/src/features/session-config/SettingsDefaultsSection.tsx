@@ -8,7 +8,10 @@
  */
 import type { ReactNode } from "react";
 import { useUiText } from "../preferences/ui-text.tsx";
-import type { SessionDefaults } from "./session-defaults.ts";
+import {
+  defaultNetworkForPermissionMode,
+  type SessionDefaults,
+} from "./session-defaults.ts";
 import styles from "./SessionConfig.module.css";
 
 interface DefaultsModelListState {
@@ -85,16 +88,22 @@ export function SettingsDefaultsSection({
             className={styles["session-config-select"]}
             data-setting="permission"
             value={current.permissionMode}
-            onChange={(event) =>
+            onChange={(event) => {
+              const permissionMode = event.target
+                .value as SessionDefaults["permissionMode"];
               next({
-                permissionMode: event.target
-                  .value as SessionDefaults["permissionMode"],
-              })
-            }
+                permissionMode,
+                network: defaultNetworkForPermissionMode(permissionMode),
+              });
+            }}
           >
             {MODE_OPTIONS.map((option) => (
               <option key={option.id} value={option.id}>
-                {t(option.label)}
+                {`${t(option.label)} · ${t(
+                  defaultNetworkForPermissionMode(option.id) === "allow"
+                    ? "Network allowed"
+                    : "Network blocked",
+                )}`}
               </option>
             ))}
           </select>

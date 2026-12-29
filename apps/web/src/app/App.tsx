@@ -289,6 +289,7 @@ import { TurnStopButton } from "../features/product-controls/TurnStopButton.tsx"
 import type { SessionStripState } from "../features/session-config/SessionStatusStrip.tsx";
 import {
   loadSessionDefaults,
+  normalizeSessionDefaults,
   saveSessionDefaults,
   type SessionDefaults,
 } from "../features/session-config/session-defaults.ts";
@@ -390,6 +391,7 @@ import {
 import {
   applyTemplatePermission,
   applyTemplateReadOnly,
+  shouldEnforceTemplateReadOnly,
 } from "../features/templates/template-permission.ts";
 import { SkeletonRows } from "../ui/Skeleton.tsx";
 import { OctopusLogo } from "../ui/OctopusLogo.tsx";
@@ -2537,11 +2539,23 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       return;
     if (
       intent.kind === "prompt" &&
-      appliedTemplate?.access === "read" &&
-      currentPermission?.mode !== "read_only"
+      shouldEnforceTemplateReadOnly({
+        templateAccess: appliedTemplate?.access,
+        currentMode: currentPermission?.mode,
+        pendingDefaultMode:
+          permissionDefaultGate?.mode ??
+          pendingPermissionDefaultRef.current?.defaults.permissionMode,
+        permissionOverridden: Boolean(
+          templateNotice?.kind === "applied" &&
+            templateNotice.sessionKey === activeSessionKey &&
+            templateNotice.permissionOverridden,
+        ),
+        userManuallySelectedPermission:
+          manualPermissionSessionsRef.current.has(activeSessionKey),
+      })
     ) {
       const confirmed = await ensureTemplateReadOnly(
-        appliedTemplate,
+        appliedTemplate!,
         activeSessionKey,
       );
       if (!confirmed) {
@@ -4237,6 +4251,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         text: string;
         previousDraft: string;
         sampleFile?: string;
+        permissionOverridden?: boolean;
       }
     | null
   >(() => {
@@ -4279,6 +4294,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     sessionKey: string;
     selection: PermissionProfileSelection;
   } | null>(null);
+  // Sessions where the user explicitly changed permission; starter templates
+  // must never silently downgrade an explicit user permission choice.
+  const manualPermissionSessionsRef = useRef<Set<string>>(new Set());
   const readOnlyPermissionError = () =>
     t(
       "Read-only permission is not confirmed. Current permission is still workspace write; sending is blocked.",
@@ -4455,6 +4473,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     const previousDraft = draftRef.current;
     draftRef.current = text;
     setDraft(text);
+    const enforceReadOnly = shouldEnforceTemplateReadOnly({
+      templateAccess: template.access,
+      currentMode: currentPermission?.mode,
+      pendingDefaultMode:
+        permissionDefaultGate?.mode ??
+        pendingPermissionDefaultRef.current?.defaults.permissionMode,
+      permissionOverridden: false,
+      userManuallySelectedPermission:
+        manualPermissionSessionsRef.current.has(sessionKey),
+    });
+    const permissionOverridden =
+      template.access === "read" &&
+      !enforceReadOnly &&
+      currentPermission?.mode !== "read_only";
     setTemplateNotice({
       kind: "applied",
       templateId: template.id,
@@ -4462,8 +4494,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       text,
       previousDraft,
       ...(sampleFile ? { sampleFile } : {}),
+      ...(permissionOverridden ? { permissionOverridden: true } : {}),
     });
-    if (template.access === "read") {
+    if (enforceReadOnly) {
       if (!templatePermissionOriginRef.current && currentPermission) {
         templatePermissionOriginRef.current = {
           sessionKey,
@@ -4471,7 +4504,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         };
       }
       void ensureTemplateReadOnly(template, sessionKey);
-    } else if (templatePermissionOriginRef.current) {
+    } else if (
+      template.access !== "read" &&
+      templatePermissionOriginRef.current
+    ) {
       void restoreTemplatePermission(template, sessionKey);
     } else if (!templatePermissionRequestRef.current) {
       setTemplatePermission(null);
@@ -4527,13 +4563,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     )
       return;
     if (templateNotice.launchId) {
-      if (
-        session.opened.session_id !==
-        bindWebSessionIdToProfile(
-          templateNotice.launchId,
-          session.opened.active_profile_id ?? "",
-        )
-      )
+      if (launchMatch(session.opened, templateNotice.launchId) !== "exact")
         return;
       if (
         !saveTemplateLaunch(browserStorage("sessionStorage"), connection, null)
@@ -4566,6 +4596,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             kind: "applied",
             templateId: templateNotice.templateId,
             sampleFile: templateNotice.sampleFile,
+            permissionOverridden: templateNotice.permissionOverridden,
             // Undo only while the box still holds the untouched template.
             onUndo:
               draft === templateNotice.text
@@ -5716,11 +5747,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   };
   const matchesDesktopSession = (id: string) => {
     const opened = session.opened;
-    return Boolean(
-      opened &&
-      bindWebSessionIdToProfile(id, opened.active_profile_id ?? "") ===
-        opened.session_id,
-    );
+    return Boolean(opened && launchMatch(opened, id) === "exact");
   };
   const requestNewSession = (workspaceId?: string, forcePicker = false) => {
     if (mode === "chat") {
@@ -5910,10 +5937,41 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         labels: translateLabels(PERMISSION_LABELS, t),
         riskCopy: translateLabels(PERMISSION_RISK_COPY, t),
         onSelect: (option: (typeof projectedPermissionOptions)[number]) => {
-          void safety.updatePermission({
-            mode: option.mode,
-            network: option.network,
-          });
+          const selectedSessionKey = activeSessionKey;
+          const selectedSessionId = session.opened?.session_id;
+          void safety
+            .updatePermission({
+              mode: option.mode,
+              network: option.network,
+            })
+            .then((applied) => {
+              if (!applied) return;
+              if (selectedSessionKey) {
+                manualPermissionSessionsRef.current.add(selectedSessionKey);
+                if (
+                  templatePermissionOriginRef.current?.sessionKey ===
+                  selectedSessionKey
+                ) {
+                  templatePermissionOriginRef.current = null;
+                }
+                setTemplatePermission((current) =>
+                  current?.sessionKey === selectedSessionKey ? null : current,
+                );
+                setTemplateNotice((current) =>
+                  current?.kind === "applied" &&
+                  current.sessionKey === selectedSessionKey
+                    ? { ...current, permissionOverridden: true }
+                    : current,
+                );
+              }
+              if (selectedSessionId) {
+                setPermissionDefaultGates((gates) =>
+                  gates[selectedSessionId]?.phase === "failed"
+                    ? withoutPermissionDefaultGate(gates, selectedSessionId)
+                    : gates,
+                );
+              }
+            });
         },
         onRetry: () => void safety.rereadPermission(),
       }
@@ -9593,11 +9651,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           savedModelName={profileModelLabel}
                           defaults={sessionDefaults}
                           onDefaultsChange={(next) => {
-                            setSessionDefaults(next);
+                            const normalized = normalizeSessionDefaults(next);
+                            setSessionDefaults(normalized);
                             const storage = browserLocalStorage();
                             if (storage)
                               saveSessionDefaults(
-                                next,
+                                normalized,
                                 storage,
                                 connection.endpoint,
                               );
