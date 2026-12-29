@@ -176,8 +176,13 @@ describe("queue-backed turn controller async authority", () => {
         ),
       ).toBe(true);
     });
-    // The queue must not advance into a turn that may still be running.
+    // The queue must not advance into a turn that may still be running,
+    // and recovery surfaces immediately so the UI is not stuck on Starting….
     expect(harness.controller.snapshot().active?.turnId).toBe(turnId);
+    expect(harness.controller.turnRecoveryNow()).toMatchObject({
+      turnId,
+      phase: "unknown",
+    });
     expect(harness.dispatchEvents.map((event) => event.state)).toEqual([
       "dispatching",
     ]);
@@ -188,8 +193,10 @@ describe("queue-backed turn controller async authority", () => {
       phase: "unknown",
     });
 
-    // Server-side activity proves acceptance and promotes the dispatch.
+    // Server-side activity proves acceptance, promotes the dispatch, and clears recovery.
     expect(harness.controller.confirmTurnAccepted(turnId)).toBe(true);
+    expect(harness.controller.turnRecoveryNow()).toBeNull();
+    expect(harness.controller.dispatchingTurnIdNow()).toBeNull();
     expect(harness.controller.activeTurnOwnership()).toBe("local-owner");
     expect(harness.dispatchEvents.map((event) => event.state)).toEqual([
       "dispatching",

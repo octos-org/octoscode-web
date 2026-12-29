@@ -404,6 +404,190 @@ describe("OctosUiClient", () => {
     }
   });
 
+  it("preserves slim v2 turn_id aliasing when turn/start times out locally and events or late replies arrive", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, socket } = await connectClient({ requestTimeoutMs: 50 });
+      client.seedCapabilities({ ...makeCaps(), version: UI_PROTOCOL_V2 });
+      const errors: Error[] = [];
+      const notifications: Array<{ method: string; params?: unknown }> = [];
+      client.subscribeErrors((error) => errors.push(error));
+      client.subscribeNotifications((event) => notifications.push(event));
+
+      // Case 1: turn/start times out locally, then server emits events with trn_* id.
+      const pending1 = client.startTurn({
+        session_id: "s1",
+        turn_id: "client-uuid-1",
+        input: [{ kind: "text", text: "Briefing" }],
+      });
+      const frame1 = sentFrame(socket, 0);
+      const rejection1 = expect(pending1).rejects.toThrow(
+        OctosUiRequestTimeoutError,
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      await rejection1;
+
+      receive(socket, {
+        jsonrpc: "2.0",
+        method: "turn/started",
+        params: {
+          session_id: "s1",
+          turn_id: "trn_server_1",
+          event_seq: 1,
+          event_type: "turn/started",
+          payload: {},
+        },
+      });
+      receive(socket, {
+        jsonrpc: "2.0",
+        method: "turn/completed",
+        params: {
+          session_id: "s1",
+          turn_id: "trn_server_1",
+          event_seq: 2,
+          event_type: "turn/completed",
+          payload: {},
+        },
+      });
+      // Late RPC reply after notifications must be quarantined silently.
+      reply(socket, frame1.id, { session_id: "s1", turn_id: "trn_server_1" });
+      expect(errors).toEqual([]);
+      expect(notifications.map((n) => n.params)).toEqual([
+        expect.objectContaining({ session_id: "s1", turn_id: "client-uuid-1" }),
+        expect.objectContaining({ session_id: "s1", turn_id: "client-uuid-1" }),
+      ]);
+
+      // A later foreign turn on s1 must NOT inherit the already-bound alias.
+      receive(socket, {
+        jsonrpc: "2.0",
+        method: "turn/started",
+        params: {
+          session_id: "s1",
+          turn_id: "trn_foreign",
+          event_seq: 3,
+          event_type: "turn/started",
+          payload: {},
+        },
+      });
+      expect(notifications.at(-1)?.params).toMatchObject({
+        session_id: "s1",
+        turn_id: "trn_foreign",
+      });
+
+      // Case 2: turn/start times out; getTurnState sees idle -> "unknown" (not "completed"),
+      // then sees running with trn_server_2 -> binds alias and reports "active".
+      const pending2 = client.startTurn({
+        session_id: "s2",
+        turn_id: "client-uuid-2",
+        input: [{ kind: "text", text: "Slow start" }],
+      });
+      const rejection2 = expect(pending2).rejects.toThrow(
+        OctosUiRequestTimeoutError,
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      await rejection2;
+
+      const checkIdle = client.getTurnState({
+        session_id: "s2",
+        turn_id: "client-uuid-2",
+      });
+      reply(socket, sentFrame(socket, -1).id, {
+        session_id: "s2",
+        running: false,
+        active_turn_id: null,
+      });
+      await expect(checkIdle).resolves.toMatchObject({
+        session_id: "s2",
+        turn_id: "client-uuid-2",
+        state: "unknown",
+      });
+
+      const checkRunning = client.getTurnState({
+        session_id: "s2",
+        turn_id: "client-uuid-2",
+      });
+      reply(socket, sentFrame(socket, -1).id, {
+        session_id: "s2",
+        running: true,
+        active_turn_id: "trn_server_2",
+      });
+      await expect(checkRunning).resolves.toMatchObject({
+        session_id: "s2",
+        turn_id: "client-uuid-2",
+        state: "active",
+      });
+
+      // Interrupt now translates client-uuid-2 -> trn_server_2 on the wire.
+      const interrupt = client.interruptTurn("s2", "client-uuid-2");
+      const interruptFrame = sentFrame(socket, -1);
+      expect(interruptFrame.params).toEqual({
+        session_id: "s2",
+        turn_id: "trn_server_2",
+      });
+      reply(socket, interruptFrame.id, { ok: true });
+      await interrupt;
+
+      client.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the actual start reply when recovery sees a stale or unrelated snapshot", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, socket } = await connectClient({ requestTimeoutMs: 50 });
+      client.seedCapabilities({ ...makeCaps(), version: UI_PROTOCOL_V2 });
+      const turn = { session_id: "s1", turn_id: "client-id" };
+      const start = client.startTurn({
+        ...turn,
+        input: [{ kind: "text", text: "Prepare the report" }],
+      });
+      const startFrame = sentFrame(socket, -1);
+      const timedOut = expect(start).rejects.toThrow(
+        OctosUiRequestTimeoutError,
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      await timedOut;
+
+      const mismatch = client.getTurnState(turn);
+      reply(socket, sentFrame(socket, -1).id, {
+        session_id: "other",
+        running: true,
+        active_turn_id: "trn_other",
+      });
+      await expect(mismatch).rejects.toThrow("returned an invalid result");
+
+      const idle = client.getTurnState(turn);
+      reply(socket, sentFrame(socket, -1).id, {
+        session_id: "s1",
+        running: false,
+      });
+      await expect(idle).resolves.toMatchObject({ ...turn, state: "unknown" });
+
+      const pending = client.getTurnState(turn);
+      reply(socket, startFrame.id, { session_id: "s1", turn_id: "trn_actual" });
+      reply(socket, sentFrame(socket, -1).id, {
+        session_id: "s1",
+        running: true,
+        active_turn_id: "trn_previous",
+      });
+      await expect(pending).resolves.toMatchObject({
+        ...turn,
+        state: "unknown",
+      });
+
+      const interrupt = client.interruptTurn("s1", "client-id");
+      const frame = sentFrame(socket, -1);
+      expect(frame.params).toEqual({ session_id: "s1", turn_id: "trn_actual" });
+      reply(socket, frame.id, { ok: true });
+      await interrupt;
+      client.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives LLM probe requests a longer timeout than the default", async () => {
     vi.useFakeTimers();
     try {

@@ -215,6 +215,7 @@ interface PendingRequest {
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
   timeout: ReturnType<typeof setTimeout>;
+  turnStart?: { sessionId: string; clientTurnId: string };
 }
 
 /**
@@ -274,6 +275,10 @@ export class OctosUiClient {
   private readonly sessionTokens = new Map<string, Record<string, number>>();
   private readonly clientToServerTurnId = new Map<string, string>();
   private readonly pendingTurnAliases = new Map<string, string>();
+  private readonly timedOutTurnStarts = new Map<
+    string,
+    { sessionId: string; clientTurnId: string }
+  >();
 
   /**
    * Shared command adapter. Command factories receive this ONE adapter instead
@@ -394,8 +399,10 @@ export class OctosUiClient {
   async collabCommands() {
     const { createCollabCommands } = await import("./collab.ts");
     return createCollabCommands({
-      request: <T = unknown>(method: string, params?: Record<string, unknown>) =>
-        this.request(method, params) as Promise<T>,
+      request: <T = unknown>(
+        method: string,
+        params?: Record<string, unknown>,
+      ) => this.request(method, params) as Promise<T>,
     });
   }
 
@@ -553,6 +560,7 @@ export class OctosUiClient {
     method: string,
     params: unknown,
     timeoutMs = this.options.requestTimeoutMs,
+    turnStart?: { sessionId: string; clientTurnId: string },
   ): Promise<unknown> {
     const socket = this.socket;
     if (
@@ -569,6 +577,7 @@ export class OctosUiClient {
     return new Promise<unknown>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.pending.delete(id);
+        if (turnStart) this.timedOutTurnStarts.set(id, turnStart);
         this.markRequestSettled(id);
         reject(new OctosUiRequestTimeoutError(method));
       }, timeoutMs);
@@ -578,6 +587,7 @@ export class OctosUiClient {
         resolve,
         reject,
         timeout,
+        ...(turnStart ? { turnStart } : {}),
       });
 
       try {
@@ -588,6 +598,18 @@ export class OctosUiClient {
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }
     });
+  }
+
+  private recordTurnIdAlias(
+    sessionId: string,
+    clientTurnId: string,
+    serverTurnId: string,
+  ): void {
+    this.turnIdAliases.set(serverTurnId, clientTurnId);
+    this.clientToServerTurnId.set(clientTurnId, serverTurnId);
+    if (this.pendingTurnAliases.get(sessionId) === clientTurnId) {
+      this.pendingTurnAliases.delete(sessionId);
+    }
   }
 
   openSession(params: SessionOpenParams): Promise<SessionOpenResult> {
@@ -741,26 +763,41 @@ export class OctosUiClient {
         : undefined);
     this.pendingTurnAliases.set(params.session_id, params.turn_id);
     try {
-      const result = await this.request(CORE_UI_METHODS.TURN_START, {
-        session_id: params.session_id,
-        input: text,
-        ...(effort ? { effort } : {}),
-        ...(media.length ? { media } : {}),
-        ...(params.grounding_mode
-          ? { grounding_mode: params.grounding_mode }
-          : {}),
-        ...(params.source_ids ? { source_ids: [...params.source_ids] } : {}),
-      });
+      const result = await this.request(
+        CORE_UI_METHODS.TURN_START,
+        {
+          session_id: params.session_id,
+          input: text,
+          ...(effort ? { effort } : {}),
+          ...(media.length ? { media } : {}),
+          ...(params.grounding_mode
+            ? { grounding_mode: params.grounding_mode }
+            : {}),
+          ...(params.source_ids ? { source_ids: [...params.source_ids] } : {}),
+        },
+        this.options.requestTimeoutMs,
+        { sessionId: params.session_id, clientTurnId: params.turn_id },
+      );
       if (isRecord(result) && typeof result.turn_id === "string") {
-        this.turnIdAliases.set(result.turn_id, params.turn_id);
-        this.clientToServerTurnId.set(params.turn_id, result.turn_id);
-      }
-      if (this.pendingTurnAliases.get(params.session_id) === params.turn_id) {
+        this.recordTurnIdAlias(
+          params.session_id,
+          params.turn_id,
+          result.turn_id,
+        );
+      } else if (
+        this.pendingTurnAliases.get(params.session_id) === params.turn_id
+      ) {
         this.pendingTurnAliases.delete(params.session_id);
       }
       return result;
     } catch (error) {
-      if (this.pendingTurnAliases.get(params.session_id) === params.turn_id) {
+      // A local timeout does not prove rejection: the server may still emit
+      // notifications or a late turn/start reply for this turn, so keep the
+      // pending alias until the server binds or rejects it, or the socket closes.
+      if (
+        !(error instanceof OctosUiRequestTimeoutError) &&
+        this.pendingTurnAliases.get(params.session_id) === params.turn_id
+      ) {
         this.pendingTurnAliases.delete(params.session_id);
       }
       throw error;
@@ -768,20 +805,52 @@ export class OctosUiClient {
   }
 
   getTurnState(params: TurnStateGetParams): Promise<TurnStateGetResult> {
-    const serverTurnId =
-      this.clientToServerTurnId.get(params.turn_id) ?? params.turn_id;
+    const slim = this.isSlimServer;
+    const waitingForStart =
+      slim && this.pendingTurnAliases.get(params.session_id) === params.turn_id;
     return this.validatedRequest(
       CORE_UI_METHODS.TURN_STATE_GET,
-      this.isSlimServer ? { session_id: params.session_id } : params,
+      slim ? { session_id: params.session_id } : params,
       async (value) => {
-        const result = (
-          await import("./turn-state.ts")
-        ).parseTurnStateGetResult(
+        const { parseTurnStateGetResult } = await import("./turn-state.ts");
+        let serverTurnId = this.clientToServerTurnId.get(params.turn_id);
+        if (
+          waitingForStart &&
+          isRecord(value) &&
+          value.state === undefined &&
+          typeof value.running === "boolean"
+        ) {
+          if (value.session_id !== params.session_id) return null;
+          const active =
+            value.running && typeof value.active_turn_id === "string"
+              ? value.active_turn_id
+              : undefined;
+          // A start reply or event can arrive while this snapshot is in flight.
+          // A stale snapshot cannot replace that binding or declare it complete.
+          if (
+            !serverTurnId &&
+            active &&
+            this.pendingTurnAliases.get(params.session_id) === params.turn_id &&
+            !this.turnIdAliases.has(active)
+          ) {
+            this.recordTurnIdAlias(params.session_id, params.turn_id, active);
+            serverTurnId = active;
+          }
+          if (!serverTurnId || serverTurnId !== active) {
+            return {
+              session_id: params.session_id,
+              turn_id: params.turn_id,
+              state: "unknown",
+              committed_seqs: [],
+            };
+          }
+        }
+        const result = parseTurnStateGetResult(
           value,
-          this.isSlimServer ? serverTurnId : undefined,
+          slim ? (serverTurnId ?? params.turn_id) : undefined,
         );
         if (!result || result.session_id !== params.session_id) return null;
-        if (this.isSlimServer) {
+        if (slim) {
           const normalizedTurnId =
             result.turn_id === serverTurnId ? params.turn_id : result.turn_id;
           return normalizedTurnId === params.turn_id
@@ -1605,6 +1674,27 @@ export class OctosUiClient {
     }
     const pending = this.pending.get(id);
     if (!pending) {
+      const timedOutStart = this.timedOutTurnStarts.get(id);
+      if (timedOutStart) {
+        this.timedOutTurnStarts.delete(id);
+        if (
+          frame.kind === "success" &&
+          isRecord(frame.value.result) &&
+          typeof frame.value.result.turn_id === "string"
+        ) {
+          this.recordTurnIdAlias(
+            timedOutStart.sessionId,
+            timedOutStart.clientTurnId,
+            frame.value.result.turn_id,
+          );
+        } else if (
+          frame.kind === "failure" &&
+          this.pendingTurnAliases.get(timedOutStart.sessionId) ===
+            timedOutStart.clientTurnId
+        ) {
+          this.pendingTurnAliases.delete(timedOutStart.sessionId);
+        }
+      }
       if (this.settledRequestIds.delete(id)) return;
       this.emitError(new Error(`Received response for unknown request ${id}`));
       return;
@@ -1647,8 +1737,7 @@ export class OctosUiClient {
       } else {
         const pending = this.pendingTurnAliases.get(sessionId);
         if (pending) {
-          this.turnIdAliases.set(rawTurnId, pending);
-          this.clientToServerTurnId.set(pending, rawTurnId);
+          this.recordTurnIdAlias(sessionId, pending, rawTurnId);
           turnId = pending;
         }
       }
@@ -1829,6 +1918,8 @@ export class OctosUiClient {
       pending.reject(error);
     }
     this.pending.clear();
+    this.pendingTurnAliases.clear();
+    this.timedOutTurnStarts.clear();
   }
 
   private markRequestSettled(id: string): void {
@@ -1836,7 +1927,10 @@ export class OctosUiClient {
     this.settledRequestOrder.push(id);
     while (this.settledRequestOrder.length > 128) {
       const expired = this.settledRequestOrder.shift();
-      if (expired) this.settledRequestIds.delete(expired);
+      if (expired) {
+        this.settledRequestIds.delete(expired);
+        this.timedOutTurnStarts.delete(expired);
+      }
     }
   }
 

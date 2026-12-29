@@ -435,7 +435,8 @@ export function createQueueBackedTurnController(options: {
         // the ACK was still missing; then the timeout says nothing new.
         if (locallyStartedTurn?.turnId !== turn.turnId) return;
         // Missing ACKs and transport failures cannot prove rejection. Keep
-        // the turn and FIFO until explicit lifecycle evidence arrives.
+        // the turn and FIFO until explicit lifecycle evidence arrives, and
+        // expose lifecycle recovery so the user is never trapped on Starting…
         timedOutStartTurnId = turn.turnId;
         dependenciesRef.current.setTimeline((current) =>
           addSystemMessage(
@@ -449,6 +450,13 @@ export function createQueueBackedTurnController(options: {
             failureFacts(reason, { turnId: turn.turnId }),
           ),
         );
+        publishRecovery({
+          turnId: turn.turnId,
+          phase: dependenciesRef.current.canGetTurnState?.()
+            ? "unknown"
+            : "unavailable",
+          message: errorMessage(reason),
+        });
         return;
       }
       if (
@@ -763,24 +771,27 @@ export function createQueueBackedTurnController(options: {
     const active = queue.snapshot().active;
     return Boolean(
       !turn.kind &&
-        !turn.media?.length &&
-        !turn.onCompleted &&
-        !recovery &&
-        current.followUp &&
-        current.canFollowUp?.() !== false &&
-        current.client() &&
-        current.sessionId() &&
-        active &&
-        !active.kind &&
-        attemptedTurns.has(active.turnId) &&
-        dispatchingTurnId === null &&
-        current.canStart() &&
-        !interruptingTurnId,
+      !turn.media?.length &&
+      !turn.onCompleted &&
+      !recovery &&
+      current.followUp &&
+      current.canFollowUp?.() !== false &&
+      current.client() &&
+      current.sessionId() &&
+      active &&
+      !active.kind &&
+      attemptedTurns.has(active.turnId) &&
+      dispatchingTurnId === null &&
+      current.canStart() &&
+      !interruptingTurnId,
     );
   };
 
-  const pendingFollowUps: Array<{ id: string; ownerTurnId: string; text: string }> =
-    [];
+  const pendingFollowUps: Array<{
+    id: string;
+    ownerTurnId: string;
+    text: string;
+  }> = [];
 
   const followUpQueued = (turnId: string, expectedTurnId: string): boolean => {
     const current = dependenciesRef.current;
@@ -818,11 +829,7 @@ export function createQueueBackedTurnController(options: {
         const idx = pendingFollowUps.findIndex((item) => item.id === markerId);
         if (idx >= 0) pendingFollowUps.splice(idx, 1);
         restageSteers([candidate]);
-        reportSteer(
-          candidate,
-          "Follow-up returned to local queue",
-          text,
-        );
+        reportSteer(candidate, "Follow-up returned to local queue", text);
       }
     })();
     return true;
