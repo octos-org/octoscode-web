@@ -193,6 +193,26 @@ describe("Enterprise NotebookLM UI components", () => {
     expect(egressHtml).toContain("Cloud route: OpenRouter");
     expect(egressHtml).toContain("Switch to Sources only");
     expect(egressHtml).toContain("Deselect sensitive sources");
+
+    const skillConflictHtml = renderToStaticMarkup(
+      <GroundingBar
+        mode="strict_sources"
+        sources={SAMPLE_SOURCES}
+        selectedCount={2}
+        totalCount={2}
+        noteCount={0}
+        selectedSkills={["pptx"]}
+        readOnlyPermission
+        onModeChange={() => undefined}
+        onOpenSources={() => undefined}
+        onOpenNotes={() => undefined}
+      />,
+    );
+    expect(skillConflictHtml).toContain("pptx cannot load");
+    expect(skillConflictHtml).toContain("Switch to Sources + tools");
+    expect(skillConflictHtml).toContain(
+      "Read-only permission disables writing files",
+    );
   });
 
   it("computes highest sensitivity and renders NotebookGuide empty & populated states", () => {

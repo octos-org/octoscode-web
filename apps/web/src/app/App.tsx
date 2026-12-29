@@ -6227,6 +6227,25 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const skillSelected = (name: string) =>
     (notebook.composingResearch && name === DEEP_RESEARCH_PRESET.skillName) ||
     draft.split("\n").includes(skillInstruction(name));
+  const selectedDraftSkills = (() => {
+    const template = skillInstruction("__OCTOS_SKILL__");
+    const [prefix = "", suffix = ""] = template.split("__OCTOS_SKILL__");
+    const found: string[] = [];
+    for (const rawLine of draft.split("\n")) {
+      const line = rawLine.trim();
+      if (
+        line.startsWith(prefix) &&
+        line.endsWith(suffix) &&
+        line.length > prefix.length + suffix.length
+      ) {
+        const name = line
+          .slice(prefix.length, suffix.length ? -suffix.length : undefined)
+          .trim();
+        if (name && !found.includes(name)) found.push(name);
+      }
+    }
+    return found;
+  })();
   const openComposerConnectors = () => {
     setSettingsSection("connectors");
     setSettingsOpen(true);
@@ -8434,6 +8453,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           onOpenNotes={() => showPanel("notes")}
                           onDeselectSensitive={() =>
                             void notebook.deselectSensitiveSources()
+                          }
+                          selectedSkills={selectedDraftSkills}
+                          readOnlyPermission={
+                            currentPermission?.mode === "read_only"
                           }
                         />
                       </Suspense>

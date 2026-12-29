@@ -3138,6 +3138,11 @@ const catalog: Readonly<Record<string, string>> = {
     "当前未启用任何来源——请添加或勾选来源，或切换为标准模式。",
   "Add sources": "添加来源",
   "Switch to Standard": "切换为标准模式",
+  "Switch to Sources + tools": "切换为来源 + 工具",
+  "Sources only disables tools and skills ({skills} cannot load). Switch to Sources + tools or Standard to run this skill.":
+    "仅基于来源模式已禁用工具与技能（{skills} 无法加载）。请切换为「来源 + 工具」或「标准模式」以运行该技能。",
+  "Read-only permission disables writing files and skill workflows. Switch permission to Sandbox or Full to save reports or PPTX files.":
+    "只读权限已禁用文件写入与技能工作流。如需保存报告或 PPTX 文件，请将权限切换为沙箱或完全访问。",
   "{level} sources are active on an external cloud route. Use a local/OASP route or deselect sensitive sources.":
     "已启用“{level}”级别来源，但当前处于外部云端线路。建议切换本地 / OASP 线路或取消勾选敏感来源。",
   "{level} sources are active — external tools or open generation may expose source context.":

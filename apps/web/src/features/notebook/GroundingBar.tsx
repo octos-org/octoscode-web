@@ -41,6 +41,8 @@ interface GroundingBarProps {
   onToggleGuide?: (() => void) | undefined;
   guideOpen?: boolean | undefined;
   onDeselectSensitive?: (() => void) | undefined;
+  selectedSkills?: readonly string[] | undefined;
+  readOnlyPermission?: boolean | undefined;
 }
 
 /**
@@ -65,6 +67,8 @@ export function GroundingBar({
   onToggleGuide,
   guideOpen = false,
   onDeselectSensitive,
+  selectedSkills = [],
+  readOnlyPermission = false,
 }: GroundingBarProps) {
   const t = useUiText();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -104,6 +108,10 @@ export function GroundingBar({
   const topSensitivity = highestSensitivity(activeSources);
   const sensitiveActive = isSensitiveLabel(topSensitivity ?? undefined);
   const zeroSourceStrict = mode === "strict_sources" && selectedCount === 0;
+  const strictSkillConflict =
+    mode === "strict_sources" && selectedSkills.length > 0;
+  const readOnlySkillConflict =
+    readOnlyPermission && (composingResearch || selectedSkills.length > 0);
   const egressRisk =
     sensitiveActive && (mode !== "strict_sources" || modelLocality === "cloud");
 
@@ -282,6 +290,45 @@ export function GroundingBar({
               {t("Switch to Standard")}
             </button>
           </div>
+        </div>
+      ) : null}
+
+      {strictSkillConflict ? (
+        <div className={styles.warnBanner} role="status">
+          <span className={styles.warnCopy}>
+            <AlertTriangleIcon size={14} />
+            {t(
+              "Sources only disables tools and skills ({skills} cannot load). Switch to Sources + tools or Standard to run this skill.",
+              { skills: selectedSkills.join(", ") },
+            )}
+          </span>
+          <div className={styles.warnActions}>
+            <button
+              type="button"
+              className={styles.warnBtn}
+              onClick={() => onModeChange("hybrid")}
+            >
+              {t("Switch to Sources + tools")}
+            </button>
+            <button
+              type="button"
+              className={styles.warnBtn}
+              onClick={() => onModeChange("open")}
+            >
+              {t("Switch to Standard")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {readOnlySkillConflict ? (
+        <div className={styles.warnBanner} role="status">
+          <span className={styles.warnCopy}>
+            <AlertTriangleIcon size={14} />
+            {t(
+              "Read-only permission disables writing files and skill workflows. Switch permission to Sandbox or Full to save reports or PPTX files.",
+            )}
+          </span>
         </div>
       ) : null}
 
