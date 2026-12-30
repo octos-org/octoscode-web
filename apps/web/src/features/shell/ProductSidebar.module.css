@@ -5,12 +5,22 @@
  * See ../../../../../THIRD_PARTY_NOTICES.md.
  */
 
+/* Questions and approvals are portalled to the body. Only a docked sidebar
+   occupies space beside them. The mobile drawer is outside the grid. */
+body:has(:global(.workspace-grid) > .root) {
+  --workspace-nav-width: clamp(264px, 22vw, 332px);
+}
+
+body:has(:global(.workspace-grid) > .collapsed) {
+  --workspace-nav-width: 56px;
+}
+
 .root {
   --sidebar-inline-padding: 12px;
   display: flex;
   flex: none;
   flex-direction: column;
-  width: clamp(264px, 22vw, 332px);
+  width: var(--workspace-nav-width, 100%);
   max-width: 100%;
   min-width: 0;
   height: 100%;
@@ -27,7 +37,6 @@
 }
 
 .collapsed {
-  width: 56px;
   padding: 18px 10px 6px;
 }
 

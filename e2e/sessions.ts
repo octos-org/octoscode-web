@@ -83,7 +83,9 @@ export const composer = (page: Page): Locator =>
 /** Types `text` and sends it, or queues it behind a running turn. */
 export async function sendPrompt(page: Page, text: string): Promise<void> {
   await composer(page).fill(text);
-  await page.getByRole("button", { name: /^(Send|Queue) prompt$/ }).click();
+  await page
+    .getByRole("button", { name: /^(Send prompt|Queue for next turn)$/ })
+    .click();
 }
 
 /** Opens Settings from the sidebar, on `section` when one is named. */

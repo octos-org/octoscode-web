@@ -84,7 +84,7 @@ test("workspace pages and search dialogs have no serious or critical accessibili
   await connect(page);
   await check("Workspace");
   const sidebar = productNavigation(page);
-  for (const name of ["Discover", "Recent outputs"]) {
+  for (const name of ["Plugins", "Space"]) {
     await sidebar.getByRole("button", { name, exact: true }).click();
     await expect(
       page.getByRole("heading", { name, exact: true }).first(),
