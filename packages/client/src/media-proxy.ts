@@ -44,6 +44,8 @@ export interface VideoJobRecord {
   seconds: number;
   status: VideoJobStatus;
   oasp_task_id?: string | null;
+  progress?: number | null;
+  stage?: string | null;
   video?: VideoRecord | null;
   error?: string | null;
   created_at: number;
@@ -155,6 +157,38 @@ export interface MediaDraftResult {
   text: string;
 }
 
+export interface PodcastStreamTurnEvent {
+  index: number;
+  total_turns: number;
+  speaker: string;
+  voice: string;
+  text: string;
+  duration_sec: number;
+  mime_type: string;
+  blob: Blob;
+}
+
+export interface PodcastStreamOptions {
+  turns: PodcastTurnInput[];
+  pause_ms?: number;
+  response_format?: "mp3" | "wav";
+  title?: string;
+  host_a_label?: string;
+  host_b_label?: string;
+  signal?: AbortSignal;
+  onStarted?: (info: {
+    total_turns: number;
+    title: string;
+    pause_ms: number;
+  }) => void;
+  onTurn?: (turn: PodcastStreamTurnEvent) => void;
+}
+
+export interface VideoJobsSubscription {
+  cancelJob: (id: string) => void;
+  close: () => void;
+}
+
 export interface MediaProxyCommands {
   capabilities: (signal?: AbortSignal) => Promise<MediaCapabilities>;
   draftMedia: (input: MediaDraftInput) => Promise<MediaDraftResult>;
@@ -182,6 +216,7 @@ export interface MediaProxyCommands {
     host_b_label?: string;
     signal?: AbortSignal;
   }) => Promise<PodcastResult>;
+  streamPodcast: (input: PodcastStreamOptions) => Promise<PodcastResult>;
   listPodcasts: (signal?: AbortSignal) => Promise<PodcastRecord[]>;
   renamePodcast: (
     id: string,
@@ -195,6 +230,11 @@ export interface MediaProxyCommands {
   listVideoJobs: (signal?: AbortSignal) => Promise<VideoJobRecord[]>;
   getVideoJob: (id: string, signal?: AbortSignal) => Promise<VideoJobRecord>;
   cancelVideoJob: (id: string, signal?: AbortSignal) => Promise<VideoJobRecord>;
+  subscribeVideoJobs: (handlers: {
+    onSnapshot?: (jobs: VideoJobRecord[]) => void;
+    onUpdate?: (job: VideoJobRecord) => void;
+    onStateChange?: (connected: boolean) => void;
+  }) => VideoJobsSubscription;
   deleteVideo: (id: string, signal?: AbortSignal) => Promise<void>;
   fetchMediaBlob: (handle: string, signal?: AbortSignal) => Promise<Blob>;
 }
@@ -211,12 +251,30 @@ async function readErrorMessage(response: Response): Promise<string> {
   return `Media request failed with HTTP ${response.status}`;
 }
 
+function decodeBase64Blob(base64: string, mimeType: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
 export function createMediaProxyCommands(options: {
   endpoint: string;
   token?: string;
   fetch?: typeof fetch;
 }): MediaProxyCommands {
   const api = (route: string) => serverApiUrl(options.endpoint, route);
+  const wsApi = (route: string): string => {
+    const url = api(route);
+    url.protocol = url.protocol.replace(/^http(s?):$/, "ws$1:");
+    return url.toString();
+  };
+  const wsProtocols = (): string[] | undefined => {
+    const token = options.token?.trim();
+    return token ? ["octos.bearer", token] : undefined;
+  };
 
   async function requestJson<T>(route: string, init: RequestInit): Promise<T> {
     const response = await serverFetch(options, api(route), init);
@@ -315,6 +373,185 @@ export function createMediaProxyCommands(options: {
           save: true,
         }),
         ...(signal ? { signal } : {}),
+      });
+    },
+
+    streamPodcast({
+      turns,
+      pause_ms,
+      response_format,
+      title,
+      host_a_label,
+      host_b_label,
+      signal,
+      onStarted,
+      onTurn,
+    }) {
+      return new Promise<PodcastResult>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        const protos = wsProtocols();
+        const ws = protos
+          ? new WebSocket(wsApi("audio/podcast/ws"), protos)
+          : new WebSocket(wsApi("audio/podcast/ws"));
+        let settled = false;
+
+        const cleanup = () => {
+          signal?.removeEventListener("abort", onAbort);
+        };
+        const finishOk = (res: PodcastResult) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          try {
+            ws.close();
+          } catch {
+            // ignore close failure
+          }
+          resolve(res);
+        };
+        const finishErr = (err: Error) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          try {
+            ws.close();
+          } catch {
+            // ignore close failure
+          }
+          reject(err);
+        };
+        const onAbort = () => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send(JSON.stringify({ type: "podcast.cancel" }));
+            } catch {
+              // ignore send failure
+            }
+          }
+          finishErr(new DOMException("Aborted", "AbortError"));
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
+
+        ws.addEventListener("open", () => {
+          if (settled) return;
+          ws.send(
+            JSON.stringify({
+              type: "podcast.start",
+              turns,
+              pause_ms: pause_ms ?? 320,
+              response_format: response_format ?? "mp3",
+              title,
+              ...(host_a_label ? { host_a_label } : {}),
+              ...(host_b_label ? { host_b_label } : {}),
+              save: true,
+            }),
+          );
+        });
+
+        ws.addEventListener("message", (event) => {
+          if (settled || typeof event.data !== "string") return;
+          let msg: Record<string, unknown>;
+          try {
+            msg = JSON.parse(event.data) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+          const kind = typeof msg.type === "string" ? msg.type : "";
+          if (kind === "podcast.started") {
+            onStarted?.({
+              total_turns:
+                typeof msg.total_turns === "number"
+                  ? msg.total_turns
+                  : turns.length,
+              title: typeof msg.title === "string" ? msg.title : (title ?? ""),
+              pause_ms:
+                typeof msg.pause_ms === "number"
+                  ? msg.pause_ms
+                  : (pause_ms ?? 320),
+            });
+          } else if (kind === "podcast.turn") {
+            const b64 =
+              typeof msg.audio_base64 === "string" ? msg.audio_base64 : "";
+            if (!b64) return;
+            const mimeType =
+              typeof msg.mime_type === "string" && msg.mime_type
+                ? msg.mime_type
+                : "audio/wav";
+            onTurn?.({
+              index: typeof msg.index === "number" ? msg.index : 0,
+              total_turns:
+                typeof msg.total_turns === "number"
+                  ? msg.total_turns
+                  : turns.length,
+              speaker: typeof msg.speaker === "string" ? msg.speaker : "Host A",
+              voice: typeof msg.voice === "string" ? msg.voice : "",
+              text: typeof msg.text === "string" ? msg.text : "",
+              duration_sec:
+                typeof msg.duration_sec === "number" ? msg.duration_sec : 0,
+              mime_type: mimeType,
+              blob: decodeBase64Blob(b64, mimeType),
+            });
+          } else if (kind === "podcast.completed") {
+            const record = msg.podcast as PodcastRecord | undefined;
+            const resolvedId = typeof msg.id === "string" ? msg.id : record?.id;
+            const resolvedSize =
+              typeof msg.size_bytes === "number"
+                ? msg.size_bytes
+                : record?.size_bytes;
+            const resolvedDuration =
+              typeof msg.duration_sec === "number"
+                ? msg.duration_sec
+                : record?.duration_sec;
+            finishOk({
+              ok: true,
+              ...(resolvedId !== undefined ? { id: resolvedId } : {}),
+              handle:
+                typeof msg.handle === "string"
+                  ? msg.handle
+                  : (record?.handle ?? ""),
+              filename:
+                typeof msg.filename === "string"
+                  ? msg.filename
+                  : (record?.filename ?? ""),
+              mime_type:
+                typeof msg.mime_type === "string"
+                  ? msg.mime_type
+                  : (record?.mime_type ?? "audio/mpeg"),
+              ...(resolvedSize !== undefined
+                ? { size_bytes: resolvedSize }
+                : {}),
+              ...(resolvedDuration !== undefined
+                ? { duration_sec: resolvedDuration }
+                : {}),
+              turn_count:
+                typeof msg.turn_count === "number"
+                  ? msg.turn_count
+                  : (record?.turn_count ?? turns.length),
+              ...(record ? { podcast: record } : {}),
+            });
+          } else if (kind === "podcast.cancelled") {
+            finishErr(new DOMException("Aborted", "AbortError"));
+          } else if (kind === "podcast.error") {
+            const detail =
+              typeof msg.error === "string" && msg.error
+                ? msg.error
+                : "Podcast streaming synthesis failed";
+            finishErr(new Error(detail));
+          }
+        });
+
+        ws.addEventListener("error", () => {
+          finishErr(new Error("Podcast WebSocket connection failed"));
+        });
+
+        ws.addEventListener("close", () => {
+          if (!settled) {
+            finishErr(new Error("Podcast WebSocket closed before completion"));
+          }
+        });
       });
     },
 
@@ -421,6 +658,84 @@ export function createMediaProxyCommands(options: {
       );
       if (!data.job) throw new Error("Server did not return cancelled job");
       return data.job;
+    },
+
+    subscribeVideoJobs({ onSnapshot, onUpdate, onStateChange }) {
+      let closed = false;
+      let socket: WebSocket | null = null;
+      let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+      let retryMs = 1000;
+
+      const connect = () => {
+        if (closed) return;
+        const protos = wsProtocols();
+        const ws = protos
+          ? new WebSocket(wsApi("videos/jobs/ws"), protos)
+          : new WebSocket(wsApi("videos/jobs/ws"));
+        socket = ws;
+
+        ws.addEventListener("open", () => {
+          if (closed) {
+            ws.close();
+            return;
+          }
+          retryMs = 1000;
+          onStateChange?.(true);
+        });
+
+        ws.addEventListener("message", (event) => {
+          if (closed || typeof event.data !== "string") return;
+          let msg: Record<string, unknown>;
+          try {
+            msg = JSON.parse(event.data) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+          if (msg.type === "jobs.snapshot" && Array.isArray(msg.jobs)) {
+            onSnapshot?.(msg.jobs as VideoJobRecord[]);
+          } else if (msg.type === "job.update" && msg.job) {
+            onUpdate?.(msg.job as VideoJobRecord);
+          }
+        });
+
+        ws.addEventListener("close", () => {
+          if (socket === ws) socket = null;
+          onStateChange?.(false);
+          if (closed) return;
+          const wait = retryMs;
+          retryMs = Math.min(retryMs * 2, 5000);
+          reconnectTimer = setTimeout(connect, wait);
+        });
+
+        ws.addEventListener("error", () => {
+          // Close event handles reconnect scheduling.
+        });
+      };
+
+      connect();
+
+      return {
+        cancelJob(id: string) {
+          if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "job.cancel", id }));
+          }
+        },
+        close() {
+          closed = true;
+          if (reconnectTimer !== null) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+          if (socket) {
+            try {
+              socket.close();
+            } catch {
+              // ignore close failure
+            }
+            socket = null;
+          }
+        },
+      };
     },
 
     async deleteVideo(id, signal) {

@@ -15,6 +15,7 @@ import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 import type {
   MagiResolution,
   VideoJobRecord,
+  VideoJobsSubscription,
   VideoModel,
   VideoRecord,
   VideoSrMode,
@@ -984,96 +985,119 @@ export function VideoStudioView({
     [client, t],
   );
 
-  const pollJob = useCallback(
-    async (initialJob: VideoJobRecord, controller: AbortController) => {
-      activeJobIdRef.current = initialJob.id;
-      setActiveJob(initialJob);
-      setGenerating(true);
-      try {
-        const api = await client.mediaProxyCommands();
-        let current = initialJob;
-        while (
-          !controller.signal.aborted &&
-          (current.status === "queued" ||
-            current.status === "running" ||
-            current.status === "downloading")
-        ) {
-          await new Promise<void>((resolve) => {
-            const timer = window.setTimeout(resolve, 2000);
-            controller.signal.addEventListener(
-              "abort",
-              () => {
-                window.clearTimeout(timer);
-                resolve();
-              },
-              { once: true },
-            );
-          });
-          if (controller.signal.aborted) break;
-          current = await api.getVideoJob(initialJob.id, controller.signal);
-          setActiveJob(current);
-        }
-        if (controller.signal.aborted) return;
-        if (current.status === "completed" && current.video) {
-          const created = current.video;
-          const blob = await api.fetchMediaBlob(
-            created.handle,
-            controller.signal,
-          );
-          const url = URL.createObjectURL(blob);
-          urlsRef.current[created.id] = url;
-          setVideoUrls((prev) => ({ ...prev, [created.id]: url }));
-          setVideos((prev) => [
-            created,
-            ...prev.filter((item) => item.id !== created.id),
-          ]);
-          setSelectedId(created.id);
-        } else if (current.status === "failed") {
-          setError(current.error || t("Video generation failed"));
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error ? err.message : t("Video generation failed"),
-          );
-        }
-      } finally {
-        if (abortRef.current === controller) abortRef.current = null;
-        if (activeJobIdRef.current === initialJob.id) {
+  const jobSubRef = useRef<VideoJobsSubscription | null>(null);
+  const completedJobIdsRef = useRef<Set<string>>(new Set());
+
+  const handleVideoJobUpdate = useCallback(
+    (job: VideoJobRecord) => {
+      if (
+        job.status === "queued" ||
+        job.status === "running" ||
+        job.status === "downloading"
+      ) {
+        activeJobIdRef.current = job.id;
+        setActiveJob(job);
+        setGenerating(true);
+        return;
+      }
+
+      const isTracked = activeJobIdRef.current === job.id;
+      if (job.status === "completed" && job.video) {
+        const created = job.video;
+        if (isTracked) {
           activeJobIdRef.current = null;
           setActiveJob(null);
           setGenerating(false);
         }
+        if (completedJobIdsRef.current.has(job.id)) return;
+        completedJobIdsRef.current.add(job.id);
+        setVideos((prev) => [
+          created,
+          ...prev.filter((item) => item.id !== created.id),
+        ]);
+        if (isTracked) {
+          setSelectedId(created.id);
+        }
+        if (!urlsRef.current[created.id]) {
+          void client
+            .mediaProxyCommands()
+            .then((api) => api.fetchMediaBlob(created.handle))
+            .then((blob) => {
+              const url = URL.createObjectURL(blob);
+              urlsRef.current[created.id] = url;
+              setVideoUrls((prev) => ({ ...prev, [created.id]: url }));
+            })
+            .catch(() => {
+              // On-demand player effect retries fetch when selected.
+            });
+        }
+        return;
+      }
+
+      if (isTracked) {
+        if (job.status === "failed") {
+          setError(job.error || t("Video generation failed"));
+        }
+        activeJobIdRef.current = null;
+        setActiveJob(null);
+        setGenerating(false);
       }
     },
     [client, t],
   );
 
-  const reattachActiveJob = useCallback(async () => {
-    if (activeJobIdRef.current) return;
-    try {
-      const api = await client.mediaProxyCommands();
-      const jobs = await api.listVideoJobs();
+  const handleVideoJobsSnapshot = useCallback(
+    (jobs: VideoJobRecord[]) => {
       const live = jobs.find(
         (j) =>
           j.status === "queued" ||
           j.status === "running" ||
           j.status === "downloading",
       );
-      if (live && !activeJobIdRef.current) {
-        const controller = new AbortController();
-        abortRef.current = controller;
-        void pollJob(live, controller);
+      if (live) {
+        handleVideoJobUpdate(live);
+        return;
       }
-    } catch {
-      // Ignore if server does not advertise /api/videos/jobs yet
-    }
-  }, [client, pollJob]);
+      const trackedId = activeJobIdRef.current;
+      if (trackedId) {
+        const settled = jobs.find((j) => j.id === trackedId);
+        if (settled) {
+          handleVideoJobUpdate(settled);
+        } else {
+          activeJobIdRef.current = null;
+          setActiveJob(null);
+          setGenerating(false);
+        }
+      }
+    },
+    [handleVideoJobUpdate],
+  );
 
   useEffect(() => {
     void loadGallery(false);
-    void reattachActiveJob();
-  }, [loadGallery, reattachActiveJob]);
+  }, [loadGallery]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void client
+      .mediaProxyCommands()
+      .then((api) => {
+        if (cancelled) return;
+        const sub = api.subscribeVideoJobs({
+          onSnapshot: handleVideoJobsSnapshot,
+          onUpdate: handleVideoJobUpdate,
+        });
+        jobSubRef.current = sub;
+      })
+      .catch(() => {
+        // Ignore if client transport is not connected yet.
+      });
+    return () => {
+      cancelled = true;
+      jobSubRef.current?.close();
+      jobSubRef.current = null;
+    };
+  }, [client, handleVideoJobsSnapshot, handleVideoJobUpdate]);
 
   useEffect(() => {
     let activeCap = true;
@@ -1101,20 +1125,18 @@ export function VideoStudioView({
   useEffect(() => {
     if (active && !wasActiveRef.current) {
       void loadGallery(true);
-      void reattachActiveJob();
     }
     wasActiveRef.current = active;
-  }, [active, loadGallery, reattachActiveJob]);
+  }, [active, loadGallery]);
 
   useEffect(() => {
     if (!active) return;
     const onFocus = () => {
       void loadGallery(true);
-      void reattachActiveJob();
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [active, loadGallery, reattachActiveJob]);
+  }, [active, loadGallery]);
 
   const activeVideo =
     videos.find((v) => v.id === selectedId) ?? videos[0] ?? null;
@@ -1182,7 +1204,8 @@ export function VideoStudioView({
             }),
         signal: controller.signal,
       });
-      await pollJob(job, controller);
+      if (abortRef.current === controller) abortRef.current = null;
+      handleVideoJobUpdate(job);
     } catch (err) {
       if (!controller.signal.aborted) {
         setError(
@@ -1201,6 +1224,7 @@ export function VideoStudioView({
     setActiveJob(null);
     setGenerating(false);
     if (jobId) {
+      jobSubRef.current?.cancelJob(jobId);
       try {
         const api = await client.mediaProxyCommands();
         await api.cancelVideoJob(jobId);
@@ -2168,9 +2192,21 @@ export function VideoStudioView({
                             : zh
                               ? "生成视频中"
                               : "Rendering";
+                      const pct =
+                        typeof activeJob?.progress === "number" &&
+                        activeJob.progress > 0 &&
+                        activeJob.progress <= 1
+                          ? ` ${Math.round(activeJob.progress * 100)}%`
+                          : "";
+                      const stageDetail =
+                        activeJob?.stage &&
+                        activeJob.stage !== "downloading" &&
+                        activeJob.stage !== "completed"
+                          ? ` · ${activeJob.stage}`
+                          : "";
                       return zh
-                        ? `正在通过 OASP 网关由 ${activeModelLabel} ${stageLabel}… (${elapsedSec}s)`
-                        : `${stageLabel} with ${activeModelLabel} via OASP… (${elapsedSec}s)`;
+                        ? `正在通过 OASP WS 由 ${activeModelLabel} ${stageLabel}${pct}${stageDetail}… (${elapsedSec}s)`
+                        : `${stageLabel} with ${activeModelLabel} via OASP WS${pct}${stageDetail}… (${elapsedSec}s)`;
                     })()}
                   </strong>
                   <span className={styles.renderingMeta}>

@@ -110,6 +110,30 @@ export interface PodcastStudioViewProps {
 }
 
 const SPEED_OPTIONS = [1, 1.25, 1.5, 2, 0.8] as const;
+const STREAMING_EPISODE_ID = "__streaming_podcast__";
+
+interface StreamTurnAudio {
+  index: number;
+  url: string;
+  durationSec: number;
+  startOffsetSec: number;
+}
+
+interface LiveStreamingPodcast {
+  id: string;
+  title: string;
+  hostALabel: string;
+  hostBLabel: string;
+  pauseMs: number;
+  turns: PodcastTurnInput[];
+  totalTurns: number;
+  readyCount: number;
+  readyDurationSec: number;
+  currentTurnIdx: number;
+  waitingForTurn: boolean;
+  createdAt: number;
+  completedRecord?: PodcastRecord;
+}
 
 const REFINE_CHIPS = [
   {
@@ -548,10 +572,25 @@ export function PodcastStudioView({
   const [generatingJob, setGeneratingJob] = useState<{
     title: string;
     turnCount: number;
+    readyTurns: number;
     hostALabel: string;
     hostBLabel: string;
     format: "mp3" | "wav";
   } | null>(null);
+  const [streamEpisode, setStreamEpisode] =
+    useState<LiveStreamingPodcast | null>(null);
+  const streamTurnsRef = useRef<Map<number, StreamTurnAudio>>(new Map());
+  const streamCurrentIdxRef = useRef<number>(-1);
+  const streamWaitingRef = useRef<boolean>(false);
+  const streamPauseTimerRef = useRef<number | null>(null);
+  const streamMetaRef = useRef<{
+    pauseMs: number;
+    totalTurns: number;
+    completedRecord?: PodcastRecord;
+    completedUrl?: string;
+  } | null>(null);
+  const playingIdRef = useRef<string | null>(null);
+  playingIdRef.current = playingId;
 
   useEffect(() => {
     if (!focusStudioNonce) return;
@@ -879,9 +918,28 @@ export function PodcastStudioView({
     }
   }, [initialSeed?.nonce]);
 
+  const clearStreamPauseTimer = useCallback(() => {
+    if (streamPauseTimerRef.current !== null) {
+      window.clearTimeout(streamPauseTimerRef.current);
+      streamPauseTimerRef.current = null;
+    }
+  }, []);
+
+  const revokeStreamTurns = useCallback(() => {
+    clearStreamPauseTimer();
+    for (const seg of streamTurnsRef.current.values()) {
+      URL.revokeObjectURL(seg.url);
+    }
+    streamTurnsRef.current.clear();
+    streamCurrentIdxRef.current = -1;
+    streamWaitingRef.current = false;
+    streamMetaRef.current = null;
+  }, [clearStreamPauseTimer]);
+
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      revokeStreamTurns();
       for (const url of Object.values(urlsRef.current)) {
         URL.revokeObjectURL(url);
       }
@@ -896,7 +954,7 @@ export function PodcastStudioView({
       }
       cloneStreamRef.current?.getTracks().forEach((tr) => tr.stop());
     };
-  }, []);
+  }, [revokeStreamTurns]);
 
   useEffect(() => {
     if (!generating) {
@@ -937,9 +995,11 @@ export function PodcastStudioView({
         applyDefaultHosts(voiceList);
         setPodcasts(podcastList);
         setSelectedId((cur) =>
-          cur && podcastList.some((p) => p.id === cur)
+          cur === STREAMING_EPISODE_ID
             ? cur
-            : (podcastList[0]?.id ?? null),
+            : cur && podcastList.some((p) => p.id === cur)
+              ? cur
+              : (podcastList[0]?.id ?? null),
         );
         if (!silent && podcastList.length === 0) {
           setStageMode("studio");
@@ -1025,33 +1085,190 @@ export function PodcastStudioView({
     return list;
   }, [podcasts, searchQuery, langFilter, sortBy]);
 
+  const streamingVirtualRecord: PodcastRecord | null = useMemo(() => {
+    if (!streamEpisode) return null;
+    return {
+      id: STREAMING_EPISODE_ID,
+      title: streamEpisode.title,
+      handle: "",
+      filename: `${streamEpisode.title}.wav`,
+      mime_type: "audio/wav",
+      size_bytes: 0,
+      duration_sec: streamEpisode.readyDurationSec,
+      turn_count: streamEpisode.totalTurns,
+      host_a_label: streamEpisode.hostALabel,
+      host_b_label: streamEpisode.hostBLabel,
+      turns: streamEpisode.turns,
+      created_at: streamEpisode.createdAt,
+    };
+  }, [streamEpisode]);
+
   const activeEpisode =
-    podcasts.find((p) => p.id === selectedId) ?? podcasts[0] ?? null;
+    selectedId === STREAMING_EPISODE_ID && streamingVirtualRecord
+      ? streamingVirtualRecord
+      : (podcasts.find((p) => p.id === selectedId) ??
+        streamingVirtualRecord ??
+        podcasts[0] ??
+        null);
+  const isViewingStreaming =
+    activeEpisode?.id === STREAMING_EPISODE_ID && streamEpisode !== null;
 
   const activeUrl = activeEpisode ? audioUrls[activeEpisode.id] : undefined;
-  const activeDuration =
-    activeEpisode && playingId === activeEpisode.id && audioDuration > 0
+  const activeDuration = isViewingStreaming
+    ? Math.max(streamEpisode.readyDurationSec, 1)
+    : activeEpisode && playingId === activeEpisode.id && audioDuration > 0
       ? audioDuration
       : (activeEpisode?.duration_sec ?? 0);
-  const activeTime =
-    activeEpisode && playingId === activeEpisode.id ? currentTime : 0;
+  const activeTime = isViewingStreaming
+    ? playingId === STREAMING_EPISODE_ID
+      ? (streamTurnsRef.current.get(streamEpisode.currentTurnIdx)
+          ?.startOffsetSec ?? 0) + currentTime
+      : 0
+    : activeEpisode && playingId === activeEpisode.id
+      ? currentTime
+      : 0;
 
-  const timedTurns = useMemo(
-    () =>
-      activeEpisode
-        ? estimateTurnTimestamps(activeEpisode.turns, activeDuration)
-        : [],
-    [activeEpisode, activeDuration],
-  );
+  const timedTurns = useMemo(() => {
+    if (!activeEpisode) return [];
+    if (isViewingStreaming && streamEpisode) {
+      let runningSec = 0;
+      const pauseSec = streamEpisode.pauseMs / 1000;
+      return activeEpisode.turns.map((turn, idx) => {
+        const ready = streamTurnsRef.current.get(idx);
+        const startSec = ready ? ready.startOffsetSec : runningSec;
+        const dur = ready ? ready.durationSec : 0;
+        const endSec = startSec + dur;
+        runningSec = endSec + (dur > 0 ? pauseSec : 0);
+        return { turn, startSec, endSec };
+      });
+    }
+    return estimateTurnTimestamps(activeEpisode.turns, activeDuration);
+  }, [activeEpisode, activeDuration, isViewingStreaming, streamEpisode]);
 
   const activeTurnIndex = useMemo(() => {
+    if (isViewingStreaming && streamEpisode) {
+      return playingId === STREAMING_EPISODE_ID
+        ? streamEpisode.currentTurnIdx
+        : -1;
+    }
     if (!activeEpisode || playingId !== activeEpisode.id || activeTime <= 0) {
       return -1;
     }
     return timedTurns.findIndex(
       (item) => activeTime >= item.startSec && activeTime < item.endSec + 0.15,
     );
-  }, [activeEpisode, playingId, activeTime, timedTurns]);
+  }, [
+    activeEpisode,
+    playingId,
+    activeTime,
+    timedTurns,
+    isViewingStreaming,
+    streamEpisode,
+  ]);
+
+  const playStreamTurn = useCallback(
+    async (turnIdx: number) => {
+      const seg = streamTurnsRef.current.get(turnIdx);
+      const audio = audioRef.current;
+      if (!seg || !audio) return;
+      clearStreamPauseTimer();
+      streamCurrentIdxRef.current = turnIdx;
+      streamWaitingRef.current = false;
+      setSelectedId(STREAMING_EPISODE_ID);
+      setPlayingId(STREAMING_EPISODE_ID);
+      setCurrentTime(0);
+      setAudioDuration(seg.durationSec);
+      setStreamEpisode((cur) =>
+        cur ? { ...cur, currentTurnIdx: turnIdx, waitingForTurn: false } : cur,
+      );
+      audio.src = seg.url;
+      audio.defaultPlaybackRate = playbackRate;
+      audio.load();
+      audio.playbackRate = playbackRate;
+      try {
+        await audio.play();
+      } catch {
+        // Browser autoplay policy may require an explicit play click.
+      }
+    },
+    [clearStreamPauseTimer, playbackRate],
+  );
+
+  const finalizeStreamingHandoff = useCallback(
+    (continuePlayback: boolean, seekSec = 0) => {
+      const meta = streamMetaRef.current;
+      const record = meta?.completedRecord;
+      const fullUrl = meta?.completedUrl;
+      revokeStreamTurns();
+      setStreamEpisode(null);
+      if (!record || !fullUrl) return;
+      setSelectedId((cur) => (cur === STREAMING_EPISODE_ID ? record.id : cur));
+      const audio = audioRef.current;
+      if (!audio) return;
+      if (playingIdRef.current !== STREAMING_EPISODE_ID && !continuePlayback) {
+        return;
+      }
+      setPlayingId(record.id);
+      setCurrentTime(seekSec);
+      setAudioDuration(record.duration_sec ?? 0);
+      pendingSeekRef.current = seekSec > 0 ? seekSec : null;
+      audio.src = fullUrl;
+      audio.defaultPlaybackRate = playbackRate;
+      audio.load();
+      audio.playbackRate = playbackRate;
+      if (continuePlayback) {
+        void audio.play().catch(() => {
+          // Ignore autoplay block on handoff.
+        });
+      } else {
+        setIsPlaying(false);
+      }
+    },
+    [playbackRate, revokeStreamTurns],
+  );
+
+  const handleStreamTurnEnded = useCallback(() => {
+    const meta = streamMetaRef.current;
+    if (!meta) {
+      setIsPlaying(false);
+      return;
+    }
+    const nextIdx = streamCurrentIdxRef.current + 1;
+    if (meta.completedRecord && meta.completedUrl) {
+      if (nextIdx >= meta.totalTurns) {
+        finalizeStreamingHandoff(false, 0);
+        return;
+      }
+      const nextSeg = streamTurnsRef.current.get(nextIdx);
+      const nextOffset = nextSeg ? nextSeg.startOffsetSec : 0;
+      clearStreamPauseTimer();
+      streamPauseTimerRef.current = window.setTimeout(() => {
+        streamPauseTimerRef.current = null;
+        finalizeStreamingHandoff(true, nextOffset);
+      }, meta.pauseMs);
+      return;
+    }
+
+    if (nextIdx >= meta.totalTurns) {
+      streamWaitingRef.current = true;
+      setIsPlaying(false);
+      setStreamEpisode((cur) => (cur ? { ...cur, waitingForTurn: true } : cur));
+      return;
+    }
+
+    const nextSeg = streamTurnsRef.current.get(nextIdx);
+    if (nextSeg) {
+      clearStreamPauseTimer();
+      streamPauseTimerRef.current = window.setTimeout(() => {
+        streamPauseTimerRef.current = null;
+        void playStreamTurn(nextIdx);
+      }, meta.pauseMs);
+    } else {
+      streamWaitingRef.current = true;
+      setIsPlaying(false);
+      setStreamEpisode((cur) => (cur ? { ...cur, waitingForTurn: true } : cur));
+    }
+  }, [clearStreamPauseTimer, finalizeStreamingHandoff, playStreamTurn]);
 
   // On-demand audio loader: fetches audio ONLY when the user explicitly plays or downloads!
   const ensureAudioUrl = useCallback(
@@ -1087,6 +1304,38 @@ export function PodcastStudioView({
     setSelectedId(episode.id);
     const audio = audioRef.current;
     if (!audio) return;
+
+    if (episode.id === STREAMING_EPISODE_ID) {
+      if (
+        playingId === STREAMING_EPISODE_ID &&
+        seekToSec === undefined &&
+        !audio.paused
+      ) {
+        audio.pause();
+        return;
+      }
+      if (
+        playingId === STREAMING_EPISODE_ID &&
+        audio.src &&
+        seekToSec === undefined
+      ) {
+        try {
+          await audio.play();
+        } catch {
+          // ignore autoplay error
+        }
+        return;
+      }
+      const startIdx = Math.max(0, streamCurrentIdxRef.current);
+      if (streamTurnsRef.current.has(startIdx)) {
+        await playStreamTurn(startIdx);
+      } else if (streamTurnsRef.current.has(0)) {
+        await playStreamTurn(0);
+      }
+      return;
+    }
+
+    clearStreamPauseTimer();
 
     // Toggle pause if already playing this episode and no explicit seek requested
     if (playingId === episode.id && seekToSec === undefined && !audio.paused) {
@@ -1124,6 +1373,16 @@ export function PodcastStudioView({
   function skipBy(deltaSec: number) {
     const audio = audioRef.current;
     if (!audio || !activeEpisode || playingId !== activeEpisode.id) return;
+    if (isViewingStreaming) {
+      const nextIdx = Math.max(
+        0,
+        streamCurrentIdxRef.current + (deltaSec >= 0 ? 1 : -1),
+      );
+      if (streamTurnsRef.current.has(nextIdx)) {
+        void playStreamTurn(nextIdx);
+      }
+      return;
+    }
     const maxDur = audio.duration || activeDuration || 0;
     const next = Math.max(0, Math.min(audio.currentTime + deltaSec, maxDur));
     audio.currentTime = next;
@@ -1132,6 +1391,18 @@ export function PodcastStudioView({
 
   function seekTo(sec: number) {
     if (!activeEpisode) return;
+    if (isViewingStreaming) {
+      for (const seg of streamTurnsRef.current.values()) {
+        if (
+          sec >= seg.startOffsetSec &&
+          sec <= seg.startOffsetSec + seg.durationSec + 0.5
+        ) {
+          void playStreamTurn(seg.index);
+          return;
+        }
+      }
+      return;
+    }
     const audio = audioRef.current;
     if (!audio || playingId !== activeEpisode.id) {
       void playEpisode(activeEpisode, sec);
@@ -1370,17 +1641,38 @@ export function PodcastStudioView({
       cleanEpisodeTitle(rawTitle) || (zh ? "双人播客节目" : "Two-Host Podcast");
     const hostALabel = labelFor(hostAVoice);
     const hostBLabel = labelFor(hostBVoice);
+    const createdAt = Math.floor(Date.now() / 1000);
+    revokeStreamTurns();
+    streamMetaRef.current = {
+      pauseMs,
+      totalTurns: turns.length,
+    };
     setGeneratingJob({
       title: episodeTitle,
       turnCount: turns.length,
+      readyTurns: 0,
       hostALabel,
       hostBLabel,
       format: responseFormat,
     });
+    setStreamEpisode({
+      id: STREAMING_EPISODE_ID,
+      title: episodeTitle,
+      hostALabel,
+      hostBLabel,
+      pauseMs,
+      turns,
+      totalTurns: turns.length,
+      readyCount: 0,
+      readyDurationSec: 0,
+      currentTurnIdx: -1,
+      waitingForTurn: false,
+      createdAt,
+    });
 
     try {
       const api = await client.mediaProxyCommands();
-      const result = await api.generatePodcast({
+      const result = await api.streamPodcast({
         turns,
         pause_ms: pauseMs,
         response_format: responseFormat,
@@ -1388,6 +1680,48 @@ export function PodcastStudioView({
         host_a_label: hostALabel,
         host_b_label: hostBLabel,
         signal: controller.signal,
+        onTurn: (turn) => {
+          if (controller.signal.aborted) return;
+          const turnUrl = URL.createObjectURL(turn.blob);
+          let offset = 0;
+          const pauseSec = pauseMs / 1000;
+          for (let i = 0; i < turn.index; i += 1) {
+            const prev = streamTurnsRef.current.get(i);
+            if (prev) offset += prev.durationSec + pauseSec;
+          }
+          streamTurnsRef.current.set(turn.index, {
+            index: turn.index,
+            url: turnUrl,
+            durationSec: turn.duration_sec,
+            startOffsetSec: offset,
+          });
+          const readyCount = streamTurnsRef.current.size;
+          const readyDurationSec = offset + turn.duration_sec;
+          setGeneratingJob((cur) =>
+            cur ? { ...cur, readyTurns: readyCount } : cur,
+          );
+          setStreamEpisode((cur) =>
+            cur
+              ? {
+                  ...cur,
+                  readyCount,
+                  readyDurationSec,
+                }
+              : cur,
+          );
+
+          // Start streaming playback the moment Turn 1 arrives!
+          if (turn.index === 0) {
+            setStageMode("listen");
+            void playStreamTurn(0);
+          } else if (
+            streamWaitingRef.current &&
+            playingIdRef.current === STREAMING_EPISODE_ID &&
+            streamCurrentIdxRef.current + 1 === turn.index
+          ) {
+            void playStreamTurn(turn.index);
+          }
+        },
       });
       const blob = await api.fetchMediaBlob(result.handle, controller.signal);
       const url = URL.createObjectURL(blob);
@@ -1403,7 +1737,7 @@ export function PodcastStudioView({
         host_a_label: labelFor(hostAVoice),
         host_b_label: labelFor(hostBVoice),
         turns,
-        created_at: Math.floor(Date.now() / 1000),
+        created_at: createdAt,
       };
       urlsRef.current[record.id] = url;
       setAudioUrls((prev) => ({ ...prev, [record.id]: url }));
@@ -1411,19 +1745,46 @@ export function PodcastStudioView({
         record,
         ...prev.filter((item) => item.id !== record.id),
       ]);
-      setSelectedId(record.id);
-      setPlayingId(record.id);
-      setCurrentTime(0);
-      setAudioDuration(record.duration_sec ?? 0);
-      setStageMode("listen");
-      if (audioRef.current) {
-        audioRef.current.src = url;
-        audioRef.current.defaultPlaybackRate = playbackRate;
-        audioRef.current.load();
-        audioRef.current.playbackRate = playbackRate;
+
+      const audio = audioRef.current;
+      const activelyStreamingNow =
+        playingIdRef.current === STREAMING_EPISODE_ID &&
+        audio !== null &&
+        !audio.paused &&
+        !audio.ended;
+
+      if (streamMetaRef.current) {
+        streamMetaRef.current.completedRecord = record;
+        streamMetaRef.current.completedUrl = url;
+      }
+
+      if (activelyStreamingNow) {
+        // Defer swap until the natural pause at the end of the current turn
+        // so playback never glitches mid-sentence.
+        setStreamEpisode((cur) =>
+          cur ? { ...cur, completedRecord: record } : cur,
+        );
+      } else {
+        finalizeStreamingHandoff(false, 0);
+        setSelectedId(record.id);
+        setStageMode("listen");
       }
     } catch (err) {
-      if (!controller.signal.aborted) {
+      if (controller.signal.aborted) {
+        if (playingIdRef.current === STREAMING_EPISODE_ID && audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current.removeAttribute("src");
+          setPlayingId(null);
+          setIsPlaying(false);
+        }
+        revokeStreamTurns();
+        setStreamEpisode(null);
+        setSelectedId((cur) =>
+          cur === STREAMING_EPISODE_ID ? (podcasts[0]?.id ?? null) : cur,
+        );
+      } else {
+        revokeStreamTurns();
+        setStreamEpisode(null);
         setError(
           err instanceof Error
             ? err.message
@@ -1498,6 +1859,7 @@ export function PodcastStudioView({
         cleanEpisodeTitle(generatingJob?.title || title) ||
         (zh ? "双人播客节目" : "Two-Host Podcast");
       const turnsCount = generatingJob?.turnCount ?? parsedTurns.length;
+      const readyTurns = generatingJob?.readyTurns ?? 0;
       const hostA =
         generatingJob?.hostALabel ||
         voices.find((v) => v.id === hostAVoice)?.name ||
@@ -1511,7 +1873,12 @@ export function PodcastStudioView({
         phase: "synthesizing",
         title: liveTitle,
         elapsedSec,
-        detail: `${turnsCount} ${zh ? "轮对话" : "turns"} · ${hostA} & ${hostB} · ${fmt}`,
+        detail:
+          readyTurns > 0
+            ? zh
+              ? `流式边合边播 ${readyTurns}/${turnsCount} 轮 · ${hostA} & ${hostB}`
+              : `Streaming ${readyTurns}/${turnsCount} turns · ${hostA} & ${hostB}`
+            : `${turnsCount} ${zh ? "轮对话" : "turns"} · ${hostA} & ${hostB} · ${fmt}`,
       };
     }
     const liveTitle =
@@ -1608,7 +1975,13 @@ export function PodcastStudioView({
           setIsPlaying(true);
         }}
         onPause={() => setIsPlaying(false)}
-        onEnded={() => setIsPlaying(false)}
+        onEnded={() => {
+          if (playingIdRef.current === STREAMING_EPISODE_ID) {
+            handleStreamTurnEnded();
+          } else {
+            setIsPlaying(false);
+          }
+        }}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;
@@ -1983,7 +2356,12 @@ export function PodcastStudioView({
                 className={`${styles.liveEpisodeRow} ${stageMode === "studio" ? styles.liveEpisodeRowActive : ""}`}
                 onClick={() => {
                   setVoicesDrawerOpen(false);
-                  setStageMode("studio");
+                  if (streamEpisode && streamEpisode.readyCount > 0) {
+                    setSelectedId(STREAMING_EPISODE_ID);
+                    setStageMode("listen");
+                  } else {
+                    setStageMode("studio");
+                  }
                 }}
               >
                 <div className={styles.liveArtwork} aria-hidden="true">
@@ -2394,18 +2772,48 @@ export function PodcastStudioView({
                 </button>
                 <div className={styles.heroContent}>
                   <div className={styles.heroEyebrow}>
-                    <span>EP {String(activeEpNumber).padStart(2, "0")}</span>
-                    <span>·</span>
-                    <span>
-                      {formatEpisodeDate(activeEpisode.created_at, zh)}
-                    </span>
-                    <span>·</span>
-                    <span>
-                      {activeEpisode.host_a_label} &amp;{" "}
-                      {activeEpisode.host_b_label}
-                    </span>
-                    <span>·</span>
-                    <span>{formatBytes(activeEpisode.size_bytes)}</span>
+                    {isViewingStreaming && streamEpisode ? (
+                      <>
+                        <span
+                          className={styles.liveBadge}
+                          data-podcast-streaming-badge="true"
+                        >
+                          <span
+                            className={styles.liveBadgeDot}
+                            aria-hidden="true"
+                          />
+                          {streamEpisode.completedRecord
+                            ? zh
+                              ? "已全部合成 · 播放结束无缝切换完整版"
+                              : "All turns ready · Switching seamlessly"
+                            : zh
+                              ? `流式边合边播 · 已就绪 ${streamEpisode.readyCount}/${streamEpisode.totalTurns} 轮`
+                              : `Streaming live · ${streamEpisode.readyCount}/${streamEpisode.totalTurns} turns ready`}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {activeEpisode.host_a_label} &amp;{" "}
+                          {activeEpisode.host_b_label}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          EP {String(activeEpNumber).padStart(2, "0")}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {formatEpisodeDate(activeEpisode.created_at, zh)}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {activeEpisode.host_a_label} &amp;{" "}
+                          {activeEpisode.host_b_label}
+                        </span>
+                        <span>·</span>
+                        <span>{formatBytes(activeEpisode.size_bytes)}</span>
+                      </>
+                    )}
                   </div>
 
                   {renamingTarget?.id === activeEpisode.id &&
@@ -2431,22 +2839,24 @@ export function PodcastStudioView({
                       <h2 className={styles.heroTitle}>
                         {cleanEpisodeTitle(activeEpisode.title)}
                       </h2>
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        aria-label={zh ? "重命名当前单集" : "Rename episode"}
-                        onClick={() => {
-                          setRenamingTarget({
-                            id: activeEpisode.id,
-                            surface: "hero",
-                          });
-                          setRenameDraft(
-                            cleanEpisodeTitle(activeEpisode.title),
-                          );
-                        }}
-                      >
-                        <PencilIcon size={13} />
-                      </button>
+                      {!isViewingStreaming ? (
+                        <button
+                          type="button"
+                          className={styles.iconBtn}
+                          aria-label={zh ? "重命名当前单集" : "Rename episode"}
+                          onClick={() => {
+                            setRenamingTarget({
+                              id: activeEpisode.id,
+                              surface: "hero",
+                            });
+                            setRenameDraft(
+                              cleanEpisodeTitle(activeEpisode.title),
+                            );
+                          }}
+                        >
+                          <PencilIcon size={13} />
+                        </button>
+                      ) : null}
                     </div>
                   )}
 
@@ -2489,14 +2899,29 @@ export function PodcastStudioView({
                           ? "复制逐字稿"
                           : "Copy transcript"}
                     </button>
-                    <button
-                      type="button"
-                      className={styles.actionBtn}
-                      onClick={() => void handleDownloadEpisode(activeEpisode)}
-                    >
-                      <DownloadIcon size={12} />
-                      {activeEpisode.mime_type.includes("wav") ? "WAV" : "MP3"}
-                    </button>
+                    {!isViewingStreaming ? (
+                      <button
+                        type="button"
+                        className={styles.actionBtn}
+                        onClick={() =>
+                          void handleDownloadEpisode(activeEpisode)
+                        }
+                      >
+                        <DownloadIcon size={12} />
+                        {activeEpisode.mime_type.includes("wav")
+                          ? "WAV"
+                          : "MP3"}
+                      </button>
+                    ) : generating ? (
+                      <button
+                        type="button"
+                        className={styles.liveStopBtn}
+                        data-podcast-streaming-stop="true"
+                        onClick={() => abortRef.current?.abort()}
+                      >
+                        {zh ? "停止合成" : "Stop streaming"}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               </section>
@@ -2596,13 +3021,17 @@ export function PodcastStudioView({
                       : `Transcript · ${activeEpisode.turns.length} turns`}
                   </span>
                   <span className={styles.transcriptHint}>
-                    {activeUrl
+                    {isViewingStreaming && streamEpisode
                       ? zh
-                        ? "点击任意一句跳转播放"
-                        : "Click any line to seek"
-                      : zh
-                        ? "按需加载音频 · 点击播放或任意一句开始收听"
-                        : "On-demand audio · Click Play or any line to listen"}
+                        ? `第 1 轮到达即已开播 · 已就绪 ${streamEpisode.readyCount}/${streamEpisode.totalTurns} 轮`
+                        : `Playing live from Turn 1 · ${streamEpisode.readyCount}/${streamEpisode.totalTurns} turns ready`
+                      : activeUrl
+                        ? zh
+                          ? "点击任意一句跳转播放"
+                          : "Click any line to seek"
+                        : zh
+                          ? "按需加载音频 · 点击播放或任意一句开始收听"
+                          : "On-demand audio · Click Play or any line to listen"}
                   </span>
                 </div>
 
@@ -2615,14 +3044,21 @@ export function PodcastStudioView({
                       ? activeEpisode.host_b_label
                       : activeEpisode.host_a_label;
                     const isCurrent = idx === activeTurnIndex;
+                    const streamTurnReady =
+                      !isViewingStreaming || streamTurnsRef.current.has(idx);
                     return (
                       <li key={idx}>
                         <button
                           type="button"
+                          disabled={!streamTurnReady}
                           className={`${styles.turnCard} ${isCurrent ? styles.turnCardActive : ""}`}
-                          onClick={() =>
-                            void playEpisode(activeEpisode, item.startSec)
-                          }
+                          onClick={() => {
+                            if (isViewingStreaming) {
+                              void playStreamTurn(idx);
+                            } else {
+                              void playEpisode(activeEpisode, item.startSec);
+                            }
+                          }}
                         >
                           <span
                             className={
@@ -2643,7 +3079,11 @@ export function PodcastStudioView({
                                 {speakerLabel}
                               </span>
                               <span className={styles.turnStamp}>
-                                {formatDuration(item.startSec)}
+                                {streamTurnReady
+                                  ? formatDuration(item.startSec)
+                                  : zh
+                                    ? "合成中…"
+                                    : "Synthesizing…"}
                               </span>
                             </div>
                             <p className={styles.turnText}>{item.turn.text}</p>
