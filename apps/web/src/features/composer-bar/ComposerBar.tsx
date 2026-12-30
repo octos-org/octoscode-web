@@ -27,6 +27,7 @@ import {
 import { svgProps } from "../../ui/svg-props.ts";
 import {
   ModelMenu,
+  modelTriggerDisplayLabel,
   useOutsideDismiss,
   type ModelControlProps,
 } from "../product-controls/SessionControlBar.tsx";
@@ -249,9 +250,10 @@ export function ModelChip({
   const t = useUiText();
   const popover = usePopover();
   const menuId = useId();
-  const selectedName = control.groups
-    .find((group) => group.id === control.selected?.providerId)
-    ?.models.find((model) => model.id === control.selected?.modelId)?.name;
+  const selectedName = modelTriggerDisplayLabel(
+    control.groups,
+    control.selected,
+  );
   const label =
     runtimeLabel ??
     selectedName ??
