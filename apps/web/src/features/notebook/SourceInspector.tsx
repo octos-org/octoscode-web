@@ -46,7 +46,10 @@ const SandboxPreview = lazy(() =>
 
 interface SourceInspectorProps {
   source: NotebookSourceRecord;
-  notebook: NotebookController;
+  notebook: Pick<
+    NotebookController,
+    "canWrite" | "busy" | "readSourceChunks" | "updateSource" | "removeSource"
+  >;
   access?: AttachmentAccess | null | undefined;
   onOpenWorkspaceFile?: ((path: string) => void) | undefined;
   onClose: () => void;

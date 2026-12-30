@@ -1,9 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type {
-  CitationRef,
-  NotebookSourceRecord,
-} from "@octos-org/octoscode-client/protocol";
+import type { ComponentProps, ComponentPropsWithoutRef } from "react";
+import {
+  board,
+  citation,
+  citations,
+  sources,
+} from "../../../../../test-fixtures/notebook.ts";
 import { CitationChip } from "./CitationChip.tsx";
 import { CitationStrip } from "./CitationStrip.tsx";
 import { decorateCitationChildren } from "./citation-text.tsx";
@@ -11,128 +14,49 @@ import { GroundingBar } from "./GroundingBar.tsx";
 import { NotebookGuide } from "./NotebookGuide.tsx";
 import { SensitivityBadge, highestSensitivity } from "./SensitivityBadge.tsx";
 import { STUDIO_PRESETS } from "./studio-presets.ts";
-import type { NotebookController } from "./use-notebook.ts";
+const noop = () => undefined;
+const CustomCode = (props: ComponentPropsWithoutRef<"code">) => (
+  <code {...props} />
+);
 
-const SAMPLE_CITATION_1: CitationRef = {
-  index: 1,
-  source_id: "src_1",
-  source_title: "Q3-Board-Pack.pdf",
-  chunk_id: "chk_1",
-  page: 2,
-  quote: "Enterprise ARR reached $48.5M in Q3 2026.",
-};
+function bar(props: Partial<ComponentProps<typeof GroundingBar>>) {
+  const count = (props.sources ?? sources).length;
+  return renderToStaticMarkup(
+    <GroundingBar
+      mode="strict_sources"
+      sources={sources}
+      selectedCount={count}
+      totalCount={count}
+      noteCount={0}
+      onModeChange={noop}
+      onOpenSources={noop}
+      onOpenNotes={noop}
+      {...props}
+    />,
+  );
+}
 
-const SAMPLE_CITATION_2: CitationRef = {
-  index: 2,
-  source_id: "src_2",
-  source_title: "Security-Policy.md",
-  chunk_id: "chk_2",
-  line_start: 12,
-  line_end: 18,
-  quote: "All confidential sources must remain on local OASP inference.",
-};
-
-const SAMPLE_SOURCES: NotebookSourceRecord[] = [
-  {
-    id: "src_1",
-    session_id: "ses_1",
-    title: "Q3-Board-Pack.pdf",
-    kind: "upload",
-    status: "ready",
-    selected: true,
-    sensitivity_label: "Confidential",
-    page_count: 8,
-    chunk_count: 10,
-    word_count: 2400,
-    created_at: "2026-12-25T00:00:00Z",
-    updated_at: "2026-12-25T00:00:00Z",
-  },
-  {
-    id: "src_2",
-    session_id: "ses_1",
-    title: "Security-Policy.md",
-    kind: "workspace_file",
-    status: "ready",
-    selected: true,
-    sensitivity_label: "Internal",
-    chunk_count: 4,
-    word_count: 600,
-    created_at: "2026-12-25T00:00:00Z",
-    updated_at: "2026-12-25T00:00:00Z",
-  },
-];
-
-function mockController(
-  overrides: Partial<NotebookController> = {},
-): NotebookController {
-  return {
-    available: true,
-    active: true,
+function guide(items: typeof sources) {
+  const notebook = {
+    sources: items,
     canWrite: true,
-    loading: false,
     busy: false,
-    uploadStatus: null,
-    error: null,
-    dismissError: () => undefined,
-    scannedPdfPending: null,
-    dismissScannedPdf: () => undefined,
-    runOcrForScannedPdf: async () => undefined,
-    sources: [],
-    notes: [],
-    selectedSourceIds: [],
-    groundingMode: "strict_sources",
-    composingResearch: false,
-    setGroundingMode: () => undefined,
-    activateNotebook: () => undefined,
-    deactivateNotebook: () => undefined,
-    turnSelection: null,
-    searchQuery: "",
-    searchScope: "all",
-    setSearchScope: () => undefined,
-    searchHits: [],
-    searchSubmitted: false,
-    searching: false,
-    runSearch: async () => undefined,
-    clearSearch: () => undefined,
-    activeCitation: null,
-    activeCitationList: [],
-    openCitation: () => undefined,
-    stepCitation: () => undefined,
-    clearCitation: () => undefined,
-    inspectedSourceId: null,
-    inspectSource: () => undefined,
-    sourceComposerIntent: null,
-    requestSourceComposer: () => undefined,
-    clearSourceComposerIntent: () => undefined,
-    readSourceChunks: async () => null,
+    groundingMode: "strict_sources" as const,
     addFiles: async () => undefined,
-    addTextSource: async () => undefined,
-    addUrlSource: async () => undefined,
-    addWorkspaceFile: async () => undefined,
-    updateSource: async () => undefined,
-    toggleSource: async () => undefined,
-    selectAllSources: async () => undefined,
-    deselectSensitiveSources: async () => undefined,
-    removeSource: async () => undefined,
-    saveNote: async () => null,
-    deleteNote: async () => undefined,
-    promoteNote: async () => undefined,
-    pinnedEntryIds: new Set(),
-    mediaProxy: async () => null,
-    refresh: async () => undefined,
-    ...overrides,
   };
+  return renderToStaticMarkup(
+    <NotebookGuide
+      notebook={notebook}
+      language="en"
+      onAskQuestion={noop}
+      onGeneratePreset={noop}
+      onOpenSources={noop}
+    />,
+  );
 }
 
 describe("Enterprise NotebookLM UI components", () => {
   it("recursively decorates citations inside formatted prose, handles ranges & CJK brackets, and preserves unknown indices", () => {
-    const CustomCode = ({
-      children,
-      className,
-    }: {
-      children?: string;
-      className?: string;
-    }) => <code className={className}>{String(children)}</code>;
     const decorated = decorateCitationChildren(
       [
         "Plain ",
@@ -143,7 +67,7 @@ describe("Enterprise NotebookLM UI components", () => {
           {"unzip -p a.pptx | grep [1]"}
         </CustomCode>,
       ],
-      [SAMPLE_CITATION_1, SAMPLE_CITATION_2],
+      citations,
     );
     const html = renderToStaticMarkup(<p>{decorated}</p>);
     expect(html).toContain('aria-label="Open citation 1: Q3-Board-Pack.pdf"');
@@ -155,72 +79,41 @@ describe("Enterprise NotebookLM UI components", () => {
   });
 
   it("renders accessible semantic CitationStrip (ul/li/button) and CitationChip", () => {
-    const chipHtml = renderToStaticMarkup(
-      <CitationChip citation={SAMPLE_CITATION_1} />,
-    );
+    const chipHtml = renderToStaticMarkup(<CitationChip citation={citation} />);
     expect(chipHtml).toContain(">1</button>");
     const stripHtml = renderToStaticMarkup(
-      <CitationStrip citations={[SAMPLE_CITATION_1, SAMPLE_CITATION_2]} />,
+      <CitationStrip citations={citations} />,
     );
     expect(stripHtml).toContain("<ul");
     expect(stripHtml).toContain("<li");
-    expect(stripHtml).toContain("Q3-Board-Pack.pdf");
+    expect(stripHtml).toContain(board.title);
     expect(stripHtml).toContain("p. 2");
     expect(stripHtml).toContain("Line 12");
   });
 
   it("renders GroundingBar with sensitivity posture, 0-source warning, and egress guardrail", () => {
-    const emptyStrict = renderToStaticMarkup(
-      <GroundingBar
-        mode="strict_sources"
-        sources={[]}
-        selectedCount={0}
-        totalCount={0}
-        noteCount={0}
-        onModeChange={() => undefined}
-        onOpenSources={() => undefined}
-        onOpenNotes={() => undefined}
-      />,
-    );
+    const emptyStrict = bar({ sources: [] });
     expect(emptyStrict).toContain("No active sources");
     expect(emptyStrict).toContain("Add sources");
 
-    const egressHtml = renderToStaticMarkup(
-      <GroundingBar
-        mode="hybrid"
-        sources={SAMPLE_SOURCES}
-        selectedCount={2}
-        totalCount={2}
-        noteCount={1}
-        modelLocality="cloud"
-        modelProviderLabel="OpenRouter"
-        onModeChange={() => undefined}
-        onOpenSources={() => undefined}
-        onOpenNotes={() => undefined}
-        onOpenStudio={() => undefined}
-        onDeselectSensitive={() => undefined}
-      />,
-    );
+    const egressHtml = bar({
+      mode: "hybrid",
+      noteCount: 1,
+      modelLocality: "cloud",
+      modelProviderLabel: "OpenRouter",
+      onOpenStudio: noop,
+      onDeselectSensitive: noop,
+    });
     expect(egressHtml).toContain("Confidential");
     expect(egressHtml).toContain("Cloud route: OpenRouter");
     expect(egressHtml).toContain("Switch to Sources only");
     expect(egressHtml).toContain("Deselect sensitive sources");
 
-    const skillConflictHtml = renderToStaticMarkup(
-      <GroundingBar
-        mode="strict_sources"
-        sources={SAMPLE_SOURCES}
-        selectedCount={2}
-        totalCount={2}
-        noteCount={0}
-        selectedSkills={["pptx"]}
-        onRemoveSkills={() => undefined}
-        readOnlyPermission
-        onModeChange={() => undefined}
-        onOpenSources={() => undefined}
-        onOpenNotes={() => undefined}
-      />,
-    );
+    const skillConflictHtml = bar({
+      selectedSkills: ["pptx"],
+      onRemoveSkills: noop,
+      readOnlyPermission: true,
+    });
     expect(skillConflictHtml).toContain("pptx cannot load");
     expect(skillConflictHtml).toContain("Remove skills");
     expect(skillConflictHtml).toContain("Switch to Sources + tools");
@@ -230,36 +123,17 @@ describe("Enterprise NotebookLM UI components", () => {
   });
 
   it("computes highest sensitivity and renders NotebookGuide empty & populated states", () => {
-    expect(highestSensitivity(SAMPLE_SOURCES)).toBe("Confidential");
+    expect(highestSensitivity(sources)).toBe("Confidential");
     const badgeHtml = renderToStaticMarkup(
       <SensitivityBadge label="Restricted" />,
     );
     expect(badgeHtml).toContain("Restricted");
 
-    const emptyGuide = renderToStaticMarkup(
-      <NotebookGuide
-        notebook={mockController()}
-        language="en"
-        onAskQuestion={() => undefined}
-        onGeneratePreset={() => undefined}
-        onOpenSources={() => undefined}
-      />,
-    );
+    const emptyGuide = guide([]);
     expect(emptyGuide).toContain("Add sources to ground this notebook");
     expect(emptyGuide).toContain("Upload sources");
 
-    const populatedGuide = renderToStaticMarkup(
-      <NotebookGuide
-        notebook={mockController({
-          sources: SAMPLE_SOURCES,
-          selectedSourceIds: ["src_1", "src_2"],
-        })}
-        language="en"
-        onAskQuestion={() => undefined}
-        onGeneratePreset={() => undefined}
-        onOpenSources={() => undefined}
-      />,
-    );
+    const populatedGuide = guide(sources);
     expect(populatedGuide).toContain("Quick Studio");
     expect(populatedGuide).toContain("Briefing Doc");
     expect(populatedGuide).toContain("2 of 2 sources active");

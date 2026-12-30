@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from "fflate";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { NotebookSourceRecord } from "@octos-org/octoscode-client/protocol";
+import { sources } from "../../../../../test-fixtures/notebook.ts";
 import { TextPreview } from "./TextPreview.tsx";
 import { ArtifactPreview } from "./ArtifactPreview.tsx";
 import { DocumentFullscreenModal } from "./DocumentFullscreenModal.tsx";
@@ -12,7 +12,8 @@ import { sanitizeSandboxCss } from "./sandbox-markup.ts";
 import { sandboxDocument } from "./sandbox-document.ts";
 import { clampPanelWidth } from "../side-panel/panel-layout.ts";
 import { SourceInspector } from "../notebook/SourceInspector.tsx";
-import type { NotebookController } from "../notebook/use-notebook.ts";
+
+const noop = () => undefined;
 
 describe("Office previews", () => {
   it("reads the embedded first page and keeps the original as a binary document", async () => {
@@ -55,63 +56,46 @@ describe("Office previews", () => {
   });
 });
 
-describe("TextPreview full-file rendering", () => {
-  it("renders up to 500 lines on the first page instead of stopping at 100", () => {
-    const lines = Array.from({ length: 320 }, (_, i) => `row-${i + 1}`);
-    const html = renderToStaticMarkup(
-      <TextPreview text={lines.join("\n")} partial={false} />,
-    );
-    expect(html).toContain("row-1");
-    expect(html).toContain("row-320");
-    expect(html).not.toContain("Next page");
-  });
-
-  it("offers Show all alongside Next page when a text file exceeds 500 lines", () => {
-    const lines = Array.from({ length: 750 }, (_, i) => `line-${i + 1}`);
-    const html = renderToStaticMarkup(
-      <TextPreview text={lines.join("\n")} partial={false} />,
-    );
-    expect(html).toContain("line-500");
-    expect(html).not.toContain("line-501");
-    expect(html).toContain("Next page");
-    expect(html).toContain("Show all");
-  });
+it("paginates full text after 500 lines and lets users expand longer files", () => {
+  const preview = (length: number) => {
+    const rows = Array.from({ length }, (_, i) => "line-" + (i + 1));
+    return render(<TextPreview text={rows.join("\n")} partial={false} />);
+  };
+  const short = preview(320);
+  expect(short).toContain("line-1");
+  expect(short).toContain("line-320");
+  expect(short).not.toContain("Next page");
+  const long = preview(750);
+  expect(long).toContain("line-500");
+  expect(long).not.toContain("line-501");
+  expect(long).toContain("Next page");
+  expect(long).toContain("Show all");
 });
 
-describe("SourceInspector full-file preview trigger", () => {
-  const source: NotebookSourceRecord = {
-    id: "src_report",
-    session_id: "ses_1",
-    kind: "workspace_file",
-    title: "ASML Supply Chain Report",
-    workspace_path: "research/asml-supply-chain/report.md",
-    status: "ready",
-    selected: true,
-    chunk_count: 172,
-    word_count: 42000,
-    created_at: "2026-12-26T00:00:00Z",
-    updated_at: "2026-12-26T00:00:00Z",
+it("can preview a workspace source without linking a non-HTTP URL", () => {
+  const source = {
+    ...sources[1]!,
+    workspace_path: "research/report.md",
+    source_url: "javascript:alert(1)",
   };
-
-  const stubNotebook = {
-    readSourceChunks: async () => ({ chunks: [], total_chunks: 172 }),
+  const notebook = {
     canWrite: false,
     busy: false,
-  } as unknown as NotebookController;
-
-  it("renders a Preview action when a source maps to a workspace file and ignores non-http source URLs", () => {
-    const html = renderToStaticMarkup(
-      <SourceInspector
-        source={{ ...source, source_url: "javascript:alert(1)" }}
-        notebook={stubNotebook}
-        onOpenWorkspaceFile={() => {}}
-        onClose={() => {}}
-      />,
-    );
-    expect(html).toContain(">Preview<");
-    expect(html).toContain(">Close<");
-    expect(html).not.toContain("javascript:");
-  });
+    readSourceChunks: async () => null,
+    updateSource: async () => undefined,
+    removeSource: async () => undefined,
+  };
+  const html = render(
+    <SourceInspector
+      source={source}
+      notebook={notebook}
+      onOpenWorkspaceFile={noop}
+      onClose={noop}
+    />,
+  );
+  expect(html).toContain(">Preview<");
+  expect(html).toContain(">Close<");
+  expect(html).not.toContain("javascript:");
 });
 
 describe("HTML sandbox CSS sanitization and panel width clamping", () => {
@@ -150,83 +134,58 @@ describe("HTML sandbox CSS sanitization and panel width clamping", () => {
   });
 });
 
-describe("Fullscreen preview support for Markdown, PDF, and HTML", () => {
-  it("exposes a Full screen trigger on Markdown ArtifactPreview (header and embedded) and omits it for unsupported files", () => {
-    const mdHtml = renderToStaticMarkup(
-      <ArtifactPreview
-        name="report.md"
-        path="research/report.md"
-        text={"# Title\n\n| A | B |\n| - | - |\n| 1 | 2 |"}
-      />,
-    );
-    expect(mdHtml).toContain("data-artifact-fullscreen-trigger");
-    expect(mdHtml).toContain("Full screen");
-    expect(mdHtml).toContain('aria-label="View report.md full screen"');
+const report = {
+  name: "report.md",
+  path: "research/report.md",
+  text: "# Title\n\n| A | B |\n| - | - |\n| 1 | 2 |",
+};
 
-    const embeddedMdHtml = renderToStaticMarkup(
-      <ArtifactPreview
-        name="report.md"
-        embedded
-        path="research/report.md"
-        text={"# Embedded"}
-      />,
-    );
-    expect(embeddedMdHtml).toContain("data-artifact-fullscreen-trigger");
-
-    const unsupportedHtml = renderToStaticMarkup(
-      <ArtifactPreview name="archive.bin" />,
-    );
-    expect(unsupportedHtml).not.toContain("data-artifact-fullscreen-trigger");
-  });
-
-  it("renders DocumentFullscreenModal controls tailored to markdown, pdf, and html", () => {
-    const mdModal = renderToStaticMarkup(
-      <DocumentFullscreenModal
-        name="report.md"
-        badge="MD"
-        path="research/report.md"
-        kind="markdown"
-        canDownload
-        onCopyPath={() => {}}
-        onDownload={() => {}}
-        onClose={() => {}}
-      >
-        <p>Markdown body</p>
-      </DocumentFullscreenModal>,
-    );
-    expect(mdModal).toContain('data-document-fullscreen="markdown"');
-    expect(mdModal).toContain("data-document-width-toggle");
-    expect(mdModal).toContain("Full width");
-    expect(mdModal).toContain("Exit full screen");
-    expect(mdModal).toContain("Copy path");
-    expect(mdModal).toContain("Download");
-
-    const pdfModal = renderToStaticMarkup(
-      <DocumentFullscreenModal
-        name="paper.pdf"
-        badge="PDF"
-        kind="pdf"
-        onClose={() => {}}
-      >
-        <div>PDF content</div>
-      </DocumentFullscreenModal>,
-    );
-    expect(pdfModal).toContain('data-document-fullscreen="pdf"');
-    expect(pdfModal).not.toContain("data-document-width-toggle");
-    expect(pdfModal).toContain("Exit full screen");
-
-    const htmlModal = renderToStaticMarkup(
-      <DocumentFullscreenModal
-        name="dashboard.html"
-        badge="HTML"
-        kind="html"
-        onClose={() => {}}
-      >
-        <div>HTML content</div>
-      </DocumentFullscreenModal>,
-    );
-    expect(htmlModal).toContain('data-document-fullscreen="html"');
-    expect(htmlModal).not.toContain("data-document-width-toggle");
-    expect(htmlModal).toContain("Exit full screen");
-  });
+it("offers full-screen reading in standalone and embedded Markdown only for supported files", () => {
+  const action = "data-artifact-fullscreen-trigger";
+  const html = render(<ArtifactPreview {...report} />);
+  expect(html).toContain(action);
+  expect(html).toContain("Full screen");
+  expect(html).toContain('aria-label="View report.md full screen"');
+  expect(render(<ArtifactPreview {...report} embedded />)).toContain(action);
+  expect(render(<ArtifactPreview name="archive.bin" />)).not.toContain(action);
 });
+
+it.each([
+  ["markdown", report.name, "MD"],
+  ["pdf", "paper.pdf", "PDF"],
+  ["html", "dashboard.html", "HTML"],
+] as const)(
+  "offers the correct full-screen controls for %s",
+  (kind, name, badge) => {
+    const actions =
+      kind === "markdown"
+        ? {
+            path: report.path,
+            canDownload: true,
+            onDownload: noop,
+            onCopyPath: noop,
+          }
+        : {};
+    const html = render(
+      <DocumentFullscreenModal
+        kind={kind}
+        name={name}
+        badge={badge}
+        onClose={noop}
+        {...actions}
+      >
+        <p>Body</p>
+      </DocumentFullscreenModal>,
+    );
+    expect(html).toContain('data-document-fullscreen="' + kind + '"');
+    expect(html).toContain("Exit full screen");
+    expect(html.includes("data-document-width-toggle")).toBe(
+      kind === "markdown",
+    );
+    if (kind === "markdown") {
+      expect(html).toContain("Full width");
+      expect(html).toContain("Copy path");
+      expect(html).toContain("Download");
+    }
+  },
+);

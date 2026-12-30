@@ -1,247 +1,98 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
+import { row, turnEnd, write } from "../../test-fixtures/timeline.ts";
 import {
-  isInternalScratchPath,
-  pickAutoPreviewDeliverable,
+  isInternalScratchPath as scratch,
+  pickAutoPreviewDeliverable as preview,
 } from "./artifact-tools.ts";
-import type { TimelineEntry } from "./entry-model.ts";
 import { foldNotification } from "./model.ts";
 import { summarizeTurn } from "./turn-summary.ts";
 
-describe("isInternalScratchPath", () => {
-  it("filters internal .octos state, scratch, tmp and pycache paths", () => {
-    expect(isInternalScratchPath(".octos/tmp/neways_section.md")).toBe(true);
-    expect(isInternalScratchPath(".octos/tmp/patch_report.py")).toBe(true);
-    expect(isInternalScratchPath(".octos/MEMORY.md")).toBe(true);
-    expect(
-      isInternalScratchPath(
-        "/Users/ychen/notebook/.octos/research-wf/dr-1/state.json",
-        "/Users/ychen/notebook",
-      ),
-    ).toBe(true);
-    expect(isInternalScratchPath("./tmp/draft.md")).toBe(true);
-    expect(isInternalScratchPath(".tmp/scratch.txt")).toBe(true);
-    expect(isInternalScratchPath("pkg/__pycache__/a.pyc")).toBe(true);
-    expect(
-      isInternalScratchPath("/tmp/scratch.py", "/Users/ychen/notebook"),
-    ).toBe(true);
-    expect(
-      isInternalScratchPath("/private/tmp/scratch.py", "/Users/ychen/notebook"),
-    ).toBe(true);
-  });
+const root = "/work";
+const report = "research/asml-supply-chain/report.md";
+const site = "site/index.html";
+const upload = "up/abc123/report.pdf";
+const draft = ".octos/tmp/neways_section.md";
+const patch = ".octos/tmp/patch_report.py";
+const memory = ".octos/MEMORY.md";
 
-  it("keeps real user deliverables, including workspaces rooted under /tmp", () => {
-    expect(
-      isInternalScratchPath(
-        "research/asml-supply-chain/report.md",
-        "/Users/ychen/notebook",
-      ),
-    ).toBe(false);
-    expect(isInternalScratchPath("site/index.html")).toBe(false);
-    expect(isInternalScratchPath("up/abc123/report.pdf")).toBe(false);
-    expect(
-      isInternalScratchPath(
-        "/tmp/octos-notebook-live-demo/workspace/site/index.html",
-        "/tmp/octos-notebook-live-demo/workspace",
-      ),
-    ).toBe(false);
-    expect(
-      isInternalScratchPath(
-        "/private/tmp/octos-notebook-live-demo/workspace/research/report.md",
-        "/tmp/octos-notebook-live-demo/workspace",
-      ),
-    ).toBe(false);
-    expect(
-      isInternalScratchPath(
-        "/tmp/octos-notebook-live-demo/workspace/.octos/tmp/neways_section.md",
-        "/tmp/octos-notebook-live-demo/workspace",
-      ),
-    ).toBe(true);
-  });
+it.each([
+  draft,
+  patch,
+  memory,
+  root + "/.octos/research-wf/dr-1/state.json",
+  "./tmp/draft.md",
+  ".tmp/scratch.txt",
+  "pkg/__pycache__/a.pyc",
+  "/tmp/scratch.py",
+  "/private/tmp/scratch.py",
+])("filters internal state and scratch files at %s", (path) => {
+  expect(scratch(path, root)).toBe(true);
 });
 
-describe("summarizeTurn scratch filtering", () => {
-  it("omits internal .octos scratch writes from changedFiles and outputFiles", () => {
-    const entries: TimelineEntry[] = [
-      {
-        id: "t1",
-        turnId: "turn-1",
-        kind: "tool",
-        title: "write_file",
-        status: "complete",
-        body: "ok",
-        artifactPath: ".octos/tmp/neways_section.md",
-      },
-      {
-        id: "t2",
-        turnId: "turn-1",
-        kind: "tool",
-        title: "write_file",
-        status: "complete",
-        body: "ok",
-        artifactPath: ".octos/MEMORY.md",
-      },
-      {
-        id: "t3",
-        turnId: "turn-1",
-        kind: "tool",
-        title: "write_file",
-        status: "complete",
-        body: "ok",
-        artifactPath: "research/asml-supply-chain/report.md",
-      },
-      {
-        id: "terminal:turn-1",
-        turnId: "turn-1",
-        kind: "system",
-        title: "Turn complete",
-        status: "complete",
-        body: "",
-        latestTurnOutcome: "completed",
-      },
-    ];
-    const changes = new Map<string, string | null>([
-      [".octos/tmp/patch_report.py", "p1"],
-      ["research/asml-supply-chain/report.md", "p2"],
-    ]);
-    const summary = summarizeTurn(
-      entries,
-      "turn-1",
-      "/Users/ychen/notebook",
-      changes,
-    );
-    expect(summary.changedFiles).toEqual([
-      "research/asml-supply-chain/report.md",
-    ]);
-    expect(summary.outputFiles).toEqual([]);
-  });
+it("keeps deliverables even under a temporary workspace or its macOS alias", () => {
+  const temp = "/tmp/live/workspace";
+  expect(scratch(report, root)).toBe(false);
+  expect(scratch(site)).toBe(false);
+  expect(scratch(upload)).toBe(false);
+  expect(scratch(temp + "/" + site, temp)).toBe(false);
+  expect(scratch("/private" + temp + "/" + report, temp)).toBe(false);
+  expect(scratch(temp + "/" + draft, temp)).toBe(true);
 });
 
-describe("TURN_COMPLETED media attachment", () => {
-  it("attaches workflow deliverables to the live assistant entry on turn/completed", () => {
-    const base: TimelineEntry[] = [
-      {
-        id: "assistant:turn-1",
-        turnId: "turn-1",
-        kind: "assistant",
-        title: "Assistant",
-        status: "running",
-        body: "Done.",
-      },
-    ];
-    const next = foldNotification(base, {
-      jsonrpc: "2.0",
-      method: CORE_UI_METHODS.TURN_COMPLETED,
-      params: {
-        turn_id: "turn-1",
-        media: ["research/asml-supply-chain/report.md"],
-      },
-    });
-    const assistant = next.find((e) => e.id === "assistant:turn-1");
-    expect(assistant?.media).toEqual(["research/asml-supply-chain/report.md"]);
-  });
+it("excludes internal writes from both change and output lists", () => {
+  const entries = [
+    write(draft),
+    write(memory),
+    write(report),
+    turnEnd("t1", "completed"),
+  ];
+  const changes = new Map([
+    [patch, "p1"],
+    [report, "p2"],
+  ]);
+  const summary = summarizeTurn(entries, "t1", root, changes);
+  expect(summary.changedFiles).toEqual([report]);
+  expect(summary.outputFiles).toEqual([]);
 });
 
-describe("pickAutoPreviewDeliverable", () => {
-  it("previews a delivered workflow report during its turn, leaving draft writes for completion", () => {
-    const entries: TimelineEntry[] = [
-      {
-        id: "tool:write",
-        turnId: "t1",
-        kind: "tool",
-        title: "write_file",
-        status: "complete",
-        body: "ok",
-        artifactPath: "site/index.html",
-      },
-    ];
-    expect(pickAutoPreviewDeliverable(entries, "t1", "", "running")).toBeNull();
-    const delivered = foldNotification(entries, {
-      jsonrpc: "2.0",
-      method: CORE_UI_METHODS.FILE_ATTACHED,
-      params: {
-        turn_id: "t1",
-        handle: "research/report.md",
-        filename: "report.md",
-      },
-    });
-    expect(pickAutoPreviewDeliverable(delivered, "t1", "", "running")).toBe(
-      "research/report.md",
-    );
-    expect(
-      pickAutoPreviewDeliverable(delivered, "t2", "", "running"),
-    ).toBeNull();
-    expect(pickAutoPreviewDeliverable(delivered, "t1")).toBe("site/index.html");
+it("attaches workflow outputs to the live assistant on turn completion", () => {
+  const active = row("assistant", "Done.", { status: "running" });
+  const entries = foldNotification([active], {
+    jsonrpc: "2.0",
+    method: CORE_UI_METHODS.TURN_COMPLETED,
+    params: { turn_id: "t1", media: [report] },
   });
+  expect(entries.find((e) => e.id === active.id)?.media).toEqual([report]);
+});
 
-  it("prefers HTML microsites over Markdown reports and ignores scratch/code/uploads", () => {
-    const entries: TimelineEntry[] = [
-      {
-        id: "t1",
-        turnId: "turn-1",
-        kind: "tool",
-        title: "write_file",
-        status: "complete",
-        body: "ok",
-        artifactPath: ".octos/tmp/draft.md",
-      },
-      {
-        id: "t2",
-        turnId: "turn-1",
-        kind: "tool",
-        title: "write_file",
-        status: "complete",
-        body: "ok",
-        artifactPath: "src/main.rs",
-      },
-      {
-        id: "a1",
-        turnId: "turn-1",
-        kind: "assistant",
-        title: "Assistant",
-        status: "complete",
-        body: "Built site.",
-        media: [
-          "up/abc123/input.pdf",
-          "research/asml-supply-chain/report.md",
-          "/Users/ychen/notebook/site/index.html",
-        ],
-      },
-    ];
-    expect(
-      pickAutoPreviewDeliverable(entries, "turn-1", "/Users/ychen/notebook"),
-    ).toBe("site/index.html");
+it("can open a delivered report mid-turn but waits to preview draft writes", () => {
+  const entries = [write(site)];
+  expect(preview(entries, "t1", "", "running")).toBeNull();
+  const delivered = foldNotification(entries, {
+    jsonrpc: "2.0",
+    method: CORE_UI_METHODS.FILE_ATTACHED,
+    params: { turn_id: "t1", handle: report, filename: "report.md" },
   });
+  expect(preview(delivered, "t1", "", "running")).toBe(report);
+  expect(preview(delivered, "t2", "", "running")).toBeNull();
+  expect(preview(delivered, "t1")).toBe(site);
+});
 
-  it("picks Markdown reports for deep_research turns and returns null for code-only turns", () => {
-    const reportTurn: TimelineEntry[] = [
-      {
-        id: "f1",
-        turnId: "turn-2",
-        kind: "system",
-        title: "File attached",
-        status: "info",
-        body: "report.md",
-        deliveredPath: "research/asml-supply-chain/report.md",
-      },
-    ];
-    expect(
-      pickAutoPreviewDeliverable(reportTurn, "turn-2", "/Users/ychen/notebook"),
-    ).toBe("research/asml-supply-chain/report.md");
-
-    const codeTurn: TimelineEntry[] = [
-      {
-        id: "c1",
-        turnId: "turn-3",
-        kind: "tool",
-        title: "write_file",
-        status: "complete",
-        body: "ok",
-        artifactPath: "src/app.ts",
-      },
-    ];
-    expect(
-      pickAutoPreviewDeliverable(codeTurn, "turn-3", "/Users/ychen/notebook"),
-    ).toBeNull();
+it("ranks a site above a report and skips uploads, scratch writes and code", () => {
+  const files = row("assistant", "Built site.", {
+    media: [upload, report, root + "/" + site],
   });
+  const attached = row("system", "report.md", {
+    title: "File attached",
+    status: "info",
+    deliveredPath: report,
+  });
+  const ignored = [write(draft), write("src/main.rs")];
+  expect(preview([...ignored, files], "t1", root)).toBe(site);
+  expect(preview([attached], "t1", root)).toBe(report);
+  expect(preview([write("src/app.ts")], "t1", root)).toBeNull();
+  expect(
+    preview([...ignored, { ...files, media: [upload] }], "t1", root),
+  ).toBeNull();
 });

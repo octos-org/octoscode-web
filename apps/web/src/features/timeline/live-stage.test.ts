@@ -8,18 +8,19 @@ import {
 import { normalizeToolName, toolTitle } from "./tool-presentation.ts";
 import { toolKind } from "./tool-kind.ts";
 
-function toolEntry(
-  partial: Partial<TimelineEntry> & { id: string; title: string },
-): TimelineEntry {
-  return {
-    kind: "tool",
-    body: "",
-    status: "complete",
-    turnId: "trn_1",
-    startedAtMs: 1_000,
-    ...(partial.status === "running" ? {} : { endedAtMs: 3_000 }),
-    ...partial,
-  };
+import { tool } from "../../test-fixtures/timeline.ts";
+
+function stage(
+  entries: TimelineEntry[],
+  options: Partial<Parameters<typeof buildTurnStageModel>[0]> = {},
+) {
+  return buildTurnStageModel({
+    entries,
+    recovered: new Set(),
+    turnEnded: false,
+    hasAssistantProse: false,
+    ...options,
+  });
 }
 
 describe("MCP tool normalization and universal archetypes", () => {
@@ -55,38 +56,31 @@ describe("MCP tool normalization and universal archetypes", () => {
 });
 
 describe("buildTurnStageModel", () => {
-  it("keeps the workflow counts distinct from links even when the worker log is truncated", () => {
-    const model = buildTurnStageModel({
-      entries: [
-        toolEntry({
-          id: "report",
-          title: "workflow_run",
-          body: '{"finalize":{"cited_count":27,"sources":86},"status":"completed","worker_turns":[{"summary":"part',
-        }),
-      ],
-      recovered: new Set(),
-      turnEnded: false,
-      hasAssistantProse: false,
-    });
-    expect(model.report).toEqual({ collected: 86, cited: 27 });
-    expect(model.webEntityCount).toBe(0);
-  });
-
-  it("reads the collected and cited totals when the report exceeds the preview", () => {
-    const model = buildTurnStageModel({
-      entries: [
-        toolEntry({
-          id: "long-report",
-          title: "workflow_run",
-          body: '{"finalize":{"cited_count":4,"sources":11,"status":"ok","synthesis":{"references":[{"title":"first"}],"text":"partial…',
-        }),
-      ],
-      recovered: new Set(),
-      turnEnded: true,
-      hasAssistantProse: true,
-    });
-    expect(model.report).toEqual({ collected: 11, cited: 4 });
-  });
+  it.each([
+    {
+      body: '{"finalize":{"cited_count":27,"sources":86},"status":"completed","worker_turns":[{"summary":"part',
+      collected: 86,
+      cited: 27,
+      ended: false,
+    },
+    {
+      body: '{"finalize":{"cited_count":4,"sources":11,"status":"ok","synthesis":{"references":[{"title":"first"}],"text":"partial…',
+      collected: 11,
+      cited: 4,
+      ended: true,
+    },
+  ])(
+    "preserves $collected collected and $cited cited when the log is truncated",
+    ({ body, collected, cited, ended }) => {
+      const report = tool("workflow_run", {}, { body });
+      const model = stage([report], {
+        turnEnded: ended,
+        hasAssistantProse: ended,
+      });
+      expect(model.report).toEqual({ collected, cited });
+      expect(model.webEntityCount).toBe(0);
+    },
+  );
 
   it("keeps every distinct result past the collapsed list and separates files from sources", () => {
     const urls = Array.from(
@@ -94,34 +88,24 @@ describe("buildTurnStageModel", () => {
       (_, i) => `https://example.org/forum?id=${i}`,
     );
     const entries = [
-      toolEntry({
-        id: "web",
-        title: "web_search",
-        body: [...urls, urls[0] + "&utm_source=search"].join("\n"),
-      }),
-      toolEntry({
-        id: "read",
-        title: "read_file",
-        toolArguments: JSON.stringify({ path: "/repo/report.md" }),
-      }),
-      toolEntry({
-        id: "write",
-        title: "edit_file",
-        toolArguments: JSON.stringify({ path: "report.md" }),
-      }),
-      toolEntry({
-        id: "notebook",
-        title: "notebook_retrieve",
-        body: '[1] Source: "paper.pdf" (source_id: a, chunk_id: c1)\nFirst\n[2] Source: "paper.pdf" (source_id: b, chunk_id: c2)\nSecond',
-      }),
+      tool(
+        "web_search",
+        {},
+        {
+          body: [...urls, urls[0] + "&utm_source=search"].join("\n"),
+        },
+      ),
+      tool("read_file", { path: "/repo/report.md" }),
+      tool("edit_file", { path: "report.md" }),
+      tool(
+        "notebook_retrieve",
+        {},
+        {
+          body: '[1] Source: "paper.pdf" (source_id: a, chunk_id: c1)\nFirst\n[2] Source: "paper.pdf" (source_id: b, chunk_id: c2)\nSecond',
+        },
+      ),
     ];
-    const model = buildTurnStageModel({
-      entries,
-      recovered: new Set(),
-      turnEnded: false,
-      hasAssistantProse: false,
-      workspaceRoot: "/repo",
-    });
+    const model = stage(entries, { workspaceRoot: "/repo" });
     expect(model.webEntityCount).toBe(86);
     expect(model.sourceEntityCount).toBe(2);
     expect(model.fileEntityCount).toBe(1);
@@ -132,67 +116,74 @@ describe("buildTurnStageModel", () => {
   });
 
   it("extracts web search hits, upgrades fetched URLs to verified, and aggregates notebook pages", () => {
-    const entries: TimelineEntry[] = [
-      toolEntry({
-        id: "t1",
-        title: "notebook_retrieve",
-        toolArguments: JSON.stringify({ query: "公告送达" }),
-        body: [
-          '[1] Source: "tax-notice.pdf" (source_id: src_1, chunk_id: c1, p. 6, lines 1-1)',
-          "北京市税务部门在官网发布《税务事项通知书》，公告期30日。",
-          "",
-          '[2] Source: "tax-notice.pdf" (source_id: src_1, chunk_id: c2, p. 18, lines 1-1)',
-          "公告期满即视为送达。",
-        ].join("\n"),
-      }),
-      toolEntry({
-        id: "t2",
-        title: "mcp__web-tools__web_search",
-        toolArguments: JSON.stringify({ query: "北京税务 公告送达" }),
-        body: [
-          "Results for: 北京税务 公告送达",
-          "",
-          "1. 税务部门公告提醒办理离岸信托个税申报-新华网",
-          "   https://www.news.cn/fortune/20261223/article.html",
-          "   新华社北京12月23日电，北京市税务部门发布《税务事项通知书》。",
-          "",
-          "2. Unsafe scheme should be ignored",
-          "   javascript:alert(1)",
-          "   ignored",
-        ].join("\n"),
-      }),
-      toolEntry({
-        id: "t3",
-        title: "mcp__web-tools__web_fetch",
-        status: "running",
-        toolArguments: JSON.stringify({
-          url: "https://www.news.cn/fortune/20261223/article.html",
-        }),
-        startedAtMs: 4_000,
-      }),
+    const entries = [
+      tool(
+        "notebook_retrieve",
+        { query: "公告送达" },
+        {
+          body: [
+            '[1] Source: "tax-notice.pdf" (source_id: src_1, chunk_id: c1, p. 6, lines 1-1)',
+            "北京市税务部门在官网发布《税务事项通知书》，公告期30日。",
+            "",
+            '[2] Source: "tax-notice.pdf" (source_id: src_1, chunk_id: c2, p. 18, lines 1-1)',
+            "公告期满即视为送达。",
+          ].join("\n"),
+        },
+      ),
+      tool(
+        "mcp__web-tools__web_search",
+        { query: "北京税务 公告送达" },
+        {
+          body: [
+            "Results for: 北京税务 公告送达",
+            "",
+            "1. 税务部门公告提醒办理离岸信托个税申报-新华网",
+            "   https://www.news.cn/fortune/20261223/article.html",
+            "   新华社北京12月23日电，北京市税务部门发布《税务事项通知书》。",
+            "",
+            "2. Unsafe scheme should be ignored",
+            "   javascript:alert(1)",
+            "   ignored",
+          ].join("\n"),
+        },
+      ),
+      tool(
+        "mcp__web-tools__web_fetch",
+        {},
+        {
+          status: "running",
+          toolArguments: JSON.stringify({
+            url: "https://www.news.cn/fortune/20261223/article.html",
+          }),
+          startedAtMs: 4_000,
+        },
+      ),
     ];
 
-    const model = buildTurnStageModel({
-      entries,
-      recovered: new Set(),
-      turnEnded: false,
-      hasAssistantProse: false,
-      nowMs: 11_000,
+    const model = stage(entries, { nowMs: 11_000 });
+
+    expect(model).toMatchObject({
+      isLive: true,
+      runningCount: 1,
+      sourceEntityCount: 1,
+      webEntityCount: 1,
     });
 
-    expect(model.isLive).toBe(true);
-    expect(model.runningCount).toBe(1);
-    expect(model.sourceEntityCount).toBe(1);
-    expect(model.webEntityCount).toBe(1);
-
-    const pdf = model.entities.find((e) => e.kind === "source");
-    expect(pdf?.label).toBe("tax-notice.pdf · p.6,18");
-    expect(pdf?.state).toBe("verified");
-
-    const news = model.entities.find((e) => e.kind === "web");
-    expect(news?.label).toBe("news.cn");
-    expect(news?.state).toBe("reading");
-    expect(news?.url).toBe("https://www.news.cn/fortune/20261223/article.html");
+    expect(model.entities).toContainEqual(
+      expect.objectContaining({
+        kind: "source",
+        label: "tax-notice.pdf · p.6,18",
+        state: "verified",
+      }),
+    );
+    expect(model.entities).toContainEqual(
+      expect.objectContaining({
+        kind: "web",
+        label: "news.cn",
+        state: "reading",
+        url: "https://www.news.cn/fortune/20261223/article.html",
+      }),
+    );
 
     // Unsafe javascript: links must never enter entities
     expect(model.entities.some((e) => e.url?.startsWith("javascript:"))).toBe(
@@ -201,23 +192,21 @@ describe("buildTurnStageModel", () => {
   });
 
   it("bounds visible steps to a rolling window of 4 and tracks older count", () => {
-    const entries: TimelineEntry[] = Array.from({ length: 7 }, (_, i) =>
-      toolEntry({
-        id: `t${i}`,
-        title: "read_file",
-        status: i >= 5 ? "running" : "complete",
-        toolArguments: JSON.stringify({ path: `/repo/src/file_${i}.ts` }),
-        body: "line 1\nline 2\nline 3",
-      }),
+    const entries = Array.from({ length: 7 }, (_, i) =>
+      tool(
+        "read_file",
+        { path: `/repo/src/file_${i}.ts` },
+        {
+          id: `t${i}`,
+
+          status: i >= 5 ? "running" : "complete",
+
+          body: "line 1\nline 2\nline 3",
+        },
+      ),
     );
 
-    const model = buildTurnStageModel({
-      entries,
-      recovered: new Set(),
-      turnEnded: false,
-      hasAssistantProse: false,
-      nowMs: 10_000,
-    });
+    const model = stage(entries, { nowMs: 10_000 });
 
     expect(model.visibleSteps).toHaveLength(4);
     expect(model.hiddenOlderCount).toBe(3);
@@ -231,21 +220,18 @@ describe("buildTurnStageModel", () => {
   });
 
   it("auto-settles when assistant prose begins or turn ends", () => {
-    const entries: TimelineEntry[] = [
-      toolEntry({
-        id: "t1",
-        title: "exec_command",
-        toolArguments: JSON.stringify({ cmd: "cargo test" }),
-        body: "Exit: 0\nall passed",
-      }),
+    const entries = [
+      tool(
+        "exec_command",
+        { cmd: "cargo test" },
+        {
+          body: "Exit: 0\nall passed",
+        },
+      ),
     ];
 
-    const settledByProse = buildTurnStageModel({
-      entries,
-      recovered: new Set(),
-      turnEnded: false,
-      hasAssistantProse: true,
-    });
+    const settledByProse = stage(entries, { hasAssistantProse: true });
+    expect(stage(entries, { turnEnded: true }).isLive).toBe(false);
     expect(settledByProse.isLive).toBe(false);
     expect(settledByProse.visibleSteps[0]?.metric).toEqual({
       key: "Exit {code}",

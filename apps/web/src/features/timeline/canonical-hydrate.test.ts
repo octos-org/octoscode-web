@@ -1,56 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  type ProjectionEnvelopeV2,
-  type SessionHydrateResult,
-} from "@octos-org/octoscode-client";
+import { event, snapshot, message } from "../../test-fixtures/hydrate.ts";
 import { foldNotification } from "./model.ts";
 import { timelineFromCanonicalHydrate as timelineFromHydrate } from "./canonical-hydrate.ts";
-
-function event(
-  seq: number,
-  type: string,
-  data: unknown,
-  extra: Partial<ProjectionEnvelopeV2> = {},
-): ProjectionEnvelopeV2 {
-  return {
-    session_id: "s",
-    thread_id: "thread",
-    turn_id: "turn",
-    seq,
-    cursor: { stream: "s", seq },
-    payload: { type, data },
-    ...extra,
-  };
-}
-function snapshot(
-  events: ProjectionEnvelopeV2[],
-  extra: Partial<SessionHydrateResult> = {},
-): SessionHydrateResult {
-  return {
-    session_id: "s",
-    cursor: { stream: "s", seq: 100 },
-    messages: [],
-    replayed_projection_envelopes: events,
-    projection_thread_sequences: { thread: events.length },
-    ...extra,
-  };
-}
-function message(
-  seq: number,
-  role: string,
-  content: string,
-  extra: Record<string, string> = {},
-) {
-  return {
-    seq,
-    role,
-    content,
-    media: [],
-    persisted_at: "2026-09-15T00:00:00Z",
-    thread_id: "thread",
-    ...extra,
-  };
-}
 
 describe("canonical hydrate recovery", () => {
   it("keeps interrupted text, the new input and the final text in chronological order", () => {

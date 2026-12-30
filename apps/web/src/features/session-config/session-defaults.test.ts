@@ -1,176 +1,78 @@
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { UI_PROTOCOL_V2 } from "@octos-org/octoscode-client/protocol";
-import {
-  defaultNetworkForPermissionMode,
-  loadSessionDefaults,
-  saveSessionDefaults,
-  type SessionDefaults,
-} from "./session-defaults.ts";
-import {
-  confirmPermissionDefault,
-  launchMatch,
-  loadPermissionDefaultGates,
-  savePermissionDefaultGates,
-} from "./permission-default-gate.ts";
+import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
+import * as defaults from "./session-defaults.ts";
+import * as permission from "./permission-default-gate.ts";
 
-function memoryStorage() {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
-    removeItem: (key: string) => {
-      map.delete(key);
-    },
+const full = "danger_full_access";
+
+it("sends matching mode and network defaults and requires the server to confirm both", async () => {
+  const network = defaults.defaultNetworkForPermissionMode;
+  expect(network("read_only")).toBe("deny");
+  expect(network("workspace_write")).toBe("deny");
+  expect(network(full)).toBe("allow");
+
+  const session_id = "s1";
+  const current = { mode: full, network: "allow" } as const;
+  const setPermissionProfile = vi.fn(async () => ({
+    session_id,
+    current,
+    applied: true,
+  }));
+  const client = { setPermissionProfile };
+  await permission.confirmPermissionDefault(client, session_id, {
+    mode: full,
+    network: network(full),
+  });
+  expect(setPermissionProfile).toHaveBeenCalledWith({
+    session_id,
+    update: current,
+  });
+  for (const mode of [full, "workspace_write"] as const) {
+    const update = { mode, network: "deny" } as const;
+    await expect(
+      permission.confirmPermissionDefault(client, session_id, update),
+    ).rejects.toThrow("did not apply");
+  }
+});
+
+it("never broadens saved or pending offline choices on reload", () => {
+  const storage = new MemoryStorage();
+  const offline: defaults.SessionDefaults = {
+    permissionMode: full,
+    network: "deny",
+    sandbox: { enabled: false, networkAccess: false, readAllowPaths: [] },
   };
-}
+  const endpoint = "http://127.0.0.1:4173";
+  const other = "http://127.0.0.1:50080";
+  storage.setItem(
+    "octoscode-web.session-defaults.v1:" + endpoint,
+    JSON.stringify({ ...offline, version: 1 }),
+  );
+  expect(defaults.loadSessionDefaults(storage, endpoint)).toEqual(offline);
+  defaults.saveSessionDefaults(offline, storage, other);
+  expect(defaults.loadSessionDefaults(storage, other)).toEqual(offline);
+  const pending = {
+    "web-1": { mode: full, network: "deny", phase: "failed" },
+    "web-2": { mode: "read_only", network: "deny", phase: "failed" },
+  } as const;
+  permission.savePermissionDefaultGates(storage, pending);
+  expect(permission.loadPermissionDefaultGates(storage)).toEqual(pending);
+});
 
-describe("session defaults permission/network pairing", () => {
-  it("pairs danger_full_access with network allow so slim servers accept full", async () => {
-    expect(defaultNetworkForPermissionMode("read_only")).toBe("deny");
-    expect(defaultNetworkForPermissionMode("workspace_write")).toBe("deny");
-    expect(defaultNetworkForPermissionMode("danger_full_access")).toBe("allow");
+it("accepts bare v2 launches but requires the matching profile prefix on v1", () => {
+  const id = "web-123";
+  const v2 = {
+    session_id: id,
+    active_profile_id: "local",
+    capabilities: { version: UI_PROTOCOL_V2 },
+  };
+  expect(permission.launchMatch(v2, id)).toBe("exact");
 
-    const setPermissionProfile = vi.fn(async () => ({
-      session_id: "s1",
-      current: {
-        mode: "danger_full_access" as const,
-        network: "allow" as const,
-      },
-      applied: true,
-    }));
-    await confirmPermissionDefault({ setPermissionProfile }, "s1", {
-      mode: "danger_full_access",
-      network: defaultNetworkForPermissionMode("danger_full_access"),
-    });
-    expect(setPermissionProfile).toHaveBeenCalledWith({
-      session_id: "s1",
-      update: { mode: "danger_full_access", network: "allow" },
-    });
-  });
-
-  it("requires the server to confirm the requested network and permission together", async () => {
-    const setPermissionProfile = async () => ({
-      session_id: "s1",
-      applied: true,
-      current: {
-        mode: "danger_full_access" as const,
-        network: "allow" as const,
-      },
-    });
-    for (const mode of ["danger_full_access", "workspace_write"] as const) {
-      await expect(
-        confirmPermissionDefault({ setPermissionProfile }, "s1", {
-          mode,
-          network: "deny",
-        }),
-      ).rejects.toThrow("did not apply");
-    }
-  });
-
-  it("keeps saved offline defaults offline until a new preset is chosen", () => {
-    const storage = memoryStorage();
-    storage.setItem(
-      "octoscode-web.session-defaults.v1:http://127.0.0.1:4173",
-      JSON.stringify({
-        version: 1,
-        permissionMode: "danger_full_access",
-        network: "deny",
-        sandbox: { enabled: false, networkAccess: false, readAllowPaths: [] },
-      }),
-    );
-
-    const loaded = loadSessionDefaults(storage, "http://127.0.0.1:4173");
-    expect(loaded).toEqual({
-      permissionMode: "danger_full_access",
-      network: "deny",
-      sandbox: { enabled: false, networkAccess: false, readAllowPaths: [] },
-    });
-
-    const stale: SessionDefaults = {
-      permissionMode: "danger_full_access",
-      network: "deny",
-      sandbox: { enabled: false, networkAccess: false, readAllowPaths: [] },
-    };
-    saveSessionDefaults(stale, storage, "http://127.0.0.1:50080");
-    expect(
-      loadSessionDefaults(storage, "http://127.0.0.1:50080")?.network,
-    ).toBe("deny");
-  });
-
-  it("does not broaden a pending offline selection on reload", () => {
-    const storage = memoryStorage();
-    savePermissionDefaultGates(storage, {
-      "web-1": {
-        mode: "danger_full_access",
-        network: "deny",
-        phase: "failed",
-      },
-      "web-2": {
-        mode: "read_only",
-        network: "deny",
-        phase: "failed",
-      },
-    });
-
-    const loaded = loadPermissionDefaultGates(storage);
-    expect(loaded["web-1"]).toEqual({
-      mode: "danger_full_access",
-      network: "deny",
-      phase: "failed",
-    });
-    expect(loaded["web-2"]).toEqual({
-      mode: "read_only",
-      network: "deny",
-      phase: "failed",
-    });
-  });
-
-  it("treats bare launchId as exact on slim v2 servers while keeping v1 profile-prefix checks", () => {
-    const v2Caps = {
-      version: UI_PROTOCOL_V2,
-    };
-    expect(
-      launchMatch(
-        {
-          session_id: "web-123",
-          active_profile_id: "local",
-          capabilities: v2Caps,
-        },
-        "web-123",
-      ),
-    ).toBe("exact");
-
-    // Legacy v1 without profile prefix still fails closed as other-profile.
-    expect(
-      launchMatch(
-        {
-          session_id: "web-123",
-          active_profile_id: "coding",
-        },
-        "web-123",
-      ),
-    ).toBe("other-profile");
-
-    // Legacy v1 with matching profile prefix is exact; mismatched prefix is other-profile.
-    expect(
-      launchMatch(
-        {
-          session_id: "coding:api:web-123",
-          active_profile_id: "coding",
-        },
-        "web-123",
-      ),
-    ).toBe("exact");
-    expect(
-      launchMatch(
-        {
-          session_id: "other:api:web-123",
-          active_profile_id: "coding",
-        },
-        "web-123",
-      ),
-    ).toBe("other-profile");
-  });
+  // A missing prefix or a different profile still fails closed on legacy v1.
+  const legacy = (session_id: string) =>
+    permission.launchMatch({ session_id, active_profile_id: "coding" }, id);
+  expect(legacy(id)).toBe("other-profile");
+  expect(legacy("coding:api:" + id)).toBe("exact");
+  expect(legacy("other:api:" + id)).toBe("other-profile");
 });

@@ -1,5 +1,9 @@
 import { vi } from "vitest";
 import { OctosUiClient } from "../../src/client.ts";
+import { UI_PROTOCOL_V2 } from "../../src/contract.ts";
+import { makeCaps } from "./caps.ts";
+
+type Options = Partial<ConstructorParameters<typeof OctosUiClient>[0]>;
 
 /** A scripted WebSocket stand-in: the test sets `readyState` and calls the
  * `on*` handlers itself. Shared by the client transport tests. */
@@ -18,7 +22,7 @@ export function createSocket() {
 /** A client that takes its sockets from `sockets`, one per connect. */
 export function clientOver(
   sockets: ReturnType<typeof createSocket>[],
-  overrides: Partial<ConstructorParameters<typeof OctosUiClient>[0]> = {},
+  overrides: Options = {},
 ) {
   return new OctosUiClient({
     endpoint: "http://127.0.0.1:50080",
@@ -27,18 +31,61 @@ export function clientOver(
   });
 }
 
-/** One socket opened immediately; multi-socket races use `clientOver`. */
-export async function connectClient(
-  overrides: Partial<ConstructorParameters<typeof OctosUiClient>[0]> = {},
-) {
+export function socketPair(overrides: Options = {}) {
+  const previous = createSocket();
   const socket = createSocket();
-  const client = new OctosUiClient({
-    endpoint: "http://127.0.0.1:50080",
-    webSocketFactory: () => socket as unknown as WebSocket,
-    ...overrides,
-  });
+  return {
+    previous,
+    socket,
+    client: clientOver([previous, socket], overrides),
+  };
+}
+
+/** One socket opened immediately; multi-socket races use \`socketPair\`. */
+export async function connectClient(overrides: Options = {}) {
+  const socket = createSocket();
+  const client = clientOver([socket], overrides);
   await connectSocket(client, socket);
-  return { socket, client };
+  const errors = vi.fn();
+  const notifications = vi.fn();
+  client.subscribeErrors(errors);
+  client.subscribeNotifications(notifications);
+  const latest = () => sentFrame(socket, -1);
+  function answer(result: unknown) {
+    const frame = latest();
+    reply(socket, frame.id, result);
+    return frame;
+  }
+  function notify(method: string, params: unknown) {
+    const frame = { jsonrpc: "2.0", method, params };
+    receive(socket, frame);
+    return frame;
+  }
+  return { socket, client, errors, notifications, latest, answer, notify };
+}
+
+export async function slimClient(
+  features: string[] = [],
+  options: Options = {},
+) {
+  const connection = await connectClient(options);
+  connection.client.seedCapabilities({
+    ...makeCaps({ features }),
+    version: UI_PROTOCOL_V2,
+  });
+  return connection;
+}
+
+export const scope = { session_id: "s1", turn_id: "t1" };
+export const textInput = (text: string) => [{ kind: "text" as const, text }];
+
+export function turnEvent(
+  session_id: string,
+  turn_id: string,
+  event_seq: number,
+  event_type: string,
+) {
+  return { session_id, turn_id, event_seq, event_type, payload: {} };
 }
 
 type TestSocket = ReturnType<typeof createSocket>;
