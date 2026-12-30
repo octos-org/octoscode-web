@@ -1,9 +1,6 @@
 import { observeFrames } from "../e2e/turn-observers";
-import { cwd, token, required, openWorkspace } from "./support/workspace";
+import { openWorkspace, occupyTurn } from "./support/workspace";
 import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
-import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -15,36 +12,16 @@ import { expect, test } from "@playwright/test";
  * rather than claim the turn as ours, and a send that the server refuses must
  * keep the operator's text.
  */
-const holderScript = fileURLToPath(
-  new URL("./support/second-client.mjs", import.meta.url),
-);
-const corePort = required("OCTOSCODE_LIVE_CORE_PORT");
-
 test("discloses the other client's turn instead of claiming it", async ({
   page,
 }) => {
-  let holder: ChildProcess | undefined;
+  let holder: ReturnType<typeof occupyTurn> | undefined;
   const frames = observeFrames(page);
   const limit = { timeout: 60_000 };
   const warm = "say ok";
   const queued = "my queued message";
-  function waitForCompletion(prompt: string) {
-    return expect
-      .poll(() => {
-        const start = frames
-          .startParams()
-          .findLast((p) => p.input?.[0]?.text === prompt);
-        return (
-          start &&
-          frames
-            .terminals()
-            .some(
-              (t) => t.turnId === start.turn_id && t.outcome === "completed",
-            )
-        );
-      }, limit)
-      .toBe(true);
-  }
+  const waitForCompletion = (prompt: string) =>
+    expect.poll(() => frames.completedPrompt(prompt), limit).toBe(true);
   try {
     await openWorkspace(page);
 
@@ -70,27 +47,12 @@ test("discloses the other client's turn instead of claiming it", async ({
     await expect(strip).not.toContainText("This session is running");
 
     // A SECOND client takes the session's only turn slot and holds it.
-    const holderEnv = {
-      ...process.env,
-      PORT: corePort,
-      TOKEN: token,
-      WS_CWD: cwd,
-    };
-    holder = spawn(process.execPath, [holderScript, "hold", sessionId], {
-      env: holderEnv,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    holder = occupyTurn(sessionId);
     mark("holder spawned");
-    let output = "";
-    holder.stdout!.setEncoding("utf8").on("data", (chunk) => {
-      output += chunk;
-    });
-    holder.stderr!.pipe(process.stderr, { end: false });
-
     // Do not assert until the other client's turn actually EXISTS: without
     // this the disclosure checks can pass against a stale screen before the
     // holder has started anything, which is a green test proving nothing.
-    const held = () => /HOLDING turn ([0-9a-f-]{36})/.exec(output)?.[1];
+    const { held } = holder;
     await expect.poll(held, limit).toBeTruthy();
     const occupyingTurnId = held();
     mark("other client is holding the turn");
@@ -102,15 +64,7 @@ test("discloses the other client's turn instead of claiming it", async ({
 
     // A competing native start must disclose the same occupying UUID through
     // the typed Core contract that the browser's refusal recovery consumes.
-    const collision = await promisify(execFile)(
-      process.execPath,
-      [holderScript, "collide", sessionId],
-      {
-        env: holderEnv,
-        timeout: 30_000,
-      },
-    );
-    const refused = JSON.parse(collision.stdout.split("COLLIDE RESULT:\n")[1]!);
+    const refused = await holder.collide();
     expect(refused.error.data).toEqual({
       kind: "turn_in_progress",
       turn_id: occupyingTurnId,
@@ -129,12 +83,12 @@ test("discloses the other client's turn instead of claiming it", async ({
 
     // Core cancels only this holder's turn and its tool process. Do not kill
     // host processes by command-name patterns to make a test finish.
-    holder.stdin!.write("interrupt\n");
+    holder.interrupt();
     await expect(page.getByText("1 queued")).toHaveCount(0, limit);
     await waitForCompletion(queued);
     mark("queued browser turn completed");
     await expect(strip).not.toContainText("This session is running", limit);
   } finally {
-    holder?.kill("SIGTERM");
+    holder?.close();
   }
 });

@@ -1,3 +1,4 @@
+import type { RpcNotification } from "../../src/index.ts";
 import type { PermissionProfileSetParams } from "../../src/types.ts";
 import fixture from "./ui-protocol-v1.json";
 export const permissionChange = fixture.permission_profile_set
@@ -36,4 +37,32 @@ export const approval = {
 export const question = { session_id: "s1", question_id: "q1", answers: [] };
 export const catalog = {
   providers: [{ provider: "openai", default_models: ["gpt-x"] }],
+};
+
+export const notification = (
+  method: string,
+  params: unknown,
+): RpcNotification => ({
+  jsonrpc: "2.0",
+  method,
+  params,
+});
+export const approvalRequest = {
+  session_id: approval.session_id,
+  approval_id: approval.approval_id,
+  turn_id: "t1",
+  tool_name: "shell",
+  title: "Run command?",
+  body: "The agent wants to run tests.",
+  approval_kind: "command",
+  risk: "medium",
+};
+
+export const malformedQuestion = {
+  session_id: question.session_id,
+  question_id: question.question_id,
+  turn_id: "t1",
+  title: "Choose",
+  body: "Choose one",
+  questions: [{ header: "Mode", question: "Which?", options: [{}] }],
 };

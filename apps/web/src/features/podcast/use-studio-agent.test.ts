@@ -1,15 +1,4 @@
-import {
-  podcast,
-  video,
-  command,
-  sessionId as id,
-  recording,
-  incomplete,
-  interrupted,
-  errorMessage,
-  launchDialogue,
-  fenced,
-} from "../../test-fixtures/studio.ts";
+import * as sample from "../../test-fixtures/studio.ts";
 import { expect, it } from "vitest";
 import { row, stage } from "../../test-fixtures/timeline.ts";
 import * as sessions from "../session/session-record-test-fixture.ts";
@@ -20,10 +9,12 @@ import {
   projectStudioTimeline as project,
 } from "./use-studio-agent.ts";
 
+const { sessionId: id, command, video } = sample;
+
 it("normalizes mixed Chinese and English dialogue while leaving brainstorming alone", () => {
-  expect(dialogue(fenced)).toMatchObject({
+  expect(dialogue(sample.fenced)).toMatchObject({
     turnCount: 4,
-    script: launchDialogue,
+    script: sample.launchDialogue,
   });
   expect(
     dialogue("可以从发射成本、回收可靠性和长征十号方案对比三个角度切入。"),
@@ -36,12 +27,12 @@ it("strips labels and fences from MiniMax-H3 prompts", () => {
   expect(extractVideoScenePrompt(prompt)).toBe(scene);
 });
 
-const script = podcast.content;
+const script = sample.podcast.content;
 const empty = new Map();
 const first = (label: string) => new Map([["t1", label]]);
 
 it("projects only the final V2 assistant segment, with tool status and applied summary", () => {
-  const { entries, label, appliedSummary, id, name } = recording();
+  const { entries, label, appliedSummary, id, name } = sample.recording();
   expect(stage(entries, { turnEnded: true }).isLive).toBe(false);
   const labels = first(label);
   const summaries = first(appliedSummary);
@@ -73,7 +64,7 @@ it("uses the legacy tool offset to slice a running single-row reply", () => {
 });
 
 it("reports interruption and failure without saving partial output", () => {
-  const entries = incomplete();
+  const entries = sample.incomplete();
   const result = project(entries, null, empty, empty, empty);
   expect(result.turnOutcome("t1")).toMatchObject({
     status: "interrupted",
@@ -82,11 +73,11 @@ it("reports interruption and failure without saving partial output", () => {
   expect(result.turnOutcome("t2")).toMatchObject({
     status: "failed",
     text: "",
-    errorMessage,
+    errorMessage: sample.errorMessage,
   });
   // Interrupted partial output is excluded. Only the user message survives.
   expect(result.messages).toEqual([
-    { id: "u:t1", role: "user", text: interrupted },
+    { id: "u:t1", role: "user", text: sample.interrupted },
   ]);
 });
 

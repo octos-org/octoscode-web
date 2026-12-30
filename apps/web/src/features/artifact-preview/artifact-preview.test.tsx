@@ -1,13 +1,5 @@
 import { notebookState, actions } from "../../test-fixtures/notebook.ts";
-import {
-  svg,
-  png,
-  archive,
-  slide,
-  xml,
-  report,
-  stylesheet,
-} from "../../test-fixtures/documents.ts";
+import * as samples from "../../test-fixtures/documents.ts";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { sources } from "../../../../../test-fixtures/notebook.ts";
@@ -21,6 +13,8 @@ import { sanitizeSandboxCss } from "./sandbox-markup.ts";
 import { sandboxDocument } from "./sandbox-document.ts";
 import { clampPanelWidth } from "../side-panel/panel-layout.ts";
 import { SourceInspector } from "../notebook/SourceInspector.tsx";
+
+const { archive, slide, png, svg, report } = samples;
 
 const noop = () => undefined;
 const downloads = {
@@ -55,10 +49,13 @@ describe("Office previews", () => {
   });
 
   it("preserves multibyte slide text across archive chunks and skips media", () => {
-    const bytes = archive({ [slide]: xml, "ppt/media/image1.png": png });
+    const bytes = archive({
+      [slide]: samples.xml,
+      "ppt/media/image1.png": png,
+    });
     const parts = readOfficeParts(bytes, (path) => path === slide);
     expect([...parts.keys()]).toEqual([slide]);
-    expect(parts.get(slide)).toEqual(xml);
+    expect(parts.get(slide)).toEqual(samples.xml);
   });
 });
 
@@ -97,7 +94,7 @@ it("can preview a workspace source without linking a non-HTTP URL", () => {
 
 describe("HTML sandbox CSS sanitization and panel width clamping", () => {
   it("strips external URLs, @import, and style breakouts while keeping safe CSS and local SVG refs", () => {
-    const cleaned = sanitizeSandboxCss(stylesheet);
+    const cleaned = sanitizeSandboxCss(samples.stylesheet);
     for (const unsafe of ["@import", "evil.example", "</style", "<"])
       expect(cleaned).not.toContain(unsafe);
     for (const safe of [

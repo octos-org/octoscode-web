@@ -1,29 +1,17 @@
+import {
+  notification,
+  approvalRequest as base,
+  malformedQuestion,
+} from "./fixtures/product.ts";
 import { describe, expect, it } from "vitest";
 import {
   approvalResolutionId,
   parseApprovalRequested,
   parseUserQuestionRequested,
-  type RpcNotification,
 } from "../src/index.ts";
 
-const notification = (method: string, params: unknown): RpcNotification => ({
-  jsonrpc: "2.0",
-  method,
-  params,
-});
 const approval = (params: unknown) =>
   parseApprovalRequested(notification("approval/requested", params));
-const base = {
-  session_id: "s1",
-  approval_id: "a1",
-  turn_id: "t1",
-  tool_name: "shell",
-  title: "Run command?",
-  body: "The agent wants to run tests.",
-  approval_kind: "command",
-  risk: "medium",
-};
-
 describe("blocking interaction protocol", () => {
   it("preserves unknown approval details", () => {
     const details = { kind: "future_kind", future: true };
@@ -40,15 +28,7 @@ describe("blocking interaction protocol", () => {
 
   it("rejects malformed blocking requests", () => {
     expect(approval({ approval_id: "a1" })).toBeNull();
-    const malformed = {
-      session_id: "s1",
-      question_id: "q1",
-      turn_id: "t1",
-      title: "Choose",
-      body: "Choose one",
-      questions: [{ header: "Mode", question: "Which?", options: [{}] }],
-    };
-    const request = notification("user_question/requested", malformed);
+    const request = notification("user_question/requested", malformedQuestion);
     expect(parseUserQuestionRequested(request)).toBeNull();
   });
 

@@ -127,3 +127,25 @@ export function slimMessage(usageDetails = usage) {
     turn_state: { running: false },
   };
 }
+
+/** The native code review acknowledgement used by both protocols and the queue. */
+export function reviewAccepted(session_id: unknown, turn_id: unknown) {
+  return {
+    accepted: true,
+    session_id,
+    turn_id,
+    workflow: "code_review",
+    backend: "native",
+    agent_count: 3,
+  };
+}
+
+export const turnEndUsage = {
+  input_tokens: 1000,
+  output_tokens: 200,
+  cache_read_tokens: 99000,
+  semantic_boundary_id: "octos_turn_end",
+  semantic_restored_tokens: 99000,
+  semantic_anchor_count: 12,
+  tok_per_s: 88.2,
+};

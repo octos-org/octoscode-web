@@ -1,5 +1,7 @@
 import {
   submitWithEnter,
+  sentTurnIds,
+  pasteClipboard,
   connect,
   connectAndStartWorkspace,
   COMPOSER_PLACEHOLDER,
@@ -43,30 +45,23 @@ test("recovers the durable session after disconnect and lossy replay", async ({
   };
   await shownOnce();
 
-  const opensBeforeDisconnect = opens().length;
-  await postFixture(request, "disconnect");
-  await expect
-    .poll(() => opens().length, { timeout: 10_000 })
-    .toBeGreaterThan(opensBeforeDisconnect);
-  await shownOnce();
-
-  const hydratesBeforeLossy = hydrates().length;
-  await postFixture(request, "replay-lossy");
-  await expect
-    .poll(() => hydrates().length, { timeout: 10_000 })
-    .toBeGreaterThan(hydratesBeforeLossy);
-  await shownOnce();
+  for (const [event, calls] of [
+    ["disconnect", opens],
+    ["replay-lossy", hydrates],
+  ] as const) {
+    const before = calls().length;
+    await postFixture(request, event);
+    await expect
+      .poll(() => calls().length, { timeout: 10000 })
+      .toBeGreaterThan(before);
+    await shownOnce();
+  }
 
   // A turn sent after the reconnect is still recorded as this tab's, so a
   // refresh does not present it as another client's (T-0612).
   await sendPrompt(page, "Sent after the reconnect");
   await expect.poll(() => starts().length).toBe(2);
-  const sent = await page.evaluate(() =>
-    JSON.parse(sessionStorage["octoscode-web.tab-connection.v3"]).sentTurns.map(
-      (turn: { turnId: string }) => turn.turnId,
-    ),
-  );
-  expect(sent).toContain(starts()[1]!.turn_id);
+  expect(await sentTurnIds(page)).toContain(starts()[1]!.turn_id);
 });
 
 test("onboards an empty solo server from workspace creation", async ({
@@ -105,13 +100,7 @@ test("onboards an empty solo server from workspace creation", async ({
 
   // T-0781: paste trims padding whitespace, and the key shows on demand.
   await expect(apiKey).toHaveAttribute("type", "password");
-  await apiKey.evaluate((element, text) => {
-    const data = new DataTransfer();
-    data.setData("text", text);
-    element.dispatchEvent(
-      new ClipboardEvent("paste", { clipboardData: data, bubbles: true }),
-    );
-  }, "  sk-rejected-secret  ");
+  await pasteClipboard(apiKey, "  sk-rejected-secret  ");
   await expect(apiKey).toHaveValue("sk-rejected-secret");
   await onboarding.getByRole("button", { name: "Show" }).click();
   await expect(apiKey).toHaveAttribute("type", "text");

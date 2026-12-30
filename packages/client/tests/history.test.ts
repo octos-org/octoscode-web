@@ -1,4 +1,4 @@
-import { thread } from "../../../test-fixtures/hydrate.ts";
+import { reviewAccepted, thread } from "../../../test-fixtures/hydrate.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   createHistoryCommands,
@@ -69,14 +69,7 @@ describe("conversation and workspace history contracts", () => {
     };
     expect(parseForkResult(fork, "s1")?.new_session_id).toBe("s2");
     expect(parseForkResult({ ...fork, new_session_id: "s1" }, "s1")).toBeNull();
-    const review = {
-      accepted: true,
-      session_id: "s1",
-      turn_id: turnId,
-      workflow: "code_review",
-      backend: "native",
-      agent_count: 3,
-    };
+    const review = reviewAccepted("s1", turnId);
     expect(parseReviewStartResult(review, "s1", turnId)).toEqual(review);
     expect(
       parseReviewStartResult({ ...review, backend: "prompt" }, "s1", turnId),

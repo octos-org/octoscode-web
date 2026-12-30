@@ -3,27 +3,13 @@ import {
   messageBox,
   sessionPanelToggle,
   startSession,
+  submitWithEnter,
 } from "./fixture-session";
-import { interceptRequests } from "./wire";
-// prettier-ignore
-type PreviewLine = { kind: string; content: string; old_line?: number; new_line?: number };
-
-async function openReview(page: Page, lines: PreviewLine[]) {
-  await interceptRequests(page, undefined, (response, request) => {
-    if (request?.method !== "diff/preview/get") return;
-    response.result.preview.title = "Review precise code changes";
-    response.result.preview.files = [
-      {
-        path: "src/settings.ts",
-        status: "modified",
-        hunks: [{ header: "@@ -1,3 +1,3 @@", lines }],
-      },
-    ];
-  });
+import { diffPreview, replacement } from "./core-variants";
+async function openReview(page: Page) {
+  await diffPreview(page);
   await startSession(page, "/workspace/diff-review");
-  const composer = messageBox(page);
-  await composer.fill("Review syntax fixture");
-  await composer.press("Enter");
+  await submitWithEnter(messageBox(page), "Review syntax fixture");
   // prettier-ignore
   await expect(sessionPanelToggle(page)).toHaveAccessibleName("Session panel, 1 changed",);
   return openChanges(page);
@@ -39,18 +25,10 @@ async function openChanges(page: Page) {
 }
 
 // prettier-ignore
-const replacement: PreviewLine[] = [
-  { kind: "context", content: "// Preserve every character of the proposed edit", old_line: 1, new_line: 1 },
-  { kind: "removed", content: '\tconst 名称 = "旧值😀"; return false;  ', old_line: 2 },
-  { kind: "added", content: '\tconst 名称 = "新值🌏"; return true;  ', new_line: 2 },
-  { kind: "context", content: 'const html = "<img src=x onerror=alert(1)>";', old_line: 3, new_line: 3 },
-];
-
-// prettier-ignore
 test("diff syntax, selection and keyboard", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const dialog = await openReview(page, replacement);
+  const dialog = await openReview(page);
   await expect(dialog.getByRole("button", { name: "Written: apps/web/src/app/App.tsx" })).toBeVisible();
   await expect(dialog.locator("summary").filter({ hasText: "src/settings.ts" })).toHaveAccessibleName("Edited: src/settings.ts");
   const codes = dialog.locator(".diff-line > code");

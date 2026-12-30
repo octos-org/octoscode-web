@@ -2,12 +2,11 @@ import { expect, test } from "@playwright/test";
 import {
   messageBox,
   FIXTURE_TOKEN,
+  TAB_KEY,
   openLink,
   startSession,
 } from "./fixture-session";
 import { openSettings, warnsOnLeave } from "./sessions";
-
-const TAB_KEY = "octoscode-web.tab-connection.v3";
 
 const STORAGE_WORKSPACE = "/workspace/storage-check";
 

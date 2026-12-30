@@ -77,6 +77,19 @@ export function observeFrames(page: Page) {
     sent.filter((frame) => frame.method === method);
   const events = (method: string) =>
     received.filter((frame) => frame.method === method);
+  const startParams = () => calls("turn/start").map((f) => f.params!);
+  const terminals = () =>
+    received
+      .filter(
+        (f) =>
+          f.method === "projection/envelope" &&
+          f.params?.payload?.type === "turn_terminal",
+      )
+      .map(({ params }) => ({
+        sessionId: params!.session_id as string,
+        turnId: params!.turn_id as string,
+        outcome: params!.payload.data?.outcome as string,
+      }));
   return {
     /** Every approval/respond and user_question/respond frame sent, in order. */
     responses: () =>
@@ -109,19 +122,22 @@ export function observeFrames(page: Page) {
     calls,
     /** Notifications the page received as `method`, in order. */
     events,
-    startParams: () => calls("turn/start").map((f) => f.params!),
-    terminals: () =>
-      received
-        .filter(
-          (f) =>
-            f.method === "projection/envelope" &&
-            f.params?.payload?.type === "turn_terminal",
+    startParams,
+    terminals,
+    completedPrompt(prompt: string) {
+      const started = startParams().findLast(
+        (p) => p.input?.[0]?.text === prompt,
+      );
+      return (
+        !!started &&
+        terminals().some(
+          (t) =>
+            t.sessionId === started.session_id &&
+            t.turnId === started.turn_id &&
+            t.outcome === "completed",
         )
-        .map(({ params }) => ({
-          sessionId: params!.session_id as string,
-          turnId: params!.turn_id as string,
-          outcome: params!.payload.data?.outcome as string,
-        })),
+      );
+    },
     replyTo,
     /** Waits until the server has answered `frame`. */
     async settled(frame: WireFrame) {

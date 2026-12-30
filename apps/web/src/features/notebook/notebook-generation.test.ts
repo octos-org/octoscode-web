@@ -1,14 +1,4 @@
-import {
-  research,
-  supporting,
-  notes,
-  selectedSourceIds,
-  hybrid,
-  zh,
-  strict,
-  active,
-  open,
-} from "../../test-fixtures/studio.ts";
+import * as studio from "../../test-fixtures/studio.ts";
 import { expect, it } from "vitest";
 import { note } from "../../../../../test-fixtures/notebook.ts";
 import { draftSkills } from "../skills/draft.ts";
@@ -23,9 +13,11 @@ import {
   STUDIO_PRESETS,
 } from "./studio-presets.ts";
 
+const { notes, selectedSourceIds, supporting } = studio;
+
 it("shares the context budget across notes of uneven length", () => {
   const { title, slices, truncatedCount, combinedMarkdown } =
-    allocateNoteContext([research, ...supporting], 3000);
+    allocateNoteContext([studio.research, ...supporting], 3000);
   expect(title).toBe("Giant Report (+3)");
   expect(truncatedCount).toBe(1);
   expect(slices).toHaveLength(4);
@@ -63,11 +55,11 @@ const kind = "studio_preset";
 const submit = { kind: "submit_chat_turn", queueOnly: true };
 
 it("opens research or inserts a PDF skill draft without selected notes", () => {
-  expect(plan({ kind, preset: DEEP_RESEARCH_PRESET }, zh)).toEqual({
+  expect(plan({ kind, preset: DEEP_RESEARCH_PRESET }, studio.zh)).toEqual({
     kind: "compose_research",
   });
   const preset = skill("pdf_pages");
-  expect(plan({ kind, preset }, hybrid)).toEqual({
+  expect(plan({ kind, preset }, studio.hybrid)).toEqual({
     kind: "insert_skill_draft",
     skillName: "pdfcraft",
     groundingMode: "hybrid",
@@ -77,7 +69,7 @@ it("opens research or inserts a PDF skill draft without selected notes", () => {
 it("grounds a briefing in notes alone and attaches the slide skill when sources are active", () => {
   // A strict preset with notes but no active sources must run in open mode.
   const preset = STUDIO_PRESETS.find((p) => p.id === "briefing")!;
-  const briefing = plan({ kind, preset, notes }, strict);
+  const briefing = plan({ kind, preset, notes }, studio.strict);
   expect(briefing).toMatchObject({
     ...submit,
     groundingMode: "open",
@@ -90,7 +82,7 @@ it("grounds a briefing in notes alone and attaches the slide skill when sources 
   const deck = skill("pptx_deck");
   const pptx = plan(
     { kind, preset: deck, notes: [note] },
-    { ...hybrid, selectedSourceIds },
+    { ...studio.hybrid, selectedSourceIds },
   );
   expect(pptx).toMatchObject({
     kind: "submit_chat_turn",
@@ -104,7 +96,9 @@ it("grounds a briefing in notes alone and attaches the slide skill when sources 
 
 it("keeps synthesis, questions, research and media handoff distinct", () => {
   const fallbackTitle = "Takeaway (+1)";
-  expect(plan({ kind: "synthesize_notes", notes }, active)).toMatchObject({
+  expect(
+    plan({ kind: "synthesize_notes", notes }, studio.active),
+  ).toMatchObject({
     ...submit,
     groundingMode: "strict_sources",
     autoSaveNote: { titlePrefix: "[Synthesis]", fallbackTitle },
@@ -112,7 +106,7 @@ it("keeps synthesis, questions, research and media handoff distinct", () => {
   const prompt = "Space data center thermal limits";
   const question = plan(
     { kind: "grounded_question", prompt },
-    { ...open, selectedSourceIds },
+    { ...studio.open, selectedSourceIds },
   );
   expect(question).toEqual({
     ...submit,
@@ -120,7 +114,7 @@ it("keeps synthesis, questions, research and media handoff distinct", () => {
     groundingMode: "strict_sources",
     queueOnly: false,
   });
-  expect(plan({ kind: "deep_research", prompt }, open)).toEqual({
+  expect(plan({ kind: "deep_research", prompt }, studio.open)).toEqual({
     ...submit,
     groundingMode: "hybrid",
     prompt: buildDeepResearchPrompt(prompt, "en"),
@@ -131,7 +125,7 @@ it("keeps synthesis, questions, research and media handoff distinct", () => {
   });
   const handoff = plan(
     { kind: "media_handoff", target: "podcast", notes },
-    { ...zh, now: () => 42000 },
+    { ...studio.zh, now: () => 42000 },
   );
   expect(handoff).toMatchObject({
     kind: "open_media_studio",

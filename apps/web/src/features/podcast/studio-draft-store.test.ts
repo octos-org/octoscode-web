@@ -1,14 +1,9 @@
-import {
-  podcast as script,
-  video as scene,
-  partial,
-  scope,
-  sessionId,
-  launchDialogue,
-} from "../../test-fixtures/studio.ts";
+import * as studio from "../../test-fixtures/studio.ts";
 import { expect, it } from "vitest";
 import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import * as drafts from "./studio-draft-store.ts";
+
+const { scope, podcast: script, partial } = studio;
 const {
   beginDraftTransaction: begin,
   updateDraftTransactionPreview: preview,
@@ -16,7 +11,7 @@ const {
   rollbackDraftTransaction: rollback,
 } = drafts;
 
-const original = { ...script, sessionId };
+const original = { ...script, sessionId: studio.sessionId };
 
 it("isolates drafts by kind, endpoint, profile and workspace, including on clear", () => {
   const storage = new MemoryStorage();
@@ -24,18 +19,18 @@ it("isolates drafts by kind, endpoint, profile and workspace, including on clear
   const read = (s: drafts.StudioDraftScope) =>
     drafts.readScopedStudioDraft(s, storage);
   drafts.writeScopedStudioDraft(scope, original, storage);
-  drafts.writeScopedStudioDraft(video, scene, storage);
+  drafts.writeScopedStudioDraft(video, studio.video, storage);
   expect(read(scope)).toEqual(original);
   expect(read({ ...scope, workspaceRoot: "/other" })).toBeNull();
   expect(read({ ...scope, profileId: "second" })).toBeNull();
   expect(read({ ...scope, endpoint: "https://other.test" })).toBeNull();
-  expect(read(video)).toEqual(scene);
+  expect(read(video)).toEqual(studio.video);
 
   // Clearing removes the scoped entry completely.
   drafts.writeScopedStudioDraft(scope, null, storage);
   expect(read(scope)).toBeNull();
   expect(storage.getItem(drafts.studioDraftStorageKey(scope))).toBeNull();
-  expect(read(video)).toEqual(scene);
+  expect(read(video)).toEqual(studio.video);
 });
 
 it("previews a new draft without overwriting the committed script on cancel or failure", () => {
@@ -88,7 +83,7 @@ it("only commits the latest transaction and supports undo and manual edits", () 
   expect(commit(live, "old", { content: "late" })).toBe(live);
 
   const result = {
-    content: launchDialogue,
+    content: studio.launchDialogue,
     sessionId: "studio-podcast-new",
   };
   const saved = commit(live, "new", result);

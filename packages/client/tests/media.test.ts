@@ -1,34 +1,8 @@
-import { httpResponses } from "./fixtures/http.ts";
+import { handle, media } from "./fixtures/http.ts";
 import { afterEach, expect, it, vi } from "vitest";
 import { blobApiUrl, uploadedHandleForProfile } from "../src/media.ts";
 
-import { OctosUiClient } from "../src/client.ts";
-import { makeCaps } from "./fixtures/caps.ts";
-const capabilities = makeCaps({
-  methods: ["turn/start", "session/files.list"],
-});
-const handle = (owner: string) =>
-  "up/" + btoa(owner + "/unique_note.txt").replace(/=+$/, "") + "/note.txt";
-const options = {
-  endpoint: "wss://example.invalid/api/ui-protocol/ws?token=must-not-keep",
-  token: "synthetic-blob-token",
-  profileId: "p1",
-  sessionId: "p1:local:tui#A",
-  capabilities,
-};
 afterEach(() => vi.unstubAllGlobals());
-async function media(...responses: Response[]) {
-  const { fetch, requests } = httpResponses(...responses);
-  vi.stubGlobal("fetch", fetch);
-  const client = new OctosUiClient(options);
-  const commands = await client.mediaCommands(
-    options.sessionId,
-    options.profileId,
-    capabilities,
-  );
-  return { commands, requests };
-}
-
 it("obtains transfer credentials from the client without placing them in URLs", async () => {
   const { commands, requests } = await media(Response.json([handle("p1")]));
   await commands.upload(new File(["candidate"], "note.txt"));

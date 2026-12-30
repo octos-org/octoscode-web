@@ -56,3 +56,20 @@ export function oaspRoutes() {
   };
   return { profile, family, base_url, provider };
 }
+
+export function modelUpdate() {
+  const base_url = "https://api.z.ai/api/paas/v4";
+  const saved = savedRoute("zai", "glm-5.2", base_url, "Z", {
+    id: "llm_1",
+    has_api_key: true,
+  });
+  const update = {
+    profile_id: "coding",
+    api_key: "key",
+    selection: selection("zai", "glm-5.3", saved.id, saved.label, base_url),
+  };
+  const profile = { routes: [saved], default_model: "glm-5.2" };
+  const responses = [profile, { route: saved }, { profile: {} }];
+
+  return { saved, update, responses };
+}

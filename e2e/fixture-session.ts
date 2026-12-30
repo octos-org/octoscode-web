@@ -245,7 +245,7 @@ export async function previewDelivery(
   return openAttachmentPreview(page, name);
 }
 
-async function openAttachmentPreview(page: Page, name: string) {
+export async function openAttachmentPreview(page: Page, name: string) {
   const item = page.locator(`[data-attachment="${name}"]`);
   await expect(item).toBeVisible();
   await item
@@ -274,4 +274,37 @@ export function readingHistory(length: number, final: string) {
     messages: dialogue.flatMap((x) => x.messages),
     turns: dialogue.map((x) => x.turn),
   };
+}
+
+export const TAB_KEY = "octoscode-web.tab-connection.v3";
+export function sentTurnIds(page: Page) {
+  return page.evaluate(
+    (key) =>
+      JSON.parse(sessionStorage[key]).sentTurns.map(
+        (turn: { turnId: string }) => turn.turnId,
+      ),
+    TAB_KEY,
+  );
+}
+
+/** Dispatch a single paste, with either raw text or a one-pixel GIF. */
+export function pasteClipboard(
+  field: Locator,
+  content: string | { red: number },
+) {
+  return field.evaluate((element, input) => {
+    const data = new DataTransfer();
+    if (typeof input === "string") data.setData("text", input);
+    else {
+      const bytes = Uint8Array.from(
+        atob("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="),
+        (c) => c.charCodeAt(0),
+      );
+      bytes[16] = input.red;
+      data.items.add(new File([bytes], "image.gif", { type: "image/gif" }));
+    }
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+    );
+  }, content);
 }

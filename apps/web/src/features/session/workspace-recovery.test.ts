@@ -1,38 +1,28 @@
+import {
+  workspace_root as cwd,
+  profile_id,
+  recent,
+} from "../../../../../test-fixtures/workspace.ts";
+import { appuiCaps } from "../../test-fixtures/caps.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   CORE_UI_FEATURES,
   CORE_UI_METHODS,
   OctosUiProtocolError,
-  type UiProtocolCapabilities,
   type OctosUiClient,
 } from "@octos-org/octoscode-client/protocol";
 import { findExistingWorkspaceSession } from "./workspace-recovery.ts";
 
-const SCOPED_CAPS = {
-  supported_methods: [CORE_UI_METHODS.SESSION_LIST],
-  supported_features: [CORE_UI_FEATURES.SESSION_WORKSPACE_CWD_V1],
-} as unknown as UiProtocolCapabilities;
+const SCOPED_CAPS = appuiCaps({
+  methods: [CORE_UI_METHODS.SESSION_LIST],
+  features: [CORE_UI_FEATURES.SESSION_WORKSPACE_CWD_V1],
+});
 
-const workspace = [SCOPED_CAPS, "/srv/proj", "coding"] as const;
+const workspace = [SCOPED_CAPS, cwd, profile_id] as const;
 
 describe("findExistingWorkspaceSession", () => {
   it("picks the newest attested canonical session for the profile and ignores foreign or retired rows", async () => {
-    const row = (id: string, hour: string) => ({
-      id,
-      message_count: 1,
-      updated_at: `2026-11-28T${hour}:00:00Z`,
-    });
-    const listSessions = vi.fn(async () => ({
-      workspace_root: "/srv/proj",
-      profile_id: "coding",
-      sessions: [
-        row("other:api:web-foreign", "05"),
-        row("coding:api:web-retired", "04"),
-        row("coding:api:web-older", "02"),
-        row("coding:api:web-newest", "03"),
-      ],
-    }));
-
+    const listSessions = vi.fn(async () => recent);
     const found = await findExistingWorkspaceSession(
       { listSessions },
       ...workspace,
@@ -40,12 +30,12 @@ describe("findExistingWorkspaceSession", () => {
     );
 
     expect(listSessions).toHaveBeenCalledWith({
-      cwd: "/srv/proj",
-      profile_id: "coding",
+      cwd,
+      profile_id,
     });
     expect(found).toEqual({
       sessionId: "coding:api:web-newest",
-      workspaceRoot: "/srv/proj",
+      workspaceRoot: cwd,
       profileId: "coding",
     });
   });
@@ -56,7 +46,7 @@ describe("findExistingWorkspaceSession", () => {
       .fn<OctosUiClient["listSessions"]>()
       .mockResolvedValueOnce({ sessions })
       .mockResolvedValueOnce({
-        workspace_root: "/srv/proj",
+        workspace_root: cwd,
         profile_id: "other",
         sessions,
       })

@@ -1,14 +1,11 @@
-import {
-  full as access,
-  write,
-  readOnly,
-} from "../../../../../test-fixtures/permissions.ts";
+import { weekly } from "../../test-fixtures/preferences.ts";
+import * as grants from "../../../../../test-fixtures/permissions.ts";
 import { expect, it } from "vitest";
 import { shouldEnforceTemplateReadOnly } from "./template-permission.ts";
 
 const untouched = {
-  templateAccess: "read",
-  currentMode: write.mode,
+  templateAccess: weekly.access,
+  currentMode: grants.write.mode,
   permissionOverridden: false,
   userManuallySelectedPermission: false,
 } as const;
@@ -16,7 +13,7 @@ const manual = {
   permissionOverridden: true,
   userManuallySelectedPermission: true,
 };
-const full = access.mode;
+const full = grants.full.mode;
 
 it("enforces read-only on an untouched workspace default", () => {
   expect(shouldEnforceTemplateReadOnly(untouched)).toBe(true);
@@ -30,7 +27,7 @@ it.each([
   { currentMode: full },
   { pendingDefaultMode: full },
   { templateAccess: "write" },
-  { currentMode: readOnly.mode },
+  { currentMode: grants.readOnly.mode },
 ] as const)(
   "respects an existing permission or template choice %j",
   (choice) => {

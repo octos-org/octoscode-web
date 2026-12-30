@@ -1,24 +1,12 @@
-import {
-  write,
-  offline,
-  onlineWrite,
-} from "../../../test-fixtures/permissions.ts";
-import { savedRoute, selection } from "./fixtures/routes.ts";
+import * as grants from "../../../test-fixtures/permissions.ts";
+import { modelUpdate, selection } from "./fixtures/routes.ts";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   DEFAULT_UI_FEATURES,
   OctosUiConnectionClosedError,
   OctosUiRequestTimeoutError,
 } from "../src/client.ts";
-import {
-  permissionChange,
-  workspaceDiff,
-  exchanges,
-  approval,
-  question,
-  opened as openResult,
-  catalog as catalogResult,
-} from "./fixtures/product.ts";
+import * as product from "./fixtures/product.ts";
 import fixture from "./fixtures/ui-protocol-v1.json";
 import * as wire from "./fixtures/socket-client.ts";
 
@@ -31,8 +19,8 @@ it("never drops the requested network policy on slim servers", async () => {
   const { client, socket, answer } = await slimClient();
   const session_id = "s1";
   for (const update of [
-    onlineWrite,
-    offline,
+    grants.onlineWrite,
+    grants.offline,
     { mode: "read_only", network: "allow" },
     { network: "allow" },
   ] as const) {
@@ -40,7 +28,7 @@ it("never drops the requested network policy on slim servers", async () => {
     await expect(result).rejects.toThrow("permission combination");
   }
   expect(socket.send).not.toHaveBeenCalled();
-  const update = write;
+  const update = grants.write;
   const pending = client.setPermissionProfile({ session_id, update });
   const frame = answer({ ok: true, profile: "sandbox" });
   expect(frame.params).toEqual({ session_id, profile: "sandbox" });
@@ -209,8 +197,8 @@ it("rejects malformed typed results instead of leaking unchecked JSON", async ()
 
   const pending = [
     client.openSession({ session_id: "s1" }),
-    client.respondApproval(approval),
-    client.respondUserQuestion(question),
+    client.respondApproval(product.approval),
+    client.respondUserQuestion(product.question),
     client.getLlmCatalog(),
     client.listTasks({ session_id: "s1" }),
     client.readSessionStatus("s1"),
@@ -250,7 +238,7 @@ it("validates lazily loaded task and model results before resolving callers", as
     "profile/llm/catalog",
   ]);
   wire.reply(socket, frames[0]?.id, fixture.task_list.result);
-  wire.reply(socket, frames[1]?.id, catalogResult);
+  wire.reply(socket, frames[1]?.id, product.catalog);
 
   await expect(tasks).resolves.toEqual(fixture.task_list.result);
   const id = "openai";
@@ -399,7 +387,7 @@ it("dispatches session open immediately and delivers notifications while its res
     await connectClient();
   const opened = client.openSession({ session_id: "s1" });
   expect(socket.send).toHaveBeenCalledTimes(1);
-  const result = openResult;
+  const result = product.opened;
   expect(answer(result).method).toBe("session/open");
   const notification = notify("progress/updated", {
     session_id: "s1",
@@ -414,7 +402,7 @@ it("dispatches a cold-decoded mutation immediately and never replays it onto a r
   const { previous: oldSocket, socket: newSocket, client } = wire.socketPair();
   await wire.connectSocket(client, oldSocket);
 
-  const mutation = client.setPermissionProfile(permissionChange);
+  const mutation = client.setPermissionProfile(product.permissionChange);
   // An import may defer receipt decoding, never the authority-sensitive send.
   expect(oldSocket.send).toHaveBeenCalledTimes(1);
   const rejected = expect(mutation).rejects.toThrow();
@@ -430,9 +418,9 @@ it("emits and validates authoritative product requests", async () => {
 
   const pending = [
     client.listPermissionProfiles(fixture.permission_profile_list.request),
-    client.setPermissionProfile(permissionChange),
+    client.setPermissionProfile(product.permissionChange),
     client.getDiffPreview(fixture.diff_preview_get.request),
-    client.getWorkspaceDiff(workspaceDiff),
+    client.getWorkspaceDiff(product.workspaceDiff),
     client.listSessions(fixture.session_list.request),
     client.listSessionFiles(fixture.session_files_list.request),
     client.deleteSession(fixture.session_delete.request),
@@ -441,8 +429,11 @@ it("emits and validates authoritative product requests", async () => {
   ];
   // Each recorded response is paired with the method and input that owns it.
   const frames = wire.sentFrames(socket);
-  expect(frames).toHaveLength(exchanges.length);
-  for (const [index, [method, { request, result }]] of exchanges.entries()) {
+  expect(frames).toHaveLength(product.exchanges.length);
+  for (const [
+    index,
+    [method, { request, result }],
+  ] of product.exchanges.entries()) {
     const frame = frames[index]!;
     expect(frame).toMatchObject({ method, params: request });
     wire.reply(socket, frame.id, result);
@@ -471,18 +462,8 @@ it("renames a session with session/title.set and validates the echo", async () =
 
 it("adds a model to its Octos 3.0 route and makes it the default", async () => {
   const { socket, client, whenSent, answer } = await connectClient();
-  const base_url = "https://api.z.ai/api/paas/v4";
-  const saved = savedRoute("zai", "glm-5.2", base_url, "Z", {
-    id: "llm_1",
-    has_api_key: true,
-  });
-  const save = client.upsertLlmProfile({
-    profile_id: "coding",
-    api_key: "key",
-    selection: selection("zai", "glm-5.3", saved.id, saved.label, base_url),
-  });
-  const profile = { routes: [saved], default_model: "glm-5.2" };
-  const responses = [profile, { route: saved }, { profile: {} }];
+  const { saved, update, responses } = modelUpdate();
+  const save = client.upsertLlmProfile(update);
   for (const [i, result] of responses.entries()) {
     await whenSent(i + 1);
     answer(result);

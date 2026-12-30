@@ -1,28 +1,22 @@
 import { expect, it } from "vitest";
 import { permissionOptions } from "./permission-projection.ts";
-import {
-  readOnly,
-  full,
-  write,
-  profiles,
-  onlineWrite,
-} from "../../../../../test-fixtures/permissions.ts";
+import * as grants from "../../../../../test-fixtures/permissions.ts";
 
 it("preserves advertised pairs, prioritizing only the chosen pair", () => {
   const session_id = "notebook";
   const options = permissionOptions(
-    { session_id, current: write, profiles },
-    write,
+    { session_id, current: grants.write, profiles: grants.profiles },
+    grants.write,
   );
   expect(options).toMatchObject([
-    { ...write, isDefault: true },
-    { ...readOnly, isDefault: false },
-    { ...full, isDefault: false },
+    { ...grants.write, isDefault: true },
+    { ...grants.readOnly, isDefault: false },
+    { ...grants.full, isDefault: false },
   ]);
   const both = permissionOptions({
     session_id,
-    current: onlineWrite,
-    profiles: [onlineWrite, write],
+    current: grants.onlineWrite,
+    profiles: [grants.onlineWrite, grants.write],
   });
-  expect(both).toMatchObject([onlineWrite, write]);
+  expect(both).toMatchObject([grants.onlineWrite, grants.write]);
 });

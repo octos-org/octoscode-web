@@ -1,8 +1,4 @@
-import {
-  slimMessage,
-  session_id,
-  usage,
-} from "../../../../../test-fixtures/hydrate.ts";
+import * as core from "../../../../../test-fixtures/hydrate.ts";
 import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { expect, it } from "vitest";
 import {
@@ -12,32 +8,22 @@ import {
 import { foldNotification, timelineFromHydrate } from "./model.ts";
 import { formatCompactTokens, kvCacheBadgeStats } from "./turn-summary.ts";
 
-const cached = {
-  input_tokens: 1000,
-  output_tokens: 200,
-  cache_read_tokens: 99000,
-  semantic_boundary_id: "octos_turn_end",
-  semantic_restored_tokens: 99000,
-  semantic_anchor_count: 12,
-  tok_per_s: 88.2,
-};
-
 it.each([
-  [usage, 98, "261K"],
-  [cached, 99, "99K"],
+  [core.usage, 98, "261K"],
+  [core.turnEndUsage, 99, "99K"],
 ] as const)(
   "keeps %s usage identical across live completion and slim history",
   (raw, hitPercent, compactTokens) => {
     const done = turnNotification(
       CORE_UI_METHODS.TURN_COMPLETED,
-      session_id,
+      core.session_id,
       "trn-1",
       { usage: raw },
     );
     const end = foldNotification([], done).find(
       (e) => e.id === "terminal:trn-1",
     );
-    const hydrated = parseSessionHydrateResult(slimMessage(raw))!;
+    const hydrated = parseSessionHydrateResult(core.slimMessage(raw))!;
     expect(hydrated.messages?.[0]?.usage).toEqual(raw);
     const reply = timelineFromHydrate(hydrated).find(
       (e) => e.kind === "assistant",

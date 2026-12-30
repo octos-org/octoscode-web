@@ -1,16 +1,6 @@
 import { expect, it } from "vitest";
 import { CORE_UI_METHODS } from "@octos-org/octoscode-client";
-import { historySession } from "../../test-fixtures/connected-client.ts";
-import { conversationCheckpoints } from "./checkpoints.ts";
-import { HistoryCoordinator } from "./history-coordinator.ts";
-
-async function rewind() {
-  const h = await historySession();
-  const coordinator = new HistoryCoordinator(h.binding, "rewind");
-  const checkpoint = conversationCheckpoints(h.record.payload!.hydrated!)[0]!;
-  const apply = () => coordinator.apply({ mode: "rewind", checkpoint });
-  return { ...h, coordinator, apply };
-}
+import { rewind } from "../../test-fixtures/history.ts";
 
 it("blocks queued work before acquiring history commands", async () => {
   const { pool, record, apply, factory, coordinator } = await rewind();
