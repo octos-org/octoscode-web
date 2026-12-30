@@ -1784,6 +1784,12 @@ const catalog: Readonly<Record<string, string>> = {
     "浏览器连不上语音识别服务。你可以继续打字，或稍后再按住说话。",
   "Microphone access was denied. Check your browser permissions.":
     "麦克风访问被拒绝，请检查浏览器权限。",
+  "No microphone was found. Connect a microphone and try again.":
+    "未检测到麦克风设备，请连接麦克风后重试。",
+  "The microphone is busy or could not be read. Close other apps using it and try again.":
+    "麦克风被占用或读取失败，请关闭正在使用它的应用后重试。",
+  "Could not start microphone recording. Try again or upload an audio clip instead.":
+    "无法开始麦克风录音，请重试或改传音频片段。",
   "Speech recognition is unavailable. You can still type your message.":
     "语音识别暂不可用，可以继续打字。",
   "Message Octos": "给 Octos 发消息",
