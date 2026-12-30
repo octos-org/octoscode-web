@@ -1,3 +1,4 @@
+import { message } from "../../test-fixtures/hydrate.ts";
 import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,6 +9,7 @@ import { SessionDeletionFence } from "./session-deletion-fence.ts";
 import { studioNoteForTurn } from "../notebook/studio-presets.ts";
 import {
   deferred,
+  delta,
   enqueue,
   envelope,
   flush,
@@ -49,21 +51,13 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
     expect(generate("brief")).toBe(true);
     enqueue(notebook, "follow-up");
     h.manager.select(other.scope);
-    h.client.emit(
-      envelope("A", "brief", 1, "assistant_delta", {
-        text: "# Report\nBird count",
-      }),
-    );
+    h.client.emit(delta("A", "brief", 1, "# Report\nBird count"));
     h.client.emit(terminal("A", "brief", 2));
     expect(saved).toEqual(["# Report\nBird count"]);
-    h.client.emit(
-      envelope("A", "follow-up", 3, "assistant_delta", { text: "Nia" }),
-    );
+    h.client.emit(delta("A", "follow-up", 3, "Nia"));
     h.client.emit(terminal("A", "follow-up", 4));
     expect(generate("stopped")).toBe(true);
-    h.client.emit(
-      envelope("A", "stopped", 5, "assistant_delta", { text: "Partial" }),
-    );
+    h.client.emit(delta("A", "stopped", 5, "Partial"));
     h.client.emit(
       envelope("A", "stopped", 6, "turn_terminal", { outcome: "interrupted" }),
     );
@@ -97,16 +91,9 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
       false,
     );
     h.client.emit(envelope("A", "A1", 1, "user_message", { text: "A1" }, "/A"));
-    const delta = envelope(
-      "A",
-      "A1",
-      2,
-      "assistant_delta",
-      { text: "hello" },
-      "/A",
-    );
-    h.client.emit(delta);
-    h.client.emit(delta);
+    const reply = delta("A", "A1", 2, "hello", "/A");
+    h.client.emit(reply);
+    h.client.emit(reply);
     h.client.emit(
       turnNotification(CORE_UI_METHODS.MESSAGE_DELTA, "A", "A1", {
         text: "hello",
@@ -133,9 +120,7 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
     const oldRpc = deferred<unknown>();
     h.client.startGate = ({ turn_id }) =>
       turn_id === "A1" ? oldRpc.promise : Promise.resolve({});
-    enqueue(a, "A1");
-    enqueue(a, "A2");
-    enqueue(a, "A3");
+    enqueue(a, "A1", "A2", "A3");
     const b = await open(h, "B");
     h.manager.select(b.scope);
     h.client.setStatus("disconnected");
@@ -163,14 +148,7 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
         cursor: { stream: "A", seq: 9 },
         turns: [{ turn_id: "A1", state: "interrupted" }],
         messages: [
-          {
-            seq: 1,
-            role: "user",
-            content: "A1",
-            turn_id: "A1",
-            persisted_at: "",
-            media: [],
-          },
+          message(1, "user", "A1", { turn_id: "A1", persisted_at: "" }),
         ],
       }),
     );

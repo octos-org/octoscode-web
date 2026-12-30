@@ -15,6 +15,18 @@ import { createHistoryBinding } from "../features/history/history-binding.ts";
 import { appuiCaps } from "./caps.ts";
 import { message } from "./hydrate.ts";
 
+export function turnClient(endpoint = "ws://server.test/ui") {
+  const client = new OctosUiClient({ endpoint });
+  const start = vi.spyOn(client, "startTurn").mockResolvedValue({});
+  const interrupt = vi.spyOn(client, "interruptTurn").mockResolvedValue({});
+  vi.spyOn(client, "getTurnState").mockImplementation(async (params) => ({
+    ...params,
+    state: "unknown" as const,
+    committed_seqs: [],
+  }));
+  return { client, start, interrupt };
+}
+
 /** Exercise real record managers, queues, history decoders and authority checks.
  * Only the client transport is substituted. Each fixture owns its listeners. */
 export function connectedRecords(review = false) {
@@ -35,7 +47,7 @@ export function connectedRecords(review = false) {
     features: review ? [CORE_UI_FEATURES.REVIEW_START_V1] : [],
   });
   const endpoint = "ws://server.test/ui";
-  const client = new OctosUiClient({ endpoint });
+  const { client, start } = turnClient(endpoint);
   const notifications = new Set<(event: RpcNotification) => void>();
   vi.spyOn(client, "status", "get").mockReturnValue("connected");
   vi.spyOn(client, "subscribeStatus").mockImplementation((listener) => {
@@ -77,7 +89,6 @@ export function connectedRecords(review = false) {
   const hydrate = vi
     .spyOn(client, "hydrateSession")
     .mockImplementation(async ({ session_id }) => history(session_id));
-  const start = vi.spyOn(client, "startTurn").mockResolvedValue({});
   const request =
     vi.fn<(method: string, params: unknown) => Promise<unknown>>();
   const factory = vi

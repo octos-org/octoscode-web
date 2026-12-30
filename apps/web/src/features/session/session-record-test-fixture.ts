@@ -128,6 +128,13 @@ export class PooledClient extends SessionTransport {
     return new Promise((resolve) => this.startEntered.push(resolve));
   }
 
+  /** Register before the terminal event so synchronous FIFO advances are observed. */
+  finishAndWaitForStart(sessionId: string, turnId: string, seq: number) {
+    const entered = this.nextStart();
+    this.emit(terminal(sessionId, turnId, seq));
+    return boundedWait("next start after " + turnId, entered);
+  }
+
   async startTurn(params: TurnStartParams): Promise<unknown> {
     this.checkStart(params);
     this.starts.push(structuredClone(params));
@@ -303,8 +310,22 @@ export async function open(
   );
 }
 
-export function enqueue(record: SessionRecord<PooledClient>, turnId: string) {
-  expect(record.controller.enqueueTurn({ turnId, text: turnId })).toBe(true);
+export function enqueue(
+  record: SessionRecord<PooledClient>,
+  ...turnIds: string[]
+) {
+  for (const turnId of turnIds)
+    expect(record.controller.enqueueTurn({ turnId, text: turnId })).toBe(true);
+}
+
+export function delta(
+  sessionId: string,
+  turnId: string,
+  seq: number,
+  text: string,
+  stream = sessionId,
+) {
+  return envelope(sessionId, turnId, seq, "assistant_delta", { text }, stream);
 }
 
 export function envelope(
@@ -339,7 +360,7 @@ export function approvalRequested(
   sessionId: string,
   turnId: string,
   approvalId: string,
-): RpcNotification {
+) {
   return {
     jsonrpc: "2.0",
     method: CORE_UI_METHODS.APPROVAL_REQUESTED,
@@ -352,7 +373,7 @@ export function approvalRequested(
       body: `body-${approvalId}`,
       typed_details: { command: `cmd-${approvalId}` },
     },
-  };
+  } satisfies RpcNotification;
 }
 
 export async function boundedWait(label: string, wait: Promise<unknown>) {

@@ -23,36 +23,37 @@ function stage(
   });
 }
 
-describe("MCP tool normalization and universal archetypes", () => {
-  it("strips MCP prefixes for titles, icons, and archetypes", () => {
-    expect(normalizeToolName("mcp__web-tools__web_search")).toBe("web_search");
-    expect(normalizeToolName("mcp__office__workflow_driver")).toBe(
-      "workflow_driver",
-    );
-    expect(toolKind("mcp__web-tools__web_fetch")).toBe("web");
-    expect(toolKind("notebook_retrieve")).toBe("search");
-    expect(
-      toolTitle(
-        "mcp__web-tools__web_search",
-        JSON.stringify({ query: "offshore trust tax" }),
-      ),
-    ).toEqual({
-      key: "Search the web for {target}",
-      params: { target: "offshore trust tax" },
-    });
-    expect(
-      toolTitle("workflow_run", JSON.stringify({ workflow: "deep_research" })),
-    ).toEqual({
-      key: "Run workflow {target}",
-      params: { target: "deep_research" },
-    });
-    expect(classifyArchetype("mcp__web-tools__web_search")).toBe("search");
-    expect(classifyArchetype("mcp__web-tools__web_fetch")).toBe("read");
-    expect(classifyArchetype("notebook_retrieve")).toBe("retrieve");
-    expect(classifyArchetype("edit_file")).toBe("build");
-    expect(classifyArchetype("exec_command")).toBe("build");
-    expect(classifyArchetype("workflow_run")).toBe("orchestrate");
+const search = "mcp__web-tools__web_search";
+const fetchPage = "mcp__web-tools__web_fetch";
+
+it("uses MCP tool names for titles, icons and archetypes", () => {
+  expect(normalizeToolName(search)).toBe("web_search");
+  expect(normalizeToolName("mcp__office__workflow_driver")).toBe(
+    "workflow_driver",
+  );
+  expect(toolKind(fetchPage)).toBe("web");
+  expect(toolKind("notebook_retrieve")).toBe("search");
+  const query = "offshore trust tax";
+  const workflow = "deep_research";
+  expect(toolTitle(search, JSON.stringify({ query }))).toEqual({
+    key: "Search the web for {target}",
+    params: { target: query },
   });
+  expect(toolTitle("workflow_run", JSON.stringify({ workflow }))).toEqual({
+    key: "Run workflow {target}",
+    params: { target: workflow },
+  });
+});
+
+it.each([
+  [search, "search"],
+  [fetchPage, "read"],
+  ["notebook_retrieve", "retrieve"],
+  ["edit_file", "build"],
+  ["exec_command", "build"],
+  ["workflow_run", "orchestrate"],
+] as const)("classifies %s as %s", (name, kind) => {
+  expect(classifyArchetype(name)).toBe(kind);
 });
 
 describe("buildTurnStageModel", () => {
@@ -82,132 +83,92 @@ describe("buildTurnStageModel", () => {
     },
   );
 
-  it("keeps every distinct result past the collapsed list and separates files from sources", () => {
+  it("counts distinct results past the collapsed list and separates files from sources", () => {
     const urls = Array.from(
       { length: 86 },
-      (_, i) => `https://example.org/forum?id=${i}`,
+      (_, i) => "https://example.org/forum?id=" + i,
     );
+    const hits = [...urls, urls[0] + "&utm_source=search"].join("\n");
+    const chunks = ["a", "b"]
+      .map(
+        (source, i) =>
+          `[${i + 1}] Source: "paper.pdf" (source_id: ${source}, chunk_id: c${i + 1})\nText`,
+      )
+      .join("\n");
     const entries = [
-      tool(
-        "web_search",
-        {},
-        {
-          body: [...urls, urls[0] + "&utm_source=search"].join("\n"),
-        },
-      ),
+      tool("web_search", {}, { body: hits }),
       tool("read_file", { path: "/repo/report.md" }),
       tool("edit_file", { path: "report.md" }),
-      tool(
-        "notebook_retrieve",
-        {},
-        {
-          body: '[1] Source: "paper.pdf" (source_id: a, chunk_id: c1)\nFirst\n[2] Source: "paper.pdf" (source_id: b, chunk_id: c2)\nSecond',
-        },
-      ),
+      tool("notebook_retrieve", {}, { body: chunks }),
     ];
     const model = stage(entries, { workspaceRoot: "/repo" });
-    expect(model.webEntityCount).toBe(86);
-    expect(model.sourceEntityCount).toBe(2);
-    expect(model.fileEntityCount).toBe(1);
-    expect(model.entities.some((entity) => entity.url === urls.at(-1))).toBe(
-      true,
-    );
+    expect(model).toMatchObject({
+      webEntityCount: 86,
+      sourceEntityCount: 2,
+      fileEntityCount: 1,
+    });
+    expect(model.entities.map((e) => e.url)).toContain(urls.at(-1));
     expect(model.headline.params).toBeUndefined();
   });
 
-  it("extracts web search hits, upgrades fetched URLs to verified, and aggregates notebook pages", () => {
+  it("upgrades web hits during a fetch and aggregates notebook pages", () => {
+    const url = "https://www.news.cn/fortune/20261223/article.html";
+    const query = "北京税务 公告送达";
+    const paper = `[1] Source: "tax-notice.pdf" (source_id: src_1, chunk_id: c1, p. 6, lines 1-1)
+北京市税务部门在官网发布《税务事项通知书》，公告期30日。
+
+[2] Source: "tax-notice.pdf" (source_id: src_1, chunk_id: c2, p. 18, lines 1-1)
+公告期满即视为送达。`;
+    const hits = `Results for: ${query}
+
+1. 税务部门公告提醒办理离岸信托个税申报-新华网
+   ${url}
+   新华社北京12月23日电，北京市税务部门发布《税务事项通知书》。
+
+2. Unsafe scheme should be ignored
+   javascript:alert(1)
+   ignored`;
+    const running = { status: "running" as const, startedAtMs: 4000 };
     const entries = [
-      tool(
-        "notebook_retrieve",
-        { query: "公告送达" },
-        {
-          body: [
-            '[1] Source: "tax-notice.pdf" (source_id: src_1, chunk_id: c1, p. 6, lines 1-1)',
-            "北京市税务部门在官网发布《税务事项通知书》，公告期30日。",
-            "",
-            '[2] Source: "tax-notice.pdf" (source_id: src_1, chunk_id: c2, p. 18, lines 1-1)',
-            "公告期满即视为送达。",
-          ].join("\n"),
-        },
-      ),
-      tool(
-        "mcp__web-tools__web_search",
-        { query: "北京税务 公告送达" },
-        {
-          body: [
-            "Results for: 北京税务 公告送达",
-            "",
-            "1. 税务部门公告提醒办理离岸信托个税申报-新华网",
-            "   https://www.news.cn/fortune/20261223/article.html",
-            "   新华社北京12月23日电，北京市税务部门发布《税务事项通知书》。",
-            "",
-            "2. Unsafe scheme should be ignored",
-            "   javascript:alert(1)",
-            "   ignored",
-          ].join("\n"),
-        },
-      ),
-      tool(
-        "mcp__web-tools__web_fetch",
-        {},
-        {
-          status: "running",
-          toolArguments: JSON.stringify({
-            url: "https://www.news.cn/fortune/20261223/article.html",
-          }),
-          startedAtMs: 4_000,
-        },
-      ),
+      tool("notebook_retrieve", { query: "公告送达" }, { body: paper }),
+      tool(search, { query }, { body: hits }),
+      tool(fetchPage, { url }, running),
     ];
-
     const model = stage(entries, { nowMs: 11_000 });
-
     expect(model).toMatchObject({
       isLive: true,
       runningCount: 1,
       sourceEntityCount: 1,
       webEntityCount: 1,
     });
-
-    expect(model.entities).toContainEqual(
-      expect.objectContaining({
-        kind: "source",
-        label: "tax-notice.pdf · p.6,18",
-        state: "verified",
-      }),
-    );
-    expect(model.entities).toContainEqual(
-      expect.objectContaining({
-        kind: "web",
-        label: "news.cn",
-        state: "reading",
-        url: "https://www.news.cn/fortune/20261223/article.html",
-      }),
-    );
-
+    const entity = (kind: string) =>
+      model.entities.find((e) => e.kind === kind);
+    expect(entity("source")).toMatchObject({
+      label: "tax-notice.pdf · p.6,18",
+      state: "verified",
+    });
+    expect(entity("web")).toMatchObject({
+      label: "news.cn",
+      state: "reading",
+      url,
+    });
     // Unsafe javascript: links must never enter entities
-    expect(model.entities.some((e) => e.url?.startsWith("javascript:"))).toBe(
-      false,
+    expect(model.entities.map((e) => e.url)).not.toContainEqual(
+      expect.stringMatching(/^javascript:/),
     );
   });
 
-  it("bounds visible steps to a rolling window of 4 and tracks older count", () => {
-    const entries = Array.from({ length: 7 }, (_, i) =>
-      tool(
+  it("shows four recent steps while counting hidden files", () => {
+    const entries = Array.from({ length: 7 }, (_, i) => {
+      const path = "/repo/src/file_" + i + ".ts";
+      const status = i >= 5 ? "running" : "complete";
+      return tool(
         "read_file",
-        { path: `/repo/src/file_${i}.ts` },
-        {
-          id: `t${i}`,
-
-          status: i >= 5 ? "running" : "complete",
-
-          body: "line 1\nline 2\nline 3",
-        },
-      ),
-    );
-
+        { path },
+        { id: "t" + i, status, body: "line 1\nline 2\nline 3" },
+      );
+    });
     const model = stage(entries, { nowMs: 10_000 });
-
     expect(model.visibleSteps).toHaveLength(4);
     expect(model.hiddenOlderCount).toBe(3);
     // Both running steps must remain visible at the bottom of the rolling rail.
@@ -219,41 +180,28 @@ describe("buildTurnStageModel", () => {
     });
   });
 
-  it("auto-settles when assistant prose begins or turn ends", () => {
-    const entries = [
-      tool(
-        "exec_command",
-        { cmd: "cargo test" },
-        {
-          body: "Exit: 0\nall passed",
-        },
-      ),
-    ];
-
-    const settledByProse = stage(entries, { hasAssistantProse: true });
+  it("settles when assistant prose begins or the turn ends", () => {
+    const result = { body: "Exit: 0\nall passed" };
+    const entries = [tool("exec_command", { cmd: "cargo test" }, result)];
+    const model = stage(entries, { hasAssistantProse: true });
     expect(stage(entries, { turnEnded: true }).isLive).toBe(false);
-    expect(settledByProse.isLive).toBe(false);
-    expect(settledByProse.visibleSteps[0]?.metric).toEqual({
+    expect(model.isLive).toBe(false);
+    expect(model.visibleSteps[0]?.metric).toEqual({
       key: "Exit {code}",
       params: { code: 0 },
     });
   });
 });
-
-describe("extractThoughtWhisper", () => {
-  it("extracts headings or completed sentences without code blocks or mid-word fragments", () => {
-    expect(extractThoughtWhisper("short")).toBeNull();
-    expect(
-      extractThoughtWhisper(
-        "Some earlier thought.\n\n### 交叉比对 2018 个税法反避税条款\n正在整理证据链",
-      ),
-    ).toBe("交叉比对 2018 个税法反避税条款");
-    expect(
-      extractThoughtWhisper(
-        'First we checked the PDF.\n```json\n{"a": 1}\n```\nNow comparing the 30-day delivery notice against statutory tax evasion thresholds. Partial tail without',
-      ),
-    ).toBe(
-      "Now comparing the 30-day delivery notice against statutory tax evasion thresholds.",
-    );
-  });
+it("extracts headings and complete sentences without code or partial words", () => {
+  const heading = "交叉比对 2018 个税法反避税条款";
+  const paragraph =
+    "Some earlier thought.\n\n### " + heading + "\n正在整理证据链";
+  const complete =
+    "Now comparing the 30-day delivery notice against statutory tax evasion thresholds.";
+  const code = 'First we checked the PDF.\n```json\n{"a": 1}\n```\n';
+  expect(extractThoughtWhisper("short")).toBeNull();
+  expect(extractThoughtWhisper(paragraph)).toBe(heading);
+  expect(extractThoughtWhisper(code + complete + " Partial tail without")).toBe(
+    complete,
+  );
 });
