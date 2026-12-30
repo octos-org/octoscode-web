@@ -1,42 +1,26 @@
+import { clip, episode } from "../../test-fixtures/studio.ts";
+import * as workspaceFiles from "../../../../../test-fixtures/workspace.ts";
+import { listWorkspaceTree } from "@octos-org/octospace-client/session-files";
+import { loadRecentOutputsBatch } from "./recent-outputs-model.ts";
+import { message, thread } from "../../../../../test-fixtures/hydrate.ts";
 import { describe, expect, it } from "vitest";
-import type {
-  RecentOutputRecord,
-  RecentOutputSession,
-} from "./recent-outputs-model.ts";
+import type { RecentOutputSession } from "./recent-outputs-model.ts";
 import {
   fileDate,
   isVisibleEntry,
   mergeSpaceFiles,
   podcastSpaceFile,
   spaceTitle,
-  suggestedFile,
   videoSpaceFile,
+  suggestedFile,
   workspaceFile,
 } from "./space-model.ts";
 
-const notebook: RecentOutputSession = {
-  sessionId: "research",
-  profileId: "primary",
-  workspaceRoot: "/work/notebook",
-  workspaceLabel: "notebook",
-  title: null,
-  workMode: "code",
-  updatedAt: 11,
-};
-
+const { entry, notebook, report, site, root, link } = workspaceFiles;
 function listed(path: string, scope: Partial<RecentOutputSession> = {}) {
-  return workspaceFile(
-    { ...notebook, ...scope },
-    {
-      path,
-      name: path.split("/").at(-1)!,
-      kind: "file",
-      sizeBytes: 82,
-      modifiedAt: 12,
-    },
-  );
+  const file = { ...entry(path), sizeBytes: 82, modifiedAt: 12 };
+  return workspaceFile({ ...notebook, ...scope }, file);
 }
-
 describe("Space file identity", () => {
   it("groups editable publications with their print editions", () => {
     for (const ext of ["designcraft", "IDML", "pdf"]) {
@@ -45,26 +29,27 @@ describe("Space file identity", () => {
     }
   });
 
-  it("matches an absolute delivery to its workspace file without merging another folder, profile or workspace", () => {
-    const path = "research/one/report.md";
-    const delivered: RecentOutputRecord = {
-      ...notebook,
-      id: "reply",
-      name: "report.md",
-      kind: "markdown",
-      reference: notebook.workspaceRoot + "/" + path,
-      deliveredAtMs: 10,
-      turnId: "turn",
-    };
-    const files = mergeSpaceFiles(
-      [delivered],
-      [
-        listed(path, { sessionId: "other" }),
-        listed("research/two/report.md"),
-        listed(path, { profileId: "second" }),
-        listed(path, { workspaceRoot: "/other/notebook" }),
-      ],
-    );
+  it("matches an absolute delivery to its workspace file without merging another folder, profile or workspace", async () => {
+    const path = report;
+    const media = [root + "/" + path, root + "/.octos/tmp/draft.md"];
+    const messages = [
+      message(1, "assistant", "Done", { media, turn_id: "turn" }),
+    ];
+    const hydrateSession = async () => ({
+      ...thread(notebook.sessionId),
+      messages,
+    });
+    const { records } = await loadRecentOutputsBatch({ hydrateSession }, [
+      notebook,
+    ]);
+    expect(records).toHaveLength(1);
+    const workspace = [
+      listed(path, { sessionId: "other" }),
+      listed("research/two/report.md"),
+      listed(path, { profileId: "second" }),
+      listed(path, { workspaceRoot: "/other/notebook" }),
+    ];
+    const files = mergeSpaceFiles(records, workspace);
     expect(files).toHaveLength(4);
     expect(files.filter((f) => f.origin === "delivery")).toMatchObject([
       {
@@ -98,89 +83,50 @@ describe("Space file identity", () => {
   });
 
   it("keeps the source collection accessible while recommending the report and website", () => {
-    const files = mergeSpaceFiles(
-      [],
-      [
-        listed("research/one/01_source.md"),
-        listed("research/one/report.md"),
-        listed("research/one/snapshot.html"),
-        listed("site/one/index.html"),
-        listed("research/one/_search_results.md"),
-      ],
+    const supporting = ["01_source.md", "snapshot.html", "_search_results.md"];
+    const paths = [...supporting, "report.md"].map((name) =>
+      listed("research/asml-supply-chain/" + name),
     );
+    const files = mergeSpaceFiles([], [...paths, listed(site)]);
     expect(files.filter(suggestedFile).map((f) => f.group)).toEqual([
       "research",
       "site",
     ]);
-    expect(files.filter((f) => f.support).map((f) => f.name)).toEqual([
-      "01_source.md",
-      "snapshot.html",
-      "_search_results.md",
+    expect(files.filter((f) => f.support).map((f) => f.name)).toEqual(
+      supporting,
+    );
+  });
+
+  it("does not follow symlinks or descend into hidden and scratch folders", async () => {
+    const entries = [
+      link,
+      ...[".octos", "tmp", ".git"].map((p) => entry(p, "dir")),
+      entry(report),
+    ];
+    const page = await listWorkspaceTree(
+      async () => ({ entries }),
+      notebook.sessionId,
+      { path: "" },
+    );
+    expect(page.entries).toHaveLength(entries.length);
+    const { turnFiles, helpers, publications } = workspaceFiles;
+    const visible = turnFiles.filter((path) =>
+      isVisibleEntry(entry(path), root),
+    );
+    expect(visible).toEqual([...helpers, ...publications]);
+    expect(page.entries.filter((f) => isVisibleEntry(f, root))).toEqual([
+      entry(report),
     ]);
   });
 
-  it("does not follow symlinks or descend into hidden and scratch folders", () => {
-    const link = {
-      kind: "file" as const,
-      path: "link",
-      name: "link",
-      symlink: true as const,
-    };
-    expect(isVisibleEntry(link, notebook.workspaceRoot)).toBe(false);
-    for (const name of [".octos", "tmp", ".git"]) {
-      expect(
-        isVisibleEntry(
-          { kind: "dir", path: name, name },
-          notebook.workspaceRoot,
-        ),
-      ).toBe(false);
-    }
-  });
-
   it("includes Podcast and Video Studio records in Suggested and Audio & video views", () => {
-    const pod = podcastSpaceFile(
-      {
-        id: "pod_1",
-        title: "[Audio Overview] Space Data Centers",
-        handle: "h_pod_1",
-        filename: "pod_1.mp3",
-        mime_type: "audio/mpeg",
-        size_bytes: 1_200_000,
-        duration_sec: 142,
-        turn_count: 8,
-        host_a_label: "杨幂",
-        host_b_label: "窦文涛",
-        turns: [],
-        created_at: 1_760_000_000,
-      },
-      "local",
-    );
-    const vid = videoSpaceFile(
-      {
-        id: "vid_1",
-        title: "雨夜京都古巷灯笼",
-        prompt: "Kyoto rainy alley lanterns",
-        handle: "h_vid_1",
-        filename: "vid_1.mp4",
-        mime_type: "video/mp4",
-        size_bytes: 10_200_000,
-        model: "minimax-h3",
-        tier: "realtime_hd",
-        out_res: "1536x896",
-        work_res: "768x448",
-        frames: 124,
-        clip_s: 5.2,
-        total_s: 12.3,
-        seed: 42,
-        steps: 2,
-        sr_mode: "ane",
-        created_at: 1_760_000_100,
-      },
-      "local",
-    );
-
+    const pod = podcastSpaceFile(episode, "local");
+    const vid = videoSpaceFile(clip, "local");
     const merged = mergeSpaceFiles([], [pod, vid]);
     expect(merged).toHaveLength(2);
+    expect(merged.map((f) => f.mediaHandle).sort()).toEqual(
+      [episode.handle, clip.handle].sort(),
+    );
     expect(merged.every((item) => item.group === "media")).toBe(true);
     expect(merged.every(suggestedFile)).toBe(true);
     expect(spaceTitle(pod)).toBe("Space Data Centers");

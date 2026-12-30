@@ -2152,9 +2152,11 @@ export function ProductSidebar({
           {!collapsed && (
             <>
               {historyProfile && (
-                <span className={styles.avatar} aria-hidden="true">
-                  {accountLabel.charAt(0).toUpperCase()}
-                </span>
+                <span
+                  className={styles.avatar}
+                  aria-hidden="true"
+                  data-initial={accountLabel.charAt(0).toUpperCase()}
+                />
               )}
               <span className={styles.accountName}>{accountLabel}</span>
             </>

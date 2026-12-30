@@ -131,7 +131,7 @@ export function PptxDeckCover({
     button.style.setProperty("--deck-aspect", `${meta?.aspect ?? 16 / 9}`);
   }, [meta?.aspect]);
 
-  if (failed) return null;
+  if (failed) return compact ? null : <PptxPlay blob={blob} />;
 
   return (
     <PptxPlay
@@ -142,11 +142,7 @@ export function PptxDeckCover({
           type="button"
           className={`${styles.coverButton} ${compact ? styles.compact : ""}`}
           aria-haspopup="dialog"
-          aria-label={
-            name ? `${t("Play presentation")}: ${name}` : t("Play presentation")
-          }
-          data-tip={t("Play presentation")}
-          data-tip-side="top"
+          aria-description={name || t("Play presentation")}
           data-pptx-cover="true"
           onClick={play}
         >
@@ -156,8 +152,8 @@ export function PptxDeckCover({
             aria-hidden="true"
           />
           {!painted && <span className={styles.skeleton} aria-hidden="true" />}
-          <span className={styles.scrim} aria-hidden="true">
-            {meta ? (
+          <span className={styles.scrim}>
+            {compact && meta ? (
               <span className={styles.badge}>
                 {t("Slide outline · {count} slides", {
                   count: meta.slideCount,

@@ -1,6 +1,6 @@
-import { openSettings } from "../e2e/sessions";
+import { disconnect, stopButton } from "../e2e/sessions";
 import { cwd, endpoint, openWorkspace } from "./support/workspace";
-import { messageBox, connectionForm } from "../e2e/fixture-session";
+import { messageBox, expectActiveWorkspace } from "../e2e/fixture-session";
 import { expect, test, type Page } from "@playwright/test";
 
 // The live gate must not assume a specific provider model. Supply the exact
@@ -74,23 +74,18 @@ test("runs a coding turn with the expected runtime model and restores it after r
   await expect(result.last()).toBeVisible();
   // A marker may arrive before the terminal event. Wait for the foreground
   // lifecycle to settle before refreshing an owner connection.
-  await expect(
-    page.getByRole("button", { name: "Stop", exact: true }),
-  ).toHaveCount(0, limit);
+  await expect(stopButton(page)).toHaveCount(0, limit);
   await expect(page.locator('.timeline details[data-live="true"]')).toHaveCount(
     0,
   );
 
   await page.reload();
 
-  await expect(page.locator(".workspace-title small")).toHaveText(cwd, limit);
+  await expectActiveWorkspace(page, cwd);
   await expect(result.last()).toBeVisible();
   await expectStripRuntimeModel(page, expectedModel);
 
-  const settings = await openSettings(page, "General");
-  await settings.getByRole("button", { name: "Disconnect" }).click();
-  const form = connectionForm(page);
-  await expect(form.heading).toBeVisible();
+  const form = await disconnect(page, "General");
   await expect(form.address).toHaveValue(endpoint);
   expect((await form.token.inputValue()).length).toBeGreaterThan(0);
   await expect(form.connect).toBeVisible();
@@ -113,7 +108,7 @@ async function openLiveWorkspace(page: Page) {
     page.getByRole("heading", { name: "Activate this coding workspace?" }),
   ).toHaveCount(0);
 
-  await expect(page.locator(".workspace-title small")).toHaveText(cwd, limit);
+  await expectActiveWorkspace(page, cwd);
 
   const launchError = page.getByRole("alert").first();
   await expect(strip.or(launchError).first()).toBeVisible(limit);

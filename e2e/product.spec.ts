@@ -1,4 +1,5 @@
 import {
+  expectActiveWorkspace,
   submitWithEnter,
   sentTurnIds,
   pasteClipboard,
@@ -7,19 +8,12 @@ import {
   COMPOSER_PLACEHOLDER,
 } from "./fixture-session";
 import { postFixture } from "./fixture-controls";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { productNavigation, sendPrompt } from "./sessions";
 import { observeSent } from "./turn-observers";
 import { axeViolations } from "./axe";
 
 const DEFAULT_WORKSPACE = "/workspace/octoscode-web";
-
-async function openFirstRunSetup(page: Page) {
-  await connect(page);
-  // prettier-ignore
-  await submitWithEnter(page.getByLabel("Server workspace path"), "/srv/work/no-profile",);
-  return page.getByRole("dialog", { name: "Set up your coding assistant" });
-}
 
 test("recovers the durable session after disconnect and lossy replay", async ({
   page,
@@ -70,7 +64,12 @@ test("onboards an empty solo server from workspace creation", async ({
   const openedSessions = observeSent(page, "session/open");
   const providerTests = observeSent(page, "profile/llm/test");
   await page.emulateMedia({ colorScheme: "light" });
-  const onboarding = await openFirstRunSetup(page);
+  const cwd = "/srv/work/no-profile";
+  await connect(page);
+  await submitWithEnter(page.getByLabel("Server workspace path"), cwd);
+  const onboarding = page.getByRole("dialog", {
+    name: "Set up your coding assistant",
+  });
   await expect(onboarding).toBeVisible();
   // prettier-ignore
   await expect(onboarding.getByRole("radio", { name: /DeepSeek 深度求索/ }),).toBeChecked();
@@ -153,8 +152,7 @@ test("onboards an empty solo server from workspace creation", async ({
     .fill("http://127.0.0.1:11434/v1");
   await expect(onboarding.getByLabel("API key (optional)")).toHaveValue("");
   await save.click();
-  // prettier-ignore
-  await expect(page.getByText("/srv/work/no-profile", { exact: true }),).toBeVisible();
+  await expectActiveWorkspace(page, cwd);
   await expect(onboarding).toBeHidden();
   // A newly created Session must not inherit the static demo transcript.
   await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled();

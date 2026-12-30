@@ -1,5 +1,5 @@
 import { interceptRequests, acceptStream } from "./wire";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import {
   readingHistory,
   submitWithEnter,
@@ -7,16 +7,12 @@ import {
   startSession,
 } from "./fixture-session";
 import {
-  openSettings,
+  disconnect,
+  newSessionIn,
   productNavigation,
   selectedSessionId,
   selectSession,
 } from "./sessions";
-
-async function start(page: Page) {
-  await startSession(page, "/workspace/final-reading");
-  await expect(messageBox(page)).toBeVisible();
-}
 
 async function stablePosition(read: () => Promise<number>) {
   let previous = Number.NaN;
@@ -45,23 +41,7 @@ test("360-message history stays readable while new output streams and unsafe Mar
     if (request.url().includes("example.invalid")) unwanted.push(request.url());
   });
   let emit: ReturnType<typeof acceptStream> | undefined;
-  const wideText = "LongUnbrokenCode".repeat(80);
-  const final = [
-    "## Final history entry",
-    "",
-    `[safe link](https://example.com/) [unsafe link](javascript:alert(1))`,
-    "![inert remote image](https://example.invalid/leak.png)",
-    "<script>window.readingAuditExecuted = true</script>",
-    "",
-    "| Header | Header | Header | Header |",
-    "| --- | --- | --- | --- |",
-    `| ${wideText} | next | third | last |`,
-    "",
-    "```text",
-    wideText,
-    "```",
-  ].join("\n");
-  const history = readingHistory(180, final);
+  const history = readingHistory(180);
   await interceptRequests(
     page,
     (request, socket) => {
@@ -74,7 +54,7 @@ test("360-message history stays readable while new output streams and unsafe Mar
         Object.assign(response.result, history);
     },
   );
-  await start(page);
+  await startSession(page, "/workspace/final-reading");
   const rows = page.locator(".timeline-entry");
   const table = page.locator(".md-table-scroll");
   const earlier100 = page.getByRole("button", {
@@ -108,13 +88,9 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await readingA.scrollIntoViewIfNeeded();
   await expect(backToLatest).toBeVisible();
   const readingATop = await stablePosition(() => topOf(readingA));
-  // prettier-ignore
-  await page.getByRole("button", { name: "final-reading", exact: true }).hover();
-  // prettier-ignore
-  await page.getByRole("button", { name: "New session in final-reading", exact: true }).click();
+  const sessionB = await newSessionIn(navigation, "final-reading");
   // Reused hydrate entry IDs must not borrow A's expansion or reading position.
   await expect(rows).toHaveCount(40);
-  const sessionB = await selectedSessionId(navigation);
   await earlier100.click();
   await expect(rows).toHaveCount(140);
   const readingB = rows.nth(40);
@@ -225,12 +201,8 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await expect(backToLatest).toBeHidden();
 
   // Reading memory ends with the authenticated scope, even for the same IDs.
-  const settings = await openSettings(page);
-  // prettier-ignore
-  await settings.getByRole("button", { name: "Disconnect", exact: true }).click();
-  // prettier-ignore
-  await expect(page.getByRole("heading", { name: "Connect to Octos" })).toBeVisible();
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  const form = await disconnect(page);
+  await form.connect.click();
   await selectSession(navigation, sessionA);
   await expect(rows).toHaveCount(40);
   await expect(earlier100).toBeAttached();

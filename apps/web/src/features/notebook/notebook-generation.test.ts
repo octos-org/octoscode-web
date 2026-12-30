@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
-import type { NotebookNoteRecord } from "@octos-org/octospace-client/protocol";
+import * as studio from "../../test-fixtures/studio.ts";
+import { expect, it } from "vitest";
+import { note } from "../../../../../test-fixtures/notebook.ts";
+import { draftSkills } from "../skills/draft.ts";
 import { allocateNoteContext } from "./note-context.ts";
 import {
+  planNotebookGeneration as plan,
   buildDeepResearchPrompt,
-  planNotebookGeneration,
 } from "./notebook-generation.ts";
 import {
   DEEP_RESEARCH_PRESET,
@@ -11,256 +13,132 @@ import {
   STUDIO_PRESETS,
 } from "./studio-presets.ts";
 
-function makeNote(
-  id: string,
-  title: string,
-  content: string,
-): NotebookNoteRecord {
-  return {
-    id,
-    session_id: "sess-test",
-    title,
-    content_markdown: content,
-    citations: [],
-    created_at: "2026-12-29T00:00:00Z",
-    updated_at: "2026-12-29T00:00:00Z",
-  };
-}
+const { notes, selectedSourceIds, supporting } = studio;
 
-describe("allocateNoteContext fair water-filling budget", () => {
-  it("never lets a giant first note starve subsequent shorter notes", () => {
-    const giantBody = Array.from(
-      { length: 250 },
-      (_, idx) =>
-        `Paragraph ${idx + 1}: Orbital radiator thermal rejection analysis.`,
-    ).join("\n\n");
-    const note2Body = "Note 2 key metric: 340 W/m^2 radiator flux at 300 K.";
-    const note3Body =
-      "Note 3 conclusion: LEO eclipse cycles require 40% battery margin.";
-    const note4Body =
-      "Note 4 takeaway: Starship launch cost below $200/kg unlocks scale.";
-
-    const allocation = allocateNoteContext(
-      [
-        {
-          id: "n1",
-          title: "[Studio: Deep Research] Giant Report",
-          markdown: giantBody,
-        },
-        { id: "n2", title: "Thermal Math", markdown: note2Body },
-        { id: "n3", title: "Eclipse Margin", markdown: note3Body },
-        { id: "n4", title: "Launch Economics", markdown: note4Body },
-      ],
-      3_000,
-    );
-
-    expect(allocation.title).toBe("Giant Report (+3)");
-    expect(allocation.slices).toHaveLength(4);
-    expect(allocation.truncatedCount).toBe(1);
-
-    // Notes 2, 3, 4 are short and MUST survive 100% verbatim!
-    expect(allocation.slices[1]).toMatchObject({
-      title: "Thermal Math",
-      content: note2Body,
+it("shares the context budget across notes of uneven length", () => {
+  const { title, slices, truncatedCount, combinedMarkdown } =
+    allocateNoteContext([studio.research, ...supporting], 3000);
+  expect(title).toBe("Giant Report (+3)");
+  expect(truncatedCount).toBe(1);
+  expect(slices).toHaveLength(4);
+  // The shorter notes must survive verbatim.
+  for (const [index, { title, markdown }] of supporting.entries()) {
+    expect(slices[index + 1]).toMatchObject({
+      title,
+      content: markdown,
       truncated: false,
     });
-    expect(allocation.slices[2]).toMatchObject({
-      title: "Eclipse Margin",
-      content: note3Body,
-      truncated: false,
-    });
-    expect(allocation.slices[3]).toMatchObject({
-      title: "Launch Economics",
-      content: note4Body,
-      truncated: false,
-    });
+    expect(combinedMarkdown).toContain(`## Note ${index + 2}/4: ${title}`);
+    expect(combinedMarkdown).toContain(markdown);
+  }
+  // The longest note gets the remaining budget, with a truncation marker.
+  expect(slices[0]!.truncated).toBe(true);
+  expect(slices[0]!.keptChars).toBeGreaterThan(2000);
+  expect(combinedMarkdown).toContain("## Note 1/4: Giant Report");
+});
 
-    // Note 1 receives the surplus budget cleanly truncated with marker
-    expect(allocation.slices[0]!.truncated).toBe(true);
-    expect(allocation.slices[0]!.keptChars).toBeGreaterThan(2_000);
-    expect(allocation.combinedMarkdown).toContain("## Note 1/4: Giant Report");
-    expect(allocation.combinedMarkdown).toContain(
-      "## Note 4/4: Launch Economics",
-    );
-    expect(allocation.combinedMarkdown).toContain(note4Body);
+it("drops a duplicate heading and never splits a surrogate pair", () => {
+  const markdown = "# Launch Plan\n\n" + "🚀".repeat(500);
+  const { slices } = allocateNoteContext(
+    [{ title: "Launch Plan", markdown }],
+    200,
+  );
+  expect(slices).toHaveLength(1);
+  const text = slices[0]!.content;
+  expect(text).not.toContain("# Launch Plan");
+  // The Unicode flag matches lone surrogates but leaves complete pairs intact.
+  expect(text).not.toMatch(/[\uD800-\uDFFF]/u);
+});
+
+const skill = (id: string) => SKILL_STUDIO_PRESETS.find((p) => p.id === id)!;
+const kind = "studio_preset";
+const submit = { kind: "submit_chat_turn", queueOnly: true };
+
+it("opens research or inserts a PDF skill draft without selected notes", () => {
+  expect(plan({ kind, preset: DEEP_RESEARCH_PRESET }, studio.zh)).toEqual({
+    kind: "compose_research",
   });
-
-  it("strips duplicate leading markdown headings and preserves valid UTF-16 surrogate pairs", () => {
-    const emojiBody = "🚀".repeat(500);
-    const allocation = allocateNoteContext(
-      [
-        {
-          title: "Launch Plan",
-          markdown: `# Launch Plan\n\n${emojiBody}`,
-        },
-      ],
-      200,
-    );
-
-    expect(allocation.slices).toHaveLength(1);
-    const kept = allocation.slices[0]!.content;
-    expect(kept).not.toContain("# Launch Plan");
-    // No lone high surrogate at any code unit boundary
-    for (let i = 0; i < kept.length; i += 1) {
-      const code = kept.charCodeAt(i);
-      if (code >= 0xd800 && code <= 0xdbff) {
-        const next = kept.charCodeAt(i + 1);
-        expect(next >= 0xdc00 && next <= 0xdfff).toBe(true);
-        i += 1;
-      }
-    }
+  const preset = skill("pdf_pages");
+  expect(plan({ kind, preset }, studio.hybrid)).toEqual({
+    kind: "insert_skill_draft",
+    skillName: "pdfcraft",
+    groundingMode: "hybrid",
   });
 });
 
-describe("planNotebookGeneration unified entry planner", () => {
-  const briefingPreset = STUDIO_PRESETS.find((p) => p.id === "briefing")!;
-  const pptxPreset = SKILL_STUDIO_PRESETS.find((p) => p.id === "pptx_deck")!;
-  const pdfPreset = SKILL_STUDIO_PRESETS.find((p) => p.id === "pdf_pages")!;
-
-  it("routes StudioTab presets with and without selected notes consistently", () => {
-    expect(
-      planNotebookGeneration(
-        { kind: "studio_preset", preset: DEEP_RESEARCH_PRESET },
-        {
-          language: "zh",
-          currentGroundingMode: "hybrid",
-          selectedSourceIds: [],
-        },
-      ),
-    ).toEqual({ kind: "compose_research" });
-
-    expect(
-      planNotebookGeneration(
-        { kind: "studio_preset", preset: pdfPreset },
-        {
-          language: "en",
-          currentGroundingMode: "hybrid",
-          selectedSourceIds: [],
-        },
-      ),
-    ).toEqual({
-      kind: "insert_skill_draft",
-      skillName: "pdfcraft",
-      groundingMode: "hybrid",
-    });
-
-    // Strict-sources preset on selected notes with NO active sources must NOT
-    // fail closed; it runs in open mode grounded in the allocated notes.
-    const notePlan = planNotebookGeneration(
-      {
-        kind: "studio_preset",
-        preset: briefingPreset,
-        notes: [
-          makeNote("n1", "Finding A", "Key finding A."),
-          makeNote("n2", "Finding B", "Key finding B."),
-        ],
-      },
-      {
-        language: "zh",
-        currentGroundingMode: "strict_sources",
-        selectedSourceIds: [],
-      },
-    );
-    expect(notePlan.kind).toBe("submit_chat_turn");
-    if (notePlan.kind === "submit_chat_turn") {
-      expect(notePlan.groundingMode).toBe("open");
-      expect(notePlan.queueOnly).toBe(true);
-      expect(notePlan.prompt).toContain("## Note 1/2: Finding A");
-      expect(notePlan.prompt).toContain("## Note 2/2: Finding B");
-      expect(notePlan.autoSaveNote?.titlePrefix).toBe("[Studio: Briefing Doc]");
-    }
-
-    // Skill preset with selected notes attaches the skill directive
-    const pptxPlan = planNotebookGeneration(
-      {
-        kind: "studio_preset",
-        preset: pptxPreset,
-        notes: [makeNote("n1", "Q4 Metrics", "ARR grew 3x.")],
-      },
-      {
-        language: "en",
-        currentGroundingMode: "hybrid",
-        selectedSourceIds: ["s1"],
-      },
-    );
-    expect(pptxPlan.kind).toBe("submit_chat_turn");
-    if (pptxPlan.kind === "submit_chat_turn") {
-      expect(pptxPlan.prompt).toContain("pptx");
-      expect(pptxPlan.prompt).toContain("ARR grew 3x.");
-      expect(pptxPlan.groundingMode).toBe("hybrid");
-    }
+it("grounds a briefing in notes alone and attaches the slide skill when sources are active", () => {
+  // A strict preset with notes but no active sources must run in open mode.
+  const preset = STUDIO_PRESETS.find((p) => p.id === "briefing")!;
+  const briefing = plan({ kind, preset, notes }, studio.strict);
+  expect(briefing).toMatchObject({
+    ...submit,
+    groundingMode: "open",
+    autoSaveNote: { titlePrefix: "[Studio: Briefing Doc]" },
+    prompt: expect.stringMatching(
+      /## Note 1\/2: Takeaway[\s\S]*## Note 2\/2: Finding B/,
+    ),
   });
+  // Selected notes and the skill directive travel together.
+  const deck = skill("pptx_deck");
+  const pptx = plan(
+    { kind, preset: deck, notes: [note] },
+    { ...studio.hybrid, selectedSourceIds },
+  );
+  expect(pptx).toMatchObject({
+    kind: "submit_chat_turn",
+    groundingMode: "hybrid",
+  });
+  if (pptx.kind === "submit_chat_turn") {
+    expect(draftSkills(pptx.prompt)).toContain("pptx");
+    expect(pptx.prompt).toContain(note.content_markdown);
+  }
+});
 
-  it("plans synthesize_notes, grounded_question, deep_research, and media_handoff uniformly", () => {
-    const notes = [
-      makeNote("n1", "Report 1", "Body one."),
-      makeNote("n2", "Report 2", "Body two."),
-    ];
-
-    const synth = planNotebookGeneration(
-      { kind: "synthesize_notes", notes },
-      {
-        language: "en",
-        currentGroundingMode: "strict_sources",
-        selectedSourceIds: ["s1"],
-      },
-    );
-    expect(synth).toMatchObject({
-      kind: "submit_chat_turn",
-      groundingMode: "strict_sources",
-      queueOnly: true,
-      autoSaveNote: {
-        titlePrefix: "[Synthesis]",
-        fallbackTitle: "Report 1 (+1)",
-      },
-    });
-
-    const q = planNotebookGeneration(
-      { kind: "grounded_question", prompt: "Summarize key risks" },
-      {
-        language: "en",
-        currentGroundingMode: "open",
-        selectedSourceIds: ["s1"],
-      },
-    );
-    expect(q).toEqual({
-      kind: "submit_chat_turn",
-      prompt: "Summarize key risks",
-      groundingMode: "strict_sources",
-      queueOnly: false,
-    });
-
-    const dr = planNotebookGeneration(
-      { kind: "deep_research", prompt: "Space data center thermal limits" },
-      { language: "en", currentGroundingMode: "open", selectedSourceIds: [] },
-    );
-    expect(dr).toEqual({
-      kind: "submit_chat_turn",
-      prompt: buildDeepResearchPrompt("Space data center thermal limits", "en"),
-      groundingMode: "hybrid",
-      queueOnly: true,
-      autoSaveNote: {
-        titlePrefix: "[Studio: Deep Research]",
-        fallbackTitle: "Deep Research",
-      },
-    });
-
-    const handoff = planNotebookGeneration(
-      { kind: "media_handoff", target: "podcast", notes },
-      {
-        language: "zh",
-        currentGroundingMode: "hybrid",
-        selectedSourceIds: [],
-        now: () => 42_000,
-      },
-    );
-    expect(handoff.kind).toBe("open_media_studio");
-    if (handoff.kind === "open_media_studio") {
-      expect(handoff.target).toBe("podcast");
-      expect(handoff.seed.title).toBe("Report 1 (+1)");
-      expect(handoff.seed.sourceCount).toBe(2);
-      expect(handoff.seed.sourceNotes).toHaveLength(2);
-      expect(handoff.seed.nonce).toBe(42_000);
-    }
+it("keeps synthesis, questions, research and media handoff distinct", () => {
+  const fallbackTitle = "Takeaway (+1)";
+  expect(
+    plan({ kind: "synthesize_notes", notes }, studio.active),
+  ).toMatchObject({
+    ...submit,
+    groundingMode: "strict_sources",
+    autoSaveNote: { titlePrefix: "[Synthesis]", fallbackTitle },
+  });
+  const prompt = "Space data center thermal limits";
+  const question = plan(
+    { kind: "grounded_question", prompt },
+    { ...studio.open, selectedSourceIds },
+  );
+  expect(question).toEqual({
+    ...submit,
+    prompt,
+    groundingMode: "strict_sources",
+    queueOnly: false,
+  });
+  expect(plan({ kind: "deep_research", prompt }, studio.open)).toEqual({
+    ...submit,
+    groundingMode: "hybrid",
+    prompt: buildDeepResearchPrompt(prompt, "en"),
+    autoSaveNote: {
+      titlePrefix: "[Studio: Deep Research]",
+      fallbackTitle: "Deep Research",
+    },
+  });
+  const handoff = plan(
+    { kind: "media_handoff", target: "podcast", notes },
+    { ...studio.zh, now: () => 42000 },
+  );
+  expect(handoff).toMatchObject({
+    kind: "open_media_studio",
+    target: "podcast",
+    seed: {
+      title: fallbackTitle,
+      sourceCount: 2,
+      nonce: 42000,
+      sourceNotes: notes.map(({ id, title, content_markdown: markdown }) => ({
+        id,
+        title,
+        markdown,
+      })),
+    },
   });
 });

@@ -78,18 +78,21 @@ export function observeFrames(page: Page) {
   const events = (method: string) =>
     received.filter((frame) => frame.method === method);
   const startParams = () => calls("turn/start").map((f) => f.params!);
-  const terminals = () =>
-    received
-      .filter(
-        (f) =>
-          f.method === "projection/envelope" &&
-          f.params?.payload?.type === "turn_terminal",
-      )
-      .map(({ params }) => ({
-        sessionId: params!.session_id as string,
-        turnId: params!.turn_id as string,
-        outcome: params!.payload.data?.outcome as string,
-      }));
+  function outcomes({
+    sessionId,
+    turnId,
+  }: {
+    sessionId: string;
+    turnId: string;
+  }) {
+    return events("projection/envelope").flatMap(({ params }) =>
+      params?.session_id === sessionId &&
+      params.turn_id === turnId &&
+      params.payload?.type === "turn_terminal"
+        ? [params.payload.data?.outcome as string]
+        : [],
+    );
+  }
   return {
     /** Every approval/respond and user_question/respond frame sent, in order. */
     responses: () =>
@@ -99,7 +102,12 @@ export function observeFrames(page: Page) {
           frame.method === "user_question/respond",
       ),
 
-    questionResponses: () => calls("user_question/respond"),
+    questionResponses(questionId?: string) {
+      const answers = calls("user_question/respond");
+      return questionId === undefined
+        ? answers
+        : answers.filter((frame) => frame.params?.question_id === questionId);
+    },
     nextQuestion(seen: ReadonlySet<string>) {
       const fresh = events("user_question/requested").find(
         ({ params }) =>
@@ -123,20 +131,16 @@ export function observeFrames(page: Page) {
     /** Notifications the page received as `method`, in order. */
     events,
     startParams,
-    terminals,
+    outcomes,
     completedPrompt(prompt: string) {
       const started = startParams().findLast(
         (p) => p.input?.[0]?.text === prompt,
       );
-      return (
-        !!started &&
-        terminals().some(
-          (t) =>
-            t.sessionId === started.session_id &&
-            t.turnId === started.turn_id &&
-            t.outcome === "completed",
-        )
-      );
+      if (!started) return false;
+      return outcomes({
+        sessionId: started.session_id,
+        turnId: started.turn_id,
+      }).includes("completed");
     },
     replyTo,
     /** Waits until the server has answered `frame`. */

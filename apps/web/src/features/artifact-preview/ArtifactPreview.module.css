@@ -379,13 +379,6 @@
   font-style: italic;
 }
 
-.slideHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--dsw-space-2);
-}
-
 .outline {
   max-width: 800px;
   margin: auto;

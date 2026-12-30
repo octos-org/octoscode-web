@@ -6,7 +6,7 @@ import {
   openLink,
   startSession,
 } from "./fixture-session";
-import { openSettings, warnsOnLeave } from "./sessions";
+import { disconnect, warnsOnLeave } from "./sessions";
 
 const STORAGE_WORKSPACE = "/workspace/storage-check";
 
@@ -43,12 +43,7 @@ test("closed-tab drafts restore only for the authenticated principal and Forget 
   await expect.poll(() => warnsOnLeave(otherOwner)).toBe(false);
 
   const otherSession = await reopen(secondUrl, "Second session, owner A");
-  const settings = await openSettings(restored);
-  await settings
-    .getByRole("button", { name: "Disconnect", exact: true })
-    .click();
-  // prettier-ignore
-  await expect(restored.getByRole("heading", { name: "Connect to Octos" }),).toBeVisible();
+  await disconnect(restored);
   await restored.reload();
   await restored
     .getByRole("button", { name: "Forget saved connection", exact: true })

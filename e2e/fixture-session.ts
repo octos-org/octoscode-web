@@ -49,8 +49,15 @@ export async function connectAndStartWorkspace(
   await add
     .getByRole("button", { name: /^(Add & Start|Start session)$/ })
     .press("Enter");
-  await expect(page.getByText(cwd, { exact: true })).toBeVisible();
+  await expectActiveWorkspace(page, cwd);
   await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled();
+}
+
+/** The full path is on the active title, even when folder names coincide. */
+export async function expectActiveWorkspace(page: Page, cwd: string) {
+  const active = page.locator(".workspace-title");
+  await expect(active).toBeVisible({ timeout: 30000 });
+  await expect(active).toHaveAttribute("title", cwd, { timeout: 30000 });
 }
 
 /** Locators shared across sign-in, pairing, handoff and disconnect. */
@@ -259,7 +266,23 @@ export async function openAttachmentPreview(page: Page, name: string) {
 }
 
 /** Pairs of messages with stable IDs for switching and restoring long conversations. */
-export function readingHistory(length: number, final: string) {
+export function readingHistory(length: number) {
+  const wideText = "LongUnbrokenCode".repeat(80);
+  const final = [
+    "## Final history entry",
+    "",
+    `[safe link](https://example.com/) [unsafe link](javascript:alert(1))`,
+    "![inert remote image](https://example.invalid/leak.png)",
+    "<script>window.readingAuditExecuted = true</script>",
+    "",
+    "| Header | Header | Header | Header |",
+    "| --- | --- | --- | --- |",
+    `| ${wideText} | next | third | last |`,
+    "",
+    "```text",
+    wideText,
+    "```",
+  ].join("\n");
   const line = (seq: number) =>
     "History " +
     seq +

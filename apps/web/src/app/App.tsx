@@ -7589,8 +7589,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   type="button"
                   aria-label={
                     preferences.language === "zh"
-                      ? t("Switch to English")
-                      : t("Switch to Chinese")
+                      ? `EN · ${t("Switch to English")}`
+                      : `中文 · ${t("Switch to Chinese")}`
                   }
                   data-tip={
                     preferences.language === "zh"

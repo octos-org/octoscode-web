@@ -22,4 +22,3 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = "debuginfo"
-

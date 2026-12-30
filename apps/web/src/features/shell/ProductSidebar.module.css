@@ -1186,6 +1186,10 @@ body:has(:global(.workspace-grid) > .collapsed) {
   font-weight: 500;
 }
 
+.avatar::before {
+  content: attr(data-initial);
+}
+
 .accountName {
   flex: 1;
   min-width: 0;

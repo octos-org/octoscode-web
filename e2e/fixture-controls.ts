@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { FIXTURE_ORIGIN } from "./fixture-session";
 
 /** Send a command to this shard's private fixture. */
@@ -28,4 +28,18 @@ export async function fixtureCommand(
 ) {
   const response = await postFixture(request, path, options);
   expect(response.status(), path).toBe(204);
+}
+
+/** Send an ownership event and wait until that session has rendered its marker. */
+export function scopeEvents(
+  request: APIRequestContext,
+  page: Page,
+  session_id: string,
+) {
+  return async (event: string) => {
+    const query = new URLSearchParams({ session_id, event });
+    await fixtureCommand(request, `scope/inject?${query}`);
+    const text = "Scope ownership barrier: " + event;
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+  };
 }

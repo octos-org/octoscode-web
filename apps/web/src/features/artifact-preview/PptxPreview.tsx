@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { PptxDeckCover } from "./PptxDeckCover.tsx";
-import { PptxPlay } from "./PptxPlay.tsx";
 import { readOfficeParts } from "./office-parts.ts";
 import styles from "./ArtifactPreview.module.css";
 
@@ -78,17 +77,14 @@ export default function PptxPreview({ blob }: { blob: Blob }) {
   }, [blob]);
   return (
     <div className={styles.outline}>
-      <p className={styles.slideHeading}>
-        <span role="status">
-          {outline
-            ? t("Slide outline · {count} slides", { count: outline.length })
-            : outline === null
-              ? t("Slide outline unavailable")
-              : t("Loading preview…")}
-        </span>
-        <PptxPlay blob={blob} />
-      </p>
       <PptxDeckCover blob={blob} name="" />
+      <p role="status">
+        {outline
+          ? t("Slide outline · {count} slides", { count: outline.length })
+          : outline === null
+            ? t("Slide outline unavailable")
+            : t("Loading preview…")}
+      </p>
       {outline && (
         <ol>
           {outline.map(([heading, ...rest], index) => (

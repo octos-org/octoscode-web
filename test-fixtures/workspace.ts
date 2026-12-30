@@ -2,6 +2,44 @@
 export const root = "/work/notebook";
 export const report = "research/asml-supply-chain/report.md";
 export const site = "site/index.html";
+// The Library lists published outputs, never internal work from the same turn.
+export const upload = "up/abc123/report.pdf";
+export const draft = ".octos/tmp/neways_section.md";
+export const patch = ".octos/tmp/patch_report.py";
+export const memory = ".octos/MEMORY.md";
+
+export const scratchFiles = [
+  draft,
+  patch,
+  memory,
+  ".octos/tmp/report.md",
+  root + "/.octos/research-wf/dr-1/state.json",
+  "./tmp/draft.md",
+  ".tmp/scratch.txt",
+  "pkg/__pycache__/a.pyc",
+  "/tmp/scratch.py",
+  "/private/tmp/scratch.py",
+];
+export const helpers = [
+  "art.py",
+  "lib2.py",
+  "deck2.py",
+  "src/main.rs",
+  "scripts/build.sh",
+];
+export const publications = [
+  "deck.pptx",
+  "research/report.md",
+  site,
+  "summary.pdf",
+  "charts/revenue.png",
+  "data/model.xlsx",
+  "audio/episode.mp3",
+  "video/clip.mp4",
+];
+
+export const turnFiles = [...helpers, ...scratchFiles, ...publications];
+
 export const link = { name: "link", path: "link", kind: "symlink" };
 export const notebook = {
   sessionId: "research",

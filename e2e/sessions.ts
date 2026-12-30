@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { COMPOSER_PLACEHOLDER } from "./fixture-session";
+import { COMPOSER_PLACEHOLDER, connectionForm } from "./fixture-session";
 
 export function warnsOnLeave(page: Page) {
   return page.evaluate(() => {
@@ -88,16 +88,29 @@ export async function sendPrompt(page: Page, text: string): Promise<void> {
     .click();
 }
 
+// The expanded sidebar includes the active profile in the button name.
+export const settingsButton = (page: Page) =>
+  productNavigation(page).getByRole("button", { name: /(?:^| · )Settings$/ });
+
 /** Opens Settings from the sidebar, on `section` when one is named. */
 export async function openSettings(
   page: Page,
   section?: string,
 ): Promise<Locator> {
-  await productNavigation(page)
-    .getByRole("button", { name: "Settings", exact: true })
-    .click();
+  await settingsButton(page).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   if (section)
     await settings.getByRole("button", { name: section, exact: true }).click();
   return settings;
+}
+
+/** Disconnect through Settings and wait for the connection form to take over. */
+export async function disconnect(page: Page, section?: string) {
+  const settings = await openSettings(page, section);
+  await settings
+    .getByRole("button", { name: "Disconnect", exact: true })
+    .click();
+  const form = connectionForm(page);
+  await expect(form.heading).toBeVisible();
+  return form;
 }

@@ -1,10 +1,5 @@
-import { fixtureCommand } from "./fixture-controls";
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
+import { scopeEvents } from "./fixture-controls";
+import { expect, test } from "@playwright/test";
 import { connectAndStartWorkspace } from "./fixture-session.ts";
 import {
   composer,
@@ -19,26 +14,12 @@ import { observeFrames, requiredId } from "./turn-observers";
 const APPROVAL_TITLE = "Run product checks?";
 const QUESTION_TITLE = "Choose verification depth";
 
-const promptQueue = (page: Page) =>
-  page.getByRole("region", { name: "Queued prompts" });
-
-async function injectScopeProbe(
-  request: APIRequestContext,
-  page: Page,
-  sessionId: string,
-  event: string,
-) {
-  const query = new URLSearchParams({ session_id: sessionId, event });
-  await fixtureCommand(request, `scope/inject?${query}`);
-  // prettier-ignore
-  await expect(page.getByText(`Scope ownership barrier: ${event}`, { exact: true }),).toBeVisible();
-}
-
 test("rejects same-base foreign-topic approval and terminal traffic without settling or poisoning the ordinary owner", async ({
   page,
   request,
 }) => {
   const probe = observeFrames(page);
+  const queue = page.getByRole("region", { name: "Queued prompts" });
   await connectAndStartWorkspace(page, "/srv/work/topic-scope-approval");
   await expect(composer(page)).toBeEnabled();
   await sendPrompt(page, "Topic scope approval fixture");
@@ -48,29 +29,30 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   const turnId = requiredId(owner?.turn_id);
   expect(sessionId).not.toContain("#");
   await sendPrompt(page, "Continue after the genuine owner interaction");
-  await expect(promptQueue(page).locator("strong")).toHaveText("1 queued");
+  await expect(queue.locator("strong")).toHaveText("1 queued");
   const hydrationCount = probe.calls("session/hydrate").length;
   // prettier-ignore
   const ownerDialog = page.getByRole("dialog", { name: APPROVAL_TITLE });
   // prettier-ignore
   const foreignDialog = page.getByRole("dialog", { name: "Foreign-topic approval must stay hidden" });
 
-  await injectScopeProbe(request, page, sessionId, "foreign-request");
+  const inject = scopeEvents(request, page, sessionId);
+  await inject("foreign-request");
   await expect(foreignDialog).toHaveCount(0);
   await expect(ownerDialog).toHaveCount(0);
   expect(probe.responses()).toHaveLength(0);
   expect(probe.startParams()).toHaveLength(1);
 
-  await injectScopeProbe(request, page, sessionId, "owner-request");
+  await inject("owner-request");
   await expect(ownerDialog).toBeVisible();
-  await injectScopeProbe(request, page, sessionId, "foreign-resolution");
+  await inject("foreign-resolution");
   await expect(ownerDialog).toBeVisible();
-  await injectScopeProbe(request, page, sessionId, "foreign-cursor");
+  await inject("foreign-cursor");
   expect(probe.calls("session/hydrate")).toHaveLength(hydrationCount);
   // prettier-ignore
   await expect(page.getByText("FOREIGN_TOPIC_OUTPUT_MUST_NOT_APPEAR", { exact: true })).toHaveCount(0);
   await expect(ownerDialog).toBeVisible();
-  await injectScopeProbe(request, page, sessionId, "foreign-terminal");
+  await inject("foreign-terminal");
   await expect(ownerDialog).toBeVisible();
   // The interaction replaces the composer/queue preview while it is open;
   // wire admission and the later valid-owner drain prove queue ownership.
@@ -94,7 +76,7 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
       hasText: "Completed with pnpm check and all tests passing.",
     }),
   ).toHaveCount(1);
-  await expect(promptQueue(page)).toHaveCount(0);
+  await expect(queue).toHaveCount(0);
   await expect(foreignDialog).toHaveCount(0);
   expect(probe.calls("session/hydrate")).toHaveLength(hydrationCount);
   const foreignRequests = probe
@@ -164,10 +146,7 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
     await questionDialog.getByRole("button", { name: "Continue" }).click();
     await expect(questionDialog).toHaveCount(0);
     // Exactly one outgoing respond for THIS question, naming ITS Session.
-    const respondsTo = () =>
-      frames
-        .questionResponses()
-        .filter((frame) => frame.params?.question_id === expected.questionId);
+    const respondsTo = () => frames.questionResponses(expected.questionId);
     await expect.poll(() => respondsTo().length).toBe(1);
     const request = respondsTo()[0]!;
     expect(request.params!.session_id).toBe(expected.sessionId);
@@ -205,16 +184,8 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
 
   // Include every terminal for these turns so a duplicate or non-completed
   // terminal changes the result, regardless of cross-session delivery order.
-  const keys = [a, b, c].map((q) => q.sessionId + "|" + q.turnId);
-  const outcomes = () =>
-    frames
-      .terminals()
-      .flatMap(({ sessionId, turnId, outcome }) => {
-        const key = sessionId + "|" + turnId;
-        return keys.includes(key) ? [key + "|" + outcome] : [];
-      })
-      .sort();
+  const outcomes = () => [a, b, c].map(frames.outcomes);
   await expect
     .poll(outcomes)
-    .toEqual(keys.map((key) => key + "|completed").sort());
+    .toEqual([["completed"], ["completed"], ["completed"]]);
 });

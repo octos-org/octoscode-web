@@ -1,5 +1,10 @@
+import type {
+  PodcastRecord,
+  VideoRecord,
+} from "@octos-org/octospace-client/media-proxy";
 import { note } from "../../../../test-fixtures/notebook.ts";
 import { row, tool, turnEnd } from "./timeline.ts";
+import type { H3DirectorPromptInput } from "../features/video/h3-director.ts";
 import type { StudioDraftScope } from "../features/podcast/studio-draft-store.ts";
 /** Shared input to note allocation, Studio streaming and saved media drafts. */
 export const research = {
@@ -26,7 +31,7 @@ export const supporting = [
 ];
 
 export const podcast = {
-  title: "Space Compute",
+  title: "Space Data Centers",
   content: "Host A: 欢迎回来！\nHost B: 今天聊点干货。",
   noteContext: {
     title: research.title,
@@ -35,11 +40,84 @@ export const podcast = {
   },
 };
 export const video = {
-  title: "Sunset",
+  title: "雨夜京都古巷灯笼",
   content:
-    "金色夕阳下海浪轻拍黑礁石，慢镜头缓缓推近，伴随轻柔海风与远处海鸥声。",
+    "雨夜京都古巷，灯笼映在潮湿的石板路上，镜头缓缓推进，远处可闻细雨声。",
   sessionId: "studio-video-9e7d0448",
   noteContext: null,
+};
+
+/** Studio results for the same drafts after publishing to the Library. */
+export const episode: PodcastRecord = {
+  id: "pod_1",
+  title: `[Audio Overview] ${podcast.title}`,
+  handle: "h_pod_1",
+  filename: "pod_1.mp3",
+  mime_type: "audio/mpeg",
+  size_bytes: 1_200_000,
+  duration_sec: 142,
+  turn_count: podcast.content.split("\n").length,
+  host_a_label: "杨幂",
+  host_b_label: "窦文涛",
+  turns: [],
+  created_at: 1_760_000_000,
+};
+export const clip: VideoRecord = {
+  id: "vid_1",
+  title: video.title,
+  prompt: video.content,
+  handle: "h_vid_1",
+  filename: "vid_1.mp4",
+  mime_type: "video/mp4",
+  size_bytes: 10_200_000,
+  model: "minimax-h3",
+  tier: "realtime_hd",
+  out_res: "1536x896",
+  work_res: "768x448",
+  frames: 124,
+  clip_s: 5.2,
+  total_s: 12.3,
+  seed: 42,
+  steps: 2,
+  sr_mode: "ane",
+  created_at: 1_760_000_100,
+};
+
+/** A generated storyboard can be extracted and reused as a director reference. */
+export const storyboard = [
+  "【核心创意】10秒，16:9 横版赛博雨夜短片。",
+  "【画面过程】0-5秒：全景，霓虹招牌亮起文字：“OCTOSPACE”。",
+  "5-10秒：硬切特写，她说：“任务开始。”",
+  "非叙事性音乐：N/A",
+].join("\n");
+export const tram: H3DirectorPromptInput = {
+  targetLang: "chinese",
+  seconds: 10,
+  pacing: "auto",
+  audioMode: "ambient_only",
+  networkPolicyInstruction: "Network allowed.",
+  title: "雨夜电车",
+  instruction: "把雨夜老电车改写成三段电影分镜",
+};
+export const fox: H3DirectorPromptInput = {
+  targetLang: "english",
+  seconds: 8,
+  pacing: "single_take",
+  audioMode: "ambient_only",
+  networkPolicyInstruction: "Network blocked.",
+  currentPrompt: "A fox walks across a snowy wooden bridge at dawn.",
+};
+export const cafe: H3DirectorPromptInput = {
+  targetLang: "chinese",
+  seconds: 15,
+  pacing: "fast_cuts",
+  audioMode: "dialogue",
+  networkPolicyInstruction: "Network allowed.",
+  styleBlueprint: {
+    title: "傍晚电车 · 杏橙手绘涂鸦变形",
+    prompt: storyboard,
+  },
+  instruction: "把主体换成上海外滩深夜咖啡馆",
 };
 
 export const selectedSourceIds = ["src_1"];
