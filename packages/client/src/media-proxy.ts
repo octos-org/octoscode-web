@@ -189,6 +189,63 @@ export interface VideoJobsSubscription {
   close: () => void;
 }
 
+export interface VoiceAudioChunkEvent {
+  turn_id: string;
+  seq: number;
+  text: string;
+  duration_sec: number;
+  sample_rate: number;
+  wavBytes: ArrayBuffer;
+}
+
+export interface VoiceDuplexHandlers {
+  onReady?: (info: {
+    session_id: string;
+    workspace_root?: string;
+    voice: string;
+    language: string;
+    sample_rate: number;
+    web_search?: boolean;
+  }) => void;
+  onState?: (
+    state: string,
+    meta?: { session_id?: string; turn_id?: string },
+  ) => void;
+  onTranscript?: (info: {
+    text: string;
+    asr_ms: number;
+    duration_sec?: number;
+  }) => void;
+  onAssistantDelta?: (info: { turn_id: string; delta: string }) => void;
+  onTool?: (info: { turn_id: string; name: string; status: string }) => void;
+  onAudio?: (chunk: VoiceAudioChunkEvent) => void;
+  onTurnDone?: (info: {
+    turn_id: string;
+    session_id: string;
+    text: string;
+  }) => void;
+  onInterrupted?: () => void;
+  onError?: (message: string) => void;
+  onClose?: () => void;
+}
+
+export interface VoiceDuplexSession {
+  sendConfig: (cfg: {
+    session_id?: string;
+    workspace_root?: string;
+    voice?: string;
+    language?: string;
+    sample_rate?: number;
+    web_search?: boolean;
+    permission_profile?: string;
+  }) => void;
+  sendAudioPcm16: (pcm16: Int16Array) => void;
+  resetAudio: () => void;
+  bargeIn: () => void;
+  commit: (text?: string) => void;
+  close: () => void;
+}
+
 export interface MediaProxyCommands {
   capabilities: (signal?: AbortSignal) => Promise<MediaCapabilities>;
   draftMedia: (input: MediaDraftInput) => Promise<MediaDraftResult>;
@@ -235,6 +292,9 @@ export interface MediaProxyCommands {
     onUpdate?: (job: VideoJobRecord) => void;
     onStateChange?: (connected: boolean) => void;
   }) => VideoJobsSubscription;
+  openVoiceSession: (
+    handlers: VoiceDuplexHandlers,
+  ) => Promise<VoiceDuplexSession>;
   deleteVideo: (id: string, signal?: AbortSignal) => Promise<void>;
   fetchMediaBlob: (handle: string, signal?: AbortSignal) => Promise<Blob>;
 }
@@ -251,13 +311,17 @@ async function readErrorMessage(response: Response): Promise<string> {
   return `Media request failed with HTTP ${response.status}`;
 }
 
-function decodeBase64Blob(base64: string, mimeType: string): Blob {
+function decodeBase64Bytes(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new Blob([bytes], { type: mimeType });
+  return bytes;
+}
+
+function decodeBase64Blob(base64: string, mimeType: string): Blob {
+  return new Blob([decodeBase64Bytes(base64)], { type: mimeType });
 }
 
 export function createMediaProxyCommands(options: {
@@ -736,6 +800,165 @@ export function createMediaProxyCommands(options: {
           }
         },
       };
+    },
+
+    openVoiceSession(handlers) {
+      return new Promise<VoiceDuplexSession>((resolve, reject) => {
+        const protos = wsProtocols();
+        const ws = protos
+          ? new WebSocket(wsApi("audio/voice/ws"), protos)
+          : new WebSocket(wsApi("audio/voice/ws"));
+        ws.binaryType = "arraybuffer";
+        let opened = false;
+
+        const sendJson = (payload: Record<string, unknown>) => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(payload));
+          }
+        };
+
+        const session: VoiceDuplexSession = {
+          sendConfig(cfg) {
+            sendJson({ type: "voice.config", ...cfg });
+          },
+          sendAudioPcm16(pcm16) {
+            if (ws.readyState === WebSocket.OPEN && pcm16.byteLength > 0) {
+              const copy = new Uint8Array(pcm16.byteLength);
+              copy.set(
+                new Uint8Array(
+                  pcm16.buffer,
+                  pcm16.byteOffset,
+                  pcm16.byteLength,
+                ),
+              );
+              ws.send(copy.buffer);
+            }
+          },
+          resetAudio() {
+            sendJson({ type: "voice.reset_audio" });
+          },
+          bargeIn() {
+            sendJson({ type: "voice.barge_in" });
+          },
+          commit(text) {
+            sendJson({
+              type: "voice.commit",
+              ...(text ? { text } : {}),
+            });
+          },
+          close() {
+            try {
+              ws.close();
+            } catch {
+              // ignore close error
+            }
+          },
+        };
+
+        ws.addEventListener("open", () => {
+          opened = true;
+          resolve(session);
+        });
+
+        ws.addEventListener("message", (event) => {
+          if (typeof event.data !== "string") return;
+          let msg: Record<string, unknown>;
+          try {
+            msg = JSON.parse(event.data) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+          const kind = typeof msg.type === "string" ? msg.type : "";
+          if (kind === "voice.ready") {
+            handlers.onReady?.({
+              session_id:
+                typeof msg.session_id === "string" ? msg.session_id : "",
+              ...(typeof msg.workspace_root === "string" && msg.workspace_root
+                ? { workspace_root: msg.workspace_root }
+                : {}),
+              voice: typeof msg.voice === "string" ? msg.voice : "vivian",
+              language: typeof msg.language === "string" ? msg.language : "zh",
+              sample_rate:
+                typeof msg.sample_rate === "number" ? msg.sample_rate : 16000,
+              ...(typeof msg.web_search === "boolean"
+                ? { web_search: msg.web_search }
+                : {}),
+            });
+          } else if (kind === "voice.state" && typeof msg.state === "string") {
+            handlers.onState?.(msg.state, {
+              ...(typeof msg.session_id === "string"
+                ? { session_id: msg.session_id }
+                : {}),
+              ...(typeof msg.turn_id === "string"
+                ? { turn_id: msg.turn_id }
+                : {}),
+            });
+          } else if (kind === "voice.transcript") {
+            handlers.onTranscript?.({
+              text: typeof msg.text === "string" ? msg.text : "",
+              asr_ms: typeof msg.asr_ms === "number" ? msg.asr_ms : 0,
+              ...(typeof msg.duration_sec === "number"
+                ? { duration_sec: msg.duration_sec }
+                : {}),
+            });
+          } else if (kind === "voice.assistant_delta") {
+            handlers.onAssistantDelta?.({
+              turn_id: typeof msg.turn_id === "string" ? msg.turn_id : "",
+              delta: typeof msg.delta === "string" ? msg.delta : "",
+            });
+          } else if (kind === "voice.tool") {
+            handlers.onTool?.({
+              turn_id: typeof msg.turn_id === "string" ? msg.turn_id : "",
+              name: typeof msg.name === "string" ? msg.name : "",
+              status: typeof msg.status === "string" ? msg.status : "running",
+            });
+          } else if (kind === "voice.audio") {
+            const b64 =
+              typeof msg.audio_base64 === "string" ? msg.audio_base64 : "";
+            if (!b64) return;
+            const bytes = decodeBase64Bytes(b64);
+            handlers.onAudio?.({
+              turn_id: typeof msg.turn_id === "string" ? msg.turn_id : "",
+              seq: typeof msg.seq === "number" ? msg.seq : 0,
+              text: typeof msg.text === "string" ? msg.text : "",
+              duration_sec:
+                typeof msg.duration_sec === "number" ? msg.duration_sec : 0,
+              sample_rate:
+                typeof msg.sample_rate === "number" ? msg.sample_rate : 24000,
+              wavBytes: bytes.buffer,
+            });
+          } else if (kind === "voice.turn_done") {
+            handlers.onTurnDone?.({
+              turn_id: typeof msg.turn_id === "string" ? msg.turn_id : "",
+              session_id:
+                typeof msg.session_id === "string" ? msg.session_id : "",
+              text: typeof msg.text === "string" ? msg.text : "",
+            });
+          } else if (kind === "voice.interrupted") {
+            handlers.onInterrupted?.();
+          } else if (kind === "voice.error") {
+            handlers.onError?.(
+              typeof msg.error === "string" ? msg.error : "Voice stream error",
+            );
+          }
+        });
+
+        ws.addEventListener("error", () => {
+          if (!opened) {
+            reject(new Error("Voice WebSocket connection failed"));
+          } else {
+            handlers.onError?.("Voice WebSocket connection error");
+          }
+        });
+
+        ws.addEventListener("close", () => {
+          if (!opened) {
+            reject(new Error("Voice WebSocket closed before opening"));
+          } else {
+            handlers.onClose?.();
+          }
+        });
+      });
     },
 
     async deleteVideo(id, signal) {

@@ -116,18 +116,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 2px var(--dsw-space-3) 4px;
+  gap: 4px;
+  padding: 0 var(--dsw-space-3) 2px;
 }
 
 .asrBtn,
 .asrUploadBtn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  min-height: 26px;
+  min-height: 28px;
   padding: 0 9px;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -135,6 +136,15 @@
   font: inherit;
   font-size: var(--dsw-font-size-xs);
   white-space: nowrap;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.asrIconBtn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
 }
 
 .asrBtn:hover:not(:disabled),

@@ -3470,6 +3470,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Thinking milestones": "思考脉络",
   "Use follow-up suggestion": "采纳追问建议",
   "Video Studio": "视频工坊",
+  Voice: "语音通话",
+  "Voice Call": "实时语音通话",
   Podcast: "播客",
   "Podcast Studio": "播客工作室",
   "Loading Podcast Studio…": "正在加载播客工作室…",

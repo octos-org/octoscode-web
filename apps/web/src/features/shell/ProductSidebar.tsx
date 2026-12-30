@@ -128,6 +128,10 @@ export interface ProductSidebarProps {
   videoActive?: boolean;
   videoBusy?: boolean;
   onVideo?: (() => void) | undefined;
+  voiceAvailable?: boolean;
+  voiceActive?: boolean;
+  voiceLive?: boolean;
+  onVoice?: (() => void) | undefined;
   discoverActive?: boolean;
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
@@ -244,6 +248,10 @@ export function ProductSidebar({
   videoActive = false,
   videoBusy = false,
   onVideo,
+  voiceAvailable = false,
+  voiceActive = false,
+  voiceLive = false,
+  onVoice,
   discoverActive,
   recentOutputsAvailable = false,
   recentOutputsActive = false,
@@ -1227,6 +1235,43 @@ export function ProductSidebar({
                 data-tip-side="right"
                 aria-label={t("Running")}
               />
+            ) : null}
+          </button>
+        ) : null}
+        {voiceAvailable && onVoice ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${voiceActive ? styles.settingsActive : ""}`}
+            aria-label={t("Voice Call")}
+            aria-current={voiceActive ? "page" : undefined}
+            data-tip={collapsed ? t("Voice Call") : undefined}
+            data-tip-side="right"
+            data-voice-call-nav="entry"
+            onClick={onVoice}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+            </svg>
+            {!collapsed && <span>{t("Voice")}</span>}
+            {voiceLive ? (
+              <span className={styles.navStatusGroup}>
+                <span className={styles.navPlayingEq} aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className={styles.navBusyDot} aria-hidden="true" />
+              </span>
             ) : null}
           </button>
         ) : null}

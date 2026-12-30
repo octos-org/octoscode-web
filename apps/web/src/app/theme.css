@@ -202,6 +202,14 @@
   --shiki-token-string-expression: light-dark(#2b6f3a, #8ce99a);
   --shiki-token-punctuation: light-dark(#495057, #ced4da);
   --shiki-token-link: light-dark(#1864ab, #74c0fc);
+  --vc-bg: #070914;
+  --vc-ink: #f4f7ff;
+  --vc-c1: #38bdf8;
+  --vc-c2: #6366f1;
+  --vc-c3: #10b981;
+  --vc-c4: #f59e0b;
+  --vc-c5: #f43f5e;
+  --vc-c6: #a855f7;
 }
 
 @media (prefers-reduced-motion: reduce) {

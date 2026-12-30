@@ -184,9 +184,12 @@ const policies = [
   ...effectiveNginx.matchAll(/add_header Content-Security-Policy "([^"]+)"/g),
 ].map((match) => match[1]);
 const workerLocation = locationBlocks.find((block) =>
-  block.startsWith("location ~ ^/assets/(ocr|deck)-[0-9a-f]+/ {"),
+  block.startsWith("location ~ ^/assets/(ocr|deck|aec3)-[0-9a-f]+/ {"),
 );
-assert(workerLocation, "nginx needs the OCR and DeckCraft worker location");
+assert(
+  workerLocation,
+  "nginx needs the OCR, DeckCraft, and AEC3 worker location",
+);
 const pagePolicy = policies[0];
 assert(
   workerLocation.includes(
@@ -204,9 +207,10 @@ assert(
   "nginx must compress the workers' WebAssembly",
 );
 const staticDirectories = (await readdir(resolve(dist, "assets"))).filter(
-  (name) => /^(?:ocr|deck|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
+  (name) => /^(?:ocr|deck|aec3|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
 );
 for (const [group, files] of Object.entries({
+  aec3: ["aec3-worklet.js", "sonora_wasm.wasm.gz", "NOTICE.txt"],
   pdfjs: ["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"],
   cmaps: ["UniGB-UCS2-H.bcmap", "Adobe-GB1-UCS2.bcmap", "LICENSE"],
   deck: [

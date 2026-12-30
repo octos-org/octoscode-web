@@ -27,10 +27,11 @@
 .modeButton,
 .linkButton {
   display: inline-flex;
-  gap: 6px;
-  min-height: 30px;
+  gap: 5px;
+  min-height: 28px;
   align-items: center;
-  padding: 3px 10px;
+  justify-content: center;
+  padding: 3px 8px;
   border: 0;
   border-radius: 999px;
   white-space: nowrap;
@@ -38,11 +39,24 @@
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 0.8125rem;
-}
-.linkButton {
-  padding-inline: 8px;
   font-size: 0.75rem;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+.modeIconButton {
+  gap: 3px;
+  padding: 3px 8px;
+}
+.iconOnlyButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.countTag {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 .modeButton:hover,
 .linkButton:hover,

@@ -584,6 +584,10 @@ const PodcastStudioView = lazyNamed(
   () => import("../features/podcast/PodcastStudioView.tsx"),
   (module) => module.PodcastStudioView,
 );
+const VoiceCallView = lazyNamed(
+  () => import("../features/voice/VoiceCallView.tsx"),
+  (module) => module.VoiceCallView,
+);
 const REMOTE_REFRESH_MS = 15_000;
 /** Typing pauses this long before the composer re-estimates the draft. */
 const DRAFT_ESTIMATE_DELAY_MS = 300;
@@ -986,7 +990,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setSettingsOpen(true);
   };
   const [productRoute, setProductRoute] = useState<
-    "discover" | "recent-outputs" | "goals" | "podcast" | "video" | null
+    | "discover"
+    | "recent-outputs"
+    | "goals"
+    | "podcast"
+    | "video"
+    | "voice"
+    | null
   >(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get("view") === "space" && !params.has("s")
@@ -1008,17 +1018,54 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const goalsRouteActive = productRoute === "goals";
   const podcastRouteActive = productRoute === "podcast";
   const videoRouteActive = productRoute === "video";
-  // Keep Podcast & Video Studios mounted once visited so switching to Notes/Chat
-  // or switching between Workspace sessions never unmounts or interrupts an
-  // ongoing Studio Deep Research, script draft, TTS synthesis, or Video render.
+  const voiceRouteActive = productRoute === "voice";
+  // Keep Podcast, Video, and Voice Call views mounted once visited so switching
+  // to Notes/Chat never interrupts an active call, draft, synthesis, or render.
   const [podcastMounted, setPodcastMounted] = useState(false);
   const [videoMounted, setVideoMounted] = useState(false);
+  const [voiceMounted, setVoiceMounted] = useState(false);
   const [podcastBusy, setPodcastBusy] = useState(false);
   const [podcastLiveStatus, setPodcastLiveStatus] =
     useState<PodcastLiveStatus | null>(null);
   const [podcastFocusStudioNonce, setPodcastFocusStudioNonce] = useState(0);
   const [podcastPlaying, setPodcastPlaying] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);
+  const [voiceCallActive, setVoiceCallActive] = useState(false);
+  const voicePopupInit = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") !== "voice") return null;
+    const rawLang = params.get("lang");
+    const speechLang: "zh" | "en" | "auto" | undefined =
+      rawLang === "zh" || rawLang === "en" || rawLang === "auto"
+        ? rawLang
+        : undefined;
+    const rawPersona = params.get("persona") ?? params.get("style");
+    const persona:
+      "nangong" | "hanli" | "ziling" | "yinyue" | "modern" | "orb" | undefined =
+      rawPersona === "nangong" ||
+      rawPersona === "hanli" ||
+      rawPersona === "ziling" ||
+      rawPersona === "yinyue" ||
+      rawPersona === "modern" ||
+      rawPersona === "orb"
+        ? rawPersona
+        : rawPersona === "portrait"
+          ? "nangong"
+          : undefined;
+    return {
+      voice: params.get("voice") || undefined,
+      speechLang,
+      webSearch: params.has("web") ? params.get("web") !== "0" : undefined,
+      persona,
+      sessionId: params.get("session") || undefined,
+      workspaceRoot: params.get("ws") || undefined,
+      autoStart: params.get("autostart") === "1",
+    };
+  }, []);
+  const [standaloneVoiceWindow, setStandaloneVoiceWindow] = useState(() =>
+    Boolean(voicePopupInit),
+  );
+  const pendingVoiceNotebookSessionRef = useRef<string | null>(null);
   const studioClientRef = useRef<typeof protocol.client>(null);
   const studioWorkspaceRootRef = useRef<string | undefined>(undefined);
   if (protocol.client) {
@@ -1035,14 +1082,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     if (videoRouteActive) setVideoMounted(true);
   }, [videoRouteActive]);
   useEffect(() => {
+    if (voiceRouteActive) setVoiceMounted(true);
+  }, [voiceRouteActive]);
+  useEffect(() => {
     if (!session.authenticated && session.status === "disconnected") {
       studioClientRef.current = null;
       setPodcastMounted(false);
       setVideoMounted(false);
+      setVoiceMounted(false);
       setPodcastBusy(false);
       setPodcastLiveStatus(null);
       setPodcastPlaying(false);
       setVideoBusy(false);
+      setVoiceCallActive(false);
     }
   }, [session.authenticated, session.status]);
   const [podcastStudioSeed, setPodcastStudioSeed] =
@@ -3696,6 +3748,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }));
     if (overlay) setPanelDrawerOpen(true);
   };
+  useEffect(() => {
+    const pendingSid = pendingVoiceNotebookSessionRef.current;
+    if (!pendingSid || session.opened?.session_id !== pendingSid) return;
+    pendingVoiceNotebookSessionRef.current = null;
+    notebook.activateNotebook();
+    showPanel("notes");
+  }, [session.opened?.session_id, notebook, showPanel]);
   const closePanelColumn = () =>
     chatOnScreen
       ? setChatPanelOpen(false)
@@ -7051,6 +7110,93 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     );
   }
 
+  const openVoiceNotebookSession = (sid: string, wsRoot?: string) => {
+    const targetRoot =
+      wsRoot ??
+      session.opened?.workspace_root ??
+      studioWorkspaceRootRef.current ??
+      "";
+    const targetProfile =
+      session.opened?.active_profile_id ?? catalogProfileId ?? "";
+    const openNotes = () => {
+      setProductRoute(null);
+      setSettingsOpen(false);
+      revealRemoteSession();
+      notebook.activateNotebook();
+      showPanel("notes");
+    };
+    if (sid && sid !== session.opened?.session_id) {
+      pendingVoiceNotebookSessionRef.current = sid;
+      setProductRoute(null);
+      setSettingsOpen(false);
+      void workspaceProduct
+        .openSession({
+          sessionId: sid,
+          cwd: targetRoot,
+          ...(targetProfile
+            ? {
+                profileId: targetProfile,
+                resolveLaunch: false,
+              }
+            : {}),
+        })
+        .then((outcome) => {
+          if (outcome === "opened") {
+            setCatalogRefreshNonce((n) => n + 1);
+            revealRemoteSession();
+            notebook.activateNotebook();
+            showPanel("notes");
+          }
+        });
+    } else {
+      openNotes();
+    }
+  };
+
+  if (standaloneVoiceWindow) {
+    return (
+      <div className="app-shell">
+        {stableStudioClient ? (
+          <Suspense fallback={<DeferredSurface label="Loading Voice…" />}>
+            <VoiceCallView
+              client={stableStudioClient}
+              workspaceRoot={
+                voicePopupInit?.workspaceRoot ??
+                session.opened?.workspace_root ??
+                studioWorkspaceRootRef.current
+              }
+              activeSessionId={voicePopupInit?.sessionId}
+              initialVoice={voicePopupInit?.voice}
+              initialSpeechLang={voicePopupInit?.speechLang}
+              initialWebSearch={voicePopupInit?.webSearch}
+              initialPersona={voicePopupInit?.persona}
+              autoStart={voicePopupInit?.autoStart}
+              standalone
+              language={preferences.language}
+              onExitStandalone={() => {
+                setStandaloneVoiceWindow(false);
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.delete("view");
+                nextUrl.searchParams.delete("autostart");
+                window.history.replaceState(null, "", nextUrl.href);
+              }}
+              onOpenNotebookSession={(sid, wsRoot) => {
+                setStandaloneVoiceWindow(false);
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.delete("view");
+                nextUrl.searchParams.delete("autostart");
+                window.history.replaceState(null, "", nextUrl.href);
+                openVoiceNotebookSession(sid, wsRoot);
+              }}
+            />
+          </Suspense>
+        ) : (
+          <DeferredSurface label="Connecting to Octo Live Voice…" />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <DesktopLaunch
@@ -7162,6 +7308,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       if (compact) setSidebarCollapsed(true);
                       showPanel("sources");
                       setPanelFocusRequest((count) => count + 1);
+                    }
+                  : undefined
+              }
+              voiceAvailable={Boolean(
+                protocol.client &&
+                (mediaCapabilities?.asr || mediaCapabilities?.tts),
+              )}
+              voiceActive={voiceRouteActive}
+              voiceLive={voiceCallActive}
+              onVoice={
+                protocol.client &&
+                (mediaCapabilities?.asr || mediaCapabilities?.tts)
+                  ? () => {
+                      setProductRoute("voice");
+                      setSettingsOpen(false);
+                      if (compact) setSidebarCollapsed(true);
                     }
                   : undefined
               }
@@ -9568,6 +9730,29 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   {t("Connect to a server to open Library.")}
                 </p>
               )}
+            </div>
+          ) : null}
+          {voiceMounted || voiceRouteActive ? (
+            <div
+              className="conversation recent-outputs-pane"
+              hidden={!voiceRouteActive}
+              aria-hidden={!voiceRouteActive || undefined}
+            >
+              {stableStudioClient &&
+              (mediaCapabilities?.asr || mediaCapabilities?.tts) ? (
+                <Suspense fallback={<DeferredSurface label="Loading Voice…" />}>
+                  <VoiceCallView
+                    client={stableStudioClient}
+                    workspaceRoot={
+                      session.opened?.workspace_root ??
+                      studioWorkspaceRootRef.current
+                    }
+                    language={preferences.language}
+                    onCallActiveChange={setVoiceCallActive}
+                    onOpenNotebookSession={openVoiceNotebookSession}
+                  />
+                </Suspense>
+              ) : null}
             </div>
           ) : null}
           {podcastMounted || podcastRouteActive ? (

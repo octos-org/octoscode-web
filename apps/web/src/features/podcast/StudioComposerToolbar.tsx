@@ -69,7 +69,9 @@ export function StudioComposerToolbar({
     if (!root) return;
 
     const positionMenus = () => {
-      const menus = root.querySelectorAll<HTMLElement>('[role="menu"]');
+      const menus = root.querySelectorAll<HTMLElement>(
+        '[role="menu"], [data-composer-popover="true"]',
+      );
       const margin = 12;
       const gap = 8;
       for (const menu of menus) {
@@ -78,7 +80,7 @@ export function StudioComposerToolbar({
             'button[aria-expanded="true"]',
           ) ??
           menu.parentElement?.querySelector<HTMLElement>(
-            'button[aria-haspopup="menu"]',
+            "button[aria-haspopup]",
           );
         if (!trigger) continue;
         menu.setAttribute("data-studio-floating-menu", "true");
