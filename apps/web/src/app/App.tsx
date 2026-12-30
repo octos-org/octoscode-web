@@ -5078,6 +5078,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSessionKey, session.opened]);
   const [composerDropping, setComposerDropping] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
   const [attachNotice, setAttachNotice] = useState<{
     sessionKey: string | null;
     text: string;
@@ -8534,9 +8535,33 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             </div>
             <div
               className={`composer-wrap${revokedActiveSession || !session.opened || workspaceProduct.launch.decision ? " is-hidden" : ""}`}
+              data-tucked={
+                showJumpLatest &&
+                !composerFocused &&
+                !composerDropping &&
+                !interactions.approval &&
+                !interactions.question &&
+                !openingSession &&
+                !navigationPending
+                  ? "true"
+                  : undefined
+              }
+              onFocusCapture={(event) => {
+                if (!event.target.closest('[data-dock="true"]')) {
+                  setComposerFocused(true);
+                }
+              }}
+              onBlurCapture={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  setComposerFocused(false);
+                }
+              }}
             >
               {showJumpLatest || userNavState.total >= 2 ? (
-                <div className={productStyles.composerFloatingDock}>
+                <div
+                  className={productStyles.composerFloatingDock}
+                  data-dock="true"
+                >
                   <UserMessageNav
                     state={userNavState}
                     announcement={userJumpNotice}

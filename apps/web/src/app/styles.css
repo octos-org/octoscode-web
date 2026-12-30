@@ -174,12 +174,17 @@ label > span {
 }
 
 .conversation {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 52px minmax(0, 1fr) auto;
+  grid-template-rows: 52px minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   background: var(--dsw-alias-bg-base);
+}
+
+.conversation:has(> .composer-wrap:not(.is-hidden)) .conversation-scroll {
+  --conversation-scroll-end: 256px;
 }
 
 /* 4200c: `display: grid` above OUTRANKS the UA's [hidden] { display: none },
@@ -613,11 +618,45 @@ label > span {
 
 .composer-wrap {
   min-width: 0;
-  position: sticky;
+  position: absolute;
+  right: 0;
   bottom: 0;
+  left: 0;
   z-index: 7;
   padding: 8px max(24px, calc((100% - var(--dsw-layout-chat-wide)) / 2)) 12px;
   background: linear-gradient(transparent, var(--dsw-alias-bg-base) 34%);
+  pointer-events: none;
+}
+
+.composer-wrap > * {
+  pointer-events: auto;
+}
+
+.composer-wrap > :not([data-dock]) {
+  transition:
+    opacity 190ms ease,
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.composer-wrap[data-tucked="true"] {
+  padding-top: 0;
+  background: none;
+}
+
+.composer-wrap[data-tucked="true"] > :not([data-dock]) {
+  max-height: 0;
+  margin: 0;
+  border-width: 0;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  transform: translateY(20px);
+  pointer-events: none;
+}
+
+.composer-wrap[data-tucked="true"] > [data-dock] {
+  top: auto;
+  bottom: 14px;
 }
 
 .composer-wrap.is-hidden {
