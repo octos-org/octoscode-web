@@ -1831,6 +1831,15 @@ const catalog: Readonly<Record<string, string>> = {
     "只能搜到在这个标签页里确认过的会话；服务器还不能列出更早的会话。",
   "Sending paused · View response status": "发送已暂停 · 查看回复状态",
   "Sent in order after the current response": "当前回复结束后按顺序发送",
+  "Current turn settings unavailable. Queued prompts will run separately.":
+    "无法确认本轮设置，排队消息将单独发送。",
+  "Prompts with different sources or reasoning effort run separately.":
+    "来源或思考强度不同的消息会单独发送。",
+  "Queue prompt {index} on server as follow-up":
+    "将第 {index} 条排队消息交给服务器跟进",
+  "Continue this turn after the current answer, using its sources and reasoning effort":
+    "等当前回答结束后继续本轮，沿用本轮来源和思考强度",
+  "Follow up next": "接着跟进",
   Server: "服务器",
   "Session switch runs next": "接下来切换会话",
   "Sessions and workspaces": "会话和工作区",
@@ -2363,6 +2372,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Your message was returned to the composer.": "消息已退回输入框。",
   "Switched to the fallback model": "已切换到备用模型",
   "Steering queued": "插话已排队",
+  "Follow-up queued on server": "跟进消息已在服务器排队",
+  "Follow-up returned to local queue": "跟进消息已退回本地队列",
   "Steering returned to queue": "插话已退回队列",
   "Steering outcome unknown": "插话结果未知",
   "Steering delivery not confirmed": "未确认插话送达",

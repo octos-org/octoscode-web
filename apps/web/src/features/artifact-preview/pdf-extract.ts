@@ -4,9 +4,6 @@ import type { NotebookPageInput } from "@octos-org/octospace-client/protocol";
 import { PdfOcr, type OcrLanguage } from "./pdf-ocr.ts";
 import { staticAssetDirectory } from "./static-assets.ts";
 
-const MAX_EXTRACTED_PAGES = 200;
-const MAX_OCR_PAGES = 20;
-const MAX_CHARS_PER_PAGE = 48_000;
 const MAX_OCR_EDGE = 1_800;
 
 /**
@@ -37,7 +34,7 @@ export async function extractPdfPages(
       maxImageSize: 16_777_216,
     });
     const doc = await task.promise;
-    const total = Math.min(doc.numPages, MAX_EXTRACTED_PAGES);
+    const total = doc.numPages;
     const pages: NotebookPageInput[] = [];
     for (let pageNo = 1; pageNo <= total; pageNo += 1) {
       onProgress?.(pageNo, total);
@@ -48,8 +45,7 @@ export async function extractPdfPages(
           .map((item) => ("str" in item ? item.str : ""))
           .join(" ")
           .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, MAX_CHARS_PER_PAGE);
+          .trim();
         if (joined) {
           pages.push({ page: pageNo, text: joined });
         }
@@ -65,7 +61,7 @@ export async function extractPdfPages(
 }
 
 /**
- * Run in-browser Tesseract OCR across scanned PDF pages (up to `MAX_OCR_PAGES`)
+ * Run in-browser Tesseract OCR across scanned PDF pages
  * using the self-hosted `PdfOcr` engine so image-only PDFs become searchable
  * and citable in Notebook mode.
  */
@@ -73,7 +69,7 @@ export async function extractPdfPagesWithOcr(
   blob: Blob,
   language: OcrLanguage = "chi_sim+eng",
   onProgress?: (page: number, total: number) => void,
-  signal?: AbortSignal,
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<NotebookPageInput[]> {
   const [buffer, pdfjs] = await Promise.all([
     blob.arrayBuffer(),
@@ -82,9 +78,6 @@ export async function extractPdfPagesWithOcr(
   const port = new PdfWorker();
   const ocr = new PdfOcr();
   let task: PDFDocumentLoadingTask | undefined;
-  const controller = new AbortController();
-  const abortForward = () => controller.abort();
-  signal?.addEventListener("abort", abortForward, { once: true });
   try {
     const worker = pdfjs.PDFWorker.create({ port });
     task = pdfjs.getDocument({
@@ -98,10 +91,10 @@ export async function extractPdfPagesWithOcr(
       maxImageSize: 16_777_216,
     });
     const doc = await task.promise;
-    const total = Math.min(doc.numPages, MAX_OCR_PAGES);
+    const total = doc.numPages;
     const pages: NotebookPageInput[] = [];
     for (let pageNo = 1; pageNo <= total; pageNo += 1) {
-      if (controller.signal.aborted) break;
+      signal.throwIfAborted();
       onProgress?.(pageNo, total);
       const page = await doc.getPage(pageNo);
       const canvas = globalThis.document.createElement("canvas");
@@ -125,13 +118,8 @@ export async function extractPdfPagesWithOcr(
             "image/png",
           ),
         );
-        const recognized = await ocr.recognize(
-          png,
-          language,
-          () => {},
-          controller.signal,
-        );
-        const clean = recognized.text.trim().slice(0, MAX_CHARS_PER_PAGE);
+        const recognized = await ocr.recognize(png, language, () => {}, signal);
+        const clean = recognized.text.trim();
         if (clean) {
           pages.push({ page: pageNo, text: clean });
         }
@@ -143,7 +131,6 @@ export async function extractPdfPagesWithOcr(
     }
     return pages;
   } finally {
-    signal?.removeEventListener("abort", abortForward);
     ocr.dispose();
     if (task) await task.destroy();
     port.terminate();

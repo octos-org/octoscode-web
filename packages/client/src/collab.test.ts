@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import * as api from "./collab.ts";
 import { makeCaps } from "../tests/fixtures/caps.ts";
 
-const { session_id } = data;
+const { session_id, checkpoint, tree } = data;
 it.each([
   ["peers.v1", api.supportsPeers],
   ["board.v1", api.supportsBoard],
@@ -28,30 +28,26 @@ it("dispatches peer, board, tree, checkpoint, extension, follow-up and OASP oper
     TURN_FOLLOW_UP_APPLIED: "turn/follow_up_applied",
   });
   const request = vi.fn().mockResolvedValue({ ok: true });
-  const cmds = api.createCollabCommands({ request });
+  const wire = "trn_0123456789abcdef0123456789abcdef";
+  const aliases = new Map([["local", wire]]);
+  const cmds = api.createCollabCommands({ request }, aliases);
 
   await cmds.preparePeer({ slug: data.peer.slug, session_id });
   await cmds.boardPost(data.handoff);
   await cmds.boardTaskClaim(data.claim);
   await cmds.oaspStatus(session_id);
-  await cmds.turnFollowUp({
-    session_id,
-    text: "Double-check tests",
-  });
+  request.mockResolvedValueOnce({ queued: true, turn_id: wire });
+  const follow = { session_id, text: "Review", expected_turn_id: "local" };
+  const result = await cmds.turnFollowUp(follow);
+  expect(request.mock.lastCall?.[1].expected_turn_id).toBe(wire);
+  expect(result).toEqual({ queued: true, turn_id: "local" });
   await cmds.getSessionTree(session_id);
   await cmds.switchSessionBranch(data.branch);
   await cmds.listSessionCheckpoints(session_id);
-  await cmds.restoreSessionCheckpoint(
-    session_id,
-    data.checkpoint.checkpoint_id,
-  );
-  request.mockResolvedValueOnce({
-    session_id,
-    extensions: data.tree.extensions,
-  });
-  expect((await cmds.listExtensions(session_id)).extensions).toEqual(
-    data.tree.extensions,
-  );
+  await cmds.restoreSessionCheckpoint(session_id, checkpoint.checkpoint_id);
+  const listing = { session_id, extensions: tree.extensions };
+  request.mockResolvedValueOnce(listing);
+  expect(await cmds.listExtensions(session_id)).toEqual(listing);
   await cmds.listCommands(session_id);
   await cmds.expandCommand(session_id, data.command.name, "main");
 
@@ -69,13 +65,9 @@ it("dispatches peer, board, tree, checkpoint, extension, follow-up and OASP oper
     api.COMMAND_METHODS.LIST,
     api.COMMAND_METHODS.EXPAND,
   ]);
-  expect(request.mock.calls[2]?.[1]).toEqual({
-    board_id: "ses_1",
-    task_id: "tsk_1",
-    expected_revision: 3,
-  });
-  expect(request.mock.calls[6]?.[1]).toMatchObject({
-    summarize: true,
-    inject_summary: true,
-  });
+  expect(request.mock.calls[2]?.[1]).toEqual(data.claim);
+  expect(request.mock.calls[6]?.[1]).toMatchObject(data.branch);
+  request.mockResolvedValueOnce({ queued: true, turn_id: wire });
+  const stale = { ...follow, expected_turn_id: "other" };
+  await expect(cmds.turnFollowUp(stale)).rejects.toThrow();
 });

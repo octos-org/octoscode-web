@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   isRecord,
   NOTEBOOK_EVENTS,
@@ -6,7 +13,9 @@ import {
   type CitationRef,
   type GroundingMode,
   type NotebookChunkHit,
+  type NotebookCommands,
   type NotebookNoteRecord,
+  type NotebookPageInput,
   type NotebookSourceChunksResult,
   type NotebookSourceRecord,
   type OctosUiClient,
@@ -289,19 +298,17 @@ export function useNotebook({
   }, [notes, entryByNote]);
   const refreshEpoch = useRef(0);
   const searchEpoch = useRef(0);
-  // Studio can finish on a background record. It still saves to its own
-  // session, but must not populate the currently visible notebook.
-  const visible = useRef({ client, sessionId });
-  visible.current = { client, sessionId };
-  const isVisible = useCallback(
-    () =>
-      visible.current.client === client &&
-      visible.current.sessionId === sessionId,
-    [client, sessionId],
+  // Mutations finish in the session they started in. Only that view may
+  // receive their progress and results, even when returning to the same ID.
+  const view = useMemo(
+    () => ({ client, sessionId, available }),
+    [client, sessionId, available],
   );
+  const visible = useRef(view);
+  const isVisible = useCallback(() => visible.current === view, [view]);
 
   const refresh = useCallback(async () => {
-    if (!available || !client || !sessionId) return;
+    if (!available || !client || !sessionId || !isVisible()) return;
     const epoch = ++refreshEpoch.current;
     setLoading(true);
     try {
@@ -319,10 +326,15 @@ export function useNotebook({
     } finally {
       if (epoch === refreshEpoch.current) setLoading(false);
     }
-  }, [available, client, sessionId]);
+  }, [available, client, sessionId, isVisible]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    visible.current = view;
+    refreshEpoch.current += 1;
     searchEpoch.current += 1;
+    setBusyCount(0);
+    setLoading(false);
+    setSourceComposerIntent(null);
     setSources([]);
     setNotes([]);
     setSearchQuery("");
@@ -337,7 +349,7 @@ export function useNotebook({
     setError(null);
     if (!available) return;
     void refresh();
-  }, [available, sessionId, refresh]);
+  }, [available, view, refresh]);
 
   useEffect(() => {
     if (!available || !client || !sessionId) return;
@@ -442,23 +454,28 @@ export function useNotebook({
   }, [available, active, groundingMode, selectedSourceIds, sessionWorkMode]);
 
   const withBusy = useCallback(
-    async <T>(action: () => Promise<T>): Promise<T | null> => {
-      if (!available || !client || !sessionId) return null;
+    async <T>(
+      action: (commands: NotebookCommands) => Promise<T>,
+      onVisible?: (result: T) => void,
+    ): Promise<T | null> => {
+      if (!canWrite || !available || !client || !sessionId) return null;
       const foreground = isVisible();
       if (foreground) {
         setBusyCount((n) => n + 1);
         setError(null);
       }
       try {
-        return await action();
+        const result = await action(await client.notebookCommands(sessionId));
+        if (isVisible()) onVisible?.(result);
+        return result;
       } catch (reason) {
         if (isVisible()) setError(errorMessage(reason));
         return null;
       } finally {
-        if (foreground) setBusyCount((n) => Math.max(0, n - 1));
+        if (foreground && isVisible()) setBusyCount((n) => n - 1);
       }
     },
-    [available, client, sessionId, isVisible],
+    [available, canWrite, client, sessionId, isVisible],
   );
 
   const openCitation = useCallback(
@@ -515,32 +532,43 @@ export function useNotebook({
     [available, client, sessionId],
   );
 
+  const showAddedSource = useCallback(
+    (added: NotebookSourceRecord) => {
+      setSources((current) => upsertSourceById(current, added));
+      activateNotebook();
+    },
+    [activateNotebook],
+  );
+
+  const reportUpload = useCallback(
+    (status: string | null) => {
+      if (isVisible()) setUploadStatus(status);
+    },
+    [isVisible],
+  );
+
   const addFiles = useCallback(
     async (files: readonly File[], sensitivityLabel?: string) => {
-      if (!files.length || !canWrite || !available || !client || !sessionId) {
-        return;
-      }
-      setBusyCount((n) => n + 1);
-      setError(null);
-      const failures: string[] = [];
-      try {
-        const commands = await client.notebookCommands(sessionId);
-        for (let i = 0; i < files.length; i += 1) {
-          const file = files[i]!;
-          const progressPrefix =
-            files.length > 1 ? `(${i + 1}/${files.length}) ` : "";
+      if (!files.length) return;
+      await withBusy(async (commands) => {
+        const failures: string[] = [];
+        for (const [i, file] of files.entries()) {
+          const prefix = files.length > 1 ? `(${i + 1}/${files.length}) ` : "";
+          const title = `${prefix}${file.name}`;
+          reportUpload(`${title}…`);
           try {
-            if (isPdfFile(file)) {
-              setUploadStatus(`${progressPrefix}${file.name}…`);
+            const pdf = isPdfFile(file);
+            let pages: NotebookPageInput[] | undefined;
+            if (pdf) {
               const { extractPdfPages } =
                 await import("../artifact-preview/pdf-extract.ts");
-              const pages = await extractPdfPages(file, (p, total) => {
-                setUploadStatus(
-                  `${progressPrefix}${file.name} (${p}/${total})`,
-                );
-              });
-              const uploaded = uploadFile ? await uploadFile(file) : null;
-              if (pages.length === 0) {
+              pages = await extractPdfPages(file, (p, total) =>
+                reportUpload(`${title} (${p}/${total})`),
+              );
+            }
+            const uploaded = uploadFile ? await uploadFile(file) : null;
+            if (pages?.length === 0) {
+              if (isVisible()) {
                 setScannedPdfQueue((current) => [
                   ...current,
                   {
@@ -549,163 +577,113 @@ export function useNotebook({
                     ...(sensitivityLabel ? { sensitivityLabel } : {}),
                   },
                 ]);
-                continue;
               }
-              const added = await commands.addSource({
-                title: file.name,
-                kind: uploaded ? "upload" : "note",
-                ...(uploaded ? { file_handle: uploaded.handle } : {}),
-                mime_type: "application/pdf",
-                pages,
-                ...(sensitivityLabel
-                  ? { sensitivity_label: sensitivityLabel }
-                  : {}),
-                selected: true,
-              });
-              setSources((current) => upsertSourceById(current, added));
-            } else if (uploadFile) {
-              setUploadStatus(`${progressPrefix}${file.name}…`);
-              const uploaded = await uploadFile(file);
-              const added = await commands.addSource({
-                title: file.name,
-                kind: "upload",
-                file_handle: uploaded.handle,
-                ...(uploaded.mime
-                  ? { mime_type: uploaded.mime }
-                  : file.type
-                    ? { mime_type: file.type }
-                    : {}),
-                ...(sensitivityLabel
-                  ? { sensitivity_label: sensitivityLabel }
-                  : {}),
-                selected: true,
-              });
-              setSources((current) => upsertSourceById(current, added));
-            } else {
-              setUploadStatus(`${progressPrefix}${file.name}…`);
-              const text = await file.text();
-              const added = await commands.addSource({
-                title: file.name,
-                kind: "note",
-                text,
-                ...(file.type ? { mime_type: file.type } : {}),
-                ...(sensitivityLabel
-                  ? { sensitivity_label: sensitivityLabel }
-                  : {}),
-                selected: true,
-              });
-              setSources((current) => upsertSourceById(current, added));
+              continue;
             }
+            const mime = pdf ? "application/pdf" : uploaded?.mime || file.type;
+            const added = await commands.addSource({
+              title: file.name,
+              kind: uploaded ? "upload" : "note",
+              ...(uploaded ? { file_handle: uploaded.handle } : {}),
+              ...(mime ? { mime_type: mime } : {}),
+              ...(pages
+                ? { pages }
+                : !uploaded
+                  ? { text: await file.text() }
+                  : {}),
+              ...(sensitivityLabel
+                ? { sensitivity_label: sensitivityLabel }
+                : {}),
+              selected: true,
+            });
+            if (isVisible()) showAddedSource(added);
           } catch (reason) {
             failures.push(`${file.name}: ${errorMessage(reason)}`);
           }
         }
-        activateNotebook();
-        if (failures.length) {
-          setError(failures.join(" · "));
-        }
-      } finally {
-        setUploadStatus(null);
-        setBusyCount((n) => Math.max(0, n - 1));
-      }
+        reportUpload(null);
+        if (failures.length) throw new Error(failures.join(" · "));
+      });
     },
-    [canWrite, available, client, sessionId, uploadFile, activateNotebook],
+    [withBusy, uploadFile, isVisible, reportUpload, showAddedSource],
   );
 
   const runOcrForScannedPdf = useCallback(async () => {
-    if (
-      !scannedPdfPending ||
-      !canWrite ||
-      !available ||
-      !client ||
-      !sessionId
-    ) {
-      return;
-    }
     const pending = scannedPdfPending;
-    setBusyCount((n) => n + 1);
-    setError(null);
-    try {
-      const { extractPdfPagesWithOcr } =
-        await import("../artifact-preview/pdf-extract.ts");
-      const pages = await extractPdfPagesWithOcr(
-        pending.file,
-        "chi_sim+eng",
-        (p, total) =>
-          setUploadStatus(`OCR ${pending.file.name} (${p}/${total})`),
-      );
-      if (pages.length === 0) {
-        setError("OCR could not extract readable text from this PDF.");
-        return;
-      }
-      const commands = await client.notebookCommands(sessionId);
-      const added = await commands.addSource({
-        title: pending.file.name,
-        kind: pending.fileHandle ? "upload" : "note",
-        ...(pending.fileHandle ? { file_handle: pending.fileHandle } : {}),
-        mime_type: "application/pdf",
-        pages,
-        ...(pending.sensitivityLabel
-          ? { sensitivity_label: pending.sensitivityLabel }
-          : {}),
-        selected: true,
-      });
-      setSources((current) => upsertSourceById(current, added));
-      setScannedPdfQueue((current) =>
-        current.filter((item) => item !== pending),
-      );
-      activateNotebook();
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setUploadStatus(null);
-      setBusyCount((n) => Math.max(0, n - 1));
-    }
-  }, [
-    scannedPdfPending,
-    canWrite,
-    available,
-    client,
-    sessionId,
-    activateNotebook,
-  ]);
+    if (!pending) return;
+    await withBusy(
+      async (commands) => {
+        const { extractPdfPagesWithOcr } =
+          await import("../artifact-preview/pdf-extract.ts");
+        const pages = await extractPdfPagesWithOcr(
+          pending.file,
+          "chi_sim+eng",
+          (p, total) =>
+            reportUpload(`OCR ${pending.file.name} (${p}/${total})`),
+        );
+        if (pages.length === 0) {
+          throw new Error("OCR could not extract readable text from this PDF.");
+        }
+        return commands.addSource({
+          title: pending.file.name,
+          kind: pending.fileHandle ? "upload" : "note",
+          ...(pending.fileHandle ? { file_handle: pending.fileHandle } : {}),
+          mime_type: "application/pdf",
+          pages,
+          ...(pending.sensitivityLabel
+            ? { sensitivity_label: pending.sensitivityLabel }
+            : {}),
+          selected: true,
+        });
+      },
+      (added) => {
+        showAddedSource(added);
+        setScannedPdfQueue((current) =>
+          current.filter((item) => item !== pending),
+        );
+      },
+    );
+    reportUpload(null);
+  }, [scannedPdfPending, withBusy, reportUpload, showAddedSource]);
 
   const addTextSource = useCallback(
     async (title: string, text: string, sensitivityLabel?: string) => {
-      if (!canWrite || !text.trim()) return;
-      await withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        const added = await commands.addSource({
-          ...(title.trim() ? { title: title.trim() } : {}),
-          kind: "note",
-          text: text.trim(),
-          ...(sensitivityLabel ? { sensitivity_label: sensitivityLabel } : {}),
-          selected: true,
-        });
-        setSources((current) => upsertSourceById(current, added));
-        activateNotebook();
-      });
+      if (!text.trim()) return;
+      await withBusy(
+        (commands) =>
+          commands.addSource({
+            ...(title.trim() ? { title: title.trim() } : {}),
+            kind: "note",
+            text: text.trim(),
+            ...(sensitivityLabel
+              ? { sensitivity_label: sensitivityLabel }
+              : {}),
+            selected: true,
+          }),
+        showAddedSource,
+      );
     },
-    [canWrite, withBusy, client, sessionId, activateNotebook],
+    [withBusy, showAddedSource],
   );
 
   const addUrlSource = useCallback(
     async (url: string, title?: string, sensitivityLabel?: string) => {
-      if (!canWrite || !url.trim()) return;
-      await withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        const added = await commands.addSource({
-          ...(title?.trim() ? { title: title.trim() } : {}),
-          kind: "url",
-          url: url.trim(),
-          ...(sensitivityLabel ? { sensitivity_label: sensitivityLabel } : {}),
-          selected: true,
-        });
-        setSources((current) => upsertSourceById(current, added));
-        activateNotebook();
-      });
+      if (!url.trim()) return;
+      await withBusy(
+        (commands) =>
+          commands.addSource({
+            ...(title?.trim() ? { title: title.trim() } : {}),
+            kind: "url",
+            url: url.trim(),
+            ...(sensitivityLabel
+              ? { sensitivity_label: sensitivityLabel }
+              : {}),
+            selected: true,
+          }),
+        showAddedSource,
+      );
     },
-    [canWrite, withBusy, client, sessionId, activateNotebook],
+    [withBusy, showAddedSource],
   );
 
   const addWorkspaceFile = useCallback(
@@ -714,21 +692,22 @@ export function useNotebook({
       title?: string,
       sensitivityLabel?: string,
     ) => {
-      if (!canWrite || !workspacePath.trim()) return;
-      await withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        const added = await commands.addSource({
-          ...(title?.trim() ? { title: title.trim() } : {}),
-          kind: "workspace_file",
-          workspace_path: workspacePath.trim(),
-          ...(sensitivityLabel ? { sensitivity_label: sensitivityLabel } : {}),
-          selected: true,
-        });
-        setSources((current) => upsertSourceById(current, added));
-        activateNotebook();
-      });
+      if (!workspacePath.trim()) return;
+      await withBusy(
+        (commands) =>
+          commands.addSource({
+            ...(title?.trim() ? { title: title.trim() } : {}),
+            kind: "workspace_file",
+            workspace_path: workspacePath.trim(),
+            ...(sensitivityLabel
+              ? { sensitivity_label: sensitivityLabel }
+              : {}),
+            selected: true,
+          }),
+        showAddedSource,
+      );
     },
-    [canWrite, withBusy, client, sessionId, activateNotebook],
+    [withBusy, showAddedSource],
   );
 
   const updateSource = useCallback(
@@ -738,21 +717,23 @@ export function useNotebook({
       selected?: boolean;
       sensitivityLabel?: string;
     }) => {
-      if (!canWrite) return;
-      await withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        const updated = await commands.updateSource({
-          source_id: input.sourceId,
-          ...(input.title !== undefined ? { title: input.title } : {}),
-          ...(input.selected !== undefined ? { selected: input.selected } : {}),
-          ...(input.sensitivityLabel !== undefined
-            ? { sensitivity_label: input.sensitivityLabel }
-            : {}),
-        });
-        setSources((current) => upsertSourceById(current, updated));
-      });
+      await withBusy(
+        (commands) =>
+          commands.updateSource({
+            source_id: input.sourceId,
+            ...(input.title !== undefined ? { title: input.title } : {}),
+            ...(input.selected !== undefined
+              ? { selected: input.selected }
+              : {}),
+            ...(input.sensitivityLabel !== undefined
+              ? { sensitivity_label: input.sensitivityLabel }
+              : {}),
+          }),
+        (updated) =>
+          setSources((current) => upsertSourceById(current, updated)),
+      );
     },
-    [canWrite, withBusy, client, sessionId],
+    [withBusy],
   );
 
   const toggleSource = useCallback(
@@ -762,63 +743,67 @@ export function useNotebook({
     [updateSource],
   );
 
-  const selectAllSources = useCallback(
-    async (selected: boolean) => {
-      if (!canWrite) return;
-      const targets = sources.filter(
-        (item) => item.status === "ready" && item.selected !== selected,
-      );
+  const setSourcesSelected = useCallback(
+    async (targets: readonly NotebookSourceRecord[], selected: boolean) => {
       if (!targets.length) return;
-      await withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        const updatedList = await Promise.all(
-          targets.map((item) =>
-            commands.updateSource({ source_id: item.id, selected }),
+      await withBusy(
+        (commands) =>
+          Promise.all(
+            targets.map((item) =>
+              commands.updateSource({ source_id: item.id, selected }),
+            ),
           ),
-        );
-        const byId = new Map(updatedList.map((item) => [item.id, item]));
-        setSources((current) =>
-          current.map((item) => byId.get(item.id) ?? item),
-        );
-      });
+        (updated) => {
+          const byId = new Map(updated.map((item) => [item.id, item]));
+          setSources((current) =>
+            current.map((item) => byId.get(item.id) ?? item),
+          );
+        },
+      );
     },
-    [canWrite, sources, withBusy, client, sessionId],
+    [withBusy],
   );
 
-  const deselectSensitiveSources = useCallback(async () => {
-    if (!canWrite) return;
-    const targets = sources.filter(
-      (item) => item.selected && isSensitiveLabel(item.sensitivity_label),
-    );
-    if (!targets.length) return;
-    await withBusy(async () => {
-      const commands = await client!.notebookCommands(sessionId!);
-      const updatedList = await Promise.all(
-        targets.map((item) =>
-          commands.updateSource({ source_id: item.id, selected: false }),
+  const selectAllSources = useCallback(
+    (selected: boolean) =>
+      setSourcesSelected(
+        sources.filter(
+          (item) => item.status === "ready" && item.selected !== selected,
         ),
-      );
-      const byId = new Map(updatedList.map((item) => [item.id, item]));
-      setSources((current) => current.map((item) => byId.get(item.id) ?? item));
-    });
-  }, [canWrite, sources, withBusy, client, sessionId]);
+        selected,
+      ),
+    [sources, setSourcesSelected],
+  );
+
+  const deselectSensitiveSources = useCallback(
+    () =>
+      setSourcesSelected(
+        sources.filter(
+          (item) => item.selected && isSensitiveLabel(item.sensitivity_label),
+        ),
+        false,
+      ),
+    [sources, setSourcesSelected],
+  );
 
   const removeSource = useCallback(
     async (sourceId: string) => {
-      if (!canWrite) return;
-      await withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        await commands.removeSource(sourceId);
-        setSources((current) => current.filter((item) => item.id !== sourceId));
-        setActiveCitation((current) =>
-          current?.source_id === sourceId ? null : current,
-        );
-        setInspectedSourceId((current) =>
-          current === sourceId ? null : current,
-        );
-      });
+      await withBusy(
+        (commands) => commands.removeSource(sourceId),
+        () => {
+          setSources((current) =>
+            current.filter((item) => item.id !== sourceId),
+          );
+          setActiveCitation((current) =>
+            current?.source_id === sourceId ? null : current,
+          );
+          setInspectedSourceId((current) =>
+            current === sourceId ? null : current,
+          );
+        },
+      );
     },
-    [canWrite, withBusy, client, sessionId],
+    [withBusy],
   );
 
   const runSearch = useCallback(
@@ -864,79 +849,84 @@ export function useNotebook({
 
   const saveNote = useCallback<NotebookController["saveNote"]>(
     async (input) => {
-      if (!canWrite) return null;
-      return withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        const saved = await commands.upsertNote({
-          ...(input.noteId ? { note_id: input.noteId } : {}),
-          title: input.title,
-          content_markdown: input.contentMarkdown,
-          ...(input.citations?.length ? { citations: input.citations } : {}),
-        });
-        const { entryId } = input;
-        if (entryId) {
-          setEntryByNote((current) => new Map(current).set(saved.id, entryId));
-        }
-        if (!isVisible()) return saved;
-        setNotes((current) => {
-          const exists = current.some((item) => item.id === saved.id);
-          return exists
-            ? current.map((item) => (item.id === saved.id ? saved : item))
-            : [saved, ...current];
-        });
-        return saved;
-      });
+      return withBusy(
+        async (commands) => {
+          const saved = await commands.upsertNote({
+            ...(input.noteId ? { note_id: input.noteId } : {}),
+            title: input.title,
+            content_markdown: input.contentMarkdown,
+            ...(input.citations?.length ? { citations: input.citations } : {}),
+          });
+          const { entryId } = input;
+          if (entryId) {
+            setEntryByNote((current) =>
+              new Map(current).set(saved.id, entryId),
+            );
+          }
+          return saved;
+        },
+        (saved) => {
+          setNotes((current) => {
+            const exists = current.some((item) => item.id === saved.id);
+            return exists
+              ? current.map((item) => (item.id === saved.id ? saved : item))
+              : [saved, ...current];
+          });
+        },
+      );
     },
-    [canWrite, withBusy, client, sessionId, isVisible],
+    [withBusy],
   );
 
   const deleteNote = useCallback(
     async (noteId: string) => {
-      if (!canWrite) return;
-      await withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        await commands.deleteNote(noteId);
-        setNotes((current) => current.filter((item) => item.id !== noteId));
-      });
+      await withBusy(
+        (commands) => commands.deleteNote(noteId),
+        () => {
+          setNotes((current) => current.filter((item) => item.id !== noteId));
+        },
+      );
     },
-    [canWrite, withBusy, client, sessionId],
+    [withBusy],
   );
 
   const promoteNote = useCallback(
     async (noteId: string) => {
-      if (!canWrite) return;
-      await withBusy(async () => {
-        const commands = await client!.notebookCommands(sessionId!);
-        const { note, source } = await commands.promoteNote(noteId);
-        const citedIds = new Set(note.citations.map((c) => c.source_id));
-        const citedSources = sources.filter((s) => citedIds.has(s.id));
-        const inheritedSensitivity = highestSensitivity(
-          citedSources.length > 0
-            ? citedSources
-            : sources.filter((s) => s.selected && s.status === "ready"),
-        );
-        const cleanTitle = stripStudioPrefix(source.title);
-        let finalSource = source;
-        if (
-          cleanTitle !== source.title ||
-          (inheritedSensitivity && !source.sensitivity_label)
-        ) {
-          finalSource = await commands.updateSource({
-            source_id: source.id,
-            ...(cleanTitle !== source.title ? { title: cleanTitle } : {}),
-            ...(inheritedSensitivity && !source.sensitivity_label
-              ? { sensitivity_label: inheritedSensitivity }
-              : {}),
-          });
-        }
-        setNotes((current) =>
-          current.map((item) => (item.id === note.id ? note : item)),
-        );
-        setSources((current) => upsertSourceById(current, finalSource));
-        activateNotebook();
-      });
+      await withBusy(
+        async (commands) => {
+          const { note, source } = await commands.promoteNote(noteId);
+          const citedIds = new Set(note.citations.map((c) => c.source_id));
+          const citedSources = sources.filter((s) => citedIds.has(s.id));
+          const inheritedSensitivity = highestSensitivity(
+            citedSources.length > 0
+              ? citedSources
+              : sources.filter((s) => s.selected && s.status === "ready"),
+          );
+          const cleanTitle = stripStudioPrefix(source.title);
+          let finalSource = source;
+          if (
+            cleanTitle !== source.title ||
+            (inheritedSensitivity && !source.sensitivity_label)
+          ) {
+            finalSource = await commands.updateSource({
+              source_id: source.id,
+              ...(cleanTitle !== source.title ? { title: cleanTitle } : {}),
+              ...(inheritedSensitivity && !source.sensitivity_label
+                ? { sensitivity_label: inheritedSensitivity }
+                : {}),
+            });
+          }
+          return { note, finalSource };
+        },
+        ({ note, finalSource }) => {
+          setNotes((current) =>
+            current.map((item) => (item.id === note.id ? note : item)),
+          );
+          showAddedSource(finalSource);
+        },
+      );
     },
-    [canWrite, withBusy, client, sessionId, sources, activateNotebook],
+    [withBusy, sources, showAddedSource],
   );
 
   const dismissError = useCallback(() => setError(null), []);

@@ -94,6 +94,9 @@ export function timelineFromHydrate(
     } else entries[index] = entry;
   };
   const userInputsByTurn = new Map<string, number>();
+  const lifecycle = new Map(
+    result.turns?.map(({ turn_id, state }) => [turn_id, state]),
+  );
   const previousTools = new Map(
     (identities.previous ?? [])
       .filter((entry) => entry.kind === "tool")
@@ -189,6 +192,26 @@ export function timelineFromHydrate(
         ? projectionUsageParts(message.usage)
         : undefined;
     const isErrorRow = role === "error";
+    // Slim hydrate reports the active turn separately and persists failures as
+    // error messages. Keep one terminal at its actual position in the transcript.
+    if (isErrorRow && turnId && !lifecycle.has(turnId)) {
+      const stopped = /^\[(cancelled|canceled|interrupted)\]/i.test(
+        message.content,
+      );
+      const outcome = stopped ? "interrupted" : "errored";
+      hydrateEntry({
+        id: `terminal:${turnId}`,
+        kind: "system",
+        title: stopped ? "Turn stopped" : "Turn failed",
+        body: appendMedia(message.content, message.media),
+        status: stopped ? "info" : "error",
+        latestTurnOutcome: outcome,
+        turnId,
+        ...(message.message_id ? { messageId: message.message_id } : {}),
+      });
+      lifecycle.set(turnId, outcome);
+      continue;
+    }
     hydrateEntry({
       id: soleUserOfTurn ? `user:${turnId}` : `hydrated:${stableId}`,
       kind:
@@ -343,11 +366,9 @@ export function timelineFromHydrate(
     });
   }
   const terminalTurns = new Map(
-    (result.turns ?? [])
-      .filter((turn) =>
-        ["completed", "errored", "interrupted"].includes(turn.state),
-      )
-      .map((turn) => [turn.turn_id, turn.state]),
+    [...lifecycle].filter(([, state]) =>
+      ["completed", "errored", "interrupted"].includes(state),
+    ),
   );
   const runningTurns = new Set(
     entries
@@ -601,6 +622,7 @@ export function foldNotification(
   }
 
   switch (notification.method) {
+    case "turn/follow_up_applied":
     case "turn/steer_applied": {
       if (
         turnId === "unscoped" ||

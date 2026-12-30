@@ -38,35 +38,41 @@ describe("queue-backed turn controller async authority", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it("moves only a chosen queued text into the exact live Notebook turn", async () => {
-    const { controller, activeTurnId, start, interrupt, pending, received } =
-      await liveQuestion({
+  it.each(["steerQueued", "followUpQueued"] as const)(
+    "%s restores dropped Notebook input in order",
+    async (method) => {
+      const h = await liveQuestion({
         notebookGrounding: () => ({
           groundingMode: "hybrid",
           sourceIds: ["s"],
         }),
       });
-    const owner = activeTurnId();
-    controller.enqueuePrompt("next");
-    controller.enqueuePrompt("clarification");
-    const id = controller.snapshot().pending[1]!.turnId;
-    expect(controller.steerQueued(id, "previous")).toBe(false);
-    expect(controller.steerQueued(id, owner)).toBe(true);
-    expect(controller.steerQueued(id, owner)).toBe(false);
-    await Promise.resolve();
-    expect(received).toEqual(["clarification"]);
-    expect(activeTurnId()).toBe(owner);
-    expect(pending()).toEqual(["next"]);
-    expect(interrupt).not.toHaveBeenCalled();
-    expect(start).toHaveBeenCalledTimes(1);
-    controller.observeSteerDropped(
-      turnNotification("turn/steer_dropped", "session-a", owner, {
-        reason: "interrupted",
-        inputs: ["clarification"],
-      }),
-    );
-    expect(pending()).toEqual(["clarification", "next"]);
-  });
+      const { controller } = h;
+      const owner = h.activeTurnId();
+      controller.enqueuePrompt("next");
+      controller.enqueuePrompt("clarification");
+      const queued = controller.snapshot().pending[1]!;
+      const differentEffort = { ...queued, reasoningEffort: "high" };
+      expect(controller.canFollowUpQueued(differentEffort)).toBe(false);
+      expect(controller[method](queued.turnId, "previous")).toBe(false);
+      expect(controller[method](queued.turnId, owner)).toBe(true);
+      expect(controller[method](queued.turnId, owner)).toBe(false);
+      await Promise.resolve();
+      expect(h.received).toEqual(["clarification"]);
+      expect(h.activeTurnId()).toBe(owner);
+      expect(h.pending()).toEqual(["next"]);
+      expect(h.interrupt).not.toHaveBeenCalled();
+      expect(h.start).toHaveBeenCalledTimes(1);
+      controller.observeSteerDropped(
+        turnNotification("turn/steer_dropped", "session-a", owner, {
+          reason: "interrupted",
+          inputs: ["clarification"],
+        }),
+      );
+      expect(h.pending()).toEqual(["clarification", "next"]);
+      expect(controller.snapshot().pending[0]).toEqual(queued);
+    },
+  );
 
   it("keeps a Notebook message queued if steering could start a new turn or change its sources", async () => {
     let activeOnly = false;
@@ -84,9 +90,9 @@ describe("queue-backed turn controller async authority", () => {
     source = "two";
     expect(controller.canSteerText(undefined)).toBe(false);
     controller.enqueuePrompt("with the second source");
-    expect(controller.canSteerQueued(controller.snapshot().pending[0]!)).toBe(
-      false,
-    );
+    const queued = controller.snapshot().pending[0]!;
+    expect(controller.canSteerQueued(queued)).toBe(false);
+    expect(controller.canFollowUpQueued(queued)).toBe(false);
     expect(received).toEqual([]);
   });
 

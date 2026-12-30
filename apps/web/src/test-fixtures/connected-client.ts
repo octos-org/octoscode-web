@@ -235,7 +235,7 @@ export function delayedStart(prompt: string) {
   return { start, harness };
 }
 
-/** A queued question with an active-only steering transport. */
+/** A queued question with active-only steering and follow-up transports. */
 export async function liveQuestion(
   overrides: Partial<TurnControllerDependencies> = {},
 ) {
@@ -246,6 +246,11 @@ export async function liveQuestion(
       markSent();
       received.push(text);
       return { steered: true, turn_id: expectedTurnId };
+    },
+    followUp: async ({ expectedTurnId, text, markSent }) => {
+      markSent();
+      received.push(text);
+      return { queued: true, turn_id: expectedTurnId };
     },
     ...overrides,
   });

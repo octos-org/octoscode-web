@@ -3,6 +3,8 @@
 
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import { supportsFeature } from "./interaction.ts";
+import { isSteerTurnId } from "./protocol-id.ts";
+import { isRecord } from "./rpc.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
 export const PEERS_UI_FEATURE = "peers.v1";
@@ -323,7 +325,10 @@ export interface RpcInvoker {
   ): Promise<T>;
 }
 
-export function createCollabCommands(rpc: RpcInvoker) {
+export function createCollabCommands(
+  rpc: RpcInvoker,
+  serverTurnIds?: ReadonlyMap<string, string>,
+) {
   return {
     preparePeer: (params: Record<string, unknown>) =>
       rpc.request<{ peer: PeerSummary; created: boolean; host_token?: string }>(
@@ -478,22 +483,37 @@ export function createCollabCommands(rpc: RpcInvoker) {
           unpin,
         },
       ),
-    turnFollowUp: (params: {
+    async turnFollowUp(params: {
       session_id: string;
       text: string;
       expected_turn_id?: string;
       require_active?: boolean;
-    }) =>
-      rpc.request<TurnFollowUpResult>(TURN_QUEUE_METHODS.FOLLOW_UP, {
+    }): Promise<TurnFollowUpResult> {
+      const expected = params.expected_turn_id;
+      const wireId = expected && (serverTurnIds?.get(expected) ?? expected);
+      const result = await rpc.request(TURN_QUEUE_METHODS.FOLLOW_UP, {
         session_id: params.session_id,
-        ...(params.expected_turn_id
-          ? { expected_turn_id: params.expected_turn_id }
-          : {}),
+        ...(wireId ? { expected_turn_id: wireId } : {}),
         ...(params.require_active !== undefined
           ? { require_active: params.require_active }
           : {}),
         input: [{ kind: "text", text: params.text }],
-      }),
+      });
+      if (
+        !isRecord(result) ||
+        !isSteerTurnId(result.turn_id, true) ||
+        typeof result.queued !== "boolean" ||
+        (params.require_active && !result.queued) ||
+        (result.queued && wireId && result.turn_id !== wireId)
+      )
+        throw new Error(
+          "The server did not confirm the target turn for this follow-up.",
+        );
+      return {
+        turn_id: result.queued && expected ? expected : result.turn_id,
+        queued: result.queued,
+      };
+    },
     getSessionTree: (sessionId: string) =>
       rpc.request<SessionTreeGetResult>(SESSION_TREE_METHODS.GET, {
         session_id: sessionId,

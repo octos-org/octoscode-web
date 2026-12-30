@@ -168,6 +168,14 @@ const MAGI_PRESETS: readonly {
   },
 ];
 
+function isLiveJob(job: VideoJobRecord): boolean {
+  return (
+    job.status === "queued" ||
+    job.status === "running" ||
+    job.status === "downloading"
+  );
+}
+
 const VIDEO_MODEL_STORAGE_KEY = "octoscode-web.video-model";
 
 function readStoredVideoModel(): VideoModel {
@@ -631,9 +639,38 @@ export function VideoStudioView({
   const drafting = studioAgent.running;
   const draftElapsedSec = studioAgent.elapsedSec;
 
-  const [generating, setGenerating] = useState(false);
-  const [activeJob, setActiveJob] = useState<VideoJobRecord | null>(null);
-  const activeJobIdRef = useRef<string | null>(null);
+  // Pushes describe every visible job. Only a submission or an explicit
+  // selection in this tab can choose which job its Cancel button controls.
+  const [jobs, setJobs] = useState<VideoJobRecord[] | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const selectionKey = `${studioDraftStorageKey(draftScope)}:selected-video-job`;
+  const [trackedId, setTrackedId] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setTrackedId(window.sessionStorage.getItem(selectionKey));
+    } catch {
+      setTrackedId(null);
+    }
+  }, [selectionKey]);
+  const trackJob = useCallback(
+    (id: string | null) => {
+      setTrackedId(id);
+      try {
+        if (id) window.sessionStorage.setItem(selectionKey, id);
+        else window.sessionStorage.removeItem(selectionKey);
+      } catch {
+        // In-memory selection still works with storage disabled.
+      }
+    },
+    [selectionKey],
+  );
+
+  const liveJobs = jobs?.filter(isLiveJob) ?? [];
+  const activeJob = liveJobs.find((job) => job.id === trackedId);
+  const activeModelLabel =
+    (activeJob?.model ?? videoModel) === "magi-2" ? "Magi-2" : "MiniMax-H3";
+  const generating = submitting || Boolean(activeJob);
 
   useEffect(() => {
     onBusyChange?.(drafting || generating);
@@ -985,93 +1022,32 @@ export function VideoStudioView({
     [client, t],
   );
 
-  const jobSubRef = useRef<VideoJobsSubscription | null>(null);
-  const completedJobIdsRef = useRef<Set<string>>(new Set());
+  const handleVideoJobUpdate = useCallback((job: VideoJobRecord) => {
+    setJobs((current) => {
+      const list = current ?? [];
+      if (!list.some((item) => item.id === job.id)) return [job, ...list];
+      return list.map((item) => (item.id === job.id ? job : item));
+    });
+    const video = job.video;
+    if (job.status === "completed" && video) {
+      setVideos((list) => [
+        video,
+        ...list.filter((item) => item.id !== video.id),
+      ]);
+    }
+  }, []);
 
-  const handleVideoJobUpdate = useCallback(
-    (job: VideoJobRecord) => {
-      if (
-        job.status === "queued" ||
-        job.status === "running" ||
-        job.status === "downloading"
-      ) {
-        activeJobIdRef.current = job.id;
-        setActiveJob(job);
-        setGenerating(true);
-        return;
-      }
-
-      const isTracked = activeJobIdRef.current === job.id;
-      if (job.status === "completed" && job.video) {
-        const created = job.video;
-        if (isTracked) {
-          activeJobIdRef.current = null;
-          setActiveJob(null);
-          setGenerating(false);
-        }
-        if (completedJobIdsRef.current.has(job.id)) return;
-        completedJobIdsRef.current.add(job.id);
-        setVideos((prev) => [
-          created,
-          ...prev.filter((item) => item.id !== created.id),
-        ]);
-        if (isTracked) {
-          setSelectedId(created.id);
-        }
-        if (!urlsRef.current[created.id]) {
-          void client
-            .mediaProxyCommands()
-            .then((api) => api.fetchMediaBlob(created.handle))
-            .then((blob) => {
-              const url = URL.createObjectURL(blob);
-              urlsRef.current[created.id] = url;
-              setVideoUrls((prev) => ({ ...prev, [created.id]: url }));
-            })
-            .catch(() => {
-              // On-demand player effect retries fetch when selected.
-            });
-        }
-        return;
-      }
-
-      if (isTracked) {
-        if (job.status === "failed") {
-          setError(job.error || t("Video generation failed"));
-        }
-        activeJobIdRef.current = null;
-        setActiveJob(null);
-        setGenerating(false);
-      }
-    },
-    [client, t],
-  );
-
-  const handleVideoJobsSnapshot = useCallback(
-    (jobs: VideoJobRecord[]) => {
-      const live = jobs.find(
-        (j) =>
-          j.status === "queued" ||
-          j.status === "running" ||
-          j.status === "downloading",
-      );
-      if (live) {
-        handleVideoJobUpdate(live);
-        return;
-      }
-      const trackedId = activeJobIdRef.current;
-      if (trackedId) {
-        const settled = jobs.find((j) => j.id === trackedId);
-        if (settled) {
-          handleVideoJobUpdate(settled);
-        } else {
-          activeJobIdRef.current = null;
-          setActiveJob(null);
-          setGenerating(false);
-        }
-      }
-    },
-    [handleVideoJobUpdate],
-  );
+  useEffect(() => {
+    if (!jobs || !trackedId) return;
+    const job = jobs.find((item) => item.id === trackedId);
+    if (job && isLiveJob(job)) return;
+    if (job?.status === "completed" && job.video) {
+      setSelectedId(job.video.id);
+    } else if (job?.status === "failed") {
+      setError(job.error || t("Video generation failed"));
+    }
+    trackJob(null);
+  }, [jobs, trackedId, trackJob, t]);
 
   useEffect(() => {
     void loadGallery(false);
@@ -1079,25 +1055,30 @@ export function VideoStudioView({
 
   useEffect(() => {
     let cancelled = false;
+    let sub: VideoJobsSubscription | undefined;
+    let receivedSnapshot = false;
     void client
       .mediaProxyCommands()
       .then((api) => {
         if (cancelled) return;
-        const sub = api.subscribeVideoJobs({
-          onSnapshot: handleVideoJobsSnapshot,
+        sub = api.subscribeVideoJobs({
+          onSnapshot: (snapshot) => {
+            setJobs(snapshot);
+            // A job may have finished while the socket was disconnected.
+            if (receivedSnapshot) void loadGallery(true);
+            receivedSnapshot = true;
+          },
           onUpdate: handleVideoJobUpdate,
         });
-        jobSubRef.current = sub;
       })
       .catch(() => {
         // Ignore if client transport is not connected yet.
       });
     return () => {
       cancelled = true;
-      jobSubRef.current?.close();
-      jobSubRef.current = null;
+      sub?.close();
     };
-  }, [client, handleVideoJobsSnapshot, handleVideoJobUpdate]);
+  }, [client, handleVideoJobUpdate, loadGallery]);
 
   useEffect(() => {
     let activeCap = true;
@@ -1177,7 +1158,7 @@ export function VideoStudioView({
     const trimmed = prompt.trim();
     if (!trimmed || generating) return;
     const usedSeed = overrideSeed ?? seed;
-    setGenerating(true);
+    setSubmitting(true);
     setError(null);
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -1204,33 +1185,39 @@ export function VideoStudioView({
             }),
         signal: controller.signal,
       });
-      if (abortRef.current === controller) abortRef.current = null;
-      handleVideoJobUpdate(job);
+      if (controller.signal.aborted) return;
+      // A WS update (including completion) can beat the POST response.
+      setJobs((current) =>
+        current?.some((item) => item.id === job.id)
+          ? current
+          : [job, ...(current ?? [])],
+      );
+      trackJob(job.id);
     } catch (err) {
       if (!controller.signal.aborted) {
         setError(
           err instanceof Error ? err.message : t("Video generation failed"),
         );
       }
-      if (abortRef.current === controller) abortRef.current = null;
-      if (!activeJobIdRef.current) setGenerating(false);
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setSubmitting(false);
+      }
     }
   }
 
-  async function cancelActiveGenerate() {
-    const jobId = activeJobIdRef.current;
-    abortRef.current?.abort();
-    activeJobIdRef.current = null;
-    setActiveJob(null);
-    setGenerating(false);
-    if (jobId) {
-      jobSubRef.current?.cancelJob(jobId);
-      try {
-        const api = await client.mediaProxyCommands();
-        await api.cancelVideoJob(jobId);
-      } catch {
-        // Ignore if job already settled
-      }
+  async function cancelActiveGenerate(jobId: string) {
+    setCancelling(true);
+    try {
+      const api = await client.mediaProxyCommands();
+      handleVideoJobUpdate(await api.cancelVideoJob(jobId));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : t("Video generation failed"),
+      );
+    } finally {
+      setCancelling(false);
     }
   }
 
@@ -2106,17 +2093,23 @@ export function VideoStudioView({
                     : `Drafting prompt… ${draftElapsedSec}s`
                   : generating
                     ? zh
-                      ? `${isMagi ? "Magi-2" : "H3"} 渲染中… ${elapsedSec}s`
-                      : `Rendering on ${isMagi ? "Magi-2" : "H3"}… ${elapsedSec}s`
+                      ? `${activeModelLabel} 渲染中… ${elapsedSec}s`
+                      : `Rendering on ${activeModelLabel}… ${elapsedSec}s`
                     : zh
                       ? `用 ${isMagi ? "Magi-2" : "MiniMax-H3"} 生成视频`
                       : `Generate with ${isMagi ? "Magi-2" : "MiniMax-H3"}`}
               </button>
-              {generating ? (
+              {activeJob ? (
                 <button
                   type="button"
                   className={styles.cancelBtn}
-                  onClick={() => void cancelActiveGenerate()}
+                  disabled={cancelling}
+                  aria-label={
+                    zh
+                      ? `取消视频任务 ${activeJob.title || activeJob.id}`
+                      : `Cancel video job ${activeJob.title || activeJob.id}`
+                  }
+                  onClick={() => void cancelActiveGenerate(activeJob.id)}
                 >
                   {zh ? "取消" : "Cancel"}
                 </button>
@@ -2163,6 +2156,27 @@ export function VideoStudioView({
 
         <section className={styles.stageCol} data-video-stage="col">
           <div className={styles.stageShell}>
+            {liveJobs.length > 0 ? (
+              <select
+                className={styles.select}
+                aria-label={zh ? "正在生成的视频" : "Active video jobs"}
+                disabled={submitting || cancelling}
+                value={activeJob?.id ?? ""}
+                onChange={(event) =>
+                  trackJob(event.currentTarget.value || null)
+                }
+              >
+                <option value="">
+                  {zh ? "选择要查看的视频任务" : "Select a video job"}
+                </option>
+                {liveJobs.map((job) => (
+                  <option key={job.id} value={job.id}>
+                    {job.title || job.prompt.slice(0, 50)} · {job.model} ·{" "}
+                    {job.id.slice(-6)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
             <div
               className={styles.viewport}
               data-generating={generating ? "true" : undefined}
@@ -2176,10 +2190,6 @@ export function VideoStudioView({
                   <div className={styles.spinner} aria-hidden="true" />
                   <strong>
                     {(() => {
-                      const activeModelLabel =
-                        (activeJob?.model ?? videoModel) === "magi-2"
-                          ? "Magi-2"
-                          : "MiniMax-H3";
                       const stageLabel =
                         activeJob?.status === "downloading"
                           ? zh
@@ -2210,9 +2220,11 @@ export function VideoStudioView({
                     })()}
                   </strong>
                   <span className={styles.renderingMeta}>
-                    {isMagi
-                      ? `magi-2 · ${magiResolution}${magiUpscaleAne ? " + ANE" : ""} · ${seconds}s · ${magiInterpFps}x FPS`
-                      : `minimax-h3 · ${tier} · ${seconds}s · ${steps} steps · seed #${seed}`}
+                    {activeJob
+                      ? `${activeJob.model} · ${activeJob.tier} · ${activeJob.seconds}s`
+                      : isMagi
+                        ? `magi-2 · ${magiResolution}${magiUpscaleAne ? " + ANE" : ""} · ${seconds}s · ${magiInterpFps}x FPS`
+                        : `minimax-h3 · ${tier} · ${seconds}s · ${steps} steps · seed #${seed}`}
                   </span>
                 </div>
               ) : activeUrl ? (

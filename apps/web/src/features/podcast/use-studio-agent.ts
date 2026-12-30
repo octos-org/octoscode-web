@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  ApprovalRequested,
-  OctosUiClient,
-  PermissionProfileSelection,
+import {
+  CORE_UI_METHODS,
+  supportsMethod,
+  type ApprovalRequested,
+  type OctosUiClient,
+  type PermissionProfileSelection,
 } from "@octos-org/octospace-client/protocol";
 import { randomUUID } from "../../shared/uuid.ts";
 import type { TurnRecoveryState } from "../composer/use-turn-controller.ts";
@@ -363,9 +365,10 @@ export function useStudioAgent({
   const zh = language === "zh";
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [effort, setEffort] = useState<ReasoningEffort | undefined>("none");
-  const [permission, setPermission] = useState<PermissionProfileSelection>(
-    () => initialPermission ?? DEFAULT_STUDIO_PERMISSION,
-  );
+  const [overridePermission, setOverridePermission] =
+    useState<PermissionProfileSelection | null>(null);
+  const permission =
+    overridePermission ?? initialPermission ?? DEFAULT_STUDIO_PERMISSION;
   const [permissionBusy, setPermissionBusy] = useState(false);
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [deepResearch, setDeepResearch] = useState(false);
@@ -390,7 +393,6 @@ export function useStudioAgent({
   const openAbortRef = useRef<AbortController | null>(null);
   const permissionRef = useRef<PermissionProfileSelection>(permission);
   permissionRef.current = permission;
-  const userTouchedPermissionRef = useRef(false);
   const pendingTurnRef = useRef<PendingTurnRequest | null>(null);
   const displayLabelsRef = useRef<Map<string, string>>(new Map());
   const appliedSummariesRef = useRef<Map<string, string>>(new Map());
@@ -398,13 +400,6 @@ export function useStudioAgent({
   const preToolOffsetsRef = useRef<Map<string, number>>(new Map());
   const openingRef = useRef(false);
   const stopRequestedTurnIdRef = useRef<string | null>(null);
-
-  // Sync with the workspace's active permission until the user explicitly overrides in Studio
-  useEffect(() => {
-    if (!userTouchedPermissionRef.current && initialPermission) {
-      setPermission(initialPermission);
-    }
-  }, [initialPermission?.mode, initialPermission?.network]);
 
   useEffect(() => {
     if (!running) {
@@ -614,48 +609,42 @@ export function useStudioAgent({
     };
   }, [settlePendingTurn]);
 
-  const ensureRecord = useCallback(async (): Promise<
-    SessionRecord<OctosUiClient>
-  > => {
-    const requestedWorkspace = (workspaceRoot ?? "").trim();
-    const rememberedId = sessionIdRef.current;
-    let targetId = rememberedId ?? makeStudioSessionId(kind);
-    const existing = sessionHost.getRecord(targetId);
-    if (
-      existing &&
-      existing.runtime.currentAuthority()?.client.status === "connected" &&
-      existing.runtime.getSnapshot().phase === "ready" &&
-      (!requestedWorkspace ||
-        existing.scope.workspaceRoot.trim() === requestedWorkspace)
-    ) {
-      sessionIdRef.current = existing.scope.sessionId;
-      recordRef.current = existing;
-      setSessionId(existing.scope.sessionId);
-      return existing;
-    }
-    if (
-      existing &&
-      requestedWorkspace &&
-      existing.scope.workspaceRoot.trim() &&
-      existing.scope.workspaceRoot.trim() !== requestedWorkspace
-    ) {
-      targetId = makeStudioSessionId(kind);
-      sessionIdRef.current = null;
-      recordRef.current = null;
-      setSessionId(null);
-    }
+  const getOrOpenRecord = useCallback(
+    async (signal: AbortSignal): Promise<SessionRecord<OctosUiClient>> => {
+      const requestedWorkspace = (workspaceRoot ?? "").trim();
+      const rememberedId = sessionIdRef.current;
+      let targetId = rememberedId ?? makeStudioSessionId(kind);
+      const existing = sessionHost.getRecord(targetId);
+      if (
+        existing &&
+        existing.runtime.currentAuthority()?.client.status === "connected" &&
+        existing.runtime.getSnapshot().phase === "ready" &&
+        (!requestedWorkspace ||
+          existing.scope.workspaceRoot.trim() === requestedWorkspace)
+      ) {
+        sessionIdRef.current = existing.scope.sessionId;
+        recordRef.current = existing;
+        setSessionId(existing.scope.sessionId);
+        return existing;
+      }
+      if (
+        existing &&
+        requestedWorkspace &&
+        existing.scope.workspaceRoot.trim() &&
+        existing.scope.workspaceRoot.trim() !== requestedWorkspace
+      ) {
+        targetId = makeStudioSessionId(kind);
+        sessionIdRef.current = null;
+        recordRef.current = null;
+        setSessionId(null);
+      }
 
-    openAbortRef.current?.abort();
-    const abort = new AbortController();
-    openAbortRef.current = abort;
-    openingRef.current = true;
-    try {
       let record: SessionRecord<OctosUiClient>;
       try {
         record = await sessionHost.openSession({
           sessionId: targetId,
           cwd: requestedWorkspace,
-          signal: abort.signal,
+          signal,
         });
       } catch (err) {
         if (!rememberedId || !isScopeMismatchError(err)) {
@@ -673,9 +662,10 @@ export function useStudioAgent({
         record = await sessionHost.openSession({
           sessionId: freshId,
           cwd: requestedWorkspace,
-          signal: abort.signal,
+          signal,
         });
       }
+      signal.throwIfAborted();
       const boundId = record.scope.sessionId;
       sessionIdRef.current = boundId;
       recordRef.current = record;
@@ -695,65 +685,91 @@ export function useStudioAgent({
         await liveClient
           .setSessionTitle({ session_id: boundId, title })
           .catch(() => undefined);
-        if (permissionEditable) {
-          const targetPerm = permissionRef.current;
-          try {
-            const applied = await liveClient.setPermissionProfile({
-              session_id: boundId,
-              update: { mode: targetPerm.mode, network: targetPerm.network },
-            });
-            setPermission(applied.current);
-            setPermissionError(null);
-          } catch (err) {
-            setPermissionError(
-              err instanceof Error
-                ? err.message
-                : zh
-                  ? "应用会话权限失败"
-                  : "Failed to apply session permission",
-            );
-          }
+      }
+      return record;
+    },
+    [client, kind, sessionHost, workspaceRoot, zh],
+  );
+
+  // Studio has its own server session. A workspace label or a previously
+  // configured title says nothing about that session's current permissions.
+  const applyPermission = useCallback(
+    async (
+      record: SessionRecord<OctosUiClient>,
+      target: PermissionProfileSelection,
+    ) => {
+      const authority = record.runtime.currentAuthority();
+      const failure = zh
+        ? "无法确认工作室权限，未发送请求。"
+        : "Could not confirm Studio permissions. No prompt was sent.";
+      if (!authority) throw new Error(failure);
+      const session_id = record.scope.sessionId;
+      const { capabilities, client: live } = authority;
+      const editable =
+        permissionEditable &&
+        supportsMethod(capabilities, CORE_UI_METHODS.PERMISSION_PROFILE_SET);
+      if (
+        !editable &&
+        !supportsMethod(capabilities, CORE_UI_METHODS.PERMISSION_PROFILE_LIST)
+      ) {
+        throw new Error(failure);
+      }
+      const result = editable
+        ? await live.setPermissionProfile({ session_id, update: target })
+        : await live.listPermissionProfiles({ session_id });
+      if (
+        !record.runtime.isCurrent(authority) ||
+        result.session_id !== session_id ||
+        ("applied" in result && !result.applied) ||
+        result.current.mode !== target.mode ||
+        result.current.network !== target.network
+      )
+        throw new Error(failure);
+    },
+    [permissionEditable, zh],
+  );
+
+  const ensureRecord = useCallback(
+    async (target?: PermissionProfileSelection) => {
+      openAbortRef.current?.abort();
+      const abort = new AbortController();
+      openAbortRef.current = abort;
+      openingRef.current = true;
+      try {
+        const record = await getOrOpenRecord(abort.signal);
+        abort.signal.throwIfAborted();
+        if (target) {
+          await applyPermission(record, target);
+          abort.signal.throwIfAborted();
+          setPermissionError(null);
+        }
+        return record;
+      } finally {
+        if (openAbortRef.current === abort) {
+          openAbortRef.current = null;
+          openingRef.current = false;
+          syncFromRecord(recordRef.current);
         }
       }
-      openingRef.current = false;
-      syncFromRecord(record);
-      return record;
-    } finally {
-      openingRef.current = false;
-      if (openAbortRef.current === abort) openAbortRef.current = null;
-      syncFromRecord(recordRef.current);
-    }
-  }, [
-    client,
-    kind,
-    permissionEditable,
-    sessionHost,
-    syncFromRecord,
-    workspaceRoot,
-    zh,
-  ]);
+    },
+    [applyPermission, getOrOpenRecord, syncFromRecord],
+  );
 
   const selectPermission = useCallback(
     async (next: PermissionProfileSelection) => {
-      userTouchedPermissionRef.current = true;
+      if (!permissionEditable || openingRef.current) return;
       setPermissionError(null);
-      const prev = permissionRef.current;
-      setPermission(next);
       const sid = sessionIdRef.current;
       const record = sid ? sessionHost.getRecord(sid) : null;
-      const liveClient = record?.runtime.currentAuthority()?.client;
-      if (!record || !liveClient || !permissionEditable) {
+      if (!record?.runtime.currentAuthority()) {
+        setOverridePermission(next);
         return;
       }
       setPermissionBusy(true);
       try {
-        const applied = await liveClient.setPermissionProfile({
-          session_id: record.scope.sessionId,
-          update: { mode: next.mode, network: next.network },
-        });
-        setPermission(applied.current);
+        await applyPermission(record, next);
+        setOverridePermission(next);
       } catch (err) {
-        setPermission(prev);
         setPermissionError(
           err instanceof Error
             ? err.message
@@ -765,13 +781,15 @@ export function useStudioAgent({
         setPermissionBusy(false);
       }
     },
-    [permissionEditable, sessionHost, zh],
+    [applyPermission, permissionEditable, sessionHost, zh],
   );
 
   const stop = useCallback(() => {
     if (openAbortRef.current) {
       openAbortRef.current.abort();
+      openingRef.current = false;
       openAbortRef.current = null;
+      setRunning(false);
     }
     const sid = sessionIdRef.current;
     const record =
@@ -833,6 +851,7 @@ export function useStudioAgent({
   const resetConversation = useCallback(() => {
     openAbortRef.current?.abort();
     openAbortRef.current = null;
+    openingRef.current = false;
     stopRequestedTurnIdRef.current = null;
     settlePendingTurn({ status: "interrupted", text: null });
     const sid = sessionIdRef.current;
@@ -898,7 +917,24 @@ export function useStudioAgent({
 
       let record: SessionRecord<OctosUiClient>;
       try {
-        record = await ensureRecord();
+        if (permissionBusy)
+          throw new Error(
+            zh
+              ? "正在切换权限，请稍后重试。"
+              : "Wait for the permission change to finish.",
+          );
+        record = await ensureRecord(permission);
+        const current = permissionRef.current;
+        if (
+          current.mode !== permission.mode ||
+          current.network !== permission.network
+        ) {
+          throw new Error(
+            zh
+              ? "工作室权限已更改，请重新发送。"
+              : "Studio permissions changed. Please resend.",
+          );
+        }
       } catch (err) {
         setRunning(false);
         const message =
@@ -907,7 +943,10 @@ export function useStudioAgent({
             : zh
               ? "打开 Octos 会话失败"
               : "Failed to open Octos Studio session";
-        if (err instanceof Error && err.message.includes("cancelled")) {
+        if (
+          err instanceof Error &&
+          (err.name === "AbortError" || err.message.includes("cancelled"))
+        ) {
           return { status: "interrupted", text: null };
         }
         setError(message);
@@ -949,7 +988,15 @@ export function useStudioAgent({
         syncFromRecord(record);
       });
     },
-    [effort, ensureRecord, settlePendingTurn, syncFromRecord, zh],
+    [
+      effort,
+      ensureRecord,
+      permission,
+      permissionBusy,
+      settlePendingTurn,
+      syncFromRecord,
+      zh,
+    ],
   );
 
   return {

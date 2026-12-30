@@ -1,4 +1,4 @@
-import type { PromptTurn } from "./turn-queue.ts";
+import { sameTurnSettings, type PromptTurn } from "./turn-queue.ts";
 import { CloseIcon } from "../../ui/ShellIcons.tsx";
 import styles from "./QueuedPrompts.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -56,6 +56,7 @@ export function TurnInstructionInput({
 }
 
 export function QueuedPrompts({
+  active,
   prompts,
   onRemove,
   canSteer,
@@ -63,6 +64,7 @@ export function QueuedPrompts({
   canFollowUp,
   onFollowUp,
 }: {
+  active: PromptTurn | null;
   prompts: readonly PromptTurn[];
   onRemove: (turnId: string) => void;
   canSteer: (turn: PromptTurn) => boolean;
@@ -72,13 +74,24 @@ export function QueuedPrompts({
 }) {
   const t = useUiText();
   if (!prompts.length) return null;
+  const queueHint = active?.origin
+    ? t(
+        "Current turn settings unavailable. Queued prompts will run separately.",
+      )
+    : active &&
+        prompts.some(
+          (prompt) =>
+            !sameTurnSettings(active, prompt.reasoningEffort, prompt.grounding),
+        )
+      ? t("Prompts with different sources or reasoning effort run separately.")
+      : t("Sent in order after the current response");
   return (
     <section className={styles.queue} aria-label={t("Queued prompts")}>
       <header>
         <strong aria-live="polite">
           {t("{count} queued", { count: prompts.length })}
         </strong>
-        <span>{t("Sent in order after the current response")}</span>
+        <span>{queueHint}</span>
       </header>
       <ol>
         {prompts.map((prompt, index) => (
@@ -108,7 +121,7 @@ export function QueuedPrompts({
                   index: index + 1,
                 })}
                 title={t(
-                  "Run on the server right after the active turn finishes without interrupting tools",
+                  "Continue this turn after the current answer, using its sources and reasoning effort",
                 )}
                 onClick={() => onFollowUp(prompt.turnId)}
               >

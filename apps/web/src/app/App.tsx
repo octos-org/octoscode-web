@@ -6671,6 +6671,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     session.connected && codingCapabilities.turnStartAvailable;
   const queuedPrompts = (
     <QueuedPrompts
+      active={conversation.queue.active}
       prompts={conversation.queue.pending}
       canSteer={(turn) => canPromoteQueued && conversation.canSteerQueued(turn)}
       onSteer={(turnId) => {

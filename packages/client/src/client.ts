@@ -37,7 +37,7 @@ import {
   SKILLS_REVIEWED_INSTALL_FEATURE,
 } from "./skill-methods.ts";
 import { MCP_CONNECTOR_MANAGE_V1 } from "./inventory-methods.ts";
-import { NOTEBOOK_UI_FEATURE } from "./notebook.ts";
+import { NOTEBOOK_METHODS, NOTEBOOK_UI_FEATURE } from "./notebook.ts";
 import { createRequest, isRecord, parseIncomingFrame } from "./rpc.ts";
 import { UI_PROTOCOL_V2 } from "./contract.ts";
 import { slimPermissionProfileId } from "./permission-profiles.ts";
@@ -142,6 +142,8 @@ const loadWorkspaceBrowseResponses = () => import("./workspace-browse.ts");
 const loadWorkspaceResults = () => import("./workspace-results.ts");
 const loadInteractionResponses = () => import("./interaction-responses.ts");
 const TURN_EFFORT_DEFAULT = "turn.effort_default.v1";
+// octos_ui_protocol::MAX_TEXT_FRAME_BYTES. Exceeding it closes the socket.
+const MAX_V2_TEXT_FRAME_BYTES = 1024 * 1024;
 
 /**
  * Core feature that OPTS a connection into the whole external-driver family
@@ -398,12 +400,15 @@ export class OctosUiClient {
 
   async collabCommands() {
     const { createCollabCommands } = await import("./collab.ts");
-    return createCollabCommands({
-      request: <T = unknown>(
-        method: string,
-        params?: Record<string, unknown>,
-      ) => this.request(method, params) as Promise<T>,
-    });
+    return createCollabCommands(
+      {
+        request: <T = unknown>(
+          method: string,
+          params?: Record<string, unknown>,
+        ) => this.request(method, params) as Promise<T>,
+      },
+      this.clientToServerTurnId,
+    );
   }
 
   getCapabilities(): UiProtocolCapabilities | undefined {
@@ -591,7 +596,17 @@ export class OctosUiClient {
       });
 
       try {
-        socket.send(JSON.stringify(createRequest(id, method, params)));
+        const frame = JSON.stringify(createRequest(id, method, params));
+        if (
+          this.isSlimServer &&
+          method === NOTEBOOK_METHODS.SOURCE_ADD &&
+          new TextEncoder().encode(frame).byteLength > MAX_V2_TEXT_FRAME_BYTES
+        ) {
+          throw new Error(
+            "The extracted source exceeds the server’s 1 MiB message limit. Split the document and import each part separately.",
+          );
+        }
+        socket.send(frame);
       } catch (reason) {
         clearTimeout(timeout);
         this.pending.delete(id);

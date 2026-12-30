@@ -6,25 +6,28 @@ import { foldNotification } from "./model.ts";
 import { timelineFromCanonicalHydrate as timelineFromHydrate } from "./canonical-hydrate.ts";
 
 describe("canonical hydrate recovery", () => {
-  it("keeps interrupted text, the new input and the final text in chronological order", () => {
-    const segment = (method: string, text: string) =>
-      turnNotification(method, "s", "same", { text });
-    const events = [
-      segment("message/delta", "Earlier text"),
-      segment("turn/steer_applied", "New instruction"),
-      segment("message/delta", "Revised reply"),
-    ];
-    const entries = events.reduce<Parameters<typeof foldNotification>[0]>(
-      (rows, notice) => foldNotification(rows, notice),
-      [],
-    );
-    expect(entries.map(({ kind, body }) => [kind, body])).toEqual([
-      ["assistant", "Earlier text"],
-      ["user", "New instruction"],
-      ["assistant", "Revised reply"],
-    ]);
-    expect(entries[0]?.status).toBe("complete");
-  });
+  it.each(["turn/steer_applied", "turn/follow_up_applied"])(
+    "splits the answer at %s",
+    (method) => {
+      const segment = (method: string, text: string) =>
+        turnNotification(method, "s", "same", { text });
+      const events = [
+        segment("message/delta", "Earlier text"),
+        segment(method, "New instruction"),
+        segment("message/delta", "Revised reply"),
+      ];
+      const entries = events.reduce<Parameters<typeof foldNotification>[0]>(
+        (rows, notice) => foldNotification(rows, notice),
+        [],
+      );
+      expect(entries.map(({ kind, body }) => [kind, body])).toEqual([
+        ["assistant", "Earlier text"],
+        ["user", "New instruction"],
+        ["assistant", "Revised reply"],
+      ]);
+      expect(entries[0]?.status).toBe("complete");
+    },
+  );
 
   // Replayed entries carry wall-clock start/end stamps. Tests that build the
   // same snapshot twice must compare equal, so pin the clock for the file.

@@ -40,6 +40,22 @@ export interface PromptTurnQueueSnapshot {
   pending: readonly PromptTurn[];
 }
 
+/** Native mid-turn input carries only text. It inherits these settings. */
+export function sameTurnSettings(
+  active: PromptTurn,
+  effort: PromptTurn["reasoningEffort"],
+  grounding: PromptTurn["grounding"] | null,
+) {
+  return (
+    effort === active.reasoningEffort &&
+    active.grounding?.groundingMode === grounding?.groundingMode &&
+    active.grounding?.sourceIds.length === grounding?.sourceIds.length &&
+    !active.grounding?.sourceIds.some(
+      (id) => !grounding?.sourceIds.includes(id),
+    )
+  );
+}
+
 export interface QueueTransition {
   settled: boolean;
   next: PromptTurn | null;

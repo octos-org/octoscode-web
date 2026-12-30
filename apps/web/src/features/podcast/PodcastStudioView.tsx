@@ -1174,6 +1174,8 @@ export function PodcastStudioView({
       clearStreamPauseTimer();
       streamCurrentIdxRef.current = turnIdx;
       streamWaitingRef.current = false;
+      pendingSeekRef.current = null;
+      playingIdRef.current = STREAMING_EPISODE_ID;
       setSelectedId(STREAMING_EPISODE_ID);
       setPlayingId(STREAMING_EPISODE_ID);
       setCurrentTime(0);
@@ -1205,9 +1207,8 @@ export function PodcastStudioView({
       setSelectedId((cur) => (cur === STREAMING_EPISODE_ID ? record.id : cur));
       const audio = audioRef.current;
       if (!audio) return;
-      if (playingIdRef.current !== STREAMING_EPISODE_ID && !continuePlayback) {
-        return;
-      }
+      if (playingIdRef.current !== STREAMING_EPISODE_ID) return;
+      playingIdRef.current = record.id;
       setPlayingId(record.id);
       setCurrentTime(seekSec);
       setAudioDuration(record.duration_sec ?? 0);
@@ -1234,25 +1235,8 @@ export function PodcastStudioView({
       return;
     }
     const nextIdx = streamCurrentIdxRef.current + 1;
-    if (meta.completedRecord && meta.completedUrl) {
-      if (nextIdx >= meta.totalTurns) {
-        finalizeStreamingHandoff(false, 0);
-        return;
-      }
-      const nextSeg = streamTurnsRef.current.get(nextIdx);
-      const nextOffset = nextSeg ? nextSeg.startOffsetSec : 0;
-      clearStreamPauseTimer();
-      streamPauseTimerRef.current = window.setTimeout(() => {
-        streamPauseTimerRef.current = null;
-        finalizeStreamingHandoff(true, nextOffset);
-      }, meta.pauseMs);
-      return;
-    }
-
-    if (nextIdx >= meta.totalTurns) {
-      streamWaitingRef.current = true;
-      setIsPlaying(false);
-      setStreamEpisode((cur) => (cur ? { ...cur, waitingForTurn: true } : cur));
+    if (nextIdx >= meta.totalTurns && meta.completedRecord) {
+      finalizeStreamingHandoff(false);
       return;
     }
 
@@ -1261,7 +1245,12 @@ export function PodcastStudioView({
       clearStreamPauseTimer();
       streamPauseTimerRef.current = window.setTimeout(() => {
         streamPauseTimerRef.current = null;
-        void playStreamTurn(nextIdx);
+        // The full recording may arrive during this inter-turn pause.
+        if (meta.completedRecord) {
+          finalizeStreamingHandoff(true, nextSeg.startOffsetSec);
+        } else {
+          void playStreamTurn(nextIdx);
+        }
       }, meta.pauseMs);
     } else {
       streamWaitingRef.current = true;
@@ -1747,27 +1736,27 @@ export function PodcastStudioView({
       ]);
 
       const audio = audioRef.current;
-      const activelyStreamingNow =
-        playingIdRef.current === STREAMING_EPISODE_ID &&
-        audio !== null &&
-        !audio.paused &&
-        !audio.ended;
-
       if (streamMetaRef.current) {
         streamMetaRef.current.completedRecord = record;
         streamMetaRef.current.completedUrl = url;
       }
 
-      if (activelyStreamingNow) {
+      if (!audio || playingIdRef.current !== STREAMING_EPISODE_ID) {
+        finalizeStreamingHandoff(false);
+      } else if (!audio.paused || streamPauseTimerRef.current !== null) {
         // Defer swap until the natural pause at the end of the current turn
         // so playback never glitches mid-sentence.
         setStreamEpisode((cur) =>
           cur ? { ...cur, completedRecord: record } : cur,
         );
+      } else if (audio.ended) {
+        handleStreamTurnEnded();
       } else {
-        finalizeStreamingHandoff(false, 0);
-        setSelectedId(record.id);
-        setStageMode("listen");
+        // A paused segment has a local playhead. The assembled recording
+        // includes all preceding segments and their inter-turn pauses.
+        const segment = streamTurnsRef.current.get(streamCurrentIdxRef.current);
+        const position = (segment?.startOffsetSec ?? 0) + audio.currentTime;
+        finalizeStreamingHandoff(false, position);
       }
     } catch (err) {
       if (controller.signal.aborted) {

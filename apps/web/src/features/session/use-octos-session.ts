@@ -77,6 +77,7 @@ import {
   supportsFeature,
   supportsMethod,
   supportsTurnFollowUp,
+  TURN_QUEUE_METHODS,
   TURN_STEER_ACTIVE_ONLY,
   type ApprovalDecision,
   type ApprovalRequested,
@@ -676,11 +677,16 @@ export function useOctosSession({
               ?.capabilities,
             TURN_STEER_ACTIVE_ONLY,
           ),
-        canFollowUp: () =>
-          supportsTurnFollowUp(
-            recordManagerRef.current?.get(scope)?.runtime.currentAuthority()
-              ?.capabilities,
-          ),
+        canFollowUp: () => {
+          const caps = recordManagerRef.current
+            ?.get(scope)
+            ?.runtime.currentAuthority()?.capabilities;
+          return (
+            supportsTurnFollowUp(caps) &&
+            supportsMethod(caps, TURN_QUEUE_METHODS.FOLLOW_UP) &&
+            supportsFeature(caps, CORE_UI_FEATURES.TURN_STEER_DROPPED_V1)
+          );
+        },
         followUp: async (request) => {
           const record = recordManagerRef.current?.get(scope);
           const authority = record?.runtime.currentAuthority();
@@ -695,9 +701,15 @@ export function useOctosSession({
             throw new Error("Follow-up authority changed before dispatch.");
           }
           const commands = await authority.client.collabCommands();
-          if (!request.isCurrent()) {
+          if (
+            recordManagerRef.current?.get(scope) !== record ||
+            !record.runtime.isCurrent(authority) ||
+            activeRuntime.currentAuthority()?.client !== request.client ||
+            !request.isCurrent()
+          ) {
             throw new Error("Follow-up authority changed before dispatch.");
           }
+          request.markSent();
           return commands.turnFollowUp({
             session_id: scope.sessionId,
             expected_turn_id: request.expectedTurnId,
