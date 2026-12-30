@@ -1,24 +1,41 @@
 import { vi } from "vitest";
 import {
+  CORE_UI_FEATURES,
+  CORE_UI_METHODS as methods,
   OctosUiClient,
   type RpcNotification,
   type SessionHydrateResult,
-  type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client";
-import type { SessionRecordManager } from "../features/session/session-record-manager.ts";
+import {
+  APPUI_SNAPSHOT_METHODS,
+  createHistoryCommands,
+} from "@octos-org/octoscode-client/history";
+import { SessionRecordManager } from "../features/session/session-record-manager.ts";
+import { createHistoryBinding } from "../features/history/history-binding.ts";
+import { appuiCaps } from "./caps.ts";
+import { message } from "./hydrate.ts";
 
-/**
- * A real `OctosUiClient` that reports itself connected and answers
- * `config/capabilities/list`, `session/open`, `session/hydrate` and
- * `turn/start` from stubs. Notifications are delivered by calling the
- * listeners in `notifications`. Shared by the record-manager tests that
- * drive one record end to end (history, review).
- */
-export function connectedClient(
-  capabilities: UiProtocolCapabilities,
-  hydrate: (sessionId: string) => SessionHydrateResult,
-) {
-  const client = new OctosUiClient({ endpoint: "ws://server.test/ui" });
+/** Exercise real record managers, queues, history decoders and authority checks.
+ * Only the client transport is substituted. Each fixture owns its listeners. */
+export function connectedRecords(review = false) {
+  const capabilities = appuiCaps({
+    methods: [
+      methods.SESSION_OPEN,
+      methods.SESSION_HYDRATE,
+      methods.TURN_START,
+      ...(review
+        ? [methods.REVIEW_START]
+        : [
+            methods.SESSION_ROLLBACK,
+            methods.SESSION_FORK,
+            APPUI_SNAPSHOT_METHODS.LIST,
+            APPUI_SNAPSHOT_METHODS.RESTORE,
+          ]),
+    ],
+    features: review ? [CORE_UI_FEATURES.REVIEW_START_V1] : [],
+  });
+  const endpoint = "ws://server.test/ui";
+  const client = new OctosUiClient({ endpoint });
   const notifications = new Set<(event: RpcNotification) => void>();
   vi.spyOn(client, "status", "get").mockReturnValue("connected");
   vi.spyOn(client, "subscribeStatus").mockImplementation((listener) => {
@@ -43,38 +60,111 @@ export function connectedClient(
       capabilities,
     },
   }));
-  vi.spyOn(client, "hydrateSession").mockImplementation(async (params) =>
-    hydrate(params.session_id),
-  );
+
+  const history = (session_id: string): SessionHydrateResult => ({
+    session_id,
+    cursor: { stream: session_id, seq: 10 },
+    turns: [],
+    messages: review
+      ? []
+      : ["earlier", "target"].map((content, index) =>
+          message(index, "user", content, {
+            thread_id: "thread-" + index,
+            message_id: "message-" + index,
+          }),
+        ),
+  });
+  const hydrate = vi
+    .spyOn(client, "hydrateSession")
+    .mockImplementation(async ({ session_id }) => history(session_id));
   const start = vi.spyOn(client, "startTurn").mockResolvedValue({});
-  return { client, notifications, start };
+  const request =
+    vi.fn<(method: string, params: unknown) => Promise<unknown>>();
+  const factory = vi
+    .spyOn(client, "historyCommands")
+    .mockImplementation(async (id, caps) =>
+      createHistoryCommands({ request }, id, caps),
+    );
+  const pool = { allowStart: true };
+  const manager: SessionRecordManager<OctosUiClient> = new SessionRecordManager(
+    {
+      pooledClient: () => client,
+      authorityEpoch: () => 1,
+      onSelectedEvent: () => undefined,
+      onSelectedSnapshot: () => undefined,
+      onBackgroundActivity: () => undefined,
+      cursorFor: () => undefined,
+      validateServerCapabilities: () => undefined,
+      validateSessionCapabilities: () => undefined,
+
+      controllerDependencies: (scope, recordClient) => {
+        const ready = () =>
+          manager.get(scope)?.runtime.getSnapshot().phase === "ready";
+        return {
+          client: recordClient,
+          sessionId: () => scope.sessionId,
+          canEnqueue: ready,
+          canStart: () => ready() && pool.allowStart,
+          canInterrupt: ready,
+          setTimeline: () => {
+            throw new Error("Escaped record reducer");
+          },
+          setConnectionError: () => undefined,
+          async startReview(request) {
+            const record = manager.get(scope);
+            const authority = record?.runtime.currentAuthority();
+            if (
+              !record ||
+              !authority?.capabilities ||
+              authority.client !== request.client ||
+              scope.sessionId !== request.sessionId
+            )
+              throw new Error("Review record unavailable");
+            const commands = await request.client.historyCommands(
+              request.sessionId,
+              authority.capabilities,
+            );
+            if (
+              !request.isCurrent() ||
+              !record.runtime.isCurrent(authority) ||
+              manager.get(scope) !== record
+            )
+              throw new Error("Review authority changed");
+            request.markSent();
+            return commands.startReview(request.turnId, request.prompt);
+          },
+        };
+      },
+    },
+  );
+  const open = (sessionId: string) =>
+    manager.openOnRecord(
+      {
+        endpoint,
+        token: "",
+        sessionId,
+        profileId: "coding",
+        cwd: "/srv/project",
+      },
+      client,
+      new AbortController().signal,
+    );
+  return {
+    manager,
+    request,
+    start,
+    notifications,
+    open,
+    pool,
+    factory,
+    hydrate,
+  };
 }
 
-/** `SessionRecordManager` callbacks a single-record test does not observe. */
-export const UNOBSERVED_RECORD_EVENTS = {
-  onSelectedEvent: () => undefined,
-  onSelectedSnapshot: () => undefined,
-  onBackgroundActivity: () => undefined,
-  cursorFor: () => undefined,
-  validateServerCapabilities: () => undefined,
-  validateSessionCapabilities: () => undefined,
-};
-
-/** Opens `sessionId` (profile `coding`, cwd `/srv/project`) on its record. */
-export function openRecord(
-  manager: SessionRecordManager<OctosUiClient>,
-  client: OctosUiClient,
-  sessionId: string,
-) {
-  return manager.openOnRecord(
-    {
-      endpoint: "ws://server.test/ui",
-      token: "",
-      sessionId,
-      profileId: "coding",
-      cwd: "/srv/project",
-    },
-    client,
-    new AbortController().signal,
-  );
+/** History mutations act on a confirmed record, including refresh after timeout. */
+export async function historySession() {
+  const h = connectedRecords();
+  const record = await h.open("coding:local:A");
+  const binding = createHistoryBinding({ manager: h.manager, record });
+  return { ...h, record, binding, session_id: record.scope.sessionId };
 }

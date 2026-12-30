@@ -39,6 +39,10 @@ const caps: UiProtocolCapabilities = {
   ],
 };
 
+export function requireCaps(value: UiProtocolCapabilities | undefined) {
+  if (!value) throw new Error("missing capabilities");
+}
+
 export function hydrate(
   sessionId: string,
   over: Partial<SessionHydrateResult> = {},
@@ -53,7 +57,8 @@ export function hydrate(
 
 export { deferred } from "../../test-fixtures/deferred.ts";
 
-class PooledClient extends SessionTransport {
+export class PooledClient extends SessionTransport {
+  readonly calls: string[] = [];
   /** Proves records share ONE transport, never per-record sockets. */
   static constructed = 0;
   readonly starts: TurnStartParams[] = [];
@@ -83,20 +88,29 @@ class PooledClient extends SessionTransport {
   ) => SessionHydrateResult | Promise<SessionHydrateResult> = (sessionId) =>
     hydrate(sessionId);
 
-  constructor() {
-    super();
+  constructor(initial: "idle" | "connected" = "connected") {
+    super(initial);
     PooledClient.constructed += 1;
   }
 
+  override disconnect() {
+    this.calls.push("disconnect");
+    super.disconnect();
+  }
+
   async connect() {
+    this.calls.push("connect");
+    this.setStatus("connecting");
     this.setStatus("connected");
   }
 
   async listConfigCapabilities(): Promise<ConfigCapabilitiesListResult> {
+    this.calls.push("capabilities");
     return { capabilities: caps };
   }
 
   async openSession(params: SessionOpenParams): Promise<SessionOpenResult> {
+    this.calls.push("open");
     this.opens.push(params);
     return { opened: this.openedFor(params.session_id, params.cwd) };
   }
@@ -104,6 +118,7 @@ class PooledClient extends SessionTransport {
   async hydrateSession(
     params: SessionHydrateParams,
   ): Promise<SessionHydrateResult> {
+    this.calls.push("hydrate");
     this.hydrates.push(params);
     return this.hydratedFor(params.session_id, params.session_ref);
   }
@@ -159,7 +174,7 @@ class PooledClient extends SessionTransport {
   }
 }
 
-function config(sessionId: string): SessionConnectionInput {
+export function sessionConfig(sessionId: string): SessionConnectionInput {
   return {
     endpoint: "ws://server.test/ui",
     token: "",
@@ -212,12 +227,8 @@ export function harness(
       : {}),
     cursorFor: (scope) =>
       manager.get(scope)?.runtime.getSnapshot().recovery.cursor,
-    validateServerCapabilities: (value) => {
-      if (!value) throw new Error("missing capabilities");
-    },
-    validateSessionCapabilities: (value) => {
-      if (!value) throw new Error("missing capabilities");
-    },
+    validateServerCapabilities: requireCaps,
+    validateSessionCapabilities: requireCaps,
     controllerDependencies: (scope, recordClient) => {
       const ready = () => {
         const snapshot = manager.get(scope)?.runtime.getSnapshot();
@@ -286,7 +297,7 @@ export async function open(
   cwd = "/srv/project",
 ) {
   return h.manager.openOnRecord(
-    { ...config(sessionId), cwd },
+    { ...sessionConfig(sessionId), cwd },
     h.pool.client,
     new AbortController().signal,
   );
