@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { DurableSessionProjection } from "./durable-session.ts";
-import { delta } from "./session-record-test-fixture.ts";
+import { delta, lossy } from "./session-record-test-fixture.ts";
 
 const session_id = "coding:local:main";
 function track(scope = session_id) {
@@ -50,13 +50,7 @@ it("keeps topic and session ownership", () => {
 });
 it("turns replay_lossy into an explicit recovery request", () => {
   const { projection } = track();
-  const params = { session_id, dropped_count: 3 };
-  const event = {
-    jsonrpc: "2.0" as const,
-    method: "protocol/replay_lossy",
-    params,
-  };
-  expect(projection.observe(event).kind).toBe("recover");
+  expect(projection.observe(lossy(session_id, 3)).kind).toBe("recover");
   expect(projection.snapshot()).toMatchObject({
     phase: "lossy",
     detail: expect.stringContaining("3 durable events"),

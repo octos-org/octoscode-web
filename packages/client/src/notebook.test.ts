@@ -1,22 +1,18 @@
-import { savedRoute, selection } from "../tests/fixtures/routes.ts";
+import { oaspRoutes, selection } from "../tests/fixtures/routes.ts";
 import { expect, it, vi } from "vitest";
 import * as llm from "./next-llm.ts";
 import * as notebook from "./notebook.ts";
 import { makeCaps } from "../tests/fixtures/caps.ts";
-import { board, citation, hit, note } from "../../../test-fixtures/notebook.ts";
+import {
+  board,
+  citation,
+  hit,
+  note,
+  sourcePage,
+} from "../../../test-fixtures/notebook.ts";
 
 it("disambiguates keyless OASP routes advertising the same model and WebSocket URL", () => {
-  const provider = "oasp";
-  const base_url = "ws://127.0.0.1:8000/v1/oasp/ws";
-  const model = "DeepSeek-V4.1-Flash";
-  const profile = {
-    default_model: model,
-    routes: ["West", "East"].map((label) =>
-      savedRoute(provider, model, base_url, label, {
-        is_default: label === "East",
-      }),
-    ),
-  };
+  const { profile, family, base_url, provider } = oaspRoutes();
   const menu = llm.sessionModelsFromNext(profile, "");
   expect(menu?.models).toMatchObject([
     { route_label: "East", selected: true },
@@ -27,13 +23,6 @@ it("disambiguates keyless OASP routes advertising the same model and WebSocket U
     llm.savedRoute(saved, provider, { provider, label, baseUrl: base_url });
   expect(find("East")?.id).toBe("east");
   expect(find("North")).toBeNull();
-  const family = {
-    provider,
-    display_name: "OASP",
-    default_base_url: base_url,
-    default_models: [],
-    supports_effort: true,
-  };
   const catalog = llm.catalogFromNext({ providers: [family] });
   expect(catalog?.families[0]).toMatchObject({
     id: provider,
@@ -76,20 +65,13 @@ it("requires notebook.v1 and filters invalid citations without losing page or li
 
 it("decodes session-scoped sources, search hits, chunk windows and promoted notes", async () => {
   const session_id = board.session_id;
-  const window = {
-    session_id,
-    source_id: board.id,
-    source_title: board.title,
-    total_chunks: 3,
-    highlight_chunk_id: hit.chunk_id,
-    chunks: [hit],
-  };
+  const { window, list, results, promotion } = sourcePage();
   const request = vi
     .fn()
-    .mockResolvedValueOnce({ session_id, sources: [board] })
-    .mockResolvedValueOnce({ session_id, query: "ARR", hits: [hit] })
+    .mockResolvedValueOnce(list)
+    .mockResolvedValueOnce(results)
     .mockResolvedValueOnce(window)
-    .mockResolvedValueOnce({ note, source: board });
+    .mockResolvedValueOnce(promotion);
   const commands = notebook.createNotebookCommands({ request }, session_id);
   expect(await commands.listSources()).toMatchObject([{ page_count: 3 }]);
   expect(await commands.searchSources("ARR", { sourceIds: [] })).toEqual([]);

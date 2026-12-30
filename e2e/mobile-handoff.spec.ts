@@ -1,7 +1,8 @@
 import { postFixture, scopeSessionList } from "./fixture-controls";
-import { createServer } from "node:http";
+import { handoffReceiver } from "./wire";
 import { expect, test } from "@playwright/test";
 import {
+  submitWithEnter,
   messageBox,
   connectionForm,
   submitConnection,
@@ -31,8 +32,7 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
     .click();
   const composer = messageBox(desktop);
   await expect(composer).toBeEnabled();
-  await composer.fill("Request approval fixture");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Request approval fixture");
   const approval = desktop.getByRole("dialog", { name: "Run product checks?" });
   await expect(approval).toBeVisible();
   await desktop
@@ -106,20 +106,7 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
   page,
   baseURL,
 }) => {
-  // A real loopback receiver, not a route that suppresses credential traffic.
-  let receivedToken = false;
-  const receiver = createServer((_, response) => response.writeHead(404).end());
-  receiver.on("upgrade", (request, socket) => {
-    const url = new URL(request.url!, "http://receiver.test");
-    receivedToken ||= url.searchParams.get("token") === TOKEN;
-    socket.destroy();
-  });
-  await new Promise<void>((resolve) =>
-    receiver.listen(0, "127.0.0.1", resolve),
-  );
-  const address = receiver.address();
-  if (!address || typeof address === "string")
-    throw new Error("No receiver port");
+  const receiver = await handoffReceiver(TOKEN);
   try {
     await connect(page, "/?view=remote", TOKEN);
     await expect(
@@ -128,7 +115,7 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
     const url = new URL(page.url());
     url.hash = new URLSearchParams({
       handoff: JSON.stringify({
-        endpoint: `http://127.0.0.1:${address.port}`,
+        endpoint: receiver.endpoint,
         folders: ["/srv/private"],
       }),
     }).toString();
@@ -150,7 +137,7 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
     const socket = await opening;
     // The receiver has processed the upgrade before the browser sees it close.
     await expect.poll(() => socket.isClosed()).toBe(true);
-    expect(receivedToken).toBe(false);
+    expect(receiver.receivedToken()).toBe(false);
     expect(new URL(socket.url()).host).toBe(new URL(baseURL!).host);
 
     // An operator selecting a different server must not import its paths there.
@@ -160,9 +147,6 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
       page.getByRole("region", { name: "Watched folders" }),
     ).not.toContainText("/srv/private");
   } finally {
-    receiver.closeAllConnections();
-    await new Promise<void>((resolve, reject) =>
-      receiver.close((error) => (error ? reject(error) : resolve())),
-    );
+    await receiver.close();
   }
 });

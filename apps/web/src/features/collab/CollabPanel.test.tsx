@@ -1,83 +1,55 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import {
-  BoardSection,
-  PeersSection,
-  TreeCheckpointsSection,
-} from "./CollabPanel.tsx";
+import { renderToStaticMarkup as render } from "react-dom/server";
+import { expect, it } from "vitest";
+import * as panel from "./CollabPanel.tsx";
+import * as data from "../../../../../test-fixtures/collab.ts";
 
-import {
-  peer,
-  task,
-  post,
-  nodes,
-  checkpoint,
-  extension,
-  command,
-} from "../../../../../test-fixtures/collab.ts";
 const noop = () => undefined;
-const controls = { canWrite: true, busy: false };
-describe("CollabPanel views", () => {
-  it("renders peers with worktree branch and status controls", () => {
-    const html = renderToStaticMarkup(
-      <PeersSection
-        peers={[peer]}
-        {...controls}
-        onSpawn={noop}
-        onSend={noop}
-        onClose={noop}
-        onReopen={noop}
-      />,
-    );
-    expect(html).toContain("@auditor");
-    expect(html).toContain("octos/peer-auditor");
-    expect(html).toContain("Verified auth.rs");
-    expect(html).toContain("Spawn");
-  });
+const actions = {
+  busy: false,
+  turnRunning: false,
+  onSpawn: noop,
+  onSend: noop,
+  onClose: noop,
+  onReopen: noop,
+  onPost: noop,
+  onCreateTask: noop,
+  onClaimTask: noop,
+  onCompleteTask: noop,
+  onSwitchBranch: noop,
+  onRestoreCheckpoint: noop,
+  onInsertCommand: noop,
+};
 
-  it("renders blackboard tasks (CAS revision) and posts (@mentions + OASP anchor)", () => {
-    const html = renderToStaticMarkup(
-      <BoardSection
-        tasks={[task]}
-        posts={[post]}
-        {...controls}
-        onPost={noop}
-        onCreateTask={noop}
-        onClaimTask={noop}
-        onCompleteTask={noop}
-      />,
+it.each([true, false])(
+  "shows collaboration records with canWrite=%s and only offers authorized actions",
+  (canWrite) => {
+    const props = { ...actions, canWrite };
+    const peers = render(<panel.PeersSection {...data.directory} {...props} />);
+    const board = render(<panel.BoardSection {...data.boardView} {...props} />);
+    const tree = render(
+      <panel.TreeCheckpointsSection {...data.tree} {...props} />,
     );
-    expect(html).toContain("Fix divide-by-zero");
-    expect(html).toContain("r3");
-    expect(html).toContain("@fixer");
-    expect(html).toContain("anchor:anc_42");
-  });
-
-  it("renders session tree branches, checkpoints, and active extensions", () => {
-    const html = renderToStaticMarkup(
-      <TreeCheckpointsSection
-        nodes={nodes}
-        activeLeafId={nodes[0]!.id}
-        checkpoints={[checkpoint]}
-        extensions={[extension]}
-        commands={[command]}
-        {...controls}
-        turnRunning={false}
-        onSwitchBranch={noop}
-        onRestoreCheckpoint={noop}
-        onInsertCommand={noop}
-      />,
-    );
-    expect(html).toContain("active leaf");
-    expect(html).toContain("sibling branch");
-    expect(html).toContain("Tried middleware split");
-    expect(html).toContain("Auto-summarize abandoned branch");
-    expect(html).toContain("Inject summary into new branch");
-    expect(html).toContain("/audit &lt;file&gt;");
-    expect(html).toContain("Insert /audit");
-    expect(html).toContain("2 files changed");
-    expect(html).toContain("Restore files");
-    expect(html).toContain("policy_guard");
-    expect(html).toContain("ext_check");
-  });
-});
+    for (const value of ["@auditor", "octos/peer-auditor", "Verified auth.rs"])
+      expect(peers).toContain(value);
+    expect(peers.includes("Spawn")).toBe(canWrite);
+    for (const value of ["Fix divide-by-zero", "r3", "@fixer", "anchor:anc_42"])
+      expect(board).toContain(value);
+    for (const value of [
+      "active leaf",
+      "sibling branch",
+      "Tried middleware split",
+      "/audit &lt;file&gt;",
+      "2 files changed",
+      "policy_guard",
+      "ext_check",
+    ])
+      expect(tree).toContain(value);
+    for (const action of [
+      "Auto-summarize abandoned branch",
+      "Inject summary into new branch",
+      "Insert /audit",
+      "Restore files",
+    ])
+      expect(tree.includes(action)).toBe(canWrite);
+  },
+);

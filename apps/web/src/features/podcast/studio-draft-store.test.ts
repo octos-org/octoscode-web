@@ -1,21 +1,25 @@
 import {
   podcast as script,
   video as scene,
+  partial,
+  scope,
+  sessionId,
+  launchDialogue,
 } from "../../test-fixtures/studio.ts";
 import { expect, it } from "vitest";
 import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import * as drafts from "./studio-draft-store.ts";
+const {
+  beginDraftTransaction: begin,
+  updateDraftTransactionPreview: preview,
+  commitDraftTransaction: commit,
+  rollbackDraftTransaction: rollback,
+} = drafts;
 
-const original = { ...script, sessionId: "studio-podcast-11111111" };
+const original = { ...script, sessionId };
 
 it("isolates drafts by kind, endpoint, profile and workspace, including on clear", () => {
   const storage = new MemoryStorage();
-  const scope: drafts.StudioDraftScope = {
-    kind: "podcast",
-    endpoint: "https://core.test",
-    profileId: "default",
-    workspaceRoot: "/work",
-  };
   const video = { ...scope, kind: "video" as const };
   const read = (s: drafts.StudioDraftScope) =>
     drafts.readScopedStudioDraft(s, storage);
@@ -41,7 +45,7 @@ it("previews a new draft without overwriting the committed script on cancel or f
     title: "New",
     notes: [{ title: "N1", markdown: "New facts" }],
   };
-  const started = drafts.beginDraftTransaction(initial, {
+  const started = begin(initial, {
     txId: "tx",
     nextTitle: "Updated",
     nextNoteContext: next,
@@ -54,17 +58,12 @@ it("previews a new draft without overwriting the committed script on cancel or f
     content: "",
     noteContext: next,
   });
-  const partial = "Host A: Half-streamed...";
-  const streaming = drafts.updateDraftTransactionPreview(
-    started,
-    "tx",
-    partial,
-  );
+  const streaming = preview(started, "tx", partial);
   expect(drafts.visibleStudioDraft(streaming).content).toBe(partial);
   expect(streaming.committed).toEqual(original);
 
   // Cancellation or a provider error restores the whole committed snapshot.
-  const restored = drafts.rollbackDraftTransaction(streaming, "tx");
+  const restored = rollback(streaming, "tx");
   expect(restored).toEqual(initial);
   expect(drafts.visibleStudioDraft(restored)).toEqual(script);
 });
@@ -74,27 +73,25 @@ it("only commits the latest transaction and supports undo and manual edits", () 
     title: "V1",
     content: script.content,
   });
-  const first = drafts.beginDraftTransaction(base, {
+  const first = begin(base, {
     txId: "old",
     nextTitle: "V2",
   });
   // The new request supersedes the first before it finishes.
-  const live = drafts.beginDraftTransaction(first, {
+  const live = begin(first, {
     txId: "new",
     nextTitle: "Final",
   });
   // Late preview, commit and rollback must all be ignored.
-  expect(drafts.updateDraftTransactionPreview(live, "old", "stale")).toBe(live);
-  expect(drafts.rollbackDraftTransaction(live, "old")).toBe(live);
-  expect(drafts.commitDraftTransaction(live, "old", { content: "late" })).toBe(
-    live,
-  );
+  expect(preview(live, "old", "stale")).toBe(live);
+  expect(rollback(live, "old")).toBe(live);
+  expect(commit(live, "old", { content: "late" })).toBe(live);
 
   const result = {
-    content: "Host A: New\nHost B: Updated",
+    content: launchDialogue,
     sessionId: "studio-podcast-new",
   };
-  const saved = drafts.commitDraftTransaction(live, "new", result);
+  const saved = commit(live, "new", result);
   expect(saved.pending).toBeNull();
   expect(saved.committed).toEqual({
     ...result,

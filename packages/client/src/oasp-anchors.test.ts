@@ -1,33 +1,15 @@
-import { usage } from "../../../test-fixtures/hydrate.ts";
+import {
+  session_id,
+  listed,
+  fork,
+  boundary_id,
+} from "../../../test-fixtures/hydrate.ts";
 import { httpResponses } from "../tests/fixtures/http.ts";
 import { expect, it } from "vitest";
 import { createOaspAnchorCommands } from "./oasp-anchors.ts";
-import { parseSessionHydrateResult } from "./hydrate.ts";
 
 const endpoint = "ws://127.0.0.1:18765/api/ui-protocol/ws";
-const boundary_id = usage.semantic_boundary_id;
-const anchor = {
-  boundary_id,
-  token_pos: 261120,
-  tier: "l1",
-  kind: "reasoning_cut",
-  auto_detected: true,
-};
-
 it("authenticates all semantic anchor operations and propagates server errors", async () => {
-  const session_id = "web-1";
-  const listed = { available: true, semantic_v1: true, anchors: [anchor] };
-  const fork = {
-    ok: true,
-    boundary_id,
-    engine_ctx_id: "ctx_fork_1",
-    session: {
-      session_id: "web-fork-1",
-      profile_id: "local",
-      workspace_root: "/tmp/ws",
-      title: "Research · " + boundary_id,
-    },
-  };
   const { fetch, requests } = httpResponses(
     Response.json(listed),
     Response.json({ ok: true, already_resident: false }),
@@ -57,23 +39,4 @@ it("authenticates all semantic anchor operations and propagates server errors", 
   await expect(anonymous.drop(session_id, "missing_anchor")).rejects.toThrow(
     "anchor not found",
   );
-});
-
-it("preserves semantic KV usage on hydrated v3-slim messages", () => {
-  const result = parseSessionHydrateResult({
-    session: { session_id: "web-1" },
-    messages: [
-      {
-        id: "m1",
-        seq: 1,
-        role: "assistant",
-        content: "Done.",
-        created_at: "2026-12-26T12:00:00Z",
-        turn_id: "t1",
-        usage,
-      },
-    ],
-    turn_state: { running: false },
-  });
-  expect(result?.messages?.[0]?.usage).toEqual(usage);
 });

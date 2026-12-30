@@ -14,23 +14,13 @@ import {
   selectedSessionId,
   sendPrompt,
 } from "./sessions";
-import { observeFrames, type WireFrame } from "./turn-observers";
+import { observeFrames, requiredId } from "./turn-observers";
 
 const APPROVAL_TITLE = "Run product checks?";
 const QUESTION_TITLE = "Choose verification depth";
 
 const promptQueue = (page: Page) =>
   page.getByRole("region", { name: "Queued prompts" });
-
-type Frames = ReturnType<typeof observeFrames>;
-
-/** Every approval/respond and user_question/respond frame sent, in order. */
-const responds = (frames: Frames): WireFrame[] =>
-  frames.sent.filter(
-    (frame) =>
-      frame.method === "approval/respond" ||
-      frame.method === "user_question/respond",
-  );
 
 async function injectScopeProbe(
   request: APIRequestContext,
@@ -44,12 +34,6 @@ async function injectScopeProbe(
   await expect(page.getByText(`Scope ownership barrier: ${event}`, { exact: true }),).toBeVisible();
 }
 
-function requiredId(value: unknown): string {
-  if (typeof value !== "string" || !value)
-    throw new Error("Missing interaction identity");
-  return value;
-}
-
 test("rejects same-base foreign-topic approval and terminal traffic without settling or poisoning the ordinary owner", async ({
   page,
   request,
@@ -58,8 +42,8 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   await connectAndStartWorkspace(page, "/srv/work/topic-scope-approval");
   await expect(composer(page)).toBeEnabled();
   await sendPrompt(page, "Topic scope approval fixture");
-  await expect.poll(() => probe.calls("turn/start").length).toBe(1);
-  const owner = probe.calls("turn/start")[0]!.params;
+  await expect.poll(() => probe.startParams().length).toBe(1);
+  const owner = probe.startParams()[0]!;
   const sessionId = requiredId(owner?.session_id);
   const turnId = requiredId(owner?.turn_id);
   expect(sessionId).not.toContain("#");
@@ -74,8 +58,8 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   await injectScopeProbe(request, page, sessionId, "foreign-request");
   await expect(foreignDialog).toHaveCount(0);
   await expect(ownerDialog).toHaveCount(0);
-  expect(responds(probe)).toHaveLength(0);
-  expect(probe.calls("turn/start")).toHaveLength(1);
+  expect(probe.responses()).toHaveLength(0);
+  expect(probe.startParams()).toHaveLength(1);
 
   await injectScopeProbe(request, page, sessionId, "owner-request");
   await expect(ownerDialog).toBeVisible();
@@ -90,23 +74,21 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   await expect(ownerDialog).toBeVisible();
   // The interaction replaces the composer/queue preview while it is open;
   // wire admission and the later valid-owner drain prove queue ownership.
-  expect(probe.calls("turn/start")).toHaveLength(1);
+  expect(probe.startParams()).toHaveLength(1);
   expect(probe.calls("session/hydrate")).toHaveLength(hydrationCount);
-  expect(responds(probe)).toHaveLength(0);
+  expect(probe.responses()).toHaveLength(0);
 
   await ownerDialog.getByRole("button", { name: /Allow once/ }).click();
   await expect(ownerDialog).toHaveCount(0);
-  await expect.poll(() => probe.calls("turn/start").length).toBe(2);
-  const answered = responds(probe);
-  expect(answered).toHaveLength(1);
-  expect(answered[0]!.method).toBe("approval/respond");
-  expect(answered[0]!.params).toMatchObject({
-    session_id: sessionId,
-    approval_id: `approval-${turnId}`,
-  });
+  await expect.poll(() => probe.startParams().length).toBe(2);
+  const answered = probe.responses();
+  const grant = { session_id: sessionId, approval_id: `approval-${turnId}` };
+  expect(answered).toMatchObject([
+    { method: "approval/respond", params: grant },
+  ]);
   expect(answered[0]!.params).not.toHaveProperty("topic");
-  expect(probe.calls("turn/start")[1]!.params!.session_id).toBe(sessionId);
-  expect(probe.calls("turn/start")[1]!.params!.turn_id).not.toBe(turnId);
+  expect(probe.startParams()[1]!.session_id).toBe(sessionId);
+  expect(probe.startParams()[1]!.turn_id).not.toBe(turnId);
   await expect(
     page.locator(".entry-assistant").filter({
       hasText: "Completed with pnpm check and all tests passing.",
@@ -118,12 +100,9 @@ test("rejects same-base foreign-topic approval and terminal traffic without sett
   const foreignRequests = probe
     .events("approval/requested")
     .filter((frame) => frame.params?.topic === "foreign-routing-topic");
-  expect(foreignRequests).toHaveLength(1);
-  expect(foreignRequests[0]!.params).toMatchObject({
-    session_id: sessionId,
-    turn_id: turnId,
-    approval_id: `approval-${turnId}`,
-  });
+  expect(foreignRequests).toMatchObject([
+    { params: { ...grant, turn_id: turnId } },
+  ]);
 });
 
 // Capture each pending question before answering B, A and C, so a session
@@ -149,19 +128,9 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
     await expect(sessions).toHaveCount(count);
     await sendPrompt(page, "Request question fixture");
     await expect(questionDialog).toBeVisible();
-    const fresh = () =>
-      frames
-        .events("user_question/requested")
-        .find(
-          ({ params }) =>
-            typeof params?.question_id === "string" &&
-            !seen.has(params.question_id),
-        );
+    const fresh = () => frames.nextQuestion(seen);
     await expect.poll(fresh).toBeDefined();
-    const params = fresh()!.params!;
-    const sessionId = requiredId(params.session_id);
-    const turnId = requiredId(params.turn_id);
-    const questionId = requiredId(params.question_id);
+    const { sessionId, turnId, questionId } = fresh()!;
     const owners = frames
       .startParams()
       .filter(
@@ -178,14 +147,14 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
   // parked before any answer.
   for (const field of ["title", "sessionId", "questionId", "turnId"] as const)
     expect(new Set([a, b, c].map((item) => item[field])).size).toBe(3);
-  expect(responds(frames)).toHaveLength(0);
+  expect(frames.responses()).toHaveLength(0);
 
   // Switching alone must not answer, cancel, interrupt, or emit a response.
   for (const title of [a.title, b.title, c.title, a.title]) {
     await selectSession(sidebar, title);
     await expect(questionDialog).toHaveCount(1);
   }
-  expect(responds(frames)).toHaveLength(0);
+  expect(frames.responses()).toHaveLength(0);
   expect(frames.calls("turn/interrupt")).toHaveLength(0);
 
   const answerQuestion = async (expected: typeof a) => {
@@ -197,7 +166,7 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
     // Exactly one outgoing respond for THIS question, naming ITS Session.
     const respondsTo = () =>
       frames
-        .calls("user_question/respond")
+        .questionResponses()
         .filter((frame) => frame.params?.question_id === expected.questionId);
     await expect.poll(() => respondsTo().length).toBe(1);
     const request = respondsTo()[0]!;
@@ -226,13 +195,11 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
   // one of the three requests got its own correlated ACK (no shared id).
   await expect
     .poll(() =>
-      frames
-        .calls("user_question/respond")
-        .map((frame) => frame.params?.question_id),
+      frames.questionResponses().map((frame) => frame.params?.question_id),
     )
     .toEqual([b.questionId, a.questionId, c.questionId]);
   const acked = frames
-    .calls("user_question/respond")
+    .questionResponses()
     .filter((frame) => frames.replyTo(frame)?.result);
   expect(new Set(acked.map((frame) => frame.id)).size).toBe(3);
 

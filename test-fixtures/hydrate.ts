@@ -71,3 +71,59 @@ export const usage = {
   semantic_anchor_count: 23,
   tok_per_s: 99.7,
 };
+
+/** A user/assistant pair in a Core history page. The last answer may be missing after an interrupt. */
+export function historyTurn(
+  turn_id: string,
+  prompt: string,
+  reply?: string,
+  firstSeq = 1,
+) {
+  const messages = [message(firstSeq, "user", prompt, { turn_id })];
+  if (reply !== undefined)
+    messages.push(message(firstSeq + 1, "assistant", reply, { turn_id }));
+  const state = reply === undefined ? "interrupted" : "completed";
+  return { messages, turn: { turn_id, state } };
+}
+
+/** Native anchor metadata and its corresponding slim assistant message. */
+export const boundary_id = usage.semantic_boundary_id;
+const anchor = {
+  boundary_id,
+  token_pos: 261120,
+  tier: "l1",
+  kind: "reasoning_cut",
+  auto_detected: true,
+};
+
+export const session_id = "web-1";
+export const listed = { available: true, semantic_v1: true, anchors: [anchor] };
+export const fork = {
+  ok: true,
+  boundary_id,
+  engine_ctx_id: "ctx_fork_1",
+  session: {
+    session_id: "web-fork-1",
+    profile_id: "local",
+    workspace_root: "/tmp/ws",
+    title: "Research · " + boundary_id,
+  },
+};
+
+export function slimMessage(usageDetails = usage) {
+  return {
+    session: { session_id },
+    messages: [
+      {
+        id: "m1",
+        seq: 1,
+        role: "assistant",
+        content: "Done.",
+        created_at: "2026-12-26T12:00:00Z",
+        turn_id: "t1",
+        usage: usageDetails,
+      },
+    ],
+    turn_state: { running: false },
+  };
+}

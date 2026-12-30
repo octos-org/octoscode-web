@@ -1,4 +1,9 @@
-import { message } from "../../../../../test-fixtures/hydrate.ts";
+import { deferred } from "../../test-fixtures/deferred.ts";
+import {
+  ActiveSessionRuntime,
+  type ActiveSessionRuntimeEvent,
+} from "./active-session-runtime.ts";
+import { historyTurn } from "../../../../../test-fixtures/hydrate.ts";
 import { SessionTransport } from "./session-transport-fixture.ts";
 import { expect } from "vitest";
 import {
@@ -64,19 +69,15 @@ export function turnHistory(
   prompt: string,
   reply?: string,
 ) {
-  const messages = [message(1, "user", prompt, { turn_id })];
-  if (reply !== undefined)
-    messages.push(message(2, "assistant", reply, { turn_id }));
+  const { messages, turn } = historyTurn(turn_id, prompt, reply);
   return hydrate(sessionId, {
     cursor: { stream: sessionId, seq },
-    turns: [
-      { turn_id, state: reply === undefined ? "interrupted" : "completed" },
-    ],
+    turns: [turn],
     messages,
   });
 }
 
-export { deferred } from "../../test-fixtures/deferred.ts";
+export { deferred };
 
 export class PooledClient extends SessionTransport {
   readonly calls: string[] = [];
@@ -216,6 +217,61 @@ export function sessionConfig(sessionId: string): SessionConnectionInput {
     profileId: "coding",
     cwd: "/srv/project",
   };
+}
+
+/** Authenticate with stale session hints, then adopt the confirmed candidate. */
+export async function active(hydrated: SessionHydrateResult) {
+  const { session_id } = hydrated;
+  const reconnect = new PooledClient("idle");
+  const candidate = new PooledClient();
+  const clients = [new PooledClient("idle"), reconnect];
+  const runtime = new ActiveSessionRuntime({
+    createClient: () => {
+      const client = clients.shift();
+      if (!client) throw new Error("unexpected client request");
+      return client;
+    },
+    validateServerCapabilities: requireCaps,
+    validateSessionCapabilities: requireCaps,
+    random: () => 0.5,
+  });
+  const events: ActiveSessionRuntimeEvent<PooledClient>[] = [];
+  runtime.subscribeEvents((event) => events.push(event));
+  const connection = {
+    endpoint: " https://octos.example.test ",
+    token: " secret ",
+  };
+  const expected = await runtime.authenticate({
+    ...connection,
+    sessionId: " stale-session-hint ",
+    profileId: " stale-profile ",
+    cwd: " /stale/workspace ",
+  });
+  if (!expected) throw new Error("missing authority");
+  const opened = candidate.openedFor(session_id);
+  runtime.adoptCandidate({
+    expected,
+    config: { ...sessionConfig(session_id), ...connection },
+    candidate: { client: candidate, opened, hydrated, notifications: [] },
+  });
+  events.length = 0;
+  return { runtime, events, candidate, reconnect };
+}
+
+export function lossy(session_id: string, dropped_count: number) {
+  return {
+    jsonrpc: "2.0" as const,
+    method: CORE_UI_METHODS.REPLAY_LOSSY,
+    params: { session_id, dropped_count },
+  };
+}
+
+export async function replay(hydrated: SessionHydrateResult, dropped: number) {
+  const session = await active(hydrated);
+  const recovery = deferred<SessionHydrateResult>();
+  session.candidate.hydratedFor = () => recovery.promise;
+  session.candidate.emit(lossy(hydrated.session_id, dropped));
+  return { ...session, recovery };
 }
 
 export function harness(
@@ -452,4 +508,32 @@ export function startsFor(client: PooledClient, sessionId: string) {
 
 export function rows(record: SessionRecord<PooledClient>) {
   return record.timeline.map(({ id, body }) => [id, body]);
+}
+
+/** Core can also scope the projection stream by workspace. */
+export function workspaceSessions() {
+  const h = harness({ presentation: true });
+  const defaults = h.client.openedFor;
+  h.client.openedFor = (id, cwd = "") => ({
+    ...defaults(id),
+    workspace_root: cwd,
+    session_ref: cwd,
+    cursor: { stream: cwd, seq: 1 },
+  });
+  h.client.hydratedFor = (id, ref = "") =>
+    hydrate(id, { cursor: { stream: ref, seq: 1 } });
+
+  return h;
+}
+export function awaitingApproval(
+  sessionId: string,
+  turn_id: string,
+  request: ReturnType<typeof approvalRequested>,
+  seq: number,
+) {
+  return hydrate(sessionId, {
+    cursor: { stream: sessionId, seq },
+    turns: [{ turn_id, thread_id: turn_id, state: "active" }],
+    pending_approvals: [request.params],
+  });
 }

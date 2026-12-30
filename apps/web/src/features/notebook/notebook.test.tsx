@@ -1,14 +1,16 @@
-import { notebookState } from "../../test-fixtures/notebook.ts";
+import {
+  notebookState,
+  actions,
+  grounding,
+} from "../../test-fixtures/notebook.ts";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ComponentProps, ComponentPropsWithoutRef } from "react";
+import type { ComponentPropsWithoutRef } from "react";
 import {
   board,
-  citation,
   citations,
   sources,
 } from "../../../../../test-fixtures/notebook.ts";
-import { CitationChip } from "./CitationChip.tsx";
 import { CitationStrip } from "./CitationStrip.tsx";
 import { decorateCitationChildren } from "./citation-text.tsx";
 import { GroundingBar } from "./GroundingBar.tsx";
@@ -20,28 +22,9 @@ const CustomCode = (props: ComponentPropsWithoutRef<"code">) => (
   <code {...props} />
 );
 
-function bar(props: Partial<ComponentProps<typeof GroundingBar>>) {
-  const notebook = notebookState();
-  const count = (props.sources ?? notebook.sources).length;
-  const defaults = {
-    mode: notebook.groundingMode,
-    sources: notebook.sources,
-    selectedCount: count,
-    totalCount: count,
-    noteCount: 0,
-    onModeChange: noop,
-    onOpenSources: noop,
-    onOpenNotes: noop,
-  };
-  return render(<GroundingBar {...defaults} {...props} />);
-}
-
+const bar = (props: Parameters<typeof grounding>[0]) =>
+  render(<GroundingBar {...grounding(props)} />);
 function guide(items: typeof sources) {
-  const actions = {
-    onAskQuestion: noop,
-    onGeneratePreset: noop,
-    onOpenSources: noop,
-  };
   return render(
     <NotebookGuide
       notebook={notebookState(items)}
@@ -68,6 +51,7 @@ describe("Enterprise NotebookLM UI components", () => {
     const html = render(<p>{decorated}</p>);
     expect(html).toContain('aria-label="Open citation 1: Q3-Board-Pack.pdf"');
     expect(html).toContain('aria-label="Open citation 2: Security-Policy.md"');
+    expect(html).toContain(">1</button>");
     expect(html).toContain("[99]");
     expect(html).toContain("<code>arr[1]</code>");
     expect(html).toContain("unzip -p a.pptx | grep [1]");
@@ -75,8 +59,6 @@ describe("Enterprise NotebookLM UI components", () => {
   });
 
   it("renders accessible semantic CitationStrip (ul/li/button) and CitationChip", () => {
-    const chip = render(<CitationChip citation={citation} />);
-    expect(chip).toContain(">1</button>");
     const list = render(<CitationStrip citations={citations} />);
     for (const item of ["<ul", "<li", board.title, "p. 2", "Line 12"])
       expect(list).toContain(item);
@@ -124,8 +106,16 @@ describe("Enterprise NotebookLM UI components", () => {
 
     const populatedGuide = guide(sources);
     expect(populatedGuide).toContain("Quick Studio");
-    expect(populatedGuide).toContain("Briefing Doc");
+    for (const preset of STUDIO_PRESETS.slice(0, 4))
+      expect(populatedGuide).toContain(preset.title);
     expect(populatedGuide).toContain("2 of 2 sources active");
-    expect(STUDIO_PRESETS.length).toBe(6);
+    expect(STUDIO_PRESETS.map((p) => p.id)).toEqual([
+      "briefing",
+      "study_guide",
+      "faq",
+      "timeline",
+      "comparison",
+      "deck_outline",
+    ]);
   });
 });

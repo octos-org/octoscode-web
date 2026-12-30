@@ -1,9 +1,8 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import {
   parseMcpConnectorMutation as mutation,
   parseMcpOAuthStart as parseStart,
   parseRuntimeMcp,
-  createInventoryCommands,
   supportsMcpConnectorManagement as manageable,
 } from "../src/inventory.ts";
 import {
@@ -12,7 +11,6 @@ import {
   MCP_CONNECTOR_METHODS as manage,
 } from "../src/inventory-methods.ts";
 import { APPUI_SKILL_METHODS as skill } from "../src/skill-methods.ts";
-import { createSkillCommands } from "../src/skills.ts";
 import { makeCaps } from "./fixtures/caps.ts";
 import {
   started,
@@ -23,37 +21,27 @@ import {
   revoked,
 } from "../../../test-fixtures/connectors.ts";
 
-import {
-  profile_id,
+import * as server from "./fixtures/inventory.ts";
+const {
   session_id,
-  management,
+  profile_id,
+  scope,
   methods,
   signIn,
   inventory,
-} from "./fixtures/inventory.ts";
-const scope = { session_id, profile_id };
+  management,
+  empty,
+  summary,
+  failedServer,
+} = server;
 const parse = (value: unknown) =>
   parseRuntimeMcp(value, session_id, profile_id);
-const failedServer = { id, status: "failed", tool_count: 0, tools: [] };
-
 const target = { session_id, connector_id: id };
-const summary = { connected: 0, connecting: 0, failed: 0, disabled: 0 };
-const empty = { ...scope, servers: [], summary };
 const url = "https://docs.example/mcp";
 const unadvertised = "not advertised";
 
 it("only reads slim profile inventory before opening a session", async () => {
-  const caps = makeCaps({
-    methods: [status.MCP, skill.SLIM_LIST, skill.SLIM_REMOVE, manage.CREATE],
-  });
-  const request = vi
-    .fn()
-    .mockResolvedValueOnce({ connectors: [] })
-    .mockResolvedValueOnce({ skills: [] });
-  const open = (slim: boolean) =>
-    createInventoryCommands({ request }, "", "", caps, slim);
-  const api = open(true);
-  const skills = createSkillCommands({ request }, "", caps);
+  const { api, skills, request, open } = server.unopened();
   expect((await api.mcp()).servers).toEqual([]);
   expect(await skills.list()).toEqual([]);
   await expect(api.createHttpConnector("search", url)).rejects.toThrow(
@@ -68,27 +56,8 @@ it("only reads slim profile inventory before opening a session", async () => {
 });
 
 it("projects management status without connector configuration or secrets", () => {
-  const safe = {
-    id,
-    status: "disabled",
-    enabled: false,
-    authorization: "required",
-    tools: [],
-  };
-  const server = {
-    ...safe,
-    tool_count: 0,
-    url: "https://private.example",
-    config: { client_secret: "secret-token" },
-    access_token: "secret-token",
-  };
-  const row = {
-    ...scope,
-    servers: [server],
-    summary: { ...summary, disabled: 1 },
-  };
-  const result = parse(row);
-  expect(result?.servers).toEqual([{ ...safe, toolCount: 0 }]);
+  const result = parse(server.disabledRow);
+  expect(result?.servers).toEqual([{ ...server.safe, toolCount: 0 }]);
   expect(JSON.stringify(result)).not.toMatch(/private\.example|secret-token/);
 });
 
@@ -111,19 +80,7 @@ it("rejects other profiles, malformed nullable fields and unsafe counts", () => 
 });
 
 it("checks advertised status methods and validates the response scope", async () => {
-  const request = vi.fn().mockResolvedValue({
-    ...empty,
-    profile_id: "wrong",
-    policy_id: "profile",
-    tools: [],
-  });
-  const read = (methods: string[]) =>
-    createInventoryCommands(
-      { request },
-      session_id,
-      profile_id,
-      makeCaps({ methods }),
-    );
+  const { request, read } = server.scopedInventory();
   await expect(read([]).tools()).rejects.toThrow(unadvertised);
   expect(request).not.toHaveBeenCalled();
   const tools = read([status.TOOLS]);
@@ -145,22 +102,8 @@ it("checks advertised status methods and validates the response scope", async ()
 });
 
 it("rejects chat grants for a different session or connector", async () => {
-  const features = ["approval.typed.v1", "mcp.chat_consent.v1"];
-  const access = "mcp/chat/set_access";
-  const methods = [
-    status.MCP,
-    access,
-    "mcp/chat/forget_tool",
-    "approval/respond",
-  ];
-  const { commands, request } = inventory(makeCaps({ features, methods }));
-  const connector_id = "sqlite";
-  const owner = { session_id, connector_id };
-  const response = {
-    ...owner,
-    chat_access: { enabled: true, always_allowed_tools: ["read_query"] },
-  };
-  const grant = () => commands.setChatConnectorAccess(connector_id, true);
+  const { commands, request, owner, response, access } = server.chatConsent();
+  const grant = () => commands.setChatConnectorAccess(owner.connector_id, true);
   for (const foreign of [{ session_id: "other" }, { connector_id: "other" }]) {
     request.mockResolvedValueOnce({ ...response, ...foreign });
     await expect(grant()).rejects.toThrow("wrong-scope");

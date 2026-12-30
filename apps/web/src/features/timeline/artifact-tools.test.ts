@@ -1,3 +1,4 @@
+import { report, root, site } from "../../../../../test-fixtures/workspace.ts";
 import { expect, it } from "vitest";
 import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
 import { row, turnEnd, write } from "../../test-fixtures/timeline.ts";
@@ -8,9 +9,6 @@ import {
 import { foldNotification } from "./model.ts";
 import { summarizeTurn } from "./turn-summary.ts";
 
-const root = "/work";
-const report = "research/asml-supply-chain/report.md";
-const site = "site/index.html";
 const upload = "up/abc123/report.pdf";
 const draft = ".octos/tmp/neways_section.md";
 const patch = ".octos/tmp/patch_report.py";
@@ -32,9 +30,8 @@ it.each([
 
 it("keeps deliverables even under a temporary workspace or its macOS alias", () => {
   const temp = "/tmp/live/workspace";
+  for (const path of [site, upload]) expect(scratch(path)).toBe(false);
   expect(scratch(report, root)).toBe(false);
-  expect(scratch(site)).toBe(false);
-  expect(scratch(upload)).toBe(false);
   expect(scratch(temp + "/" + site, temp)).toBe(false);
   expect(scratch("/private" + temp + "/" + report, temp)).toBe(false);
   expect(scratch(temp + "/" + draft, temp)).toBe(true);

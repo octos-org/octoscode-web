@@ -1,3 +1,8 @@
+import {
+  write,
+  offline,
+  onlineWrite,
+} from "../../../test-fixtures/permissions.ts";
 import { savedRoute, selection } from "./fixtures/routes.ts";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -5,23 +10,19 @@ import {
   OctosUiConnectionClosedError,
   OctosUiRequestTimeoutError,
 } from "../src/client.ts";
-import type { PermissionProfileSetParams } from "../src/types.ts";
+import {
+  permissionChange,
+  workspaceDiff,
+  exchanges,
+  approval,
+  question,
+  opened as openResult,
+  catalog as catalogResult,
+} from "./fixtures/product.ts";
 import fixture from "./fixtures/ui-protocol-v1.json";
 import * as wire from "./fixtures/socket-client.ts";
 
-const {
-  scope,
-  connectClient,
-  slimClient,
-  connectSocket,
-  reply,
-  sentFrames,
-  sentFrame,
-  receive,
-  textInput,
-} = wire;
-const permissionChange = fixture.permission_profile_set
-  .request as PermissionProfileSetParams;
+const { scope, connectClient, slimClient, textInput } = wire;
 const requestTimeoutMs = 50;
 
 afterEach(() => vi.useRealTimers());
@@ -30,8 +31,8 @@ it("never drops the requested network policy on slim servers", async () => {
   const { client, socket, answer } = await slimClient();
   const session_id = "s1";
   for (const update of [
-    { mode: "workspace_write", network: "allow" },
-    { mode: "danger_full_access", network: "deny" },
+    onlineWrite,
+    offline,
     { mode: "read_only", network: "allow" },
     { network: "allow" },
   ] as const) {
@@ -39,7 +40,7 @@ it("never drops the requested network policy on slim servers", async () => {
     await expect(result).rejects.toThrow("permission combination");
   }
   expect(socket.send).not.toHaveBeenCalled();
-  const update = { mode: "workspace_write", network: "deny" } as const;
+  const update = write;
   const pending = client.setPermissionProfile({ session_id, update });
   const frame = answer({ ok: true, profile: "sandbox" });
   expect(frame.params).toEqual({ session_id, profile: "sandbox" });
@@ -112,7 +113,7 @@ it.each([
     const socket = wire.createSocket();
     const client = wire.clientOver([socket]);
     const opening = phase === "opening";
-    if (!opening) await connectSocket(client, socket);
+    if (!opening) await wire.connectSocket(client, socket);
     const pending = opening
       ? client.connect()
       : client.resolveLaunch({ cwd: "/workspace/a" });
@@ -140,7 +141,7 @@ it("bounds a silent handshake and ignores late callbacks after retry", async () 
   await first;
   expect(client.status).toBe("error");
   expect(previous.close).toHaveBeenCalledOnce();
-  await connectSocket(client, socket);
+  await wire.connectSocket(client, socket);
   for (const event of ["open", "error", "close"])
     wire.lateEvent(previous, event);
   await vi.advanceTimersByTimeAsync(200);
@@ -159,20 +160,20 @@ it.each(["open", "close", "error", "message"])(
   async (event) => {
     const { previous, socket, client, errors, notifications } =
       wire.socketPair();
-    await connectSocket(client, previous);
+    await wire.connectSocket(client, previous);
     client.disconnect();
-    await connectSocket(client, socket);
+    await wire.connectSocket(client, socket);
     const pending = client.startTurn({ ...scope, input: [] });
     const settled = vi.fn();
     void pending.then(settled, settled);
-    const { id } = sentFrame(socket, 0);
+    const { id } = wire.sentFrame(socket, 0);
     wire.lateEvent(previous, event, id);
     await Promise.resolve();
     await Promise.resolve();
     expect(client.status).toBe("connected");
     for (const handler of [errors, notifications, settled])
       expect(handler).not.toHaveBeenCalled();
-    reply(socket, id, { current: true });
+    wire.reply(socket, id, { current: true });
     await expect(pending).resolves.toEqual({ current: true });
   },
 );
@@ -208,16 +209,8 @@ it("rejects malformed typed results instead of leaking unchecked JSON", async ()
 
   const pending = [
     client.openSession({ session_id: "s1" }),
-    client.respondApproval({
-      session_id: "s1",
-      approval_id: "a1",
-      decision: "approve",
-    }),
-    client.respondUserQuestion({
-      session_id: "s1",
-      question_id: "q1",
-      answers: [],
-    }),
+    client.respondApproval(approval),
+    client.respondUserQuestion(question),
     client.getLlmCatalog(),
     client.listTasks({ session_id: "s1" }),
     client.readSessionStatus("s1"),
@@ -227,11 +220,11 @@ it("rejects malformed typed results instead of leaking unchecked JSON", async ()
     client.listConfigCapabilities(),
     client.resolveLaunch(fixture.launch_resolve.request),
   ];
-  const frames = sentFrames(socket);
+  const frames = wire.sentFrames(socket);
   // Lazy result decoding must not defer request dispatch to a later turn.
   expect(frames).toHaveLength(pending.length);
   for (const frame of frames) {
-    reply(socket, frame.id, {});
+    wire.reply(socket, frame.id, {});
   }
 
   // Decoders can finish out of order. Observe all rejections together.
@@ -251,15 +244,13 @@ it("validates lazily loaded task and model results before resolving callers", as
 
   const tasks = client.listTasks({ session_id: "s1" });
   const catalog = client.getLlmCatalog();
-  const frames = sentFrames(socket);
+  const frames = wire.sentFrames(socket);
   expect(frames.map(({ method }) => method)).toEqual([
     "task/list",
     "profile/llm/catalog",
   ]);
-  reply(socket, frames[0]?.id, fixture.task_list.result);
-  reply(socket, frames[1]?.id, {
-    providers: [{ provider: "openai", default_models: ["gpt-x"] }],
-  });
+  wire.reply(socket, frames[0]?.id, fixture.task_list.result);
+  wire.reply(socket, frames[1]?.id, catalogResult);
 
   await expect(tasks).resolves.toEqual(fixture.task_list.result);
   const id = "openai";
@@ -274,7 +265,7 @@ it("preserves protocol errors and rejects pending work on disconnect", async () 
   const { client, socket, latest } = await connectClient();
   const failed = client.startTurn({ ...scope, input: [] });
   const error = { code: -32000, message: "rejected", data: { safe: true } };
-  receive(socket, { jsonrpc: "2.0", id: latest().id, error });
+  wire.receive(socket, { jsonrpc: "2.0", id: latest().id, error });
   await expect(failed).rejects.toMatchObject({
     name: "OctosUiProtocolError",
     ...error,
@@ -312,14 +303,11 @@ it("quarantines late responses after a request timeout", async () => {
 
 it("preserves a timed-out slim turn's alias through events and a late reply", async () => {
   vi.useFakeTimers();
-  const { client, errors, notifications, answer, notify } = await slimClient(
-    [],
-    { requestTimeoutMs },
-  );
-  const local = { session_id: "s1", turn_id: "client-uuid-1" };
+  const { errors, notifications, answer, notify, local, start } =
+    await wire.slowStart(1, requestTimeoutMs);
   const server = { session_id: "s1", turn_id: "trn_server_1" };
   // Notifications arrive after the local start request timed out.
-  await expire(client.startTurn({ ...local, input: textInput("Briefing") }));
+  await expire(start);
   const emit = (seq: number, method: string, id = server.turn_id) =>
     notify(method, wire.turnEvent("s1", id, seq, method));
   emit(1, "turn/started");
@@ -343,20 +331,11 @@ it.each([false, true])(
   "recovers interrupt identity after timeout (late start reply: %s)",
   async (late) => {
     vi.useFakeTimers();
-    const { client, socket, latest, answer } = await slimClient([], {
-      requestTimeoutMs,
-    });
-    const local = { session_id: "s2", turn_id: "client-uuid-2" };
+    const { client, socket, latest, answer, local, running, start } =
+      await wire.slowStart(2, requestTimeoutMs);
     const { session_id, turn_id } = local;
-    const running = (id: string) => ({
-      session_id,
-      running: true,
-      active_turn_id: id,
-    });
-    await expire(
-      client.startTurn({ ...local, input: textInput("Slow start") }),
-    );
-    const start = latest();
+    await expire(start);
+    const { id } = latest();
 
     // A different session is invalid. An idle snapshot means unknown, never completed.
     const mismatch = client.getTurnState(local);
@@ -377,7 +356,7 @@ it.each([false, true])(
       session_id,
       turn_id: late ? "trn_actual" : "trn_server_2",
     };
-    if (late) reply(socket, start.id, remote);
+    if (late) wire.reply(socket, id, remote);
     answer(running(late ? "trn_previous" : remote.turn_id));
     await expect(current).resolves.toMatchObject({
       ...local,
@@ -420,8 +399,7 @@ it("dispatches session open immediately and delivers notifications while its res
     await connectClient();
   const opened = client.openSession({ session_id: "s1" });
   expect(socket.send).toHaveBeenCalledTimes(1);
-  const { capabilities } = fixture.config_capabilities_list.result;
-  const result = { opened: { session_id: "s1", capabilities } };
+  const result = openResult;
   expect(answer(result).method).toBe("session/open");
   const notification = notify("progress/updated", {
     session_id: "s1",
@@ -434,14 +412,14 @@ it("dispatches session open immediately and delivers notifications while its res
 
 it("dispatches a cold-decoded mutation immediately and never replays it onto a replacement socket", async () => {
   const { previous: oldSocket, socket: newSocket, client } = wire.socketPair();
-  await connectSocket(client, oldSocket);
+  await wire.connectSocket(client, oldSocket);
 
   const mutation = client.setPermissionProfile(permissionChange);
   // An import may defer receipt decoding, never the authority-sensitive send.
   expect(oldSocket.send).toHaveBeenCalledTimes(1);
   const rejected = expect(mutation).rejects.toThrow();
   client.disconnect();
-  await connectSocket(client, newSocket);
+  await wire.connectSocket(client, newSocket);
   await rejected;
   expect(newSocket.send).not.toHaveBeenCalled();
   client.disconnect();
@@ -450,13 +428,6 @@ it("dispatches a cold-decoded mutation immediately and never replays it onto a r
 it("emits and validates authoritative product requests", async () => {
   const { socket, client } = await connectClient();
 
-  const { diff_preview_get: diff, launch_resolve: launch } = fixture;
-  const workspaceDiff = {
-    session_id: diff.request.session_id,
-    profile_id: "coding",
-  };
-  const config = { request: {}, ...fixture.config_capabilities_list };
-  const resume = { request: launch.request, result: launch.results.resume };
   const pending = [
     client.listPermissionProfiles(fixture.permission_profile_list.request),
     client.setPermissionProfile(permissionChange),
@@ -469,23 +440,12 @@ it("emits and validates authoritative product requests", async () => {
     client.resolveLaunch(fixture.launch_resolve.request),
   ];
   // Each recorded response is paired with the method and input that owns it.
-  const exchanges = [
-    ["permission/profile/list", fixture.permission_profile_list],
-    ["permission/profile/set", fixture.permission_profile_set],
-    ["diff/preview/get", fixture.diff_preview_get],
-    ["diff/workspace/get", { request: workspaceDiff, result: diff.result }],
-    ["session/list", fixture.session_list],
-    ["session/files.list", fixture.session_files_list],
-    ["session/delete", fixture.session_delete],
-    ["config/capabilities/list", config],
-    ["launch/resolve", resume],
-  ] as const;
-  const frames = sentFrames(socket);
+  const frames = wire.sentFrames(socket);
   expect(frames).toHaveLength(exchanges.length);
   for (const [index, [method, { request, result }]] of exchanges.entries()) {
     const frame = frames[index]!;
     expect(frame).toMatchObject({ method, params: request });
-    reply(socket, frame.id, result);
+    wire.reply(socket, frame.id, result);
   }
   await expect(Promise.all(pending)).resolves.toHaveLength(9);
 });
@@ -497,13 +457,13 @@ it("renames a session with session/title.set and validates the echo", async () =
   const renamed = client.setSessionTitle({ ...rename });
   const other = "coding:api:web-2";
   const malformed = client.setSessionTitle({ session_id: other, title: "x" });
-  const frames = sentFrames(socket);
+  const frames = wire.sentFrames(socket);
   expect(frames).toMatchObject([
     { method: "session/title.set", params: rename },
     { method: "session/title.set" },
   ]);
-  reply(socket, frames[0]!.id, { ...rename });
-  reply(socket, frames[1]!.id, { session_id: other });
+  wire.reply(socket, frames[0]!.id, { ...rename });
+  wire.reply(socket, frames[1]!.id, { session_id: other });
   await expect(renamed).resolves.toEqual(rename);
   await expect(malformed).rejects.toThrow();
   client.disconnect();
@@ -535,7 +495,7 @@ it("adds a model to its Octos 3.0 route and makes it the default", async () => {
   const models = ["glm-5.2", "glm-5.3"];
   const { has_api_key: _, ...upsert } = { ...saved, ...scope, models };
   expect(
-    sentFrames(socket).map(({ method, params }) => [method, params]),
+    wire.sentFrames(socket).map(({ method, params }) => [method, params]),
   ).toEqual([
     ["profile/llm/list", scope],
     ["profile/llm/upsert", { ...upsert, api_key: "key" }],

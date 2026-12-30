@@ -64,3 +64,21 @@ export const note = {
   citations: [],
   promoted_source_id: policy.id,
 };
+
+export function sourcePage() {
+  const { session_id } = board;
+  const window = {
+    session_id,
+    source_id: board.id,
+    source_title: board.title,
+    total_chunks: 3,
+    highlight_chunk_id: hit.chunk_id,
+    chunks: [hit],
+  };
+  return {
+    window,
+    list: { session_id, sources: [board] },
+    results: { session_id, query: "ARR", hits: [hit] },
+    promotion: { note, source: board },
+  };
+}

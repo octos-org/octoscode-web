@@ -10,14 +10,12 @@ export const peer = {
   status: "idle" as const,
   cwd: "/ws",
   worktree_branch: "octos/peer-auditor",
-
   model: "DeepSeek-V4.1-Flash",
   last_summary: "Verified auth.rs",
 };
 export const task = {
   ...board,
   id: "tsk_1",
-
   title: "Fix divide-by-zero",
   description: "Guard denominator",
   status: "open" as const,
@@ -79,4 +77,31 @@ export const command = {
   argument_hint: "<file>",
   source: "workspace",
   path: ".octos/commands/audit.md",
+};
+
+export const directory = { peers: [peer] };
+export const boardView = { tasks: [task], posts: [post] };
+export const tree = {
+  nodes,
+  activeLeafId: nodes[0]!.id,
+  checkpoints: [checkpoint],
+  extensions: [extension],
+  commands: [command],
+};
+export const handoff = {
+  board_id: post.board_id,
+  topic: post.topic,
+  body: post.body,
+};
+export const claim = {
+  board_id: task.board_id,
+  task_id: task.id,
+  expected_revision: task.revision,
+};
+export const branch = {
+  session_id,
+  target_message_id: nodes[1]!.id,
+  branch_summary: nodes[1]!.branch_summary!,
+  summarize: true,
+  inject_summary: true,
 };

@@ -1,6 +1,17 @@
-import { podcast, video } from "../../test-fixtures/studio.ts";
+import {
+  podcast,
+  video,
+  command,
+  sessionId as id,
+  recording,
+  incomplete,
+  interrupted,
+  errorMessage,
+  launchDialogue,
+  fenced,
+} from "../../test-fixtures/studio.ts";
 import { expect, it } from "vitest";
-import { row, tool, turnEnd } from "../../test-fixtures/timeline.ts";
+import { row, stage } from "../../test-fixtures/timeline.ts";
 import * as sessions from "../session/session-record-test-fixture.ts";
 import {
   extractPodcastDialogue as dialogue,
@@ -10,15 +21,10 @@ import {
 } from "./use-studio-agent.ts";
 
 it("normalizes mixed Chinese and English dialogue while leaving brainstorming alone", () => {
-  const script = `Host A: 星舰这次试飞最核心的突破是什么？
-Host B: 助推器成功回收，发射成本直接改写。
-Host A: 对，而且复用节奏一上来，近地轨道格局就变了。
-Host B: 一句话总结，航天正从手工作坊走向航班化。`;
-  const mixed = script
-    .replace("Host A: ", "- **主持人A**：")
-    .replace("Host B: ", "- **主持人B**：");
-  const fenced = "好的，已经按你的要求改写好了：\n```text\n" + mixed + "\n```";
-  expect(dialogue(fenced)).toMatchObject({ turnCount: 4, script });
+  expect(dialogue(fenced)).toMatchObject({
+    turnCount: 4,
+    script: launchDialogue,
+  });
   expect(
     dialogue("可以从发射成本、回收可靠性和长征十号方案对比三个角度切入。"),
   ).toBeNull();
@@ -31,27 +37,14 @@ it("strips labels and fences from MiniMax-H3 prompts", () => {
 });
 
 const script = podcast.content;
-const command = (text: string) => "User instruction:\n" + text;
 const empty = new Map();
+const first = (label: string) => new Map([["t1", label]]);
 
 it("projects only the final V2 assistant segment, with tool status and applied summary", () => {
-  const label = "更口语自然";
-  const appliedSummary = "已更新 2 轮双人脚本";
-  const id = "tool:t1:1";
-  const name = "workflow_run";
-  const body = "Searching 12 sources\nDone";
-  const entries = [
-    row("user", command(label)),
-    row("assistant", "我先查一下最新的调研资料。", { id: "assistant:t1:seg0" }),
-    tool(name, {}, { id, body }),
-    row("assistant", script, {
-      id: "assistant:t1:seg1",
-      textTerminal: "completed",
-    }),
-    turnEnd("t1", "completed"),
-  ];
-  const labels = new Map([["t1", label]]);
-  const summaries = new Map([["t1", appliedSummary]]);
+  const { entries, label, appliedSummary, id, name } = recording();
+  expect(stage(entries, { turnEnded: true }).isLive).toBe(false);
+  const labels = first(label);
+  const summaries = first(appliedSummary);
   const result = project(entries, null, labels, summaries, empty);
   const tools = [{ id, name, done: true, ok: true }];
   expect(result.messages).toHaveLength(2);
@@ -80,13 +73,7 @@ it("uses the legacy tool offset to slice a running single-row reply", () => {
 });
 
 it("reports interruption and failure without saving partial output", () => {
-  const errorMessage = "Upstream provider returned 502";
-  const entries = [
-    row("user", command("缩短一点")),
-    row("assistant", "Host A: 半截台词", { id: "assistant:t1:default" }),
-    turnEnd("t1", "interrupted", "This turn was stopped before it completed."),
-    turnEnd("t2", "failed", errorMessage),
-  ];
+  const entries = incomplete();
   const result = project(entries, null, empty, empty, empty);
   expect(result.turnOutcome("t1")).toMatchObject({
     status: "interrupted",
@@ -99,7 +86,7 @@ it("reports interruption and failure without saving partial output", () => {
   });
   // Interrupted partial output is excluded. Only the user message survives.
   expect(result.messages).toEqual([
-    { id: "u:t1", role: "user", text: "缩短一点" },
+    { id: "u:t1", role: "user", text: interrupted },
   ]);
 });
 
@@ -109,7 +96,7 @@ it("recovers Studio beside the selected chat and interrupts a follow-up independ
   const mainId = "web-8aa31606-7070-4e56-9926-baa465938a0d";
   const main = await sessions.open(h, mainId);
   manager.select(main.scope);
-  const id = "studio-podcast-a1b2c3d4";
+
   const studio = await sessions.open(h, id);
   const { controller } = studio;
   expect(isStudio(studio.scope.sessionId)).toBe(true);
@@ -135,7 +122,7 @@ it("recovers Studio beside the selected chat and interrupts a follow-up independ
   expect(recovered.map((r) => r.state)).toEqual(["rehydrated", "rehydrated"]);
   function outcome(turnId: string) {
     const active = controller.queueSnapshot().active?.turnId ?? null;
-    const labels = new Map([["t1", label]]);
+    const labels = first(label);
     return project(studio.timeline, active, labels, empty, empty).turnOutcome(
       turnId,
     );

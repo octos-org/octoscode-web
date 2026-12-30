@@ -1,41 +1,41 @@
+import {
+  profiles,
+  full as access,
+  offline as denied,
+  write,
+} from "../../../../../test-fixtures/permissions.ts";
 import { expect, it, vi } from "vitest";
 import { UI_PROTOCOL_V2 } from "@octos-org/octoscode-client/protocol";
 import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import * as defaults from "./session-defaults.ts";
 import * as permission from "./permission-default-gate.ts";
 
-const full = "danger_full_access";
+const full = access.mode;
 
 it("sends matching mode and network defaults and requires the server to confirm both", async () => {
-  const network = defaults.defaultNetworkForPermissionMode;
-  expect(network("read_only")).toBe("deny");
-  expect(network("workspace_write")).toBe("deny");
-  expect(network(full)).toBe("allow");
-
   const session_id = "s1";
-  const current = { mode: full, network: "allow" } as const;
-  const setPermissionProfile = vi.fn(async () => ({
-    session_id,
-    current,
-    applied: true,
-  }));
-  const client = { setPermissionProfile };
-  await permission.confirmPermissionDefault(client, session_id, {
-    mode: full,
-    network: network(full),
-  });
-  expect(setPermissionProfile).toHaveBeenCalledWith({
-    session_id,
-    update: current,
-  });
-  for (const mode of [full, "workspace_write"] as const) {
-    const update = { mode, network: "deny" } as const;
-    await expect(
-      permission.confirmPermissionDefault(client, session_id, update),
-    ).rejects.toThrow("did not apply");
+  for (const current of profiles) {
+    const result = { session_id, current, applied: true };
+    const setPermissionProfile = vi.fn(async () => result);
+    const confirm = (update: typeof current | typeof denied) =>
+      permission.confirmPermissionDefault(
+        { setPermissionProfile },
+        session_id,
+        update,
+      );
+    expect(defaults.defaultNetworkForPermissionMode(current.mode)).toBe(
+      current.network,
+    );
+    await confirm(current);
+    expect(setPermissionProfile).toHaveBeenCalledWith({
+      session_id,
+      update: current,
+    });
+    for (const choice of [denied, write])
+      if (choice !== current)
+        await expect(confirm(choice)).rejects.toThrow("did not apply");
   }
 });
-
 it("never broadens saved or pending offline choices on reload", () => {
   const storage = new MemoryStorage();
   const offline: defaults.SessionDefaults = {

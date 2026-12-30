@@ -5,16 +5,11 @@ import {
   OctosUiRequestTimeoutError,
 } from "@octos-org/octoscode-client";
 import type { NotebookTurnSelection } from "../notebook/use-notebook.ts";
-import { deferred } from "../../test-fixtures/deferred.ts";
-import { renderController } from "../../test-fixtures/connected-client.ts";
-
-function delayedStart(prompt: string) {
-  const start = deferred<void>();
-  const harness = renderController();
-  harness.start.mockReturnValueOnce(start.promise);
-  harness.controller.enqueuePrompt(prompt);
-  return { start, harness };
-}
+import {
+  renderController,
+  liveQuestion,
+  delayedStart,
+} from "../../test-fixtures/connected-client.ts";
 
 // The REAL queue-backed controller over a recording client: what is sent, in
 // what order, and who owns the live turn. Each case is a race that shipped or
@@ -26,15 +21,12 @@ function delayedStart(prompt: string) {
 // fail if a prompt could be sent twice, skipped, or sent over another turn.
 describe("queue-backed turn controller async authority", () => {
   it("restores rejected active-only text instead of starting a new turn", async () => {
-    const { controller, start, restore } = renderController({
-      canSteerActiveOnly: () => true,
+    const { controller, start, restore } = await liveQuestion({
       steer: async ({ markSent }) => {
         markSent();
         throw new OctosUiProtocolError(-32600, "turn ended");
       },
     });
-    controller.enqueuePrompt("question");
-    await Promise.resolve();
     const prompt = {
       turnId: "37972cea-5591-4a58-9061-6f6b15b8d260",
       text: "clarification",
@@ -47,23 +39,13 @@ describe("queue-backed turn controller async authority", () => {
   });
 
   it("moves only a chosen queued text into the exact live Notebook turn", async () => {
-    const selection: NotebookTurnSelection = {
-      groundingMode: "hybrid",
-      sourceIds: ["s"],
-    };
-    const received: string[] = [];
-    const { controller, activeTurnId, start, interrupt, pending } =
-      renderController({
-        notebookGrounding: () => selection,
-        canSteerActiveOnly: () => true,
-        steer: async ({ expectedTurnId, text, markSent }) => {
-          markSent();
-          received.push(text);
-          return { steered: true, turn_id: expectedTurnId };
-        },
+    const { controller, activeTurnId, start, interrupt, pending, received } =
+      await liveQuestion({
+        notebookGrounding: () => ({
+          groundingMode: "hybrid",
+          sourceIds: ["s"],
+        }),
       });
-    controller.enqueuePrompt("question");
-    await Promise.resolve();
     const owner = activeTurnId();
     controller.enqueuePrompt("next");
     controller.enqueuePrompt("clarification");
@@ -89,16 +71,13 @@ describe("queue-backed turn controller async authority", () => {
   it("keeps a Notebook message queued if steering could start a new turn or change its sources", async () => {
     let activeOnly = false;
     let source = "one";
-    const { controller } = renderController({
+    const { controller, received } = await liveQuestion({
       notebookGrounding: () => ({
         groundingMode: "strict_sources",
         sourceIds: [source],
       }),
       canSteerActiveOnly: () => activeOnly,
-      steer: vi.fn(),
     });
-    controller.enqueuePrompt("question");
-    await Promise.resolve();
     expect(controller.canSteerText(undefined)).toBe(false);
     activeOnly = true;
     expect(controller.canSteerText(undefined)).toBe(true);
@@ -108,6 +87,7 @@ describe("queue-backed turn controller async authority", () => {
     expect(controller.canSteerQueued(controller.snapshot().pending[0]!)).toBe(
       false,
     );
+    expect(received).toEqual([]);
   });
 
   it("keeps each queued Notebook selection through edits and session switches", () => {

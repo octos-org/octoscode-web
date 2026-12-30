@@ -1,5 +1,13 @@
-import { notebookState } from "../../test-fixtures/notebook.ts";
-import { strToU8, zipSync } from "fflate";
+import { notebookState, actions } from "../../test-fixtures/notebook.ts";
+import {
+  svg,
+  png,
+  archive,
+  slide,
+  xml,
+  report,
+  stylesheet,
+} from "../../test-fixtures/documents.ts";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { sources } from "../../../../../test-fixtures/notebook.ts";
@@ -15,17 +23,17 @@ import { clampPanelWidth } from "../side-panel/panel-layout.ts";
 import { SourceInspector } from "../notebook/SourceInspector.tsx";
 
 const noop = () => undefined;
+const downloads = {
+  path: report.path,
+  canDownload: true,
+  onDownload: noop,
+  onCopyPath: noop,
+};
 
 describe("Office previews", () => {
   it("reads the embedded first page and keeps the original as a binary document", async () => {
-    const png = Uint8Array.from(
-      atob(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      ),
-      (c) => c.charCodeAt(0),
-    );
-    const bytes = zipSync({
-      "assets/preview.png": strToU8("an unrelated linked image"),
+    const bytes = archive({
+      "assets/preview.png": svg,
       "preview.png": png,
     });
     expect(artifactKind("report.DesignCraft")).toBe("designcraft");
@@ -36,21 +44,18 @@ describe("Office previews", () => {
   });
 
   it("does not use nested or non-PNG data as a cover", () => {
-    for (const path of ["assets/preview.png", "preview.png"]) {
-      const bytes = zipSync({
-        [path]: strToU8("<svg xmlns='http://www.w3.org/2000/svg'/>"),
-      });
+    for (const parts of [
+      { "assets/preview.png": png },
+      { "assets/preview.png": svg },
+      { "preview.png": svg },
+    ] as const) {
+      const bytes = archive(parts);
       expect(() => designCraftCover(bytes)).toThrow();
     }
   });
 
   it("preserves multibyte slide text across archive chunks and skips media", () => {
-    const xml = strToU8("海岬".repeat(3000));
-    const slide = "ppt/slides/slide1.xml";
-    const bytes = zipSync(
-      { [slide]: xml, "ppt/media/image1.png": new Uint8Array(513) },
-      { level: 0 },
-    );
+    const bytes = archive({ [slide]: xml, "ppt/media/image1.png": png });
     const parts = readOfficeParts(bytes, (path) => path === slide);
     expect([...parts.keys()]).toEqual([slide]);
     expect(parts.get(slide)).toEqual(xml);
@@ -76,14 +81,13 @@ it("paginates full text after 500 lines and lets users expand longer files", () 
 it("can preview a workspace source without linking a non-HTTP URL", () => {
   const source = {
     ...sources[1]!,
-    workspace_path: "research/report.md",
+    workspace_path: report.path,
     source_url: "javascript:alert(1)",
   };
   const props = {
     source,
     notebook: notebookState(sources, false),
-    onOpenWorkspaceFile: noop,
-    onClose: noop,
+    ...actions,
   };
   const html = render(<SourceInspector {...props} />);
   expect(html).toContain(">Preview<");
@@ -93,16 +97,7 @@ it("can preview a workspace source without linking a non-HTTP URL", () => {
 
 describe("HTML sandbox CSS sanitization and panel width clamping", () => {
   it("strips external URLs, @import, and style breakouts while keeping safe CSS and local SVG refs", () => {
-    const raw = `
-      @import url("https://evil.example/a.css");
-      :root { --accent: #3f7f00; }
-      .hero { background: linear-gradient(135deg, #0f1b0d, #1d3316); }
-      .leak { background-image: url("https://evil.example/px.png"); }
-      .chart path { fill: url(#stockFill); }
-      .break { content: "</style><script>alert(1)</script>"; }
-      .nested { content: "</st</styleyle><a href='https://breakout.test'>x</a>"; }
-    `;
-    const cleaned = sanitizeSandboxCss(raw);
+    const cleaned = sanitizeSandboxCss(stylesheet);
     for (const unsafe of ["@import", "evil.example", "</style", "<"])
       expect(cleaned).not.toContain(unsafe);
     for (const safe of [
@@ -128,12 +123,6 @@ describe("HTML sandbox CSS sanitization and panel width clamping", () => {
   });
 });
 
-const report = {
-  name: "report.md",
-  path: "research/report.md",
-  text: "# Title\n\n| A | B |\n| - | - |\n| 1 | 2 |",
-};
-
 it("offers full-screen reading in standalone and embedded Markdown only for supported files", () => {
   const action = "data-artifact-fullscreen-trigger";
   const html = render(<ArtifactPreview {...report} />);
@@ -151,33 +140,25 @@ it.each([
 ] as const)(
   "offers the correct full-screen controls for %s",
   (kind, name, badge) => {
-    const actions = {
-      path: report.path,
-      canDownload: true,
-      onDownload: noop,
-      onCopyPath: noop,
-    };
+    const markdown = kind === "markdown";
     const props = {
       kind,
       name,
       badge,
       onClose: noop,
-      ...(kind === "markdown" ? actions : {}),
+      ...(markdown ? downloads : {}),
     };
     const html = render(
-      <DocumentFullscreenModal {...props}>
-        <p>Body</p>
-      </DocumentFullscreenModal>,
+      <DocumentFullscreenModal {...props}>Body</DocumentFullscreenModal>,
     );
     expect(html).toContain('data-document-fullscreen="' + kind + '"');
     expect(html).toContain("Exit full screen");
-    expect(html.includes("data-document-width-toggle")).toBe(
-      kind === "markdown",
-    );
-    if (kind === "markdown") {
-      expect(html).toContain("Full width");
-      expect(html).toContain("Copy path");
-      expect(html).toContain("Download");
-    }
+    for (const control of [
+      "data-document-width-toggle",
+      "Full width",
+      "Copy path",
+      "Download",
+    ])
+      expect(html.includes(control)).toBe(markdown);
   },
 );

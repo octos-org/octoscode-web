@@ -1,6 +1,17 @@
-import { research, supporting } from "../../test-fixtures/studio.ts";
+import {
+  research,
+  supporting,
+  notes,
+  selectedSourceIds,
+  hybrid,
+  zh,
+  strict,
+  active,
+  open,
+} from "../../test-fixtures/studio.ts";
 import { expect, it } from "vitest";
 import { note } from "../../../../../test-fixtures/notebook.ts";
+import { draftSkills } from "../skills/draft.ts";
 import { allocateNoteContext } from "./note-context.ts";
 import {
   planNotebookGeneration as plan,
@@ -47,20 +58,7 @@ it("drops a duplicate heading and never splits a surrogate pair", () => {
   expect(text).not.toMatch(/[\uD800-\uDFFF]/u);
 });
 
-const selectedSourceIds = ["s1"];
-const hybrid = {
-  language: "en",
-  currentGroundingMode: "hybrid",
-  selectedSourceIds: [],
-} as const;
-const zh = { ...hybrid, language: "zh" } as const;
-const strict = { ...zh, currentGroundingMode: "strict_sources" } as const;
-const active = { ...strict, language: "en", selectedSourceIds } as const;
-const open = { ...hybrid, currentGroundingMode: "open" } as const;
-const notes = [
-  note,
-  { ...note, id: "n2", title: "Finding B", content_markdown: "Key finding B." },
-];
+const skill = (id: string) => SKILL_STUDIO_PRESETS.find((p) => p.id === id)!;
 const kind = "studio_preset";
 const submit = { kind: "submit_chat_turn", queueOnly: true };
 
@@ -68,7 +66,7 @@ it("opens research or inserts a PDF skill draft without selected notes", () => {
   expect(plan({ kind, preset: DEEP_RESEARCH_PRESET }, zh)).toEqual({
     kind: "compose_research",
   });
-  const preset = SKILL_STUDIO_PRESETS.find((p) => p.id === "pdf_pages")!;
+  const preset = skill("pdf_pages");
   expect(plan({ kind, preset }, hybrid)).toEqual({
     kind: "insert_skill_draft",
     skillName: "pdfcraft",
@@ -89,7 +87,7 @@ it("grounds a briefing in notes alone and attaches the slide skill when sources 
     ),
   });
   // Selected notes and the skill directive travel together.
-  const deck = SKILL_STUDIO_PRESETS.find((p) => p.id === "pptx_deck")!;
+  const deck = skill("pptx_deck");
   const pptx = plan(
     { kind, preset: deck, notes: [note] },
     { ...hybrid, selectedSourceIds },
@@ -99,7 +97,7 @@ it("grounds a briefing in notes alone and attaches the slide skill when sources 
     groundingMode: "hybrid",
   });
   if (pptx.kind === "submit_chat_turn") {
-    expect(pptx.prompt).toContain("pptx");
+    expect(draftSkills(pptx.prompt)).toContain("pptx");
     expect(pptx.prompt).toContain(note.content_markdown);
   }
 });

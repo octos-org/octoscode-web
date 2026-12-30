@@ -1,33 +1,24 @@
-import { describe, expect, it } from "vitest";
-import { moveShow, type DeckInfo } from "./deck-playback.ts";
+import { show } from "../../test-fixtures/documents.ts";
+import { it, expect } from "vitest";
+import { moveShow } from "./deck-playback.ts";
 
-const show: DeckInfo = {
-  aspect: 16 / 9,
-  looping: false,
-  slides: [
-    { index: 5, steps: 1 },
-    { index: 1, steps: 0 },
-  ],
-};
-
-describe("presentation navigation", () => {
-  it("finishes click builds before advancing and returns to the last build", () => {
-    const start = { position: 0, step: 0 };
-    const revealed = { position: 0, step: 1 };
-    const end = { position: 1, step: 0 };
-    expect(moveShow(show, start, 1)).toEqual(revealed);
-    expect(moveShow(show, revealed, 1)).toEqual(end);
-    expect(moveShow(show, end, -1)).toEqual(revealed);
-    expect(moveShow(show, revealed, -1)).toEqual(start);
-    expect(moveShow(show, start, -1)).toBeNull();
-    expect(moveShow(show, end, 1)).toBeNull();
-  });
-
-  it("wraps in both directions only for a looping presentation", () => {
-    const loop = { ...show, looping: true };
-    const start = { position: 0, step: 0 };
-    const end = { position: 1, step: 0 };
-    expect(moveShow(loop, start, -1)).toEqual(end);
-    expect(moveShow(loop, end, 1)).toEqual(start);
-  });
-});
+it.each([false, true])(
+  "resolves click builds before changing slides (looping %s)",
+  (looping) => {
+    const deck = { ...show, looping };
+    const start = { position: 0, step: 0 },
+      revealed = { position: 0, step: 1 },
+      end = { position: 1, step: 0 };
+    const states = [start, revealed, end];
+    expect(states.map((s) => moveShow(deck, s, 1))).toEqual([
+      revealed,
+      end,
+      looping ? start : null,
+    ]);
+    expect(states.map((s) => moveShow(deck, s, -1))).toEqual([
+      looping ? end : null,
+      start,
+      revealed,
+    ]);
+  },
+);

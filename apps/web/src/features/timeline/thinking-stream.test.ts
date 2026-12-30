@@ -1,3 +1,4 @@
+import { extractThoughtWhisper } from "./live-stage.ts";
 import { describe, expect, it } from "vitest";
 import {
   extractThoughtMilestones,
@@ -20,10 +21,12 @@ describe("thinking-stream formatting & semantic extraction", () => {
   });
 
   it("compacts large reasoning character and word counts", () => {
-    expect(formatCompactThoughtCount(840)).toBe("840");
-    expect(formatCompactThoughtCount(1000)).toBe("1K");
-    expect(formatCompactThoughtCount(25103)).toBe("25.1K");
-    expect(formatCompactThoughtCount(128400)).toBe("128K");
+    expect([840, 1000, 25103, 128400].map(formatCompactThoughtCount)).toEqual([
+      "840",
+      "1K",
+      "25.1K",
+      "128K",
+    ]);
   });
 
   it("extracts previous and current thought whispers while ignoring code blocks", () => {
@@ -36,6 +39,7 @@ describe("thinking-stream formatting & semantic extraction", () => {
       current,
       "最后评估单点依赖风险与替代周期",
     ].join("\n");
+    expect(extractThoughtWhisper(body)).toBe(current);
     expect(extractThoughtWhisperPair(body)).toMatchObject({
       previous,
       current,
@@ -69,4 +73,17 @@ describe("thinking-stream formatting & semantic extraction", () => {
       "5. 结论汇总与结构落笔",
     ]);
   });
+});
+it("extracts headings and complete sentences without code or partial words", () => {
+  const heading = "交叉比对 2018 个税法反避税条款";
+  const paragraph =
+    "Some earlier thought.\n\n### " + heading + "\n正在整理证据链";
+  const complete =
+    "Now comparing the 30-day delivery notice against statutory tax evasion thresholds.";
+  const code = 'First we checked the PDF.\n```json\n{"a": 1}\n```\n';
+  expect(extractThoughtWhisper("short")).toBeNull();
+  expect(extractThoughtWhisper(paragraph)).toBe(heading);
+  expect(extractThoughtWhisper(code + complete + " Partial tail without")).toBe(
+    complete,
+  );
 });

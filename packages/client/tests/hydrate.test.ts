@@ -1,3 +1,4 @@
+import * as replay from "../../../test-fixtures/replay.ts";
 import { expect, it } from "vitest";
 import {
   completeMessageCount,
@@ -93,6 +94,19 @@ it("parses the explicit replay-loss signal", () => {
   expect(parseReplayLossyEvent(structuredClone(signal))).toEqual(signal);
 });
 
+it.each([replay.interrupted, replay.live, replay.steered])(
+  "accepts canonical %s history without losing event identity",
+  (sample) => {
+    const data = sample();
+    const wire = parse(data);
+    expect(wire?.replayed_projection_envelopes).toEqual(
+      data.replayed_projection_envelopes,
+    );
+    expect(wire?.projection_thread_sequences).toEqual(
+      data.projection_thread_sequences,
+    );
+  },
+);
 it("rejects malformed, foreign, duplicate, or future replay before accepting its cursor", () => {
   const event = {
     thread_id: "t",

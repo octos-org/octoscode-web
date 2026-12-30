@@ -1,3 +1,14 @@
+import {
+  entry,
+  notebook,
+  report,
+  site,
+  root,
+  link,
+} from "../../../../../test-fixtures/workspace.ts";
+import { listWorkspaceTree } from "@octos-org/octoscode-client/session-files";
+import { loadRecentOutputsBatch } from "./recent-outputs-model.ts";
+import { message, thread } from "../../../../../test-fixtures/hydrate.ts";
 import { describe, expect, it } from "vitest";
 import type { RecentOutputSession } from "./recent-outputs-model.ts";
 import {
@@ -8,28 +19,10 @@ import {
   workspaceFile,
 } from "./space-model.ts";
 
-const notebook: RecentOutputSession = {
-  sessionId: "research",
-  profileId: "primary",
-  workspaceRoot: "/work/notebook",
-  workspaceLabel: "notebook",
-  title: null,
-  workMode: "code",
-  updatedAt: 11,
-};
-
 function listed(path: string, scope: Partial<RecentOutputSession> = {}) {
-  const name = path.split("/").at(-1)!;
-  const file = {
-    path,
-    name,
-    kind: "file" as const,
-    sizeBytes: 82,
-    modifiedAt: 12,
-  };
+  const file = { ...entry(path), sizeBytes: 82, modifiedAt: 12 };
   return workspaceFile({ ...notebook, ...scope }, file);
 }
-
 describe("Space file identity", () => {
   it("groups editable publications with their print editions", () => {
     for (const ext of ["designcraft", "IDML", "pdf"]) {
@@ -38,25 +31,27 @@ describe("Space file identity", () => {
     }
   });
 
-  it("matches an absolute delivery to its workspace file without merging another folder, profile or workspace", () => {
-    const path = "research/one/report.md";
-    const reference = notebook.workspaceRoot + "/" + path;
-    const delivered = {
-      ...notebook,
-      id: "reply",
-      name: "report.md",
-      kind: "markdown" as const,
-      reference,
-      deliveredAtMs: 10,
-      turnId: "turn",
-    };
+  it("matches an absolute delivery to its workspace file without merging another folder, profile or workspace", async () => {
+    const path = report;
+    const media = [root + "/" + path, root + "/.octos/tmp/draft.md"];
+    const messages = [
+      message(1, "assistant", "Done", { media, turn_id: "turn" }),
+    ];
+    const hydrateSession = async () => ({
+      ...thread(notebook.sessionId),
+      messages,
+    });
+    const { records } = await loadRecentOutputsBatch({ hydrateSession }, [
+      notebook,
+    ]);
+    expect(records).toHaveLength(1);
     const workspace = [
       listed(path, { sessionId: "other" }),
       listed("research/two/report.md"),
       listed(path, { profileId: "second" }),
       listed(path, { workspaceRoot: "/other/notebook" }),
     ];
-    const files = mergeSpaceFiles([delivered], workspace);
+    const files = mergeSpaceFiles(records, workspace);
     expect(files).toHaveLength(4);
     expect(files.filter((f) => f.origin === "delivery")).toMatchObject([
       {
@@ -92,12 +87,9 @@ describe("Space file identity", () => {
   it("keeps the source collection accessible while recommending the report and website", () => {
     const supporting = ["01_source.md", "snapshot.html", "_search_results.md"];
     const paths = [...supporting, "report.md"].map((name) =>
-      listed("research/one/" + name),
+      listed("research/asml-supply-chain/" + name),
     );
-    const files = mergeSpaceFiles(
-      [],
-      [...paths, listed("site/one/index.html")],
-    );
+    const files = mergeSpaceFiles([], [...paths, listed(site)]);
     expect(files.filter(suggestedFile).map((f) => f.group)).toEqual([
       "research",
       "site",
@@ -107,21 +99,20 @@ describe("Space file identity", () => {
     );
   });
 
-  it("does not follow symlinks or descend into hidden and scratch folders", () => {
-    const link = {
-      kind: "file" as const,
-      path: "link",
-      name: "link",
-      symlink: true as const,
-    };
-    expect(isVisibleEntry(link, notebook.workspaceRoot)).toBe(false);
-    for (const name of [".octos", "tmp", ".git"]) {
-      expect(
-        isVisibleEntry(
-          { kind: "dir", path: name, name },
-          notebook.workspaceRoot,
-        ),
-      ).toBe(false);
-    }
+  it("does not follow symlinks or descend into hidden and scratch folders", async () => {
+    const entries = [
+      link,
+      ...[".octos", "tmp", ".git"].map((p) => entry(p, "dir")),
+      entry(report),
+    ];
+    const page = await listWorkspaceTree(
+      async () => ({ entries }),
+      notebook.sessionId,
+      { path: "" },
+    );
+    expect(page.entries).toHaveLength(entries.length);
+    expect(page.entries.filter((f) => isVisibleEntry(f, root))).toEqual([
+      entry(report),
+    ]);
   });
 });

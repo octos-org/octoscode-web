@@ -33,3 +33,26 @@ export function selection(
     route: { route_id, label, base_url, api_type, api_key_env: "" },
   };
 }
+
+/** Two saved keyless routes share the same gateway and model. */
+export function oaspRoutes() {
+  const provider = "oasp";
+  const base_url = "ws://127.0.0.1:8000/v1/oasp/ws";
+  const model = "DeepSeek-V4.1-Flash";
+  const profile = {
+    default_model: model,
+    routes: ["West", "East"].map((label) =>
+      savedRoute(provider, model, base_url, label, {
+        is_default: label === "East",
+      }),
+    ),
+  };
+  const family = {
+    provider,
+    display_name: "OASP",
+    default_base_url: base_url,
+    default_models: [],
+    supports_effort: true,
+  };
+  return { profile, family, base_url, provider };
+}

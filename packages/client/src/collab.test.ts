@@ -1,17 +1,9 @@
-import {
-  peer,
-  task,
-  post,
-  session_id,
-  checkpoint,
-  nodes,
-  command,
-  extension,
-} from "../../../test-fixtures/collab.ts";
+import * as data from "../../../test-fixtures/collab.ts";
 import { expect, it, vi } from "vitest";
 import * as api from "./collab.ts";
 import { makeCaps } from "../tests/fixtures/caps.ts";
 
+const { session_id } = data;
 it.each([
   ["peers.v1", api.supportsPeers],
   ["board.v1", api.supportsBoard],
@@ -38,38 +30,30 @@ it("dispatches peer, board, tree, checkpoint, extension, follow-up and OASP oper
   const request = vi.fn().mockResolvedValue({ ok: true });
   const cmds = api.createCollabCommands({ request });
 
-  await cmds.preparePeer({ slug: peer.slug, session_id });
-  await cmds.boardPost({
-    board_id: session_id,
-    topic: post.topic,
-    body: post.body,
-  });
-  await cmds.boardTaskClaim({
-    board_id: session_id,
-    task_id: task.id,
-    expected_revision: task.revision,
-  });
+  await cmds.preparePeer({ slug: data.peer.slug, session_id });
+  await cmds.boardPost(data.handoff);
+  await cmds.boardTaskClaim(data.claim);
   await cmds.oaspStatus(session_id);
   await cmds.turnFollowUp({
     session_id,
     text: "Double-check tests",
   });
   await cmds.getSessionTree(session_id);
-  await cmds.switchSessionBranch({
-    session_id,
-    target_message_id: nodes[1]!.id,
-    branch_summary: nodes[1]!.branch_summary!,
-    summarize: true,
-    inject_summary: true,
-  });
+  await cmds.switchSessionBranch(data.branch);
   await cmds.listSessionCheckpoints(session_id);
-  await cmds.restoreSessionCheckpoint(session_id, checkpoint.checkpoint_id);
-  request.mockResolvedValueOnce({ session_id, extensions: [extension] });
-  expect((await cmds.listExtensions(session_id)).extensions).toEqual([
-    extension,
-  ]);
+  await cmds.restoreSessionCheckpoint(
+    session_id,
+    data.checkpoint.checkpoint_id,
+  );
+  request.mockResolvedValueOnce({
+    session_id,
+    extensions: data.tree.extensions,
+  });
+  expect((await cmds.listExtensions(session_id)).extensions).toEqual(
+    data.tree.extensions,
+  );
   await cmds.listCommands(session_id);
-  await cmds.expandCommand(session_id, command.name, "main");
+  await cmds.expandCommand(session_id, data.command.name, "main");
 
   expect(request.mock.calls.map(([method]) => method)).toEqual([
     api.PEER_METHODS.PREPARE,

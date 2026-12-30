@@ -1,71 +1,80 @@
 import {
-  message,
-  thread,
+  slimMessage,
+  session_id,
   usage,
 } from "../../../../../test-fixtures/hydrate.ts";
 import { turnNotification } from "../../test-fixtures/turn-notification.ts";
-import { describe, expect, it } from "vitest";
-import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
+import { expect, it } from "vitest";
+import {
+  CORE_UI_METHODS,
+  parseSessionHydrateResult,
+} from "@octos-org/octoscode-client/protocol";
 import { foldNotification, timelineFromHydrate } from "./model.ts";
 import { formatCompactTokens, kvCacheBadgeStats } from "./turn-summary.ts";
 
-describe("OASP semantic KV turn usage decoding", () => {
-  it("decodes nested params.usage on TURN_COMPLETED including semantic KV fields", () => {
+const cached = {
+  input_tokens: 1000,
+  output_tokens: 200,
+  cache_read_tokens: 99000,
+  semantic_boundary_id: "octos_turn_end",
+  semantic_restored_tokens: 99000,
+  semantic_anchor_count: 12,
+  tok_per_s: 88.2,
+};
+
+it.each([
+  [usage, 98, "261K"],
+  [cached, 99, "99K"],
+] as const)(
+  "keeps %s usage identical across live completion and slim history",
+  (raw, hitPercent, compactTokens) => {
     const done = turnNotification(
       CORE_UI_METHODS.TURN_COMPLETED,
-      "web-1",
+      session_id,
       "trn-1",
-      { usage },
+      { usage: raw },
     );
-    const entries = foldNotification([], done);
-    const terminal = entries.find((entry) => entry.id === "terminal:trn-1");
-    expect(terminal?.turnUsage).toEqual({
-      input: 5280,
-      output: 640,
-      cacheRead: 261120,
-      semanticBoundaryId: "auto_post_think@261120",
-      semanticRestoredTokens: 261120,
-      semanticAnchorCount: 23,
-      tokPerS: 99.7,
-    });
+    const end = foldNotification([], done).find(
+      (e) => e.id === "terminal:trn-1",
+    );
+    const hydrated = parseSessionHydrateResult(slimMessage(raw))!;
+    expect(hydrated.messages?.[0]?.usage).toEqual(raw);
+    const reply = timelineFromHydrate(hydrated).find(
+      (e) => e.kind === "assistant",
+    );
+    const {
+      semantic_boundary_id: boundaryId,
+      semantic_anchor_count: anchorCount,
+      cache_read_tokens: cachedTokens,
+      tok_per_s: tokPerS,
+    } = raw;
+    for (const stats of [end?.turnUsage, reply?.turnUsage]) {
+      expect(stats).toEqual({
+        input: raw.input_tokens,
+        output: raw.output_tokens,
+        cacheRead: cachedTokens,
+        semanticBoundaryId: boundaryId,
+        semanticRestoredTokens: raw.semantic_restored_tokens,
+        semanticAnchorCount: anchorCount,
+        tokPerS,
+      });
+      expect(kvCacheBadgeStats(stats)).toEqual({
+        cachedTokens,
+        hitPercent,
+        compactTokens,
+        boundaryId,
+        anchorCount,
+        tokPerS,
+      });
+    }
+  },
+);
 
-    const kv = kvCacheBadgeStats(terminal?.turnUsage);
-    expect(kv).toEqual({
-      cachedTokens: 261120,
-      hitPercent: 98,
-      compactTokens: "261K",
-      boundaryId: "auto_post_think@261120",
-      anchorCount: 23,
-      tokPerS: 99.7,
-    });
-  });
-
-  it("attaches hydrated turnUsage onto assistant entries and formats compact tokens", () => {
-    const cached = {
-      input_tokens: 1000,
-      output_tokens: 200,
-      cache_read_tokens: 99000,
-      semantic_boundary_id: "octos_turn_end",
-      semantic_restored_tokens: 99000,
-      semantic_anchor_count: 12,
-      tok_per_s: 88.2,
-    };
-    const messages = [
-      message(1, "assistant", "Answer", { turn_id: "t1", usage: cached }),
-    ];
-    const entries = timelineFromHydrate({ ...thread("web-1"), messages });
-    const assistant = entries.find((entry) => entry.kind === "assistant");
-    expect(kvCacheBadgeStats(assistant?.turnUsage)).toEqual({
-      cachedTokens: 99000,
-      hitPercent: 99,
-      compactTokens: "99K",
-      boundaryId: "octos_turn_end",
-      anchorCount: 12,
-      tokPerS: 88.2,
-    });
-    expect(formatCompactTokens(1_250_000)).toBe("1.3M");
-    expect(formatCompactTokens(1_000_000)).toBe("1M");
-    expect(formatCompactTokens(840)).toBe("840");
-    expect(kvCacheBadgeStats({ input: 100, output: 20 })).toBeNull();
-  });
+it("formats token counts without claiming a hit rate for uncached turns", () => {
+  expect([1250000, 1000000, 840].map((n) => formatCompactTokens(n))).toEqual([
+    "1.3M",
+    "1M",
+    "840",
+  ]);
+  expect(kvCacheBadgeStats({ input: 100, output: 20 })).toBeNull();
 });

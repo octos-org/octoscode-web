@@ -171,3 +171,20 @@ export function lateEvent(socket: TestSocket, event: string, id?: string) {
       throw new Error("Unknown socket event " + event);
   }
 }
+
+/** A submitted slim turn with a local id, before Core assigns its own id. */
+export async function slowStart(index: number, requestTimeoutMs: number) {
+  const connection = await slimClient([], { requestTimeoutMs });
+  const session_id = "s" + index;
+  const local = { session_id, turn_id: "client-uuid-" + index };
+  const start = connection.client.startTurn({
+    ...local,
+    input: textInput("Briefing"),
+  });
+  const running = (active_turn_id: string) => ({
+    session_id,
+    running: true,
+    active_turn_id,
+  });
+  return { ...connection, local, start, running };
+}

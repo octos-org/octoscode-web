@@ -1,3 +1,4 @@
+import { deferred } from "./deferred.ts";
 import type { TimelineEntry } from "../features/timeline/model.ts";
 import {
   createQueueBackedTurnController,
@@ -224,4 +225,31 @@ export function renderController(
     pending: () => controller.snapshot().pending.map((p) => p.text),
     activeTurnId: () => controller.snapshot().active!.turnId,
   };
+}
+
+export function delayedStart(prompt: string) {
+  const start = deferred<void>();
+  const harness = renderController();
+  harness.start.mockReturnValueOnce(start.promise);
+  harness.controller.enqueuePrompt(prompt);
+  return { start, harness };
+}
+
+/** A queued question with an active-only steering transport. */
+export async function liveQuestion(
+  overrides: Partial<TurnControllerDependencies> = {},
+) {
+  const received: string[] = [];
+  const h = renderController({
+    canSteerActiveOnly: () => true,
+    steer: async ({ expectedTurnId, text, markSent }) => {
+      markSent();
+      received.push(text);
+      return { steered: true, turn_id: expectedTurnId };
+    },
+    ...overrides,
+  });
+  h.controller.enqueuePrompt("question");
+  await Promise.resolve();
+  return { ...h, received };
 }

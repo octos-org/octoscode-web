@@ -1,3 +1,8 @@
+import {
+  session,
+  notebook,
+  root as path,
+} from "../../../../../test-fixtures/workspace.ts";
 import { expect, it } from "vitest";
 import {
   mergeRecentWorkspaces,
@@ -5,21 +10,10 @@ import {
 } from "./workspace-recents.ts";
 
 it("groups by absolute path, ignores empty and chat sessions, and backfills the saved profile", () => {
-  const path = "/work/notebook";
   const other = "/home/notebook";
   const now = 1_700_000_000_000;
-  const usedAt = Date.parse("2026-12-29T05:51:12.466Z");
+  const usedAt = notebook.updatedAt;
   const older = usedAt - 1000;
-  const session = (
-    workspace_root: string,
-    time: number,
-    message_count = 2,
-  ) => ({
-    workspace_root,
-    profile_id: "local",
-    message_count,
-    updated_at: new Date(time).toISOString(),
-  });
   const discovered = recentWorkspacesFromSessions(
     [
       session(path, usedAt, 10),
@@ -33,7 +27,7 @@ it("groups by absolute path, ignores empty and chat sessions, and backfills the 
 
   const saved = {
     id: path,
-    name: "notebook",
+    name: notebook.workspaceLabel,
     path,
     lastOpenedAt: now,
     usedAt: now,

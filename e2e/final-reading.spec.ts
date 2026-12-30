@@ -1,6 +1,11 @@
-import { interceptRequests, sendEnvelope, sendResult } from "./wire";
+import { interceptRequests, acceptStream } from "./wire";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { submitWithEnter, messageBox, startSession } from "./fixture-session";
+import {
+  readingHistory,
+  submitWithEnter,
+  messageBox,
+  startSession,
+} from "./fixture-session";
 import {
   openSettings,
   productNavigation,
@@ -39,44 +44,34 @@ test("360-message history stays readable while new output streams and unsafe Mar
   page.on("request", (request) => {
     if (request.url().includes("example.invalid")) unwanted.push(request.url());
   });
-  let emit: ((type: string, data: Record<string, unknown>) => void) | undefined;
+  let emit: ReturnType<typeof acceptStream> | undefined;
   const wideText = "LongUnbrokenCode".repeat(80);
+  const final = [
+    "## Final history entry",
+    "",
+    `[safe link](https://example.com/) [unsafe link](javascript:alert(1))`,
+    "![inert remote image](https://example.invalid/leak.png)",
+    "<script>window.readingAuditExecuted = true</script>",
+    "",
+    "| Header | Header | Header | Header |",
+    "| --- | --- | --- | --- |",
+    `| ${wideText} | next | third | last |`,
+    "",
+    "```text",
+    wideText,
+    "```",
+  ].join("\n");
+  const history = readingHistory(180, final);
   await interceptRequests(
     page,
     (request, socket) => {
-      if (request.method === "turn/start") {
-        sendResult(socket, request.id, { accepted: true });
-        let seq = 0;
-        emit = (type, data) =>
-          sendEnvelope(
-            socket,
-            request.params,
-            { thread: "reading-final", seq: ++seq, cursor: 500 + seq },
-            type,
-            data,
-          );
-        return true;
-      }
+      if (request.method !== "turn/start") return;
+      emit = acceptStream(socket, request, "reading-final", 500);
+      return true;
     },
     (response, request) => {
-      if (request?.method === "session/hydrate") {
-        response.result.messages = Array.from({ length: 360 }, (_, index) => ({
-          seq: index + 1,
-          role: index % 2 ? "assistant" : "user",
-          turn_id: `history-${Math.floor(index / 2)}`,
-          persisted_at: "2026-09-15T00:00:00Z",
-          media: [],
-          content:
-            // prettier-ignore
-            index === 359
-              ? ["## Final history entry", "", `[safe link](https://example.com/) [unsafe link](javascript:alert(1))`, "![inert remote image](https://example.invalid/leak.png)", "<script>window.readingAuditExecuted = true</script>", "", "| Header | Header | Header | Header |", "| --- | --- | --- | --- |", `| ${wideText} | next | third | last |`, "", "```text", wideText, "```"].join("\n")
-              : `History ${index + 1}: ${"A stable paragraph for sustained reading. ".repeat(4)}`,
-        }));
-        response.result.turns = Array.from({ length: 180 }, (_, index) => ({
-          turn_id: `history-${index}`,
-          state: "completed",
-        }));
-      }
+      if (request?.method === "session/hydrate")
+        Object.assign(response.result, history);
     },
   );
   await start(page);

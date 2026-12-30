@@ -1,3 +1,4 @@
+import { historyTurn } from "../test-fixtures/hydrate";
 import {
   expect,
   test,
@@ -255,4 +256,22 @@ async function openAttachmentPreview(page: Page, name: string) {
     .last();
   await expect(preview).toBeVisible();
   return { item, preview };
+}
+
+/** Pairs of messages with stable IDs for switching and restoring long conversations. */
+export function readingHistory(length: number, final: string) {
+  const line = (seq: number) =>
+    "History " +
+    seq +
+    ": " +
+    "A stable paragraph for sustained reading. ".repeat(4);
+  const dialogue = Array.from({ length }, (_, index) => {
+    const seq = 2 * index + 1;
+    const response = index === length - 1 ? final : line(seq + 1);
+    return historyTurn("history-" + index, line(seq), response, seq);
+  });
+  return {
+    messages: dialogue.flatMap((x) => x.messages),
+    turns: dialogue.map((x) => x.turn),
+  };
 }

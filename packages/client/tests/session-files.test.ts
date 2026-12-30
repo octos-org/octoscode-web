@@ -1,13 +1,10 @@
+import {
+  entry as item,
+  link,
+  mainFile as ENTRY,
+} from "../../../test-fixtures/workspace.ts";
 import { expect, it, vi } from "vitest";
 import { listWorkspaceTree } from "../src/session-files.ts";
-
-const ENTRY = {
-  filename: "main.rs",
-  path: "src/main.rs",
-  kind: "file",
-  size_bytes: 120,
-  modified_at: "2026-11-06T00:00:00Z",
-};
 
 const src = { filename: "src", path: "src", kind: "dir" };
 const session_id = "s1";
@@ -22,11 +19,9 @@ it("pages by keyset cursor and returns folder and file metadata", async () => {
   expect(rpc).toHaveBeenCalledWith(list, { ...params, prefix: "" });
   expect(first).toEqual({
     entries: [
-      { name: "src", path: "src", kind: "dir" },
+      item("src", "dir"),
       {
-        name: "main.rs",
-        path: "src/main.rs",
-        kind: "file",
+        ...item("src/main.rs"),
         sizeBytes: 120,
         modifiedAt: Date.parse(ENTRY.modified_at),
       },
@@ -40,8 +35,7 @@ it("pages by keyset cursor and returns folder and file metadata", async () => {
 });
 
 it("distinguishes symlinks, empty files and missing timestamps on slim servers", async () => {
-  const link = { name: "link", path: "link", kind: "symlink" };
-  const empty = { name: "empty", path: "empty", kind: "file" };
+  const empty = item("empty");
   const entries = [link, { ...empty, size_bytes: 0 }];
   const result = await listWorkspaceTree(
     async () => ({ entries }),

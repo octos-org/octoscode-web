@@ -1,3 +1,9 @@
+import {
+  full,
+  onlineWrite,
+  write,
+  readOnly,
+} from "../../../../../test-fixtures/permissions.ts";
 import { expect, it } from "vitest";
 import {
   chatFileOutputsState,
@@ -23,11 +29,9 @@ it("reads ON only from the server's own workspace_write + deny readback", () => 
   expect(read(FILE_OUTPUTS_REVOKE)).toBe("off");
   expect(read(FILE_OUTPUTS_ENABLE)).toBe("on");
   // A write with an OPEN network is not the allowed chat state.
-  expect(read({ mode: "workspace_write", network: "allow" })).toBe("managed");
+  expect(read(onlineWrite)).toBe("managed");
   // Full access is out of the chat's scope: no control.
-  expect(read({ mode: "danger_full_access", network: "allow" })).toBe(
-    "managed",
-  );
+  expect(read(full)).toBe("managed");
   // A set in flight is applying, never claimed; no server truth is unknown.
   expect(read(FILE_OUTPUTS_REVOKE, true)).toBe("applying");
   expect(chatFileOutputsState(facts)).toBe("unknown");
@@ -35,8 +39,5 @@ it("reads ON only from the server's own workspace_write + deny readback", () => 
 
 it("only ever sends workspace_write/read_only with the network denied", () => {
   // The two allowed updates pin network to deny: no widening exists here.
-  expect([FILE_OUTPUTS_ENABLE, FILE_OUTPUTS_REVOKE]).toEqual([
-    { mode: "workspace_write", network: "deny" },
-    { mode: "read_only", network: "deny" },
-  ]);
+  expect([FILE_OUTPUTS_ENABLE, FILE_OUTPUTS_REVOKE]).toEqual([write, readOnly]);
 });
