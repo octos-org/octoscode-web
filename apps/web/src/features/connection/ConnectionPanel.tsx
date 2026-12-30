@@ -282,11 +282,7 @@ export function ConnectionPanel({
                   ? t("Switch to English")
                   : t("Switch to Chinese")
               }
-              onClick={() =>
-                preferences.setLanguage(
-                  preferences.language === "zh" ? "en" : "zh",
-                )
-              }
+              onClick={() => preferences.toggleLanguage()}
             >
               {preferences.language === "zh" ? "EN" : "中文"}
             </button>

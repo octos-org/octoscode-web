@@ -278,6 +278,12 @@ export class DisplayPreferencesStore {
     if (isUiLanguage(language)) this.#publish({ ...this.#snapshot, language });
   };
 
+  /** One-tap language switch: apply and remember in this browser at once. */
+  toggleLanguage = (): void => {
+    this.setLanguage(this.#snapshot.language === "zh" ? "en" : "zh");
+    this.save();
+  };
+
   setVimMode = (vimMode: boolean): void => {
     if (typeof vimMode === "boolean")
       this.#publish({ ...this.#snapshot, vimMode });

@@ -66,6 +66,7 @@ export function usePreferences() {
       ...snapshot,
       setTheme: providedStore?.setTheme ?? ignoreChange,
       setLanguage: providedStore?.setLanguage ?? ignoreChange,
+      toggleLanguage: providedStore?.toggleLanguage ?? ignoreChange,
       setVimMode: providedStore?.setVimMode ?? ignoreChange,
       setTextSize: providedStore?.setTextSize ?? ignoreChange,
       setDensity: providedStore?.setDensity ?? ignoreChange,
