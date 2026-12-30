@@ -795,10 +795,6 @@ export function AudioOverviewCard({
             onClick={() => {
               void (async () => {
                 try {
-                  if (onOpenPodcastStudio) {
-                    await handoffToPodcastStudio("draft");
-                    return;
-                  }
                   if (scriptDraft.trim()) {
                     await draftScriptWithLlm(
                       seedContent?.title || t("Notebook Audio Overview"),
