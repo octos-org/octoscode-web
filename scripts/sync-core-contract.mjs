@@ -72,7 +72,7 @@ async function fetchPinnedSource(sourceMetadata) {
     const response = await fetch(url, {
       headers: {
         Accept: "text/plain",
-        "User-Agent": "octoscode-web-contract",
+        "User-Agent": "octospace-contract",
       },
       signal: AbortSignal.timeout(30_000),
     }).catch((fetchReason) => {

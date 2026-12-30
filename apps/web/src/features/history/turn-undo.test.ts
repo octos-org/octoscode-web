@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CORE_UI_METHODS,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
-import { OctosUiRequestTimeoutError } from "@octos-org/octoscode-client";
-import { OctosUiProtocolError } from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
+import { OctosUiRequestTimeoutError } from "@octos-org/octospace-client";
+import { OctosUiProtocolError } from "@octos-org/octospace-client/protocol";
 import {
   APPUI_SNAPSHOT_METHODS,
   type SnapshotList,
   type WorkspaceSnapshot,
-} from "@octos-org/octoscode-client/history";
+} from "@octos-org/octospace-client/history";
 import type { StorageLike } from "../connection/preferences.ts";
 import type { HistoryBinding } from "./history-binding.ts";
 import { resetTurnUndoControllers, turnUndoController } from "./turn-undo.ts";

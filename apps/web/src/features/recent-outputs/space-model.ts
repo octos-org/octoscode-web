@@ -1,3 +1,7 @@
+import type {
+  PodcastRecord,
+  VideoRecord,
+} from "@octos-org/octospace-client/media-proxy";
 import {
   artifactExtension,
   artifactKind,
@@ -8,7 +12,7 @@ import type {
   RecentOutputRecord,
   RecentOutputSession,
 } from "./recent-outputs-model.ts";
-import type { WorkspaceTreeEntry } from "@octos-org/octoscode-client/session-files";
+import type { WorkspaceTreeEntry } from "@octos-org/octospace-client/session-files";
 
 export const fileKinds = {
   research: "Research",
@@ -25,11 +29,16 @@ export type SpaceKind = keyof typeof fileKinds;
 export type SpaceTab = "suggested" | "all" | "folders" | SpaceKind;
 
 export interface SpaceFile extends RecentOutputRecord {
-  origin: "delivery" | "workspace";
+  origin: "delivery" | "workspace" | "podcast" | "video";
   modifiedAt: number | null;
   group: SpaceKind;
   path: string;
   support: boolean;
+  mediaHandle?: string;
+  mediaTitle?: string;
+  mediaSummary?: string;
+  durationSec?: number;
+  mimeType?: string;
 }
 
 export interface SpaceFolder {
@@ -89,8 +98,9 @@ export function fileGroup(path: string): SpaceKind {
   if (
     kind === "markdown" ||
     kind === "pdf" ||
+    kind === "designcraft" ||
     kind === "text" ||
-    ["doc", "docx", "odt", "rtf", "pages"].includes(ext)
+    ["doc", "docx", "odt", "rtf", "pages", "idml"].includes(ext)
   ) {
     return /(?:^|[\s/_.-])(?:research|reports?|analysis|studies)(?:[\s/_.-]|$)|调研|研究|报告|分析/i.test(
       path,
@@ -100,6 +110,81 @@ export function fileGroup(path: string): SpaceKind {
   }
   if (kind === "json" || kind === "yaml" || kind === "code") return "code";
   return "other";
+}
+
+function normalizeUnixMs(ts: number | undefined | null): number | null {
+  if (!ts || !Number.isFinite(ts) || ts <= 0) return null;
+  return ts < 1e12 ? ts * 1000 : ts;
+}
+
+export function podcastSpaceFile(
+  record: PodcastRecord,
+  profileId: string,
+): SpaceFile {
+  const cleanTitle =
+    record.title.replace(/^\[[^\]]+\]\s*/, "").trim() || record.filename;
+  const hosts = [record.host_a_label, record.host_b_label]
+    .filter(Boolean)
+    .join(" & ");
+  const createdMs = normalizeUnixMs(record.created_at);
+  return {
+    id: `podcast:${record.id}`,
+    reference: record.filename,
+    path: record.filename,
+    name: record.filename,
+    group: "media",
+    kind: "audio",
+    origin: "podcast",
+    support: false,
+    sessionId: `podcast:${record.id}`,
+    profileId: profileId || "local",
+    workspaceRoot: "__studio__/podcast",
+    workspaceLabel: "Podcast Studio",
+    workMode: "chat",
+    deliveredAtMs: createdMs,
+    modifiedAt: createdMs,
+    turnId: null,
+    sizeBytes: record.size_bytes,
+    mediaHandle: record.handle,
+    mediaTitle: cleanTitle,
+    mediaSummary: hosts
+      ? `${hosts} · ${record.turn_count} turns`
+      : `${record.turn_count} turns`,
+    durationSec: record.duration_sec,
+    mimeType: record.mime_type,
+  };
+}
+
+export function videoSpaceFile(
+  record: VideoRecord,
+  profileId: string,
+): SpaceFile {
+  const cleanTitle = record.title.trim() || record.filename;
+  const createdMs = normalizeUnixMs(record.created_at);
+  return {
+    id: `video:${record.id}`,
+    reference: record.filename,
+    path: record.filename,
+    name: record.filename,
+    group: "media",
+    kind: "video",
+    origin: "video",
+    support: false,
+    sessionId: `video:${record.id}`,
+    profileId: profileId || "local",
+    workspaceRoot: "__studio__/video",
+    workspaceLabel: "Video Studio",
+    workMode: "chat",
+    deliveredAtMs: createdMs,
+    modifiedAt: createdMs,
+    turnId: null,
+    sizeBytes: record.size_bytes,
+    mediaHandle: record.handle,
+    mediaTitle: cleanTitle,
+    mediaSummary: record.prompt,
+    durationSec: record.clip_s,
+    mimeType: record.mime_type,
+  };
 }
 
 export function workspaceFile(
@@ -140,7 +225,7 @@ function classifySources(files: SpaceFile[]): SpaceFile[] {
       reports.add(locationKey(file));
   }
   return files.map((file) => {
-    if (file.origin === "delivery" || isReport(file)) return file;
+    if (file.origin !== "workspace" || isReport(file)) return file;
     const folder = locationKey(file);
     const support =
       indexes.has(folder) ||
@@ -196,11 +281,14 @@ export function fileDate(file: SpaceFile): number | null {
 export function suggestedFile(file: SpaceFile): boolean {
   return (
     file.origin === "delivery" ||
+    file.origin === "podcast" ||
+    file.origin === "video" ||
     (!file.support && file.group !== "code" && file.group !== "other")
   );
 }
 
 export function spaceTitle(file: SpaceFile): string {
+  if (file.mediaTitle) return file.mediaTitle;
   const parent = parentFolder(file.path).split("/").at(-1);
   const stem = file.name.replace(/\.[^.]+$/, "");
   if (

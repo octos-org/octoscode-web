@@ -48,6 +48,8 @@ export interface PermissionControlProps {
   state: ControlState;
   options: readonly SessionPermissionOption[];
   selectedId: string | null;
+  /** Resolve a failed session default by explicitly accepting the current preset. */
+  allowReselect?: boolean;
   locked: boolean;
   labels: PermissionControlLabels;
   riskCopy: PermissionRiskCopy;
@@ -368,7 +370,11 @@ export function PermissionControl(props: PermissionControlProps) {
   }, [open, pending, triggerDisabled]);
 
   const choose = (option: SessionPermissionOption) => {
-    const intent = permissionSelectionIntent(option, selectedId, locked);
+    const intent = permissionSelectionIntent(
+      option,
+      props.allowReselect ? null : selectedId,
+      locked,
+    );
     // Before the item unmounts, so the risk dialog also returns focus here.
     triggerRef.current?.focus();
     refocusRef.current = true;

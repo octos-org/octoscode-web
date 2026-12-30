@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import type { SessionOpened } from "@octos-org/octoscode-client/protocol";
+import type { SessionOpened } from "@octos-org/octospace-client/protocol";
 import { CloseButton } from "../../ui/CloseButton.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";

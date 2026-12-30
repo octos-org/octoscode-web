@@ -7,7 +7,7 @@ import {
   type LlmCatalogResult,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { RequestGate } from "../async/request-gate.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {

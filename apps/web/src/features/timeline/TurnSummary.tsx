@@ -1,4 +1,4 @@
-import type { DiffPreviewFile } from "@octos-org/octoscode-client/protocol";
+import type { DiffPreviewFile } from "@octos-org/octospace-client/protocol";
 import { diffKind } from "../review/diff-presentation.ts";
 import { outputFileKey } from "./session-file-read.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";

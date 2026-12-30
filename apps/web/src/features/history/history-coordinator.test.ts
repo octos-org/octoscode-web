@@ -4,8 +4,8 @@ import {
   OctosUiClient,
   type SessionHydrateResult,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client";
-import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octoscode-client/history";
+} from "@octos-org/octospace-client";
+import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octospace-client/history";
 import { SessionRecordManager } from "../session/session-record-manager.ts";
 import { conversationCheckpoints } from "./checkpoints.ts";
 import {

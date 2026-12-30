@@ -3,7 +3,7 @@ import {
   supportsMethod,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { workspaceName } from "../workspace/workspace-recents.ts";
 import {
   loadRecentOutputsBatch,
@@ -16,7 +16,9 @@ import {
   isVisibleEntry,
   mergeSpaceFiles,
   parentFolder,
+  podcastSpaceFile,
   rootKey,
+  videoSpaceFile,
   workspaceFile,
   type SpaceFile,
   type SpaceFolder,
@@ -33,7 +35,39 @@ type FolderPage = SpaceFolder & { cursor?: string };
 type WorkspaceClient = Pick<
   OctosUiClient,
   "isSlim" | "listSessions" | "sessionFilesCommands" | "hydrateSession"
->;
+> & {
+  mediaProxyCommands?: OctosUiClient["mediaProxyCommands"];
+};
+
+async function loadStudioMediaFiles(
+  client: WorkspaceClient,
+  profileId: string,
+  signal: AbortSignal,
+): Promise<SpaceFile[]> {
+  if (!client.mediaProxyCommands || signal.aborted) return [];
+  try {
+    const api = await client.mediaProxyCommands();
+    if (signal.aborted) return [];
+    const [podcastsRes, videosRes] = await Promise.allSettled([
+      api.listPodcasts(signal),
+      api.listVideos(signal),
+    ]);
+    const files: SpaceFile[] = [];
+    if (podcastsRes.status === "fulfilled") {
+      for (const pod of podcastsRes.value) {
+        files.push(podcastSpaceFile(pod, profileId));
+      }
+    }
+    if (videosRes.status === "fulfilled") {
+      for (const vid of videosRes.value) {
+        files.push(videoSpaceFile(vid, profileId));
+      }
+    }
+    return files;
+  } catch {
+    return [];
+  }
+}
 
 async function listSessions(
   client: WorkspaceClient,
@@ -91,7 +125,11 @@ export async function* spacePages(
   const sessions = new Map(ordered.map((s) => [s.sessionId, s]));
   const roots = new Set<string>();
   const folders: FolderPage[] = [];
-  const listed: SpaceFile[] = [];
+  const listed: SpaceFile[] = await loadStudioMediaFiles(
+    client,
+    profile,
+    signal,
+  );
   const deliveries: RecentOutputRecord[] = [];
   let failed = 0;
   let cursor = 0;

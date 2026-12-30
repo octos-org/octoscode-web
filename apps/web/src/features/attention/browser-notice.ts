@@ -8,7 +8,7 @@ export async function showBrowserNotice(
 ): Promise<void> {
   const tag = randomUUID();
   try {
-    const notice = new browser.Notification("Octoscode", { body, tag });
+    const notice = new browser.Notification("OctoSpace", { body, tag });
     notice.onclick = () => {
       onOpen();
       browser.focus();
@@ -61,7 +61,7 @@ export async function showBrowserNotice(
     },
     { signal },
   );
-  await registration.showNotification("Octoscode", {
+  await registration.showNotification("OctoSpace", {
     body,
     tag,
     data: { clientId },

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 
 export type SkillsLoad =
   | { status: "idle" | "loading" }

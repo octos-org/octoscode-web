@@ -5,7 +5,7 @@ import {
   isRecord,
   type DeliveredTextChange,
   type DeliveredTextCommands,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { randomUUID } from "../../shared/uuid.ts";
 

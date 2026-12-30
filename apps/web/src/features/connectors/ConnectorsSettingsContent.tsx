@@ -9,7 +9,7 @@ import {
 import type {
   OctosUiClient,
   UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   supportsMcpConnectorManagement,
   supportsChatConnectorConsent,
@@ -18,7 +18,7 @@ import {
   type McpStdioAllowlistEntry,
   type RuntimeMcp,
   type RuntimeMcpServer,
-} from "@octos-org/octoscode-client/inventory";
+} from "@octos-org/octospace-client/inventory";
 import { errorMessage } from "../../shared/errors.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "../settings-lists/SettingsLists.module.css";

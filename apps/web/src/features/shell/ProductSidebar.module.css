@@ -1034,6 +1034,7 @@
 .newSession,
 .settings {
   --dsw-press-scale: none;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1058,6 +1059,99 @@
 .settingsActive {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.navStatusGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+
+.navStatusGroup .navBusyDot {
+  margin-left: 0;
+}
+
+.navBusyDot {
+  position: relative;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  margin-right: 3px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 2px
+    color-mix(
+      in srgb,
+      var(--dsw-alias-state-success-primary) 18%,
+      transparent
+    );
+}
+
+.navBusyDot::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 999px;
+  border: 1.5px solid var(--dsw-alias-state-success-primary);
+  opacity: 0;
+  pointer-events: none;
+  animation: navBusyRipple 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.navPlayingEq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  flex: none;
+}
+
+.navPlayingEq i {
+  display: block;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary);
+  animation: navEqBounce 0.85s ease-in-out infinite;
+}
+
+.navPlayingEq i:nth-child(1) {
+  height: 6px;
+  animation-delay: 0s;
+}
+
+.navPlayingEq i:nth-child(2) {
+  height: 11px;
+  animation-delay: 0.18s;
+}
+
+.navPlayingEq i:nth-child(3) {
+  height: 8px;
+  animation-delay: 0.34s;
+}
+
+@keyframes navEqBounce {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes navBusyRipple {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.95);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
 }
 
 .settingsActive {
@@ -1116,6 +1210,43 @@
   justify-content: center;
   width: 36px;
   padding: 0;
+  overflow: visible;
+}
+
+.collapsed .navBusyDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  margin: 0;
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 2px var(--dsw-specific-sidebar-fill);
+}
+
+.collapsed .navStatusGroup {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  margin: 0;
+  gap: 2px;
+}
+
+.collapsed .navStatusGroup .navBusyDot {
+  position: relative;
+  top: auto;
+  right: auto;
+}
+
+.collapsed .navPlayingEq {
+  height: 9px;
+  gap: 1.5px;
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: var(--dsw-specific-sidebar-fill);
+}
+
+.collapsed .navPlayingEq i {
+  width: 2px;
 }
 
 @media (max-height: 530px) {
@@ -1147,7 +1278,9 @@
   .flatSessionList,
   .chevronIcon,
   .sessionRun,
-  .loadingState span {
+  .loadingState span,
+  .navBusyDot::after,
+  .navPlayingEq i {
     transition: none;
     animation: none;
   }

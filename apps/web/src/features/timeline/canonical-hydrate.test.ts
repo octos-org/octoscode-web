@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type ProjectionEnvelopeV2,
   type SessionHydrateResult,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import { foldNotification } from "./model.ts";
 import { timelineFromCanonicalHydrate as timelineFromHydrate } from "./canonical-hydrate.ts";
 

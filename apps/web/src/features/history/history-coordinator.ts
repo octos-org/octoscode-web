@@ -4,11 +4,11 @@ import {
   OctosUiProtocolError,
   completeMessageCount,
   type SessionHydrateResult,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   validForkChatId,
   type SnapshotList,
-} from "@octos-org/octoscode-client/history";
+} from "@octos-org/octospace-client/history";
 import {
   conversationCheckpoints,
   editableCheckpoint,

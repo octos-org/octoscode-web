@@ -1,4 +1,4 @@
-import type { UserQuestion } from "@octos-org/octoscode-client/protocol";
+import type { UserQuestion } from "@octos-org/octospace-client/protocol";
 import { answersComplete, type DraftAnswer } from "./answers.ts";
 
 /**

@@ -5,7 +5,7 @@ import type { SessionFileChange } from "./session-changes.ts";
 import type {
   WorkspaceTreeEntry,
   WorkspaceTreePage,
-} from "@octos-org/octoscode-client/session-files";
+} from "@octos-org/octospace-client/session-files";
 import styles from "./SessionPanelTabs.module.css";
 
 export interface FilesTabProps {

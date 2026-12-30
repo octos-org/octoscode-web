@@ -8,7 +8,7 @@ import {
 import type {
   CitationRef,
   NotebookSourceRecord,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   AlertTriangleIcon,
   FileIcon,
@@ -271,6 +271,7 @@ export function SourcesTab({
         <SourceInspector
           source={inspectedSource}
           notebook={notebook}
+          access={access}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           onClose={() => notebook.inspectSource(null)}
         />

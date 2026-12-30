@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MAX_UPLOAD_BYTES,
   type TurnMedia,
-} from "@octos-org/octoscode-client/media";
+} from "@octos-org/octospace-client/media";
 import {
   AttachmentDraftStore,
   MAX_IMAGE_BYTES,

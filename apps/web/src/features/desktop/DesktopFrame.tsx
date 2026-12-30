@@ -54,11 +54,11 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
   return (
     <div className={styles.frame}>
       <div className={styles.titlebar} aria-hidden="true">
-        Octoscode
+        OctoSpace
       </div>
       {offer && (
         <aside className={styles.install}>
-          <span>{t("Open Octoscode in its own desktop window.")}</span>
+          <span>{t("Open OctoSpace in its own desktop window.")}</span>
           <button
             type="button"
             onClick={() => {

@@ -805,3 +805,96 @@
     max-width: 6.5rem;
   }
 }
+
+.podcastLiveDock {
+  position: fixed;
+  right: 20px;
+  bottom: 18px;
+  z-index: 120;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 9px 13px;
+  border-radius: 999px;
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--dsw-alias-state-business-primary) 45%,
+      var(--dsw-alias-border-l2)
+    );
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 92%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--dsw-shadow-lv2);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.podcastLiveDock:hover {
+  transform: translateY(-1px);
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.podcastLiveDockDot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
+  animation: podcastDockPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes podcastDockPulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.podcastLiveDockBody {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.podcastLiveDockPhase {
+  font-size: var(--dsw-font-size-micro);
+  font-weight: 650;
+  color: var(--dsw-alias-state-business-primary);
+  line-height: 1.2;
+}
+
+.podcastLiveDockTitle {
+  font-size: var(--dsw-font-size-xs);
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+
+.podcastLiveDockTimer {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 14%,
+    transparent
+  );
+  color: var(--dsw-alias-state-business-primary);
+  font-family: var(--dsw-font-family-code);
+  font-size: var(--dsw-font-size-micro);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

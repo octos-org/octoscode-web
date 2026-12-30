@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import type { WorkspaceTreePage } from "@octos-org/octoscode-client/session-files";
+import type { WorkspaceTreePage } from "@octos-org/octospace-client/session-files";
 import { FileIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { mentionAtCaret } from "./file-mentions.ts";

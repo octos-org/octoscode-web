@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   ProfileLlmConfigResult,
   UiProtocolCapabilities,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import {
   MODEL_SETTINGS_METHODS,
   ModelSettingsController,

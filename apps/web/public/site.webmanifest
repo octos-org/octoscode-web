@@ -1,6 +1,6 @@
 {
-  "name": "Octoscode Web",
-  "short_name": "Octoscode",
+  "name": "OctoSpace",
+  "short_name": "OctoSpace",
   "id": ".",
   "start_url": ".",
   "scope": ".",
@@ -34,12 +34,12 @@
   ],
   "shortcuts": [
     {
-      "name": "Search Octoscode",
+      "name": "Search OctoSpace",
       "short_name": "Search",
       "url": "./?desktop=search"
     },
     {
-      "name": "Octoscode settings",
+      "name": "OctoSpace settings",
       "short_name": "Settings",
       "url": "./?desktop=settings"
     }

@@ -3,7 +3,7 @@ import type {
   OctosUiClient,
   SnapshotShare,
   UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { randomUUID } from "../../shared/uuid.ts";
 import { useUiText } from "../preferences/ui-text.tsx";

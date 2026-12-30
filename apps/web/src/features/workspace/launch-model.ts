@@ -1,4 +1,4 @@
-import type { LaunchResolveResult } from "@octos-org/octoscode-client/protocol";
+import type { LaunchResolveResult } from "@octos-org/octospace-client/protocol";
 
 export interface LaunchRuntimeState {
   phase: "idle" | "resolving" | "awaiting_choice" | "opening";

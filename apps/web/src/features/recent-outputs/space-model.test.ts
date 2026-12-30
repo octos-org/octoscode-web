@@ -7,7 +7,10 @@ import {
   fileDate,
   isVisibleEntry,
   mergeSpaceFiles,
+  podcastSpaceFile,
+  spaceTitle,
   suggestedFile,
+  videoSpaceFile,
   workspaceFile,
 } from "./space-model.ts";
 
@@ -35,6 +38,13 @@ function listed(path: string, scope: Partial<RecentOutputSession> = {}) {
 }
 
 describe("Space file identity", () => {
+  it("groups editable publications with their print editions", () => {
+    for (const ext of ["designcraft", "IDML", "pdf"]) {
+      expect(listed(`printing/issue.${ext}`).group).toBe("document");
+      expect(listed(`research/issue.${ext}`).group).toBe("research");
+    }
+  });
+
   it("matches an absolute delivery to its workspace file without merging another folder, profile or workspace", () => {
     const path = "research/one/report.md";
     const delivered: RecentOutputRecord = {
@@ -125,5 +135,56 @@ describe("Space file identity", () => {
         ),
       ).toBe(false);
     }
+  });
+
+  it("includes Podcast and Video Studio records in Suggested and Audio & video views", () => {
+    const pod = podcastSpaceFile(
+      {
+        id: "pod_1",
+        title: "[Audio Overview] Space Data Centers",
+        handle: "h_pod_1",
+        filename: "pod_1.mp3",
+        mime_type: "audio/mpeg",
+        size_bytes: 1_200_000,
+        duration_sec: 142,
+        turn_count: 8,
+        host_a_label: "杨幂",
+        host_b_label: "窦文涛",
+        turns: [],
+        created_at: 1_760_000_000,
+      },
+      "local",
+    );
+    const vid = videoSpaceFile(
+      {
+        id: "vid_1",
+        title: "雨夜京都古巷灯笼",
+        prompt: "Kyoto rainy alley lanterns",
+        handle: "h_vid_1",
+        filename: "vid_1.mp4",
+        mime_type: "video/mp4",
+        size_bytes: 10_200_000,
+        model: "minimax-h3",
+        tier: "realtime_hd",
+        out_res: "1536x896",
+        work_res: "768x448",
+        frames: 124,
+        clip_s: 5.2,
+        total_s: 12.3,
+        seed: 42,
+        steps: 2,
+        sr_mode: "ane",
+        created_at: 1_760_000_100,
+      },
+      "local",
+    );
+
+    const merged = mergeSpaceFiles([], [pod, vid]);
+    expect(merged).toHaveLength(2);
+    expect(merged.every((item) => item.group === "media")).toBe(true);
+    expect(merged.every(suggestedFile)).toBe(true);
+    expect(spaceTitle(pod)).toBe("Space Data Centers");
+    expect(spaceTitle(vid)).toBe("雨夜京都古巷灯笼");
+    expect(fileDate(vid)).toBe(1_760_000_100_000);
   });
 });

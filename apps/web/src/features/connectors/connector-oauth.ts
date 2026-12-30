@@ -2,7 +2,7 @@ import type {
   McpConnectorMutation,
   McpConnectorRuntime,
   McpOAuthStart,
-} from "@octos-org/octoscode-client/inventory";
+} from "@octos-org/octospace-client/inventory";
 import {
   afterMutation,
   readSavedConnectors,

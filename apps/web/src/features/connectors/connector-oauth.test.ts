@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   McpConnectorMutation,
   McpOAuthStart,
-} from "@octos-org/octoscode-client/inventory";
+} from "@octos-org/octospace-client/inventory";
 import {
   OAUTH_CALLBACK_PATH,
   connectorOAuthState,

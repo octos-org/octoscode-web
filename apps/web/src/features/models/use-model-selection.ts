@@ -5,7 +5,7 @@ import {
   type OctosUiClient,
   type ProfileLlmModel,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { RequestAuthorityGate } from "../async/request-authority.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {

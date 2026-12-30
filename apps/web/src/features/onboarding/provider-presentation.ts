@@ -1,4 +1,4 @@
-import type { LlmCatalogResult } from "@octos-org/octoscode-client";
+import type { LlmCatalogResult } from "@octos-org/octospace-client";
 
 export type CatalogFamily = LlmCatalogResult["families"][number];
 

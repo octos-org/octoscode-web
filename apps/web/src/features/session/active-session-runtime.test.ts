@@ -9,7 +9,7 @@ import {
   type SessionOpenParams,
   type SessionOpenResult,
   type SessionOpened,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import type { SessionConnectionInput } from "./connection-lifecycle.ts";
 import { deferred } from "./session-record-test-fixture.ts";
 import { appuiCaps } from "../../test-fixtures/caps.ts";
@@ -120,6 +120,31 @@ describe("ActiveSessionRuntime", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("delivers streaming text without replacing the connection snapshot", async () => {
+    const { runtime, events } = testRuntime(() => new FakeActiveClient());
+    const candidate = new FakeActiveClient();
+    await adoptConnected(runtime, candidate);
+    const before = runtime.getSnapshot();
+    const onChange = vi.fn();
+    const unsubscribe = runtime.subscribe(onChange);
+    events.length = 0;
+    const delta: RpcNotification = {
+      jsonrpc: "2.0",
+      method: CORE_UI_METHODS.MESSAGE_DELTA,
+      params: { session_id: opened.session_id, turn_id: "turn", text: "hello" },
+    };
+    candidate.emit(delta);
+    expect(events.map((event) => event.type)).toEqual([
+      "raw-notification",
+      "notification",
+    ]);
+    expect(events.at(-1)).toMatchObject({ notification: delta });
+    expect(runtime.getSnapshot()).toBe(before);
+    expect(onChange).not.toHaveBeenCalled();
+    unsubscribe();
+    runtime.disconnect();
   });
 
   it("rehydrates after lossy replay before delivering further notifications", async () => {

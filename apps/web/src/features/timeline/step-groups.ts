@@ -1,4 +1,4 @@
-import type { ApprovalRequested } from "@octos-org/octoscode-client/protocol";
+import type { ApprovalRequested } from "@octos-org/octospace-client/protocol";
 import type { TimelineEntry } from "./entry-model.ts";
 
 interface TurnSteps {

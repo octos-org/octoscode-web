@@ -1,4 +1,4 @@
-import type { TurnMedia } from "@octos-org/octoscode-client/protocol";
+import type { TurnMedia } from "@octos-org/octospace-client/protocol";
 import type { NotebookTurnSelection } from "../notebook/use-notebook.ts";
 import type { TimelineEntry } from "../timeline/model.ts";
 

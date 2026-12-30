@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   OctosUiClient,
   UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -48,6 +48,7 @@ export interface RecentOutputsPageProps {
   profileId: string;
   onBack: () => void;
   onOpenSourceSession: (record: RecentOutputRecord) => Promise<boolean>;
+  onOpenMediaStudio?: ((kind: "podcast" | "video") => void) | undefined;
   initialSelectedId?: string | undefined;
   catalog: readonly TaskTemplate[];
   workspaceName?: string | undefined;
@@ -82,6 +83,12 @@ function fileSize(bytes: number | undefined) {
   if (bytes < 1024 * 1024) return Math.ceil(bytes / 1024) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
+function mediaDurationLabel(sec: number | undefined) {
+  if (sec === undefined || !Number.isFinite(sec) || sec <= 0) return "";
+  if (sec < 60) return `${sec.toFixed(1)}s`;
+  const total = Math.round(sec);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 
 export function RecentOutputsPage({
   client,
@@ -90,6 +97,7 @@ export function RecentOutputsPage({
   profileId,
   onBack,
   onOpenSourceSession,
+  onOpenMediaStudio,
   initialSelectedId,
   catalog,
   workspaceName,
@@ -170,10 +178,20 @@ export function RecentOutputsPage({
       new Map(
         (page?.files ?? []).map((item) => [
           rootKey(item),
-          item.profileId + " · " + (item.workspaceRoot || item.workspaceLabel),
+          item.origin === "podcast"
+            ? language === "zh"
+              ? "播客工作室"
+              : t("Podcast Studio")
+            : item.origin === "video"
+              ? language === "zh"
+                ? "视频工作室"
+                : t("Video Studio")
+              : item.profileId +
+                " · " +
+                (item.workspaceRoot || item.workspaceLabel),
         ]),
       ),
-    [page],
+    [language, page, t],
   );
   const matching = useMemo(() => {
     const entries = (page?.files ?? []).filter((item) => {
@@ -194,6 +212,8 @@ export function RecentOutputsPage({
       return matchesTerms(query, [
         item.path,
         item.name,
+        item.mediaTitle,
+        item.mediaSummary,
         item.workspaceLabel,
         item.profileId,
         otherLabel(item),
@@ -288,12 +308,14 @@ export function RecentOutputsPage({
         else if (folder) setFolder(null);
       }}
     >
-      <section className={styles.page} aria-label={t("Space")}>
+      <section className={styles.page} aria-label={t("Library")}>
         <header className={styles.heading}>
           <button
             type="button"
             className={styles.back}
             aria-label={t("Back")}
+            data-tip={t("Back")}
+            data-tip-side="bottom"
             onClick={() => {
               if (gallery) {
                 setGallery(false);
@@ -305,7 +327,7 @@ export function RecentOutputsPage({
             <ArrowLeftIcon size={18} />
           </button>
           <h2 ref={heading} tabIndex={-1}>
-            {t(gallery ? "Templates" : "Space")}
+            {t(gallery ? "Templates" : "Library")}
           </h2>
           <label className={styles.search}>
             <SearchIcon size={17} />
@@ -313,8 +335,8 @@ export function RecentOutputsPage({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={t(gallery ? "Search templates" : "Search Space")}
-              aria-label={t(gallery ? "Search templates" : "Search Space")}
+              placeholder={t(gallery ? "Search templates" : "Search library")}
+              aria-label={t(gallery ? "Search templates" : "Search library")}
             />
           </label>
           {canCreate && catalog.length > 0 && !gallery && (
@@ -356,7 +378,8 @@ export function RecentOutputsPage({
             <button
               type="button"
               className={styles.icon}
-              title={t("Refresh")}
+              data-tip={t("Refresh")}
+              data-tip-side="bottom"
               aria-label={t("Refresh")}
               onClick={refresh}
               disabled={loading}
@@ -408,7 +431,8 @@ export function RecentOutputsPage({
                   type="button"
                   ref={filterButton}
                   className={styles.icon}
-                  title={t("Sort and filter")}
+                  data-tip={t("Sort and filter")}
+                  data-tip-side="bottom"
                   aria-label={t("Sort and filter")}
                   aria-expanded={menu === "filter"}
                   data-active={activeFilters}
@@ -487,7 +511,8 @@ export function RecentOutputsPage({
                   type="button"
                   className={styles.icon}
                   aria-label={t(key === "grid" ? "Grid view" : "List view")}
-                  title={t(key === "grid" ? "Grid view" : "List view")}
+                  data-tip={t(key === "grid" ? "Grid view" : "List view")}
+                  data-tip-side="bottom"
                   aria-pressed={layout === key}
                   onClick={() => setLayout(key)}
                 >
@@ -607,7 +632,7 @@ export function RecentOutputsPage({
               <ul
                 className={styles.files}
                 data-view={layout}
-                aria-label={t("Files in Space")}
+                aria-label={t("Files in library")}
               >
                 {folders.size > 0
                   ? [...folders].map(([key, items]) => {
@@ -652,14 +677,28 @@ export function RecentOutputsPage({
                       const title = spaceTitle(item);
                       const label = otherLabel(item);
                       const info = [
-                        label,
+                        t(label),
+                        mediaDurationLabel(item.durationSec),
                         when(updated),
                         fileSize(item.sizeBytes),
                       ]
                         .filter(Boolean)
                         .join(" · ");
+                      const locationLabel =
+                        item.origin === "podcast"
+                          ? language === "zh"
+                            ? "播客工作室"
+                            : t("Podcast Studio")
+                          : item.origin === "video"
+                            ? language === "zh"
+                              ? "视频工作室"
+                              : t("Video Studio")
+                            : (roots.size > 1 && parentFolder(item.path)
+                                ? item.workspaceLabel + " / "
+                                : "") +
+                              (parentFolder(item.path) || item.workspaceLabel);
                       return (
-                        <li key={item.id}>
+                        <li key={item.id} data-library-file-origin={item.origin}>
                           <button
                             type="button"
                             className={styles.fileRow}
@@ -672,7 +711,7 @@ export function RecentOutputsPage({
                               data-kind={item.group}
                             >
                               <SpaceGlyph name={item.group} />
-                              {layout === "grid" && <span>{label}</span>}
+                              {layout === "grid" && <span>{t(label)}</span>}
                               {layout === "grid" &&
                                 item.kind === "image" &&
                                 item.sizeBytes !== undefined &&
@@ -693,7 +732,8 @@ export function RecentOutputsPage({
                                     : dateFormat.format(updated)
                                 }
                               >
-                                {!item.name.startsWith(title) &&
+                                {!item.mediaTitle &&
+                                  !item.name.startsWith(title) &&
                                   item.name + " · "}
                                 {info}
                               </span>
@@ -704,17 +744,11 @@ export function RecentOutputsPage({
                                 item.origin === "delivery"
                                   ? page?.sessions.get(item.sessionId)?.title ||
                                     item.workspaceLabel
-                                  : parentFolder(item.path) ||
-                                    item.workspaceLabel
+                                  : locationLabel
                               }
                             >
                               <SpaceGlyph name="folder" size={15} />
-                              <bdi>
-                                {roots.size > 1 &&
-                                  parentFolder(item.path) &&
-                                  item.workspaceLabel + " / "}
-                                {parentFolder(item.path) || item.workspaceLabel}
-                              </bdi>
+                              <bdi>{locationLabel}</bdi>
                             </span>
                           </button>
                         </li>
@@ -812,6 +846,7 @@ export function RecentOutputsPage({
                 : undefined
             }
             onOpenSourceSession={onOpenSourceSession}
+            onOpenMediaStudio={onOpenMediaStudio}
             onClose={() => setSelected(null)}
           />
         )}

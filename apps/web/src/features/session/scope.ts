@@ -3,7 +3,7 @@ import {
   isRecord,
   type RpcNotification,
   type SessionOpened,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 export function matchesSessionScope(
   expected: string,

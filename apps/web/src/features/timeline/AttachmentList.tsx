@@ -26,6 +26,7 @@ import {
   isPreviewableImage,
   isWorkspaceUpload,
 } from "./attachments.ts";
+import { filterVisibleAttachments } from "./artifact-tools.ts";
 import { FileIcon } from "../../ui/Icon.tsx";
 import styles from "./AttachmentList.module.css";
 
@@ -35,7 +36,13 @@ const ImageLightbox = lazy(() =>
   })),
 );
 
-/** A message's delivered files: name, download, and an image preview. */
+const PptxDeckCover = lazy(() =>
+  import("../artifact-preview/PptxDeckCover.tsx").then((module) => ({
+    default: module.PptxDeckCover,
+  })),
+);
+
+/** A message's delivered files: name, download, and an image or slide cover preview. */
 export function AttachmentList({
   media,
   workspaceFile = false,
@@ -48,9 +55,11 @@ export function AttachmentList({
 }) {
   const t = useUiText();
   const access = useContext(AttachmentAccessContext);
+  const visibleMedia = filterVisibleAttachments(media);
+  if (visibleMedia.length === 0) return null;
   return (
     <ul className={styles.attachments} aria-label={t("Attachments")}>
-      {media.map((reference, index) => (
+      {visibleMedia.map((reference, index) => (
         <AttachmentItem
           key={`${index}:${reference}`}
           reference={reference}
@@ -78,7 +87,10 @@ function AttachmentItem({
   const name = attachmentName(reference);
   const nameParts = attachmentNameParts(reference);
   const image = isPreviewableImage(name);
+  const pptx = /\.pptx$/i.test(name);
+  const autoCover = image || pptx;
   const [preview, setPreview] = useState<string | null>(null);
+  const [pptxBlob, setPptxBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -109,7 +121,7 @@ function AttachmentItem({
   }, [previewOpen]);
 
   useEffect(() => {
-    if (!image) return;
+    if (!autoCover) return;
     const node = itemRef.current;
     if (!node || typeof IntersectionObserver === "undefined") {
       setNearViewport(true);
@@ -126,7 +138,7 @@ function AttachmentItem({
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [image]);
+  }, [autoCover]);
 
   useEffect(() => {
     if (
@@ -139,7 +151,7 @@ function AttachmentItem({
     }
     let current = true;
     const shouldDescribe =
-      workspaceFile || previewOpen || (image && nearViewport);
+      workspaceFile || previewOpen || (autoCover && nearViewport);
     setSize(null);
     setSizeBytes(null);
     setLargerThanBytes(null);
@@ -176,15 +188,15 @@ function AttachmentItem({
     return () => {
       current = false;
     };
-  }, [access, reference, workspaceFile, previewOpen, image, nearViewport]);
+  }, [access, reference, workspaceFile, previewOpen, autoCover, nearViewport]);
 
   const legacyUnmeasuredImage = image && !workspaceFile && sizeBytes === null;
 
-  // Load an image preview once it scrolls near the viewport, so a long
-  // transcript does not fetch every delivered image up front.
+  // Load an image or PPTX first-slide cover once it scrolls near the viewport,
+  // so a long transcript does not fetch every delivered deck/image up front.
   useEffect(() => {
     if (
-      !image ||
+      !autoCover ||
       !access ||
       !nearViewport ||
       sizeState !== "ready" ||
@@ -205,27 +217,34 @@ function AttachmentItem({
     source.then(
       (blob) => {
         if (abort.signal.aborted) return;
-        url = URL.createObjectURL(blob);
-        setPreview(url);
+        if (pptx) {
+          setPptxBlob(blob);
+        } else {
+          url = URL.createObjectURL(blob);
+          setPreview(url);
+        }
       },
       (reason: unknown) => {
-        if (!abort.signal.aborted) setError(errorMessage(reason));
+        if (!abort.signal.aborted && !pptx) setError(errorMessage(reason));
       },
     );
     setThumbnailBroken(false);
     return () => {
       abort.abort();
       if (url) URL.revokeObjectURL(url);
+      if (pptx) setPptxBlob(null);
     };
   }, [
     access,
-    image,
+    autoCover,
+    pptx,
     reference,
     sizeState,
     sizeBytes,
     saveAvailable,
     workspaceFile,
     nearViewport,
+    legacyUnmeasuredImage,
   ]);
 
   const download = async () => {
@@ -265,6 +284,11 @@ function AttachmentItem({
       className={`${styles.attachment} ${previewOpen ? styles.expanded : ""}`}
       data-attachment={name}
     >
+      {pptx && pptxBlob && !previewOpen ? (
+        <Suspense fallback={null}>
+          <PptxDeckCover blob={pptxBlob} name={name} compact />
+        </Suspense>
+      ) : null}
       {preview && !previewOpen && !thumbnailBroken ? (
         <button
           type="button"
@@ -290,6 +314,8 @@ function AttachmentItem({
           type="button"
           className={styles.nameButton}
           disabled={previewDisabled}
+          aria-expanded={previewOpen}
+          data-attachment-preview
           title={reference}
           onClick={() => setPreviewOpen((value) => !value)}
         >

@@ -15,7 +15,7 @@ import { fileMentionParts } from "../composer/file-mentions.ts";
 import type {
   ApprovalRequested,
   CitationRef,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { CitationContext } from "../notebook/citation-context.ts";
 import { CitationStrip } from "../notebook/CitationStrip.tsx";
 import { ReplyCodeMode } from "../markdown/reply-code-mode.ts";
@@ -29,7 +29,7 @@ import { COLLAPSED_ALL, type FoldState } from "./folds.ts";
 import { KineticThinkingBlock } from "./KineticThinkingBlock.tsx";
 import { toolPreviewPrefix } from "./tool-preview.ts";
 import { isCommandTool, toolTitle } from "./tool-presentation.ts";
-import { isInternalScratchPath } from "./artifact-tools.ts";
+import { isDeliverableArtifactPath } from "./artifact-tools.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { TurnSummary } from "./TurnSummary.tsx";
 import { kvCacheBadgeStats } from "./turn-summary.ts";
@@ -797,7 +797,7 @@ function StepFollowUps({
     entry.kind === "tool" &&
     entry.status === "complete" &&
     entry.artifactPath &&
-    !isInternalScratchPath(entry.artifactPath, workspaceRoot) &&
+    isDeliverableArtifactPath(entry.artifactPath, workspaceRoot) &&
     workspaceFileReadAvailable
       ? [entry.artifactPath]
       : [],

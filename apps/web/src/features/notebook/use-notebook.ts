@@ -11,11 +11,96 @@ import {
   type NotebookSourceRecord,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
-import type { MediaProxyCommands } from "@octos-org/octoscode-client/media-proxy";
+} from "@octos-org/octospace-client/protocol";
+import type { MediaProxyCommands } from "@octos-org/octospace-client/media-proxy";
 import { errorMessage } from "../../shared/errors.ts";
 import { highestSensitivity, isSensitiveLabel } from "./SensitivityBadge.tsx";
 import { stripStudioPrefix } from "./studio-presets.ts";
+
+const NOTEBOOK_MODE_STORAGE_KEY = "octoscode-web.notebook-modes";
+const MAX_STORED_MODES = 200;
+
+export type NotebookComposerMode = GroundingMode | "research";
+
+function isStoredMode(value: unknown): value is NotebookComposerMode {
+  return (
+    value === "strict_sources" ||
+    value === "hybrid" ||
+    value === "open" ||
+    value === "research"
+  );
+}
+
+function readStoredGroundingModes(): Record<string, NotebookComposerMode> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(NOTEBOOK_MODE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return {};
+    const out: Record<string, NotebookComposerMode> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (isStoredMode(val)) out[key] = val;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function readStoredGroundingMode(
+  sessionId: string,
+): NotebookComposerMode | null {
+  return readStoredGroundingModes()[sessionId] ?? null;
+}
+
+export function writeStoredGroundingMode(
+  sessionId: string,
+  mode: NotebookComposerMode,
+): void {
+  if (typeof window === "undefined" || !sessionId) return;
+  try {
+    const existing = readStoredGroundingModes();
+    delete existing[sessionId];
+    existing[sessionId] = mode;
+    const entries = Object.entries(existing);
+    const trimmed =
+      entries.length > MAX_STORED_MODES
+        ? Object.fromEntries(entries.slice(entries.length - MAX_STORED_MODES))
+        : existing;
+    window.localStorage.setItem(
+      NOTEBOOK_MODE_STORAGE_KEY,
+      JSON.stringify(trimmed),
+    );
+  } catch {
+    // Ignore private-mode or quota errors.
+  }
+}
+
+/**
+ * Default grounding mode when the user has not explicitly picked one for a
+ * session: Notebook workspaces and sessions with sources default to `hybrid`
+ * (`Sources + tools`) so users can chat, run tools, and work with notes
+ * immediately without hitting a 0-source `strict_sources` block. `strict_sources`
+ * (`Sources only`) is always an explicit opt-in.
+ */
+export function resolveSessionGroundingMode(options: {
+  sessionId: string | null;
+  sessionWorkMode: "chat" | "code" | "notebook" | undefined;
+  sourceCount: number;
+  inMemoryChoice: { sessionId: string; mode: NotebookComposerMode } | null;
+}): NotebookComposerMode {
+  const { sessionId, sessionWorkMode, sourceCount, inMemoryChoice } = options;
+  if (sessionId && inMemoryChoice && inMemoryChoice.sessionId === sessionId) {
+    return inMemoryChoice.mode;
+  }
+  if (sessionId) {
+    const stored = readStoredGroundingMode(sessionId);
+    if (stored) return stored;
+  }
+  if (sessionWorkMode === "notebook" || sourceCount > 0) return "hybrid";
+  return "open";
+}
 
 export interface NotebookTurnSelection {
   groundingMode: GroundingMode;
@@ -279,12 +364,12 @@ export function useNotebook({
     };
   }, [available, client, sessionId, refresh]);
 
-  const selectedMode =
-    userGroundingMode && userGroundingMode.sessionId === sessionId
-      ? userGroundingMode.mode
-      : sessionWorkMode === "notebook" || sources.length > 0
-        ? "strict_sources"
-        : "open";
+  const selectedMode = resolveSessionGroundingMode({
+    sessionId,
+    sessionWorkMode,
+    sourceCount: sources.length,
+    inMemoryChoice: userGroundingMode,
+  });
   // Research is a composer choice. Its tool and source permissions are Hybrid.
   const composingResearch = selectedMode === "research";
   const groundingMode: GroundingMode = composingResearch
@@ -295,6 +380,7 @@ export function useNotebook({
     (mode: GroundingMode | "research") => {
       if (!sessionId) return;
       setUserGroundingMode({ sessionId, mode });
+      writeStoredGroundingMode(sessionId, mode);
     },
     [sessionId],
   );
@@ -302,17 +388,25 @@ export function useNotebook({
   const activateNotebook = useCallback(() => {
     if (!sessionId) return;
     setWorkspaceOpenOverride({ sessionId, open: true });
-    setUserGroundingMode((current) =>
-      current && current.sessionId === sessionId && current.mode !== "open"
-        ? current
-        : { sessionId, mode: "strict_sources" },
-    );
+    setUserGroundingMode((current) => {
+      const existing =
+        current && current.sessionId === sessionId
+          ? current.mode
+          : readStoredGroundingMode(sessionId);
+      if (existing && existing !== "open") {
+        return { sessionId, mode: existing };
+      }
+      const next: GroundingMode = "hybrid";
+      writeStoredGroundingMode(sessionId, next);
+      return { sessionId, mode: next };
+    });
   }, [sessionId]);
 
   const deactivateNotebook = useCallback(() => {
     if (!sessionId) return;
     setWorkspaceOpenOverride({ sessionId, open: false });
     setUserGroundingMode({ sessionId, mode: "open" });
+    writeStoredGroundingMode(sessionId, "open");
   }, [sessionId]);
 
   const selectedSourceIds = useMemo(

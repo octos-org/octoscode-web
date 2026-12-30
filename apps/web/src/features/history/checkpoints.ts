@@ -1,7 +1,7 @@
 import type {
   HydratedMessage,
   SessionHydrateResult,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 import type { TimelineEntry } from "../timeline/entry-model.ts";
 

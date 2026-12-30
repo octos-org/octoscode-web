@@ -1,0 +1,132 @@
+.coverButton {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--deck-aspect, 16 / 9);
+  padding: 0;
+  margin: 0 0 14px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-layer-1);
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: var(--dsw-shadow-lv1);
+  transition:
+    border-color 140ms ease-out,
+    box-shadow 140ms ease-out;
+}
+
+.compact {
+  margin: 0;
+  border-radius: 8px;
+}
+
+.coverButton:hover {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: var(--dsw-shadow-lv2);
+}
+
+.coverButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.canvasReady {
+  opacity: 1;
+}
+
+.skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    var(--dsw-alias-bg-layer-1) 25%,
+    var(--dsw-alias-interactive-bg-hover) 50%,
+    var(--dsw-alias-bg-layer-1) 75%
+  );
+  background-size: 200% 100%;
+  animation: pptxCoverShimmer 1.4s ease-in-out infinite;
+}
+
+.scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 24px 10px 10px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--dsw-alias-label-primary) 54%, transparent) 0%,
+    color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent) 65%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-label-primary) 78%,
+    transparent
+  );
+  backdrop-filter: blur(8px);
+  color: var(--dsw-alias-bg-base);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.playPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--dsw-alias-button-info-fill);
+  color: var(--dsw-alias-label-on-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow: var(--dsw-shadow-lv2);
+  transition: transform 140ms ease-out;
+}
+
+.coverButton:hover .playPill {
+  transform: scale(1.04);
+}
+
+@keyframes pptxCoverShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coverButton,
+  .canvas,
+  .playPill {
+    transition: none;
+  }
+  .skeleton {
+    animation: none;
+  }
+}

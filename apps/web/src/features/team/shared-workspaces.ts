@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { RpcNotification } from "@octos-org/octoscode-client/protocol";
+import type { RpcNotification } from "@octos-org/octospace-client/protocol";
 import {
   TEAM_GRANT_REVOKED,
   parseTeamGrantRevoked,
   type SharedWorkspace,
   type TeamCommands,
   type TeamGrantRevokedEvent,
-} from "@octos-org/octoscode-client/team";
+} from "@octos-org/octospace-client/team";
 
 export interface SharedWorkspaceSelection {
   workspaceId?: string;

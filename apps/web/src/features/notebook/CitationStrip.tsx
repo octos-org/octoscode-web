@@ -1,4 +1,4 @@
-import type { CitationRef } from "@octos-org/octoscode-client/protocol";
+import type { CitationRef } from "@octos-org/octospace-client/protocol";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./CitationStrip.module.css";
 

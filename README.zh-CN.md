@@ -1,16 +1,16 @@
 <div align="center">
 
-# octoscode-web
+# OctoSpace
 
-**浏览器里的 Octoscode。**
+**浏览器里的 Octos 工作空间。**
 
 [快速开始](docs/getting-started.md) · [文档](docs/README.md) ·
-[发布版本](https://github.com/octos-org/octoscode-web/releases) ·
+[发布版本](https://github.com/octos-org/octospace/releases) ·
 [English](README.md)
 
 </div>
 
-octoscode-web 是 Octos 的网页客户端。连上你的 Octos 服务器，让 Octos 在服务器上的文件夹里写代码、改文件、整理报告和表格，结果以可以检查的文件交回来。它和终端里的
+OctoSpace 是 Octos 的网页工作空间客户端。连上你的 Octos 服务器，让 Octos 在服务器上的文件夹里写代码、改文件、整理报告和表格，结果以可以检查的文件交回来。它和终端里的
 [Octoscode](https://github.com/octos-org/octoscode)
 用同一台服务器上的会话；网页本身不运行智能体、工具或沙箱，也不保存会话。
 
@@ -21,7 +21,7 @@ octoscode-web 是 Octos 的网页客户端。连上你的 Octos 服务器，让 
 
 当前客户端同时支持 Octos 3.0 的 `octos-ui/v2` 和 2.x 的
 `octos-ui/v1alpha1`。升级时先更新网页，再切换服务器。可用功能以连接的服务器为准。下文的双模式说明和旧版安装步骤适用于 2.x。回滚时，配套使用
-[Web](https://github.com/octos-org/octoscode-web/tree/release/v2) 和
+[Web](https://github.com/octos-org/octospace/tree/release/v2) 和
 [Octos](https://github.com/octos-org/octos/tree/release/v2)
 的旧版代码与原有的 2.x 数据。
 
@@ -56,7 +56,7 @@ docker compose up -d --build
 
 工作区树下和首页的“进行中”列出正在运行、等待处理和失败的会话，点一项即可打开；它不会改变工作区原有顺序。在“设置 → 通用 → 用量与默认设置 → 花费上限”中，可在这个浏览器里设置每日（UTC）和单会话上限；到 80% 时提醒，达到上限后发送前会问“仍要发送本次请求吗？”。只有有价格记录的运行才计入这些本地上限。
 
-从 octoscode-web
+从 OctoSpace
 1.0 起两种模式默认都打开。**1.0 还没有发布**：在那之前，v0.22 及更早的版本只有编码模式；main 上的构建也只显示编码模式，除非测试人员在自己的浏览器里打开对话预览。开法和关法见[使用对话模式](docs/getting-started.md#use-chat-mode)（英文）。
 
 - [产品范围](docs/product.md#code-and-chat-modes)（英文）：对话模式做什么、怎样和编码隔开。
@@ -130,20 +130,20 @@ export OCTOS_AUTH_TOKEN=my-local-token
 **3. 下载并启动本应用**（另开一个终端）：
 
 ```sh
-git clone --branch v1.0.0 https://github.com/octos-org/octoscode-web.git
-cd octoscode-web
+git clone --branch v1.0.0 https://github.com/octos-org/octospace.git
+cd octospace
 pnpm install --frozen-lockfile
 pnpm build
-OCTOSCODE_DEV_PROXY_TARGET=http://127.0.0.1:50080 \
-OCTOSCODE_DEV_PROXY_ORIGIN=http://127.0.0.1:50080 \
-pnpm --filter @octos-org/octoscode-web exec vite preview --host 127.0.0.1
+OCTOSPACE_DEV_PROXY_TARGET=http://127.0.0.1:50080 \
+OCTOSPACE_DEV_PROXY_ORIGIN=http://127.0.0.1:50080 \
+pnpm --filter @octos-org/octospace-web exec vite preview --host 127.0.0.1
 ```
 
 `--branch`
-选发布版本，[发布页](https://github.com/octos-org/octoscode-web/releases)列出了所有版本；`main`
+选发布版本，[发布页](https://github.com/octos-org/octospace/releases)列出了所有版本；`main`
 是还没发布的开发版。1.0 发布之前用
 `--branch v0.22.0`，它只有编码模式。每个发布还带一个已经构建好的压缩包
-`octoscode-web-<tag>.tar.gz`，用于放在网页服务器后面部署，见[部署](docs/deployment.md)（英文）。
+`octospace-<tag>.tar.gz`，用于放在网页服务器后面部署，见[部署](docs/deployment.md)（英文）。
 
 用 Corepack 的话，在 `pnpm install` 之前先在仓库目录里运行
 `corepack install`：它会直接下载仓库指定的 pnpm 版本，不再询问。不运行的话，第一次执行 pnpm 时会提示
@@ -153,7 +153,7 @@ pnpm --filter @octos-org/octoscode-web exec vite preview --host 127.0.0.1
 `"pnpm"` 字段：没有影响，锁文件里的版本是一样的；之后的版本把这项设置放在
 `pnpm-workspace.yaml` 里。
 
-两个 `OCTOSCODE_DEV_PROXY_*`
+两个 `OCTOSPACE_DEV_PROXY_*`
 变量都要带：它们让浏览器只连本应用自己的地址，再由本应用转发给服务器。不带的话，服务器默认只信任它自己的地址，会拒绝浏览器，页面报连接失败，看起来像服务器或令牌有问题，其实都没问题。
 
 **4. 打开

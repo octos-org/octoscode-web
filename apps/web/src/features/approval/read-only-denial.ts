@@ -1,4 +1,4 @@
-import type { TurnMedia } from "@octos-org/octoscode-client/protocol";
+import type { TurnMedia } from "@octos-org/octospace-client/protocol";
 import {
   STEERING_ACCEPTED,
   type TimelineEntry,

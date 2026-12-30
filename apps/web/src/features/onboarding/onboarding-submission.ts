@@ -4,7 +4,7 @@ import type {
   LlmCatalogResult,
   LlmSelection,
   OctosUiClient,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import type {
   CreatedProfileBinding,
   OnboardingRuntimeState,

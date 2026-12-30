@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
+import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 import type {
   OaspAnchorForkSession,
   OaspAnchorItem,
   OaspCheckpointSummary,
   OaspSessionAnchorsResult,
-} from "@octos-org/octoscode-client/oasp-anchors";
+} from "@octos-org/octospace-client/oasp-anchors";
 import { boundedErrorMessage } from "../../shared/errors.ts";
 import { formatCompactTokens } from "../timeline/turn-summary.ts";
 import { useUiText } from "../preferences/ui-text.tsx";

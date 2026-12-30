@@ -70,7 +70,7 @@
 
 .voiceGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(82px, 0.9fr);
   gap: var(--dsw-space-2);
 }
 
@@ -313,4 +313,10 @@
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-xs);
+}
+
+.headerActions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
 }

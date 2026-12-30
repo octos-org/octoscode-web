@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { Goal, GoalCommands } from "@octos-org/octoscode-client/goals";
+import type { Goal, GoalCommands } from "@octos-org/octospace-client/goals";
 import { errorMessage } from "../../shared/errors.ts";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import styles from "./GoalsPage.module.css";

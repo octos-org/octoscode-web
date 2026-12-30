@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
+import { CORE_UI_METHODS } from "@octos-org/octospace-client/protocol";
 import { foldNotification, timelineFromHydrate } from "./model.ts";
 import { formatCompactTokens, kvCacheBadgeStats } from "./turn-summary.ts";
 

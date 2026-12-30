@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
-import type { LocalModelInventory } from "@octos-org/octoscode-client/onboarding";
+import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
+import type { LocalModelInventory } from "@octos-org/octospace-client/onboarding";
 import { modelCapabilityLabels } from "../composer-bar/model-facts.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {

@@ -8,11 +8,11 @@ import {
   type OctosUiClient,
   type SessionHydrateResult,
   type TurnMedia,
-} from "@octos-org/octoscode-client/protocol";
-import type { TurnLifecycleState } from "@octos-org/octoscode-client";
-import type { ReviewStartResult } from "@octos-org/octoscode-client/history";
-import type { TurnSteerResult } from "@octos-org/octoscode-client/steer";
-import type { RpcNotification } from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
+import type { TurnLifecycleState } from "@octos-org/octospace-client";
+import type { ReviewStartResult } from "@octos-org/octospace-client/history";
+import type { TurnSteerResult } from "@octos-org/octospace-client/steer";
+import type { RpcNotification } from "@octos-org/octospace-client/protocol";
 import { notificationMatchesSessionScope } from "../session/scope.ts";
 import { STEERING_ACCEPTED } from "../timeline/entry-model.ts";
 import {

@@ -1,5 +1,5 @@
 {
-  "name": "@octos-org/octoscode-client",
+  "name": "@octos-org/octospace-client",
   "version": "0.22.0",
   "private": true,
   "type": "module",
@@ -17,6 +17,7 @@
     "./team-management": "./src/team-management.ts",
     "./media": "./src/media.ts",
     "./media-proxy": "./src/media-proxy.ts",
+    "./im-channels": "./src/im-channels.ts",
     "./server-url": "./src/server-url.ts",
     "./goals": "./src/goals.ts",
     "./admin": "./src/admin.ts",

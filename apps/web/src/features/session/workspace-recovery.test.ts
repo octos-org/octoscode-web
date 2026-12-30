@@ -5,7 +5,7 @@ import {
   OctosUiProtocolError,
   type UiProtocolCapabilities,
   type OctosUiClient,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { findExistingWorkspaceSession } from "./workspace-recovery.ts";
 
 const SCOPED_CAPS = {

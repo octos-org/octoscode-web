@@ -1,5 +1,5 @@
 import { useSessionHistorySearch } from "./use-session-history-search.ts";
-import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
+import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 /**
  * Product sidebar adapted from DeepSeek Harness' sidebar/workspace browser.
  * Source revision: b150a551b8d465e31e418e1b2eaf5e79bbb7d28e
@@ -53,7 +53,7 @@ import { sessionMatchesQuery } from "./session-search.ts";
 import type { RowError } from "../error/failure.ts";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import type { BulkRow, SessionBulkActions } from "./SessionBulkBar.tsx";
-import type { SharedWorkspace } from "@octos-org/octoscode-client/team";
+import type { SharedWorkspace } from "@octos-org/octospace-client/team";
 import { sharedWorkspaceFor } from "../team/shared-workspaces.ts";
 
 // N77: only a sidebar that picks sessions loads the batch actions. Not
@@ -117,6 +117,17 @@ export interface ProductSidebarProps {
   onDiscover?: () => void;
   onNotebook?: (() => void) | undefined;
   notebookActive?: boolean;
+  notebookBusy?: boolean;
+  podcastAvailable?: boolean;
+  podcastActive?: boolean;
+  podcastBusy?: boolean;
+  podcastLiveLabel?: string | undefined;
+  podcastPlaying?: boolean;
+  onPodcast?: (() => void) | undefined;
+  videoAvailable?: boolean;
+  videoActive?: boolean;
+  videoBusy?: boolean;
+  onVideo?: (() => void) | undefined;
   discoverActive?: boolean;
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
@@ -215,13 +226,24 @@ export function ProductSidebar({
   selectedSessionId,
   loading = false,
   error = null,
-  brandName = isDotWindow ? "Dot" : "Octoscode",
+  brandName = isDotWindow ? "Octo" : "OctoSpace",
   cloudAddress,
   sessionLimit = DEFAULT_SESSION_LIMIT,
   settingsActive = false,
   onDiscover,
   onNotebook,
   notebookActive,
+  notebookBusy = false,
+  podcastAvailable = false,
+  podcastActive = false,
+  podcastBusy = false,
+  podcastLiveLabel,
+  podcastPlaying = false,
+  onPodcast,
+  videoAvailable = false,
+  videoActive = false,
+  videoBusy = false,
+  onVideo,
   discoverActive,
   recentOutputsAvailable = false,
   recentOutputsActive = false,
@@ -1031,7 +1053,8 @@ export function ProductSidebar({
       className={styles.iconButton}
       aria-label={t("Search everything")}
       aria-keyshortcuts="Control+K Meta+K"
-      title={t("Search everything")}
+      data-tip={t("Search everything")}
+      data-tip-side={collapsed ? "right" : "bottom"}
       onClick={onSearchEverything}
     >
       <SearchIcon size={18} />
@@ -1052,6 +1075,8 @@ export function ProductSidebar({
               // WCAG 2.5.3: the visible brand name must be part of the
               // accessible name of the control it labels.
               aria-label={`${t("New session")} — ${brandName}`}
+              data-tip={t("New session")}
+              data-tip-side="bottom"
               onClick={() => onNewSession()}
             >
               <span className={styles.brandIdentity} aria-hidden="true">
@@ -1085,7 +1110,8 @@ export function ProductSidebar({
           type="button"
           className={`${styles.iconButton} ${styles.toggle}`}
           aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
-          title={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
+          data-tip={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
+          data-tip-side={collapsed ? "right" : "bottom"}
           onClick={() => onCollapsedChange(!collapsed)}
         >
           {collapsed ? (
@@ -1125,7 +1151,8 @@ export function ProductSidebar({
             type="button"
             className={styles.newSession}
             aria-label={t("New session")}
-            title={collapsed ? t("New session") : undefined}
+            data-tip={collapsed ? t("New session") : undefined}
+            data-tip-side="right"
             onClick={() => onNewSession()}
           >
             <PencilIcon size={18} />
@@ -1136,7 +1163,8 @@ export function ProductSidebar({
             type="button"
             className={styles.newSession}
             aria-label={t("New chat")}
-            title={collapsed ? t("New chat") : undefined}
+            data-tip={collapsed ? t("New chat") : undefined}
+            data-tip-side="right"
             onClick={onNewChat}
           >
             <PencilIcon size={18} />
@@ -1147,14 +1175,15 @@ export function ProductSidebar({
         {!isDotWindow && (
           <a
             className={styles.settings}
-            href="?dot=1"
+            href="?octo=1"
             target="_blank"
             rel="noopener noreferrer"
-            title={t("Open Dot in a new tab")}
-            aria-label={t("Open Dot in a new tab")}
+            data-tip={t("Open Octo in a new tab")}
+            data-tip-side="right"
+            aria-label={t("Open Octo in a new tab")}
           >
             <CloudIcon size={20} />
-            {!collapsed && <span>Dot</span>}
+            {!collapsed && <span>Octo</span>}
           </a>
         )}
         {recentOutputsAvailable && onRecentOutputs ? (
@@ -1162,13 +1191,14 @@ export function ProductSidebar({
             type="button"
             className={`${styles.settings} ${recentOutputsActive ? styles.settingsActive : ""}`}
             aria-current={recentOutputsActive ? "page" : undefined}
-            aria-label={t("Space")}
-            title={collapsed ? t("Space") : undefined}
+            aria-label={t("Library")}
+            data-tip={collapsed ? t("Library") : undefined}
+            data-tip-side="right"
             data-recent-outputs-nav="entry"
             onClick={onRecentOutputs}
           >
             <SpaceIcon size={19} />
-            {!collapsed ? <span>{t("Space")}</span> : null}
+            {!collapsed ? <span>{t("Library")}</span> : null}
           </button>
         ) : null}
         {onNotebook ? (
@@ -1177,11 +1207,125 @@ export function ProductSidebar({
             className={`${styles.settings} ${notebookActive ? styles.settingsActive : ""}`}
             aria-label={t("Notebook")}
             aria-current={notebookActive ? "page" : undefined}
-            title={collapsed ? t("Notebook") : undefined}
+            data-tip={
+              collapsed
+                ? notebookBusy
+                  ? `${t("Notebook")} · ${t("Running")}`
+                  : t("Notebook")
+                : undefined
+            }
+            data-tip-side="right"
             onClick={onNotebook}
           >
             <BookOpenIcon size={18} />
             {!collapsed && <span>{t("Notebook")}</span>}
+            {notebookBusy ? (
+              <span
+                className={styles.navBusyDot}
+                data-notebook-nav-busy="true"
+                data-tip={!collapsed ? t("Running") : undefined}
+                data-tip-side="right"
+                aria-label={t("Running")}
+              />
+            ) : null}
+          </button>
+        ) : null}
+        {podcastAvailable && onPodcast ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${podcastActive ? styles.settingsActive : ""}`}
+            aria-label={t("Podcast Studio")}
+            aria-current={podcastActive ? "page" : undefined}
+            data-tip={
+              podcastLiveLabel
+                ? podcastLiveLabel
+                : collapsed
+                  ? t("Podcast Studio")
+                  : undefined
+            }
+            data-tip-side="right"
+            data-podcast-studio-nav="entry"
+            onClick={onPodcast}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
+            {!collapsed && <span>{t("Podcast")}</span>}
+            {podcastPlaying || podcastBusy ? (
+              <span className={styles.navStatusGroup}>
+                {podcastPlaying ? (
+                  <span
+                    className={styles.navPlayingEq}
+                    data-podcast-nav-playing="true"
+                    data-tip={!collapsed ? t("Playing") : undefined}
+                    data-tip-side="right"
+                    aria-label={t("Playing")}
+                  >
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                ) : null}
+                {podcastBusy ? (
+                  <span
+                    className={styles.navBusyDot}
+                    data-podcast-nav-busy="true"
+                    data-tip={!collapsed ? t("Running") : undefined}
+                    data-tip-side="right"
+                    aria-label={t("Running")}
+                  />
+                ) : null}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+        {videoAvailable && onVideo ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${videoActive ? styles.settingsActive : ""}`}
+            aria-label={t("Video Studio")}
+            aria-current={videoActive ? "page" : undefined}
+            data-tip={collapsed ? t("Video Studio") : undefined}
+            data-tip-side="right"
+            data-video-studio-nav="entry"
+            onClick={onVideo}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect width="18" height="18" x="3" y="3" rx="2" />
+              <path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4" />
+            </svg>
+            {!collapsed && <span>{t("Video")}</span>}
+            {videoBusy ? (
+              <span
+                className={styles.navBusyDot}
+                data-video-nav-busy="true"
+                data-tip={!collapsed ? t("Running") : undefined}
+                data-tip-side="right"
+                aria-label={t("Running")}
+              />
+            ) : null}
           </button>
         ) : null}
         {onDiscover && (
@@ -1190,7 +1334,8 @@ export function ProductSidebar({
             className={`${styles.settings} ${discoverActive ? styles.settingsActive : ""}`}
             aria-current={discoverActive ? "page" : undefined}
             aria-label={t("Plugins")}
-            title={collapsed ? t("Plugins") : undefined}
+            data-tip={collapsed ? t("Plugins") : undefined}
+            data-tip-side="right"
             onClick={onDiscover}
           >
             <PluginsIcon size={19} />
@@ -1204,7 +1349,8 @@ export function ProductSidebar({
             className={styles.settings}
             aria-expanded={moreOpen}
             aria-label={t("More")}
-            title={collapsed ? t("More") : undefined}
+            data-tip={collapsed ? t("More") : undefined}
+            data-tip-side="right"
             onClick={() => setMoreOpen(!moreOpen)}
           >
             <MoreIcon size={18} />
@@ -1218,7 +1364,8 @@ export function ProductSidebar({
                 type="button"
                 className={styles.settings}
                 aria-label={t("Shared workspaces")}
-                title={collapsed ? t("Shared workspaces") : undefined}
+                data-tip={collapsed ? t("Shared workspaces") : undefined}
+                data-tip-side="right"
                 onClick={onSharedWorkspaces}
               >
                 <FileIcon />
@@ -1231,7 +1378,8 @@ export function ProductSidebar({
                 className={`${styles.settings} ${goalsActive ? styles.settingsActive : ""}`}
                 aria-current={goalsActive ? "page" : undefined}
                 aria-label={t("Goals")}
-                title={collapsed ? t("Goals") : undefined}
+                data-tip={collapsed ? t("Goals") : undefined}
+                data-tip-side="right"
                 onClick={onGoals}
               >
                 <CronIcon />
@@ -1243,7 +1391,8 @@ export function ProductSidebar({
                 type="button"
                 className={styles.settings}
                 aria-label={t("Help")}
-                title={collapsed ? t("Help") : undefined}
+                data-tip={collapsed ? t("Help") : undefined}
+                data-tip-side="right"
                 aria-haspopup="dialog"
                 onClick={onHelp}
               >
@@ -1263,7 +1412,8 @@ export function ProductSidebar({
                 type="button"
                 className={styles.railButton}
                 aria-label={t("Search sessions")}
-                title={t("Search sessions")}
+                data-tip={t("Search sessions")}
+                data-tip-side="right"
                 onClick={openSearch}
               >
                 <SearchIcon size={18} />
@@ -1274,7 +1424,8 @@ export function ProductSidebar({
                 type="button"
                 className={styles.railButton}
                 aria-label={t("Add workspace")}
-                title={t("Add workspace")}
+                data-tip={t("Add workspace")}
+                data-tip-side="right"
                 onClick={onAddWorkspace}
               >
                 <AddWorkspaceIcon />
@@ -1304,7 +1455,8 @@ export function ProductSidebar({
                     type="button"
                     className={styles.searchButton}
                     aria-label={t("Search sessions")}
-                    title={searchOpen ? undefined : t("Search sessions")}
+                    data-tip={searchOpen ? undefined : t("Search sessions")}
+                    data-tip-side="bottom"
                     onClick={openSearch}
                   >
                     <SearchIcon size={18} />
@@ -1328,7 +1480,8 @@ export function ProductSidebar({
                       type="button"
                       className={styles.clearButton}
                       aria-label={t("Close search")}
-                      title={t("Close search")}
+                      data-tip={t("Close search")}
+                      data-tip-side="bottom"
                       onClick={closeSearch}
                     >
                       <CloseIcon size={18} />
@@ -1345,7 +1498,8 @@ export function ProductSidebar({
                     type="button"
                     className={styles.iconButton}
                     aria-label={t("Select sessions")}
-                    title={t("Select sessions")}
+                    data-tip={t("Select sessions")}
+                    data-tip-side="bottom"
                     aria-pressed={picked !== null}
                     onPointerEnter={() => void loadBulkBar().catch(() => {})}
                     onClick={() =>
@@ -1361,7 +1515,8 @@ export function ProductSidebar({
                     type="button"
                     className={styles.iconButton}
                     aria-label={t("Session view options")}
-                    title={t("Session view options")}
+                    data-tip={t("Session view options")}
+                    data-tip-side="bottom"
                     aria-haspopup="menu"
                     aria-expanded={viewOptionsOpen}
                     aria-controls={
@@ -1377,7 +1532,8 @@ export function ProductSidebar({
                     type="button"
                     className={styles.iconButton}
                     aria-label={t("Add workspace")}
-                    title={t("Add workspace")}
+                    data-tip={t("Add workspace")}
+                    data-tip-side="bottom"
                     onClick={onAddWorkspace}
                   >
                     <AddWorkspaceIcon />
@@ -1989,7 +2145,8 @@ export function ProductSidebar({
               ? `${accountLabel} · ${t("Settings")}`
               : t("Settings")
           }
-          title={t("Settings")}
+          data-tip={t("Settings")}
+          data-tip-side={collapsed ? "right" : "top"}
           onClick={onSettings}
         >
           {!collapsed && (
@@ -2355,6 +2512,8 @@ const SessionRow = memo(function SessionRow({
         type="button"
         className={styles.rowMenuButton}
         aria-label={t("More actions for {title}", { title: label })}
+        data-tip={t("More actions")}
+        data-tip-side="right"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         aria-controls={menuOpen ? menuId : undefined}

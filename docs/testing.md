@@ -19,13 +19,16 @@ complete gate before review. A fixture pass is not live Core or model evidence.
 The deployment verifier measures uncompressed bytes in the production build. It
 counts JS and CSS linked by `index.html` (including module preloads) and
 separately sums every file in `apps/web/dist`, including lazy chunks, fonts,
-workers and data files. Each limit allows 5% above its measured baseline.
+workers and data files. The on-demand DeckCraft renderer and fonts have their
+own budget so adding playback keeps the existing limits for the rest of the app.
+Each limit allows 5% above its measured baseline.
 
-| Scope              | Baseline (bytes) | Limit (bytes) |
-| ------------------ | ---------------: | ------------: |
-| Initial JavaScript |          285,103 |       299,358 |
-| Initial CSS        |           26,046 |        27,348 |
-| Full distribution  |       15,726,214 |    16,512,524 |
+| Scope                      | Baseline (bytes) | Limit (bytes) |
+| -------------------------- | ---------------: | ------------: |
+| Initial JavaScript         |          285,103 |       299,358 |
+| Initial CSS                |           26,046 |        27,348 |
+| Web excluding DeckCraft    |       15,726,214 |    16,512,524 |
+| DeckCraft worker and fonts |        8,453,839 |     8,876,531 |
 
 If a build exceeds a limit, reduce the assets or explain in the PR why the
 additional bytes are necessary and propose a new limit for review.

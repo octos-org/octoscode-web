@@ -2,7 +2,7 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import type {
   UserQuestionAnswer,
   UserQuestionRequested,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   answersComplete,
   emptyAnswers,

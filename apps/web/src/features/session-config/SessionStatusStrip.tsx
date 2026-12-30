@@ -122,7 +122,8 @@ export function SessionStatusStrip({
         data-state={state.kind}
         aria-label={`${t("Session settings")}: ${text}`}
         aria-describedby={`${tooltipId} ${descriptionId}`}
-        title={`${t("Session settings")}: ${segments[2]}`}
+        data-tip={`${t("Session settings")}: ${segments[2]}`}
+        data-tip-side="top"
         onClick={onOpenPane}
       >
         <span id={tooltipId} hidden>

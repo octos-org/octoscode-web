@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CORE_UI_METHODS,
   type SessionHydrateResult,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import { SessionDeletionFence } from "./session-deletion-fence.ts";
 import { studioNoteForTurn } from "../notebook/studio-presets.ts";
 import {

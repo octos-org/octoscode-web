@@ -4,7 +4,7 @@ import {
   OctosUiProtocolError,
   OctosUiRequestTimeoutError,
   type OctosUiClient,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import type { TimelineEntry } from "../timeline/model.ts";
 import type { NotebookTurnSelection } from "../notebook/use-notebook.ts";
 import {

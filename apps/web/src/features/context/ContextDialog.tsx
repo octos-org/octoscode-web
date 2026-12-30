@@ -8,8 +8,8 @@ import {
   type OctosUiClient,
   type TokenCostUpdate,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
-import type { OaspAnchorForkSession } from "@octos-org/octoscode-client/oasp-anchors";
+} from "@octos-org/octospace-client/protocol";
+import type { OaspAnchorForkSession } from "@octos-org/octospace-client/oasp-anchors";
 import { boundedErrorMessage } from "../../shared/errors.ts";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ContextPanel } from "./ContextPanel.tsx";

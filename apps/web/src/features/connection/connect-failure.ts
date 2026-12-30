@@ -1,4 +1,4 @@
-import { httpUrl } from "@octos-org/octoscode-client/server-url";
+import { httpUrl } from "@octos-org/octospace-client/server-url";
 
 /**
  * §5.1 connect failure copy: unreachable server / rejected token / origin not

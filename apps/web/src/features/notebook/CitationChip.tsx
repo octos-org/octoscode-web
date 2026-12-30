@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { CitationRef } from "@octos-org/octoscode-client/protocol";
+import type { CitationRef } from "@octos-org/octospace-client/protocol";
 import { FileIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./CitationChip.module.css";

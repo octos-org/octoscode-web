@@ -21,4 +21,4 @@ trap 'rm -f "$capture" "$probe/main.rs"; rmdir "$probe"' EXIT
 cp scripts/oup-wire-roundtrip.rs "$probe/main.rs"
 node --experimental-strip-types scripts/oup-fixture-frames.mjs |
   cargo run --quiet --locked --manifest-path "$core/Cargo.toml" -p octos-core --example web_oup_fixture_contract > "$capture"
-OUP_CORE_REPLAY="$capture" pnpm --filter @octos-org/octoscode-web exec vitest run src/features/timeline/oup-fixtures.test.ts
+OUP_CORE_REPLAY="$capture" pnpm --filter @octos-org/octospace-web exec vitest run src/features/timeline/oup-fixtures.test.ts

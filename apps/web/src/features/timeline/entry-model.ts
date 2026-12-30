@@ -16,7 +16,7 @@ import {
   type CitationRef,
   type RpcNotification,
   type TurnMedia,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 export type TimelineKind =
   "user" | "assistant" | "reasoning" | "tool" | "system";

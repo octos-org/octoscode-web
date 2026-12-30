@@ -4,7 +4,7 @@ import {
   type RpcNotification,
   type SessionHydrateResult,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import type { SessionRecordManager } from "../features/session/session-record-manager.ts";
 
 /**

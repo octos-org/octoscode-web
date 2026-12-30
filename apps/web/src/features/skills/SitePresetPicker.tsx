@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import type {
   OctosUiClient,
   UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { skillErrorText } from "./install-review.ts";
-import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import { useUiText } from "../preferences/ui-text.tsx";
 import catalog from "./mofa-site-presets.json";
 import styles from "./SkillsDialog.module.css";

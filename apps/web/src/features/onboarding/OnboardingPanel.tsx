@@ -162,7 +162,7 @@ export function OnboardingPanel({
       role="dialog"
       aria-labelledby="launch-decision-title"
     >
-      <span className="eyebrow">{t("Octoscode setup")}</span>
+      <span className="eyebrow">{t("OctoSpace setup")}</span>
       <h2 id="launch-decision-title">{t("Set up your coding assistant")}</h2>
       <p>
         {t(

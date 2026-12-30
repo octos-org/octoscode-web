@@ -35,7 +35,8 @@ export function CloseButton({
       type="button"
       className={styles.close}
       aria-label={label}
-      title={label}
+      data-tip={label}
+      data-tip-side="bottom"
       onClick={onClick}
     >
       <CloseIcon />

@@ -2,7 +2,7 @@ import type {
   OctosUiClient,
   PermissionProfileMode,
   PermissionProfileSelection,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { TaskTemplateAccess } from "./task-templates.ts";
 
 /**

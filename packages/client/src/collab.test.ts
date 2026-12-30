@@ -64,9 +64,15 @@ describe("OUP v2 collab, board, tree, checkpoints, extensions, and follow-up cli
   });
 
   it("dispatches typed peer, board, tree, checkpoint, extension, follow-up, and oasp control RPCs", async () => {
-    const calls: Array<{ method: string; params?: Record<string, unknown> | undefined }> = [];
+    const calls: Array<{
+      method: string;
+      params?: Record<string, unknown> | undefined;
+    }> = [];
     const rpc: RpcInvoker = {
-      async request<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> {
+      async request<T = unknown>(
+        method: string,
+        params?: Record<string, unknown>,
+      ): Promise<T> {
         calls.push({ method, params });
         return { ok: true } as T;
       },
@@ -75,9 +81,16 @@ describe("OUP v2 collab, board, tree, checkpoints, extensions, and follow-up cli
 
     await cmds.preparePeer({ slug: "backend", session_id: "ses_1" });
     await cmds.boardPost({ board_id: "ses_1", topic: "review", body: "Ready" });
-    await cmds.boardTaskClaim({ board_id: "ses_1", task_id: "task_1", expected_revision: 1 });
+    await cmds.boardTaskClaim({
+      board_id: "ses_1",
+      task_id: "task_1",
+      expected_revision: 1,
+    });
     await cmds.oaspStatus("ses_1");
-    await cmds.turnFollowUp({ session_id: "ses_1", text: "Double-check tests" });
+    await cmds.turnFollowUp({
+      session_id: "ses_1",
+      text: "Double-check tests",
+    });
     await cmds.getSessionTree("ses_1");
     await cmds.switchSessionBranch({
       session_id: "ses_1",

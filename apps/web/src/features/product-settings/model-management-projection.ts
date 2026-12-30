@@ -1,4 +1,4 @@
-import type { ProfileLlmConfiguredModel } from "@octos-org/octoscode-client/protocol";
+import type { ProfileLlmConfiguredModel } from "@octos-org/octospace-client/protocol";
 import type {
   ModelSettingsDraft,
   ModelSettingsState,

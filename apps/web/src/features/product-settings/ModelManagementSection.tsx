@@ -13,7 +13,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import type { LlmInferenceOverrides } from "@octos-org/octoscode-client/onboarding";
+import type { LlmInferenceOverrides } from "@octos-org/octospace-client/onboarding";
 import styles from "./ModelManagementSection.module.css";
 import { PlusIcon } from "../../ui/Icon.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";

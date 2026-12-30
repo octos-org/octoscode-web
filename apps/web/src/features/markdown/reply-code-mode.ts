@@ -1,4 +1,4 @@
-import type { WorkMode } from "@octos-org/octoscode-client/protocol";
+import type { WorkMode } from "@octos-org/octospace-client/protocol";
 import { createContext } from "react";
 
 /** A file preview shares the renderer but must copy the original source. */

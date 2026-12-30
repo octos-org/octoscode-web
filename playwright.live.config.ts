@@ -20,12 +20,12 @@ export default defineConfig({
     video: "off",
   },
   webServer: {
-    command: `pnpm --filter @octos-org/octoscode-web build && pnpm --filter @octos-org/octoscode-web exec vite preview --host 127.0.0.1 --port ${webPort} --strictPort`,
+    command: `pnpm --filter @octos-org/octospace-web build && pnpm --filter @octos-org/octospace-web exec vite preview --host 127.0.0.1 --port ${webPort} --strictPort`,
     url: webOrigin,
     env: {
       VITE_OCTOS_DEFAULT_ENDPOINT: webOrigin,
-      OCTOSCODE_DEV_PROXY_TARGET: proxyTarget,
-      OCTOSCODE_DEV_PROXY_ORIGIN: proxyOrigin,
+      OCTOSPACE_DEV_PROXY_TARGET: proxyTarget,
+      OCTOSPACE_DEV_PROXY_ORIGIN: proxyOrigin,
     },
     reuseExistingServer: false,
     timeout: 60_000,

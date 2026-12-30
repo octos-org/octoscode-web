@@ -13,7 +13,7 @@ import type {
   NotebookChunkHit,
   NotebookSourceChunksResult,
   NotebookSourceRecord,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { errorMessage } from "../../shared/errors.ts";
 import { ExpandIcon, GlobeIcon } from "../../ui/Icon.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
@@ -237,6 +237,7 @@ export function SourceVerifier({
                 targetPage={citation.page}
                 highlightQuote={citation.quote}
                 showBanner={false}
+                fullScreen={inModal}
                 onExpand={inModal ? undefined : () => setExpanded(true)}
               />
             </Suspense>
@@ -314,6 +315,8 @@ export function SourceVerifier({
                   type="button"
                   className={styles.stepBtn}
                   aria-label={t("Previous citation")}
+                  data-tip={t("Previous citation")}
+                  data-tip-side="bottom"
                   onClick={() => onStepCitation(-1)}
                 >
                   ‹
@@ -325,6 +328,8 @@ export function SourceVerifier({
                   type="button"
                   className={styles.stepBtn}
                   aria-label={t("Next citation")}
+                  data-tip={t("Next citation")}
+                  data-tip-side="bottom"
                   onClick={() => onStepCitation(1)}
                 >
                   ›
@@ -335,7 +340,8 @@ export function SourceVerifier({
               type="button"
               className={styles.close}
               aria-label={t("Expand reader")}
-              title={t("Expand reader")}
+              data-tip={t("Expand reader")}
+              data-tip-side="bottom"
               onClick={() => setExpanded(true)}
             >
               <ExpandIcon size={13} />

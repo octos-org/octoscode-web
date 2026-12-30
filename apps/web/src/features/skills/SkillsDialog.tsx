@@ -6,11 +6,11 @@ import {
   supportsMethod,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type {
   InstalledSkill,
   SkillPackage,
-} from "@octos-org/octoscode-client/skills";
+} from "@octos-org/octospace-client/skills";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import styles from "./SkillsDialog.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";

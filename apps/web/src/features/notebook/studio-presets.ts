@@ -1,4 +1,4 @@
-import type { GroundingMode } from "@octos-org/octoscode-client/protocol";
+import type { GroundingMode } from "@octos-org/octospace-client/protocol";
 import type { TimelineEntry } from "../timeline/model.ts";
 
 export function studioNoteForTurn(
@@ -54,8 +54,20 @@ export const DEEP_RESEARCH_PRESET = {
   requiresSources: false,
 } as const;
 
+const PDF_PAGES_PRESET = {
+  id: "pdf_pages",
+  title: "Work with a PDF",
+  description:
+    "Name a workspace PDF and choose pages to read, extract or rearrange",
+  titlePrefix: "[Studio: PDF]",
+  groundingMode: "hybrid",
+  skillName: "pdfcraft",
+  requiresSources: false,
+} as const;
+
 export type StudioPreset =
   | typeof DEEP_RESEARCH_PRESET
+  | typeof PDF_PAGES_PRESET
   | (StudioPresetInfo & {
       id:
         | "briefing"
@@ -66,6 +78,7 @@ export type StudioPreset =
         | "deck_outline"
         | "podcast_episode"
         | "pptx_deck"
+        | "editorial_publication"
         | "interactive_website"
         | "financial_analysis";
       promptEn: string;
@@ -176,10 +189,25 @@ export const SKILL_STUDIO_PRESETS: readonly StudioPreset[] = [
     skillName: "pptx",
     requiresSources: true,
     promptEn:
-      "Read `pptx/SKILL.md` and retrieve the selected sources with `notebook_retrieve`. Create an editable .pptx in this workspace using the Office MCP tools. For a simple title-and-bullets presentation, call `mcp__office__office_create_pptx` directly with output and slides, then check the text with `mcp__office__office_extract`. For a designed deck, follow the skill's native layout and review instructions with `mcp__office__pptx_tool`. Use image generation only if installed and needed. Report the saved .pptx path and summarize the source facts with [N] citations.",
+      "Read `pptx/SKILL.md` and retrieve the selected sources with `notebook_retrieve`. Create an editable .pptx in this workspace using the Office MCP tools. For a simple title-and-bullets presentation, call `mcp__office__office_create_pptx` directly with output and slides, then check the text with `mcp__office__office_extract`. For a designed deck, follow the skill's native layout and review instructions with `mcp__office__pptx_tool`. For editable flat illustrations, use VectorCraft via artwork_layers[].vectorize and group related parts. Use image generation only if installed and needed. Report the saved .pptx path and summarize the source facts with [N] citations.",
     promptZh:
-      "请先读取 `pptx/SKILL.md`，用 `notebook_retrieve` 检索选中的资料，通过 Office MCP 在当前工作区生成可编辑的 .pptx。仅需标题和要点的简单演示稿，请直接调用 `mcp__office__office_create_pptx`，传入 output 和 slides，再用 `mcp__office__office_extract` 核对文字。需要设计排版时，按技能中的原生排版与审阅流程使用 `mcp__office__pptx_tool`。只在已安装且需要配图时使用图片生成技能。回复中给出保存的 .pptx 路径，并在摘要中用 [N] 引用资料。",
+      "请先读取 `pptx/SKILL.md`，用 `notebook_retrieve` 检索选中的资料，通过 Office MCP 在当前工作区生成可编辑的 .pptx。仅需标题和要点的简单演示稿，请直接调用 `mcp__office__office_create_pptx`，传入 output 和 slides，再用 `mcp__office__office_extract` 核对文字。需要设计排版时，按技能中的原生排版与审阅流程使用 `mcp__office__pptx_tool`。需要可编辑的扁平插画时，用 artwork_layers[].vectorize 调用 VectorCraft，将相关部件分组。只在已安装且需要配图时使用图片生成技能。回复中给出保存的 .pptx 路径，并在摘要中用 [N] 引用资料。",
   },
+  {
+    id: "editorial_publication",
+    title: "Editorial report",
+    description:
+      "Lay out selected sources as a print PDF and an editable DesignCraft file",
+    titlePrefix: "[Studio: DesignCraft]",
+    groundingMode: "hybrid",
+    skillName: "designcraft-editorial",
+    requiresSources: true,
+    promptEn:
+      "Read the designcraft-editorial skill. Use the selected material returned by notebook_retrieve to write a concise editorial report. Keep each passage’s exact [N] index even when the PDF page or section number differs. Quote verbatim. Work from those excerpts without searching the filesystem for originals. Use a text-led layout when images are unavailable. Follow the skill’s build example in the Office designcraft_tool to create a clear type hierarchy and columns. Save an editable .designcraft document and a print PDF to new workspace paths. Check the preview, overset text, fonts, print preflight and citations. Share the PDF and editable file paths together with any outstanding issues.",
+    promptZh:
+      "请阅读 designcraft-editorial 技能，根据 notebook_retrieve 返回的所选资料撰写精简专题报告。每处引用保留原段的 [N] 检索编号，另记页码和图号，直接引语须与原文一致。直接使用检索到的内容，无需在磁盘上寻找原件。没有配图时采用文字版。参考技能中的 build 示例，用 Office 的 designcraft_tool 安排标题层级和分栏，在工作区以新文件名保存可编辑的 .designcraft 源文件及印刷 PDF。复核预览、文字溢出、字体、印前检查和引用。完成后一起给出 PDF 与可编辑源文件路径，说明尚未解决的问题。",
+  },
+  PDF_PAGES_PRESET,
   {
     id: "interactive_website",
     title: "Interactive Website & Publish",

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type {
   OctosUiClient,
   UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
-import type { RuntimeMcpServer } from "@octos-org/octoscode-client/inventory";
-import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+} from "@octos-org/octospace-client/protocol";
+import type { RuntimeMcpServer } from "@octos-org/octospace-client/inventory";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import {
   ArrowLeftIcon,
   BookOpenIcon,
@@ -28,8 +28,19 @@ import {
 } from "./registry.ts";
 import styles from "./DiscoveryPage.module.css";
 
-const groups = { connector: "Plugins", skill: "Skills" } as const;
+const ImChannelsSection = lazy(() =>
+  import("./ImChannelsSection.tsx").then((m) => ({
+    default: m.ImChannelsSection,
+  })),
+);
+
+const groups = {
+  connector: "Plugins",
+  skill: "Skills",
+  im: "IM Channels",
+} as const;
 type Group = keyof typeof groups;
+type ManageGroup = "connector" | "skill";
 const filters = {
   all: "All",
   installed: "Installed",
@@ -42,6 +53,7 @@ interface DiscoveryProps {
   capabilities: UiProtocolCapabilities | undefined;
   sessionId: string;
   profileId: string;
+  workspaceRoot?: string;
   canViewSkills: boolean;
   canViewConnectors: boolean;
   canReviewSkills: boolean;
@@ -49,7 +61,7 @@ interface DiscoveryProps {
   onSelect: (target: DiscoveryTarget) => void;
   onSkillSource: () => void;
   onConnectorSource: () => void;
-  onManage: (group: Group) => void;
+  onManage: (group: ManageGroup) => void;
   onUseSkill: (name: string) => void;
   skillSelected: (name: string) => boolean;
   onBack: () => void;
@@ -79,6 +91,7 @@ export function DiscoveryPage({
   capabilities,
   sessionId,
   profileId,
+  workspaceRoot,
   canViewSkills,
   canViewConnectors,
   canReviewSkills,
@@ -252,17 +265,19 @@ export function DiscoveryPage({
           <h2 ref={heading} tabIndex={-1} id="discover-heading">
             {t("Plugins")}
           </h2>
-          <label className={styles.search}>
-            <SearchIcon size={15} />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={searchLabel}
-              aria-label={searchLabel}
-            />
-          </label>
-          {(canReviewSkills || canAddConnectors) && (
+          {group !== "im" && (
+            <label className={styles.search}>
+              <SearchIcon size={15} />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={searchLabel}
+                aria-label={searchLabel}
+              />
+            </label>
+          )}
+          {group !== "im" && (canReviewSkills || canAddConnectors) && (
             <div ref={addRoot} className={styles.menuRoot}>
               <button
                 type="button"
@@ -304,7 +319,7 @@ export function DiscoveryPage({
           )}
         </header>
         <div className={styles.toolbar}>
-          {(["connector", "skill"] as const).map((kind) => (
+          {(["connector", "skill", "im"] as const).map((kind) => (
             <button
               key={kind}
               type="button"
@@ -314,7 +329,7 @@ export function DiscoveryPage({
               {t(groups[kind])}
             </button>
           ))}
-          {sessionId && canView && (
+          {group !== "im" && sessionId && canView && (
             <button
               className={styles.manage}
               type="button"
@@ -324,39 +339,56 @@ export function DiscoveryPage({
               <ArrowLeftIcon className={styles.diagonal} size={14} />
             </button>
           )}
-          <div ref={filterRoot} className={styles.menuRoot}>
-            <button
-              className={styles.filter}
-              type="button"
-              aria-expanded={popup === "filter"}
-              title={t("Filter")}
-              aria-label={t("Filter")}
-              onClick={() => setPopup(popup === "filter" ? null : "filter")}
-            >
-              <SlidersIcon size={18} />
-              {filter !== "all" && <span className={styles.marker} />}
-            </button>
-            {popup === "filter" && (
-              <div className={styles.menu}>
-                {(["all", "installed", "available"] as const).map((key) => (
-                  <button
-                    key={key}
-                    aria-pressed={filter === key}
-                    type="button"
-                    onClick={() => {
-                      setFilter(key);
-                      setPopup(null);
-                      filterRoot.current?.querySelector("button")?.focus();
-                    }}
-                  >
-                    {t(filters[key])}
-                    {filter === key && <CheckIcon size={14} />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {group !== "im" && (
+            <div ref={filterRoot} className={styles.menuRoot}>
+              <button
+                className={styles.filter}
+                type="button"
+                aria-expanded={popup === "filter"}
+                title={t("Filter")}
+                aria-label={t("Filter")}
+                onClick={() => setPopup(popup === "filter" ? null : "filter")}
+              >
+                <SlidersIcon size={18} />
+                {filter !== "all" && <span className={styles.marker} />}
+              </button>
+              {popup === "filter" && (
+                <div className={styles.menu}>
+                  {(["all", "installed", "available"] as const).map((key) => (
+                    <button
+                      key={key}
+                      aria-pressed={filter === key}
+                      type="button"
+                      onClick={() => {
+                        setFilter(key);
+                        setPopup(null);
+                        filterRoot.current?.querySelector("button")?.focus();
+                      }}
+                    >
+                      {t(filters[key])}
+                      {filter === key && <CheckIcon size={14} />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
+        {group === "im" ? (
+          <Suspense
+            fallback={
+              <div role="status" className={styles.status}>
+                <p>{t("Loading…")}</p>
+              </div>
+            }
+          >
+            <ImChannelsSection
+              client={client}
+              {...(workspaceRoot ? { workspaceRoot } : {})}
+            />
+          </Suspense>
+        ) : (
+          <>
         {visibleServers.length > 0 && (
           <section className={styles.group}>
             <h3>{t("Installed")}</h3>
@@ -587,6 +619,8 @@ export function DiscoveryPage({
               </p>
             )}
         </div>
+          </>
+        )}
       </section>
     </div>
   );

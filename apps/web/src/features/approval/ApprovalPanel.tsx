@@ -5,7 +5,7 @@ import {
   type ApprovalDecision,
   type ApprovalRequested,
   type ApprovalScope,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";

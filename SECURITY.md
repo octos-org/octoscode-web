@@ -14,7 +14,7 @@ and server-owned safety boundaries are never considered experimental.
 ## Reporting a vulnerability
 
 Use GitHub's private vulnerability reporting for
-[`octos-org/octoscode-web`](https://github.com/octos-org/octoscode-web/security/advisories/new).
+[`octos-org/octospace`](https://github.com/octos-org/octospace/security/advisories/new).
 Do not open a public issue for an unpatched vulnerability and do not include
 auth tokens, API keys, server URLs containing query credentials, transcripts, or
 private repository content in a report.
@@ -26,7 +26,7 @@ private channel before sending sensitive details.
 
 ## Security boundary
 
-octoscode-web is a static client. `octos serve` owns authentication, profiles,
+OctoSpace is a static client. `octos serve` owns authentication, profiles,
 models, tools, permissions, approvals, workspaces, sessions, tasks, and durable
 replay. Reports about those server-side controls belong in the
 [`octos`](https://github.com/octos-org/octos) repository unless the Web client

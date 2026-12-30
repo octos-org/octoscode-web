@@ -103,11 +103,103 @@ export function isInternalScratchPath(
   return false;
 }
 
+const DELIVERABLE_ARTIFACT_EXTENSIONS = new Set([
+  "html",
+  "htm",
+  "md",
+  "markdown",
+  "pdf",
+  "svg",
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "gif",
+  "csv",
+  "pptx",
+  "designcraft",
+  "idml",
+  "docx",
+  "xlsx",
+  "mp3",
+  "wav",
+  "m4a",
+  "ogg",
+  "mp4",
+  "webm",
+]);
+
+function artifactFileExtension(path: string): string {
+  const normalized = path.replace(/\\/g, "/");
+  const slash = normalized.lastIndexOf("/");
+  const base = slash >= 0 ? normalized.slice(slash + 1) : normalized;
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0) return "";
+  return base.slice(dot + 1).toLowerCase();
+}
+
+/**
+ * Whether a workspace file path written by a tool represents a user-facing
+ * deliverable artifact (document, presentation, report, sheet, chart/image,
+ * HTML page, or media) rather than an intermediate code/script file such as
+ * `.py`, `.rs`, `.ts`, `.sh`, or `.json`. Mirrors `is_previewable_deliverable_ext`
+ * in `octos-server`.
+ */
+export function isDeliverableArtifactPath(
+  path: string,
+  workspaceRoot = "",
+): boolean {
+  const trimmed = path.trim();
+  if (!trimmed || isInternalScratchPath(trimmed, workspaceRoot)) return false;
+  return DELIVERABLE_ARTIFACT_EXTENSIONS.has(artifactFileExtension(trimmed));
+}
+
+const PRIMARY_DELIVERABLE_EXTENSIONS = new Set([
+  "pptx",
+  "html",
+  "htm",
+  "pdf",
+  "docx",
+  "xlsx",
+  "designcraft",
+  "idml",
+  "md",
+  "markdown",
+]);
+
+const RASTER_IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif"]);
+
+function isWorkDirPath(path: string): boolean {
+  const normalized = path.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  return normalized.startsWith("work/") || normalized.includes("/work/");
+}
+
+/**
+ * Filter a message's delivered media list for display: when a real primary
+ * deliverable (e.g. `output/deck.pptx`) is present, suppress intermediate QA
+ * contact sheets or rendered slide images living under `work/` (such as
+ * `work/final-sheet.png`).
+ */
+export function filterVisibleAttachments(media: readonly string[]): string[] {
+  const hasPrimary = media.some(
+    (path) =>
+      !isWorkDirPath(path) &&
+      PRIMARY_DELIVERABLE_EXTENSIONS.has(artifactFileExtension(path)),
+  );
+  if (!hasPrimary) return [...media];
+  return media.filter(
+    (path) =>
+      !(
+        isWorkDirPath(path) &&
+        RASTER_IMAGE_EXTENSIONS.has(artifactFileExtension(path))
+      ),
+  );
+}
+
 function autoPreviewPriority(path: string): number {
-  const dot = path.lastIndexOf(".");
-  if (dot < 0) return 0;
-  const ext = path.slice(dot + 1).toLowerCase();
-  if (ext === "html" || ext === "htm") return 5;
+  const ext = artifactFileExtension(path);
+  if (!ext) return 0;
+  if (ext === "html" || ext === "htm" || ext === "pptx") return 5;
   if (ext === "md" || ext === "markdown") return 4;
   if (ext === "pdf" || ext === "svg") return 3;
   if (

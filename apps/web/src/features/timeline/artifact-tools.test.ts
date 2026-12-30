@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
+import { CORE_UI_METHODS } from "@octos-org/octospace-client/protocol";
 import {
+  filterVisibleAttachments,
+  isDeliverableArtifactPath,
   isInternalScratchPath,
   pickAutoPreviewDeliverable,
 } from "./artifact-tools.ts";
@@ -15,18 +17,18 @@ describe("isInternalScratchPath", () => {
     expect(isInternalScratchPath(".octos/MEMORY.md")).toBe(true);
     expect(
       isInternalScratchPath(
-        "/Users/ychen/notebook/.octos/research-wf/dr-1/state.json",
-        "/Users/ychen/notebook",
+        "/Users/alice/notebook/.octos/research-wf/dr-1/state.json",
+        "/Users/alice/notebook",
       ),
     ).toBe(true);
     expect(isInternalScratchPath("./tmp/draft.md")).toBe(true);
     expect(isInternalScratchPath(".tmp/scratch.txt")).toBe(true);
     expect(isInternalScratchPath("pkg/__pycache__/a.pyc")).toBe(true);
     expect(
-      isInternalScratchPath("/tmp/scratch.py", "/Users/ychen/notebook"),
+      isInternalScratchPath("/tmp/scratch.py", "/Users/alice/notebook"),
     ).toBe(true);
     expect(
-      isInternalScratchPath("/private/tmp/scratch.py", "/Users/ychen/notebook"),
+      isInternalScratchPath("/private/tmp/scratch.py", "/Users/alice/notebook"),
     ).toBe(true);
   });
 
@@ -34,7 +36,7 @@ describe("isInternalScratchPath", () => {
     expect(
       isInternalScratchPath(
         "research/asml-supply-chain/report.md",
-        "/Users/ychen/notebook",
+        "/Users/alice/notebook",
       ),
     ).toBe(false);
     expect(isInternalScratchPath("site/index.html")).toBe(false);
@@ -57,6 +59,34 @@ describe("isInternalScratchPath", () => {
         "/tmp/octos-notebook-live-demo/workspace",
       ),
     ).toBe(true);
+  });
+});
+
+describe("isDeliverableArtifactPath", () => {
+  it("excludes helper scripts and source files while keeping user-facing deliverables", () => {
+    expect(isDeliverableArtifactPath("art.py", "/Users/alice/notebook")).toBe(
+      false,
+    );
+    expect(isDeliverableArtifactPath("lib2.py", "/Users/alice/notebook")).toBe(
+      false,
+    );
+    expect(isDeliverableArtifactPath("deck2.py", "/Users/alice/notebook")).toBe(
+      false,
+    );
+    expect(isDeliverableArtifactPath("src/main.rs")).toBe(false);
+    expect(isDeliverableArtifactPath("scripts/build.sh")).toBe(false);
+    expect(isDeliverableArtifactPath(".octos/tmp/report.md")).toBe(false);
+
+    expect(isDeliverableArtifactPath("deck.pptx", "/Users/alice/notebook")).toBe(
+      true,
+    );
+    expect(isDeliverableArtifactPath("research/report.md")).toBe(true);
+    expect(isDeliverableArtifactPath("site/index.html")).toBe(true);
+    expect(isDeliverableArtifactPath("summary.pdf")).toBe(true);
+    expect(isDeliverableArtifactPath("charts/revenue.png")).toBe(true);
+    expect(isDeliverableArtifactPath("data/model.xlsx")).toBe(true);
+    expect(isDeliverableArtifactPath("audio/episode.mp3")).toBe(true);
+    expect(isDeliverableArtifactPath("video/clip.mp4")).toBe(true);
   });
 });
 
@@ -107,7 +137,7 @@ describe("summarizeTurn scratch filtering", () => {
     const summary = summarizeTurn(
       entries,
       "turn-1",
-      "/Users/ychen/notebook",
+      "/Users/alice/notebook",
       changes,
     );
     expect(summary.changedFiles).toEqual([
@@ -204,12 +234,12 @@ describe("pickAutoPreviewDeliverable", () => {
         media: [
           "up/abc123/input.pdf",
           "research/asml-supply-chain/report.md",
-          "/Users/ychen/notebook/site/index.html",
+          "/Users/alice/notebook/site/index.html",
         ],
       },
     ];
     expect(
-      pickAutoPreviewDeliverable(entries, "turn-1", "/Users/ychen/notebook"),
+      pickAutoPreviewDeliverable(entries, "turn-1", "/Users/alice/notebook"),
     ).toBe("site/index.html");
   });
 
@@ -226,7 +256,7 @@ describe("pickAutoPreviewDeliverable", () => {
       },
     ];
     expect(
-      pickAutoPreviewDeliverable(reportTurn, "turn-2", "/Users/ychen/notebook"),
+      pickAutoPreviewDeliverable(reportTurn, "turn-2", "/Users/alice/notebook"),
     ).toBe("research/asml-supply-chain/report.md");
 
     const codeTurn: TimelineEntry[] = [
@@ -241,7 +271,43 @@ describe("pickAutoPreviewDeliverable", () => {
       },
     ];
     expect(
-      pickAutoPreviewDeliverable(codeTurn, "turn-3", "/Users/ychen/notebook"),
+      pickAutoPreviewDeliverable(codeTurn, "turn-3", "/Users/alice/notebook"),
     ).toBeNull();
+  });
+
+  it("prefers PPTX deliverables over work/ QA contact-sheet PNGs and hides work/ QA images beside PPTX", () => {
+    const pptxTurn: TimelineEntry[] = [
+      {
+        id: "a1",
+        turnId: "turn-4",
+        kind: "assistant",
+        title: "Assistant",
+        status: "complete",
+        body: "Deck ready.",
+        media: [
+          "output/AI头部企业2027年股市深度研究.pptx",
+          "work/final-sheet.png",
+        ],
+      },
+    ];
+    expect(
+      pickAutoPreviewDeliverable(pptxTurn, "turn-4", "/Users/alice/notebook"),
+    ).toBe("output/AI头部企业2027年股市深度研究.pptx");
+    expect(
+      filterVisibleAttachments([
+        "output/AI头部企业2027年股市深度研究.pptx",
+        "work/final-sheet.png",
+      ]),
+    ).toEqual(["output/AI头部企业2027年股市深度研究.pptx"]);
+    expect(
+      filterVisibleAttachments([
+        "output/deck.pptx",
+        "output/chart.png",
+        "work/final-sheet.png",
+      ]),
+    ).toEqual(["output/deck.pptx", "output/chart.png"]);
+    expect(filterVisibleAttachments(["work/final-sheet.png"])).toEqual([
+      "work/final-sheet.png",
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 import type {
   SessionHydrateParams,
   SessionHydrateResult,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { conversationMarkdown } from "./conversation-markdown.ts";
 
 export interface ConversationCopySource {

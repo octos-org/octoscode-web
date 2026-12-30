@@ -1,6 +1,7 @@
 //! OUP v2 multi-agent collaboration (`peers.v1`, `peers.app_binding.v1`, `board.v1`),
 //! native OASP control (`oasp.control.v1`), and CodeMode (`codemode.v1`) protocol surface.
 
+import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import { supportsFeature } from "./interaction.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 
@@ -72,9 +73,9 @@ export const COMMAND_METHODS = {
 
 export const COLLAB_EVENTS = {
   PEER_UPDATED: "peer/updated",
-  PEER_INPUT: "peer/input",
-  PEER_TOOL_CALL: "peer/tool/call",
-  PEER_TOOL_CANCEL: "peer/tool/cancel",
+  PEER_INPUT: CORE_UI_METHODS.PEER_INPUT,
+  PEER_TOOL_CALL: CORE_UI_METHODS.PEER_TOOL_CALL,
+  PEER_TOOL_CANCEL: CORE_UI_METHODS.PEER_TOOL_CANCEL,
   BOARD_POST_CREATED: "board/post/created",
   BOARD_TASK_UPDATED: "board/task/updated",
   BUDGET_WARNING: "budget/warning",
@@ -85,7 +86,8 @@ export const COLLAB_EVENTS = {
 export type PeerKind = "task" | "host_app";
 export type PeerStatus = "idle" | "running" | "closed" | "purged";
 export type TurnOriginKind = "person" | "system_agent" | "app";
-export type BoardTaskStatus = "open" | "in_progress" | "blocked" | "completed" | "failed";
+export type BoardTaskStatus =
+  "open" | "in_progress" | "blocked" | "completed" | "failed";
 
 export interface TurnOrigin {
   kind: TurnOriginKind;
@@ -260,27 +262,39 @@ export interface CommandExpandResult {
   prompt: string;
 }
 
-export function supportsPeers(caps: UiProtocolCapabilities | null | undefined): boolean {
+export function supportsPeers(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
   return supportsFeature(caps ?? undefined, PEERS_UI_FEATURE);
 }
 
-export function supportsBoard(caps: UiProtocolCapabilities | null | undefined): boolean {
+export function supportsBoard(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
   return supportsFeature(caps ?? undefined, BOARD_UI_FEATURE);
 }
 
-export function supportsOaspControl(caps: UiProtocolCapabilities | null | undefined): boolean {
+export function supportsOaspControl(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
   return supportsFeature(caps ?? undefined, OASP_CONTROL_UI_FEATURE);
 }
 
-export function supportsCodeMode(caps: UiProtocolCapabilities | null | undefined): boolean {
+export function supportsCodeMode(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
   return supportsFeature(caps ?? undefined, CODEMODE_UI_FEATURE);
 }
 
-export function supportsTurnFollowUp(caps: UiProtocolCapabilities | null | undefined): boolean {
+export function supportsTurnFollowUp(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
   return supportsFeature(caps ?? undefined, TURN_FOLLOW_UP_UI_FEATURE);
 }
 
-export function supportsSessionTree(caps: UiProtocolCapabilities | null | undefined): boolean {
+export function supportsSessionTree(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
   return supportsFeature(caps ?? undefined, SESSION_TREE_UI_FEATURE);
 }
 
@@ -290,16 +304,23 @@ export function supportsSessionCheckpoints(
   return supportsFeature(caps ?? undefined, SESSION_CHECKPOINTS_UI_FEATURE);
 }
 
-export function supportsExtensions(caps: UiProtocolCapabilities | null | undefined): boolean {
+export function supportsExtensions(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
   return supportsFeature(caps ?? undefined, EXTENSIONS_UI_FEATURE);
 }
 
-export function supportsCommands(caps: UiProtocolCapabilities | null | undefined): boolean {
+export function supportsCommands(
+  caps: UiProtocolCapabilities | null | undefined,
+): boolean {
   return supportsFeature(caps ?? undefined, COMMANDS_UI_FEATURE);
 }
 
 export interface RpcInvoker {
-  request<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
+  request<T = unknown>(
+    method: string,
+    params?: Record<string, unknown>,
+  ): Promise<T>;
 }
 
 export function createCollabCommands(rpc: RpcInvoker) {
@@ -315,31 +336,48 @@ export function createCollabCommands(rpc: RpcInvoker) {
         include_purged: includePurged,
       }),
     getPeer: (slug: string) =>
-      rpc.request<{ peer: PeerSummary; contexts: PeerContextSummary[] }>(PEER_METHODS.GET, {
-        slug,
-      }),
-    sendPeerInput: (slug: string, input: string, origin?: TurnOrigin) =>
-      rpc.request<{ peer_slug: string; session_id: string; delivered: string; turn_id?: string }>(
-        PEER_METHODS.SEND_INPUT,
-        { slug, input, ...(origin ? { origin } : {}) },
+      rpc.request<{ peer: PeerSummary; contexts: PeerContextSummary[] }>(
+        PEER_METHODS.GET,
+        {
+          slug,
+        },
       ),
+    sendPeerInput: (slug: string, input: string, origin?: TurnOrigin) =>
+      rpc.request<{
+        peer_slug: string;
+        session_id: string;
+        delivered: string;
+        turn_id?: string;
+      }>(PEER_METHODS.SEND_INPUT, {
+        slug,
+        input,
+        ...(origin ? { origin } : {}),
+      }),
     forkPeer: (params: Record<string, unknown>) =>
-      rpc.request<{ peer: PeerSummary; created: boolean }>(PEER_METHODS.FORK, params),
+      rpc.request<{ peer: PeerSummary; created: boolean }>(
+        PEER_METHODS.FORK,
+        params,
+      ),
     gatherPeers: (params: {
       session_id?: string;
       slugs?: string[];
       wait?: boolean;
       wait_ms?: number;
     }) => rpc.request<{ peers: unknown[] }>(PEER_METHODS.GATHER, params),
-    closePeer: (slug: string) => rpc.request<{ peer: PeerSummary }>(PEER_METHODS.CLOSE, { slug }),
-    reopenPeer: (slug: string) => rpc.request<{ peer: PeerSummary }>(PEER_METHODS.REOPEN, { slug }),
+    closePeer: (slug: string) =>
+      rpc.request<{ peer: PeerSummary }>(PEER_METHODS.CLOSE, { slug }),
+    reopenPeer: (slug: string) =>
+      rpc.request<{ peer: PeerSummary }>(PEER_METHODS.REOPEN, { slug }),
     purgePeer: (slug: string, hostToken?: string) =>
       rpc.request<{ ok: boolean; slug: string }>(PEER_METHODS.PURGE, {
         slug,
         ...(hostToken ? { host_token: hostToken } : {}),
       }),
     openPeerContext: (params: Record<string, unknown>) =>
-      rpc.request<{ context: PeerContextSummary }>(PEER_METHODS.CONTEXT_OPEN, params),
+      rpc.request<{ context: PeerContextSummary }>(
+        PEER_METHODS.CONTEXT_OPEN,
+        params,
+      ),
     closePeerContext: (slug: string, contextId: string, hostToken?: string) =>
       rpc.request<{ ok: boolean }>(PEER_METHODS.CONTEXT_CLOSE, {
         slug,
@@ -356,7 +394,11 @@ export function createCollabCommands(rpc: RpcInvoker) {
       ok: boolean;
       content?: unknown;
       error?: string;
-    }) => rpc.request<{ ok: boolean; call_id: string }>(PEER_METHODS.TOOL_RESULT, params),
+    }) =>
+      rpc.request<{ ok: boolean; call_id: string }>(
+        PEER_METHODS.TOOL_RESULT,
+        params,
+      ),
     boardPost: (params: {
       board_id: string;
       topic: string;
@@ -365,7 +407,12 @@ export function createCollabCommands(rpc: RpcInvoker) {
       mentions?: string[];
       oasp_anchor_id?: string;
     }) => rpc.request<{ post: BoardPost }>(BOARD_METHODS.POST, params),
-    boardRead: (params: { board_id: string; since_seq?: number; topic?: string; limit?: number }) =>
+    boardRead: (params: {
+      board_id: string;
+      since_seq?: number;
+      topic?: string;
+      limit?: number;
+    }) =>
       rpc.request<{ board_id: string; last_seq: number; posts: BoardPost[] }>(
         BOARD_METHODS.READ,
         params,
@@ -377,8 +424,15 @@ export function createCollabCommands(rpc: RpcInvoker) {
       blocked_by?: string[];
       write_scopes?: string[];
     }) => rpc.request<{ task: BoardTask }>(BOARD_METHODS.TASK_CREATE, params),
-    boardTaskList: (params: { board_id: string; status?: BoardTaskStatus; owner?: string }) =>
-      rpc.request<{ board_id: string; tasks: BoardTask[] }>(BOARD_METHODS.TASK_LIST, params),
+    boardTaskList: (params: {
+      board_id: string;
+      status?: BoardTaskStatus;
+      owner?: string;
+    }) =>
+      rpc.request<{ board_id: string; tasks: BoardTask[] }>(
+        BOARD_METHODS.TASK_LIST,
+        params,
+      ),
     boardTaskClaim: (params: {
       board_id: string;
       task_id: string;
@@ -397,22 +451,33 @@ export function createCollabCommands(rpc: RpcInvoker) {
       result_summary?: string;
     }) => rpc.request<{ task: BoardTask }>(BOARD_METHODS.TASK_UPDATE, params),
     oaspStatus: (sessionId: string) =>
-      rpc.request<OaspStatusResult>(OASP_CONTROL_METHODS.STATUS, { session_id: sessionId }),
+      rpc.request<OaspStatusResult>(OASP_CONTROL_METHODS.STATUS, {
+        session_id: sessionId,
+      }),
     oaspAnchorsList: (sessionId: string) =>
-      rpc.request<{ session_id: string; anchors: unknown[] }>(OASP_CONTROL_METHODS.ANCHORS_LIST, {
-        session_id: sessionId,
-      }),
+      rpc.request<{ session_id: string; anchors: unknown[] }>(
+        OASP_CONTROL_METHODS.ANCHORS_LIST,
+        {
+          session_id: sessionId,
+        },
+      ),
     oaspAnchorPrefetch: (sessionId: string, boundaryId: string) =>
-      rpc.request<{ ok: boolean; boundary_id: string }>(OASP_CONTROL_METHODS.ANCHOR_PREFETCH, {
-        session_id: sessionId,
-        boundary_id: boundaryId,
-      }),
+      rpc.request<{ ok: boolean; boundary_id: string }>(
+        OASP_CONTROL_METHODS.ANCHOR_PREFETCH,
+        {
+          session_id: sessionId,
+          boundary_id: boundaryId,
+        },
+      ),
     oaspAnchorDrop: (sessionId: string, boundaryId: string, unpin = false) =>
-      rpc.request<{ ok: boolean; boundary_id: string }>(OASP_CONTROL_METHODS.ANCHOR_DROP, {
-        session_id: sessionId,
-        boundary_id: boundaryId,
-        unpin,
-      }),
+      rpc.request<{ ok: boolean; boundary_id: string }>(
+        OASP_CONTROL_METHODS.ANCHOR_DROP,
+        {
+          session_id: sessionId,
+          boundary_id: boundaryId,
+          unpin,
+        },
+      ),
     turnFollowUp: (params: {
       session_id: string;
       text: string;
@@ -421,8 +486,12 @@ export function createCollabCommands(rpc: RpcInvoker) {
     }) =>
       rpc.request<TurnFollowUpResult>(TURN_QUEUE_METHODS.FOLLOW_UP, {
         session_id: params.session_id,
-        ...(params.expected_turn_id ? { expected_turn_id: params.expected_turn_id } : {}),
-        ...(params.require_active !== undefined ? { require_active: params.require_active } : {}),
+        ...(params.expected_turn_id
+          ? { expected_turn_id: params.expected_turn_id }
+          : {}),
+        ...(params.require_active !== undefined
+          ? { require_active: params.require_active }
+          : {}),
         input: [{ kind: "text", text: params.text }],
       }),
     getSessionTree: (sessionId: string) =>
@@ -441,21 +510,31 @@ export function createCollabCommands(rpc: RpcInvoker) {
         ...(params.target_message_id !== undefined
           ? { target_message_id: params.target_message_id }
           : {}),
-        ...(params.branch_summary ? { branch_summary: params.branch_summary } : {}),
-        ...(params.summarize !== undefined ? { summarize: params.summarize } : {}),
+        ...(params.branch_summary
+          ? { branch_summary: params.branch_summary }
+          : {}),
+        ...(params.summarize !== undefined
+          ? { summarize: params.summarize }
+          : {}),
         ...(params.inject_summary !== undefined
           ? { inject_summary: params.inject_summary }
           : {}),
       }),
     listSessionCheckpoints: (sessionId: string) =>
-      rpc.request<SessionCheckpointsListResult>(SESSION_CHECKPOINT_METHODS.LIST, {
-        session_id: sessionId,
-      }),
+      rpc.request<SessionCheckpointsListResult>(
+        SESSION_CHECKPOINT_METHODS.LIST,
+        {
+          session_id: sessionId,
+        },
+      ),
     restoreSessionCheckpoint: (sessionId: string, checkpointId: string) =>
-      rpc.request<SessionCheckpointRestoreResult>(SESSION_CHECKPOINT_METHODS.RESTORE, {
-        session_id: sessionId,
-        checkpoint_id: checkpointId,
-      }),
+      rpc.request<SessionCheckpointRestoreResult>(
+        SESSION_CHECKPOINT_METHODS.RESTORE,
+        {
+          session_id: sessionId,
+          checkpoint_id: checkpointId,
+        },
+      ),
     listExtensions: (sessionId: string) =>
       rpc.request<ExtensionListResult>(EXTENSION_METHODS.LIST, {
         session_id: sessionId,

@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { CitationRef } from "@octos-org/octoscode-client/protocol";
+import type { CitationRef } from "@octos-org/octospace-client/protocol";
 
 export interface CitationContextValue {
   citations: readonly CitationRef[];

@@ -41,7 +41,7 @@ importers:
       '@lezer/yaml':
         specifier: 1.0.4
         version: 1.0.4
-      '@octos-org/octoscode-client':
+      '@octos-org/octospace-client':
         specifier: workspace:*
         version: link:../../packages/client
       '@shikijs/langs':

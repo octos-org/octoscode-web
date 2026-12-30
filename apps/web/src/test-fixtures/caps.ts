@@ -1,4 +1,4 @@
-import type { UiProtocolCapabilities } from "@octos-org/octoscode-client";
+import type { UiProtocolCapabilities } from "@octos-org/octospace-client";
 
 /**
  * Shared UiProtocolCapabilities fixture builder (T-0591 S3).

@@ -42,7 +42,7 @@ async function main() {
     );
   }
 
-  const runRoot = await mkdtemp(join(tmpdir(), "octoscode-web-integration-"));
+  const runRoot = await mkdtemp(join(tmpdir(), "octospace-integration-"));
   const dataDir = join(runRoot, "state");
   const workspacePath = join(runRoot, "workspace");
   await mkdir(dataDir);
@@ -50,12 +50,12 @@ async function main() {
   const workspaceDir = await realpath(workspacePath);
   await writeFile(
     join(workspaceDir, "package.json"),
-    '{"name":"octoscode-web-core-smoke","private":true}\n',
+    '{"name":"octospace-core-smoke","private":true}\n',
   );
   const port = await reservePort();
   const provider = await startProviderFixture();
-  const token = `octoscode-web-${randomBytes(18).toString("hex")}`;
-  const profileId = "octoscode-web-ci";
+  const token = `octospace-${randomBytes(18).toString("hex")}`;
+  const profileId = "octospace-ci";
   const sessionId = `${profileId}:local:tui#coding`;
   const output = { stdout: "", stderr: "" };
   const child = execFile(
@@ -130,7 +130,7 @@ async function main() {
 
     const created = await socket.request("profile/local/create", {
       requested_id: profileId,
-      name: "Octoscode Web CI",
+      name: "OctoSpace CI",
       username: "",
       email: "",
       make_default: true,
@@ -141,11 +141,11 @@ async function main() {
       profile_id: profileId,
       selection: {
         family_id: "custom",
-        model_id: "octoscode-web-ci-smoke",
+        model_id: "octospace-ci-smoke",
         route: {
           route_id: "custom",
           base_url: provider.baseUrl,
-          api_key_env: "OCTOSCODE_WEB_CI_API_KEY",
+          api_key_env: "OCTOSPACE_CI_API_KEY",
           api_type: "openai",
         },
       },
@@ -431,7 +431,7 @@ async function startProviderFixture() {
         request.url === "/v1/chat/completions" &&
         request.headers.authorization ===
           "Bearer sk-integration-placeholder-not-a-secret" &&
-        body.includes("octoscode-web-ci-smoke");
+        body.includes("octospace-ci-smoke");
       if (!valid) {
         response
           .writeHead(400, { "content-type": "application/json" })
@@ -440,10 +440,10 @@ async function startProviderFixture() {
       }
       response.writeHead(200, { "content-type": "application/json" }).end(
         JSON.stringify({
-          id: "chatcmpl-octoscode-web",
+          id: "chatcmpl-octospace",
           object: "chat.completion",
           created: Math.floor(Date.now() / 1_000),
-          model: "octoscode-web-ci-smoke",
+          model: "octospace-ci-smoke",
           choices: [
             {
               index: 0,
@@ -505,7 +505,7 @@ async function stopChild(child) {
 }
 
 async function safeRemoveRunRoot(runRoot) {
-  const expectedPrefix = join(tmpdir(), "octoscode-web-integration-");
+  const expectedPrefix = join(tmpdir(), "octospace-integration-");
   if (!runRoot.startsWith(expectedPrefix)) {
     throw new Error(
       `refusing to remove unexpected integration path ${runRoot}`,

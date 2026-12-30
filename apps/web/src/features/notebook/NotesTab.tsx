@@ -2,19 +2,27 @@ import { lazy, Suspense, useId, useState } from "react";
 import type {
   CitationRef,
   NotebookNoteRecord,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
+import type { MediaCapabilities } from "@octos-org/octospace-client/media-proxy";
 import {
   CopyIcon,
   DownloadIcon,
+  ExpandIcon,
   PencilIcon,
   PlusIcon,
   SparkIcon,
   TrashIcon,
 } from "../../ui/Icon.tsx";
+import { DocumentFullscreenModal } from "../artifact-preview/DocumentFullscreenModal.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { CitationContext } from "./citation-context.ts";
 import { CitationStrip } from "./CitationStrip.tsx";
-import { stripStudioPrefix, studioBadgeForTitle } from "./studio-presets.ts";
+import {
+  STUDIO_PRESETS,
+  stripStudioPrefix,
+  studioBadgeForTitle,
+  type StudioPreset,
+} from "./studio-presets.ts";
 import type { NotebookController } from "./use-notebook.ts";
 import styles from "./NotesTab.module.css";
 
@@ -26,6 +34,8 @@ const MarkdownBody = lazy(() =>
 
 interface NotesTabProps {
   notebook: NotebookController;
+  mediaCapabilities?: MediaCapabilities | null | undefined;
+  turnRunning?: boolean | undefined;
   onSelectCitation: (
     citation: CitationRef,
     allCitations?: readonly CitationRef[],
@@ -33,6 +43,15 @@ interface NotesTabProps {
   onJumpToSource?: ((sourceId: string) => void) | undefined;
   onSynthesizeNotes?:
     ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onCreatePodcastFromNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onCreateVideoFromNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onOpenStudioWithNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onRunStudioPresetOnNotes?:
+    | ((preset: StudioPreset, notes: readonly NotebookNoteRecord[]) => void)
+    | undefined;
 }
 
 function downloadNoteMarkdown(title: string, content: string) {
@@ -57,9 +76,15 @@ function downloadNoteMarkdown(title: string, content: string) {
  */
 export function NotesTab({
   notebook,
+  mediaCapabilities,
+  turnRunning = false,
   onSelectCitation,
   onJumpToSource,
   onSynthesizeNotes,
+  onCreatePodcastFromNotes,
+  onCreateVideoFromNotes,
+  onOpenStudioWithNotes,
+  onRunStudioPresetOnNotes,
 }: NotesTabProps) {
   const t = useUiText();
   const titleId = useId();
@@ -79,6 +104,9 @@ export function NotesTab({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [fullscreenNote, setFullscreenNote] =
+    useState<NotebookNoteRecord | null>(null);
+  const [studioMenuTarget, setStudioMenuTarget] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
 
   const startNew = () => {
@@ -197,17 +225,36 @@ export function NotesTab({
         <strong>
           {t("Notes ({count})", { count: notebook.notes.length })}
         </strong>
-        {notebook.canWrite ? (
-          <button
-            type="button"
-            className={styles.primaryButton}
-            disabled={notebook.busy}
-            onClick={startNew}
-          >
-            <PlusIcon size={13} />
-            {t("New note")}
-          </button>
-        ) : null}
+        <div className={styles.toolbarActions}>
+          {notebook.notes.length > 0 ? (
+            <button
+              type="button"
+              className={styles.subtleButton}
+              onClick={() => {
+                if (selectedIds.size === notebook.notes.length) {
+                  setSelectedIds(new Set());
+                } else {
+                  setSelectedIds(new Set(notebook.notes.map((n) => n.id)));
+                }
+              }}
+            >
+              {selectedIds.size === notebook.notes.length
+                ? t("Clear")
+                : t("Select all")}
+            </button>
+          ) : null}
+          {notebook.canWrite ? (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              disabled={notebook.busy}
+              onClick={startNew}
+            >
+              <PlusIcon size={13} />
+              {t("New note")}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {selectedNotes.length > 0 ? (
@@ -215,15 +262,48 @@ export function NotesTab({
           className={styles.bulkBar}
           role="region"
           aria-label={t("Selected notes actions")}
+          data-notes-bulk-bar="active"
         >
           <span className={styles.bulkCount}>
             {t("{count} selected", { count: selectedNotes.length })}
           </span>
           <div className={styles.bulkActions}>
-            {onSynthesizeNotes ? (
+            {onCreatePodcastFromNotes &&
+            (mediaCapabilities?.podcast || mediaCapabilities?.tts) ? (
               <button
                 type="button"
                 className={styles.primaryButton}
+                data-notes-action="podcast"
+                disabled={notebook.busy}
+                onClick={() => {
+                  onCreatePodcastFromNotes(selectedNotes);
+                  setSelectedIds(new Set());
+                }}
+              >
+                <SparkIcon size={13} />
+                {t("Podcast")}
+              </button>
+            ) : null}
+            {onCreateVideoFromNotes && mediaCapabilities?.video ? (
+              <button
+                type="button"
+                className={styles.primaryButton}
+                data-notes-action="video"
+                disabled={notebook.busy}
+                onClick={() => {
+                  onCreateVideoFromNotes(selectedNotes);
+                  setSelectedIds(new Set());
+                }}
+              >
+                <SparkIcon size={13} />
+                {t("Video")}
+              </button>
+            ) : null}
+            {onSynthesizeNotes ? (
+              <button
+                type="button"
+                className={styles.actionButton}
+                data-notes-action="synthesize"
                 disabled={notebook.busy}
                 onClick={() => {
                   onSynthesizeNotes(selectedNotes);
@@ -234,7 +314,35 @@ export function NotesTab({
                 {t("Synthesize {count} notes", { count: selectedNotes.length })}
               </button>
             ) : null}
-            {notebook.canWrite ? (
+            {onRunStudioPresetOnNotes && notebook.canWrite ? (
+              <button
+                type="button"
+                className={styles.actionButton}
+                data-notes-action="studio-menu"
+                aria-expanded={studioMenuTarget === "__bulk__"}
+                disabled={notebook.busy || turnRunning}
+                onClick={() =>
+                  setStudioMenuTarget((cur) =>
+                    cur === "__bulk__" ? null : "__bulk__",
+                  )
+                }
+              >
+                {t("Studio")} ▾
+              </button>
+            ) : onOpenStudioWithNotes && notebook.canWrite ? (
+              <button
+                type="button"
+                className={styles.actionButton}
+                data-notes-action="studio"
+                disabled={notebook.busy}
+                onClick={() => {
+                  onOpenStudioWithNotes(selectedNotes);
+                  setSelectedIds(new Set());
+                }}
+              >
+                {t("Open in Studio")}
+              </button>
+            ) : notebook.canWrite ? (
               <button
                 type="button"
                 className={styles.actionButton}
@@ -247,11 +355,48 @@ export function NotesTab({
             <button
               type="button"
               className={styles.subtleButton}
-              onClick={() => setSelectedIds(new Set())}
+              onClick={() => {
+                setSelectedIds(new Set());
+                if (studioMenuTarget === "__bulk__") setStudioMenuTarget(null);
+              }}
             >
               {t("Clear")}
             </button>
           </div>
+          {studioMenuTarget === "__bulk__" && onRunStudioPresetOnNotes ? (
+            <div className={styles.studioPresetTray} role="group">
+              {STUDIO_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={styles.presetPill}
+                  disabled={notebook.busy || turnRunning}
+                  onClick={() => {
+                    onRunStudioPresetOnNotes(preset, selectedNotes);
+                    setStudioMenuTarget(null);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  <SparkIcon size={11} />
+                  {t(preset.title)}
+                </button>
+              ))}
+              {onOpenStudioWithNotes ? (
+                <button
+                  type="button"
+                  className={styles.presetPill}
+                  disabled={notebook.busy}
+                  onClick={() => {
+                    onOpenStudioWithNotes(selectedNotes);
+                    setStudioMenuTarget(null);
+                    setSelectedIds(new Set());
+                  }}
+                >
+                  {t("Open in Studio")}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -470,7 +615,109 @@ export function NotesTab({
                   onSelect={(cite, list) => onSelectCitation(cite, list)}
                 />
 
+                {(onCreatePodcastFromNotes &&
+                  (mediaCapabilities?.podcast || mediaCapabilities?.tts)) ||
+                (onCreateVideoFromNotes && mediaCapabilities?.video) ||
+                (onRunStudioPresetOnNotes && notebook.canWrite) ||
+                (onOpenStudioWithNotes && notebook.canWrite) ? (
+                  <div
+                    className={styles.studioRow}
+                    data-note-studio-bar={note.id}
+                  >
+                    <span className={styles.studioLabel}>
+                      <SparkIcon size={12} />
+                      {t("Studio")}
+                    </span>
+                    {onCreatePodcastFromNotes &&
+                    (mediaCapabilities?.podcast || mediaCapabilities?.tts) ? (
+                      <button
+                        type="button"
+                        className={styles.studioChip}
+                        data-note-action="podcast"
+                        disabled={notebook.busy}
+                        onClick={() => onCreatePodcastFromNotes([note])}
+                      >
+                        {t("Podcast")}
+                      </button>
+                    ) : null}
+                    {onCreateVideoFromNotes && mediaCapabilities?.video ? (
+                      <button
+                        type="button"
+                        className={styles.studioChip}
+                        data-note-action="video"
+                        disabled={notebook.busy}
+                        onClick={() => onCreateVideoFromNotes([note])}
+                      >
+                        {t("Video")}
+                      </button>
+                    ) : null}
+                    {onRunStudioPresetOnNotes && notebook.canWrite ? (
+                      <button
+                        type="button"
+                        className={styles.studioChip}
+                        data-note-action="studio-menu"
+                        aria-expanded={studioMenuTarget === note.id}
+                        disabled={notebook.busy || turnRunning}
+                        onClick={() =>
+                          setStudioMenuTarget((cur) =>
+                            cur === note.id ? null : note.id,
+                          )
+                        }
+                      >
+                        {t("More Studio")} ▾
+                      </button>
+                    ) : null}
+                    {studioMenuTarget === note.id && onRunStudioPresetOnNotes ? (
+                      <div className={styles.studioPresetTray} role="group">
+                        {STUDIO_PRESETS.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            className={styles.presetPill}
+                            disabled={notebook.busy || turnRunning}
+                            onClick={() => {
+                              onRunStudioPresetOnNotes(preset, [note]);
+                              setStudioMenuTarget(null);
+                            }}
+                          >
+                            <SparkIcon size={11} />
+                            {t(preset.title)}
+                          </button>
+                        ))}
+                        {onOpenStudioWithNotes ? (
+                          <button
+                            type="button"
+                            className={styles.presetPill}
+                            disabled={notebook.busy}
+                            onClick={() => {
+                              onOpenStudioWithNotes([note]);
+                              setStudioMenuTarget(null);
+                            }}
+                          >
+                            {t("Open in Studio")}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 <div className={styles.cardActions}>
+                  <button
+                    type="button"
+                    className={styles.actionButton}
+                    aria-haspopup="dialog"
+                    aria-label={t("View {name} full screen", {
+                      name: displayTitle,
+                    })}
+                    data-tip={t("Full screen")}
+                    data-tip-side="bottom"
+                    data-note-fullscreen-trigger=""
+                    onClick={() => setFullscreenNote(note)}
+                  >
+                    <ExpandIcon size={13} />
+                    {t("Full screen")}
+                  </button>
                   <button
                     type="button"
                     className={styles.actionButton}
@@ -560,6 +807,48 @@ export function NotesTab({
           })}
         </ul>
       )}
+      {fullscreenNote ? (
+        <DocumentFullscreenModal
+          name={stripStudioPrefix(fullscreenNote.title)}
+          badge="MD"
+          kind="markdown"
+          canDownload
+          onDownload={() =>
+            downloadNoteMarkdown(
+              stripStudioPrefix(fullscreenNote.title),
+              fullscreenNote.content_markdown,
+            )
+          }
+          onClose={() => setFullscreenNote(null)}
+        >
+          <CitationContext.Provider
+            value={{
+              citations: fullscreenNote.citations,
+              onSelectCitation: (cite) => {
+                const cites = fullscreenNote.citations;
+                setFullscreenNote(null);
+                onSelectCitation(cite, cites);
+              },
+            }}
+          >
+            <Suspense
+              fallback={
+                <p className={styles.fallback}>
+                  {fullscreenNote.content_markdown}
+                </p>
+              }
+            >
+              <MarkdownBody
+                text={stripDuplicateNoteHeading(
+                  fullscreenNote.content_markdown,
+                  stripStudioPrefix(fullscreenNote.title),
+                )}
+                tocScopeId={`note-fs-${fullscreenNote.id}`}
+              />
+            </Suspense>
+          </CitationContext.Provider>
+        </DocumentFullscreenModal>
+      ) : null}
     </div>
   );
 }

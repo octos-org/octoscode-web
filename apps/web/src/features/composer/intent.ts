@@ -39,7 +39,7 @@ import {
   parseCommandInvocation,
 } from "../commands/registry.ts";
 import type { CommandIntent } from "../commands/registry.ts";
-import type { UiProtocolCapabilities } from "@octos-org/octoscode-client/protocol";
+import type { UiProtocolCapabilities } from "@octos-org/octospace-client/protocol";
 import { reasoningEffort, type ReasoningEffort } from "../reasoning/model.ts";
 
 /** Commands are resolved before queueing so command text never reaches a model. */

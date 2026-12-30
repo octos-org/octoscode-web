@@ -8,13 +8,13 @@ import {
 import {
   OctosUiProtocolError,
   type OctosUiClient,
-} from "@octos-org/octoscode-client/transport";
+} from "@octos-org/octospace-client/transport";
 import {
   CORE_UI_METHODS,
   isRecord,
   parseConnectorField,
   type ConnectorRequestScope,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./ConnectorFieldPrompt.module.css";
 

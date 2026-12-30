@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CORE_UI_METHODS } from "@octos-org/octoscode-client";
+import { CORE_UI_METHODS } from "@octos-org/octospace-client";
 import {
   approvalRequested,
   boundedWait,

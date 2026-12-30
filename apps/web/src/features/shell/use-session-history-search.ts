@@ -3,7 +3,7 @@ import type {
   HistoryHit,
   OctosUiClient,
   SearchScope,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { ProductSidebarWorkspace } from "./ProductSidebar.tsx";
 
 interface SearchState {

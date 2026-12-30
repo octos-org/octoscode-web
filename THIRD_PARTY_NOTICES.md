@@ -3,6 +3,16 @@
 This file records copied or adapted source. Licenses for the production npm
 dependency closure are generated separately in `THIRD_PARTY_LICENSES.md`.
 
+## DeckCraft presentation playback
+
+The browser player uses
+[DeckCraft 0.20.0](https://github.com/ymote/deckcraft/tree/85f5de7762e0c0eab2d389a5446429eebfbdf704)
+and the matching
+[craft-libs revision](https://github.com/storytold/craft-libs/tree/c7f3ca30aba60683533097983e3a3a18eace6348).
+The [renderer and font notices](apps/web/deckcraft/NOTICE.txt) ship beside the
+worker in `assets/deck-<hash>/NOTICE.txt`. The player uses Inter Regular, a
+static subset of Noto Sans SC Regular, and DeckCraft's embedded Ubuntu Light.
+
 ## DeepSeek Harness UI and Markdown primitives
 
 Parts of the visual token values, layout treatment, Markdown styling, code-block

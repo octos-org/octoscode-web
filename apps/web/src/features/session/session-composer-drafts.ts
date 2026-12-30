@@ -4,7 +4,7 @@ import {
   supportsMethod,
   type OctosUiClient,
   type TurnMedia,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { reasoningEffort, type ReasoningEffort } from "../reasoning/model.ts";
 import type { AttachmentDraftStore } from "../media/attachment-drafts.ts";
 import type { SessionRecord } from "./session-record-manager.ts";

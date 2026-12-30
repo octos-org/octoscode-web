@@ -1,5 +1,5 @@
-# octoscode-web: build the static app, serve it with nginx.
-#   docker build -t octoscode-web .
+# OctoSpace: build the static app, serve it with nginx.
+#   docker build -t octospace .
 # The image proxies /api/ (including the /api/ui-protocol/ws WebSocket) and
 # /health to OCTOS_UPSTREAM, the octos server's host:port.
 
@@ -14,5 +14,5 @@ ARG OCTOS_UPSTREAM=octos-serve:8080
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 RUN sed -i "s|server 127.0.0.1:50080;|server ${OCTOS_UPSTREAM};|" /etc/nginx/nginx.conf \
  && grep -q "server ${OCTOS_UPSTREAM};" /etc/nginx/nginx.conf
-COPY --from=build /src/apps/web/dist /srv/octoscode-web
+COPY --from=build /src/apps/web/dist /srv/octospace
 EXPOSE 8080

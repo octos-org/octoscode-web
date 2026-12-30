@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -507,7 +507,8 @@ export function ComposerAddMenu({
         type="button"
         className={`${controlStyles.trigger} ${styles.iconTrigger}`}
         aria-label={t("Add skills or files")}
-        title={t("Add skills or files")}
+        data-tip={t("Add skills or files")}
+        data-tip-side="top"
         aria-haspopup="menu"
         aria-expanded={popover.open}
         aria-controls={popover.open ? menuId : undefined}

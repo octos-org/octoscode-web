@@ -12,7 +12,7 @@ import {
   type SessionOpened,
   type TurnStartParams,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import {
   SessionRecordManager,
   type SessionRecord,

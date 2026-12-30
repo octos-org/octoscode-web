@@ -1,4 +1,4 @@
-import { completeMessageCount } from "@octos-org/octoscode-client/protocol";
+import { completeMessageCount } from "@octos-org/octospace-client/protocol";
 import type { UiText } from "../preferences/ui-text.tsx";
 import { attachmentName } from "../timeline/attachments.ts";
 import { conversationSections } from "./conversation-markdown.ts";

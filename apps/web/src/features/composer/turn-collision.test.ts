@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OctosUiProtocolError } from "@octos-org/octoscode-client/protocol";
+import { OctosUiProtocolError } from "@octos-org/octospace-client/protocol";
 import { turnCollisionFrom } from "./turn-collision.ts";
 
 // A refused turn/start is read as "another client is running a turn" ONLY from

@@ -1,7 +1,7 @@
 import type {
   SessionStatusReadResult,
   TokenCostUpdate,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { isSubscriptionPlan } from "../onboarding/provider-presentation.ts";
 
 /** Session totals as reported by the server; nothing here is estimated locally. */

@@ -7,13 +7,13 @@ import {
   supportsMethod,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   parseSkillActionJobUpdated,
   skillActionKey,
   type SkillAction,
   type SkillActionJob,
-} from "@octos-org/octoscode-client/skill-actions";
+} from "@octos-org/octospace-client/skill-actions";
 import { errorMessage } from "../../shared/errors.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {

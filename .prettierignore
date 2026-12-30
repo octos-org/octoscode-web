@@ -1,6 +1,7 @@
 LICENSE
 THIRD_PARTY_LICENSES.md
 pnpm-lock.yaml
+apps/web/deckcraft/pkg/deck.js
 dist
 coverage
 deploy/nginx.conf

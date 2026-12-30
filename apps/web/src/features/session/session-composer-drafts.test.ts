@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { OctosUiClient } from "@octos-org/octoscode-client";
+import type { OctosUiClient } from "@octos-org/octospace-client";
 import type { SessionRecord } from "./session-record-manager.ts";
 import type { PromptTurn } from "../composer/turn-queue.ts";
 import { SessionComposerDrafts } from "./session-composer-drafts.ts";

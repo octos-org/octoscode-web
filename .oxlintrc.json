@@ -4,6 +4,7 @@
   },
   "ignorePatterns": [
     "dist/**",
+    "apps/web/deckcraft/pkg/deck.js",
     "coverage/**",
     "e2e/**",
     "e2e-live/**",

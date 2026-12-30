@@ -8,10 +8,11 @@
 
 .previewPane {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
-  min-height: 360px;
+  min-height: 0;
+  overflow: hidden;
   gap: var(--dsw-space-2);
 }
 

@@ -1,4 +1,4 @@
-# octoscode-web agent guide
+# OctoSpace agent guide
 
 ## Product boundary
 

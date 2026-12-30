@@ -3,7 +3,7 @@ import {
   isRecord,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   catalogSessionsFromList,
   supportsWorkspaceSessionCatalog,

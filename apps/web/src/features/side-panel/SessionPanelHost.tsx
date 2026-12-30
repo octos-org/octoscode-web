@@ -1,4 +1,4 @@
-import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import {
   lazy,
   Suspense,
@@ -14,15 +14,19 @@ import type {
   OctosUiClient,
   TurnCommitCommands,
   PlanUpdated,
-} from "@octos-org/octoscode-client/protocol";
-import type { OaspAnchorForkSession } from "@octos-org/octoscode-client/oasp-anchors";
-import type { MediaCapabilities } from "@octos-org/octoscode-client/media-proxy";
+} from "@octos-org/octospace-client/protocol";
+import type { OaspAnchorForkSession } from "@octos-org/octospace-client/oasp-anchors";
+import type { MediaCapabilities } from "@octos-org/octospace-client/media-proxy";
 import type { StudioPreset } from "../notebook/studio-presets.ts";
 import type { NotebookController } from "../notebook/use-notebook.ts";
 import type { DiffReviewRuntimeState } from "../review/use-coding-safety.ts";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
-import { isInternalScratchPath } from "../timeline/artifact-tools.ts";
+import {
+  filterVisibleAttachments,
+  isDeliverableArtifactPath,
+  isInternalScratchPath,
+} from "../timeline/artifact-tools.ts";
 import { FilesTab, type FilesTabProps } from "./FilesTab.tsx";
 import { OutputsTab } from "./OutputsTab.tsx";
 import { OverviewTab } from "./OverviewTab.tsx";
@@ -116,6 +120,35 @@ export interface SessionPanelHostProps {
   turnRunning?: boolean | undefined;
   loadStudioSkills?: (() => Promise<InstalledSkill[]>) | undefined;
   onGenerateStudioPreset?: ((preset: StudioPreset) => void) | undefined;
+  onOpenPodcastStudio?:
+    | ((seed?: {
+        title?: string;
+        script?: string;
+        sourceMarkdown?: string;
+        sourceCount?: number;
+        autoGenerate?: boolean;
+      }) => void)
+    | undefined;
+  onOpenVideoStudio?:
+    | ((seed?: {
+        title?: string;
+        prompt?: string;
+        sourceMarkdown?: string;
+        sourceCount?: number;
+      }) => void)
+    | undefined;
+  onCreatePodcastFromNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onCreateVideoFromNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onOpenStudioWithNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onRunStudioPresetOnNotes?:
+    | ((preset: StudioPreset, notes: readonly NotebookNoteRecord[]) => void)
+    | undefined;
+  onSaveOutputToNote?:
+    | ((title: string, markdown: string) => void | Promise<void>)
+    | undefined;
   onSynthesizeNotes?:
     ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
   onJumpToSource?: ((sourceId: string) => void) | undefined;
@@ -231,11 +264,13 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
         .filter(
           (change) =>
             change.operation !== "delete" &&
-            !isInternalScratchPath(change.path, props.workspaceRoot),
+            isDeliverableArtifactPath(change.path, props.workspaceRoot),
         )
         .map((change) => change.path),
-      ...props.delivered.filter(
-        (path) => !isInternalScratchPath(path, props.workspaceRoot),
+      ...filterVisibleAttachments(
+        props.delivered.filter(
+          (path) => !isInternalScratchPath(path, props.workspaceRoot),
+        ),
       ),
     ].map((path) => outputFileKey(path, props.workspaceRoot)),
   );
@@ -343,6 +378,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
             onGeneratePreset={(preset) =>
               props.onGenerateStudioPreset?.(preset)
             }
+            onOpenPodcastStudio={props.onOpenPodcastStudio}
+            onOpenVideoStudio={props.onOpenVideoStudio}
             onSelectCitation={(citation, list) => {
               props.notebook?.openCitation(citation, list);
               if (!props.sourcesRailOpen) props.onTabChange("sources");
@@ -354,6 +391,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
         <Suspense fallback={null}>
           <NotesTab
             notebook={props.notebook}
+            mediaCapabilities={props.mediaCapabilities}
+            turnRunning={Boolean(props.turnRunning)}
             onSelectCitation={(citation, list) => {
               props.notebook?.openCitation(citation, list);
               if (!props.sourcesRailOpen) props.onTabChange("sources");
@@ -365,6 +404,10 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
               props.onJumpToSource?.(sourceId);
             }}
             onSynthesizeNotes={props.onSynthesizeNotes}
+            onCreatePodcastFromNotes={props.onCreatePodcastFromNotes}
+            onCreateVideoFromNotes={props.onCreateVideoFromNotes}
+            onOpenStudioWithNotes={props.onOpenStudioWithNotes}
+            onRunStudioPresetOnNotes={props.onRunStudioPresetOnNotes}
           />
         </Suspense>
       ) : props.tab === "instructions" && props.instructions ? (
@@ -453,6 +496,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
               workspaceRelativePath(reference, props.workspaceRoot),
             )
           }
+          onSaveOutputToNote={props.onSaveOutputToNote}
         />
       )}
     </SessionPanel>

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { type ProjectionEnvelopeV2 } from "@octos-org/octoscode-client";
+import { type ProjectionEnvelopeV2 } from "@octos-org/octospace-client";
 import { DurableSessionProjection } from "../session/durable-session.ts";
 import { timelineFromCanonicalHydrate } from "./canonical-hydrate.ts";
 import { foldNotification, type TimelineEntry } from "./model.ts";

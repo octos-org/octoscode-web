@@ -3,7 +3,7 @@ import type {
   SessionListEntry,
   TaskListEntry,
   TokenCostUpdate,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 type SessionActivityStatus = "idle" | "running" | "failed" | "done" | "unknown";
 

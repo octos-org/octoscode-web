@@ -923,6 +923,17 @@ export class OctosUiClient {
     });
   }
 
+  /** Native IM channel bridge management (Feishu, WeCom, Slack, Telegram). */
+  async imChannelCommands() {
+    const { createImChannelCommands } = await import("./im-channels.ts");
+    return createImChannelCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
   /** Session-scoped OASP v0.3.0 semantic KV & anchor management (`oasp.semantic.v1`). */
   async oaspAnchorCommands() {
     const { createOaspAnchorCommands } = await import("./oasp-anchors.ts");

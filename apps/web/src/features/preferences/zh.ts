@@ -26,13 +26,23 @@ const catalog: Readonly<Record<string, string>> = {
   "Start a research report": "开始调研报告",
   "Create a website": "创建网站",
   "File type": "文件类型",
-  "Could not read the slide outline. Download the presentation to view it.":
-    "无法读取幻灯片大纲。请下载演示文稿后查看。",
+  "Slide outline unavailable": "无法读取幻灯片大纲",
+  Play: "放映",
+  "Play presentation": "播放幻灯片",
+  "Preparing slides…": "正在准备幻灯片…",
+  "Previous slide": "上一页幻灯片",
+  "Next slide": "下一页幻灯片",
+  "Exit presentation": "退出放映",
+  "Could not play this presentation. Download the file to open it locally.":
+    "无法放映此演示文稿。请下载文件后在本机打开。",
   "Slide outline · {count} slides": "幻灯片大纲 · 共 {count} 页",
+  "Embedded first page": "内嵌首页预览",
+  "No readable preview. Download the file to open it in DesignCraft.":
+    "无法读取首页预览。下载文件后可用 DesignCraft 打开。",
   "Slide {number}": "第 {number} 页",
   "No text on this slide": "此页没有文本",
   "Include source files": "包括源材料",
-  Space: "空间",
+  Library: "文件库",
   Suggested: "推荐",
   Folders: "文件夹",
   Research: "调研",
@@ -41,9 +51,9 @@ const catalog: Readonly<Record<string, string>> = {
   Sites: "网站",
   Templates: "模板",
   "Search templates": "搜索模板",
-  "Search Space": "搜索空间中的文件",
-  "Loading Space…": "正在加载空间…",
-  "Connect to a server to open Space.": "连接服务器后即可打开空间。",
+  "Search library": "搜索文件库",
+  "Loading library…": "正在加载文件库…",
+  "Connect to a server to open Library.": "连接服务器后即可打开文件库。",
   Create: "创建",
   "Browse all templates": "浏览全部模板",
   "File categories": "文件分类",
@@ -62,7 +72,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Report template": "报告模板",
   "Slides template": "演示文稿模板",
   "Site template": "网站模板",
-  "Files in Space": "空间中的文件",
+  "Files in library": "文件库中的文件",
   "Some files could not be listed.": "部分文件无法列出。",
   "No files in this view": "此视图中暂无文件",
   "View all files": "查看全部文件",
@@ -72,8 +82,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Open workspace": "打开工作区",
   "Loading files…": "正在加载文件…",
   "Open a session to use a skill.": "打开会话后即可使用技能。",
-  "Message Dot": "给 Dot 发消息",
-  "Dot workspace": "Dot 工作台",
+  "Message Octo": "给 Octo 发消息",
+  "Octo workspace": "Octo 工作台",
   "File attached": "已附上文件",
   "Requires setup": "需要配置",
   "Audio overview needs speech synthesis on the server.":
@@ -97,10 +107,11 @@ const catalog: Readonly<Record<string, string>> = {
     "打开会话后即可查看已安装的插件和技能。",
   "No items in this view.": "当前筛选下没有结果。",
   Plugins: "插件",
+  "IM Channels": "IM 通道",
   More: "更多",
-  "Open Dot in a new tab": "在新标签页打开 Dot",
+  "Open Octo in a new tab": "在新标签页打开 Octo",
   "Cloud assistant": "云端助手",
-  "Connect to Dot": "连接 Dot",
+  "Connect to Octo": "连接 Octo",
   "Cloud server address": "云端服务地址",
   "Use HTTPS or WSS to connect to a cloud assistant.":
     "请使用 HTTPS 或 WSS 连接云端助手。",
@@ -138,8 +149,8 @@ const catalog: Readonly<Record<string, string>> = {
   "No reviewed package supplies this skill.":
     "注册表中没有提供此技能的已审查软件包。",
   "Add to draft": "加入草稿",
-  "Open Octoscode in its own desktop window.":
-    "在独立的桌面窗口中打开 Octoscode。",
+  "Open OctoSpace in its own desktop window.":
+    "在独立的桌面窗口中打开 OctoSpace。",
   "Install app": "安装应用",
   "File preview": "文件预览",
   "File to preview": "选择预览文件",
@@ -171,7 +182,6 @@ const catalog: Readonly<Record<string, string>> = {
     "此连接器不在服务器的 stdio 许可名单中。",
   "Select a skill to add its instruction to the draft. Select it again to remove it.":
     "选择技能可将使用说明加入草稿，再选一次即可移除。",
-  "Use the {name} skill.": "使用「{name}」技能。",
   "Add connector": "添加连接器",
   "Remove member": "移除成员",
   Expired: "已过期",
@@ -673,7 +683,8 @@ const catalog: Readonly<Record<string, string>> = {
     "Octos 当前只存储模型身份、路由和凭据。在 Octos 声明可写参数格式之前，此处的请求参数仅作为只读参考。",
   "Octos needs input": "Octos 需要输入",
   "Octos server": "Octos 服务器",
-  "Octoscode Web stopped rendering": "Octoscode Web 渲染已停止",
+  "OctoSpace stopped rendering": "OctoSpace 渲染已停止",
+  "OctoSpace setup": "OctoSpace 设置",
   "Octoscode setup": "Octoscode 设置",
   "Official guide": "官方指南",
   "Old line": "旧行号",
@@ -1309,6 +1320,11 @@ const catalog: Readonly<Record<string, string>> = {
     "无法应用新会话权限默认值",
   "The server hasn't confirmed your new-session permission default, so sending is blocked in this session.":
     "服务器尚未确认新会话权限默认值，此会话暂不能发送。",
+  "Choose a permission and network preset": "请选择权限和网络组合",
+  "This server cannot apply the saved permission and network combination. Choose a permission below for this session and update your defaults in Settings.":
+    "服务器不支持已保存的权限和网络组合。请在下方选择本次会话的权限，并在设置中更新默认值。",
+  "Select a confirmed permission before sending.":
+    "请先选择权限，待服务器确认后再发送。",
   "Retry permission default": "重试权限默认值",
   "This session's id isn't bound to the profile it opened under, so your new-session permission default was not sent and sending is blocked in this session.":
     "此会话的 id 没有绑定到它打开时所用的 profile，因此未发送新会话权限默认值，此会话暂不能发送。",
@@ -1779,7 +1795,7 @@ const catalog: Readonly<Record<string, string>> = {
   "No sessions match “{query}”.": "没有和“{query}”匹配的会话。",
   "Octos has not confirmed whether the last response is still running or has finished. Sending is paused so the same work is not started twice.":
     "Octos 还没确认上一条回复是在运行还是已经完成。为了不重复开始同一项工作，发送暂停了。",
-  "Octoscode workspace": "Octoscode 工作台",
+  "OctoSpace workspace": "OctoSpace 工作台",
   On: "已开启",
   "On request": "按需询问",
   "Open conversation": "打开对话",
@@ -1846,8 +1862,8 @@ const catalog: Readonly<Record<string, string>> = {
     "这个标签页已经存了 50 份未发送的草稿。切换对话前请先发送或清空这段输入；想留着的话先复制下来。",
   "Something went wrong in this view. Try opening it again here.":
     "这里出错了。可以在此重试。",
-  "Octoscode was updated on the server, so this window can no longer load this view. Reload to use the new version.":
-    "Octoscode 已在服务器上更新，这个窗口无法再加载这个视图。重新加载以使用新版本。",
+  "OctoSpace was updated on the server, so this window can no longer load this view. Reload to use the new version.":
+    "OctoSpace 已在服务器上更新，这个窗口无法再加载这个视图。重新加载以使用新版本。",
   "Reloading keeps the drafts and waiting messages this browser saved; queued messages are lost.":
     "重新加载会保留这个浏览器已保存的草稿和等待发送的消息，排队中的消息会丢失。",
   "Thought process": "思考过程",
@@ -2091,16 +2107,16 @@ const catalog: Readonly<Record<string, string>> = {
   "Revoke the sign-in for {name}? It stops working until you sign in again.":
     "撤销 {name} 的授权？撤销后要重新授权才能用。",
   "Sign-in handed back": "授权已交回",
-  "Octoscode is finishing it. You can close this window.":
-    "Octoscode 正在完成授权，可以关闭这个窗口了。",
-  "No Octoscode page is waiting for this sign-in":
-    "没有 Octoscode 页面在等这次授权",
-  "The page may have been refreshed, or the sign-in was cancelled. Go back to Octoscode and choose Sign in on the connector again.":
-    "可能页面刷新过，或者授权已经取消。回到 Octoscode，在连接器上重新点“授权”。",
+  "OctoSpace is finishing it. You can close this window.":
+    "OctoSpace 正在完成授权，可以关闭这个窗口了。",
+  "No OctoSpace page is waiting for this sign-in":
+    "没有 OctoSpace 页面在等这次授权",
+  "The page may have been refreshed, or the sign-in was cancelled. Go back to OctoSpace and choose Sign in on the connector again.":
+    "可能页面刷新过，或者授权已经取消。回到 OctoSpace，在连接器上重新点“授权”。",
   "This browser can't hand the sign-in back": "这个浏览器没法把授权交回去",
-  "Go back to Octoscode and sign in again from a current version of Chrome, Edge, Firefox or Safari.":
-    "回到 Octoscode，用新版的 Chrome、Edge、Firefox 或 Safari 重新授权。",
-  "Handing the sign-in back to Octoscode…": "正在把授权交回 Octoscode…",
+  "Go back to OctoSpace and sign in again from a current version of Chrome, Edge, Firefox or Safari.":
+    "回到 OctoSpace，用新版的 Chrome、Edge、Firefox 或 Safari 重新授权。",
+  "Handing the sign-in back to OctoSpace…": "正在把授权交回 OctoSpace…",
   "This connector is no longer in the saved setup.":
     "这个连接器已经不在保存的配置里了。",
   "When a tool returns an interactive card, expand the tool step to read its text result. Card controls are unavailable in this web app.":
@@ -2647,10 +2663,10 @@ const catalog: Readonly<Record<string, string>> = {
   "Something went wrong talking to Octos.": "与 Octos 通信时出错了。",
   "Try what you were doing again; if it keeps happening, copy the diagnostics for whoever runs the server.":
     "请再做一次刚才的操作；如果一直出现，复制诊断信息交给服务器的管理者。",
-  "Its controls could not be loaded. Check the connection and try again; if Octoscode was just updated, reload the page.":
-    "它的控件没能加载。请检查连接后重试；如果 Octoscode 刚更新过，请刷新页面。",
-  "The command could not be loaded, so nothing was sent. Try it again; if Octoscode was just updated, reload the page.":
-    "命令没能加载，所以什么都没有发送。请再试一次；如果 Octoscode 刚更新过，请刷新页面。",
+  "Its controls could not be loaded. Check the connection and try again; if OctoSpace was just updated, reload the page.":
+    "它的控件没能加载。请检查连接后重试；如果 OctoSpace 刚更新过，请刷新页面。",
+  "The command could not be loaded, so nothing was sent. Try it again; if OctoSpace was just updated, reload the page.":
+    "命令没能加载，所以什么都没有发送。请再试一次；如果 OctoSpace 刚更新过，请刷新页面。",
   "Could not read this server's model setup, so no chat was started. Try again; if it keeps failing, copy the diagnostics from Help.":
     "没能读取这台服务器的模型设置，所以没有开始对话。请重试；如果一直失败，从帮助里复制诊断信息。",
   "The server did not rename this session. Try again.":
@@ -3138,6 +3154,7 @@ const catalog: Readonly<Record<string, string>> = {
     "当前未启用任何来源——请添加或勾选来源，或切换为标准模式。",
   "Add sources": "添加来源",
   "Switch to Standard": "切换为标准模式",
+  "Remove skills": "移除技能",
   "Switch to Sources + tools": "切换为来源 + 工具",
   "Sources only disables tools and skills ({skills} cannot load). Switch to Sources + tools or Standard to run this skill.":
     "仅基于来源模式已禁用工具与技能（{skills} 无法加载）。请切换为「来源 + 工具」或「标准模式」以运行该技能。",
@@ -3316,6 +3333,12 @@ const catalog: Readonly<Record<string, string>> = {
     "调用 podcast-voice 技能基于资料撰写双人脚本并合成 MP3",
   "Create an editable PowerPoint with the pptx skill and Office tools":
     "使用 pptx 技能和 Office 工具生成可编辑的演示稿",
+  "Editorial report": "专题报告排版",
+  "Lay out selected sources as a print PDF and an editable DesignCraft file":
+    "将所选资料排版为印刷 PDF 和可编辑的 DesignCraft 文档",
+  "Work with a PDF": "处理 PDF",
+  "Name a workspace PDF and choose pages to read, extract or rearrange":
+    "指定工作区的 PDF，按页阅读、提取或重排",
   "Interactive Website & Publish": "交互网页与发布",
   "Build a cited interactive HTML microsite ready to preview or publish":
     "构建带可点击引用的响应式交互 HTML 网站并支持一键发布",
@@ -3435,6 +3458,35 @@ const catalog: Readonly<Record<string, string>> = {
   "Live thought stream": "实时思考动态",
   "Thinking milestones": "思考脉络",
   "Use follow-up suggestion": "采纳追问建议",
+  "Video Studio": "视频工坊",
+  Podcast: "播客",
+  "Podcast Studio": "播客工作室",
+  "Loading Podcast Studio…": "正在加载播客工作室…",
+  "Connect to a server with Qwen3-TTS podcast synthesis enabled.":
+    "连接已启用 Qwen3-TTS 播客合成的服务器即可使用播客工作室。",
+  "Open in Studio": "进 Studio 创作",
+  "More Studio": "更多 Studio",
+  "Drafting script…": "AI 起草脚本中…",
+  "AI draft script": "AI 起草脚本",
+  "Select a source, save a note, or enter a dialogue script first.":
+    "请先选择来源、保存笔记，或输入对话脚本。",
+  "Failed to draft script": "AI 起草脚本失败",
+  "Loading Video Studio…": "正在加载视频工坊…",
+  "Connect to a server with MiniMax-H3 video generation enabled.":
+    "连接已启用 MiniMax-H3 视频生成的服务器即可使用视频工坊。",
+  "Failed to load video gallery": "加载视频库失败",
+  "Failed to load video file": "加载视频文件失败",
+  "Exit full screen": "退出全屏",
+  "Full width": "铺满宽度",
+  "Reading width": "阅读宽度",
+  "Removed unverified citation references that did not match retrieved passages.":
+    "已移除无法对应到已检索来源片段的未验证引用编号。",
+  "Strict Sources-only reply contained no verified inline citations.":
+    "严格「仅基于来源」模式下的回复未包含可验证的行内引用。",
+  "No notebook sources are currently selected. Add or select at least one source in the Sources panel to ask grounded questions in Sources-only mode.":
+    "当前未选择任何知识库来源。请在「来源」面板添加或勾选至少一个来源，再使用「仅基于来源」模式提问。",
+  "Model reasoning stalled. Continuing this turn with reasoning disabled.":
+    "模型推理阶段停滞，已临时关闭深度思考并继续完成本轮回答。",
 };
 
 export default catalog;

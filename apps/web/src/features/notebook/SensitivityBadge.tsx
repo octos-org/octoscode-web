@@ -1,4 +1,4 @@
-import type { NotebookSourceRecord } from "@octos-org/octoscode-client/protocol";
+import type { NotebookSourceRecord } from "@octos-org/octospace-client/protocol";
 import { AlertTriangleIcon, LockIcon, ShieldIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./SensitivityBadge.module.css";

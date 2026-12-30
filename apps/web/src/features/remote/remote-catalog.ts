@@ -4,7 +4,7 @@ import type {
   LaunchResolveResult,
   SessionListParams,
   SessionListResult,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   catalogSessionsFromList,
   type WorkspaceCatalogSession,

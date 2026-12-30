@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
+import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 import type {
   ActiveSessionRuntimeEvent,
   ActiveSessionRuntimeOptions,

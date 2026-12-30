@@ -4,8 +4,8 @@ import type {
   PlanItem,
   PlanItemStatus,
   PlanUpdated,
-} from "@octos-org/octoscode-client/protocol";
-import type { OaspAnchorForkSession } from "@octos-org/octoscode-client/oasp-anchors";
+} from "@octos-org/octospace-client/protocol";
+import type { OaspAnchorForkSession } from "@octos-org/octospace-client/oasp-anchors";
 import { CheckIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./SessionPanelTabs.module.css";

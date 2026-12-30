@@ -42,7 +42,7 @@ function FatalCrashScreen({ report }: { report: string }) {
     <main className="fatal-shell" role="alert">
       <section className="fatal-card">
         <OctopusLogo className="fatal-brand-logo" size={32} />
-        <span className="eyebrow">{t("Octoscode Web stopped rendering")}</span>
+        <span className="eyebrow">{t("OctoSpace stopped rendering")}</span>
         <h1>{t("Client view unavailable")}</h1>
         <p>
           {t(
@@ -63,7 +63,7 @@ function FatalCrashScreen({ report }: { report: string }) {
             className="button button-secondary"
           />
         </div>
-        <a href="https://github.com/octos-org/octoscode-web/issues/new">
+        <a href="https://github.com/octos-org/octospace/issues/new">
           {t("Report this crash ↗")}
         </a>
       </section>

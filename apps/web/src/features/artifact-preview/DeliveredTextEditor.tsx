@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   type DeliveredTextCommands,
   type DeliveredTextSnapshot,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { useDeliveredSave } from "./use-delivered-save.ts";
 import { ArtifactAnnotations } from "./ArtifactAnnotations.tsx";

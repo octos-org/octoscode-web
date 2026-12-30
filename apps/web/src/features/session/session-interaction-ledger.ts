@@ -16,7 +16,7 @@ import {
   type UiProtocolCapabilities,
   type UserQuestionAnswer,
   type UserQuestionRequested,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { SessionConnectionInput } from "./connection-lifecycle.ts";
 import { matchesSessionScope } from "./scope.ts";
 

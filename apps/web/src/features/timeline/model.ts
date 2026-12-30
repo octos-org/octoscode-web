@@ -7,7 +7,7 @@ import {
   type RpcNotification,
   type SessionHydrateResult,
   type TurnMedia,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   addSystemMessage,
   hasTerminal,
@@ -188,6 +188,7 @@ export function timelineFromHydrate(
       role === "assistant" && message.usage
         ? projectionUsageParts(message.usage)
         : undefined;
+    const isErrorRow = role === "error";
     hydrateEntry({
       id: soleUserOfTurn ? `user:${turnId}` : `hydrated:${stableId}`,
       kind:
@@ -203,8 +204,10 @@ export function timelineFromHydrate(
             ? message.source === "background"
               ? "Background agent"
               : "Octos"
-            : message.role,
-      ...(role === "user" || role === "assistant"
+            : isErrorRow
+              ? "Turn failed"
+              : message.role,
+      ...(role === "user" || role === "assistant" || isErrorRow
         ? {}
         : { serverTitle: true as const }),
       ...(message.unavailable_media?.length
@@ -216,7 +219,7 @@ export function timelineFromHydrate(
       ...(role === "user" || role === "assistant"
         ? { body: message.content, ...withMedia(message.media) }
         : { body: appendMedia(message.content, message.media) }),
-      status: "complete",
+      status: isErrorRow ? "error" : "complete",
       ...(turnId ? { turnId } : {}),
       ...(message.message_id ? { messageId: message.message_id } : {}),
     });

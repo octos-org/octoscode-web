@@ -85,14 +85,18 @@ export function PdfPreview({
   targetPage,
   highlightQuote,
   showBanner = true,
+  fullScreen = false,
   onExpand,
+  onPageChange,
 }: {
   blob: Blob;
   name: string;
   targetPage?: number | undefined;
   highlightQuote?: string | undefined;
   showBanner?: boolean | undefined;
+  fullScreen?: boolean | undefined;
   onExpand?: (() => void) | undefined;
+  onPageChange?: ((page: number) => void) | undefined;
 }) {
   const t = useUiText();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -100,13 +104,15 @@ export function PdfPreview({
   const canvasPageRef = useRef<HTMLDivElement>(null);
   const targetPageRef = useRef(targetPage);
   targetPageRef.current = targetPage;
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
 
   const [document, setDocument] = useState<PDFDocumentProxy>();
   const [pageCount, setPageCount] = useState(0);
   const [pageNumber, setPageNumber] = useState(
     targetPage && targetPage >= 1 ? targetPage : 1,
   );
-  const [zoom, setZoom] = useState<number>(1.25);
+  const [zoom, setZoom] = useState<number>(fullScreen ? 1.5 : 1.25);
   const [fitWidth, setFitWidth] = useState(true);
   const [pageText, setPageText] = useState("");
   const [textOpen, setTextOpen] = useState(false);
@@ -192,6 +198,44 @@ export function PdfPreview({
     if (!targetPage || !pageCount) return;
     setPageNumber(Math.min(pageCount, Math.max(1, targetPage)));
   }, [targetPage, pageCount]);
+
+  const navigateToPage = useCallback(
+    (next: number) => {
+      if (!pageCount) return;
+      const clamped = Math.min(pageCount, Math.max(1, next));
+      setPageNumber(clamped);
+      onPageChangeRef.current?.(clamped);
+    },
+    [pageCount],
+  );
+
+  useEffect(() => {
+    if (!fullScreen || pageCount <= 1) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "ArrowLeft" || event.key === "PageUp") {
+        event.preventDefault();
+        navigateToPage(pageNumber - 1);
+      } else if (event.key === "ArrowRight" || event.key === "PageDown") {
+        event.preventDefault();
+        navigateToPage(pageNumber + 1);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [fullScreen, navigateToPage, pageCount, pageNumber]);
 
   useEffect(() => {
     if (!document || !canvasRef.current) return;
@@ -426,7 +470,10 @@ export function PdfPreview({
   const canZoomIn = zoom < ZOOM_LEVELS[ZOOM_LEVELS.length - 1]!;
 
   return (
-    <div className={styles.pdf} aria-busy={rendering}>
+    <div
+      className={fullScreen ? `${styles.pdf} ${styles.pdfFullScreen}` : styles.pdf}
+      aria-busy={rendering}
+    >
       {pageCount > 0 ? (
         <div className={styles.toolbar}>
           {pageCount > 1 ? (
@@ -434,9 +481,10 @@ export function PdfPreview({
               <button
                 type="button"
                 aria-label={t("Previous page")}
-                title={t("Previous page")}
+                data-tip={t("Previous page")}
+                data-tip-side="bottom"
                 disabled={pageNumber <= 1 || rendering}
-                onClick={() => setPageNumber((value) => Math.max(1, value - 1))}
+                onClick={() => navigateToPage(pageNumber - 1)}
               >
                 ‹
               </button>
@@ -452,7 +500,7 @@ export function PdfPreview({
                   onChange={(event) => {
                     const value = event.target.valueAsNumber;
                     if (Number.isSafeInteger(value)) {
-                      setPageNumber(Math.min(pageCount, Math.max(1, value)));
+                      navigateToPage(value);
                     }
                   }}
                 />
@@ -463,11 +511,10 @@ export function PdfPreview({
               <button
                 type="button"
                 aria-label={t("Next page")}
-                title={t("Next page")}
+                data-tip={t("Next page")}
+                data-tip-side="bottom"
                 disabled={pageNumber >= pageCount || rendering}
-                onClick={() =>
-                  setPageNumber((value) => Math.min(pageCount, value + 1))
-                }
+                onClick={() => navigateToPage(pageNumber + 1)}
               >
                 ›
               </button>
@@ -477,6 +524,8 @@ export function PdfPreview({
             <button
               type="button"
               aria-label={t("Zoom out")}
+              data-tip={t("Zoom out")}
+              data-tip-side="bottom"
               disabled={!canZoomOut || rendering}
               onClick={() => {
                 const idx = Math.max(0, (zoomIndex === -1 ? 1 : zoomIndex) - 1);
@@ -490,6 +539,8 @@ export function PdfPreview({
             <button
               type="button"
               aria-label={t("Zoom in")}
+              data-tip={t("Zoom in")}
+              data-tip-side="bottom"
               disabled={!canZoomIn || rendering}
               onClick={() => {
                 const idx = Math.min(
@@ -542,7 +593,14 @@ export function PdfPreview({
         </div>
       ) : null}
       {error && !pageCount ? null : (
-        <div ref={canvasPageRef} className={styles.canvasPage}>
+        <div
+          ref={canvasPageRef}
+          className={
+            fullScreen
+              ? `${styles.canvasPage} ${styles.canvasPageFullScreen}`
+              : styles.canvasPage
+          }
+        >
           <div
             className={`${styles.canvasStack}${fitWidth ? ` ${styles.fitWidth}` : ""}`}
             data-highlights={highlightCount > 0 ? highlightCount : undefined}

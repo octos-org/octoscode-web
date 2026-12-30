@@ -1,16 +1,17 @@
-import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import { useSkillsList } from "../skills/use-skills-list.ts";
 import { lazy, Suspense, useState } from "react";
 import type {
   CitationRef,
   NotebookNoteRecord,
-} from "@octos-org/octoscode-client/protocol";
-import type { MediaCapabilities } from "@octos-org/octoscode-client/media-proxy";
+} from "@octos-org/octospace-client/protocol";
+import type { MediaCapabilities } from "@octos-org/octospace-client/media-proxy";
 import {
   AlertTriangleIcon,
   BookOpenIcon,
   CopyIcon,
   DownloadIcon,
+  FileIcon,
   GlobeIcon,
   LayersIcon,
   SparkIcon,
@@ -44,6 +45,23 @@ export interface StudioTabProps {
   mediaCapabilities?: MediaCapabilities | null | undefined;
   loadSkills?: (() => Promise<InstalledSkill[]>) | undefined;
   onGeneratePreset: (preset: StudioPreset) => void;
+  onOpenPodcastStudio?:
+    | ((seed?: {
+        title?: string;
+        script?: string;
+        sourceMarkdown?: string;
+        sourceCount?: number;
+        autoGenerate?: boolean;
+      }) => void)
+    | undefined;
+  onOpenVideoStudio?:
+    | ((seed?: {
+        title?: string;
+        prompt?: string;
+        sourceMarkdown?: string;
+        sourceCount?: number;
+      }) => void)
+    | undefined;
   onSelectCitation: (
     citation: CitationRef,
     allCitations?: readonly CitationRef[],
@@ -68,7 +86,10 @@ function downloadMarkdown(filename: string, content: string) {
 function presetIcon(id: StudioPreset["id"]) {
   switch (id) {
     case "briefing":
+    case "editorial_publication":
       return <BookOpenIcon size={15} />;
+    case "pdf_pages":
+      return <FileIcon size={15} />;
     case "deep_research":
     case "interactive_website":
       return <GlobeIcon size={15} />;
@@ -94,6 +115,8 @@ export function StudioTab({
   mediaCapabilities,
   loadSkills,
   onGeneratePreset,
+  onOpenPodcastStudio,
+  onOpenVideoStudio,
   onSelectCitation,
 }: StudioTabProps) {
   const t = useUiText();
@@ -102,6 +125,7 @@ export function StudioTab({
   const [audioSeed, setAudioSeed] = useState<{
     title: string;
     markdown: string;
+    autoGenerate?: boolean;
     nonce: number;
   } | null>(null);
 
@@ -166,8 +190,55 @@ export function StudioTab({
             if (podcastPreset && installed(podcastPreset))
               onGeneratePreset(podcastPreset);
           }}
+          onOpenPodcastStudio={onOpenPodcastStudio}
         />
       )}
+
+      {mediaCapabilities?.video && onOpenVideoStudio ? (
+        <section
+          className={styles.outputCard}
+          aria-label={language === "zh" ? "视频生成工作室" : "Video Studio"}
+        >
+          <div className={styles.outputHead}>
+            <div className={styles.outputTitleGroup}>
+              <span className={styles.typeBadge}>MiniMax-H3 · Magi-2</span>
+              <strong className={styles.outputTitle}>
+                {language === "zh"
+                  ? "AI 视频生成（音画同步）"
+                  : "AI Video Studio"}
+              </strong>
+            </div>
+            <button
+              type="button"
+              className={styles.actionButton}
+              onClick={() => {
+                const firstSelected = notebook.sources.find(
+                  (s) => s.selected && s.status === "ready",
+                );
+                onOpenVideoStudio(
+                  firstSelected
+                    ? {
+                        title: firstSelected.title,
+                        prompt:
+                          language === "zh"
+                            ? `围绕主题《${firstSelected.title}》制作一段电影级视觉演示短片，镜头流畅推进，光影通透，配柔和环境音效。`
+                            : `Cinematic visual explainer clip inspired by "${firstSelected.title}", smooth tracking camera, natural lighting, crisp ambient soundscape.`,
+                      }
+                    : undefined,
+                );
+              }}
+            >
+              <SparkIcon size={13} />
+              {language === "zh" ? "打开视频工作室" : "Open Video Studio"}
+            </button>
+          </div>
+          <p className={styles.subtitle}>
+            {language === "zh"
+              ? "通过 OASP 视频网关实时生成 5–15 秒带 32kHz 立体声的电影级 MP4 短片。"
+              : "Generate 5–15s synchronized video + 32 kHz stereo audio MP4s via OASP."}
+          </p>
+        </section>
+      ) : null}
 
       <div className={styles.header}>
         <div className={styles.headingRow}>
@@ -366,18 +437,43 @@ export function StudioTab({
                     <button
                       type="button"
                       className={styles.actionButton}
-                      onClick={() =>
-                        setAudioSeed({
-                          title: cleanTitle,
-                          markdown: note.content_markdown,
-                          nonce: Date.now(),
-                        })
-                      }
+                      onClick={() => {
+                        if (onOpenPodcastStudio) {
+                          onOpenPodcastStudio({
+                            title: cleanTitle,
+                            sourceMarkdown: note.content_markdown,
+                            sourceCount: 1,
+                          });
+                        } else {
+                          setAudioSeed({
+                            title: cleanTitle,
+                            markdown: note.content_markdown,
+                            autoGenerate: true,
+                            nonce: Date.now(),
+                          });
+                        }
+                      }}
                     >
                       <SparkIcon size={13} />
-                      {t("Listen")}
+                      {t("Podcast")}
                     </button>
                   )}
+                  {mediaCapabilities?.video && onOpenVideoStudio ? (
+                    <button
+                      type="button"
+                      className={styles.actionButton}
+                      onClick={() => {
+                        onOpenVideoStudio({
+                          title: cleanTitle,
+                          sourceMarkdown: note.content_markdown,
+                          sourceCount: 1,
+                        });
+                      }}
+                    >
+                      <SparkIcon size={13} />
+                      {t("Video")}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className={styles.actionButton}

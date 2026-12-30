@@ -8,7 +8,7 @@ import {
 
 /**
  * Where a connector's sign-in provider sends the person back. It hands the
- * return address to the Octoscode page that started the sign-in and closes;
+ * return address to the OctoSpace page that started the sign-in and closes;
  * the address was already taken off this page before it rendered.
  */
 export function OAuthCallbackPage({ href }: { href: string }) {
@@ -29,23 +29,23 @@ export function OAuthCallbackPage({ href }: { href: string }) {
     delivery === "received"
       ? [
           t("Sign-in handed back"),
-          t("Octoscode is finishing it. You can close this window."),
+          t("OctoSpace is finishing it. You can close this window."),
         ]
       : delivery === "unclaimed"
         ? [
-            t("No Octoscode page is waiting for this sign-in"),
+            t("No OctoSpace page is waiting for this sign-in"),
             t(
-              "The page may have been refreshed, or the sign-in was cancelled. Go back to Octoscode and choose Sign in on the connector again.",
+              "The page may have been refreshed, or the sign-in was cancelled. Go back to OctoSpace and choose Sign in on the connector again.",
             ),
           ]
         : delivery === "unsupported"
           ? [
               t("This browser can't hand the sign-in back"),
               t(
-                "Go back to Octoscode and sign in again from a current version of Chrome, Edge, Firefox or Safari.",
+                "Go back to OctoSpace and sign in again from a current version of Chrome, Edge, Firefox or Safari.",
               ),
             ]
-          : [t("Handing the sign-in back to Octoscode…"), ""];
+          : [t("Handing the sign-in back to OctoSpace…"), ""];
   return (
     <main className="fatal-shell">
       <section className="fatal-card" aria-live="polite">

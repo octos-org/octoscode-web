@@ -519,7 +519,7 @@ export function TaskTemplateHome({
       <header className={styles.intro}>
         <h2 id={headingId}>
           {session
-            ? fill(copy.heading, { assistant: isDotWindow ? "Dot" : "Octos" })
+            ? fill(copy.heading, { assistant: isDotWindow ? "Octo" : "Octos" })
             : copy.chooserHeading}
         </h2>
         <p>

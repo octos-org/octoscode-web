@@ -3,7 +3,7 @@ import { useOutsideDismiss } from "../product-controls/SessionControlBar.tsx";
 import type {
   GroundingMode,
   NotebookSourceRecord,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   AlertTriangleIcon,
   BookOpenIcon,
@@ -42,6 +42,7 @@ interface GroundingBarProps {
   guideOpen?: boolean | undefined;
   onDeselectSensitive?: (() => void) | undefined;
   selectedSkills?: readonly string[] | undefined;
+  onRemoveSkills?: (() => void) | undefined;
   readOnlyPermission?: boolean | undefined;
 }
 
@@ -68,6 +69,7 @@ export function GroundingBar({
   guideOpen = false,
   onDeselectSensitive,
   selectedSkills = [],
+  onRemoveSkills,
   readOnlyPermission = false,
 }: GroundingBarProps) {
   const t = useUiText();
@@ -76,11 +78,6 @@ export function GroundingBar({
   const buttonRef = useRef<HTMLButtonElement>(null);
   useOutsideDismiss(menuOpen, rootRef, () => setMenuOpen(false));
   const options = {
-    strict_sources: {
-      label: t("Sources only"),
-      Icon: ShieldIcon,
-      description: t("Answer from the selected sources."),
-    },
     hybrid: {
       label: t("Sources + tools"),
       Icon: LayersIcon,
@@ -90,6 +87,11 @@ export function GroundingBar({
       label: t("Standard"),
       Icon: SparkIcon,
       description: t("Chat without including Notebook sources."),
+    },
+    strict_sources: {
+      label: t("Sources only"),
+      Icon: ShieldIcon,
+      description: t("Answer from the selected sources."),
     },
   };
   const active = options[mode];
@@ -140,7 +142,8 @@ export function GroundingBar({
               className={styles.modeButton}
               aria-expanded={menuOpen}
               aria-label={active.label}
-              title={active.description}
+              data-tip={active.description}
+              data-tip-side="top"
               onClick={() => setMenuOpen(!menuOpen)}
             >
               <active.Icon size={15} />
@@ -184,9 +187,10 @@ export function GroundingBar({
               className={styles.modeButton}
               aria-pressed={composingResearch}
               aria-label={t("Deep Research")}
-              title={t(
+              data-tip={t(
                 "Research the web and any selected sources. Ask for a report or an editable PPTX.",
               )}
+              data-tip-side="top"
               onClick={
                 composingResearch ? () => onModeChange("hybrid") : onResearch
               }
@@ -201,7 +205,8 @@ export function GroundingBar({
             type="button"
             className={styles.linkButton}
             onClick={onOpenSources}
-            title={sourceSummary}
+            data-tip={sourceSummary}
+            data-tip-side="top"
             aria-label={sourceSummary}
           >
             <FileIcon size={15} />
@@ -211,7 +216,8 @@ export function GroundingBar({
             <button
               type="button"
               className={styles.linkButton}
-              title={t("Studio")}
+              data-tip={t("Studio")}
+              data-tip-side="top"
               aria-label={t("Studio")}
               onClick={onOpenStudio}
             >
@@ -223,7 +229,8 @@ export function GroundingBar({
             <button
               type="button"
               className={styles.linkButton}
-              title={t("Guide")}
+              data-tip={t("Guide")}
+              data-tip-side="top"
               aria-label={t("Guide")}
               aria-pressed={guideOpen}
               onClick={onToggleGuide}
@@ -236,7 +243,8 @@ export function GroundingBar({
             type="button"
             className={styles.linkButton}
             onClick={onOpenNotes}
-            title={notesSummary}
+            data-tip={notesSummary}
+            data-tip-side="top"
             aria-label={notesSummary}
           >
             <StickyNoteIcon size={15} />
@@ -317,6 +325,15 @@ export function GroundingBar({
             >
               {t("Switch to Standard")}
             </button>
+            {onRemoveSkills ? (
+              <button
+                type="button"
+                className={styles.warnBtn}
+                onClick={onRemoveSkills}
+              >
+                {t("Remove skills")}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}

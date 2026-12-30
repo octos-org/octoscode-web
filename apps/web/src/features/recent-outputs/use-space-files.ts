@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type {
   OctosUiClient,
   UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { recentOutputsSignature } from "./recent-outputs-cache.ts";
 import type { RecentOutputSession } from "./recent-outputs-model.ts";
 import { spacePages, type SpacePage } from "./space-files.ts";

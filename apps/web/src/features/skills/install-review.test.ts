@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SkillPackage } from "@octos-org/octoscode-client/skills";
+import type { SkillPackage } from "@octos-org/octospace-client/skills";
 import {
   receiptMatchesPlan,
   reviewInstallDecision,

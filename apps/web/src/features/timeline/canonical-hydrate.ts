@@ -3,7 +3,7 @@ import {
   isRecord,
   type ProjectionEnvelopeV2,
   type SessionHydrateResult,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import {
   canonicalUserId,
   foldNotification,

@@ -10,11 +10,11 @@ import {
   type ProfileLlmConfigResult,
   type ProfileLlmDeleteResult,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   parseLlmInferenceOverrides,
   type LlmInferenceOverrides,
-} from "@octos-org/octoscode-client/onboarding";
+} from "@octos-org/octospace-client/onboarding";
 import {
   RequestAuthorityGate,
   type RequestAuthority,

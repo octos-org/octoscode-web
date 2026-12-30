@@ -6,8 +6,8 @@ import {
   OctosUiClient,
   isRecord,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client";
-import { createHistoryCommands } from "@octos-org/octoscode-client/history";
+} from "@octos-org/octospace-client";
+import { createHistoryCommands } from "@octos-org/octospace-client/history";
 import { SessionRecordManager } from "../session/session-record-manager.ts";
 import { createNativeReviewBinding } from "./native-review.ts";
 import { appuiCaps } from "../../test-fixtures/caps.ts";

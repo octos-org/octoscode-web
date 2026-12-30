@@ -3,7 +3,7 @@ import {
   supportsMethod,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { AttachmentAccess } from "./attachment-access.ts";
 import {
   uniqueProfileFileForWorkspacePath,

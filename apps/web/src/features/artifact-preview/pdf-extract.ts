@@ -1,6 +1,6 @@
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 import type { PDFDocumentLoadingTask } from "pdfjs-dist";
-import type { NotebookPageInput } from "@octos-org/octoscode-client/protocol";
+import type { NotebookPageInput } from "@octos-org/octospace-client/protocol";
 import { PdfOcr, type OcrLanguage } from "./pdf-ocr.ts";
 import { staticAssetDirectory } from "./static-assets.ts";
 

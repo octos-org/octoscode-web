@@ -1,5 +1,5 @@
 {
-  "name": "@octos-org/octoscode-web-workspace",
+  "name": "@octos-org/octospace-workspace",
   "version": "0.22.0",
   "private": true,
   "type": "module",
@@ -8,9 +8,9 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @octos-org/octoscode-web dev",
-    "mock:server": "pnpm --filter @octos-org/octoscode-web mock:server",
-    "build": "pnpm --filter @octos-org/octoscode-web build",
+    "dev": "pnpm --filter @octos-org/octospace-web dev",
+    "mock:server": "pnpm --filter @octos-org/octospace-web mock:server",
+    "build": "pnpm --filter @octos-org/octospace-web build",
     "contract:verify": "node scripts/sync-core-contract.mjs --check",
     "contract:update": "node scripts/sync-core-contract.mjs --write",
     "deploy:verify": "node scripts/verify-deployment.mjs",

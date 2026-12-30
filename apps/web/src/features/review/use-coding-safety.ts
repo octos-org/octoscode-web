@@ -17,7 +17,7 @@ import {
   type PermissionProfileUpdate,
   type RpcNotification,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { RequestAuthorityGate } from "../async/request-authority.ts";
 import type {
   PermissionTransition,

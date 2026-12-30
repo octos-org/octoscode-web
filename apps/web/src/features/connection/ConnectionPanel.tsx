@@ -1,5 +1,5 @@
 import { isDotWindow } from "./dot.ts";
-import type { ConnectionStatus } from "@octos-org/octoscode-client/protocol";
+import type { ConnectionStatus } from "@octos-org/octospace-client/protocol";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
 import {
@@ -220,13 +220,13 @@ export function ConnectionPanel({
               <OctopusLogo size={30} />
             </span>
             <span>
-              <strong>{isDotWindow ? "Dot" : "octoscode"}</strong>
-              <small>{isDotWindow ? t("Cloud assistant") : "web"}</small>
+              <strong>{isDotWindow ? "Octo" : "OctoSpace"}</strong>
+              <small>{isDotWindow ? t("Cloud assistant") : "Octos"}</small>
             </span>
           </div>
           <div className={styles.heading}>
             <h1 id="connection-title">
-              {isDotWindow ? t("Connect to Dot") : t("Connect to Octos")}
+              {isDotWindow ? t("Connect to Octo") : t("Connect to Octos")}
             </h1>
           </div>
           <div className={styles.connecting}>
@@ -268,8 +268,8 @@ export function ConnectionPanel({
               <OctopusLogo size={30} />
             </span>
             <span>
-              <strong>{isDotWindow ? "Dot" : "octoscode"}</strong>
-              <small>{isDotWindow ? t("Cloud assistant") : "web"}</small>
+              <strong>{isDotWindow ? "Octo" : "OctoSpace"}</strong>
+              <small>{isDotWindow ? t("Cloud assistant") : "Octos"}</small>
             </span>
           </div>
           <div className={styles.quickSwitches}>
@@ -348,7 +348,7 @@ export function ConnectionPanel({
         </div>
         <div className={styles.heading}>
           <h1 id="connection-title">
-            {isDotWindow ? t("Connect to Dot") : t("Connect to Octos")}
+            {isDotWindow ? t("Connect to Octo") : t("Connect to Octos")}
           </h1>
           <p>
             {isDotWindow

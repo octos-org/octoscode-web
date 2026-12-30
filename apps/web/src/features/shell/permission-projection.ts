@@ -3,7 +3,7 @@ import type {
   PermissionProfileListResult,
   PermissionProfileMode,
   PermissionProfileSelection,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import type {
   ControlState,
   SessionPermissionOption,

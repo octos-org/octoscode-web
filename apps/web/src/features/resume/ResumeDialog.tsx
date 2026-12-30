@@ -7,7 +7,7 @@ import {
 } from "react";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { SessionRecord } from "../session/session-record-manager.ts";
-import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
+import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 import type { ResumeBinding, ResumeCandidate } from "./resume-binding.ts";
 import styles from "./ResumeDialog.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";

@@ -1,4 +1,4 @@
-# One command for octos + octoscode-web:
+# One command for octos + OctoSpace:
 #
 #   OCTOS_ADMIN_TOKEN=$(openssl rand -hex 24) \
 #   OCTOS_PROVIDER=openai OCTOS_MODEL=gpt-5 OCTOS_API_KEY=sk-... \
@@ -43,7 +43,7 @@ services:
     expose:
       - "8080"
 
-  octoscode-web:
+  octospace:
     build:
       context: .
       args:
@@ -52,7 +52,7 @@ services:
     depends_on:
       - octos-serve
     ports:
-      - "${OCTOSCODE_PORT:-8044}:8080"
+      - "${OCTOSPACE_PORT:-8044}:8080"
 
 volumes:
   octos-data:

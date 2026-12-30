@@ -129,7 +129,8 @@ export function ConversationActionsMenu({
         type="button"
         className={triggerClassName}
         aria-label={t("More actions")}
-        title={t("More actions")}
+        data-tip={t("More actions")}
+        data-tip-side="bottom"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

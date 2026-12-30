@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { workspaceSessionKey } from "../../app/active-session-key.ts";
 import { sessionTitleFromPrompt } from "../session/session-title.ts";
-import type { SessionOpened, WorkMode } from "@octos-org/octoscode-client";
+import type { SessionOpened, WorkMode } from "@octos-org/octospace-client";
 import type { KnownSessionRef } from "../session/known-session-registry.ts";
 import {
   mergeWorkspaceSessionRows,

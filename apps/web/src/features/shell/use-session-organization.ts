@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ProductSidebarWorkspace } from "./ProductSidebar.tsx";
-import type { WorkMode } from "@octos-org/octoscode-client";
+import type { WorkMode } from "@octos-org/octospace-client";
 import { parseSavedSessionReference } from "../session-links/saved-session-link.ts";
 import { normalizeWorkspacePath } from "../templates/my-templates.ts";
 import {

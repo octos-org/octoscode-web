@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type {
   CitationRef,
   NotebookSourceRecord,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { CitationChip } from "./CitationChip.tsx";
 import { CitationStrip } from "./CitationStrip.tsx";
 import { decorateCitationChildren } from "./citation-text.tsx";
@@ -11,7 +11,10 @@ import { GroundingBar } from "./GroundingBar.tsx";
 import { NotebookGuide } from "./NotebookGuide.tsx";
 import { SensitivityBadge, highestSensitivity } from "./SensitivityBadge.tsx";
 import { STUDIO_PRESETS } from "./studio-presets.ts";
-import type { NotebookController } from "./use-notebook.ts";
+import {
+  resolveSessionGroundingMode,
+  type NotebookController,
+} from "./use-notebook.ts";
 
 const SAMPLE_CITATION_1: CitationRef = {
   index: 1,
@@ -126,12 +129,22 @@ function mockController(
 
 describe("Enterprise NotebookLM UI components", () => {
   it("recursively decorates citations inside formatted prose, handles ranges & CJK brackets, and preserves unknown indices", () => {
+    const CustomCode = ({
+      children,
+      className,
+    }: {
+      children?: string;
+      className?: string;
+    }) => <code className={className}>{String(children)}</code>;
     const decorated = decorateCitationChildren(
       [
         "Plain ",
         <strong key="b">bold [1, 99]</strong>,
         " and CJK 【2】 plus ",
         <code key="c">arr[1]</code>,
+        <CustomCode key="cc" className="language-bash">
+          {"unzip -p a.pptx | grep [1]"}
+        </CustomCode>,
       ],
       [SAMPLE_CITATION_1, SAMPLE_CITATION_2],
     );
@@ -140,6 +153,8 @@ describe("Enterprise NotebookLM UI components", () => {
     expect(html).toContain('aria-label="Open citation 2: Security-Policy.md"');
     expect(html).toContain("[99]");
     expect(html).toContain("<code>arr[1]</code>");
+    expect(html).toContain("unzip -p a.pptx | grep [1]");
+    expect(html).not.toContain("[object Object]");
   });
 
   it("renders accessible semantic CitationStrip (ul/li/button) and CitationChip", () => {
@@ -202,6 +217,7 @@ describe("Enterprise NotebookLM UI components", () => {
         totalCount={2}
         noteCount={0}
         selectedSkills={["pptx"]}
+        onRemoveSkills={() => undefined}
         readOnlyPermission
         onModeChange={() => undefined}
         onOpenSources={() => undefined}
@@ -209,6 +225,7 @@ describe("Enterprise NotebookLM UI components", () => {
       />,
     );
     expect(skillConflictHtml).toContain("pptx cannot load");
+    expect(skillConflictHtml).toContain("Remove skills");
     expect(skillConflictHtml).toContain("Switch to Sources + tools");
     expect(skillConflictHtml).toContain(
       "Read-only permission disables writing files",
@@ -250,5 +267,40 @@ describe("Enterprise NotebookLM UI components", () => {
     expect(populatedGuide).toContain("Briefing Doc");
     expect(populatedGuide).toContain("2 of 2 sources active");
     expect(STUDIO_PRESETS.length).toBe(6);
+  });
+
+  it("defaults notebook and sourced sessions to hybrid rather than strict_sources", () => {
+    expect(
+      resolveSessionGroundingMode({
+        sessionId: "sess-research",
+        sessionWorkMode: "code",
+        sourceCount: 1,
+        inMemoryChoice: null,
+      }),
+    ).toBe("hybrid");
+    expect(
+      resolveSessionGroundingMode({
+        sessionId: "sess-notebook",
+        sessionWorkMode: "notebook",
+        sourceCount: 0,
+        inMemoryChoice: null,
+      }),
+    ).toBe("hybrid");
+    expect(
+      resolveSessionGroundingMode({
+        sessionId: "sess-empty",
+        sessionWorkMode: "code",
+        sourceCount: 0,
+        inMemoryChoice: null,
+      }),
+    ).toBe("open");
+    expect(
+      resolveSessionGroundingMode({
+        sessionId: "sess-research",
+        sessionWorkMode: "code",
+        sourceCount: 1,
+        inMemoryChoice: { sessionId: "sess-research", mode: "strict_sources" },
+      }),
+    ).toBe("strict_sources");
   });
 });

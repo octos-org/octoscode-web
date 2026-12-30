@@ -4,8 +4,8 @@ import {
   type TeamManagementCommands,
   type TeamMutation,
   type TeamRoster,
-} from "@octos-org/octoscode-client/team-management";
-import type { TeamSeat } from "@octos-org/octoscode-client/team";
+} from "@octos-org/octospace-client/team-management";
+import type { TeamSeat } from "@octos-org/octospace-client/team";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./TeamManagementSettings.module.css";
 

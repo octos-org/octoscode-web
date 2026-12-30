@@ -71,7 +71,8 @@ export function CopySessionLinkButton({
         type="button"
         className={styles.button}
         aria-label={label}
-        title={label}
+        data-tip={copied ? t("Conversation link copied.") : label}
+        data-tip-side="bottom"
         onClick={() => void copy()}
       >
         {copied ? <CheckIcon size={15} /> : <LinkIcon size={15} />}

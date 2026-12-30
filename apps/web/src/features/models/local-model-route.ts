@@ -1,7 +1,7 @@
 import type {
   LlmSelection,
   LocalModelService,
-} from "@octos-org/octoscode-client/onboarding";
+} from "@octos-org/octospace-client/onboarding";
 
 const services = {
   ollama: {

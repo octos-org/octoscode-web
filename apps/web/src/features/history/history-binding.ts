@@ -6,7 +6,7 @@ import {
   type SessionHydrateResult,
   type SessionOpened,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { ForkOrigin } from "../session/known-session-registry.ts";
 import { historySupported, type HistoryMode } from "./history-capabilities.ts";
 import type {

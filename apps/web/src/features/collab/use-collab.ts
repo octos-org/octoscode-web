@@ -16,7 +16,7 @@ import {
   type PeerSummary,
   type SessionTreeNode,
   type WorkspaceCheckpointInfo,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 export interface BranchSwitchOptions {
   branchSummary?: string;
@@ -330,10 +330,7 @@ export function useCollab(
   );
 
   const switchBranch = useCallback(
-    async (
-      targetMessageId: string | null,
-      options?: BranchSwitchOptions,
-    ) => {
+    async (targetMessageId: string | null, options?: BranchSwitchOptions) => {
       await runAction(async (cmds) => {
         const res = await cmds.switchSessionBranch({
           session_id: sessionId,
@@ -363,7 +360,10 @@ export function useCollab(
   const restoreCheckpoint = useCallback(
     async (checkpointId: string) => {
       await runAction(async (cmds) => {
-        const res = await cmds.restoreSessionCheckpoint(sessionId, checkpointId);
+        const res = await cmds.restoreSessionCheckpoint(
+          sessionId,
+          checkpointId,
+        );
         const total =
           res.removed_added_files.length +
           res.restored_modified_files.length +

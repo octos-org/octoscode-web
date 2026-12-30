@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import type {
   InstructionSource,
   OctosUiClient,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   OctosUiProtocolError,
   isRecord,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./SessionPanelTabs.module.css";
 

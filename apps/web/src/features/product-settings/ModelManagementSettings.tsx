@@ -7,7 +7,7 @@ import {
   type LocalModelChoice,
 } from "../models/local-model-route.ts";
 import { useEffect, useRef } from "react";
-import type { UiProtocolCapabilities } from "@octos-org/octoscode-client/protocol";
+import type { UiProtocolCapabilities } from "@octos-org/octospace-client/protocol";
 import type { ModelSettingsClient } from "../models/model-settings.ts";
 import { useModelSettings } from "../models/use-model-settings.ts";
 import {

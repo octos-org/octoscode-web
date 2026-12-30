@@ -1,6 +1,6 @@
 # Architecture
 
-octoscode-web is a presentation client for the Octos AppUI/UI Protocol. It
+OctoSpace is a presentation client for the Octos AppUI/UI Protocol. It
 shares interaction semantics with the Octoscode TUI while leaving all runtime
 authority in `octos serve`.
 
@@ -27,7 +27,7 @@ authority in `octos serve`.
 └──────────────────────────┘
 ```
 
-Octoscode TUI and octoscode-web are sibling clients. Neither invokes the other.
+Octoscode TUI and OctoSpace are sibling clients. Neither invokes the other.
 The Web app does not own agents, models, tools, plugin execution, sandboxing,
 approvals, sessions, tasks, or replay.
 

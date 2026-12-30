@@ -1,7 +1,7 @@
 import {
   serverApiUrl,
   serverFetch,
-} from "@octos-org/octoscode-client/server-url";
+} from "@octos-org/octospace-client/server-url";
 import { isRecord } from "../../shared/guards.ts";
 
 /**

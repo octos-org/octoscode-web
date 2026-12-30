@@ -198,7 +198,7 @@ export function ComposerInput(props: ComposerInputProps) {
           value={props.value}
           disabled={props.disabled}
           placeholder={activeFollowUp ?? props.placeholder}
-          aria-label={isDotWindow ? t("Message Dot") : t("Message Octos")}
+          aria-label={isDotWindow ? t("Message Octo") : t("Message Octos")}
           data-vim-mode={vimMode ? mode.current.mode : "off"}
           onChange={(event) => {
             mentions.update(event.currentTarget);

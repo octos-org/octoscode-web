@@ -1,7 +1,7 @@
 import {
   OctosUiProtocolError,
   type OctosUiClient,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 const CHUNK_SIZE = 512 * 1024;
 /** Core's session/files.read limit (SESSION_FILE_READ_MAX_BYTES). */

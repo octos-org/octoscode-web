@@ -3,7 +3,7 @@ import {
   type ProjectionEnvelopeV2,
   type SessionHydrateParams,
   type SessionHydrateResult,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   artifactExtension,
   artifactKind,
@@ -78,6 +78,7 @@ export function formatTypeLabel(
     case "text":
       return { key: "Text" };
     case "pptx":
+    case "designcraft":
     case "unsupported":
       return ext
         ? { key: ext.toUpperCase(), literal: ext.toUpperCase() }

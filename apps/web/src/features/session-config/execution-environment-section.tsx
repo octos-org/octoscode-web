@@ -1,4 +1,4 @@
-import type { ExecutionEnvironmentResult } from "@octos-org/octoscode-client/protocol";
+import type { ExecutionEnvironmentResult } from "@octos-org/octospace-client/protocol";
 import styles from "./SessionConfig.module.css";
 import type { ExecutionEnvironmentState } from "./use-execution-environment.ts";
 

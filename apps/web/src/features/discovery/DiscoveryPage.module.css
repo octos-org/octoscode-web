@@ -131,8 +131,11 @@
   padding: 0;
   width: 32px;
 }
-.toolbar > .menuRoot:nth-child(3) {
+.toolbar > .menuRoot {
   margin-inline-start: auto;
+}
+.toolbar > .manage + .menuRoot {
+  margin-inline-start: 0;
 }
 .marker {
   position: absolute;

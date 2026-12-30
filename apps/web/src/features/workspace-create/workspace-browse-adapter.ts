@@ -3,7 +3,7 @@ import {
   workspaceBrowseRefusal,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type {
   WorkspaceBrowseAdapter,
   WorkspaceBrowseOutcome,

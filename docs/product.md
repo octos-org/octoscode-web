@@ -135,10 +135,13 @@ Delivered files, supervised-task artifacts, and files explicitly written by
 carry the path; result prose is never scraped to invent an artifact. PDF and CSV
 parsers load only on demand; PDF pages, CSV rows, and long text are bounded
 rather than dumped into one DOM. HTML and SVG previews use opaque-origin frames
-with scripts, forms, external requests, and credential access disabled. DOCX,
-XLSX, PPTX, and other unsupported or oversized files fail honestly to Download.
-File bytes come from the authenticated Session blob API, and copy-path/download
-controls never put the server token in a URL.
+with scripts, forms, external requests, and credential access disabled. For
+PPTX, Play opens the presentation full screen or fills the browser window when
+fullscreen is unavailable. DeckCraft renders the slides locally on demand. Click
+builds show their end states. Continuous transitions and embedded media playback
+are unsupported. Unsupported or oversized files offer Download. File bytes come
+from the authenticated Session blob API, and copy-path/download controls never
+put the server token in a URL.
 
 A connector signs in through Core's `mcp/oauth/*` methods. Core runs the OAuth
 exchange and keeps the tokens; the page opens the provider's sign-in page in a

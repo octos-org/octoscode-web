@@ -1,7 +1,7 @@
 import type { ConnectionDraft } from "./ConnectionPanel.tsx";
 import { isRecord } from "../../shared/guards.ts";
-import type { SessionOpened } from "@octos-org/octoscode-client/protocol";
-import { isProtocolUuid } from "@octos-org/octoscode-client/protocol-id";
+import type { SessionOpened } from "@octos-org/octospace-client/protocol";
+import { isProtocolUuid } from "@octos-org/octospace-client/protocol-id";
 import { connectionEndpointError } from "./validation.ts";
 import {
   parseSessionDrafts,
