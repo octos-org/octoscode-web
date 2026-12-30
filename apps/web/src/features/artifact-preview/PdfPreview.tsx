@@ -212,7 +212,12 @@ export function PdfPreview({
   useEffect(() => {
     if (!fullScreen || pageCount <= 1) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) {
+      if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.defaultPrevented
+      ) {
         return;
       }
       const target = event.target;
@@ -471,7 +476,9 @@ export function PdfPreview({
 
   return (
     <div
-      className={fullScreen ? `${styles.pdf} ${styles.pdfFullScreen}` : styles.pdf}
+      className={
+        fullScreen ? `${styles.pdf} ${styles.pdfFullScreen}` : styles.pdf
+      }
       aria-busy={rendering}
     >
       {pageCount > 0 ? (

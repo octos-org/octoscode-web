@@ -1,3 +1,9 @@
+import { deferred } from "../../test-fixtures/deferred.ts";
+import {
+  ActiveSessionRuntime,
+  type ActiveSessionRuntimeEvent,
+} from "./active-session-runtime.ts";
+import { historyTurn } from "../../../../../test-fixtures/hydrate.ts";
 import { SessionTransport } from "./session-transport-fixture.ts";
 import { expect } from "vitest";
 import {
@@ -39,6 +45,10 @@ const caps: UiProtocolCapabilities = {
   ],
 };
 
+export function requireCaps(value: UiProtocolCapabilities | undefined) {
+  if (!value) throw new Error("missing capabilities");
+}
+
 export function hydrate(
   sessionId: string,
   over: Partial<SessionHydrateResult> = {},
@@ -51,9 +61,26 @@ export function hydrate(
   };
 }
 
-export { deferred } from "../../test-fixtures/deferred.ts";
+/** Stored history of one turn, including prompts interrupted before a reply. */
+export function turnHistory(
+  sessionId: string,
+  seq: number,
+  turn_id: string,
+  prompt: string,
+  reply?: string,
+) {
+  const { messages, turn } = historyTurn(turn_id, prompt, reply);
+  return hydrate(sessionId, {
+    cursor: { stream: sessionId, seq },
+    turns: [turn],
+    messages,
+  });
+}
 
-class PooledClient extends SessionTransport {
+export { deferred };
+
+export class PooledClient extends SessionTransport {
+  readonly calls: string[] = [];
   /** Proves records share ONE transport, never per-record sockets. */
   static constructed = 0;
   readonly starts: TurnStartParams[] = [];
@@ -68,6 +95,12 @@ class PooledClient extends SessionTransport {
   readonly responses: unknown[] = [];
   private readonly startEntered: Array<() => void> = [];
   startGate: ((params: TurnStartParams) => Promise<unknown>) | null = null;
+  setHistory(
+    session: string,
+    history: SessionHydrateResult | Promise<SessionHydrateResult>,
+  ) {
+    this.hydratedFor = (id) => (id === session ? history : hydrate(id));
+  }
   checkStart: (params: TurnStartParams) => void = () => undefined;
   openedFor: (sessionId: string, cwd?: string) => SessionOpened = (
     sessionId,
@@ -83,20 +116,29 @@ class PooledClient extends SessionTransport {
   ) => SessionHydrateResult | Promise<SessionHydrateResult> = (sessionId) =>
     hydrate(sessionId);
 
-  constructor() {
-    super();
+  constructor(initial: "idle" | "connected" = "connected") {
+    super(initial);
     PooledClient.constructed += 1;
   }
 
+  override disconnect() {
+    this.calls.push("disconnect");
+    super.disconnect();
+  }
+
   async connect() {
+    this.calls.push("connect");
+    this.setStatus("connecting");
     this.setStatus("connected");
   }
 
   async listConfigCapabilities(): Promise<ConfigCapabilitiesListResult> {
+    this.calls.push("capabilities");
     return { capabilities: caps };
   }
 
   async openSession(params: SessionOpenParams): Promise<SessionOpenResult> {
+    this.calls.push("open");
     this.opens.push(params);
     return { opened: this.openedFor(params.session_id, params.cwd) };
   }
@@ -104,6 +146,7 @@ class PooledClient extends SessionTransport {
   async hydrateSession(
     params: SessionHydrateParams,
   ): Promise<SessionHydrateResult> {
+    this.calls.push("hydrate");
     this.hydrates.push(params);
     return this.hydratedFor(params.session_id, params.session_ref);
   }
@@ -111,6 +154,13 @@ class PooledClient extends SessionTransport {
   /** Subscribe before the terminal that advances the FIFO. */
   nextStart(): Promise<void> {
     return new Promise((resolve) => this.startEntered.push(resolve));
+  }
+
+  /** Register before the terminal event so synchronous FIFO advances are observed. */
+  finishAndWaitForStart(sessionId: string, turnId: string, seq: number) {
+    const entered = this.nextStart();
+    this.emit(terminal(sessionId, turnId, seq));
+    return boundedWait("next start after " + turnId, entered);
   }
 
   async startTurn(params: TurnStartParams): Promise<unknown> {
@@ -159,7 +209,7 @@ class PooledClient extends SessionTransport {
   }
 }
 
-function config(sessionId: string): SessionConnectionInput {
+export function sessionConfig(sessionId: string): SessionConnectionInput {
   return {
     endpoint: "ws://server.test/ui",
     token: "",
@@ -167,6 +217,61 @@ function config(sessionId: string): SessionConnectionInput {
     profileId: "coding",
     cwd: "/srv/project",
   };
+}
+
+/** Authenticate with stale session hints, then adopt the confirmed candidate. */
+export async function active(hydrated: SessionHydrateResult) {
+  const { session_id } = hydrated;
+  const reconnect = new PooledClient("idle");
+  const candidate = new PooledClient();
+  const clients = [new PooledClient("idle"), reconnect];
+  const runtime = new ActiveSessionRuntime({
+    createClient: () => {
+      const client = clients.shift();
+      if (!client) throw new Error("unexpected client request");
+      return client;
+    },
+    validateServerCapabilities: requireCaps,
+    validateSessionCapabilities: requireCaps,
+    random: () => 0.5,
+  });
+  const events: ActiveSessionRuntimeEvent<PooledClient>[] = [];
+  runtime.subscribeEvents((event) => events.push(event));
+  const connection = {
+    endpoint: " https://octos.example.test ",
+    token: " secret ",
+  };
+  const expected = await runtime.authenticate({
+    ...connection,
+    sessionId: " stale-session-hint ",
+    profileId: " stale-profile ",
+    cwd: " /stale/workspace ",
+  });
+  if (!expected) throw new Error("missing authority");
+  const opened = candidate.openedFor(session_id);
+  runtime.adoptCandidate({
+    expected,
+    config: { ...sessionConfig(session_id), ...connection },
+    candidate: { client: candidate, opened, hydrated, notifications: [] },
+  });
+  events.length = 0;
+  return { runtime, events, candidate, reconnect };
+}
+
+export function lossy(session_id: string, dropped_count: number) {
+  return {
+    jsonrpc: "2.0" as const,
+    method: CORE_UI_METHODS.REPLAY_LOSSY,
+    params: { session_id, dropped_count },
+  };
+}
+
+export async function replay(hydrated: SessionHydrateResult, dropped: number) {
+  const session = await active(hydrated);
+  const recovery = deferred<SessionHydrateResult>();
+  session.candidate.hydratedFor = () => recovery.promise;
+  session.candidate.emit(lossy(hydrated.session_id, dropped));
+  return { ...session, recovery };
 }
 
 export function harness(
@@ -212,12 +317,8 @@ export function harness(
       : {}),
     cursorFor: (scope) =>
       manager.get(scope)?.runtime.getSnapshot().recovery.cursor,
-    validateServerCapabilities: (value) => {
-      if (!value) throw new Error("missing capabilities");
-    },
-    validateSessionCapabilities: (value) => {
-      if (!value) throw new Error("missing capabilities");
-    },
+    validateServerCapabilities: requireCaps,
+    validateSessionCapabilities: requireCaps,
     controllerDependencies: (scope, recordClient) => {
       const ready = () => {
         const snapshot = manager.get(scope)?.runtime.getSnapshot();
@@ -275,7 +376,11 @@ export function harness(
       });
     };
   }
-  return { manager, pool, view, client };
+  const recover = () => {
+    client.setStatus("connected");
+    return manager.recoverRecords(new AbortController().signal);
+  };
+  return { manager, pool, view, client, recover };
 }
 
 export type Harness = ReturnType<typeof harness>;
@@ -286,14 +391,28 @@ export async function open(
   cwd = "/srv/project",
 ) {
   return h.manager.openOnRecord(
-    { ...config(sessionId), cwd },
+    { ...sessionConfig(sessionId), cwd },
     h.pool.client,
     new AbortController().signal,
   );
 }
 
-export function enqueue(record: SessionRecord<PooledClient>, turnId: string) {
-  expect(record.controller.enqueueTurn({ turnId, text: turnId })).toBe(true);
+export function enqueue(
+  record: SessionRecord<PooledClient>,
+  ...turnIds: string[]
+) {
+  for (const turnId of turnIds)
+    expect(record.controller.enqueueTurn({ turnId, text: turnId })).toBe(true);
+}
+
+export function delta(
+  sessionId: string,
+  turnId: string,
+  seq: number,
+  text: string,
+  stream = sessionId,
+) {
+  return envelope(sessionId, turnId, seq, "assistant_delta", { text }, stream);
 }
 
 export function envelope(
@@ -303,7 +422,7 @@ export function envelope(
   type: string,
   data: unknown,
   stream = sessionId,
-): RpcNotification {
+) {
   return {
     jsonrpc: "2.0",
     method: CORE_UI_METHODS.PROJECTION_ENVELOPE,
@@ -315,20 +434,24 @@ export function envelope(
       cursor: { stream, seq: seq + 1 },
       payload: { type, data },
     },
-  };
+  } satisfies RpcNotification;
 }
 
-export function terminal(sessionId: string, turnId: string, seq = 1) {
-  return envelope(sessionId, turnId, seq, "turn_terminal", {
-    outcome: "completed",
-  });
+export function terminal(
+  sessionId: string,
+  turnId: string,
+  seq = 1,
+  outcome = "completed",
+  stream = sessionId,
+) {
+  return envelope(sessionId, turnId, seq, "turn_terminal", { outcome }, stream);
 }
 
 export function approvalRequested(
   sessionId: string,
   turnId: string,
   approvalId: string,
-): RpcNotification {
+) {
   return {
     jsonrpc: "2.0",
     method: CORE_UI_METHODS.APPROVAL_REQUESTED,
@@ -341,7 +464,7 @@ export function approvalRequested(
       body: `body-${approvalId}`,
       typed_details: { command: `cmd-${approvalId}` },
     },
-  };
+  } satisfies RpcNotification;
 }
 
 export async function boundedWait(label: string, wait: Promise<unknown>) {
@@ -385,4 +508,32 @@ export function startsFor(client: PooledClient, sessionId: string) {
 
 export function rows(record: SessionRecord<PooledClient>) {
   return record.timeline.map(({ id, body }) => [id, body]);
+}
+
+/** Core can also scope the projection stream by workspace. */
+export function workspaceSessions() {
+  const h = harness({ presentation: true });
+  const defaults = h.client.openedFor;
+  h.client.openedFor = (id, cwd = "") => ({
+    ...defaults(id),
+    workspace_root: cwd,
+    session_ref: cwd,
+    cursor: { stream: cwd, seq: 1 },
+  });
+  h.client.hydratedFor = (id, ref = "") =>
+    hydrate(id, { cursor: { stream: ref, seq: 1 } });
+
+  return h;
+}
+export function awaitingApproval(
+  sessionId: string,
+  turn_id: string,
+  request: ReturnType<typeof approvalRequested>,
+  seq: number,
+) {
+  return hydrate(sessionId, {
+    cursor: { stream: sessionId, seq },
+    turns: [{ turn_id, thread_id: turn_id, state: "active" }],
+    pending_approvals: [request.params],
+  });
 }

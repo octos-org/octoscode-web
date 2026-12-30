@@ -1,36 +1,19 @@
 import { fixtureCommand } from "./fixture-controls";
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
-import { FIXTURE_ORIGIN } from "./fixture-session";
+import { expect, test, type Page } from "@playwright/test";
+import { FIXTURE_ORIGIN, connectionForm } from "./fixture-session";
 import { openSettings } from "./sessions";
 
 /**
  * WEB-PAIRING-CONTRACT-5100 §Client — opening the web client from the link the
  * server prints. The resulting credential stays within this browser tab.
  */
-const CODE = "R7K2QPX9";
-
-function link(origin: string, code: string): string {
-  return `/?octos=${encodeURIComponent(origin)}&pair=${encodeURIComponent(code)}`;
-}
-
-async function stagePairing(
-  request: APIRequestContext,
-  mode: "fresh" | "burned" | "expired" | "locked" | "unsupported",
-): Promise<void> {
-  await fixtureCommand(request, `pair/reset?mode=${mode}`);
-}
-
-const tokenBox = (page: Page) =>
-  page.getByLabel("Access token", { exact: true });
+const link =
+  "/?" + new URLSearchParams({ octos: FIXTURE_ORIGIN, pair: "R7K2QPX9" });
+const tokenBox = (page: Page) => connectionForm(page).token;
 const workspaceGate = (page: Page) => page.getByLabel("Server workspace path");
 
 test.afterEach(async ({ request }) => {
-  await stagePairing(request, "fresh");
+  await fixtureCommand(request, "pair/reset?mode=fresh");
 });
 
 test("the paired token survives only this tab until Forget", async ({
@@ -38,8 +21,8 @@ test("the paired token survives only this tab until Forget", async ({
   context,
   request,
 }) => {
-  await stagePairing(request, "fresh");
-  await page.goto(link(FIXTURE_ORIGIN, CODE));
+  await fixtureCommand(request, "pair/reset?mode=fresh");
+  await page.goto(link);
   await expect(workspaceGate(page)).toBeVisible();
 
   // Same tab: a reload does not ask again.
@@ -60,7 +43,7 @@ test("the paired token survives only this tab until Forget", async ({
     .getByRole("button", { name: "Forget server", exact: true })
     .click();
   // prettier-ignore
-  await expect(page.getByRole("heading", { name: "Connect to Octos" }),).toBeVisible();
+  await expect(connectionForm(page).heading).toBeVisible();
   await expect(tokenBox(page)).toHaveValue("");
   await page.reload();
   await expect(tokenBox(page)).toBeVisible();

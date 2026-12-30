@@ -1,3 +1,4 @@
+import { extractThoughtWhisper } from "./live-stage.ts";
 import { describe, expect, it } from "vitest";
 import {
   extractThoughtMilestones,
@@ -8,14 +9,11 @@ import {
 
 describe("thinking-stream formatting & semantic extraction", () => {
   it("formats short and multi-minute durations cleanly", () => {
-    expect(formatThinkingDuration(0)).toEqual({
-      key: "{seconds} s",
-      params: { seconds: 0 },
-    });
-    expect(formatThinkingDuration(42)).toEqual({
-      key: "{seconds} s",
-      params: { seconds: 42 },
-    });
+    for (const seconds of [0, 42])
+      expect(formatThinkingDuration(seconds)).toEqual({
+        key: "{seconds} s",
+        params: { seconds },
+      });
     expect(formatThinkingDuration(264)).toEqual({
       key: "{minutes}m {seconds}s",
       params: { minutes: 4, seconds: 24 },
@@ -23,30 +21,29 @@ describe("thinking-stream formatting & semantic extraction", () => {
   });
 
   it("compacts large reasoning character and word counts", () => {
-    expect(formatCompactThoughtCount(840)).toBe("840");
-    expect(formatCompactThoughtCount(1000)).toBe("1K");
-    expect(formatCompactThoughtCount(25103)).toBe("25.1K");
-    expect(formatCompactThoughtCount(128400)).toBe("128K");
+    expect([840, 1000, 25103, 128400].map(formatCompactThoughtCount)).toEqual([
+      "840",
+      "1K",
+      "25.1K",
+      "128K",
+    ]);
   });
 
   it("extracts previous and current thought whispers while ignoring code blocks", () => {
+    const previous = "先核对 Carl Zeiss SMT 的交叉持股比例与独家光学供货协议。";
+    const current = "接下来梳理 TRUMPF 激光源与 Cymer 光源的合同控制方式。";
+    const code = '```json\n{"vendor":"zeiss","share":0.249}\n```';
     const body = [
-      "先核对 Carl Zeiss SMT 的交叉持股比例与独家光学供货协议。",
-      "```json",
-      '{"vendor": "zeiss", "share": 0.249}',
-      "```",
-      "接下来梳理 TRUMPF 激光源与 Cymer 光源的合同控制方式。",
+      previous,
+      code,
+      current,
       "最后评估单点依赖风险与替代周期",
     ].join("\n");
-
-    const pair = extractThoughtWhisperPair(body);
-    expect(pair.previous).toBe(
-      "先核对 Carl Zeiss SMT 的交叉持股比例与独家光学供货协议。",
-    );
-    expect(pair.current).toBe(
-      "接下来梳理 TRUMPF 激光源与 Cymer 光源的合同控制方式。",
-    );
-
+    expect(extractThoughtWhisper(body)).toBe(current);
+    expect(extractThoughtWhisperPair(body)).toMatchObject({
+      previous,
+      current,
+    });
     // Long >240-char sentences must truncate cleanly at the end, never slice mid-word at the start.
     const longSentence =
       "OASP semantic KV cache organizes prefix memory by semantic boundaries, enabling partial reuse across tool turns, reasoning cuts, and multi-branch explorations without discarding valid prefixes whenever a small trailing edit happens in an agentic workflow.";
@@ -76,4 +73,17 @@ describe("thinking-stream formatting & semantic extraction", () => {
       "5. 结论汇总与结构落笔",
     ]);
   });
+});
+it("extracts headings and complete sentences without code or partial words", () => {
+  const heading = "交叉比对 2018 个税法反避税条款";
+  const paragraph =
+    "Some earlier thought.\n\n### " + heading + "\n正在整理证据链";
+  const complete =
+    "Now comparing the 30-day delivery notice against statutory tax evasion thresholds.";
+  const code = 'First we checked the PDF.\n```json\n{"a": 1}\n```\n';
+  expect(extractThoughtWhisper("short")).toBeNull();
+  expect(extractThoughtWhisper(paragraph)).toBe(heading);
+  expect(extractThoughtWhisper(code + complete + " Partial tail without")).toBe(
+    complete,
+  );
 });

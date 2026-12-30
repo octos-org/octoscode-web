@@ -1,3 +1,4 @@
+import { historyTurn } from "../test-fixtures/hydrate";
 import {
   expect,
   test,
@@ -32,8 +33,8 @@ export async function connectAndStartWorkspace(
   cwd: string,
 ): Promise<void> {
   await page.goto("/");
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Access token", { exact: true }).fill(FIXTURE_TOKEN);
+  await connectionForm(page).address.fill(FIXTURE_ORIGIN);
+  await connectionForm(page).token.fill(FIXTURE_TOKEN);
   await page
     .getByRole("button", { name: "Connect", exact: true })
     .press("Enter");
@@ -52,15 +53,25 @@ export async function connectAndStartWorkspace(
   await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled();
 }
 
+/** Locators shared across sign-in, pairing, handoff and disconnect. */
+export function connectionForm(page: Page) {
+  return {
+    address: page.getByLabel("Server origin"),
+    token: page.getByLabel("Access token", { exact: true }),
+    connect: page.getByRole("button", { name: "Connect", exact: true }),
+    heading: page.getByRole("heading", { name: "Connect to Octos" }),
+  };
+}
+
 /** Submit the current connection form with Enter, retaining the page URL. */
 export async function authenticate(
   page: Page,
   token = FIXTURE_TOKEN,
   origin = FIXTURE_ORIGIN,
 ) {
-  await page.getByLabel("Server origin").fill(origin);
-  const tokenField = page.getByLabel("Access token", { exact: true });
-  await submitWithEnter(tokenField, token);
+  const form = connectionForm(page);
+  await form.address.fill(origin);
+  await submitWithEnter(form.token, token);
 }
 
 /** Submit the visible connection form with the Connect button. */
@@ -69,9 +80,10 @@ export async function submitConnection(
   token: string,
   origin = FIXTURE_ORIGIN,
 ) {
-  await page.getByLabel("Server origin").fill(origin);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  const form = connectionForm(page);
+  await form.address.fill(origin);
+  await form.token.fill(token);
+  await form.connect.click();
 }
 
 /** Opens `url` and connects from the connect form with `token`. */
@@ -83,6 +95,53 @@ export async function connect(
 ) {
   await page.goto(url);
   await submitConnection(page, token, origin);
+}
+
+/**
+ * A phone cannot use either device's localhost link. Serve the browser bundle
+ * at a named secure origin while keeping all requests inside this test shard.
+ */
+export async function handoffOrigins(page: Page, base: string) {
+  const site = "https://web.test";
+  const core = "https://core.test";
+  const sent: { method?: string; params?: unknown }[] = [];
+  await page.route(site + "/**", async (route) => {
+    const url = new URL(route.request().url());
+    const response = await page.request.get(
+      new URL(base).origin + url.pathname + url.search,
+    );
+    await route.fulfill({ response });
+  });
+  await page.routeWebSocket("wss://core.test/**", (client) => {
+    const url = new URL(client.url());
+    const remote = new WebSocket(
+      FIXTURE_ORIGIN.replace("http:", "ws:") + url.pathname + url.search,
+    );
+    const queue: string[] = [];
+    remote.onopen = () => {
+      for (const message of queue) remote.send(message);
+      queue.length = 0;
+    };
+    client.onMessage((data) => {
+      if (typeof data !== "string")
+        throw new Error("Expected a JSON-RPC text frame");
+      sent.push(JSON.parse(data));
+      if (remote.readyState === WebSocket.CONNECTING) queue.push(data);
+      else remote.send(data);
+    });
+    remote.onmessage = ({ data }) => client.send(data);
+    remote.onclose = () => void client.close();
+    client.onClose(() => remote.close());
+    page.once("close", () => remote.close());
+  });
+  return {
+    site,
+    core,
+    messages: (method: string) =>
+      sent
+        .filter((frame) => frame.method === method)
+        .map((frame) => frame.params),
+  };
 }
 
 /** Opens a saved conversation link: connect, then Open conversation. */
@@ -186,7 +245,7 @@ export async function previewDelivery(
   return openAttachmentPreview(page, name);
 }
 
-async function openAttachmentPreview(page: Page, name: string) {
+export async function openAttachmentPreview(page: Page, name: string) {
   const item = page.locator(`[data-attachment="${name}"]`);
   await expect(item).toBeVisible();
   await item
@@ -197,4 +256,55 @@ async function openAttachmentPreview(page: Page, name: string) {
     .last();
   await expect(preview).toBeVisible();
   return { item, preview };
+}
+
+/** Pairs of messages with stable IDs for switching and restoring long conversations. */
+export function readingHistory(length: number, final: string) {
+  const line = (seq: number) =>
+    "History " +
+    seq +
+    ": " +
+    "A stable paragraph for sustained reading. ".repeat(4);
+  const dialogue = Array.from({ length }, (_, index) => {
+    const seq = 2 * index + 1;
+    const response = index === length - 1 ? final : line(seq + 1);
+    return historyTurn("history-" + index, line(seq), response, seq);
+  });
+  return {
+    messages: dialogue.flatMap((x) => x.messages),
+    turns: dialogue.map((x) => x.turn),
+  };
+}
+
+export const TAB_KEY = "octoscode-web.tab-connection.v3";
+export function sentTurnIds(page: Page) {
+  return page.evaluate(
+    (key) =>
+      JSON.parse(sessionStorage[key]).sentTurns.map(
+        (turn: { turnId: string }) => turn.turnId,
+      ),
+    TAB_KEY,
+  );
+}
+
+/** Dispatch a single paste, with either raw text or a one-pixel GIF. */
+export function pasteClipboard(
+  field: Locator,
+  content: string | { red: number },
+) {
+  return field.evaluate((element, input) => {
+    const data = new DataTransfer();
+    if (typeof input === "string") data.setData("text", input);
+    else {
+      const bytes = Uint8Array.from(
+        atob("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="),
+        (c) => c.charCodeAt(0),
+      );
+      bytes[16] = input.red;
+      data.items.add(new File([bytes], "image.gif", { type: "image/gif" }));
+    }
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, clipboardData: data }),
+    );
+  }, content);
 }

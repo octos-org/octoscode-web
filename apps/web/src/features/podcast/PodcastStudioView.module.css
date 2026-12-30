@@ -434,7 +434,9 @@
   border-radius: var(--dsw-radius-md);
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
 }
 
 .episodeRow:hover {
@@ -472,7 +474,10 @@
     var(--dsw-alias-bg-base)
   );
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .liveEpisodeRow:hover {
@@ -1278,7 +1283,9 @@
   cursor: pointer;
   font: inherit;
   color: inherit;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
 }
 
 .turnCard:hover {

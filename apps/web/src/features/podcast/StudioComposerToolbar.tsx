@@ -225,7 +225,10 @@ export function StudioComposerToolbar({
                     : { status: "ready" }
               }
               options={projectedPermissionOptions}
-              selectedId={permissionOptionId(permission.mode, permission.network)}
+              selectedId={permissionOptionId(
+                permission.mode,
+                permission.network,
+              )}
               locked={
                 disabled ||
                 permissionBusy ||

@@ -4030,7 +4030,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
 
   const handleSynthesizeNotes = (
     selectedNotes: readonly import("@octos-org/octospace-client/protocol").NotebookNoteRecord[],
-  ) => runNotebookGeneration({ kind: "synthesize_notes", notes: selectedNotes });
+  ) =>
+    runNotebookGeneration({ kind: "synthesize_notes", notes: selectedNotes });
 
   const handleAskNotebookQuestion = (prompt: string) =>
     runNotebookGeneration({
@@ -8217,7 +8218,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                       <NotebookGuide
                                         notebook={notebook}
                                         language={preferences.language}
-                                        onAskQuestion={handleAskNotebookQuestion}
+                                        onAskQuestion={
+                                          handleAskNotebookQuestion
+                                        }
                                         onGeneratePreset={
                                           handleGenerateStudioPreset
                                         }
@@ -9515,7 +9518,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               {protocol.client &&
               session.authenticated &&
               session.capabilities ? (
-                <Suspense fallback={<DeferredSurface label="Loading library…" />}>
+                <Suspense
+                  fallback={<DeferredSurface label="Loading library…" />}
+                >
                   <RecentOutputsPage
                     key={JSON.stringify([
                       protocol.authorityKey,

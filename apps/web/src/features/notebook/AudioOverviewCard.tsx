@@ -191,9 +191,7 @@ export function AudioOverviewCard({
             list.some((v) => v.id === cur) ? cur : list[0]!.id,
           );
           setHostBVoice((cur) =>
-            list.some((v) => v.id === cur)
-              ? cur
-              : (list[1]?.id ?? list[0]!.id),
+            list.some((v) => v.id === cur) ? cur : (list[1]?.id ?? list[0]!.id),
           );
         }
       })
@@ -344,8 +342,12 @@ export function AudioOverviewCard({
       if (!api) return;
       await api.deleteVoice(id);
       await reloadVoices();
-      if (hostAVoice === id) setHostAVoice(voices.find((v) => v.id !== id)?.id ?? "vivian");
-      if (hostBVoice === id) setHostBVoice(voices.find((v) => v.id !== id && v.id !== hostAVoice)?.id ?? "ryan");
+      if (hostAVoice === id)
+        setHostAVoice(voices.find((v) => v.id !== id)?.id ?? "vivian");
+      if (hostBVoice === id)
+        setHostBVoice(
+          voices.find((v) => v.id !== id && v.id !== hostAVoice)?.id ?? "ryan",
+        );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : t("Failed to remove voice"),
@@ -585,7 +587,8 @@ export function AudioOverviewCard({
                 onOpenPodcastStudio(
                   scriptDraft.trim()
                     ? {
-                        title: seedContent?.title || t("Notebook Audio Overview"),
+                        title:
+                          seedContent?.title || t("Notebook Audio Overview"),
                         script: scriptDraft.trim(),
                       }
                     : undefined,

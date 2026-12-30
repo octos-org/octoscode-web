@@ -98,7 +98,11 @@
   border-radius: 10px;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent),
+    color-mix(
+      in srgb,
+      var(--dsw-alias-state-business-primary) 24%,
+      transparent
+    ),
     color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent)
   );
   color: var(--dsw-alias-state-business-primary);
@@ -179,7 +183,9 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
 .layoutPresetBtn:hover {
@@ -244,7 +250,9 @@
   width: 1px;
   transform: translateX(-50%);
   background: var(--dsw-alias-border-l1);
-  transition: background 120ms ease, width 120ms ease;
+  transition:
+    background 120ms ease,
+    width 120ms ease;
 }
 
 .splitHandleGrip {
@@ -254,7 +262,9 @@
   height: 36px;
   border-radius: 999px;
   background: var(--dsw-alias-border-l2);
-  transition: background 120ms ease, height 120ms ease;
+  transition:
+    background 120ms ease,
+    height 120ms ease;
 }
 
 .splitHandle:hover::before,
@@ -392,7 +402,10 @@
   cursor: pointer;
   font: inherit;
   font-size: var(--dsw-font-size-xs);
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
 .presetChip:hover {
@@ -411,7 +424,10 @@
   font: inherit;
   font-size: var(--dsw-font-size-xs);
   font-weight: 600;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
 .libraryChip {
@@ -497,7 +513,10 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
 }
 
 .directorPill:hover:not(:disabled) {
@@ -542,7 +561,9 @@
   cursor: pointer;
   text-align: left;
   font: inherit;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
 }
 
 .tierCard:hover {
@@ -641,7 +662,10 @@
   font: inherit;
   font-size: var(--dsw-font-size-xs);
   cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background 120ms ease;
 }
 
 .advancedToggle:hover,
@@ -1058,7 +1082,9 @@
   background: var(--dsw-alias-bg-layer-1);
   cursor: pointer;
   text-align: left;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
 }
 
 .galleryCard:hover {

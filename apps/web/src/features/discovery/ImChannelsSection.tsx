@@ -357,9 +357,7 @@ export function ImChannelsSection({
       }, 1800);
     } catch {
       setError(
-        zh
-          ? `请手动复制回调地址：${url}`
-          : `Copy webhook URL manually: ${url}`,
+        zh ? `请手动复制回调地址：${url}` : `Copy webhook URL manually: ${url}`,
       );
     }
   };
@@ -401,7 +399,9 @@ export function ImChannelsSection({
       <div className={styles.intro}>
         <div className={styles.introText}>
           <strong>
-            {zh ? "原生 IM 通道桥接（无需额外中间件）" : "Native IM Channel Bridge"}
+            {zh
+              ? "原生 IM 通道桥接（无需额外中间件）"
+              : "Native IM Channel Bridge"}
           </strong>
           <p>
             {zh
@@ -425,7 +425,9 @@ export function ImChannelsSection({
             onClick={() => openCreate(provider.id)}
           >
             <div className={styles.providerHead}>
-              <span className={`${styles.providerBadge} ${provider.badgeClass}`}>
+              <span
+                className={`${styles.providerBadge} ${provider.badgeClass}`}
+              >
                 {provider.code}
               </span>
               <span className={styles.providerMode}>
@@ -467,7 +469,9 @@ export function ImChannelsSection({
 
           <div className={styles.formGrid}>
             <div className={styles.field}>
-              <label htmlFor="im-name">{zh ? "通道名称" : "Channel Name"}</label>
+              <label htmlFor="im-name">
+                {zh ? "通道名称" : "Channel Name"}
+              </label>
               <input
                 id="im-name"
                 value={form.name}
@@ -573,7 +577,8 @@ export function ImChannelsSection({
                 </div>
                 <div className={styles.field}>
                   <label htmlFor="im-encrypt-key">
-                    Encrypt Key ({zh ? "可选，签名校验" : "Optional signature key"})
+                    Encrypt Key (
+                    {zh ? "可选，签名校验" : "Optional signature key"})
                   </label>
                   <input
                     id="im-encrypt-key"
@@ -724,7 +729,8 @@ export function ImChannelsSection({
                 </div>
                 <div className={styles.field}>
                   <label htmlFor="im-tg-secret">
-                    Webhook Secret Token ({zh ? "仅 Webhook 模式可选" : "Optional"})
+                    Webhook Secret Token (
+                    {zh ? "仅 Webhook 模式可选" : "Optional"})
                   </label>
                   <input
                     id="im-tg-secret"
@@ -763,7 +769,9 @@ export function ImChannelsSection({
 
             <div className={styles.field}>
               <label htmlFor="im-base-url">
-                {zh ? "私有化 API 地址（可选）" : "Custom API Base URL (Optional)"}
+                {zh
+                  ? "私有化 API 地址（可选）"
+                  : "Custom API Base URL (Optional)"}
               </label>
               <input
                 id="im-base-url"
@@ -796,7 +804,9 @@ export function ImChannelsSection({
                   })
                 }
               />
-              {zh ? "群聊中仅在 @机器人 时触发" : "Require @mention in group chats"}
+              {zh
+                ? "群聊中仅在 @机器人 时触发"
+                : "Require @mention in group chats"}
             </label>
 
             {form.provider === "telegram" && (
@@ -857,7 +867,13 @@ export function ImChannelsSection({
             onClick={() => void reload()}
             disabled={loading}
           >
-            {loading ? (zh ? "刷新中…" : "Refreshing…") : zh ? "刷新" : "Refresh"}
+            {loading
+              ? zh
+                ? "刷新中…"
+                : "Refreshing…"
+              : zh
+                ? "刷新"
+                : "Refresh"}
           </button>
         </div>
 
@@ -886,7 +902,9 @@ export function ImChannelsSection({
               return (
                 <article key={ch.id} className={styles.channelCard}>
                   <div className={styles.channelTop}>
-                    <span className={`${styles.providerBadge} ${meta.badgeClass}`}>
+                    <span
+                      className={`${styles.providerBadge} ${meta.badgeClass}`}
+                    >
                       {meta.code}
                     </span>
                     <div className={styles.channelTitle}>
@@ -910,7 +928,10 @@ export function ImChannelsSection({
                                 : "Active"}
                         </span>
                       </div>
-                      <span className={styles.metaLine} title={ch.workspace_root}>
+                      <span
+                        className={styles.metaLine}
+                        title={ch.workspace_root}
+                      >
                         {zh ? meta.titleZh : meta.titleEn} · {ch.workspace_root}
                       </span>
                     </div>
@@ -1076,7 +1097,8 @@ export function ImChannelsSection({
                         <div className={styles.testReply}>
                           <div>{testRes.reply}</div>
                           <div className={styles.testReplyMeta}>
-                            session={testRes.session_id} · turn={testRes.turn_id}
+                            session={testRes.session_id} · turn=
+                            {testRes.turn_id}
                             {testRes.delivered_outbound
                               ? " · outbound=delivered"
                               : ""}

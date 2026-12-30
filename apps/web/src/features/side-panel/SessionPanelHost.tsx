@@ -147,8 +147,7 @@ export interface SessionPanelHostProps {
     | ((preset: StudioPreset, notes: readonly NotebookNoteRecord[]) => void)
     | undefined;
   onSaveOutputToNote?:
-    | ((title: string, markdown: string) => void | Promise<void>)
-    | undefined;
+    ((title: string, markdown: string) => void | Promise<void>) | undefined;
   onSynthesizeNotes?:
     ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
   onJumpToSource?: ((sourceId: string) => void) | undefined;

@@ -43,8 +43,7 @@ export interface OutputsTabProps {
   onSelectPath: (path: string | null) => void;
   onOpenDelivered: (reference: string) => void;
   onSaveOutputToNote?:
-    | ((title: string, markdown: string) => void | Promise<void>)
-    | undefined;
+    ((title: string, markdown: string) => void | Promise<void>) | undefined;
   /** Chat's file-outputs permission entry (T-E); absent in Code. */
   headerNote?: React.ReactNode | undefined;
   onCompose: (() => void) | null;

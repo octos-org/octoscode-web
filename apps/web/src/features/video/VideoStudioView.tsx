@@ -14,6 +14,7 @@ import {
 import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 import type {
   MagiResolution,
+  VideoJobRecord,
   VideoModel,
   VideoRecord,
   VideoSrMode,
@@ -250,7 +251,8 @@ const SHOT_PACING_OPTIONS: readonly {
     labelZh: "卡点快切",
     labelEn: "Fast cuts",
     tipZh: "高频硬切与强节奏景别切换，适合广告/MV/动态图形",
-    tipEn: "Rhythmic hard cuts and bold framing shifts for promos & motion graphics",
+    tipEn:
+      "Rhythmic hard cuts and bold framing shifts for promos & motion graphics",
   },
 ];
 
@@ -280,7 +282,8 @@ const AUDIO_MODE_OPTIONS: readonly {
     labelZh: "含对白",
     labelEn: "Dialogue",
     tipZh: "生成精确引号台词并严格匹配镜头秒数，支持 J-cut/L-cut 口型对齐",
-    tipEn: "Exact quoted spoken dialogue sized to shot duration for natural lip-sync",
+    tipEn:
+      "Exact quoted spoken dialogue sized to shot duration for natural lip-sync",
   },
 ];
 
@@ -471,7 +474,8 @@ export function VideoStudioView({
       setDraftTx((cur) => updateCommittedDraft(cur, { content: next })),
     [],
   );
-  const [videoModel, setVideoModel] = useState<VideoModel>(readStoredVideoModel);
+  const [videoModel, setVideoModel] =
+    useState<VideoModel>(readStoredVideoModel);
   const [availableModels, setAvailableModels] = useState<string[]>([
     "minimax-h3",
     "magi-2",
@@ -487,8 +491,8 @@ export function VideoStudioView({
   const [stagePromptExpanded, setStagePromptExpanded] = useState(false);
   const [steps, setSteps] = useState<number>(2);
   const [srMode, setSrMode] = useState<VideoSrMode>("ane");
-  const [seed, setSeed] = useState<number>(() =>
-    Math.floor(Math.random() * 900_000) + 1000,
+  const [seed, setSeed] = useState<number>(
+    () => Math.floor(Math.random() * 900_000) + 1000,
   );
   const [advancedParamsOpen, setAdvancedParamsOpen] = useState(false);
   const [composerPct, setComposerPct] = useState<number>(readStoredComposerPct);
@@ -627,6 +631,8 @@ export function VideoStudioView({
   const draftElapsedSec = studioAgent.elapsedSec;
 
   const [generating, setGenerating] = useState(false);
+  const [activeJob, setActiveJob] = useState<VideoJobRecord | null>(null);
+  const activeJobIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     onBusyChange?.(drafting || generating);
@@ -671,9 +677,7 @@ export function VideoStudioView({
       // new workspace root.
       if (studioAgent.sessionId || draftTx.committed.sessionId) {
         studioAgent.resetConversation();
-        setDraftTx((cur) =>
-          updateCommittedDraft(cur, { sessionId: null }),
-        );
+        setDraftTx((cur) => updateCommittedDraft(cur, { sessionId: null }));
       }
       return;
     }
@@ -702,7 +706,13 @@ export function VideoStudioView({
       sessionId: studioAgent.sessionId ?? draftTx.committed.sessionId,
     };
     writeScopedStudioDraft(draftScope, nextCommitted);
-  }, [activeScopeKey, draftScope, draftTx.committed, draftTx.pending, studioAgent.sessionId]);
+  }, [
+    activeScopeKey,
+    draftScope,
+    draftTx.committed,
+    draftTx.pending,
+    studioAgent.sessionId,
+  ]);
 
   const [elapsedSec, setElapsedSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -787,7 +797,12 @@ export function VideoStudioView({
           : {}),
       });
       const finalPromptText = useDeepResearch
-        ? setDraftSkill(rawPrompt, DEEP_RESEARCH_PRESET.skillName, language, true)
+        ? setDraftSkill(
+            rawPrompt,
+            DEEP_RESEARCH_PRESET.skillName,
+            language,
+            true,
+          )
         : rawPrompt;
       const outcome = await studioAgent.sendTurn({
         displayLabel:
@@ -803,9 +818,7 @@ export function VideoStudioView({
         onStreamDelta: (accumulated) => {
           const live = extractVideoScenePrompt(accumulated);
           if (live) {
-            setDraftTx((cur) =>
-              updateDraftTransactionPreview(cur, txId, live),
-            );
+            setDraftTx((cur) => updateDraftTransactionPreview(cur, txId, live));
           }
         },
       });
@@ -901,12 +914,10 @@ export function VideoStudioView({
         notes,
         count: initialSeed.sourceCount ?? notes.length,
       };
-      void runVideoPromptDraft(
-        notes,
-        ctxTitle,
-        zh ? "chinese" : "english",
-        { stagedTitle: ctxTitle, stagedNoteContext: nextNoteContext },
-      );
+      void runVideoPromptDraft(notes, ctxTitle, zh ? "chinese" : "english", {
+        stagedTitle: ctxTitle,
+        stagedNoteContext: nextNoteContext,
+      });
       return;
     }
     if (initialSeed.prompt) {
@@ -934,17 +945,19 @@ export function VideoStudioView({
     };
   }, []);
 
+  const activeJobCreatedAt = activeJob?.created_at;
   useEffect(() => {
     if (!generating) {
       setElapsedSec(0);
       return;
     }
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      setElapsedSec(Math.floor((Date.now() - started) / 1000));
-    }, 500);
+    const started = activeJobCreatedAt ? activeJobCreatedAt * 1000 : Date.now();
+    const update = () =>
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+    update();
+    const timer = window.setInterval(update, 500);
     return () => window.clearInterval(timer);
-  }, [generating]);
+  }, [generating, activeJobCreatedAt]);
 
   const loadGallery = useCallback(
     async (silent = false) => {
@@ -971,9 +984,96 @@ export function VideoStudioView({
     [client, t],
   );
 
+  const pollJob = useCallback(
+    async (initialJob: VideoJobRecord, controller: AbortController) => {
+      activeJobIdRef.current = initialJob.id;
+      setActiveJob(initialJob);
+      setGenerating(true);
+      try {
+        const api = await client.mediaProxyCommands();
+        let current = initialJob;
+        while (
+          !controller.signal.aborted &&
+          (current.status === "queued" ||
+            current.status === "running" ||
+            current.status === "downloading")
+        ) {
+          await new Promise<void>((resolve) => {
+            const timer = window.setTimeout(resolve, 2000);
+            controller.signal.addEventListener(
+              "abort",
+              () => {
+                window.clearTimeout(timer);
+                resolve();
+              },
+              { once: true },
+            );
+          });
+          if (controller.signal.aborted) break;
+          current = await api.getVideoJob(initialJob.id, controller.signal);
+          setActiveJob(current);
+        }
+        if (controller.signal.aborted) return;
+        if (current.status === "completed" && current.video) {
+          const created = current.video;
+          const blob = await api.fetchMediaBlob(
+            created.handle,
+            controller.signal,
+          );
+          const url = URL.createObjectURL(blob);
+          urlsRef.current[created.id] = url;
+          setVideoUrls((prev) => ({ ...prev, [created.id]: url }));
+          setVideos((prev) => [
+            created,
+            ...prev.filter((item) => item.id !== created.id),
+          ]);
+          setSelectedId(created.id);
+        } else if (current.status === "failed") {
+          setError(current.error || t("Video generation failed"));
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setError(
+            err instanceof Error ? err.message : t("Video generation failed"),
+          );
+        }
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        if (activeJobIdRef.current === initialJob.id) {
+          activeJobIdRef.current = null;
+          setActiveJob(null);
+          setGenerating(false);
+        }
+      }
+    },
+    [client, t],
+  );
+
+  const reattachActiveJob = useCallback(async () => {
+    if (activeJobIdRef.current) return;
+    try {
+      const api = await client.mediaProxyCommands();
+      const jobs = await api.listVideoJobs();
+      const live = jobs.find(
+        (j) =>
+          j.status === "queued" ||
+          j.status === "running" ||
+          j.status === "downloading",
+      );
+      if (live && !activeJobIdRef.current) {
+        const controller = new AbortController();
+        abortRef.current = controller;
+        void pollJob(live, controller);
+      }
+    } catch {
+      // Ignore if server does not advertise /api/videos/jobs yet
+    }
+  }, [client, pollJob]);
+
   useEffect(() => {
     void loadGallery(false);
-  }, [loadGallery]);
+    void reattachActiveJob();
+  }, [loadGallery, reattachActiveJob]);
 
   useEffect(() => {
     let activeCap = true;
@@ -1001,16 +1101,20 @@ export function VideoStudioView({
   useEffect(() => {
     if (active && !wasActiveRef.current) {
       void loadGallery(true);
+      void reattachActiveJob();
     }
     wasActiveRef.current = active;
-  }, [active, loadGallery]);
+  }, [active, loadGallery, reattachActiveJob]);
 
   useEffect(() => {
     if (!active) return;
-    const onFocus = () => void loadGallery(true);
+    const onFocus = () => {
+      void loadGallery(true);
+      void reattachActiveJob();
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [active, loadGallery]);
+  }, [active, loadGallery, reattachActiveJob]);
 
   const activeVideo =
     videos.find((v) => v.id === selectedId) ?? videos[0] ?? null;
@@ -1059,7 +1163,7 @@ export function VideoStudioView({
 
     try {
       const api = await client.mediaProxyCommands();
-      const created = await api.generateVideo({
+      const job = await api.startVideoJob({
         model: videoModel,
         prompt: trimmed,
         ...(title.trim() ? { title: title.trim() } : {}),
@@ -1078,24 +1182,31 @@ export function VideoStudioView({
             }),
         signal: controller.signal,
       });
-      const blob = await api.fetchMediaBlob(created.handle, controller.signal);
-      const url = URL.createObjectURL(blob);
-      urlsRef.current[created.id] = url;
-      setVideoUrls((prev) => ({ ...prev, [created.id]: url }));
-      setVideos((prev) => [
-        created,
-        ...prev.filter((item) => item.id !== created.id),
-      ]);
-      setSelectedId(created.id);
+      await pollJob(job, controller);
     } catch (err) {
       if (!controller.signal.aborted) {
         setError(
           err instanceof Error ? err.message : t("Video generation failed"),
         );
       }
-    } finally {
       if (abortRef.current === controller) abortRef.current = null;
-      setGenerating(false);
+      if (!activeJobIdRef.current) setGenerating(false);
+    }
+  }
+
+  async function cancelActiveGenerate() {
+    const jobId = activeJobIdRef.current;
+    abortRef.current?.abort();
+    activeJobIdRef.current = null;
+    setActiveJob(null);
+    setGenerating(false);
+    if (jobId) {
+      try {
+        const api = await client.mediaProxyCommands();
+        await api.cancelVideoJob(jobId);
+      } catch {
+        // Ignore if job already settled
+      }
     }
   }
 
@@ -1193,7 +1304,10 @@ export function VideoStudioView({
               </button>
             ))}
           </div>
-          <span className={styles.modelPill} data-video-active-model={videoModel}>
+          <span
+            className={styles.modelPill}
+            data-video-active-model={videoModel}
+          >
             <span className={styles.liveDot} aria-hidden="true" />
             {isMagi ? "Magi-2" : "MiniMax-H3"} · OASP
           </span>
@@ -1215,762 +1329,781 @@ export function VideoStudioView({
           aria-label={zh ? "视频参数设置" : "Video generator controls"}
         >
           <div ref={composerScrollRef} className={styles.composerScroll}>
-          <div className={styles.field}>
-            <span className={styles.label}>
-              {zh ? "生成模型（OASP 统一网关）" : "Video Engine (OASP Gateway)"}
-            </span>
-            <div
-              className={styles.modelGrid}
-              role="radiogroup"
-              data-video-model-selector="true"
-            >
-              {VIDEO_MODELS.map((m) => {
-                const online = availableModels.includes(m.id);
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={videoModel === m.id}
-                    data-video-model-option={m.id}
-                    className={`${styles.tierCard} ${videoModel === m.id ? styles.tierCardActive : ""}`}
-                    disabled={generating}
-                    onClick={() => selectVideoModel(m.id)}
-                  >
-                    <span className={styles.modelCardHead}>
-                      <span className={styles.tierTitle}>{m.label}</span>
-                      <span className={styles.modelBadge}>
-                        {online
-                          ? zh
-                            ? m.badgeZh
-                            : m.badgeEn
-                          : zh
-                            ? "未探测"
-                            : "Offline"}
-                      </span>
-                    </span>
-                    <span className={styles.tierMeta}>
-                      {zh ? m.metaZh : m.metaEn}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={styles.field}>
-            <label htmlFor={titleId} className={styles.label}>
-              {zh ? "标题（可选）" : "Title (optional)"}
-            </label>
-            <input
-              id={titleId}
-              type="text"
-              className={styles.input}
-              placeholder={
-                zh ? "例如：黎明星舰发射" : "e.g. Starship Launch at Dawn"
-              }
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              disabled={generating}
-            />
-          </div>
-
-          <div className={styles.field}>
-            <div className={styles.fieldHead}>
-              <label htmlFor={promptId} className={styles.label}>
-                {zh ? "画面与声音描述" : "Scene & audio prompt"}
-              </label>
-              <span className={styles.charCount}>
-                {promptHistory.length > 0 ? (
-                  <button
-                    type="button"
-                    className={styles.undoLink}
-                    data-video-undo-btn="true"
-                    disabled={drafting || generating}
-                    onClick={() =>
-                      setDraftTx((cur) => undoCommittedDraft(cur))
-                    }
-                  >
-                    {zh ? `撤销 (${promptHistory.length})` : `Undo (${promptHistory.length})`}
-                  </button>
-                ) : null}
-                {drafting
-                  ? zh
-                    ? "Octos 正在流式处理分镜提示词…"
-                    : "Octos is streaming scene prompt…"
-                  : noteContext
-                    ? zh
-                      ? `基于 ${noteContext.count} 条笔记 · ${prompt.length} 字`
-                      : `${noteContext.count} note(s) · ${prompt.length} chars`
-                    : zh
-                      ? `${prompt.length} 字`
-                      : `${prompt.length} chars`}
+            <div className={styles.field}>
+              <span className={styles.label}>
+                {zh
+                  ? "生成模型（OASP 统一网关）"
+                  : "Video Engine (OASP Gateway)"}
               </span>
-            </div>
-            {drafting ? (
-              <div className={styles.draftingBanner} role="status" aria-live="polite">
-                <span className={styles.draftingDot} aria-hidden="true" />
-                <span>
-                  {(() => {
-                    const runningTool = studioAgent.activeTools.find(
-                      (tl) => !tl.done,
-                    );
-                    if (runningTool) {
-                      const detail = runningTool.progress
-                        ? ` · ${runningTool.progress}`
-                        : "";
-                      return zh
-                        ? `Octos 正在执行 ${runningTool.name}${detail}… ${draftElapsedSec}s`
-                        : `Octos running ${runningTool.name}${detail}… ${draftElapsedSec}s`;
-                    }
-                    if (studioAgent.reasoningActive) {
-                      return zh
-                        ? `Octos 正在思考分镜… ${draftElapsedSec}s`
-                        : `Octos is thinking… ${draftElapsedSec}s`;
-                    }
-                    return zh
-                      ? `Octos（OASP）正在流式生成 MiniMax-H3 音画分镜提示词… ${draftElapsedSec}s`
-                      : `Octos (OASP) is streaming a MiniMax-H3 scene prompt… ${draftElapsedSec}s`;
-                  })()}
-                </span>
-              </div>
-            ) : null}
-            {studioAgent.activeTools.length > 0 ? (
-              <div className={styles.toolPills}>
-                {studioAgent.activeTools.map((tl) => (
-                  <span key={tl.id} className={styles.toolPill}>
-                    {tl.done ? (tl.ok ? "✓" : "!") : "⋯"} {tl.name}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-            {studioAgent.reconnecting ? (
-              <div className={styles.draftingBanner} role="status" aria-live="polite">
-                <span className={styles.draftingDot} aria-hidden="true" />
-                <span>
-                  {zh
-                    ? "连接中断，正在通过主会话通道自动重连并恢复分镜会话…"
-                    : "Connection dropped — reconnecting and restoring Video Studio session…"}
-                </span>
-              </div>
-            ) : null}
-            {studioAgent.turnRecovery ? (
-              <div className={styles.approvalBar} role="alert">
-                <span>
-                  {studioAgent.turnRecovery.phase === "checking"
-                    ? zh
-                      ? "正在确认上一轮分镜提示词任务状态…"
-                      : "Checking server status of the interrupted Studio turn…"
-                    : studioAgent.turnRecovery.message ||
-                      (zh
-                        ? "重连后未能确认上一轮分镜任务结果。"
-                        : "Could not confirm the previous Studio turn outcome after reconnect.")}
-                </span>
-                <div className={styles.confirmGroup}>
-                  <button
-                    type="button"
-                    className={styles.refineBtn}
-                    disabled={studioAgent.turnRecovery.phase === "checking"}
-                    onClick={studioAgent.retryTurnRecovery}
-                  >
-                    {zh ? "重新检查" : "Retry check"}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.cancelMiniBtn}
-                    onClick={studioAgent.continueWithoutTurn}
-                  >
-                    {zh ? "继续" : "Continue"}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            {studioAgent.pendingApproval ? (
-              <div className={styles.approvalBar} role="alert">
-                <span>
-                  {zh
-                    ? `Octos 请求执行工具：${studioAgent.pendingApproval.toolName}`
-                    : `Octos requests tool approval: ${studioAgent.pendingApproval.toolName}`}
-                </span>
-                <div className={styles.confirmGroup}>
-                  <button
-                    type="button"
-                    className={styles.refineBtn}
-                    onClick={() =>
-                      void studioAgent.respondApproval("approve", "session")
-                    }
-                  >
-                    {zh ? "允许本次会话" : "Allow session"}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.cancelMiniBtn}
-                    onClick={() => void studioAgent.respondApproval("deny")}
-                  >
-                    {zh ? "拒绝" : "Deny"}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            <textarea
-              id={promptId}
-              className={styles.textarea}
-              rows={6}
-              placeholder={
-                drafting
-                  ? zh
-                    ? "正在根据所选笔记生成 MiniMax-H3 音画分镜提示词…"
-                    : "Drafting MiniMax-H3 visual & audio prompt from selected notes…"
-                  : zh
-                    ? "描述镜头运动、光影氛围、主体动作以及环境音效（支持中英文）…"
-                    : "Describe camera motion, lighting, subject action, and ambient audio…"
-              }
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              disabled={generating || drafting}
-            />
-            <div className={styles.presetRow}>
-              <button
-                type="button"
-                className={styles.libraryChip}
-                data-h3-library-open="true"
-                data-tip={
-                  zh
-                    ? "浏览 30 条精选 MiniMax-H3 官方与社区分镜模板，支持一键填入或套用风格改写"
-                    : "Browse 30 curated MiniMax-H3 templates — insert directly or adapt style with Octos"
-                }
-                data-tip-side="top"
-                disabled={generating || drafting}
-                onClick={() => setLibraryOpen(true)}
+              <div
+                className={styles.modelGrid}
+                role="radiogroup"
+                data-video-model-selector="true"
               >
-                <BookOpenIcon size={11} />
-                {zh ? "H3 灵感库 (30)" : "H3 Library (30)"}
-              </button>
-              {prompt.trim() ? (
-                <button
-                  type="button"
-                  className={styles.directorExpandChip}
-                  data-video-h3-expand="true"
-                  data-tip={
-                    zh
-                      ? "按 MiniMax-H3 官方三段式（核心创意+分镜时间轴+声画约束）由 Octos 扩写当前提示词"
-                      : "Expand current prompt into an official MiniMax-H3 timestamped storyboard"
-                  }
-                  data-tip-side="top"
-                  disabled={generating || drafting}
-                  onClick={() =>
-                    void runVideoPromptDraft(
-                      noteContext?.notes ?? [],
-                      title.trim() || (zh ? "H3 分镜短片" : "H3 Storyboard"),
-                      "auto",
-                      {
-                        currentScript: prompt,
-                        instruction: zh
-                          ? `请严格按 MiniMax-H3 官方分镜规范，将这段创意扩写为可直接生成的 ${seconds} 秒完整音画分镜提示词。`
-                          : `Expand this concept into a production-ready ${seconds}s MiniMax-H3 storyboard prompt following the official H3 spec.`,
-                      },
-                    )
-                  }
-                >
-                  <SparkIcon size={11} />
-                  {zh ? "按 H3 规范扩写" : "H3 Rewrite"}
-                </button>
-              ) : null}
-              {noteContext ? (
-                <>
-                  <button
-                    type="button"
-                    className={styles.presetChip}
-                    disabled={generating || drafting}
-                    onClick={() =>
-                      void runVideoPromptDraft(
-                        noteContext.notes,
-                        title.trim() || noteContext.title,
-                        "chinese",
-                      )
-                    }
-                  >
-                    <SparkIcon size={11} />
-                    {zh ? "中文分镜提示" : "Draft in Chinese"}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.presetChip}
-                    disabled={generating || drafting}
-                    onClick={() =>
-                      void runVideoPromptDraft(
-                        noteContext.notes,
-                        title.trim() || noteContext.title,
-                        "english",
-                      )
-                    }
-                  >
-                    <SparkIcon size={11} />
-                    {zh ? "英文分镜提示" : "Draft in English"}
-                  </button>
-                </>
-              ) : null}
-              {PROMPT_PRESETS.map((preset) => (
-                <button
-                  key={preset.labelEn}
-                  type="button"
-                  className={styles.presetChip}
-                  disabled={generating || drafting}
-                  onClick={() => {
-                    setDraftTx((cur) =>
-                      updateCommittedDraft(
-                        cur,
-                        {
-                          title: zh ? preset.labelZh : preset.labelEn,
-                          content: zh ? preset.promptZh : preset.promptEn,
-                          noteContext: null,
-                        },
-                        { cancelPending: true },
-                      ),
-                    );
-                  }}
-                >
-                  <SparkIcon size={11} />
-                  {zh ? preset.labelZh : preset.labelEn}
-                </button>
-              ))}
-            </div>
-            <div className={styles.directorStrip} data-video-director-controls="true">
-              <div className={styles.directorGroup}>
-                <span className={styles.directorLabel}>
-                  {zh ? "分镜" : "Shots"}
-                </span>
-                <div className={styles.directorPills} role="radiogroup">
-                  {SHOT_PACING_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={shotPacing === opt.id}
-                      data-video-pacing={opt.id}
-                      data-tip={zh ? opt.tipZh : opt.tipEn}
-                      data-tip-side="top"
-                      className={`${styles.directorPill} ${shotPacing === opt.id ? styles.directorPillActive : ""}`}
-                      disabled={generating || drafting}
-                      onClick={() => setShotPacing(opt.id)}
-                    >
-                      {zh ? opt.labelZh : opt.labelEn}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className={styles.directorGroup}>
-                <span className={styles.directorLabel}>
-                  {zh ? "声音" : "Audio"}
-                </span>
-                <div className={styles.directorPills} role="radiogroup">
-                  {AUDIO_MODE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={audioMode === opt.id}
-                      data-video-audio-mode={opt.id}
-                      data-tip={zh ? opt.tipZh : opt.tipEn}
-                      data-tip-side="top"
-                      className={`${styles.directorPill} ${audioMode === opt.id ? styles.directorPillActive : ""}`}
-                      disabled={generating || drafting}
-                      onClick={() => setAudioMode(opt.id)}
-                    >
-                      {zh ? opt.labelZh : opt.labelEn}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className={styles.refineRow} data-video-finetune="root">
-              <input
-                type="text"
-                className={styles.refineInput}
-                data-video-finetune-input="true"
-                placeholder={
-                  prompt.trim()
-                    ? zh
-                      ? "告诉 Octos 微调分镜（支持读工作区报告/查资料，如：改为黄金时刻低角度慢推，增强风声和海浪声）"
-                      : 'Ask Octos to refine prompt (e.g. "Golden hour low-angle dolly-in, richer ocean surf")'
-                    : zh
-                      ? "输入简短想法或引用工作区文件，让 Octos 扩写为电影级音画分镜提示词…"
-                      : "Enter an idea or workspace reference for Octos to expand into a cinematic video+audio prompt…"
-                }
-                value={refineInput}
-                disabled={generating || drafting}
-                onChange={(e) => setRefineInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.nativeEvent.isComposing &&
-                    refineInput.trim()
-                  ) {
-                    e.preventDefault();
-                    void runVideoPromptDraft(
-                      noteContext?.notes ?? [],
-                      title.trim() || (zh ? "定制视频" : "Custom Video"),
-                      "auto",
-                      {
-                        ...(prompt.trim() ? { currentScript: prompt } : {}),
-                        instruction: refineInput.trim(),
-                        userTypedInstruction: true,
-                      },
-                    );
-                  }
-                }}
-              />
-              {drafting ? (
-                <button
-                  type="button"
-                  className={styles.refineBtn}
-                  disabled={studioAgent.interrupting}
-                  onClick={studioAgent.stop}
-                >
-                  {studioAgent.interrupting
-                    ? zh
-                      ? "正在停止…"
-                      : "Stopping…"
-                    : zh
-                      ? `停止 (${draftElapsedSec}s)`
-                      : `Stop (${draftElapsedSec}s)`}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.refineBtn}
-                  data-video-finetune-send="true"
-                  disabled={generating || !refineInput.trim()}
-                  onClick={() =>
-                    void runVideoPromptDraft(
-                      noteContext?.notes ?? [],
-                      title.trim() || (zh ? "定制视频" : "Custom Video"),
-                      "auto",
-                      {
-                        ...(prompt.trim() ? { currentScript: prompt } : {}),
-                        instruction: refineInput.trim(),
-                        userTypedInstruction: true,
-                      },
-                    )
-                  }
-                >
-                  <SparkIcon size={11} />
-                  {zh ? "Octos 优化" : "Refine"}
-                </button>
-              )}
-            </div>
-            <StudioComposerToolbar
-              compact
-              language={language}
-              composerConfig={composerConfig}
-              effort={studioAgent.effort}
-              onEffortChange={studioAgent.setEffort}
-              permission={studioAgent.permission}
-              permissionBusy={studioAgent.permissionBusy}
-              permissionError={studioAgent.permissionError}
-              onPermissionSelect={(next) =>
-                void studioAgent.selectPermission(next)
-              }
-              deepResearch={studioAgent.deepResearch}
-              onDeepResearchChange={studioAgent.setDeepResearch}
-              disabled={generating || drafting}
-            />
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.label}>
-              {isMagi
-                ? zh
-                  ? "Magi-2 画质与超分"
-                  : "Magi-2 resolution & SR"
-                : zh
-                  ? "画质档位"
-                  : "Resolution tier"}
-            </span>
-            {isMagi ? (
-              <div className={styles.tierGrid} role="radiogroup">
-                {MAGI_PRESETS.map((opt) => {
-                  const activePreset =
-                    magiResolution === opt.resolution &&
-                    magiUpscaleAne === opt.upscaleAne;
+                {VIDEO_MODELS.map((m) => {
+                  const online = availableModels.includes(m.id);
                   return (
                     <button
-                      key={opt.id}
+                      key={m.id}
                       type="button"
                       role="radio"
-                      aria-checked={activePreset}
-                      data-magi-preset={opt.id}
-                      className={`${styles.tierCard} ${activePreset ? styles.tierCardActive : ""}`}
+                      aria-checked={videoModel === m.id}
+                      data-video-model-option={m.id}
+                      className={`${styles.tierCard} ${videoModel === m.id ? styles.tierCardActive : ""}`}
                       disabled={generating}
-                      onClick={() => {
-                        setMagiResolution(opt.resolution);
-                        setMagiUpscaleAne(opt.upscaleAne);
-                      }}
+                      onClick={() => selectVideoModel(m.id)}
                     >
-                      <span className={styles.tierTitle}>
-                        {zh ? opt.labelZh : opt.labelEn}
+                      <span className={styles.modelCardHead}>
+                        <span className={styles.tierTitle}>{m.label}</span>
+                        <span className={styles.modelBadge}>
+                          {online
+                            ? zh
+                              ? m.badgeZh
+                              : m.badgeEn
+                            : zh
+                              ? "未探测"
+                              : "Offline"}
+                        </span>
                       </span>
                       <span className={styles.tierMeta}>
-                        {zh ? opt.metaZh : opt.metaEn}
+                        {zh ? m.metaZh : m.metaEn}
                       </span>
                     </button>
                   );
                 })}
               </div>
-            ) : (
-              <div className={styles.tierGrid} role="radiogroup">
-                {TIER_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={tier === opt.id}
-                    className={`${styles.tierCard} ${tier === opt.id ? styles.tierCardActive : ""}`}
-                    disabled={generating}
-                    onClick={() => setTier(opt.id)}
-                  >
-                    <span className={styles.tierTitle}>
-                      {zh ? opt.labelZh : opt.label}
-                    </span>
-                    <span className={styles.tierMeta}>
-                      {zh ? opt.metaZh : opt.meta}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.label}>{zh ? "视频时长" : "Duration"}</span>
-            <div className={styles.pillGroup} role="radiogroup">
-              {(isMagi ? ([5, 8, 10] as const) : DURATIONS).map((sec) => (
-                <button
-                  key={sec}
-                  type="button"
-                  role="radio"
-                  aria-checked={seconds === sec}
-                  className={`${styles.pillBtn} ${seconds === sec ? styles.pillBtnActive : ""}`}
-                  disabled={generating}
-                  onClick={() => setSeconds(sec)}
-                >
-                  {sec}s
-                </button>
-              ))}
             </div>
-          </div>
 
-          <div className={styles.advancedSection}>
-            <button
-              type="button"
-              className={`${styles.advancedToggle} ${advancedParamsOpen ? styles.advancedToggleOpen : ""}`}
-              data-video-advanced-toggle="true"
-              aria-expanded={advancedParamsOpen}
-              onClick={() => setAdvancedParamsOpen((open) => !open)}
-            >
-              <span className={styles.advancedSummary}>
-                {isMagi
-                  ? zh
-                    ? `高级参数 · ${srSummaryLabel} · #${seed}`
-                    : `Advanced · ${srSummaryLabel} · #${seed}`
-                  : zh
-                    ? `高级参数 · ${steps} 步 · ${srSummaryLabel} · #${seed}`
-                    : `Advanced · ${steps} steps · ${srSummaryLabel} · #${seed}`}
-              </span>
-              <span
-                className={`${styles.advancedChevron} ${advancedParamsOpen ? styles.advancedChevronOpen : ""}`}
-                aria-hidden="true"
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 6l4 4 4-4" />
-                </svg>
-              </span>
-            </button>
+            <div className={styles.field}>
+              <label htmlFor={titleId} className={styles.label}>
+                {zh ? "标题（可选）" : "Title (optional)"}
+              </label>
+              <input
+                id={titleId}
+                type="text"
+                className={styles.input}
+                placeholder={
+                  zh ? "例如：黎明星舰发射" : "e.g. Starship Launch at Dawn"
+                }
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                disabled={generating}
+              />
+            </div>
 
-            {advancedParamsOpen ? (
-              <div
-                ref={advancedPanelRef}
-                className={styles.advancedBody}
-                data-video-advanced-panel="open"
-              >
-                {isMagi ? (
-                  <div className={styles.paramGrid}>
-                    <div className={styles.field}>
-                      <label htmlFor={stepsId} className={styles.label}>
-                        {zh ? "插帧倍率 (interp_fps)" : "Frame Interpolation"}
-                      </label>
-                      <select
-                        id={stepsId}
-                        className={styles.select}
-                        value={magiInterpFps}
-                        disabled={generating}
-                        onChange={(e) =>
-                          setMagiInterpFps(Number(e.target.value))
-                        }
-                      >
-                        <option value={2}>
-                          {zh ? "2x 流畅插帧 (推荐)" : "2x Smooth (Recommended)"}
-                        </option>
-                        <option value={1}>
-                          {zh ? "1x 原生帧率" : "1x Native FPS"}
-                        </option>
-                      </select>
-                    </div>
-                    <div className={styles.field}>
-                      <label htmlFor={srId} className={styles.label}>
-                        {zh ? "ANE 神经超分" : "ANE Upscale"}
-                      </label>
-                      <select
-                        id={srId}
-                        className={styles.select}
-                        value={magiUpscaleAne ? "on" : "off"}
-                        disabled={generating}
-                        onChange={(e) =>
-                          setMagiUpscaleAne(e.target.value === "on")
-                        }
-                      >
-                        <option value="on">
-                          {zh ? "开启 ANE 超分" : "Enabled"}
-                        </option>
-                        <option value="off">
-                          {zh ? "关闭（原生分辨率）" : "Off (Native)"}
-                        </option>
-                      </select>
-                    </div>
-                  </div>
-                ) : (
-                  <div className={styles.paramGrid}>
-                    <div className={styles.field}>
-                      <label htmlFor={stepsId} className={styles.label}>
-                        {zh ? "采样步数" : "Steps"}
-                      </label>
-                      <select
-                        id={stepsId}
-                        className={styles.select}
-                        value={steps}
-                        disabled={generating}
-                        onChange={(e) => setSteps(Number(e.target.value))}
-                      >
-                        <option value={2}>
-                          {zh ? "2 步 · 极速推荐" : "2 · Fastest"}
-                        </option>
-                        <option value={4}>
-                          {zh ? "4 步 · 精细纹理" : "4 · Crisp detail"}
-                        </option>
-                        <option value={8}>
-                          {zh ? "8 步 · 影院品质" : "8 · Cinema"}
-                        </option>
-                      </select>
-                    </div>
-                    <div className={styles.field}>
-                      <label htmlFor={srId} className={styles.label}>
-                        {zh ? "超分模式" : "Super-Resolution"}
-                      </label>
-                      <select
-                        id={srId}
-                        className={styles.select}
-                        value={srMode}
-                        disabled={generating}
-                        onChange={(e) =>
-                          setSrMode(e.target.value as VideoSrMode)
-                        }
-                      >
-                        <option value="ane">
-                          {zh ? "ANE 2x 神经超分" : "Dual-ANE 2x SR"}
-                        </option>
-                        <option value="metal">
-                          {zh ? "Metal 锐化超分" : "Metal Lanczos+CAS"}
-                        </option>
-                        <option value="none">
-                          {zh ? "关闭（原生输出）" : "Off (Native)"}
-                        </option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-
-                <div className={styles.field}>
-                  <label htmlFor={seedId} className={styles.label}>
-                    {zh ? "随机种子" : "Seed"}
-                  </label>
-                  <div className={styles.seedRow}>
-                    <input
-                      id={seedId}
-                      type="number"
-                      className={styles.input}
-                      value={seed}
-                      disabled={generating}
-                      onChange={(e) =>
-                        setSeed(Math.max(0, Number(e.target.value)))
-                      }
-                    />
+            <div className={styles.field}>
+              <div className={styles.fieldHead}>
+                <label htmlFor={promptId} className={styles.label}>
+                  {zh ? "画面与声音描述" : "Scene & audio prompt"}
+                </label>
+                <span className={styles.charCount}>
+                  {promptHistory.length > 0 ? (
                     <button
                       type="button"
-                      className={styles.seedBtn}
-                      disabled={generating}
+                      className={styles.undoLink}
+                      data-video-undo-btn="true"
+                      disabled={drafting || generating}
                       onClick={() =>
-                        setSeed(Math.floor(Math.random() * 900_000) + 1000)
+                        setDraftTx((cur) => undoCommittedDraft(cur))
                       }
                     >
-                      {zh ? "随机" : "Random"}
+                      {zh
+                        ? `撤销 (${promptHistory.length})`
+                        : `Undo (${promptHistory.length})`}
+                    </button>
+                  ) : null}
+                  {drafting
+                    ? zh
+                      ? "Octos 正在流式处理分镜提示词…"
+                      : "Octos is streaming scene prompt…"
+                    : noteContext
+                      ? zh
+                        ? `基于 ${noteContext.count} 条笔记 · ${prompt.length} 字`
+                        : `${noteContext.count} note(s) · ${prompt.length} chars`
+                      : zh
+                        ? `${prompt.length} 字`
+                        : `${prompt.length} chars`}
+                </span>
+              </div>
+              {drafting ? (
+                <div
+                  className={styles.draftingBanner}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className={styles.draftingDot} aria-hidden="true" />
+                  <span>
+                    {(() => {
+                      const runningTool = studioAgent.activeTools.find(
+                        (tl) => !tl.done,
+                      );
+                      if (runningTool) {
+                        const detail = runningTool.progress
+                          ? ` · ${runningTool.progress}`
+                          : "";
+                        return zh
+                          ? `Octos 正在执行 ${runningTool.name}${detail}… ${draftElapsedSec}s`
+                          : `Octos running ${runningTool.name}${detail}… ${draftElapsedSec}s`;
+                      }
+                      if (studioAgent.reasoningActive) {
+                        return zh
+                          ? `Octos 正在思考分镜… ${draftElapsedSec}s`
+                          : `Octos is thinking… ${draftElapsedSec}s`;
+                      }
+                      return zh
+                        ? `Octos（OASP）正在流式生成 MiniMax-H3 音画分镜提示词… ${draftElapsedSec}s`
+                        : `Octos (OASP) is streaming a MiniMax-H3 scene prompt… ${draftElapsedSec}s`;
+                    })()}
+                  </span>
+                </div>
+              ) : null}
+              {studioAgent.activeTools.length > 0 ? (
+                <div className={styles.toolPills}>
+                  {studioAgent.activeTools.map((tl) => (
+                    <span key={tl.id} className={styles.toolPill}>
+                      {tl.done ? (tl.ok ? "✓" : "!") : "⋯"} {tl.name}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              {studioAgent.reconnecting ? (
+                <div
+                  className={styles.draftingBanner}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className={styles.draftingDot} aria-hidden="true" />
+                  <span>
+                    {zh
+                      ? "连接中断，正在通过主会话通道自动重连并恢复分镜会话…"
+                      : "Connection dropped — reconnecting and restoring Video Studio session…"}
+                  </span>
+                </div>
+              ) : null}
+              {studioAgent.turnRecovery ? (
+                <div className={styles.approvalBar} role="alert">
+                  <span>
+                    {studioAgent.turnRecovery.phase === "checking"
+                      ? zh
+                        ? "正在确认上一轮分镜提示词任务状态…"
+                        : "Checking server status of the interrupted Studio turn…"
+                      : studioAgent.turnRecovery.message ||
+                        (zh
+                          ? "重连后未能确认上一轮分镜任务结果。"
+                          : "Could not confirm the previous Studio turn outcome after reconnect.")}
+                  </span>
+                  <div className={styles.confirmGroup}>
+                    <button
+                      type="button"
+                      className={styles.refineBtn}
+                      disabled={studioAgent.turnRecovery.phase === "checking"}
+                      onClick={studioAgent.retryTurnRecovery}
+                    >
+                      {zh ? "重新检查" : "Retry check"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.cancelMiniBtn}
+                      onClick={studioAgent.continueWithoutTurn}
+                    >
+                      {zh ? "继续" : "Continue"}
                     </button>
                   </div>
                 </div>
+              ) : null}
+              {studioAgent.pendingApproval ? (
+                <div className={styles.approvalBar} role="alert">
+                  <span>
+                    {zh
+                      ? `Octos 请求执行工具：${studioAgent.pendingApproval.toolName}`
+                      : `Octos requests tool approval: ${studioAgent.pendingApproval.toolName}`}
+                  </span>
+                  <div className={styles.confirmGroup}>
+                    <button
+                      type="button"
+                      className={styles.refineBtn}
+                      onClick={() =>
+                        void studioAgent.respondApproval("approve", "session")
+                      }
+                    >
+                      {zh ? "允许本次会话" : "Allow session"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.cancelMiniBtn}
+                      onClick={() => void studioAgent.respondApproval("deny")}
+                    >
+                      {zh ? "拒绝" : "Deny"}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              <textarea
+                id={promptId}
+                className={styles.textarea}
+                rows={6}
+                placeholder={
+                  drafting
+                    ? zh
+                      ? "正在根据所选笔记生成 MiniMax-H3 音画分镜提示词…"
+                      : "Drafting MiniMax-H3 visual & audio prompt from selected notes…"
+                    : zh
+                      ? "描述镜头运动、光影氛围、主体动作以及环境音效（支持中英文）…"
+                      : "Describe camera motion, lighting, subject action, and ambient audio…"
+                }
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                disabled={generating || drafting}
+              />
+              <div className={styles.presetRow}>
+                <button
+                  type="button"
+                  className={styles.libraryChip}
+                  data-h3-library-open="true"
+                  data-tip={
+                    zh
+                      ? "浏览 30 条精选 MiniMax-H3 官方与社区分镜模板，支持一键填入或套用风格改写"
+                      : "Browse 30 curated MiniMax-H3 templates — insert directly or adapt style with Octos"
+                  }
+                  data-tip-side="top"
+                  disabled={generating || drafting}
+                  onClick={() => setLibraryOpen(true)}
+                >
+                  <BookOpenIcon size={11} />
+                  {zh ? "H3 灵感库 (30)" : "H3 Library (30)"}
+                </button>
+                {prompt.trim() ? (
+                  <button
+                    type="button"
+                    className={styles.directorExpandChip}
+                    data-video-h3-expand="true"
+                    data-tip={
+                      zh
+                        ? "按 MiniMax-H3 官方三段式（核心创意+分镜时间轴+声画约束）由 Octos 扩写当前提示词"
+                        : "Expand current prompt into an official MiniMax-H3 timestamped storyboard"
+                    }
+                    data-tip-side="top"
+                    disabled={generating || drafting}
+                    onClick={() =>
+                      void runVideoPromptDraft(
+                        noteContext?.notes ?? [],
+                        title.trim() || (zh ? "H3 分镜短片" : "H3 Storyboard"),
+                        "auto",
+                        {
+                          currentScript: prompt,
+                          instruction: zh
+                            ? `请严格按 MiniMax-H3 官方分镜规范，将这段创意扩写为可直接生成的 ${seconds} 秒完整音画分镜提示词。`
+                            : `Expand this concept into a production-ready ${seconds}s MiniMax-H3 storyboard prompt following the official H3 spec.`,
+                        },
+                      )
+                    }
+                  >
+                    <SparkIcon size={11} />
+                    {zh ? "按 H3 规范扩写" : "H3 Rewrite"}
+                  </button>
+                ) : null}
+                {noteContext ? (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.presetChip}
+                      disabled={generating || drafting}
+                      onClick={() =>
+                        void runVideoPromptDraft(
+                          noteContext.notes,
+                          title.trim() || noteContext.title,
+                          "chinese",
+                        )
+                      }
+                    >
+                      <SparkIcon size={11} />
+                      {zh ? "中文分镜提示" : "Draft in Chinese"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.presetChip}
+                      disabled={generating || drafting}
+                      onClick={() =>
+                        void runVideoPromptDraft(
+                          noteContext.notes,
+                          title.trim() || noteContext.title,
+                          "english",
+                        )
+                      }
+                    >
+                      <SparkIcon size={11} />
+                      {zh ? "英文分镜提示" : "Draft in English"}
+                    </button>
+                  </>
+                ) : null}
+                {PROMPT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.labelEn}
+                    type="button"
+                    className={styles.presetChip}
+                    disabled={generating || drafting}
+                    onClick={() => {
+                      setDraftTx((cur) =>
+                        updateCommittedDraft(
+                          cur,
+                          {
+                            title: zh ? preset.labelZh : preset.labelEn,
+                            content: zh ? preset.promptZh : preset.promptEn,
+                            noteContext: null,
+                          },
+                          { cancelPending: true },
+                        ),
+                      );
+                    }}
+                  >
+                    <SparkIcon size={11} />
+                    {zh ? preset.labelZh : preset.labelEn}
+                  </button>
+                ))}
               </div>
-            ) : null}
-          </div>
+              <div
+                className={styles.directorStrip}
+                data-video-director-controls="true"
+              >
+                <div className={styles.directorGroup}>
+                  <span className={styles.directorLabel}>
+                    {zh ? "分镜" : "Shots"}
+                  </span>
+                  <div className={styles.directorPills} role="radiogroup">
+                    {SHOT_PACING_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={shotPacing === opt.id}
+                        data-video-pacing={opt.id}
+                        data-tip={zh ? opt.tipZh : opt.tipEn}
+                        data-tip-side="top"
+                        className={`${styles.directorPill} ${shotPacing === opt.id ? styles.directorPillActive : ""}`}
+                        disabled={generating || drafting}
+                        onClick={() => setShotPacing(opt.id)}
+                      >
+                        {zh ? opt.labelZh : opt.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.directorGroup}>
+                  <span className={styles.directorLabel}>
+                    {zh ? "声音" : "Audio"}
+                  </span>
+                  <div className={styles.directorPills} role="radiogroup">
+                    {AUDIO_MODE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={audioMode === opt.id}
+                        data-video-audio-mode={opt.id}
+                        data-tip={zh ? opt.tipZh : opt.tipEn}
+                        data-tip-side="top"
+                        className={`${styles.directorPill} ${audioMode === opt.id ? styles.directorPillActive : ""}`}
+                        disabled={generating || drafting}
+                        onClick={() => setAudioMode(opt.id)}
+                      >
+                        {zh ? opt.labelZh : opt.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className={styles.refineRow} data-video-finetune="root">
+                <input
+                  type="text"
+                  className={styles.refineInput}
+                  data-video-finetune-input="true"
+                  placeholder={
+                    prompt.trim()
+                      ? zh
+                        ? "告诉 Octos 微调分镜（支持读工作区报告/查资料，如：改为黄金时刻低角度慢推，增强风声和海浪声）"
+                        : 'Ask Octos to refine prompt (e.g. "Golden hour low-angle dolly-in, richer ocean surf")'
+                      : zh
+                        ? "输入简短想法或引用工作区文件，让 Octos 扩写为电影级音画分镜提示词…"
+                        : "Enter an idea or workspace reference for Octos to expand into a cinematic video+audio prompt…"
+                  }
+                  value={refineInput}
+                  disabled={generating || drafting}
+                  onChange={(e) => setRefineInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.nativeEvent.isComposing &&
+                      refineInput.trim()
+                    ) {
+                      e.preventDefault();
+                      void runVideoPromptDraft(
+                        noteContext?.notes ?? [],
+                        title.trim() || (zh ? "定制视频" : "Custom Video"),
+                        "auto",
+                        {
+                          ...(prompt.trim() ? { currentScript: prompt } : {}),
+                          instruction: refineInput.trim(),
+                          userTypedInstruction: true,
+                        },
+                      );
+                    }
+                  }}
+                />
+                {drafting ? (
+                  <button
+                    type="button"
+                    className={styles.refineBtn}
+                    disabled={studioAgent.interrupting}
+                    onClick={studioAgent.stop}
+                  >
+                    {studioAgent.interrupting
+                      ? zh
+                        ? "正在停止…"
+                        : "Stopping…"
+                      : zh
+                        ? `停止 (${draftElapsedSec}s)`
+                        : `Stop (${draftElapsedSec}s)`}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.refineBtn}
+                    data-video-finetune-send="true"
+                    disabled={generating || !refineInput.trim()}
+                    onClick={() =>
+                      void runVideoPromptDraft(
+                        noteContext?.notes ?? [],
+                        title.trim() || (zh ? "定制视频" : "Custom Video"),
+                        "auto",
+                        {
+                          ...(prompt.trim() ? { currentScript: prompt } : {}),
+                          instruction: refineInput.trim(),
+                          userTypedInstruction: true,
+                        },
+                      )
+                    }
+                  >
+                    <SparkIcon size={11} />
+                    {zh ? "Octos 优化" : "Refine"}
+                  </button>
+                )}
+              </div>
+              <StudioComposerToolbar
+                compact
+                language={language}
+                composerConfig={composerConfig}
+                effort={studioAgent.effort}
+                onEffortChange={studioAgent.setEffort}
+                permission={studioAgent.permission}
+                permissionBusy={studioAgent.permissionBusy}
+                permissionError={studioAgent.permissionError}
+                onPermissionSelect={(next) =>
+                  void studioAgent.selectPermission(next)
+                }
+                deepResearch={studioAgent.deepResearch}
+                onDeepResearchChange={studioAgent.setDeepResearch}
+                disabled={generating || drafting}
+              />
+            </div>
+
+            <div className={styles.field}>
+              <span className={styles.label}>
+                {isMagi
+                  ? zh
+                    ? "Magi-2 画质与超分"
+                    : "Magi-2 resolution & SR"
+                  : zh
+                    ? "画质档位"
+                    : "Resolution tier"}
+              </span>
+              {isMagi ? (
+                <div className={styles.tierGrid} role="radiogroup">
+                  {MAGI_PRESETS.map((opt) => {
+                    const activePreset =
+                      magiResolution === opt.resolution &&
+                      magiUpscaleAne === opt.upscaleAne;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={activePreset}
+                        data-magi-preset={opt.id}
+                        className={`${styles.tierCard} ${activePreset ? styles.tierCardActive : ""}`}
+                        disabled={generating}
+                        onClick={() => {
+                          setMagiResolution(opt.resolution);
+                          setMagiUpscaleAne(opt.upscaleAne);
+                        }}
+                      >
+                        <span className={styles.tierTitle}>
+                          {zh ? opt.labelZh : opt.labelEn}
+                        </span>
+                        <span className={styles.tierMeta}>
+                          {zh ? opt.metaZh : opt.metaEn}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className={styles.tierGrid} role="radiogroup">
+                  {TIER_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={tier === opt.id}
+                      className={`${styles.tierCard} ${tier === opt.id ? styles.tierCardActive : ""}`}
+                      disabled={generating}
+                      onClick={() => setTier(opt.id)}
+                    >
+                      <span className={styles.tierTitle}>
+                        {zh ? opt.labelZh : opt.label}
+                      </span>
+                      <span className={styles.tierMeta}>
+                        {zh ? opt.metaZh : opt.meta}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className={styles.field}>
+              <span className={styles.label}>
+                {zh ? "视频时长" : "Duration"}
+              </span>
+              <div className={styles.pillGroup} role="radiogroup">
+                {(isMagi ? ([5, 8, 10] as const) : DURATIONS).map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    role="radio"
+                    aria-checked={seconds === sec}
+                    className={`${styles.pillBtn} ${seconds === sec ? styles.pillBtnActive : ""}`}
+                    disabled={generating}
+                    onClick={() => setSeconds(sec)}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.advancedSection}>
+              <button
+                type="button"
+                className={`${styles.advancedToggle} ${advancedParamsOpen ? styles.advancedToggleOpen : ""}`}
+                data-video-advanced-toggle="true"
+                aria-expanded={advancedParamsOpen}
+                onClick={() => setAdvancedParamsOpen((open) => !open)}
+              >
+                <span className={styles.advancedSummary}>
+                  {isMagi
+                    ? zh
+                      ? `高级参数 · ${srSummaryLabel} · #${seed}`
+                      : `Advanced · ${srSummaryLabel} · #${seed}`
+                    : zh
+                      ? `高级参数 · ${steps} 步 · ${srSummaryLabel} · #${seed}`
+                      : `Advanced · ${steps} steps · ${srSummaryLabel} · #${seed}`}
+                </span>
+                <span
+                  className={`${styles.advancedChevron} ${advancedParamsOpen ? styles.advancedChevronOpen : ""}`}
+                  aria-hidden="true"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </span>
+              </button>
+
+              {advancedParamsOpen ? (
+                <div
+                  ref={advancedPanelRef}
+                  className={styles.advancedBody}
+                  data-video-advanced-panel="open"
+                >
+                  {isMagi ? (
+                    <div className={styles.paramGrid}>
+                      <div className={styles.field}>
+                        <label htmlFor={stepsId} className={styles.label}>
+                          {zh ? "插帧倍率 (interp_fps)" : "Frame Interpolation"}
+                        </label>
+                        <select
+                          id={stepsId}
+                          className={styles.select}
+                          value={magiInterpFps}
+                          disabled={generating}
+                          onChange={(e) =>
+                            setMagiInterpFps(Number(e.target.value))
+                          }
+                        >
+                          <option value={2}>
+                            {zh
+                              ? "2x 流畅插帧 (推荐)"
+                              : "2x Smooth (Recommended)"}
+                          </option>
+                          <option value={1}>
+                            {zh ? "1x 原生帧率" : "1x Native FPS"}
+                          </option>
+                        </select>
+                      </div>
+                      <div className={styles.field}>
+                        <label htmlFor={srId} className={styles.label}>
+                          {zh ? "ANE 神经超分" : "ANE Upscale"}
+                        </label>
+                        <select
+                          id={srId}
+                          className={styles.select}
+                          value={magiUpscaleAne ? "on" : "off"}
+                          disabled={generating}
+                          onChange={(e) =>
+                            setMagiUpscaleAne(e.target.value === "on")
+                          }
+                        >
+                          <option value="on">
+                            {zh ? "开启 ANE 超分" : "Enabled"}
+                          </option>
+                          <option value="off">
+                            {zh ? "关闭（原生分辨率）" : "Off (Native)"}
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={styles.paramGrid}>
+                      <div className={styles.field}>
+                        <label htmlFor={stepsId} className={styles.label}>
+                          {zh ? "采样步数" : "Steps"}
+                        </label>
+                        <select
+                          id={stepsId}
+                          className={styles.select}
+                          value={steps}
+                          disabled={generating}
+                          onChange={(e) => setSteps(Number(e.target.value))}
+                        >
+                          <option value={2}>
+                            {zh ? "2 步 · 极速推荐" : "2 · Fastest"}
+                          </option>
+                          <option value={4}>
+                            {zh ? "4 步 · 精细纹理" : "4 · Crisp detail"}
+                          </option>
+                          <option value={8}>
+                            {zh ? "8 步 · 影院品质" : "8 · Cinema"}
+                          </option>
+                        </select>
+                      </div>
+                      <div className={styles.field}>
+                        <label htmlFor={srId} className={styles.label}>
+                          {zh ? "超分模式" : "Super-Resolution"}
+                        </label>
+                        <select
+                          id={srId}
+                          className={styles.select}
+                          value={srMode}
+                          disabled={generating}
+                          onChange={(e) =>
+                            setSrMode(e.target.value as VideoSrMode)
+                          }
+                        >
+                          <option value="ane">
+                            {zh ? "ANE 2x 神经超分" : "Dual-ANE 2x SR"}
+                          </option>
+                          <option value="metal">
+                            {zh ? "Metal 锐化超分" : "Metal Lanczos+CAS"}
+                          </option>
+                          <option value="none">
+                            {zh ? "关闭（原生输出）" : "Off (Native)"}
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className={styles.field}>
+                    <label htmlFor={seedId} className={styles.label}>
+                      {zh ? "随机种子" : "Seed"}
+                    </label>
+                    <div className={styles.seedRow}>
+                      <input
+                        id={seedId}
+                        type="number"
+                        className={styles.input}
+                        value={seed}
+                        disabled={generating}
+                        onChange={(e) =>
+                          setSeed(Math.max(0, Number(e.target.value)))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className={styles.seedBtn}
+                        disabled={generating}
+                        onClick={() =>
+                          setSeed(Math.floor(Math.random() * 900_000) + 1000)
+                        }
+                      >
+                        {zh ? "随机" : "Random"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div
             className={styles.composerFooter}
             data-video-studio-footer="true"
           >
-          <div className={styles.submitRow}>
-            <button
-              type="button"
-              className={styles.generateBtn}
-              data-video-generate-btn="true"
-              disabled={generating || drafting || !prompt.trim()}
-              onClick={() => void runGenerate()}
-            >
-              <SparkIcon size={15} />
-              {drafting
-                ? zh
-                  ? `AI 生成提示词中… ${draftElapsedSec}s`
-                  : `Drafting prompt… ${draftElapsedSec}s`
-                : generating
-                  ? zh
-                    ? `${isMagi ? "Magi-2" : "H3"} 渲染中… ${elapsedSec}s`
-                    : `Rendering on ${isMagi ? "Magi-2" : "H3"}… ${elapsedSec}s`
-                  : zh
-                    ? `用 ${isMagi ? "Magi-2" : "MiniMax-H3"} 生成视频`
-                    : `Generate with ${isMagi ? "Magi-2" : "MiniMax-H3"}`}
-            </button>
-            {generating ? (
+            <div className={styles.submitRow}>
               <button
                 type="button"
-                className={styles.cancelBtn}
-                onClick={() => abortRef.current?.abort()}
+                className={styles.generateBtn}
+                data-video-generate-btn="true"
+                disabled={generating || drafting || !prompt.trim()}
+                onClick={() => void runGenerate()}
               >
-                {zh ? "取消" : "Cancel"}
+                <SparkIcon size={15} />
+                {drafting
+                  ? zh
+                    ? `AI 生成提示词中… ${draftElapsedSec}s`
+                    : `Drafting prompt… ${draftElapsedSec}s`
+                  : generating
+                    ? zh
+                      ? `${isMagi ? "Magi-2" : "H3"} 渲染中… ${elapsedSec}s`
+                      : `Rendering on ${isMagi ? "Magi-2" : "H3"}… ${elapsedSec}s`
+                    : zh
+                      ? `用 ${isMagi ? "Magi-2" : "MiniMax-H3"} 生成视频`
+                      : `Generate with ${isMagi ? "Magi-2" : "MiniMax-H3"}`}
               </button>
-            ) : null}
-          </div>
+              {generating ? (
+                <button
+                  type="button"
+                  className={styles.cancelBtn}
+                  onClick={() => void cancelActiveGenerate()}
+                >
+                  {zh ? "取消" : "Cancel"}
+                </button>
+              ) : null}
+            </div>
 
-          {error || studioAgent.error ? (
-            <p className={styles.errorBox} role="alert">
-              {error || studioAgent.error}
-            </p>
-          ) : null}
+            {error || studioAgent.error ? (
+              <p className={styles.errorBox} role="alert">
+                {error || studioAgent.error}
+              </p>
+            ) : null}
           </div>
         </aside>
 
@@ -2018,9 +2151,27 @@ export function VideoStudioView({
                 >
                   <div className={styles.spinner} aria-hidden="true" />
                   <strong>
-                    {zh
-                      ? `正在通过 OASP 网关由 ${isMagi ? "Magi-2" : "MiniMax-H3"} 生成视频… (${elapsedSec}s)`
-                      : `Rendering with ${isMagi ? "Magi-2" : "MiniMax-H3"} via OASP… (${elapsedSec}s)`}
+                    {(() => {
+                      const activeModelLabel =
+                        (activeJob?.model ?? videoModel) === "magi-2"
+                          ? "Magi-2"
+                          : "MiniMax-H3";
+                      const stageLabel =
+                        activeJob?.status === "downloading"
+                          ? zh
+                            ? "下载成片中"
+                            : "Downloading MP4"
+                          : activeJob?.status === "queued"
+                            ? zh
+                              ? "OASP 排队中"
+                              : "Queued on OASP"
+                            : zh
+                              ? "生成视频中"
+                              : "Rendering";
+                      return zh
+                        ? `正在通过 OASP 网关由 ${activeModelLabel} ${stageLabel}… (${elapsedSec}s)`
+                        : `${stageLabel} with ${activeModelLabel} via OASP… (${elapsedSec}s)`;
+                    })()}
                   </strong>
                   <span className={styles.renderingMeta}>
                     {isMagi

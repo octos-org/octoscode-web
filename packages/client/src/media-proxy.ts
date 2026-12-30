@@ -31,6 +31,25 @@ export interface VideoGenerateInput {
   signal?: AbortSignal;
 }
 
+export type VideoJobStatus =
+  "queued" | "running" | "downloading" | "completed" | "failed" | "cancelled";
+
+export interface VideoJobRecord {
+  id: string;
+  owner_user_id: string;
+  model: string;
+  title: string;
+  prompt: string;
+  tier: string;
+  seconds: number;
+  status: VideoJobStatus;
+  oasp_task_id?: string | null;
+  video?: VideoRecord | null;
+  error?: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
 export interface VideoRecord {
   id: string;
   title: string;
@@ -172,6 +191,10 @@ export interface MediaProxyCommands {
   deletePodcast: (id: string, signal?: AbortSignal) => Promise<void>;
   listVideos: (signal?: AbortSignal) => Promise<VideoRecord[]>;
   generateVideo: (input: VideoGenerateInput) => Promise<VideoRecord>;
+  startVideoJob: (input: VideoGenerateInput) => Promise<VideoJobRecord>;
+  listVideoJobs: (signal?: AbortSignal) => Promise<VideoJobRecord[]>;
+  getVideoJob: (id: string, signal?: AbortSignal) => Promise<VideoJobRecord>;
+  cancelVideoJob: (id: string, signal?: AbortSignal) => Promise<VideoJobRecord>;
   deleteVideo: (id: string, signal?: AbortSignal) => Promise<void>;
   fetchMediaBlob: (handle: string, signal?: AbortSignal) => Promise<Blob>;
 }
@@ -350,19 +373,61 @@ export function createMediaProxyCommands(options: {
           ...(signal ? { signal } : {}),
         },
       );
-      if (!data.video)
-        throw new Error("Server did not return generated video");
+      if (!data.video) throw new Error("Server did not return generated video");
       return data.video;
     },
 
-    async deleteVideo(id, signal) {
-      await requestJson<{ ok?: boolean }>(
-        `videos/${encodeURIComponent(id)}`,
+    async startVideoJob({ signal, ...body }) {
+      const data = await requestJson<{ job?: VideoJobRecord }>("videos/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        ...(signal ? { signal } : {}),
+      });
+      if (!data.job) throw new Error("Server did not return video job");
+      return data.job;
+    },
+
+    async listVideoJobs(signal) {
+      const data = await requestJson<{ jobs?: VideoJobRecord[] }>(
+        "videos/jobs",
+        {
+          method: "GET",
+          ...(signal ? { signal } : {}),
+        },
+      );
+      return Array.isArray(data.jobs) ? data.jobs : [];
+    },
+
+    async getVideoJob(id, signal) {
+      const data = await requestJson<{ job?: VideoJobRecord }>(
+        `videos/jobs/${encodeURIComponent(id)}`,
+        {
+          method: "GET",
+          ...(signal ? { signal } : {}),
+        },
+      );
+      if (!data.job) throw new Error("Server did not return video job");
+      return data.job;
+    },
+
+    async cancelVideoJob(id, signal) {
+      const data = await requestJson<{ job?: VideoJobRecord }>(
+        `videos/jobs/${encodeURIComponent(id)}`,
         {
           method: "DELETE",
           ...(signal ? { signal } : {}),
         },
       );
+      if (!data.job) throw new Error("Server did not return cancelled job");
+      return data.job;
+    },
+
+    async deleteVideo(id, signal) {
+      await requestJson<{ ok?: boolean }>(`videos/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        ...(signal ? { signal } : {}),
+      });
     },
 
     async fetchMediaBlob(handle, signal) {

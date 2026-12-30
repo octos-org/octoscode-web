@@ -1,72 +1,25 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { waitingFeedback } from "./waiting-feedback.ts";
 
-describe("waitingFeedback", () => {
-  it("stays calm without connection warning while multi-step work is progressing", () => {
-    const result = waitingFeedback({
-      activityLabel: "Thinking…",
-      turnStarting: false,
-      elapsedMs: 180_000,
-      silentMs: 4_000,
-      hasProgress: true,
-    });
-    expect(result).toEqual({
-      phase: "Thinking…",
-      elapsedSeconds: 180,
-      stalled: false,
-    });
-  });
+const first = "Waiting for the model’s first response";
+const starting = "Waiting for the server to accept this turn";
 
-  it("does not mislabel mid-turn Working… as waiting for first response after progress", () => {
-    const result = waitingFeedback({
-      activityLabel: "Working…",
-      turnStarting: false,
-      elapsedMs: 45_000,
-      silentMs: 2_000,
-      hasProgress: true,
+it.each([
+  ["Thinking…", 180, 4, true, false, "Thinking…"],
+  ["Working…", 45, 2, true, false, "Working…"],
+  ["Working…", 95, 95, false, true, first],
+  ["Starting…", 25, 25, false, true, starting],
+  ["Running workflow_run…", 431, 240, true, false, "Running workflow_run…"],
+] as const)(
+  "%s after %i seconds with %i seconds of silence",
+  (activityLabel, elapsedSeconds, silence, hasProgress, stalled, phase) => {
+    const feedback = waitingFeedback({
+      activityLabel,
+      turnStarting: activityLabel === "Starting…",
+      elapsedMs: elapsedSeconds * 1000,
+      silentMs: silence * 1000,
+      hasProgress,
     });
-    expect(result?.phase).toBe("Working…");
-    expect(result?.stalled).toBe(false);
-  });
-
-  it("marks stalled only after genuine silence or unaccepted turn start", () => {
-    expect(
-      waitingFeedback({
-        activityLabel: "Working…",
-        turnStarting: false,
-        elapsedMs: 95_000,
-        silentMs: 95_000,
-        hasProgress: false,
-      }),
-    ).toEqual({
-      phase: "Waiting for the model’s first response",
-      elapsedSeconds: 95,
-      stalled: true,
-    });
-
-    expect(
-      waitingFeedback({
-        activityLabel: "Starting…",
-        turnStarting: true,
-        elapsedMs: 25_000,
-        silentMs: 25_000,
-        hasProgress: false,
-      })?.stalled,
-    ).toBe(true);
-  });
-
-  it("does not falsely alarm during multi-minute workflow_run execution", () => {
-    const result = waitingFeedback({
-      activityLabel: "Running workflow_run…",
-      turnStarting: false,
-      elapsedMs: 431_000,
-      silentMs: 240_000,
-      hasProgress: true,
-    });
-    expect(result).toEqual({
-      phase: "Running workflow_run…",
-      elapsedSeconds: 431,
-      stalled: false,
-    });
-  });
-});
+    expect(feedback).toEqual({ phase, elapsedSeconds, stalled });
+  },
+);

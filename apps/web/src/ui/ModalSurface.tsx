@@ -8,10 +8,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-interface ModalSurfaceProps {
+interface ModalSurfaceOptions {
   backdropClassName: string;
   dialogClassName: string;
-  labelledBy: string;
   describedBy?: string;
   busy?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
@@ -32,6 +31,12 @@ interface ModalSurfaceProps {
   children: ReactNode;
 }
 
+type ModalSurfaceProps = ModalSurfaceOptions &
+  (
+    | { labelledBy: string; label?: never }
+    | { label: string; labelledBy?: never }
+  );
+
 const FOCUSABLE = [
   "a[href]",
   "button:not([disabled])",
@@ -51,6 +56,7 @@ const modalStack: HTMLDivElement[] = [];
 export function ModalSurface({
   backdropClassName,
   dialogClassName,
+  label,
   labelledBy,
   describedBy,
   busy,
@@ -243,6 +249,7 @@ export function ModalSurface({
         role="dialog"
         aria-modal="true"
         {...(busy === undefined ? {} : { "aria-busy": busy })}
+        aria-label={label}
         aria-labelledby={labelledBy}
         {...(describedBy ? { "aria-describedby": describedBy } : {})}
         tabIndex={-1}

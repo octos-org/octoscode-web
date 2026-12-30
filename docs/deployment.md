@@ -50,8 +50,8 @@ repeats all checks, Chromium product tests, and the checksummed pinned-Core
 runtime smoke, builds with the tag and commit, then passes the exact archive to
 a separate publish job. The publish job produces GitHub build-provenance
 attestations and refuses to replace an existing release. It publishes
-`octospace-<tag>.tar.gz` and its SHA-256 file. A tag is the release
-identity; moving release tags is unsupported.
+`octospace-<tag>.tar.gz` and its SHA-256 file. A tag is the release identity;
+moving release tags is unsupported.
 
 An automatic main-branch deployment must also identify its build. Pass the
 checked-out commit into the build process, including through a container's
@@ -208,9 +208,9 @@ A Workspace/Profile-attested `session/list({cwd})` response supplies that
 Workspace's Session history to the sidebar. Older or unscoped responses fall
 back to tab-confirmed references only. Core rc.9 can lose the target Profile on
 an unscoped/admin known-path list and scan `_main` instead, without reporting
-the effective scope; OctoSpace rejects those rows rather than placing them
-under the wrong Workspace. This is not a server-wide Workspace catalog. The
-remaining contract work is tracked in
+the effective scope; OctoSpace rejects those rows rather than placing them under
+the wrong Workspace. This is not a server-wide Workspace catalog. The remaining
+contract work is tracked in
 [octos#2146](https://github.com/octos-org/octos/issues/2146).
 
 Connection storage writes only the server endpoint to `localStorage`. Display
@@ -288,9 +288,9 @@ in the static deployment and are therefore unaffected. Rolling back from 1.0 to
 v0.22 removes Chat mode from the page; chats and their files stay on the server.
 To keep 1.0 and hide Chat in one browser only, that browser can opt out instead
 ([Turn Chat mode off](getting-started.md#turn-chat-mode-off)). A deployment is
-healthy when `index.html`, one hashed asset, and `octospace-build.json`
-return successfully and a browser can complete capability negotiation with its
-target Octos server.
+healthy when `index.html`, one hashed asset, and `octospace-build.json` return
+successfully and a browser can complete capability negotiation with its target
+Octos server.
 
 ### Swarm workspace
 

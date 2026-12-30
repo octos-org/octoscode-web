@@ -15,7 +15,10 @@ import type { NotebookController } from "./use-notebook.ts";
 import styles from "./NotebookGuide.module.css";
 
 interface NotebookGuideProps {
-  notebook: NotebookController;
+  notebook: Pick<
+    NotebookController,
+    "sources" | "canWrite" | "busy" | "groundingMode" | "addFiles"
+  >;
   language: "en" | "zh";
   onAskQuestion: (prompt: string) => void;
   onGeneratePreset: (preset: StudioPreset) => void;

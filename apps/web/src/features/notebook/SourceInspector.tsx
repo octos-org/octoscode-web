@@ -46,7 +46,10 @@ const SandboxPreview = lazy(() =>
 
 interface SourceInspectorProps {
   source: NotebookSourceRecord;
-  notebook: NotebookController;
+  notebook: Pick<
+    NotebookController,
+    "canWrite" | "busy" | "readSourceChunks" | "updateSource" | "removeSource"
+  >;
   access?: AttachmentAccess | null | undefined;
   onOpenWorkspaceFile?: ((path: string) => void) | undefined;
   onClose: () => void;
@@ -125,11 +128,11 @@ export function SourceInspector({
   const docKind = sourceDocumentKind(source);
   const canOpenFullscreenBlob = Boolean(
     docKind &&
-      access &&
-      (source.file_handle ||
-        (source.workspace_path &&
-          access.downloadWorkspaceFile &&
-          access.workspacePathAvailable?.(source.workspace_path))),
+    access &&
+    (source.file_handle ||
+      (source.workspace_path &&
+        access.downloadWorkspaceFile &&
+        access.workspacePathAvailable?.(source.workspace_path))),
   );
 
   useEffect(() => {
@@ -177,7 +180,13 @@ export function SourceInspector({
       active = false;
       controller.abort();
     };
-  }, [access, docKind, fullscreenOpen, source.file_handle, source.workspace_path]);
+  }, [
+    access,
+    docKind,
+    fullscreenOpen,
+    source.file_handle,
+    source.workspace_path,
+  ]);
 
   const readSourceChunks = notebook.readSourceChunks;
   useEffect(() => {
@@ -457,11 +466,7 @@ export function SourceInspector({
                   tocScopeId={`src-fs-${source.id}`}
                 />
               ) : docKind === "pdf" && sourceBlob ? (
-                <PdfPreview
-                  blob={sourceBlob}
-                  name={source.title}
-                  fullScreen
-                />
+                <PdfPreview blob={sourceBlob} name={source.title} fullScreen />
               ) : docKind === "html" && sourceBlob ? (
                 <SandboxPreview
                   blob={sourceBlob}

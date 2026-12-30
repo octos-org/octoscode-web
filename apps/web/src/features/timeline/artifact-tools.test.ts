@@ -77,9 +77,9 @@ describe("isDeliverableArtifactPath", () => {
     expect(isDeliverableArtifactPath("scripts/build.sh")).toBe(false);
     expect(isDeliverableArtifactPath(".octos/tmp/report.md")).toBe(false);
 
-    expect(isDeliverableArtifactPath("deck.pptx", "/Users/alice/notebook")).toBe(
-      true,
-    );
+    expect(
+      isDeliverableArtifactPath("deck.pptx", "/Users/alice/notebook"),
+    ).toBe(true);
     expect(isDeliverableArtifactPath("research/report.md")).toBe(true);
     expect(isDeliverableArtifactPath("site/index.html")).toBe(true);
     expect(isDeliverableArtifactPath("summary.pdf")).toBe(true);

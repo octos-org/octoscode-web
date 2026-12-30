@@ -214,8 +214,7 @@ export function commitDraftTransaction(
   const nextSessionId =
     result.sessionId !== undefined ? result.sessionId : pending.base.sessionId;
   const prevContent = pending.base.content.trim();
-  const changed =
-    Boolean(prevContent) && prevContent !== nextContent.trim();
+  const changed = Boolean(prevContent) && prevContent !== nextContent.trim();
   const undoStack = changed
     ? [pending.base.content, ...state.undoStack].slice(0, MAX_UNDO_DEPTH)
     : state.undoStack;

@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { ComposerInput } from "./ComposerInput.tsx";
 
+const noop = () => undefined;
+const followUpSuggestion = "有没有研究过纽约时报记者的家庭背景？";
 const baseProps = {
+  followUpSuggestion,
   recordKey: "ses-1",
   value: "",
   disabled: false,
@@ -10,37 +13,23 @@ const baseProps = {
   paletteId: "pal",
   commandCount: 0,
   selectedCommandId: undefined,
-  onChange: () => {},
-  onCommandMove: () => {},
-  onCommandDismiss: () => {},
-  onSubmit: () => {},
-  onInterrupt: () => {},
+  onChange: noop,
+  onCommandMove: noop,
+  onCommandDismiss: noop,
+  onSubmit: noop,
+  onInterrupt: noop,
 };
 
-describe("ComposerInput follow-up ghost prompt", () => {
-  it("shows follow-up suggestion as placeholder and Tab hint when draft is empty", () => {
+it.each(["", "我自己的问题"])(
+  "offers a follow-up only before typing %s",
+  (value) => {
     const html = renderToStaticMarkup(
-      <ComposerInput
-        {...baseProps}
-        followUpSuggestion="有没有研究过纽约时报记者的家庭背景？"
-      />,
+      <ComposerInput {...baseProps} value={value} />,
     );
-    expect(html).toContain(
-      'placeholder="有没有研究过纽约时报记者的家庭背景？"',
-    );
-    expect(html).toContain("<kbd>Tab</kbd>");
-    expect(html).toContain("Use follow-up suggestion");
-  });
-
-  it("hides follow-up suggestion and Tab hint as soon as the user types anything", () => {
-    const html = renderToStaticMarkup(
-      <ComposerInput
-        {...baseProps}
-        value="我自己的问题"
-        followUpSuggestion="有没有研究过纽约时报记者的家庭背景？"
-      />,
-    );
-    expect(html).toContain('placeholder="Message Octos"');
-    expect(html).not.toContain("<kbd>Tab</kbd>");
-  });
-});
+    const hint = value === "";
+    const shown = hint ? followUpSuggestion : baseProps.placeholder;
+    expect(html).toContain('placeholder="' + shown + '"');
+    expect(html.includes("<kbd>Tab</kbd>")).toBe(hint);
+    expect(html.includes("Use follow-up suggestion")).toBe(hint);
+  },
+);

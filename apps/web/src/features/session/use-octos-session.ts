@@ -2136,16 +2136,18 @@ export function useOctosSession({
           activeProfileIdRef.current().trim() ||
           authority.config.profileId.trim();
         const resolvedCwd = cwd.trim() || authority.config.cwd.trim();
-        const existing = recordManager.records().find(
-          (record) =>
-            !record.closed &&
-            record.scope.sessionId === sessionId &&
-            record.scope.endpoint === authority.config.endpoint &&
-            record.scope.authorityEpoch === authEpochRef.current &&
-            (!resolvedCwd || record.scope.workspaceRoot === resolvedCwd) &&
-            (!resolvedProfileId ||
-              record.scope.profileId === resolvedProfileId),
-        );
+        const existing = recordManager
+          .records()
+          .find(
+            (record) =>
+              !record.closed &&
+              record.scope.sessionId === sessionId &&
+              record.scope.endpoint === authority.config.endpoint &&
+              record.scope.authorityEpoch === authEpochRef.current &&
+              (!resolvedCwd || record.scope.workspaceRoot === resolvedCwd) &&
+              (!resolvedProfileId ||
+                record.scope.profileId === resolvedProfileId),
+          );
         if (
           existing &&
           existing.runtime.currentAuthority()?.client === client &&
@@ -2175,13 +2177,15 @@ export function useOctosSession({
         const authority = activeRuntime.currentAuthority();
         if (!authority) return null;
         return (
-          recordManager.records().find(
-            (record) =>
-              !record.closed &&
-              record.scope.sessionId === sessionId &&
-              record.scope.endpoint === authority.config.endpoint &&
-              record.scope.authorityEpoch === authEpochRef.current,
-          ) ?? null
+          recordManager
+            .records()
+            .find(
+              (record) =>
+                !record.closed &&
+                record.scope.sessionId === sessionId &&
+                record.scope.endpoint === authority.config.endpoint &&
+                record.scope.authorityEpoch === authEpochRef.current,
+            ) ?? null
         );
       },
       subscribe: (listener) => {

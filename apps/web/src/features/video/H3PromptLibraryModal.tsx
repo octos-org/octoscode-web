@@ -40,10 +40,7 @@ const CATEGORY_LABELS: Record<H3PromptCategory, { zh: string; en: string }> = {
   drama: { zh: "剧情与纪实", en: "Drama & Doc" },
 };
 
-function pacingLabel(
-  pacing: H3PromptTemplate["pacing"],
-  zh: boolean,
-): string {
+function pacingLabel(pacing: H3PromptTemplate["pacing"], zh: boolean): string {
   if (pacing === "single_take") return zh ? "一镜到底" : "Single take";
   if (pacing === "fast_cuts") return zh ? "卡点快切" : "Fast cuts";
   return zh ? "多镜头分镜" : "Multi-shot";

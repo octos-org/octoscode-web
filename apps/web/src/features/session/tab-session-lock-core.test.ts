@@ -1,61 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   createTabLockController,
   tabLockName,
-  type LockHandleLike,
   type TabLockState,
 } from "./tab-session-lock-core.ts";
 
-/**
- * Hand-rolled navigator.locks shim. Holds are tracked per name; the
- * stored resolve() simulates both voluntary release and a steal from
- * another tab (which resolves the holder's pending request).
- */
-function installShim() {
-  const holds = new Map<string, () => void>();
-  const request = vi.fn(
-    (
-      name: string,
-      options: { ifAvailable?: boolean; steal?: boolean },
-      callback: (lock: LockHandleLike | null) => Promise<void> | void,
-    ): Promise<unknown> => {
-      if (options.steal) {
-        holds.get(name)?.();
-        holds.delete(name);
-      } else if (holds.has(name)) {
-        // ifAvailable and already held elsewhere.
-        return Promise.resolve(callback(null));
-      }
-      return new Promise<void>((resolve) => {
-        const handle: LockHandleLike = { name };
-        // The real API invokes the callback immediately upon acquisition.
-        const outcome = callback(handle);
-        const releaseOnce = () => {
-          if (!holds.has(name)) return;
-          holds.delete(name);
-          resolve();
-        };
-        holds.set(name, releaseOnce);
-        if (outcome && typeof outcome.then === "function") {
-          void outcome.then(releaseOnce, releaseOnce);
-        } else {
-          releaseOnce();
-        }
-      });
-    },
-  );
-  return {
-    request,
-    holds,
-    stealFrom: (name: string) => {
-      holds.get(name)?.();
-      holds.delete(name);
-    },
-    releaseVia: (name: string) => {
-      holds.get(name)?.();
-    },
-  };
-}
+import { deferred } from "../../test-fixtures/deferred.ts";
 
 function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -93,20 +43,25 @@ describe("tab-session-lock-core", () => {
   });
 
   it("becomes owner on a free lock, flips on steal, ignores stale release", async () => {
-    const shim = installShim();
+    const key = "coding:local:other";
     const states: string[] = [];
+    // A voluntary release settles the callback. Stealing ends the request
+    // while the old callback still holds the lock, just like navigator.locks.
+    const stolen = deferred<void>();
     const controller = createTabLockController(
       (state) => states.push(state.kind),
-      shim.request,
+      (name, _, granted) => {
+        expect(name).toBe(tabLockName(key));
+        return Promise.race([granted({ name }), stolen.promise]);
+      },
     );
-    const key = "coding:local:other";
 
     controller.acquire(key, false);
     await flush();
     expect(states).toEqual(["owner"]);
 
     // Another tab steals → our hold resolves with generation current.
-    shim.stealFrom(tabLockName(key));
+    stolen.resolve(undefined);
     await flush();
     expect(states).toEqual(["owner", "held-elsewhere"]);
 

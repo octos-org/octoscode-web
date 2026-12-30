@@ -86,14 +86,8 @@ function computePosition(
       break;
   }
 
-  left = Math.max(
-    VIEWPORT_PAD,
-    Math.min(left, vw - tipWidth - VIEWPORT_PAD),
-  );
-  top = Math.max(
-    VIEWPORT_PAD,
-    Math.min(top, vh - tipHeight - VIEWPORT_PAD),
-  );
+  left = Math.max(VIEWPORT_PAD, Math.min(left, vw - tipWidth - VIEWPORT_PAD));
+  top = Math.max(VIEWPORT_PAD, Math.min(top, vh - tipHeight - VIEWPORT_PAD));
   return { left: Math.round(left), top: Math.round(top), side };
 }
 
@@ -186,7 +180,10 @@ export function GlobalTooltip() {
     const onFocusIn = (event: FocusEvent) => {
       const anchor = findTipAnchor(event.target);
       if (!anchor) return;
-      if (typeof anchor.matches === "function" && anchor.matches(":focus-visible")) {
+      if (
+        typeof anchor.matches === "function" &&
+        anchor.matches(":focus-visible")
+      ) {
         scheduleShow(anchor, true);
       }
     };

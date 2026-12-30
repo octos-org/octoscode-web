@@ -2,20 +2,14 @@ import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import { describe, expect, it } from "vitest";
 import { DisplayPreferencesStore } from "./model.ts";
 import * as B from "./preferences-bundle.ts";
-import { myTemplateScope, type MyTemplate } from "../templates/my-templates.ts";
+import { myTemplateScope } from "../templates/my-templates.ts";
 
-class QuotaLimitedStorage extends MemoryStorage {
-  override setItem(key: string, value: string) {
-    if (key.includes("dsw-theme")) throw new Error("quota");
-    super.setItem(key, value);
-  }
-}
-
+import {
+  account as acct,
+  weekly as tpl,
+  QuotaLimitedStorage,
+} from "../../test-fixtures/preferences.ts";
 const d = new DisplayPreferencesStore().getSavedDisplay();
-const tpl: MyTemplate = JSON.parse(
-  '{"id":"t1","name":"Weekly","prompt":"Sum","materials":"","access":"read","network":"none","mode":"code","createdAt":1}',
-);
-const acct = { endpoint: "http://127.0.0.1:50080", principal: "secret-alice" };
 const sc = { favorites: [], recent: [] };
 const ws = myTemplateScope(acct.endpoint, acct.principal, "/srv/a");
 

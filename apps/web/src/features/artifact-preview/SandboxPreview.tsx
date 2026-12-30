@@ -105,10 +105,7 @@ export function SandboxPreview({
               ? t("Interactive sandbox (offline)")
               : t("Static preview (scripts disabled)")}
           </span>
-          <button
-            type="button"
-            onClick={() => setInteractive(!interactive)}
-          >
+          <button type="button" onClick={() => setInteractive(!interactive)}>
             {activeInteractive
               ? t("Switch to static preview")
               : t("Enable interactive mode")}

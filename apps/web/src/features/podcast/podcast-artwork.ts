@@ -27,9 +27,7 @@ export function cleanEpisodeTitle(raw: string): string {
   return cleaned || raw.trim();
 }
 
-export function episodeLanguageTag(
-  ep: PodcastRecord,
-): "zh" | "en" {
+export function episodeLanguageTag(ep: PodcastRecord): "zh" | "en" {
   const sample = ep.turns.map((t) => t.text).join(" ") || ep.title;
   return /[\u4e00-\u9fff]/.test(sample) ? "zh" : "en";
 }
@@ -58,7 +56,10 @@ export function formatEpisodeDate(epochSec: number, zh: boolean): string {
     : date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-export function hostInitial(name: string | null | undefined, fallback: string): string {
+export function hostInitial(
+  name: string | null | undefined,
+  fallback: string,
+): string {
   const clean = (name ?? "").trim();
   if (!clean) return fallback;
   return Array.from(clean)[0]!.toUpperCase();
@@ -103,7 +104,9 @@ export function estimateTurnTimestamps(
   });
 }
 
-export function formatTurnsToScript(turns: readonly PodcastTurnInput[]): string {
+export function formatTurnsToScript(
+  turns: readonly PodcastTurnInput[],
+): string {
   return turns
     .map((t, idx) => {
       const tag =

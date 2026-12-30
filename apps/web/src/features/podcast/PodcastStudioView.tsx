@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 import type {
   PodcastRecord,
@@ -110,35 +117,41 @@ const REFINE_CHIPS = [
     labelZh: "更口语自然",
     labelEn: "More conversational",
     promptZh: "把台词改得更像真人播客闲聊，口语自然、少书面腔，有接话互动感。",
-    promptEn: "Make the dialogue sound more natural and conversational, like two real podcast hosts riffing with lively back-and-forth.",
+    promptEn:
+      "Make the dialogue sound more natural and conversational, like two real podcast hosts riffing with lively back-and-forth.",
   },
   {
     id: "expand",
     labelZh: "扩写到 6 轮深聊",
     labelEn: "Expand to 6 turns",
     promptZh: "把对话扩展到 6 轮，补充更具体的细节追问和观点延伸。",
-    promptEn: "Expand the dialogue to 6 alternating turns with deeper follow-up questions and concrete takeaways.",
+    promptEn:
+      "Expand the dialogue to 6 alternating turns with deeper follow-up questions and concrete takeaways.",
   },
   {
     id: "tighter",
     labelZh: "更精炼（30秒内）",
     labelEn: "Tighter (<30s)",
     promptZh: "精简压缩为 4 轮以内，每轮一句直击重点，适合 30 秒内快速听完。",
-    promptEn: "Tighten into 4 crisp turns max, one punchy sentence per turn for a fast sub-30-second listen.",
+    promptEn:
+      "Tighten into 4 crisp turns max, one punchy sentence per turn for a fast sub-30-second listen.",
   },
   {
     id: "debate",
     labelZh: "增加观点交锋",
     labelEn: "Sharper debate",
-    promptZh: "让主持人 B 多提出犀利反问或不同角度的质疑，主持人 A 给出具体回应，更有张力。",
-    promptEn: "Make Host B push back with a sharper counterpoint or skeptical question so the conversation has real tension.",
+    promptZh:
+      "让主持人 B 多提出犀利反问或不同角度的质疑，主持人 A 给出具体回应，更有张力。",
+    promptEn:
+      "Make Host B push back with a sharper counterpoint or skeptical question so the conversation has real tension.",
   },
   {
     id: "outro",
     labelZh: "加一句金句收尾",
     labelEn: "Punchy closing line",
     promptZh: "保留核心信息，在最后一轮加入一句有记忆点的总结金句收尾。",
-    promptEn: "Keep the core points and finish the final turn with a memorable, punchy closing takeaway.",
+    promptEn:
+      "Keep the core points and finish the final turn with a memorable, punchy closing takeaway.",
   },
 ] as const;
 
@@ -599,9 +612,7 @@ export function PodcastStudioView({
     ) {
       if (studioAgent.sessionId || draftTx.committed.sessionId) {
         studioAgent.resetConversation();
-        setDraftTx((cur) =>
-          updateCommittedDraft(cur, { sessionId: null }),
-        );
+        setDraftTx((cur) => updateCommittedDraft(cur, { sessionId: null }));
       }
       return;
     }
@@ -631,7 +642,13 @@ export function PodcastStudioView({
       sessionId: studioAgent.sessionId ?? draftTx.committed.sessionId,
     };
     writeScopedStudioDraft(draftScope, nextCommitted);
-  }, [activeScopeKey, draftScope, draftTx.committed, draftTx.pending, studioAgent.sessionId]);
+  }, [
+    activeScopeKey,
+    draftScope,
+    draftTx.committed,
+    draftTx.pending,
+    studioAgent.sessionId,
+  ]);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -729,7 +746,7 @@ export function PodcastStudioView({
           ? "Network access is BLOCKED by the user's permission mode. Do NOT call workflow_run, web_search, web_fetch, or external network tools; work strictly from the provided notes, current script, and local workspace files."
           : useDeepResearch
             ? 'Deep Research mode is ENABLED: follow the `deep-research` skill and make `workflow_run` (`driver: "web-tools"`, `workflow: "deep_research"`, `next: "continue"`) your FIRST web action (do NOT run ad-hoc `web_search` or `web_fetch` loops before calling `workflow_run`). After `workflow_run` returns its synthesized findings, immediately turn those verified facts into the complete spoken two-host podcast dialogue in this same turn.'
-            : "You have full Octos tools (workspace files, memory, deep-research workflow, web search). Only invoke tools when the user explicitly asks to read workspace files/notes or research external facts (and when they ask for deep research / 深度调研, use `workflow_run` with `driver: \"web-tools\"`, `workflow: \"deep_research\"`, `next: \"continue\"`); for pure tone, pacing, humor, expansion, or wording edits on the provided script, revise directly without calling tools.";
+            : 'You have full Octos tools (workspace files, memory, deep-research workflow, web search). Only invoke tools when the user explicitly asks to read workspace files/notes or research external facts (and when they ask for deep research / 深度调研, use `workflow_run` with `driver: "web-tools"`, `workflow: "deep_research"`, `next: "continue"`); for pure tone, pacing, humor, expansion, or wording edits on the provided script, revise directly without calling tools.';
       const sections: string[] = [
         `You are the Octos Podcast Studio scriptwriter & editor. Write spoken two-host dialogue strictly in ${targetLangName}.`,
         `Hosts: Host A (${hostA}) and Host B (${hostB}). Topic: ${opts.epTitle}.`,
@@ -748,7 +765,12 @@ export function PodcastStudioView({
 
       const rawPrompt = sections.join("\n\n");
       const finalPromptText = useDeepResearch
-        ? setDraftSkill(rawPrompt, DEEP_RESEARCH_PRESET.skillName, language, true)
+        ? setDraftSkill(
+            rawPrompt,
+            DEEP_RESEARCH_PRESET.skillName,
+            language,
+            true,
+          )
         : rawPrompt;
 
       const displayLabel =
@@ -893,9 +915,7 @@ export function PodcastStudioView({
     const custom = list.filter((v) => !v.builtin);
     const preferredA = custom[0]?.id ?? list[0]!.id;
     const preferredB =
-      custom[1]?.id ??
-      list.find((v) => v.id !== preferredA)?.id ??
-      preferredA;
+      custom[1]?.id ?? list.find((v) => v.id !== preferredA)?.id ?? preferredA;
     setHostAVoice((cur) =>
       cur && list.some((v) => v.id === cur) ? cur : preferredA,
     );
@@ -998,7 +1018,9 @@ export function PodcastStudioView({
       return haystack.includes(q);
     });
     if (sortBy === "longest") {
-      return [...list].sort((a, b) => (b.duration_sec ?? 0) - (a.duration_sec ?? 0));
+      return [...list].sort(
+        (a, b) => (b.duration_sec ?? 0) - (a.duration_sec ?? 0),
+      );
     }
     return list;
   }, [podcasts, searchQuery, langFilter, sortBy]);
@@ -1067,11 +1089,7 @@ export function PodcastStudioView({
     if (!audio) return;
 
     // Toggle pause if already playing this episode and no explicit seek requested
-    if (
-      playingId === episode.id &&
-      seekToSec === undefined &&
-      !audio.paused
-    ) {
+    if (playingId === episode.id && seekToSec === undefined && !audio.paused) {
       audio.pause();
       return;
     }
@@ -1089,7 +1107,10 @@ export function PodcastStudioView({
       audio.load();
       audio.playbackRate = playbackRate;
     } else if (seekToSec !== undefined) {
-      audio.currentTime = Math.max(0, Math.min(seekToSec, audio.duration || seekToSec));
+      audio.currentTime = Math.max(
+        0,
+        Math.min(seekToSec, audio.duration || seekToSec),
+      );
       setCurrentTime(audio.currentTime);
     }
 
@@ -1287,7 +1308,10 @@ export function PodcastStudioView({
     }
   }
 
-  async function handleFineTuneSubmit(instructionText: string, shortLabel?: string) {
+  async function handleFineTuneSubmit(
+    instructionText: string,
+    shortLabel?: string,
+  ) {
     const trimmed = instructionText.trim();
     if (!trimmed || drafting || generating) return;
     const hostALabel = voices.find((v) => v.id === hostAVoice)?.name;
@@ -1299,7 +1323,10 @@ export function PodcastStudioView({
       ...(hasScript ? { currentScript: script } : {}),
       ...(autoTitle ? { stagedTitle: autoTitle } : {}),
       instruction: trimmed,
-      epTitle: title.trim() || noteContext?.title || (zh ? "定制播客" : "Custom Podcast"),
+      epTitle:
+        title.trim() ||
+        noteContext?.title ||
+        (zh ? "定制播客" : "Custom Podcast"),
       targetLang: speechLang,
       ...(hostALabel ? { hostALabel } : {}),
       ...(hostBLabel ? { hostBLabel } : {}),
@@ -1497,7 +1524,9 @@ export function PodcastStudioView({
         ? `正在执行 ${runningTool.name}${progress}`
         : `Running ${runningTool.name}${progress}`;
     } else if (studioAgent.reasoningActive) {
-      detail = zh ? "Octos 正在深度思考脚本结构…" : "Octos is thinking through the episode…";
+      detail = zh
+        ? "Octos 正在深度思考脚本结构…"
+        : "Octos is thinking through the episode…";
     } else {
       detail =
         draftLabel ||
@@ -1546,7 +1575,9 @@ export function PodcastStudioView({
       const hostALabel = voices.find((v) => v.id === hostAVoice)?.name;
       const hostBLabel = voices.find((v) => v.id === hostBVoice)?.name;
       void runLlmDraft({
-        ...(noteContext?.notes.length ? { sourceNotes: noteContext.notes } : {}),
+        ...(noteContext?.notes.length
+          ? { sourceNotes: noteContext.notes }
+          : {}),
         ...(script.trim() && !noteContext ? { currentScript: script } : {}),
         epTitle: title.trim() || noteContext?.title || "Podcast",
         targetLang: next,
@@ -1686,7 +1717,9 @@ export function PodcastStudioView({
         >
           <div className={styles.voicesDrawerHead}>
             <div>
-              <strong>{zh ? "音色库与声音克隆" : "Voice Library & Cloning"}</strong>
+              <strong>
+                {zh ? "音色库与声音克隆" : "Voice Library & Cloning"}
+              </strong>
               <p className={styles.voicesDrawerHint}>
                 {zh
                   ? "管理已克隆的自定义主持人音色，或录制/上传 5–15 秒干净人声新增音色。"
@@ -1722,7 +1755,9 @@ export function PodcastStudioView({
                           {hostInitial(v.name, "V")}
                         </span>
                         <div>
-                          <div className={styles.voiceManagerName}>★ {v.name}</div>
+                          <div className={styles.voiceManagerName}>
+                            ★ {v.name}
+                          </div>
                           <div className={styles.voiceManagerMeta}>
                             {v.lang}
                             {v.duration_sec
@@ -1756,7 +1791,9 @@ export function PodcastStudioView({
                             type="button"
                             className={styles.iconBtn}
                             aria-label={
-                              zh ? `删除音色 ${v.name}` : `Delete voice ${v.name}`
+                              zh
+                                ? `删除音色 ${v.name}`
+                                : `Delete voice ${v.name}`
                             }
                             onClick={() => setConfirmDeleteVoiceId(v.id)}
                           >
@@ -1959,7 +1996,10 @@ export function PodcastStudioView({
                 <div className={styles.episodeBody}>
                   <div className={styles.episodeMetaLine}>
                     <span className={styles.liveBadge}>
-                      <span className={styles.liveBadgeDot} aria-hidden="true" />
+                      <span
+                        className={styles.liveBadgeDot}
+                        aria-hidden="true"
+                      />
                       {livePodcastItem.phase === "synthesizing"
                         ? zh
                           ? "语音合成中"
@@ -1978,7 +2018,9 @@ export function PodcastStudioView({
                   </h3>
 
                   {livePodcastItem.detail ? (
-                    <p className={styles.liveDetail}>{livePodcastItem.detail}</p>
+                    <p className={styles.liveDetail}>
+                      {livePodcastItem.detail}
+                    </p>
                   ) : null}
 
                   <div className={styles.episodeRowFoot}>
@@ -2041,29 +2083,29 @@ export function PodcastStudioView({
               </p>
             ) : filteredPodcasts.length === 0 ? (
               livePodcastItem && podcasts.length === 0 ? null : (
-              <div className={styles.feedEmpty}>
-                <p>
-                  {podcasts.length === 0
-                    ? zh
-                      ? "还没有单集节目。点击右上角「新建单集」，或在笔记下直接点 Podcast。"
-                      : "No episodes yet. Click New Episode or launch Podcast from any Note."
-                    : zh
-                      ? "没有匹配的节目。"
-                      : "No episodes match your filter."}
-                </p>
-                {podcasts.length > 0 ? (
-                  <button
-                    type="button"
-                    className={styles.ghostBtn}
-                    onClick={() => {
-                      setSearchQuery("");
-                      setLangFilter("all");
-                    }}
-                  >
-                    {zh ? "清空筛选" : "Reset filters"}
-                  </button>
-                ) : null}
-              </div>
+                <div className={styles.feedEmpty}>
+                  <p>
+                    {podcasts.length === 0
+                      ? zh
+                        ? "还没有单集节目。点击右上角「新建单集」，或在笔记下直接点 Podcast。"
+                        : "No episodes yet. Click New Episode or launch Podcast from any Note."
+                      : zh
+                        ? "没有匹配的节目。"
+                        : "No episodes match your filter."}
+                  </p>
+                  {podcasts.length > 0 ? (
+                    <button
+                      type="button"
+                      className={styles.ghostBtn}
+                      onClick={() => {
+                        setSearchQuery("");
+                        setLangFilter("all");
+                      }}
+                    >
+                      {zh ? "清空筛选" : "Reset filters"}
+                    </button>
+                  ) : null}
+                </div>
               )
             ) : (
               filteredPodcasts.map((ep) => {
@@ -2352,11 +2394,11 @@ export function PodcastStudioView({
                 </button>
                 <div className={styles.heroContent}>
                   <div className={styles.heroEyebrow}>
-                    <span>
-                      EP {String(activeEpNumber).padStart(2, "0")}
-                    </span>
+                    <span>EP {String(activeEpNumber).padStart(2, "0")}</span>
                     <span>·</span>
-                    <span>{formatEpisodeDate(activeEpisode.created_at, zh)}</span>
+                    <span>
+                      {formatEpisodeDate(activeEpisode.created_at, zh)}
+                    </span>
                     <span>·</span>
                     <span>
                       {activeEpisode.host_a_label} &amp;{" "}
@@ -2398,7 +2440,9 @@ export function PodcastStudioView({
                             id: activeEpisode.id,
                             surface: "hero",
                           });
-                          setRenameDraft(cleanEpisodeTitle(activeEpisode.title));
+                          setRenameDraft(
+                            cleanEpisodeTitle(activeEpisode.title),
+                          );
                         }}
                       >
                         <PencilIcon size={13} />
@@ -2422,8 +2466,9 @@ export function PodcastStudioView({
                         const text = activeEpisode.turns
                           .map((turn, idx) => {
                             const who =
-                              (turn.speaker ?? "").toLowerCase().includes("b") ||
-                              idx % 2 === 1
+                              (turn.speaker ?? "")
+                                .toLowerCase()
+                                .includes("b") || idx % 2 === 1
                                 ? activeEpisode.host_b_label
                                 : activeEpisode.host_a_label;
                             return `${who}: ${turn.text}`;
@@ -2590,7 +2635,9 @@ export function PodcastStudioView({
                             <div className={styles.turnMeta}>
                               <span
                                 className={
-                                  isB ? styles.turnSpeakerB : styles.turnSpeakerA
+                                  isB
+                                    ? styles.turnSpeakerB
+                                    : styles.turnSpeakerA
                                 }
                               >
                                 {speakerLabel}
@@ -2612,562 +2659,584 @@ export function PodcastStudioView({
             /* STUDIO TAB: Script Editor + Interactive Octos Fine-Tune Composer + Pinned Generate Bar */
             <div className={styles.studioView} data-podcast-composer="root">
               <div className={styles.studioScroll}>
-              {/* Compact Cast & Language Strip (NO cluttered 9s/15s voice chips!) */}
-              <div className={styles.castStrip}>
-                <label className={styles.compactField} htmlFor={hostAId}>
-                  <span className={styles.compactLabel}>
-                    {zh ? "主持人 A" : "Host A"}
-                  </span>
-                  <select
-                    id={hostAId}
-                    className={styles.select}
-                    value={hostAVoice}
-                    disabled={generating}
-                    onChange={(e) => setHostAVoice(e.target.value)}
-                  >
-                    {voices.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name} {!v.builtin ? "★" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <button
-                  type="button"
-                  className={styles.swapBtn}
-                  disabled={generating}
-                  title={zh ? "互换主持人" : "Swap hosts"}
-                  onClick={() => {
-                    const prevA = hostAVoice;
-                    setHostAVoice(hostBVoice);
-                    setHostBVoice(prevA);
-                  }}
-                >
-                  ⇄
-                </button>
-
-                <label className={styles.compactField} htmlFor={hostBId}>
-                  <span className={styles.compactLabel}>
-                    {zh ? "主持人 B" : "Host B"}
-                  </span>
-                  <select
-                    id={hostBId}
-                    className={styles.select}
-                    value={hostBVoice}
-                    disabled={generating}
-                    onChange={(e) => setHostBVoice(e.target.value)}
-                  >
-                    {voices.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name} {!v.builtin ? "★" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className={styles.compactField} htmlFor={langId}>
-                  <span className={styles.compactLabel}>
-                    {zh ? "语种" : "Language"}
-                  </span>
-                  <select
-                    id={langId}
-                    className={styles.select}
-                    data-podcast-lang-select="studio"
-                    value={speechLang}
-                    disabled={generating}
-                    onChange={(e) =>
-                      handleLanguageChange(
-                        e.target.value as PodcastSpeechLanguage,
-                      )
-                    }
-                  >
-                    {PODCAST_LANGUAGE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {zh ? opt.labelZh : opt.labelEn}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <button
-                  type="button"
-                  className={
-                    audioSettingsOpen
-                      ? `${styles.ghostBtn} ${styles.ghostBtnActive}`
-                      : styles.ghostBtn
-                  }
-                  onClick={() => setAudioSettingsOpen((v) => !v)}
-                >
-                  {zh ? "音频参数" : "Audio"} ▾
-                </button>
-              </div>
-
-              {audioSettingsOpen ? (
-                <div className={styles.audioSettingsBar}>
-                  <label className={styles.inlineSetting} htmlFor={pauseId}>
-                    <span>{zh ? "换人停顿" : "Turn pause"}</span>
+                {/* Compact Cast & Language Strip (NO cluttered 9s/15s voice chips!) */}
+                <div className={styles.castStrip}>
+                  <label className={styles.compactField} htmlFor={hostAId}>
+                    <span className={styles.compactLabel}>
+                      {zh ? "主持人 A" : "Host A"}
+                    </span>
                     <select
-                      id={pauseId}
+                      id={hostAId}
                       className={styles.select}
-                      value={String(pauseMs)}
+                      value={hostAVoice}
                       disabled={generating}
-                      onChange={(e) => setPauseMs(Number(e.target.value))}
+                      onChange={(e) => setHostAVoice(e.target.value)}
                     >
-                      <option value="200">
-                        {zh ? "200ms · 紧凑" : "200ms · Tight"}
-                      </option>
-                      <option value="320">
-                        {zh ? "320ms · 自然" : "320ms · Natural"}
-                      </option>
-                      <option value="500">
-                        {zh ? "500ms · 从容" : "500ms · Relaxed"}
-                      </option>
+                      {voices.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} {!v.builtin ? "★" : ""}
+                        </option>
+                      ))}
                     </select>
                   </label>
-                  <label className={styles.inlineSetting} htmlFor={formatId}>
-                    <span>{zh ? "输出格式" : "Format"}</span>
-                    <select
-                      id={formatId}
-                      className={styles.select}
-                      value={responseFormat}
-                      disabled={generating}
-                      onChange={(e) =>
-                        setResponseFormat(
-                          e.target.value === "wav" ? "wav" : "mp3",
-                        )
-                      }
-                    >
-                      <option value="mp3">MP3 (160 kbps)</option>
-                      <option value="wav">WAV (Lossless)</option>
-                    </select>
-                  </label>
+
                   <button
                     type="button"
-                    className={styles.ghostBtn}
-                    onClick={() => setVoicesDrawerOpen(true)}
+                    className={styles.swapBtn}
+                    disabled={generating}
+                    title={zh ? "互换主持人" : "Swap hosts"}
+                    onClick={() => {
+                      const prevA = hostAVoice;
+                      setHostAVoice(hostBVoice);
+                      setHostBVoice(prevA);
+                    }}
                   >
-                    {zh ? "管理克隆音色…" : "Manage cloned voices…"}
+                    ⇄
                   </button>
-                </div>
-              ) : null}
 
-              {/* Episode Title */}
-              <div className={styles.field}>
-                <label htmlFor={titleId} className={styles.label}>
-                  {zh ? "单集标题" : "Episode title"}
-                </label>
-                <input
-                  id={titleId}
-                  type="text"
-                  className={styles.input}
-                  placeholder={
-                    zh
-                      ? "输入单集标题（留空则自动使用主题命名）"
-                      : "Enter episode title (optional)"
-                  }
-                  value={title}
-                  disabled={generating}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-              </div>
-
-              {/* Dialogue Script Editor */}
-              <div className={styles.field}>
-                <div className={styles.fieldHead}>
-                  <label htmlFor={scriptId} className={styles.label}>
-                    {zh
-                      ? "双人对话脚本（可直接编辑，或用下方 Octos 对话框精调）"
-                      : "Dialogue script (edit directly or fine-tune with Octos below)"}
-                  </label>
-                  <div className={styles.scriptMetaRight}>
-                    {scriptHistory.length > 0 ? (
-                      <button
-                        type="button"
-                        className={styles.undoBtn}
-                        data-podcast-undo-btn="true"
-                        disabled={drafting || generating}
-                        onClick={() =>
-                          setDraftTx((cur) => undoCommittedDraft(cur))
-                        }
-                      >
-                        {zh
-                          ? `撤销上版 (${scriptHistory.length})`
-                          : `Undo (${scriptHistory.length})`}
-                      </button>
-                    ) : null}
-                    <span className={styles.metaHint}>
-                      {noteContext
-                        ? zh
-                          ? `基于 ${noteContext.count} 条笔记 · ${parsedTurns.length} 轮`
-                          : `${noteContext.count} note(s) · ${parsedTurns.length} turns`
-                        : zh
-                          ? `${parsedTurns.length} 轮对话`
-                          : `${parsedTurns.length} turns`}
+                  <label className={styles.compactField} htmlFor={hostBId}>
+                    <span className={styles.compactLabel}>
+                      {zh ? "主持人 B" : "Host B"}
                     </span>
-                  </div>
-                </div>
-
-                {drafting ? (
-                  <div
-                    className={styles.draftingBanner}
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <span className={styles.draftingDot} aria-hidden="true" />
-                    <span className={styles.draftingText}>
-                      {(() => {
-                        const runningTool = studioAgent.activeTools.find(
-                          (tl) => !tl.done,
-                        );
-                        if (runningTool) {
-                          const detail = runningTool.progress
-                            ? ` · ${runningTool.progress}`
-                            : "";
-                          return zh
-                            ? `Octos 正在执行 ${runningTool.name}${detail}… ${draftElapsedSec}s`
-                            : `Octos running ${runningTool.name}${detail}… ${draftElapsedSec}s`;
-                        }
-                        if (studioAgent.reasoningActive) {
-                          return zh
-                            ? `Octos 正在深度思考… ${draftElapsedSec}s`
-                            : `Octos is thinking… ${draftElapsedSec}s`;
-                        }
-                        return `${
-                          draftLabel ||
-                          (zh
-                            ? "Octos 正在流式生成播客脚本…"
-                            : "Octos is streaming the podcast script…")
-                        } ${draftElapsedSec}s`;
-                      })()}
-                    </span>
-                    <button
-                      type="button"
-                      className={styles.stopMiniBtn}
-                      data-podcast-stop-btn="true"
-                      disabled={studioAgent.interrupting}
-                      onClick={studioAgent.stop}
+                    <select
+                      id={hostBId}
+                      className={styles.select}
+                      value={hostBVoice}
+                      disabled={generating}
+                      onChange={(e) => setHostBVoice(e.target.value)}
                     >
-                      {studioAgent.interrupting
-                        ? zh
-                          ? "正在停止…"
-                          : "Stopping…"
-                        : zh
-                          ? "停止"
-                          : "Stop"}
-                    </button>
-                  </div>
-                ) : null}
+                      {voices.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} {!v.builtin ? "★" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-                {studioAgent.reconnecting ? (
-                  <div className={styles.draftingBanner} role="status" aria-live="polite">
-                    <span className={styles.draftingDot} aria-hidden="true" />
-                    <span className={styles.draftingText}>
-                      {zh
-                        ? "连接中断，正在通过主会话通道自动重连并恢复当前草稿…"
-                        : "Connection dropped — reconnecting and restoring Studio session state…"}
+                  <label className={styles.compactField} htmlFor={langId}>
+                    <span className={styles.compactLabel}>
+                      {zh ? "语种" : "Language"}
                     </span>
-                  </div>
-                ) : null}
-
-                {studioAgent.turnRecovery ? (
-                  <div className={styles.approvalBar} role="alert">
-                    <span>
-                      {studioAgent.turnRecovery.phase === "checking"
-                        ? zh
-                          ? "正在向服务端确认上一轮脚本任务状态…"
-                          : "Checking server status of the interrupted Studio turn…"
-                        : studioAgent.turnRecovery.message ||
-                          (zh
-                            ? "重连后未能确认上一轮脚本任务结果。"
-                            : "Could not confirm the previous Studio turn outcome after reconnect.")}
-                    </span>
-                    <div className={styles.inlineConfirm}>
-                      <button
-                        type="button"
-                        className={styles.primaryMiniBtn}
-                        disabled={studioAgent.turnRecovery.phase === "checking"}
-                        onClick={studioAgent.retryTurnRecovery}
-                      >
-                        {zh ? "重新检查" : "Retry check"}
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.ghostBtn}
-                        onClick={studioAgent.continueWithoutTurn}
-                      >
-                        {zh ? "放弃并继续" : "Continue"}
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                <textarea
-                  id={scriptId}
-                  className={styles.scriptTextarea}
-                  rows={6}
-                  placeholder={
-                    drafting
-                      ? zh
-                        ? "正在根据所选笔记与语种生成双人对话脚本…"
-                        : "Drafting spoken two-host dialogue…"
-                      : zh
-                        ? "Host A: 开场抛出话题...\nHost B: 接话追问与延展...\n\n也可以留空，直接在下方「AI 脚本精调框」输入你想聊的主题一键生成。"
-                        : "Host A: Opening thought...\nHost B: Follow-up perspective...\n\nOr leave empty and describe a topic in the AI Fine-Tune Composer below."
-                  }
-                  value={script}
-                  disabled={generating || drafting}
-                  onChange={(e) => setScript(e.target.value)}
-                />
-
-                {!script.trim() && !drafting ? (
-                  <div className={styles.starterRow}>
-                    <span className={styles.starterHint}>
-                      {zh ? "或试试示例：" : "Or start from a sample:"}
-                    </span>
-                    {STARTER_SAMPLES.map((sample) => (
-                      <button
-                        key={sample.id}
-                        type="button"
-                        className={styles.starterLink}
-                        onClick={() => {
-                          setDraftTx((cur) =>
-                            updateCommittedDraft(
-                              cur,
-                              {
-                                title: useZhSamples
-                                  ? sample.titleZh
-                                  : sample.titleEn,
-                                content: useZhSamples
-                                  ? sample.scriptZh
-                                  : sample.scriptEn,
-                                noteContext: null,
-                              },
-                              { cancelPending: true },
-                            ),
-                          );
-                        }}
-                      >
-                        {useZhSamples ? sample.labelZh : sample.labelEn}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Interactive Octos Script Fine-Tune Composer (real OUP session + OASP + tools + memory!) */}
-              <section
-                className={styles.finetuneCard}
-                data-podcast-finetune-composer="root"
-                aria-label={zh ? "Octos 脚本精调对话框" : "Octos Script Fine-Tune Composer"}
-              >
-                <div className={styles.finetuneHead}>
-                  <span className={styles.finetuneTitle}>
-                    <SparkIcon size={13} />
-                    {zh
-                      ? "Octos 脚本精调对话框（OASP · 工具与上下文全打通）"
-                      : "Octos Script Composer (OASP · Tools & Workspace)"}
-                  </span>
-                  <div className={styles.agentToolbar}>
-                    {studioAgent.messages.length > 0 ? (
-                      <button
-                        type="button"
-                        className={styles.ghostBtn}
-                        disabled={drafting}
-                        onClick={() => {
-                          studioAgent.resetConversation();
-                        }}
-                      >
-                        {zh ? "新对话" : "New chat"}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-
-                {studioAgent.messages.length > 0 || studioAgent.activeTools.length > 0 ? (
-                  <div
-                    ref={agentThreadRef}
-                    className={styles.agentThread}
-                    data-podcast-agent-thread="true"
-                  >
-                    {studioAgent.messages.slice(-4).map((msg) => (
-                      <div
-                        key={msg.id}
-                        className={
-                          msg.role === "user"
-                            ? styles.agentMsgUser
-                            : styles.agentMsgAssistant
-                        }
-                      >
-                        <span className={styles.agentMsgRole}>
-                          {msg.role === "user" ? (zh ? "你" : "You") : "Octos"}
-                        </span>
-                        <div className={styles.agentMsgBody}>
-                          {msg.tools && msg.tools.length > 0 ? (
-                            <div className={styles.toolPills}>
-                              {msg.tools.map((tl) => (
-                                <span key={tl.id} className={styles.toolPill}>
-                                  {tl.ok ? "✓" : "!"} {tl.name}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
-                          {msg.appliedSummary ? (
-                            <span className={styles.refineTag}>
-                              ✓ {msg.appliedSummary}
-                            </span>
-                          ) : (
-                            <p className={styles.agentMsgText}>{msg.text}</p>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                    {drafting && studioAgent.activeTools.length > 0 ? (
-                      <div className={styles.toolPills}>
-                        {studioAgent.activeTools.map((tl) => (
-                          <span key={tl.id} className={styles.toolPill}>
-                            {tl.done ? (tl.ok ? "✓" : "!") : "⋯"} {tl.name}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {studioAgent.pendingApproval ? (
-                  <div className={styles.approvalBar} role="alert">
-                    <span>
-                      {zh
-                        ? `Octos 请求执行工具：${studioAgent.pendingApproval.toolName}`
-                        : `Octos requests tool approval: ${studioAgent.pendingApproval.toolName}`}
-                    </span>
-                    <div className={styles.inlineConfirm}>
-                      <button
-                        type="button"
-                        className={styles.primaryMiniBtn}
-                        onClick={() =>
-                          void studioAgent.respondApproval("approve", "session")
-                        }
-                      >
-                        {zh ? "允许本次会话" : "Allow session"}
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.ghostBtn}
-                        onClick={() =>
-                          void studioAgent.respondApproval("deny")
-                        }
-                      >
-                        {zh ? "拒绝" : "Deny"}
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-
-                <div className={styles.finetuneChips}>
-                  {REFINE_CHIPS.map((chip) => (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      className={styles.finetuneChip}
-                      data-podcast-refine-chip={chip.id}
-                      disabled={drafting || generating || (!script.trim() && !noteContext)}
-                      onClick={() =>
-                        void handleFineTuneSubmit(
-                          zh ? chip.promptZh : chip.promptEn,
-                          zh ? chip.labelZh : chip.labelEn,
+                    <select
+                      id={langId}
+                      className={styles.select}
+                      data-podcast-lang-select="studio"
+                      value={speechLang}
+                      disabled={generating}
+                      onChange={(e) =>
+                        handleLanguageChange(
+                          e.target.value as PodcastSpeechLanguage,
                         )
                       }
                     >
-                      {zh ? chip.labelZh : chip.labelEn}
-                    </button>
-                  ))}
-                </div>
+                      {PODCAST_LANGUAGE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {zh ? opt.labelZh : opt.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-                <div className={styles.finetuneComposerRow}>
-                  <textarea
-                    id={refineId}
-                    className={styles.finetuneInput}
-                    data-podcast-finetune-input="true"
-                    rows={2}
-                    placeholder={
-                      script.trim()
-                        ? zh
-                          ? "直接对 Octos 下达精调指令（支持读工作区报告/联网查证，例如：“结合 report.md 第 3 章把窦文涛的话改犀利点，扩成 6 轮”）· Enter 发送"
-                          : 'Ask Octos to refine (can read workspace files & search web, e.g. "Pull metrics from report.md and sharpen Host B") · Enter to send'
-                        : zh
-                          ? "直接告诉 Octos 想聊什么主题或引用哪个文件，一键流式生成双人播客脚本 · Enter 发送"
-                          : "Tell Octos what topic or workspace file to turn into a two-host podcast · Enter to send"
+                  <button
+                    type="button"
+                    className={
+                      audioSettingsOpen
+                        ? `${styles.ghostBtn} ${styles.ghostBtnActive}`
+                        : styles.ghostBtn
                     }
-                    value={refinePrompt}
-                    disabled={drafting || generating}
-                    onChange={(e) => setRefinePrompt(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (
-                        e.key === "Enter" &&
-                        !e.shiftKey &&
-                        !e.nativeEvent.isComposing
-                      ) {
-                        e.preventDefault();
-                        void handleFineTuneSubmit(refinePrompt);
-                      }
-                    }}
-                  />
-                  {drafting ? (
-                    <button
-                      type="button"
-                      className={styles.finetuneStopBtn}
-                      data-podcast-finetune-stop="true"
-                      disabled={studioAgent.interrupting}
-                      onClick={studioAgent.stop}
-                    >
-                      {studioAgent.interrupting
-                        ? zh
-                          ? "正在停止…"
-                          : "Stopping…"
-                        : zh
-                          ? `停止 (${draftElapsedSec}s)`
-                          : `Stop (${draftElapsedSec}s)`}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className={styles.finetuneSendBtn}
-                      data-podcast-finetune-send="true"
-                      disabled={generating || !refinePrompt.trim()}
-                      onClick={() => void handleFineTuneSubmit(refinePrompt)}
-                    >
-                      <SparkIcon size={13} />
-                      <span>
-                        {script.trim()
-                          ? zh
-                            ? "微调脚本"
-                            : "Refine"
-                          : zh
-                            ? "AI 起草"
-                            : "Draft"}
-                      </span>
-                    </button>
-                  )}
+                    onClick={() => setAudioSettingsOpen((v) => !v)}
+                  >
+                    {zh ? "音频参数" : "Audio"} ▾
+                  </button>
                 </div>
 
-                {/* Notebook-identical Composer Settings Row: Model · Effort · Permission/Network · Web Search */}
-                <StudioComposerToolbar
-                  language={language}
-                  composerConfig={composerConfig}
-                  effort={studioAgent.effort}
-                  onEffortChange={studioAgent.setEffort}
-                  permission={studioAgent.permission}
-                  permissionBusy={studioAgent.permissionBusy}
-                  permissionError={studioAgent.permissionError}
-                  onPermissionSelect={(next) =>
-                    void studioAgent.selectPermission(next)
+                {audioSettingsOpen ? (
+                  <div className={styles.audioSettingsBar}>
+                    <label className={styles.inlineSetting} htmlFor={pauseId}>
+                      <span>{zh ? "换人停顿" : "Turn pause"}</span>
+                      <select
+                        id={pauseId}
+                        className={styles.select}
+                        value={String(pauseMs)}
+                        disabled={generating}
+                        onChange={(e) => setPauseMs(Number(e.target.value))}
+                      >
+                        <option value="200">
+                          {zh ? "200ms · 紧凑" : "200ms · Tight"}
+                        </option>
+                        <option value="320">
+                          {zh ? "320ms · 自然" : "320ms · Natural"}
+                        </option>
+                        <option value="500">
+                          {zh ? "500ms · 从容" : "500ms · Relaxed"}
+                        </option>
+                      </select>
+                    </label>
+                    <label className={styles.inlineSetting} htmlFor={formatId}>
+                      <span>{zh ? "输出格式" : "Format"}</span>
+                      <select
+                        id={formatId}
+                        className={styles.select}
+                        value={responseFormat}
+                        disabled={generating}
+                        onChange={(e) =>
+                          setResponseFormat(
+                            e.target.value === "wav" ? "wav" : "mp3",
+                          )
+                        }
+                      >
+                        <option value="mp3">MP3 (160 kbps)</option>
+                        <option value="wav">WAV (Lossless)</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className={styles.ghostBtn}
+                      onClick={() => setVoicesDrawerOpen(true)}
+                    >
+                      {zh ? "管理克隆音色…" : "Manage cloned voices…"}
+                    </button>
+                  </div>
+                ) : null}
+
+                {/* Episode Title */}
+                <div className={styles.field}>
+                  <label htmlFor={titleId} className={styles.label}>
+                    {zh ? "单集标题" : "Episode title"}
+                  </label>
+                  <input
+                    id={titleId}
+                    type="text"
+                    className={styles.input}
+                    placeholder={
+                      zh
+                        ? "输入单集标题（留空则自动使用主题命名）"
+                        : "Enter episode title (optional)"
+                    }
+                    value={title}
+                    disabled={generating}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                </div>
+
+                {/* Dialogue Script Editor */}
+                <div className={styles.field}>
+                  <div className={styles.fieldHead}>
+                    <label htmlFor={scriptId} className={styles.label}>
+                      {zh
+                        ? "双人对话脚本（可直接编辑，或用下方 Octos 对话框精调）"
+                        : "Dialogue script (edit directly or fine-tune with Octos below)"}
+                    </label>
+                    <div className={styles.scriptMetaRight}>
+                      {scriptHistory.length > 0 ? (
+                        <button
+                          type="button"
+                          className={styles.undoBtn}
+                          data-podcast-undo-btn="true"
+                          disabled={drafting || generating}
+                          onClick={() =>
+                            setDraftTx((cur) => undoCommittedDraft(cur))
+                          }
+                        >
+                          {zh
+                            ? `撤销上版 (${scriptHistory.length})`
+                            : `Undo (${scriptHistory.length})`}
+                        </button>
+                      ) : null}
+                      <span className={styles.metaHint}>
+                        {noteContext
+                          ? zh
+                            ? `基于 ${noteContext.count} 条笔记 · ${parsedTurns.length} 轮`
+                            : `${noteContext.count} note(s) · ${parsedTurns.length} turns`
+                          : zh
+                            ? `${parsedTurns.length} 轮对话`
+                            : `${parsedTurns.length} turns`}
+                      </span>
+                    </div>
+                  </div>
+
+                  {drafting ? (
+                    <div
+                      className={styles.draftingBanner}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <span className={styles.draftingDot} aria-hidden="true" />
+                      <span className={styles.draftingText}>
+                        {(() => {
+                          const runningTool = studioAgent.activeTools.find(
+                            (tl) => !tl.done,
+                          );
+                          if (runningTool) {
+                            const detail = runningTool.progress
+                              ? ` · ${runningTool.progress}`
+                              : "";
+                            return zh
+                              ? `Octos 正在执行 ${runningTool.name}${detail}… ${draftElapsedSec}s`
+                              : `Octos running ${runningTool.name}${detail}… ${draftElapsedSec}s`;
+                          }
+                          if (studioAgent.reasoningActive) {
+                            return zh
+                              ? `Octos 正在深度思考… ${draftElapsedSec}s`
+                              : `Octos is thinking… ${draftElapsedSec}s`;
+                          }
+                          return `${
+                            draftLabel ||
+                            (zh
+                              ? "Octos 正在流式生成播客脚本…"
+                              : "Octos is streaming the podcast script…")
+                          } ${draftElapsedSec}s`;
+                        })()}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.stopMiniBtn}
+                        data-podcast-stop-btn="true"
+                        disabled={studioAgent.interrupting}
+                        onClick={studioAgent.stop}
+                      >
+                        {studioAgent.interrupting
+                          ? zh
+                            ? "正在停止…"
+                            : "Stopping…"
+                          : zh
+                            ? "停止"
+                            : "Stop"}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {studioAgent.reconnecting ? (
+                    <div
+                      className={styles.draftingBanner}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <span className={styles.draftingDot} aria-hidden="true" />
+                      <span className={styles.draftingText}>
+                        {zh
+                          ? "连接中断，正在通过主会话通道自动重连并恢复当前草稿…"
+                          : "Connection dropped — reconnecting and restoring Studio session state…"}
+                      </span>
+                    </div>
+                  ) : null}
+
+                  {studioAgent.turnRecovery ? (
+                    <div className={styles.approvalBar} role="alert">
+                      <span>
+                        {studioAgent.turnRecovery.phase === "checking"
+                          ? zh
+                            ? "正在向服务端确认上一轮脚本任务状态…"
+                            : "Checking server status of the interrupted Studio turn…"
+                          : studioAgent.turnRecovery.message ||
+                            (zh
+                              ? "重连后未能确认上一轮脚本任务结果。"
+                              : "Could not confirm the previous Studio turn outcome after reconnect.")}
+                      </span>
+                      <div className={styles.inlineConfirm}>
+                        <button
+                          type="button"
+                          className={styles.primaryMiniBtn}
+                          disabled={
+                            studioAgent.turnRecovery.phase === "checking"
+                          }
+                          onClick={studioAgent.retryTurnRecovery}
+                        >
+                          {zh ? "重新检查" : "Retry check"}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.ghostBtn}
+                          onClick={studioAgent.continueWithoutTurn}
+                        >
+                          {zh ? "放弃并继续" : "Continue"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <textarea
+                    id={scriptId}
+                    className={styles.scriptTextarea}
+                    rows={6}
+                    placeholder={
+                      drafting
+                        ? zh
+                          ? "正在根据所选笔记与语种生成双人对话脚本…"
+                          : "Drafting spoken two-host dialogue…"
+                        : zh
+                          ? "Host A: 开场抛出话题...\nHost B: 接话追问与延展...\n\n也可以留空，直接在下方「AI 脚本精调框」输入你想聊的主题一键生成。"
+                          : "Host A: Opening thought...\nHost B: Follow-up perspective...\n\nOr leave empty and describe a topic in the AI Fine-Tune Composer below."
+                    }
+                    value={script}
+                    disabled={generating || drafting}
+                    onChange={(e) => setScript(e.target.value)}
+                  />
+
+                  {!script.trim() && !drafting ? (
+                    <div className={styles.starterRow}>
+                      <span className={styles.starterHint}>
+                        {zh ? "或试试示例：" : "Or start from a sample:"}
+                      </span>
+                      {STARTER_SAMPLES.map((sample) => (
+                        <button
+                          key={sample.id}
+                          type="button"
+                          className={styles.starterLink}
+                          onClick={() => {
+                            setDraftTx((cur) =>
+                              updateCommittedDraft(
+                                cur,
+                                {
+                                  title: useZhSamples
+                                    ? sample.titleZh
+                                    : sample.titleEn,
+                                  content: useZhSamples
+                                    ? sample.scriptZh
+                                    : sample.scriptEn,
+                                  noteContext: null,
+                                },
+                                { cancelPending: true },
+                              ),
+                            );
+                          }}
+                        >
+                          {useZhSamples ? sample.labelZh : sample.labelEn}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Interactive Octos Script Fine-Tune Composer (real OUP session + OASP + tools + memory!) */}
+                <section
+                  className={styles.finetuneCard}
+                  data-podcast-finetune-composer="root"
+                  aria-label={
+                    zh
+                      ? "Octos 脚本精调对话框"
+                      : "Octos Script Fine-Tune Composer"
                   }
-                  deepResearch={studioAgent.deepResearch}
-                  onDeepResearchChange={studioAgent.setDeepResearch}
-                  disabled={drafting || generating}
-                />
-              </section>
+                >
+                  <div className={styles.finetuneHead}>
+                    <span className={styles.finetuneTitle}>
+                      <SparkIcon size={13} />
+                      {zh
+                        ? "Octos 脚本精调对话框（OASP · 工具与上下文全打通）"
+                        : "Octos Script Composer (OASP · Tools & Workspace)"}
+                    </span>
+                    <div className={styles.agentToolbar}>
+                      {studioAgent.messages.length > 0 ? (
+                        <button
+                          type="button"
+                          className={styles.ghostBtn}
+                          disabled={drafting}
+                          onClick={() => {
+                            studioAgent.resetConversation();
+                          }}
+                        >
+                          {zh ? "新对话" : "New chat"}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {studioAgent.messages.length > 0 ||
+                  studioAgent.activeTools.length > 0 ? (
+                    <div
+                      ref={agentThreadRef}
+                      className={styles.agentThread}
+                      data-podcast-agent-thread="true"
+                    >
+                      {studioAgent.messages.slice(-4).map((msg) => (
+                        <div
+                          key={msg.id}
+                          className={
+                            msg.role === "user"
+                              ? styles.agentMsgUser
+                              : styles.agentMsgAssistant
+                          }
+                        >
+                          <span className={styles.agentMsgRole}>
+                            {msg.role === "user"
+                              ? zh
+                                ? "你"
+                                : "You"
+                              : "Octos"}
+                          </span>
+                          <div className={styles.agentMsgBody}>
+                            {msg.tools && msg.tools.length > 0 ? (
+                              <div className={styles.toolPills}>
+                                {msg.tools.map((tl) => (
+                                  <span key={tl.id} className={styles.toolPill}>
+                                    {tl.ok ? "✓" : "!"} {tl.name}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                            {msg.appliedSummary ? (
+                              <span className={styles.refineTag}>
+                                ✓ {msg.appliedSummary}
+                              </span>
+                            ) : (
+                              <p className={styles.agentMsgText}>{msg.text}</p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      {drafting && studioAgent.activeTools.length > 0 ? (
+                        <div className={styles.toolPills}>
+                          {studioAgent.activeTools.map((tl) => (
+                            <span key={tl.id} className={styles.toolPill}>
+                              {tl.done ? (tl.ok ? "✓" : "!") : "⋯"} {tl.name}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {studioAgent.pendingApproval ? (
+                    <div className={styles.approvalBar} role="alert">
+                      <span>
+                        {zh
+                          ? `Octos 请求执行工具：${studioAgent.pendingApproval.toolName}`
+                          : `Octos requests tool approval: ${studioAgent.pendingApproval.toolName}`}
+                      </span>
+                      <div className={styles.inlineConfirm}>
+                        <button
+                          type="button"
+                          className={styles.primaryMiniBtn}
+                          onClick={() =>
+                            void studioAgent.respondApproval(
+                              "approve",
+                              "session",
+                            )
+                          }
+                        >
+                          {zh ? "允许本次会话" : "Allow session"}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.ghostBtn}
+                          onClick={() =>
+                            void studioAgent.respondApproval("deny")
+                          }
+                        >
+                          {zh ? "拒绝" : "Deny"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className={styles.finetuneChips}>
+                    {REFINE_CHIPS.map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        className={styles.finetuneChip}
+                        data-podcast-refine-chip={chip.id}
+                        disabled={
+                          drafting ||
+                          generating ||
+                          (!script.trim() && !noteContext)
+                        }
+                        onClick={() =>
+                          void handleFineTuneSubmit(
+                            zh ? chip.promptZh : chip.promptEn,
+                            zh ? chip.labelZh : chip.labelEn,
+                          )
+                        }
+                      >
+                        {zh ? chip.labelZh : chip.labelEn}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className={styles.finetuneComposerRow}>
+                    <textarea
+                      id={refineId}
+                      className={styles.finetuneInput}
+                      data-podcast-finetune-input="true"
+                      rows={2}
+                      placeholder={
+                        script.trim()
+                          ? zh
+                            ? "直接对 Octos 下达精调指令（支持读工作区报告/联网查证，例如：“结合 report.md 第 3 章把窦文涛的话改犀利点，扩成 6 轮”）· Enter 发送"
+                            : 'Ask Octos to refine (can read workspace files & search web, e.g. "Pull metrics from report.md and sharpen Host B") · Enter to send'
+                          : zh
+                            ? "直接告诉 Octos 想聊什么主题或引用哪个文件，一键流式生成双人播客脚本 · Enter 发送"
+                            : "Tell Octos what topic or workspace file to turn into a two-host podcast · Enter to send"
+                      }
+                      value={refinePrompt}
+                      disabled={drafting || generating}
+                      onChange={(e) => setRefinePrompt(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === "Enter" &&
+                          !e.shiftKey &&
+                          !e.nativeEvent.isComposing
+                        ) {
+                          e.preventDefault();
+                          void handleFineTuneSubmit(refinePrompt);
+                        }
+                      }}
+                    />
+                    {drafting ? (
+                      <button
+                        type="button"
+                        className={styles.finetuneStopBtn}
+                        data-podcast-finetune-stop="true"
+                        disabled={studioAgent.interrupting}
+                        onClick={studioAgent.stop}
+                      >
+                        {studioAgent.interrupting
+                          ? zh
+                            ? "正在停止…"
+                            : "Stopping…"
+                          : zh
+                            ? `停止 (${draftElapsedSec}s)`
+                            : `Stop (${draftElapsedSec}s)`}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.finetuneSendBtn}
+                        data-podcast-finetune-send="true"
+                        disabled={generating || !refinePrompt.trim()}
+                        onClick={() => void handleFineTuneSubmit(refinePrompt)}
+                      >
+                        <SparkIcon size={13} />
+                        <span>
+                          {script.trim()
+                            ? zh
+                              ? "微调脚本"
+                              : "Refine"
+                            : zh
+                              ? "AI 起草"
+                              : "Draft"}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Notebook-identical Composer Settings Row: Model · Effort · Permission/Network · Web Search */}
+                  <StudioComposerToolbar
+                    language={language}
+                    composerConfig={composerConfig}
+                    effort={studioAgent.effort}
+                    onEffortChange={studioAgent.setEffort}
+                    permission={studioAgent.permission}
+                    permissionBusy={studioAgent.permissionBusy}
+                    permissionError={studioAgent.permissionError}
+                    onPermissionSelect={(next) =>
+                      void studioAgent.selectPermission(next)
+                    }
+                    deepResearch={studioAgent.deepResearch}
+                    onDeepResearchChange={studioAgent.setDeepResearch}
+                    disabled={drafting || generating}
+                  />
+                </section>
               </div>
 
               {/* Pinned Bottom Synthesis Action Bar (always visible in viewport) */}
@@ -3185,9 +3254,11 @@ export function PodcastStudioView({
                     </span>
                   ) : (
                     <>
-                      {voices.find((v) => v.id === hostAVoice)?.name || "Host A"}{" "}
+                      {voices.find((v) => v.id === hostAVoice)?.name ||
+                        "Host A"}{" "}
                       &amp;{" "}
-                      {voices.find((v) => v.id === hostBVoice)?.name || "Host B"}{" "}
+                      {voices.find((v) => v.id === hostBVoice)?.name ||
+                        "Host B"}{" "}
                       · {parsedTurns.length} {zh ? "轮" : "turns"} ·{" "}
                       {responseFormat.toUpperCase()}
                     </>
@@ -3207,7 +3278,9 @@ export function PodcastStudioView({
                     type="button"
                     className={styles.generateBtn}
                     data-podcast-generate-btn="true"
-                    disabled={generating || drafting || parsedTurns.length === 0}
+                    disabled={
+                      generating || drafting || parsedTurns.length === 0
+                    }
                     onClick={() => void handleGenerate()}
                   >
                     <SparkIcon size={14} />

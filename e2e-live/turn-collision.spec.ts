@@ -1,8 +1,6 @@
-import { cwd, token, required, openWorkspace } from "./support/workspace";
+import { observeFrames } from "../e2e/turn-observers";
+import { openWorkspace, occupyTurn } from "./support/workspace";
 import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
-import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -14,46 +12,16 @@ import { expect, test } from "@playwright/test";
  * rather than claim the turn as ours, and a send that the server refuses must
  * keep the operator's text.
  */
-const holderScript = fileURLToPath(
-  new URL("./support/second-client.mjs", import.meta.url),
-);
-const corePort = required("OCTOSCODE_LIVE_CORE_PORT");
-
 test("discloses the other client's turn instead of claiming it", async ({
   page,
 }) => {
-  let holder: ChildProcess | undefined;
-  let sessionId: string | undefined;
-  let warmTurnId: string | undefined;
-  let queuedTurnId: string | undefined;
-  let occupyingTurnId: string | undefined;
-  const completed = new Set<string>();
-  page.on("websocket", (socket) => {
-    socket.on("framesent", ({ payload }) => {
-      const frame = JSON.parse(String(payload));
-      if (frame.method === "session/open") sessionId = frame.params.session_id;
-      if (
-        frame.method === "turn/start" &&
-        frame.params.input?.[0]?.text === "say ok"
-      )
-        warmTurnId = frame.params.turn_id;
-      if (
-        frame.method === "turn/start" &&
-        frame.params.input?.[0]?.text === "my queued message"
-      )
-        queuedTurnId = frame.params.turn_id;
-    });
-    socket.on("framereceived", ({ payload }) => {
-      const frame = JSON.parse(String(payload));
-      if (
-        frame.method === "projection/envelope" &&
-        frame.params.payload.type === "turn_terminal" &&
-        frame.params.payload.data.outcome === "completed"
-      )
-        completed.add(frame.params.turn_id);
-    });
-  });
-
+  let holder: ReturnType<typeof occupyTurn> | undefined;
+  const frames = observeFrames(page);
+  const limit = { timeout: 60_000 };
+  const warm = "say ok";
+  const queued = "my queued message";
+  const waitForCompletion = (prompt: string) =>
+    expect.poll(() => frames.completedPrompt(prompt), limit).toBe(true);
   try {
     await openWorkspace(page);
 
@@ -61,83 +29,42 @@ test("discloses the other client's turn instead of claiming it", async ({
     await expect(composer).toBeEnabled({ timeout: 60_000 });
 
     // Prove the isolated provider works before introducing a second client.
-    await composer.fill("say ok");
+    await composer.fill(warm);
     await page.getByRole("button", { name: "Send prompt" }).click();
 
-    await expect
-      .poll(() => Boolean(warmTurnId && completed.has(warmTurnId)), {
-        timeout: 60_000,
-      })
-      .toBe(true);
+    await waitForCompletion(warm);
+    const sessionId = frames.calls("session/open").at(-1)?.params?.session_id;
     expect(sessionId, "the browser opened its owning Session").toBeTruthy();
     const mark = (what: string) =>
       console.log(`${new Date().toISOString().slice(11, 23)} [gate] ${what}`);
     mark(`browser session id: ${sessionId}`);
 
     const strip = page.getByRole("button", { name: "Session settings" });
-    await expect(strip).toContainText("Ready", { timeout: 60_000 });
+    await expect(strip).toContainText("Ready", limit);
     // Baseline: nothing queued and nobody else in the session, so a later
     // assertion cannot pass on leftover state.
     await expect(page.getByText("1 queued")).toHaveCount(0);
     await expect(strip).not.toContainText("This session is running");
 
     // A SECOND client takes the session's only turn slot and holds it.
-    const holderEnv = {
-      ...process.env,
-      PORT: corePort,
-      TOKEN: token,
-      WS_CWD: cwd,
-    };
-    holder = spawn(process.execPath, [holderScript, "hold", sessionId!], {
-      env: holderEnv,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    holder = occupyTurn(sessionId);
     mark("holder spawned");
-    let holdingResolve: (() => void) | undefined;
-    const holding = new Promise<void>((resolve) => (holdingResolve = resolve));
-    holder.stdout?.on("data", (d) => {
-      const line = `${d}`.trimEnd();
-      console.log(`[holder] ${line}`);
-      const holdingTurn = /HOLDING turn ([0-9a-f-]+)/.exec(line);
-      if (holdingTurn) {
-        occupyingTurnId = holdingTurn[1];
-        holdingResolve?.();
-      }
-    });
-    holder.stderr?.on("data", (d) => console.log(`[holder!] ${d}`.trimEnd()));
-
     // Do not assert until the other client's turn actually EXISTS: without
     // this the disclosure checks can pass against a stale screen before the
     // holder has started anything, which is a green test proving nothing.
-    await Promise.race([
-      holding,
-      new Promise((_, reject) =>
-        setTimeout(
-          () => reject(new Error("holder never reported HOLDING")),
-          60_000,
-        ),
-      ),
-    ]);
+    const { held } = holder;
+    await expect.poll(held, limit).toBeTruthy();
+    const occupyingTurnId = held();
     mark("other client is holding the turn");
 
     // 1. The broadcast identifies the live turn without naming its sender. Don't
     //    present the turn as this browser's own.
-    await expect(strip).toContainText("This session is running", {
-      timeout: 60_000,
-    });
+    await expect(strip).toContainText("This session is running", limit);
     await expect(strip).not.toContainText("Responding");
 
     // A competing native start must disclose the same occupying UUID through
     // the typed Core contract that the browser's refusal recovery consumes.
-    const collision = await promisify(execFile)(
-      process.execPath,
-      [holderScript, "collide", sessionId!],
-      {
-        env: holderEnv,
-        timeout: 30_000,
-      },
-    );
-    const refused = JSON.parse(collision.stdout.split("COLLIDE RESULT:\n")[1]!);
+    const refused = await holder.collide();
     expect(refused.error.data).toEqual({
       kind: "turn_in_progress",
       turn_id: occupyingTurnId,
@@ -147,7 +74,7 @@ test("discloses the other client's turn instead of claiming it", async ({
     //    turn, not dispatched into a refusal and not discarded. This is the
     //    behaviour the disclosure makes legible: you can see whose turn it is
     //    and still line yours up.
-    await composer.fill("my queued message");
+    await composer.fill(queued);
     // Tab explicitly queues behind the active turn, including when Enter steers.
     await composer.press("Tab");
     await expect(page.getByText("1 queued")).toBeVisible({ timeout: 30_000 });
@@ -156,20 +83,12 @@ test("discloses the other client's turn instead of claiming it", async ({
 
     // Core cancels only this holder's turn and its tool process. Do not kill
     // host processes by command-name patterns to make a test finish.
-    holder.stdin!.write("interrupt\n");
-    await expect(page.getByText("1 queued")).toHaveCount(0, {
-      timeout: 60_000,
-    });
-    await expect
-      .poll(() => Boolean(queuedTurnId && completed.has(queuedTurnId)), {
-        timeout: 60_000,
-      })
-      .toBe(true);
+    holder.interrupt();
+    await expect(page.getByText("1 queued")).toHaveCount(0, limit);
+    await waitForCompletion(queued);
     mark("queued browser turn completed");
-    await expect(strip).not.toContainText("This session is running", {
-      timeout: 60_000,
-    });
+    await expect(strip).not.toContainText("This session is running", limit);
   } finally {
-    holder?.kill("SIGTERM");
+    holder?.close();
   }
 });

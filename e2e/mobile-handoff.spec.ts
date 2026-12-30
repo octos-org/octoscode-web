@@ -1,8 +1,14 @@
 import { postFixture, scopeSessionList } from "./fixture-controls";
-import { createServer } from "node:http";
+import { handoffReceiver } from "./wire";
 import { expect, test } from "@playwright/test";
-import { messageBox, connect, FIXTURE_ORIGIN } from "./fixture-session";
-import { observeSent } from "./turn-observers";
+import {
+  submitWithEnter,
+  messageBox,
+  connectionForm,
+  submitConnection,
+  connect,
+  handoffOrigins,
+} from "./fixture-session";
 
 const TOKEN = "workspace-browse-e2e-token";
 
@@ -13,19 +19,20 @@ test.afterEach(async ({ request }) => {
 test("desktop handoff lets a fresh phone approve work without entering folders", async ({
   browser,
   request,
+  baseURL,
 }) => {
   const folder = "/srv/fixture/Projects/octoscode-web";
   await scopeSessionList(request, folder);
   const desktop = await browser.newPage();
-  await connect(desktop, "/", TOKEN);
+  const { site, core } = await handoffOrigins(desktop, baseURL!);
+  await connect(desktop, site, TOKEN, core);
   await desktop.getByRole("button", { name: "Open folder Projects" }).click();
   await desktop
     .getByRole("button", { name: "Use folder octoscode-web" })
     .click();
   const composer = messageBox(desktop);
   await expect(composer).toBeEnabled();
-  await composer.fill("Request approval fixture");
-  await composer.press("Enter");
+  await submitWithEnter(composer, "Request approval fixture");
   const approval = desktop.getByRole("dialog", { name: "Run product checks?" });
   await expect(approval).toBeVisible();
   await desktop
@@ -36,19 +43,17 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   await desktop
     .context()
     .grantPermissions(["clipboard-read", "clipboard-write"]);
-  const link = await handoff
-    .getByRole("textbox", { name: "Phone link" })
-    .inputValue();
+  const box = handoff.getByRole("textbox", { name: "Phone link" });
+  const link = await box.inputValue();
   await handoff.getByRole("button", { name: "Copy link", exact: true }).click();
   await expect
     .poll(() => desktop.evaluate(() => navigator.clipboard.readText()))
     .toBe(link);
-  const linkBox = handoff.getByRole("textbox", { name: "Phone link" });
-  await linkBox.focus();
-  await linkBox.press("ArrowDown");
+  await box.focus();
+  await box.press("ArrowDown");
   // prettier-ignore
   await expect(desktop.getByRole("menu", { name: "Conversation actions" }),).toHaveCount(0);
-  await expect(linkBox).toBeFocused();
+  await expect(box).toBeFocused();
   expect(link).not.toContain(TOKEN);
   expect(link).not.toContain("session_id");
   const phone = await browser.newPage({
@@ -56,18 +61,18 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
     isMobile: true,
     hasTouch: true,
   });
-  const decisions = observeSent(phone, "approval/respond");
+  const { messages } = await handoffOrigins(phone, baseURL!);
   await phone.goto(link);
-  // This fixture hosts web and Core on different ports. Cross-origin links
+  // This fixture hosts Web and Core on different domains. Cross-origin links
   // cannot choose the credential destination; the user enters it manually.
   // prettier-ignore
   await expect(phone.getByLabel("Server origin")).toHaveValue(new URL(link).origin,);
   await expect(phone.getByRole("alert")).toContainText("not filled in");
-  await phone.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  const tokenField = phone.getByLabel("Access token", { exact: true });
-  await expect(tokenField).toHaveValue("");
-  await tokenField.fill(TOKEN);
-  await phone.getByRole("button", { name: "Connect", exact: true }).tap();
+  const form = connectionForm(phone);
+  await form.address.fill(core);
+  await expect(form.token).toHaveValue("");
+  await form.token.fill(TOKEN);
+  await form.connect.tap();
   await phone
     .getByRole("region", { name: /^Waiting for you/ })
     .getByRole("button", { name: /Run product checks/ })
@@ -81,12 +86,14 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   // prettier-ignore
   await expect(phoneApproval.getByRole("button", { name: /Allow for this session/ }),).toHaveCount(0);
   await phoneApproval.getByRole("button", { name: /Allow once/ }).tap();
-  await expect.poll(decisions).toEqual([
-    expect.objectContaining({
-      decision: "approve",
-      approval_scope: "request",
-    }),
-  ]);
+  await expect
+    .poll(() => messages("approval/respond"))
+    .toEqual([
+      expect.objectContaining({
+        decision: "approve",
+        approval_scope: "request",
+      }),
+    ]);
   await handoff.getByRole("button", { name: "Close", exact: true }).click();
   await expect(approval).toHaveCount(0);
   await expect(desktop.getByText("Turn complete").first()).toBeVisible();
@@ -99,24 +106,7 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
   page,
   baseURL,
 }) => {
-  // A real loopback receiver, not a route that suppresses credential traffic.
-  let receivedToken = false;
-  const receiver = createServer((_request, response) => {
-    response.writeHead(404).end();
-  });
-  receiver.on("upgrade", (request, socket) => {
-    receivedToken ||=
-      new URL(request.url!, "http://receiver.test").searchParams.get(
-        "token",
-      ) === TOKEN;
-    socket.destroy();
-  });
-  await new Promise<void>((resolve) =>
-    receiver.listen(0, "127.0.0.1", resolve),
-  );
-  const address = receiver.address();
-  if (!address || typeof address === "string")
-    throw new Error("No receiver port");
+  const receiver = await handoffReceiver(TOKEN);
   try {
     await connect(page, "/?view=remote", TOKEN);
     await expect(
@@ -125,7 +115,7 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
     const url = new URL(page.url());
     url.hash = new URLSearchParams({
       handoff: JSON.stringify({
-        endpoint: `http://127.0.0.1:${address.port}`,
+        endpoint: receiver.endpoint,
         folders: ["/srv/private"],
       }),
     }).toString();
@@ -136,32 +126,27 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
     // Soft, so a regression still reaches the check of where the token went.
     await expect.soft(page.getByLabel("Server origin")).toHaveValue(url.origin);
     await expect.soft(page.getByRole("alert")).toContainText("not filled in");
-    const tokenField = page.getByLabel("Access token", { exact: true });
+    const { token: tokenField, connect: submit } = connectionForm(page);
     await expect(tokenField).toHaveValue("");
     expect(sockets).toEqual([]);
 
     // A token pasted now goes to the origin on screen, not the link's server.
     await tokenField.fill(TOKEN);
     const opening = page.waitForEvent("websocket");
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await submit.click();
     const socket = await opening;
     // The receiver has processed the upgrade before the browser sees it close.
     await expect.poll(() => socket.isClosed()).toBe(true);
-    expect(receivedToken).toBe(false);
+    expect(receiver.receivedToken()).toBe(false);
     expect(new URL(socket.url()).host).toBe(new URL(baseURL!).host);
 
     // An operator selecting a different server must not import its paths there.
-    await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-    await tokenField.fill(TOKEN);
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await submitConnection(page, TOKEN);
     await expect(page.getByRole("alert")).toContainText("different server");
     await expect(
       page.getByRole("region", { name: "Watched folders" }),
     ).not.toContainText("/srv/private");
   } finally {
-    receiver.closeAllConnections();
-    await new Promise<void>((resolve, reject) =>
-      receiver.close((error) => (error ? reject(error) : resolve())),
-    );
+    await receiver.close();
   }
 });

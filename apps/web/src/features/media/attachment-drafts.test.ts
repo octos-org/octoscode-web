@@ -1,60 +1,19 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   MAX_UPLOAD_BYTES,
   type TurnMedia,
 } from "@octos-org/octospace-client/media";
+import { MAX_IMAGE_BYTES } from "./attachment-drafts.ts";
 import {
-  AttachmentDraftStore,
-  MAX_IMAGE_BYTES,
-  type AttachmentScope,
-  type AttachmentUploadCommands,
-} from "./attachment-drafts.ts";
-
-const scope: AttachmentScope = {
-  authorityKey: "auth-1/runtime-1",
-  sessionId: "A",
-  profileId: "p1",
-};
-const file = (name = "image.png", type = "image/png") =>
-  new File(["synthetic image bytes"], name, { type });
-function receipt(image: File, profile = "p1", marker = "uploaded"): TurnMedia {
-  return {
-    path: `up/${btoa(`${profile}/${marker}`).replace(/=/g, "")}/${image.name}`,
-    mime: image.type,
-    size_bytes: image.size,
-  };
-}
-function fixture(
-  options: {
-    scope?: AttachmentScope;
-    upload?: AttachmentUploadCommands["upload"];
-  } = {},
-) {
-  let current = true;
-  const owner = options.scope ?? scope;
-  const upload = vi.fn(
-    options.upload ?? (async (image: File) => receipt(image, owner.profileId)),
-  );
-  const commands = vi.fn(async () => ({ upload }));
-  const store = new AttachmentDraftStore({
-    scope: owner,
-    uploadAvailable: true,
-    commands,
-    isCurrent: () => current,
-  });
-  return {
-    store,
-    upload,
-    commands,
-    retire: () => {
-      current = false;
-    },
-  };
-}
+  attachments,
+  file,
+  uploaded,
+  scope,
+} from "../../test-fixtures/attachments.ts";
 
 describe("per-Session attachment drafts", () => {
   it("consumes attachments only after successful local queue admission", async () => {
-    const { store, upload, retire } = fixture();
+    const { store, upload, retire } = attachments();
     store.selectFiles([file()]);
     await store.uploadSelected();
     expect(store.submitTurn(scope, () => false)).toBe(false);
@@ -81,7 +40,7 @@ describe("per-Session attachment drafts", () => {
     expect(store.takeForTurn(scope)).toEqual(attached);
     expect(upload).toHaveBeenCalledTimes(1);
     expect(() =>
-      store.restoreUploaded([receipt(file(), "other-profile")]),
+      store.restoreUploaded([uploaded(file(), "other-profile")]),
     ).toThrow("Profile");
     retire();
     expect(() => store.restoreUploaded(attached)).toThrow("authority");
@@ -90,17 +49,17 @@ describe("per-Session attachment drafts", () => {
   it("rejects wrong-profile, arbitrary-path and mismatched-size receipts without exposing errors", async () => {
     const image = file();
     for (const result of [
-      receipt(image, "p2"),
-      { ...receipt(image), path: "/private/arbitrary.png" },
-      { ...receipt(image), size_bytes: 999 },
+      uploaded(image, "p2"),
+      { ...uploaded(image), path: "/private/arbitrary.png" },
+      { ...uploaded(image), size_bytes: 999 },
     ]) {
-      const { store } = fixture({ upload: async () => result });
+      const { store } = attachments({ upload: async () => result });
       store.selectFiles([image]);
       await store.uploadSelected();
       expect(store.getSnapshot().entries[0]!.status).toBe("error");
       expect(() => store.takeForTurn(scope)).toThrow("every selected");
     }
-    const { store } = fixture({
+    const { store } = attachments({
       upload: async () => {
         throw new Error("private-path synthetic-secret");
       },
@@ -115,11 +74,11 @@ describe("per-Session attachment drafts", () => {
 
   it("retries only the chosen attachment after a mixed batch", async () => {
     let connected = false;
-    const { store, upload } = fixture({
+    const { store, upload } = attachments({
       upload: async (image) => {
         if (!connected && image.name !== "ready.png")
           throw new Error("offline");
-        return receipt(image, scope.profileId);
+        return uploaded(image, scope.profileId);
       },
     });
     store.selectFiles(
@@ -138,7 +97,7 @@ describe("per-Session attachment drafts", () => {
   });
 
   it("refuses files over the upload size caps before they become drafts", () => {
-    const { store } = fixture();
+    const { store } = attachments();
     const sized = (name: string, type: string, bytes: number) =>
       new File([new Uint8Array(bytes)], name, { type });
     expect(

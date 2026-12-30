@@ -31,15 +31,22 @@ describe("allocateNoteContext fair water-filling budget", () => {
   it("never lets a giant first note starve subsequent shorter notes", () => {
     const giantBody = Array.from(
       { length: 250 },
-      (_, idx) => `Paragraph ${idx + 1}: Orbital radiator thermal rejection analysis.`,
+      (_, idx) =>
+        `Paragraph ${idx + 1}: Orbital radiator thermal rejection analysis.`,
     ).join("\n\n");
     const note2Body = "Note 2 key metric: 340 W/m^2 radiator flux at 300 K.";
-    const note3Body = "Note 3 conclusion: LEO eclipse cycles require 40% battery margin.";
-    const note4Body = "Note 4 takeaway: Starship launch cost below $200/kg unlocks scale.";
+    const note3Body =
+      "Note 3 conclusion: LEO eclipse cycles require 40% battery margin.";
+    const note4Body =
+      "Note 4 takeaway: Starship launch cost below $200/kg unlocks scale.";
 
     const allocation = allocateNoteContext(
       [
-        { id: "n1", title: "[Studio: Deep Research] Giant Report", markdown: giantBody },
+        {
+          id: "n1",
+          title: "[Studio: Deep Research] Giant Report",
+          markdown: giantBody,
+        },
         { id: "n2", title: "Thermal Math", markdown: note2Body },
         { id: "n3", title: "Eclipse Margin", markdown: note3Body },
         { id: "n4", title: "Launch Economics", markdown: note4Body },
@@ -72,7 +79,9 @@ describe("allocateNoteContext fair water-filling budget", () => {
     expect(allocation.slices[0]!.truncated).toBe(true);
     expect(allocation.slices[0]!.keptChars).toBeGreaterThan(2_000);
     expect(allocation.combinedMarkdown).toContain("## Note 1/4: Giant Report");
-    expect(allocation.combinedMarkdown).toContain("## Note 4/4: Launch Economics");
+    expect(allocation.combinedMarkdown).toContain(
+      "## Note 4/4: Launch Economics",
+    );
     expect(allocation.combinedMarkdown).toContain(note4Body);
   });
 
@@ -112,14 +121,22 @@ describe("planNotebookGeneration unified entry planner", () => {
     expect(
       planNotebookGeneration(
         { kind: "studio_preset", preset: DEEP_RESEARCH_PRESET },
-        { language: "zh", currentGroundingMode: "hybrid", selectedSourceIds: [] },
+        {
+          language: "zh",
+          currentGroundingMode: "hybrid",
+          selectedSourceIds: [],
+        },
       ),
     ).toEqual({ kind: "compose_research" });
 
     expect(
       planNotebookGeneration(
         { kind: "studio_preset", preset: pdfPreset },
-        { language: "en", currentGroundingMode: "hybrid", selectedSourceIds: [] },
+        {
+          language: "en",
+          currentGroundingMode: "hybrid",
+          selectedSourceIds: [],
+        },
       ),
     ).toEqual({
       kind: "insert_skill_draft",
@@ -138,7 +155,11 @@ describe("planNotebookGeneration unified entry planner", () => {
           makeNote("n2", "Finding B", "Key finding B."),
         ],
       },
-      { language: "zh", currentGroundingMode: "strict_sources", selectedSourceIds: [] },
+      {
+        language: "zh",
+        currentGroundingMode: "strict_sources",
+        selectedSourceIds: [],
+      },
     );
     expect(notePlan.kind).toBe("submit_chat_turn");
     if (notePlan.kind === "submit_chat_turn") {
@@ -156,7 +177,11 @@ describe("planNotebookGeneration unified entry planner", () => {
         preset: pptxPreset,
         notes: [makeNote("n1", "Q4 Metrics", "ARR grew 3x.")],
       },
-      { language: "en", currentGroundingMode: "hybrid", selectedSourceIds: ["s1"] },
+      {
+        language: "en",
+        currentGroundingMode: "hybrid",
+        selectedSourceIds: ["s1"],
+      },
     );
     expect(pptxPlan.kind).toBe("submit_chat_turn");
     if (pptxPlan.kind === "submit_chat_turn") {
@@ -174,18 +199,29 @@ describe("planNotebookGeneration unified entry planner", () => {
 
     const synth = planNotebookGeneration(
       { kind: "synthesize_notes", notes },
-      { language: "en", currentGroundingMode: "strict_sources", selectedSourceIds: ["s1"] },
+      {
+        language: "en",
+        currentGroundingMode: "strict_sources",
+        selectedSourceIds: ["s1"],
+      },
     );
     expect(synth).toMatchObject({
       kind: "submit_chat_turn",
       groundingMode: "strict_sources",
       queueOnly: true,
-      autoSaveNote: { titlePrefix: "[Synthesis]", fallbackTitle: "Report 1 (+1)" },
+      autoSaveNote: {
+        titlePrefix: "[Synthesis]",
+        fallbackTitle: "Report 1 (+1)",
+      },
     });
 
     const q = planNotebookGeneration(
       { kind: "grounded_question", prompt: "Summarize key risks" },
-      { language: "en", currentGroundingMode: "open", selectedSourceIds: ["s1"] },
+      {
+        language: "en",
+        currentGroundingMode: "open",
+        selectedSourceIds: ["s1"],
+      },
     );
     expect(q).toEqual({
       kind: "submit_chat_turn",

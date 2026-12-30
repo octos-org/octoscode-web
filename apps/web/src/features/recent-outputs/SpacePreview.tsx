@@ -157,7 +157,10 @@ function MediaLibraryPreview({
   const ext = file.name.split(".").at(-1)?.toUpperCase() || "FILE";
 
   return (
-    <div className={styles.mediaPreview} data-library-media-preview={file.origin}>
+    <div
+      className={styles.mediaPreview}
+      data-library-media-preview={file.origin}
+    >
       {loading ? (
         <p className={styles.mediaStatus} role="status">
           {zh ? "正在加载音视频…" : "Loading media…"}
@@ -187,9 +190,7 @@ function MediaLibraryPreview({
           {file.mediaSummary ? (
             <p className={styles.mediaSummary}>{file.mediaSummary}</p>
           ) : null}
-          {dur ? (
-            <span className={styles.mediaMetaPill}>{dur}</span>
-          ) : null}
+          {dur ? <span className={styles.mediaMetaPill}>{dur}</span> : null}
         </div>
         {url ? (
           <a

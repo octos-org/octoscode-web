@@ -9,10 +9,7 @@ import {
   allocateNoteContext,
   type NoteContextInput,
 } from "./note-context.ts";
-import {
-  DEEP_RESEARCH_PRESET,
-  type StudioPreset,
-} from "./studio-presets.ts";
+import { DEEP_RESEARCH_PRESET, type StudioPreset } from "./studio-presets.ts";
 
 export interface MediaStudioSeed {
   title?: string | undefined;
@@ -96,12 +93,7 @@ export function buildDeepResearchPrompt(
   prompt: string,
   language: "en" | "zh",
 ): string {
-  return setDraftSkill(
-    prompt,
-    DEEP_RESEARCH_PRESET.skillName,
-    language,
-    true,
-  );
+  return setDraftSkill(prompt, DEEP_RESEARCH_PRESET.skillName, language, true);
 }
 
 /**
@@ -280,7 +272,12 @@ export function planNotebookGeneration(
       groundingMode = "open";
     }
   } else if (preset.skillName) {
-    finalPrompt = setDraftSkill(basePrompt, preset.skillName, ctx.language, true);
+    finalPrompt = setDraftSkill(
+      basePrompt,
+      preset.skillName,
+      ctx.language,
+      true,
+    );
   }
 
   return {

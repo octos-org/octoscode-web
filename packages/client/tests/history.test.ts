@@ -1,3 +1,4 @@
+import { reviewAccepted, thread } from "../../../test-fixtures/hydrate.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   createHistoryCommands,
@@ -8,6 +9,8 @@ import {
 
 import { bindTurnCommit, TURN_COMMIT_FEATURE } from "../src/turn-commit.ts";
 import { makeCaps } from "./fixtures/caps.ts";
+const methods = ["session/fork", "session/rollback"];
+const caps = makeCaps({ methods });
 const turnId = "00000000-0000-4000-8000-000000000001";
 describe("conversation and workspace history contracts", () => {
   it("sends the branch title and reports the count actually copied by v2", async () => {
@@ -33,18 +36,12 @@ describe("conversation and workspace history contracts", () => {
 
   it("rejects invalid topic bytes and out-of-range u32 counts before dispatch", async () => {
     const request = vi.fn();
-    const commands = createHistoryCommands(
-      { request },
-      "s1",
-      makeCaps({ methods: ["session/fork", "session/rollback"] }),
-    );
+    const commands = createHistoryCommands({ request }, "s1", caps);
+    const invalidSeparators = [":", "/", "#", "\n"];
     for (const name of [
       "default",
       "DEFAULT",
-      "bad:name",
-      "bad/name",
-      "bad#name",
-      "bad\nname",
+      ...invalidSeparators.map((s) => "bad" + s + "name"),
       "a".repeat(51),
       "中".repeat(17),
     ]) {
@@ -57,16 +54,7 @@ describe("conversation and workspace history contracts", () => {
     expect(request).not.toHaveBeenCalled();
   });
   it("accepts only the owning hydrated thread on rewind", () => {
-    const thread = {
-      session_id: "s1",
-      cursor: { stream: "s1", seq: 1 },
-      messages: [],
-      threads: [],
-      turns: [],
-      pending_approvals: [],
-      pending_questions: [],
-    };
-    const rollback = { dropped_turns: 1, thread };
+    const rollback = { dropped_turns: 1, thread: thread("s1") };
     expect(parseRollbackResult(rollback, "s1")).toMatchObject(rollback);
     expect(parseRollbackResult(rollback, "s2")).toBeNull();
     expect(
@@ -81,14 +69,7 @@ describe("conversation and workspace history contracts", () => {
     };
     expect(parseForkResult(fork, "s1")?.new_session_id).toBe("s2");
     expect(parseForkResult({ ...fork, new_session_id: "s1" }, "s1")).toBeNull();
-    const review = {
-      accepted: true,
-      session_id: "s1",
-      turn_id: turnId,
-      workflow: "code_review",
-      backend: "native",
-      agent_count: 3,
-    };
+    const review = reviewAccepted("s1", turnId);
     expect(parseReviewStartResult(review, "s1", turnId)).toEqual(review);
     expect(
       parseReviewStartResult({ ...review, backend: "prompt" }, "s1", turnId),

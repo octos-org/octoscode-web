@@ -6,18 +6,7 @@ import {
 } from "@octos-org/octospace-client";
 import { SessionDeletionFence } from "./session-deletion-fence.ts";
 import { studioNoteForTurn } from "../notebook/studio-presets.ts";
-import {
-  deferred,
-  enqueue,
-  envelope,
-  flush,
-  harness,
-  hydrate,
-  open,
-  rows,
-  expectStarts,
-  terminal,
-} from "./session-record-test-fixture.ts";
+import * as records from "./session-record-test-fixture.ts";
 
 // Real SessionRecordManager + controller + runtime on one pooled client
 // (ADR 0020, ADR 0005). Guarded chains: hydrate/live identity reconciliation
@@ -27,9 +16,9 @@ import {
 // recovery superseded by epoch/client/evict/abort or a scope mismatch.
 describe("SessionRecordManager real record/controller/runtime integration", () => {
   it("saves only the successful Studio turn while its background queue drains", async () => {
-    const h = harness();
-    const notebook = await open(h, "A");
-    const other = await open(h, "B");
+    const h = records.harness();
+    const notebook = await records.open(h, "A");
+    const other = await records.open(h, "B");
     h.manager.select(notebook.scope);
     const saved: string[] = [];
     const generate = (turnId: string) =>
@@ -47,78 +36,54 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
         },
       });
     expect(generate("brief")).toBe(true);
-    enqueue(notebook, "follow-up");
+    records.enqueue(notebook, "follow-up");
     h.manager.select(other.scope);
-    h.client.emit(
-      envelope("A", "brief", 1, "assistant_delta", {
-        text: "# Report\nBird count",
-      }),
-    );
-    h.client.emit(terminal("A", "brief", 2));
+    h.client.emit(records.delta("A", "brief", 1, "# Report\nBird count"));
+    h.client.emit(records.terminal("A", "brief", 2));
     expect(saved).toEqual(["# Report\nBird count"]);
-    h.client.emit(
-      envelope("A", "follow-up", 3, "assistant_delta", { text: "Nia" }),
-    );
-    h.client.emit(terminal("A", "follow-up", 4));
+    h.client.emit(records.delta("A", "follow-up", 3, "Nia"));
+    h.client.emit(records.terminal("A", "follow-up", 4));
     expect(generate("stopped")).toBe(true);
-    h.client.emit(
-      envelope("A", "stopped", 5, "assistant_delta", { text: "Partial" }),
-    );
-    h.client.emit(
-      envelope("A", "stopped", 6, "turn_terminal", { outcome: "interrupted" }),
-    );
+    h.client.emit(records.delta("A", "stopped", 5, "Partial"));
+    h.client.emit(records.terminal("A", "stopped", 6, "interrupted"));
     expect(saved).toEqual(["# Report\nBird count"]);
     h.manager.suspendRecords();
   });
 
   it("isolates workspaces sharing an ID and folds the owning turn exactly once", async () => {
-    const h = harness({ presentation: true });
-    const defaults = h.client.openedFor;
-    h.client.openedFor = (id, cwd = "") => ({
-      ...defaults(id),
-      workspace_root: cwd,
-      session_ref: cwd,
-      cursor: { stream: cwd, seq: 1 },
-    });
-    h.client.hydratedFor = (id, ref = "") =>
-      hydrate(id, { cursor: { stream: ref, seq: 1 } });
-    const a = await open(h, "A", "/A");
-    const b = await open(h, "A", "/B");
+    const h = records.workspaceSessions();
+    const a = await records.open(h, "A", "/A");
+    const b = await records.open(h, "A", "/B");
     h.manager.select(a.scope);
     h.client.emit(turnNotification(CORE_UI_METHODS.TURN_STARTED, "A", "B1"));
-    h.client.emit(envelope("A", "B1", 1, "user_message", { text: "B1" }, "/B"));
+    h.client.emit(
+      records.envelope("A", "B1", 1, "user_message", { text: "B1" }, "/B"),
+    );
     expect(h.view.timeline).toEqual([]);
     expect(a.controller.activeTurnOwnership()).toBe("none");
     h.manager.select(b.scope);
-    expect(rows(b)).toEqual([["user:B1", "B1"]]);
+    expect(records.rows(b)).toEqual([["user:B1", "B1"]]);
     h.manager.select(a.scope);
-    enqueue(a, "A1");
+    records.enqueue(a, "A1");
     expect(a.controller.enqueueTurn({ turnId: "A1", text: "duplicate" })).toBe(
       false,
     );
-    h.client.emit(envelope("A", "A1", 1, "user_message", { text: "A1" }, "/A"));
-    const delta = envelope(
-      "A",
-      "A1",
-      2,
-      "assistant_delta",
-      { text: "hello" },
-      "/A",
+    h.client.emit(
+      records.envelope("A", "A1", 1, "user_message", { text: "A1" }, "/A"),
     );
-    h.client.emit(delta);
-    h.client.emit(delta);
+    const reply = records.delta("A", "A1", 2, "hello", "/A");
+    h.client.emit(reply);
+    h.client.emit(reply);
     h.client.emit(
       turnNotification(CORE_UI_METHODS.MESSAGE_DELTA, "A", "A1", {
         text: "hello",
       }),
     );
-    h.client.emit(
-      envelope("A", "A1", 3, "turn_terminal", { outcome: "completed" }, "/A"),
-    );
+    h.client.emit(records.terminal("A", "A1", 3, "completed", "/A"));
     h.client.emit(turnNotification(CORE_UI_METHODS.TURN_COMPLETED, "A", "A1"));
-    await flush();
-    expectStarts(h.client, "A/A1");
-    expect(rows(a)).toEqual([
+    await records.flush();
+    records.expectStarts(h.client, "A/A1");
+    expect(records.rows(a)).toEqual([
       ["user:A1", "A1"],
       ["assistant:A1:default", "hello"],
       ["terminal:A1", ""],
@@ -127,22 +92,20 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
   });
 
   it("freezes all records on loss, ignores old RPC rejection, and resumes A2 only after ready then A3 after A2 terminal", async () => {
-    const h = harness({ presentation: true });
-    const a = await open(h, "A");
+    const h = records.harness({ presentation: true });
+    const a = await records.open(h, "A");
     h.manager.select(a.scope);
-    const oldRpc = deferred<unknown>();
+    const oldRpc = records.deferred<unknown>();
     h.client.startGate = ({ turn_id }) =>
       turn_id === "A1" ? oldRpc.promise : Promise.resolve({});
-    enqueue(a, "A1");
-    enqueue(a, "A2");
-    enqueue(a, "A3");
-    const b = await open(h, "B");
+    records.enqueue(a, "A1", "A2", "A3");
+    const b = await records.open(h, "B");
     h.manager.select(b.scope);
     h.client.setStatus("disconnected");
     expect(a.runtime.currentAuthority()).toBeNull();
     expect(b.runtime.currentAuthority()).toBeNull();
     oldRpc.reject(new Error("old socket lost"));
-    await flush();
+    await records.flush();
     expect(a.queue.snapshot()).toEqual({
       active: { turnId: "A1", text: "A1" },
       pending: [
@@ -150,46 +113,29 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
         { turnId: "A3", text: "A3" },
       ],
     });
-    const recovery = deferred<SessionHydrateResult>();
-    h.client.hydratedFor = (id) =>
-      id === "A" ? recovery.promise : hydrate(id);
-    h.client.setStatus("connected");
-    const recovered = h.manager.recoverRecords(new AbortController().signal);
-    await flush();
-    expectStarts(h.client, "A/A1");
+    const recovery = records.deferred<SessionHydrateResult>();
+    h.client.setHistory("A", recovery.promise);
+    const recovered = h.recover();
+    await records.flush();
+    records.expectStarts(h.client, "A/A1");
     expect(b.runtime.currentAuthority()).toBeNull();
-    recovery.resolve(
-      hydrate("A", {
-        cursor: { stream: "A", seq: 9 },
-        turns: [{ turn_id: "A1", state: "interrupted" }],
-        messages: [
-          {
-            seq: 1,
-            role: "user",
-            content: "A1",
-            turn_id: "A1",
-            persisted_at: "",
-            media: [],
-          },
-        ],
-      }),
-    );
+    recovery.resolve(records.turnHistory("A", 9, "A1", "A1"));
     expect((await recovered).map((result) => result.state)).toEqual([
       "rehydrated",
       "rehydrated",
     ]);
-    expectStarts(h.client, "A/A1", "A/A2");
+    records.expectStarts(h.client, "A/A1", "A/A2");
     // Upstream v0.10.0 renders the hydrated interrupted A1 as a stopped row.
     const resumedRows = [
       ["user:A1", "A1"],
       ["terminal:A1", "This turn was stopped before it completed."],
       ["user:A2", "A2"],
     ];
-    expect(rows(a)).toEqual(resumedRows);
-    h.client.emit(terminal("A", "A2", 10));
-    await flush();
-    expectStarts(h.client, "A/A1", "A/A2", "A/A3");
-    expect(rows(a)).toEqual([
+    expect(records.rows(a)).toEqual(resumedRows);
+    h.client.emit(records.terminal("A", "A2", 10));
+    await records.flush();
+    records.expectStarts(h.client, "A/A1", "A/A2", "A/A3");
+    expect(records.rows(a)).toEqual([
       ...resumedRows,
       ["terminal:A2", ""],
       ["user:A3", "A3"],
@@ -211,19 +157,18 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
     fence.abort("S1");
     expect(fence.isRetired("S1")).toBe(true);
 
-    const h = harness({
+    const h = records.harness({
       presentation: true,
       isSessionRetired: (id) => fence.isRetired(id),
     });
-    const live = await open(h, "live");
+    const live = await records.open(h, "live");
     h.manager.select(live.scope);
-    const racingHydrate = deferred<SessionHydrateResult>();
-    h.client.hydratedFor = (id) =>
-      id === "doomed" ? racingHydrate.promise : hydrate(id);
-    const opening = open(h, "doomed");
-    await flush();
+    const racingHydrate = records.deferred<SessionHydrateResult>();
+    h.client.setHistory("doomed", racingHydrate.promise);
+    const opening = records.open(h, "doomed");
+    await records.flush();
     expect(fence.begin("doomed")).toBe(true);
-    racingHydrate.resolve(hydrate("doomed"));
+    racingHydrate.resolve(records.hydrate("doomed"));
     await expect(opening).rejects.toThrow(/being deleted/);
     expect(h.manager.records().map((r) => r.scope.sessionId)).toEqual(["live"]);
 

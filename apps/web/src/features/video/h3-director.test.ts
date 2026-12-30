@@ -35,7 +35,9 @@ describe("MiniMax-H3 video director prompt builder", () => {
     expect(prompt).toContain("SINGLE CONTINUOUS TAKE");
     expect(prompt).toContain('"non_diegetic_music": N/A');
     expect(prompt).toContain("[Core Concept]");
-    expect(prompt).toContain("A fox walks across a snowy wooden bridge at dawn.");
+    expect(prompt).toContain(
+      "A fox walks across a snowy wooden bridge at dawn.",
+    );
   });
 
   it("embeds styleBlueprint and dialogue lip-sync guidance when adapting an H3 template", () => {

@@ -956,8 +956,8 @@ label > span {
 .takeover-wrap {
   position: fixed;
   inset: 0;
+  inset-inline-start: var(--workspace-nav-width, 0);
   display: flex;
-  width: 100%;
   align-items: flex-end;
   justify-content: center;
   padding: var(--dsw-space-4) var(--dsw-space-5)

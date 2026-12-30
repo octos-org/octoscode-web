@@ -127,9 +127,7 @@ export function allocateNoteContext(
 
   const count = cleaned.length;
   const primaryTitle =
-    count === 1
-      ? cleaned[0]!.title
-      : `${cleaned[0]!.title} (+${count - 1})`;
+    count === 1 ? cleaned[0]!.title : `${cleaned[0]!.title} (+${count - 1})`;
 
   const headers = cleaned.map(
     (note, idx) => `## Note ${idx + 1}/${count}: ${note.title}\n`,

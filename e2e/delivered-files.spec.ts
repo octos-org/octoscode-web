@@ -2,11 +2,12 @@ import {
   deliverFile,
   connectAndStartWorkspace,
   openSessionId,
+  openAttachmentPreview,
 } from "./fixture-session";
 
 import { expect, test, type Page } from "@playwright/test";
 import { sendPrompt } from "./sessions";
-import { interceptRequests, sendError } from "./wire";
+import { archivedDeliveries } from "./core-variants";
 
 async function openConversation(page: Page, cwd: string): Promise<string> {
   await connectAndStartWorkspace(page, cwd);
@@ -56,36 +57,9 @@ test("shows files the agent delivers, previews images, downloads them, and keeps
   // Hydrate after reload restores both deliveries. With the original source
   // gone and no size recorded at delivery, the image preview is sized from
   // its delivery-time copy under .artifacts/delivered/.
-  const deliveredReads: string[] = [];
-  const withoutSizes = (value: unknown): void => {
-    if (Array.isArray(value)) return value.forEach(withoutSizes);
-    if (value === null || typeof value !== "object") return;
-    const record = value as { type?: unknown; data?: { size_bytes?: number } };
-    if (record.type === "file_attached" && record.data)
-      record.data.size_bytes = 0;
-    Object.values(record).forEach(withoutSizes);
-  };
-  await interceptRequests(
-    page,
-    (frame, socket) => {
-      if (frame.method !== "session/files/read") return;
-      if (!frame.params.path.startsWith(".artifacts/delivered/")) {
-        sendError(socket, frame.id, {
-          code: -32004,
-          message: "workspace file was not found",
-          data: { kind: "workspace_file_not_found" },
-        });
-        return true;
-      }
-      deliveredReads.push(frame.params.path);
-    },
-    withoutSizes,
-  );
+  const deliveredReads = await archivedDeliveries(page);
   await page.reload();
-  const reloaded = page.locator('[data-attachment="p20-art.png"]');
-  await reloaded
-    .getByRole("button", { name: "Preview p20-art.png", exact: true })
-    .click();
+  const { item: reloaded } = await openAttachmentPreview(page, "p20-art.png");
   // prettier-ignore
   await expect(reloaded.locator('[data-artifact-kind="image"] img'),).toBeVisible();
   expect(deliveredReads).toContainEqual(

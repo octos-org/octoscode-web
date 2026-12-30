@@ -84,7 +84,7 @@ test("workspace pages and search dialogs have no serious or critical accessibili
   await connect(page);
   await check("Workspace");
   const sidebar = productNavigation(page);
-  for (const name of ["Discover", "Recent outputs"]) {
+  for (const name of ["Plugins", "Space"]) {
     await sidebar.getByRole("button", { name, exact: true }).click();
     await expect(
       page.getByRole("heading", { name, exact: true }).first(),
@@ -92,8 +92,9 @@ test("workspace pages and search dialogs have no serious or critical accessibili
     await check(name);
   }
   await sidebar.getByRole("button", { name: "Search everything" }).click();
-  await page.getByRole("combobox").fill("dark");
-  await expect(page.getByRole("option").first()).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Search and commands" });
+  await palette.getByRole("combobox").fill("dark");
+  await expect(palette.getByRole("option").first()).toBeVisible();
   await check("Search and commands");
   await page.keyboard.press("Escape");
   await sidebar.getByRole("button", { name: "Settings", exact: true }).click();

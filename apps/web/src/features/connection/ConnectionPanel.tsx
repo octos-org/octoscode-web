@@ -276,11 +276,7 @@ export function ConnectionPanel({
             <button
               type="button"
               className={styles.quickSwitchBtn}
-              aria-label={
-                preferences.language === "zh"
-                  ? t("Switch to English")
-                  : t("Switch to Chinese")
-              }
+              lang={preferences.language === "zh" ? "en" : "zh"}
               title={
                 preferences.language === "zh"
                   ? t("Switch to English")

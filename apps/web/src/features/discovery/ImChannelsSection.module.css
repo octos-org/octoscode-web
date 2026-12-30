@@ -52,7 +52,9 @@
   border-radius: 14px;
   border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
-  transition: border-color 140ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
 }
 
 .providerGrid .providerCard:hover,
@@ -82,22 +84,38 @@
 }
 
 .badgeFeishu {
-  background: color-mix(in srgb, var(--dsw-ansi-blue) 16%, var(--dsw-alias-bg-base));
+  background: color-mix(
+    in srgb,
+    var(--dsw-ansi-blue) 16%,
+    var(--dsw-alias-bg-base)
+  );
   color: var(--dsw-ansi-blue);
 }
 
 .badgeWecom {
-  background: color-mix(in srgb, var(--dsw-ansi-green) 16%, var(--dsw-alias-bg-base));
+  background: color-mix(
+    in srgb,
+    var(--dsw-ansi-green) 16%,
+    var(--dsw-alias-bg-base)
+  );
   color: var(--dsw-ansi-green);
 }
 
 .badgeSlack {
-  background: color-mix(in srgb, var(--dsw-ansi-magenta) 16%, var(--dsw-alias-bg-base));
+  background: color-mix(
+    in srgb,
+    var(--dsw-ansi-magenta) 16%,
+    var(--dsw-alias-bg-base)
+  );
   color: var(--dsw-ansi-magenta);
 }
 
 .badgeTelegram {
-  background: color-mix(in srgb, var(--dsw-ansi-cyan) 16%, var(--dsw-alias-bg-base));
+  background: color-mix(
+    in srgb,
+    var(--dsw-ansi-cyan) 16%,
+    var(--dsw-alias-bg-base)
+  );
   color: var(--dsw-ansi-cyan);
 }
 
@@ -253,7 +271,11 @@
   padding: 10px 13px;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--dsw-ansi-red) 35%, transparent);
-  background: color-mix(in srgb, var(--dsw-ansi-red) 8%, var(--dsw-alias-bg-base));
+  background: color-mix(
+    in srgb,
+    var(--dsw-ansi-red) 8%,
+    var(--dsw-alias-bg-base)
+  );
   color: var(--dsw-ansi-red);
   font-size: 0.8125rem;
   line-height: 1.45;

@@ -1,6 +1,7 @@
+import { openSettings } from "../e2e/sessions";
 import { cwd, endpoint, openWorkspace } from "./support/workspace";
-import { COMPOSER_PLACEHOLDER } from "../e2e/fixture-session";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { messageBox, connectionForm } from "../e2e/fixture-session";
+import { expect, test, type Page } from "@playwright/test";
 
 // The live gate must not assume a specific provider model. Supply the exact
 // runtime model id Core is configured to serve; the gate verifies the Session
@@ -13,19 +14,10 @@ const MARKER = "GLM_E2E_OK";
 // Since the composer controls collapsed into the session status strip, the
 // permission selector and runtime model readback live in the Session settings
 // pane. Opens the pane and returns it with the permission trigger visible.
-async function openSessionSettings(page: Page): Promise<Locator> {
-  const settingsButton = page.getByRole("button", { name: /Session settings/ });
-  await expect(settingsButton).toBeVisible({ timeout: 30_000 });
-  await settingsButton.click();
-  const dialog = page.getByRole("dialog", { name: "Session settings" });
-  await expect(dialog).toBeVisible({ timeout: 30_000 });
-  return dialog;
+const limit = { timeout: 30_000 };
+function sessionSettings(page: Page) {
+  return page.getByRole("button", { name: /Session settings/ });
 }
-
-async function closeSessionSettings(page: Page): Promise<void> {
-  await page.keyboard.press("Escape");
-}
-
 // The strip's FIRST segment is the server-reported runtime model (App feeds it
 // from supervision runtimeStatus), so anchor there: a matching Profile default
 // rendered anywhere else must never satisfy the gate. The visible context span
@@ -37,7 +29,7 @@ function expectStripRuntimeModel(page: Page, modelId: string) {
     page
       .getByTestId("session-status-strip")
       .locator('[class*="session-status-strip-context"]'),
-  ).toHaveText(new RegExp(`^${escaped} · `), { timeout: 30_000 });
+  ).toHaveText(new RegExp(`^${escaped} · `), limit);
 }
 
 function modelLabel(modelId: string): string {
@@ -51,7 +43,7 @@ function modelLabel(modelId: string): string {
 test("runs a coding turn with the expected runtime model and restores it after refresh", async ({
   page,
 }) => {
-  const { navigation, composer } = await openLiveWorkspace(page);
+  const composer = await openLiveWorkspace(page);
   await composer.fill(
     `Create MODEL_E2E.md in this workspace with exactly one line: ${expectedModelLabel} web end-to-end verified. Read the file back with a tool. Do not modify anything else. After verification, reply with the exact marker ${MARKER}.`,
   );
@@ -84,56 +76,34 @@ test("runs a coding turn with the expected runtime model and restores it after r
   // lifecycle to settle before refreshing an owner connection.
   await expect(
     page.getByRole("button", { name: "Stop", exact: true }),
-  ).toHaveCount(0, { timeout: 30_000 });
+  ).toHaveCount(0, limit);
   await expect(page.locator('.timeline details[data-live="true"]')).toHaveCount(
     0,
   );
 
   await page.reload();
 
-  await expect(page.locator(".workspace-title small")).toHaveText(cwd, {
-    timeout: 30_000,
-  });
-  await expect(
-    page.locator(".entry-assistant").filter({ hasText: MARKER }).last(),
-  ).toBeVisible();
+  await expect(page.locator(".workspace-title small")).toHaveText(cwd, limit);
+  await expect(result.last()).toBeVisible();
   await expectStripRuntimeModel(page, expectedModel);
 
-  const settingsButton = navigation.getByRole("button", {
-    name: "Settings",
-  });
-  await settingsButton.click();
-  const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("button", { name: "General" }).click();
+  const settings = await openSettings(page, "General");
   await settings.getByRole("button", { name: "Disconnect" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Connect to Octos" }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Server origin")).toHaveValue(endpoint);
-  expect(
-    (await page.getByLabel("Access token", { exact: true }).inputValue())
-      .length,
-  ).toBeGreaterThan(0);
-  await expect(
-    page.getByRole("button", { name: "Connect", exact: true }),
-  ).toBeVisible();
+  const form = connectionForm(page);
+  await expect(form.heading).toBeVisible();
+  await expect(form.address).toHaveValue(endpoint);
+  expect((await form.token.inputValue()).length).toBeGreaterThan(0);
+  await expect(form.connect).toBeVisible();
 });
 
-async function openLiveWorkspace(page: Page): Promise<{
-  navigation: Locator;
-  composer: Locator;
-}> {
-  const navigation = await openWorkspace(page);
+async function openLiveWorkspace(page: Page) {
+  await openWorkspace(page);
 
   const onboarding = page.getByRole("dialog", {
     name: "Create your local coding profile",
   });
-  const sessionSettings = page.getByRole("button", {
-    name: /Session settings/,
-  });
-  await expect(sessionSettings.or(onboarding).first()).toBeVisible({
-    timeout: 30_000,
-  });
+  const strip = sessionSettings(page);
+  await expect(strip.or(onboarding).first()).toBeVisible(limit);
   if (await onboarding.isVisible()) {
     throw new Error(
       "The live server requires Profile onboarding; configure it before the GLM gate.",
@@ -143,23 +113,22 @@ async function openLiveWorkspace(page: Page): Promise<{
     page.getByRole("heading", { name: "Activate this coding workspace?" }),
   ).toHaveCount(0);
 
-  await expect(page.locator(".workspace-title small")).toHaveText(cwd, {
-    timeout: 30_000,
-  });
+  await expect(page.locator(".workspace-title small")).toHaveText(cwd, limit);
 
   const launchError = page.getByRole("alert").first();
-  await expect(sessionSettings.or(launchError).first()).toBeVisible({
-    timeout: 30_000,
-  });
+  await expect(strip.or(launchError).first()).toBeVisible(limit);
   if (await launchError.isVisible()) {
     throw new Error(
       `The live Session could not open: ${await launchError.innerText()}`,
     );
   }
 
-  const dialog = await openSessionSettings(page);
+  await expect(strip).toBeVisible(limit);
+  await strip.click();
+  const dialog = page.getByRole("dialog", { name: "Session settings" });
+  await expect(dialog).toBeVisible(limit);
   const permission = dialog.getByRole("button", { name: /^Permission:/ });
-  await expect(permission).toBeVisible({ timeout: 30_000 });
+  await expect(permission).toBeVisible(limit);
   await permission.click();
   const permissionMenu = page.getByRole("menu", { name: "Permission" });
   const workspaceWrite = permissionMenu
@@ -171,14 +140,14 @@ async function openLiveWorkspace(page: Page): Promise<{
   } else {
     await page.keyboard.press("Escape");
   }
-  await closeSessionSettings(page);
+  await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
   const statusStrip = page.getByTestId("session-status-strip");
   await expectStripRuntimeModel(page, expectedModel);
   await expect(statusStrip).toContainText("Workspace write");
 
-  const composer = page.getByPlaceholder(COMPOSER_PLACEHOLDER);
+  const composer = messageBox(page);
   await expect(composer).toBeEnabled({ timeout: 30_000 });
-  return { navigation, composer };
+  return composer;
 }

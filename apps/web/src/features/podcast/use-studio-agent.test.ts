@@ -52,7 +52,7 @@ describe("use-studio-agent output extractors", () => {
   it("strips code fences and prompt labels for MiniMax-H3 video prompts", () => {
     expect(
       extractVideoScenePrompt(
-        '```text\n提示词：「金色夕阳下海浪轻拍黑礁石，慢镜头缓缓推近，伴随轻柔海风与远处海鸥声。」\n```',
+        "```text\n提示词：「金色夕阳下海浪轻拍黑礁石，慢镜头缓缓推近，伴随轻柔海风与远处海鸥声。」\n```",
       ),
     ).toBe(
       "金色夕阳下海浪轻拍黑礁石，慢镜头缓缓推近，伴随轻柔海风与远处海鸥声。",

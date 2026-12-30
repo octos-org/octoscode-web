@@ -80,7 +80,7 @@ function audioGuidance(
     return `Audio design: DIEGETIC AMBIENT & FOLEY ONLY (NO background music). Describe concrete physical sound effects (footsteps, wind, engine roar, fabric rustle, rain, clinks) synced to visible actions, and end the prompt on its own final line with exact text: ${noBgmLine}`;
   }
   if (audioMode === "dialogue") {
-    return "Audio design: SPOKEN DIALOGUE + AMBIENT SOUND. Write the EXACT quoted spoken words (e.g. 她说：“...” or She says: \"...\") and strictly size word count to fit each shot's seconds so lip-sync stays natural (roughly 2–4 words per second). Identify on-screen vs off-screen speaker clearly (J-cut/L-cut allowed when stated explicitly).";
+    return 'Audio design: SPOKEN DIALOGUE + AMBIENT SOUND. Write the EXACT quoted spoken words (e.g. 她说：“...” or She says: "...") and strictly size word count to fit each shot\'s seconds so lip-sync stays natural (roughly 2–4 words per second). Identify on-screen vs off-screen speaker clearly (J-cut/L-cut allowed when stated explicitly).';
   }
   return "Audio design: CINEMATIC SCORE + LAYERED FOLEY. Specify synchronized ambient sound effects plus musical mood, instrumentation, and beat hits aligned with key visual cuts.";
 }
@@ -113,8 +113,7 @@ function lengthBudgetGuidance(
  * observable physical motion + exact camera terms + synchronized stereo audio).
  */
 export function buildH3DirectorPrompt(input: H3DirectorPromptInput): string {
-  const targetLangName =
-    input.targetLang === "chinese" ? "Chinese" : "English";
+  const targetLangName = input.targetLang === "chinese" ? "Chinese" : "English";
   const allocatedNotes =
     input.sourceNotes && input.sourceNotes.length > 0
       ? allocateNoteContext(

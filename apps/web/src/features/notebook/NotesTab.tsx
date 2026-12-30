@@ -667,7 +667,8 @@ export function NotesTab({
                         {t("More Studio")} ▾
                       </button>
                     ) : null}
-                    {studioMenuTarget === note.id && onRunStudioPresetOnNotes ? (
+                    {studioMenuTarget === note.id &&
+                    onRunStudioPresetOnNotes ? (
                       <div className={styles.studioPresetTray} role="group">
                         {STUDIO_PRESETS.map((preset) => (
                           <button

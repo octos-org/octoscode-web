@@ -389,236 +389,243 @@ export function DiscoveryPage({
           </Suspense>
         ) : (
           <>
-        {visibleServers.length > 0 && (
-          <section className={styles.group}>
-            <h3>{t("Installed")}</h3>
-            <div className={styles.grid}>
-              {visibleServers.map((server) => {
-                const name = server.displayName?.trim() || server.id;
-                const status = !server.enabled
-                  ? t("disabled")
-                  : server.authorization &&
-                      server.authorization !== "authorized"
-                    ? t("Authorization required")
-                    : t(server.status);
-                return (
-                  <details key={server.id} className={styles.entry}>
-                    <summary className={styles.row}>
-                      <PluginIcon kind="connector" name={name} />
-                      <span className={styles.info}>
-                        <strong>{name}</strong>
-                        <span>
-                          {status} ·{" "}
-                          {t("{count} tools", { count: server.toolCount })}
-                        </span>
-                      </span>
-                      <ChevronDownIcon size={15} />
-                    </summary>
-                    <div className={styles.details}>
-                      {server.tools.length > 0 && (
-                        <ul>
-                          {server.tools.map((tool) => (
-                            <li key={tool}>{tool}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {sessionId && (
-                        <button
-                          type="button"
-                          onClick={() => onManage("connector")}
-                        >
-                          {t("Manage connectors")}
-                        </button>
-                      )}
-                    </div>
-                  </details>
-                );
-              })}
-            </div>
-          </section>
-        )}
-        {visibleSkills.length > 0 && (
-          <section className={styles.group}>
-            <h3>
-              {group === "connector" ? (
-                <button type="button" onClick={() => switchGroup("skill")}>
-                  {t("Skills")}{" "}
-                  <ChevronDownIcon className={styles.right} size={16} />
-                </button>
-              ) : (
-                t("Installed skills")
-              )}
-            </h3>
-            {!sessionId && (
-              <p className={styles.hint}>
-                {t("Open a session to use a skill.")}
-              </p>
-            )}
-            <div className={styles.grid}>
-              {visibleSkills.map((skill) => {
-                const selected = skillSelected(skill.name);
-                const label = selected
-                  ? t("Remove {name} from the composer", { name: skill.name })
-                  : t("Use {name} in the composer", { name: skill.name });
-                return (
-                  <div className={styles.row} key={skill.name}>
-                    <PluginIcon name={skill.name} kind="skill" />
-                    <span className={styles.info}>
-                      <strong>{skill.name}</strong>
-                      <span title={skill.description ?? undefined}>
-                        {skill.description ||
-                          skill.sourceRepo ||
-                          t("Installed skill")}
-                      </span>
-                    </span>
-                    {sessionId && (
-                      <button
-                        type="button"
-                        className={styles.use}
-                        aria-pressed={selected}
-                        title={label}
-                        aria-label={label}
-                        onClick={() => onUseSkill(skill.name)}
-                      >
-                        {selected ? (
-                          <CheckIcon size={18} />
-                        ) : (
-                          <PlusIcon size={18} />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-        {reviewed.length > 0 && (
-          <section className={styles.group}>
-            <h3>{t("Available")}</h3>
-            <div className={styles.grid}>
-              {reviewed.map((entry) => {
-                const target = entry.target;
-                const available =
-                  target.kind === "skill" ? canReviewSkills : canAddConnectors;
-                return (
-                  <details
-                    key={entry.repo + "/" + entry.name}
-                    className={styles.entry}
-                  >
-                    <summary className={styles.row}>
-                      <PluginIcon name={entry.name} kind={group} />
-                      <span className={styles.info}>
-                        <strong>{entry.name}</strong>
-                        <span>{entry.description}</span>
-                      </span>
-                      <PlusIcon size={18} />
-                    </summary>
-                    <div className={styles.details}>
-                      <p>{entry.description}</p>{" "}
-                      <dl>
-                        <dt>{t("Source")}</dt>
-                        <dd>
-                          {/^[\w.-]+\/[\w.-]+$/.test(entry.repo) ? (
-                            <a
-                              href={`https://github.com/${entry.repo}/tree/${entry.commit}`}
-                              target="_blank"
-                              rel="noreferrer"
+            {visibleServers.length > 0 && (
+              <section className={styles.group}>
+                <h3>{t("Installed")}</h3>
+                <div className={styles.grid}>
+                  {visibleServers.map((server) => {
+                    const name = server.displayName?.trim() || server.id;
+                    const status = !server.enabled
+                      ? t("disabled")
+                      : server.authorization &&
+                          server.authorization !== "authorized"
+                        ? t("Authorization required")
+                        : t(server.status);
+                    return (
+                      <details key={server.id} className={styles.entry}>
+                        <summary className={styles.row}>
+                          <PluginIcon kind="connector" name={name} />
+                          <span className={styles.info}>
+                            <strong>{name}</strong>
+                            <span>
+                              {status} ·{" "}
+                              {t("{count} tools", { count: server.toolCount })}
+                            </span>
+                          </span>
+                          <ChevronDownIcon size={15} />
+                        </summary>
+                        <div className={styles.details}>
+                          {server.tools.length > 0 && (
+                            <ul>
+                              {server.tools.map((tool) => (
+                                <li key={tool}>{tool}</li>
+                              ))}
+                            </ul>
+                          )}
+                          {sessionId && (
+                            <button
+                              type="button"
+                              onClick={() => onManage("connector")}
                             >
-                              {entry.repo}
-                            </a>
-                          ) : (
-                            entry.repo
+                              {t("Manage connectors")}
+                            </button>
                           )}
-                          <code>{entry.commit}</code>
-                        </dd>
-                        <dt>{t("Permissions")}</dt>
-                        <dd>
-                          {entry.permissions ??
-                            t("The registry does not specify permissions.")}
-                        </dd>
-                        <dt>{t("Review record")}</dt>
-                        <dd>
-                          <time dateTime={entry.reviewedAt}>
-                            {entry.reviewedAt}
-                          </time>
-                          <p>
-                            {entry.summary ??
-                              t("No written review summary was published.")}
-                          </p>
-                        </dd>
-                        {target.kind === "connector" ? (
-                          <>
-                            <dt>{t("Connector URL")}</dt>
-                            <dd>{target.url}</dd>
-                          </>
-                        ) : null}
-                        {target.kind === "stdio" ? (
-                          <>
-                            <dt>{t("Allowlist entry")}</dt>
-                            <dd>{target.entryId}</dd>
-                          </>
-                        ) : null}
-                      </dl>
-                      {available ? (
-                        <button type="button" onClick={() => onSelect(target)}>
-                          {group === "skill"
-                            ? t("Review source")
-                            : t("Add connector")}
-                        </button>
-                      ) : (
-                        <p>
-                          {t(
-                            "This action is unavailable in the current session.",
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  </details>
-                );
-              })}
-            </div>
-          </section>
-        )}
-        <div role="status" className={styles.status}>
-          {loading && installed && <p>{t("Loading…")}</p>}
-          {entries === null && !failed && filter !== "installed" && (
-            <p>{t("Loading registry…")}</p>
-          )}
-          {inventoryErrors.includes("skill") && showSkills && installed && (
-            <p>{t("Installed skills could not be read.")}</p>
-          )}
-          {inventoryErrors.includes("connector") &&
-            group === "connector" &&
-            installed && <p>{t("Installed plugins could not be read.")}</p>}
-          {failed && filter !== "installed" && (
-            <p>{t("The discovery registry could not be loaded.")}</p>
-          )}
-          {((failed && filter !== "installed") ||
-            (inventoryErrors.length > 0 && installed)) && (
-            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-              {t("Try again")}
-            </button>
-          )}
-          {!(
-            visibleServers.length ||
-            visibleSkills.length ||
-            reviewed.length ||
-            loading
-          ) &&
-            (entries !== null || filter === "installed") &&
-            !inventoryErrors.includes(group) && (
-              <p>
-                {term
-                  ? t("No matches found.")
-                  : installed && !canView
-                    ? t(
-                        "Open a session to see its installed plugins and skills.",
-                      )
-                    : t("No items in this view.")}
-              </p>
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+              </section>
             )}
-        </div>
+            {visibleSkills.length > 0 && (
+              <section className={styles.group}>
+                <h3>
+                  {group === "connector" ? (
+                    <button type="button" onClick={() => switchGroup("skill")}>
+                      {t("Skills")}{" "}
+                      <ChevronDownIcon className={styles.right} size={16} />
+                    </button>
+                  ) : (
+                    t("Installed skills")
+                  )}
+                </h3>
+                {!sessionId && (
+                  <p className={styles.hint}>
+                    {t("Open a session to use a skill.")}
+                  </p>
+                )}
+                <div className={styles.grid}>
+                  {visibleSkills.map((skill) => {
+                    const selected = skillSelected(skill.name);
+                    const label = selected
+                      ? t("Remove {name} from the composer", {
+                          name: skill.name,
+                        })
+                      : t("Use {name} in the composer", { name: skill.name });
+                    return (
+                      <div className={styles.row} key={skill.name}>
+                        <PluginIcon name={skill.name} kind="skill" />
+                        <span className={styles.info}>
+                          <strong>{skill.name}</strong>
+                          <span title={skill.description ?? undefined}>
+                            {skill.description ||
+                              skill.sourceRepo ||
+                              t("Installed skill")}
+                          </span>
+                        </span>
+                        {sessionId && (
+                          <button
+                            type="button"
+                            className={styles.use}
+                            aria-pressed={selected}
+                            title={label}
+                            aria-label={label}
+                            onClick={() => onUseSkill(skill.name)}
+                          >
+                            {selected ? (
+                              <CheckIcon size={18} />
+                            ) : (
+                              <PlusIcon size={18} />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+            {reviewed.length > 0 && (
+              <section className={styles.group}>
+                <h3>{t("Available")}</h3>
+                <div className={styles.grid}>
+                  {reviewed.map((entry) => {
+                    const target = entry.target;
+                    const available =
+                      target.kind === "skill"
+                        ? canReviewSkills
+                        : canAddConnectors;
+                    return (
+                      <details
+                        key={entry.repo + "/" + entry.name}
+                        className={styles.entry}
+                      >
+                        <summary className={styles.row}>
+                          <PluginIcon name={entry.name} kind={group} />
+                          <span className={styles.info}>
+                            <strong>{entry.name}</strong>
+                            <span>{entry.description}</span>
+                          </span>
+                          <PlusIcon size={18} />
+                        </summary>
+                        <div className={styles.details}>
+                          <p>{entry.description}</p>{" "}
+                          <dl>
+                            <dt>{t("Source")}</dt>
+                            <dd>
+                              {/^[\w.-]+\/[\w.-]+$/.test(entry.repo) ? (
+                                <a
+                                  href={`https://github.com/${entry.repo}/tree/${entry.commit}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {entry.repo}
+                                </a>
+                              ) : (
+                                entry.repo
+                              )}
+                              <code>{entry.commit}</code>
+                            </dd>
+                            <dt>{t("Permissions")}</dt>
+                            <dd>
+                              {entry.permissions ??
+                                t("The registry does not specify permissions.")}
+                            </dd>
+                            <dt>{t("Review record")}</dt>
+                            <dd>
+                              <time dateTime={entry.reviewedAt}>
+                                {entry.reviewedAt}
+                              </time>
+                              <p>
+                                {entry.summary ??
+                                  t("No written review summary was published.")}
+                              </p>
+                            </dd>
+                            {target.kind === "connector" ? (
+                              <>
+                                <dt>{t("Connector URL")}</dt>
+                                <dd>{target.url}</dd>
+                              </>
+                            ) : null}
+                            {target.kind === "stdio" ? (
+                              <>
+                                <dt>{t("Allowlist entry")}</dt>
+                                <dd>{target.entryId}</dd>
+                              </>
+                            ) : null}
+                          </dl>
+                          {available ? (
+                            <button
+                              type="button"
+                              onClick={() => onSelect(target)}
+                            >
+                              {group === "skill"
+                                ? t("Review source")
+                                : t("Add connector")}
+                            </button>
+                          ) : (
+                            <p>
+                              {t(
+                                "This action is unavailable in the current session.",
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+            <div role="status" className={styles.status}>
+              {loading && installed && <p>{t("Loading…")}</p>}
+              {entries === null && !failed && filter !== "installed" && (
+                <p>{t("Loading registry…")}</p>
+              )}
+              {inventoryErrors.includes("skill") && showSkills && installed && (
+                <p>{t("Installed skills could not be read.")}</p>
+              )}
+              {inventoryErrors.includes("connector") &&
+                group === "connector" &&
+                installed && <p>{t("Installed plugins could not be read.")}</p>}
+              {failed && filter !== "installed" && (
+                <p>{t("The discovery registry could not be loaded.")}</p>
+              )}
+              {((failed && filter !== "installed") ||
+                (inventoryErrors.length > 0 && installed)) && (
+                <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+                  {t("Try again")}
+                </button>
+              )}
+              {!(
+                visibleServers.length ||
+                visibleSkills.length ||
+                reviewed.length ||
+                loading
+              ) &&
+                (entries !== null || filter === "installed") &&
+                !inventoryErrors.includes(group) && (
+                  <p>
+                    {term
+                      ? t("No matches found.")
+                      : installed && !canView
+                        ? t(
+                            "Open a session to see its installed plugins and skills.",
+                          )
+                        : t("No items in this view.")}
+                  </p>
+                )}
+            </div>
           </>
         )}
       </section>

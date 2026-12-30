@@ -698,7 +698,10 @@ export function RecentOutputsPage({
                                 : "") +
                               (parentFolder(item.path) || item.workspaceLabel);
                       return (
-                        <li key={item.id} data-library-file-origin={item.origin}>
+                        <li
+                          key={item.id}
+                          data-library-file-origin={item.origin}
+                        >
                           <button
                             type="button"
                             className={styles.fileRow}

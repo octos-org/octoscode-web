@@ -249,9 +249,7 @@ export function projectStudioTimeline(
     if (!entries || entries.length === 0) return null;
     const tools = extractTurnTools(entries);
     const text = extractTurnAssistantText(turnId, entries);
-    const terminal = entries.find(
-      (entry) => entry.id === `terminal:${turnId}`,
-    );
+    const terminal = entries.find((entry) => entry.id === `terminal:${turnId}`);
     const assistantTerminal = entries.findLast(
       (entry) => entry.kind === "assistant" && entry.textTerminal !== undefined,
     );
@@ -776,7 +774,8 @@ export function useStudioAgent({
       openAbortRef.current = null;
     }
     const sid = sessionIdRef.current;
-    const record = (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
+    const record =
+      (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
     if (!record) return;
     if (record.controller.interruptibleNow()) {
       stopRequestedTurnIdRef.current = null;
@@ -798,14 +797,16 @@ export function useStudioAgent({
 
   const retryTurnRecovery = useCallback(() => {
     const sid = sessionIdRef.current;
-    const record = (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
+    const record =
+      (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
     if (!record) return;
     void record.controller.retryTurnRecovery();
   }, [sessionHost]);
 
   const continueWithoutTurn = useCallback(() => {
     const sid = sessionIdRef.current;
-    const record = (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
+    const record =
+      (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
     if (!record) return;
     record.controller.continueWithoutTurn();
     settlePendingTurn({ status: "interrupted", text: null });
@@ -835,7 +836,8 @@ export function useStudioAgent({
     stopRequestedTurnIdRef.current = null;
     settlePendingTurn({ status: "interrupted", text: null });
     const sid = sessionIdRef.current;
-    const record = (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
+    const record =
+      (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
     if (record) {
       if (record.controller.interruptibleNow()) {
         void record.controller.interrupt();
@@ -863,7 +865,8 @@ export function useStudioAgent({
   const respondApproval = useCallback(
     async (decision: "approve" | "deny", scope?: "session") => {
       const sid = sessionIdRef.current;
-      const record = (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
+      const record =
+        (sid ? sessionHost.getRecord(sid) : null) ?? recordRef.current;
       if (!record) return;
       try {
         await record.interactions.respondApproval(decision, scope ?? "request");

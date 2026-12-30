@@ -56,10 +56,10 @@ review. **Confirm local commit** commits only the changes recorded for that
 turn. Unrelated staged and unstaged changes stay in place. The commit stays
 local.
 
-From OctoSpace 1.0, both modes are on by default. **1.0 has not been
-released yet.** Until it is, releases up to v0.22 have Code mode only, and
-builds of `main` show Code only unless a tester turns on the Chat preview in
-that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
+From OctoSpace 1.0, both modes are on by default. **1.0 has not been released
+yet.** Until it is, releases up to v0.22 have Code mode only, and builds of
+`main` show Code only unless a tester turns on the Chat preview in that browser.
+See [Use Chat mode](docs/getting-started.md#use-chat-mode).
 
 - [Product scope](docs/product.md#code-and-chat-modes): what Chat mode does and
   how it is kept apart from Code.
@@ -236,9 +236,9 @@ pnpm --filter @octos-org/octospace-web exec vite preview --host 127.0.0.1
 `--branch` picks a release;
 [Releases](https://github.com/octos-org/octospace/releases) lists them, and
 `main` is unreleased work. Until 1.0 is published, use `--branch v0.22.0`, which
-has Code mode only. Each release also has an archive,
-`octospace-<tag>.tar.gz`, with the same app already built, for hosting
-behind a web server; see [Deployment](docs/deployment.md).
+has Code mode only. Each release also has an archive, `octospace-<tag>.tar.gz`,
+with the same app already built, for hosting behind a web server; see
+[Deployment](docs/deployment.md).
 
 With Corepack, run `corepack install` in the checkout before `pnpm install`. It
 downloads the pnpm version the repository pins, without asking. Skip it and the

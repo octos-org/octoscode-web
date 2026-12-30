@@ -1,9 +1,5 @@
 export type PodcastSpeechLanguage =
-  | "auto"
-  | "chinese"
-  | "english"
-  | "japanese"
-  | "korean";
+  "auto" | "chinese" | "english" | "japanese" | "korean";
 
 const STORAGE_KEY = "octos.podcast.speech-lang";
 
@@ -90,7 +86,11 @@ export function draftDialogueFromMarkdown(
   speechLang: PodcastSpeechLanguage,
   uiLanguage: "en" | "zh",
 ): string {
-  const lang = resolveDraftLanguage(speechLang, `${title}\n${markdown}`, uiLanguage);
+  const lang = resolveDraftLanguage(
+    speechLang,
+    `${title}\n${markdown}`,
+    uiLanguage,
+  );
   const lines = markdown
     .split(/\n+/)
     .map((line) => cleanSpokenText(line))
@@ -117,11 +117,15 @@ export function draftDialogueFromMarkdown(
     `Host B: Let's jump into the headline takeaway. ${trimAtSentence(picks[0] ?? "This report breaks down the main evidence, key metrics, and operational risks.", 110)}`,
   ];
   if (picks[1]) {
-    out.push(`Host A: Another detail worth noting: ${trimAtSentence(picks[1], 110)}`);
+    out.push(
+      `Host A: Another detail worth noting: ${trimAtSentence(picks[1], 110)}`,
+    );
   }
   if (picks[2]) {
     out.push(`Host B: To sum it up, ${trimAtSentence(picks[2], 110)}`);
   }
-  out.push("Host A: Check the workspace to explore the full report and citations.");
+  out.push(
+    "Host A: Check the workspace to explore the full report and citations.",
+  );
   return out.join("\n");
 }

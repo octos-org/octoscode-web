@@ -1,9 +1,4 @@
-import {
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { CloseIcon, CopyIcon, DownloadIcon } from "../../ui/Icon.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
@@ -64,7 +59,12 @@ export function DocumentFullscreenModal({
       <header className={styles.header} data-document-fullscreen={kind}>
         <div className={styles.identity}>
           <div className={styles.titleRow}>
-            <h2 id={titleId} className={styles.title} translate="no" title={name}>
+            <h2
+              id={titleId}
+              className={styles.title}
+              translate="no"
+              title={name}
+            >
               {name}
             </h2>
             {badge ? <span className={styles.badge}>{badge}</span> : null}

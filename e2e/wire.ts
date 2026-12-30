@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { type Page, type WebSocketRoute } from "@playwright/test";
 
 /** Either end of a routed WebSocket (`page.routeWebSocket`). */
@@ -18,31 +20,33 @@ export function sendError(
   socket.send(JSON.stringify({ jsonrpc: "2.0", id, error }));
 }
 
-/**
- * Pushes one `projection/envelope` for `turn`: `seq` within `thread`, at
- * cursor `cursor` of the turn's Session stream.
- */
-export function sendEnvelope(
+/** Accept a routed turn and emit projections with distinct thread and session counters. */
+export function acceptStream(
   socket: Sender,
-  turn: { session_id: string; turn_id: string },
-  at: { thread: string; seq: number; cursor: number },
-  type: string,
-  data: unknown,
+  request: WireRequest,
+  thread_id: string,
+  cursor: number,
 ) {
-  socket.send(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      method: "projection/envelope",
-      params: {
-        session_id: turn.session_id,
-        turn_id: turn.turn_id,
-        thread_id: at.thread,
-        seq: at.seq,
-        cursor: { stream: turn.session_id, seq: at.cursor },
-        payload: { type, data },
-      },
-    }),
-  );
+  sendResult(socket, request.id, { accepted: true });
+  const { session_id, turn_id } = request.params;
+  let seq = 0;
+  return (type: string, data: unknown) => {
+    seq += 1;
+    socket.send(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "projection/envelope",
+        params: {
+          session_id,
+          turn_id,
+          thread_id,
+          seq,
+          cursor: { stream: session_id, seq: cursor + seq },
+          payload: { type, data },
+        },
+      }),
+    );
+  };
 }
 
 /** Add the same advertised operations to the handshake and session/open replies. */
@@ -118,4 +122,31 @@ export function interceptRequests(
         socket.send(JSON.stringify(frame));
       });
   });
+}
+
+export async function handoffReceiver(token: string) {
+  // A real loopback receiver, not a route that suppresses credential traffic.
+  let receivedToken = false;
+  const receiver = createServer((_, response) => response.writeHead(404).end());
+  receiver.on("upgrade", (request, socket) => {
+    const url = new URL(request.url!, "http://receiver.test");
+    receivedToken ||= url.searchParams.get("token") === token;
+    socket.destroy();
+  });
+  receiver.listen(0, "127.0.0.1");
+  await once(receiver, "listening");
+  const address = receiver.address();
+  if (!address || typeof address === "string")
+    throw new Error("No receiver port");
+
+  return {
+    endpoint: "http://127.0.0.1:" + address.port,
+    receivedToken: () => receivedToken,
+    async close() {
+      receiver.closeAllConnections();
+      await new Promise<void>((resolve, reject) =>
+        receiver.close((error) => (error ? reject(error) : resolve())),
+      );
+    },
+  };
 }

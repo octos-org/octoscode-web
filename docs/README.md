@@ -44,8 +44,8 @@ your question.
   attribution, including the DSH visual reference.
 - [Production dependency licenses](../THIRD_PARTY_LICENSES.md) — generated
   license material for the shipped JavaScript graph.
-- [Release history](https://github.com/octos-org/octospace/releases) —
-  immutable archives, checksums, and release notes.
+- [Release history](https://github.com/octos-org/octospace/releases) — immutable
+  archives, checksums, and release notes.
 
 ## Documentation conventions
 

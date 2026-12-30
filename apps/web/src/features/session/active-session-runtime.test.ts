@@ -1,282 +1,103 @@
-import { SessionTransport } from "./session-transport-fixture.ts";
-import { describe, expect, it, vi } from "vitest";
-import {
-  CORE_UI_METHODS,
-  type ConfigCapabilitiesListResult,
-  type RpcNotification,
-  type SessionHydrateParams,
-  type SessionHydrateResult,
-  type SessionOpenParams,
-  type SessionOpenResult,
-  type SessionOpened,
-} from "@octos-org/octospace-client";
-import type { SessionConnectionInput } from "./connection-lifecycle.ts";
-import { deferred } from "./session-record-test-fixture.ts";
-import { appuiCaps } from "../../test-fixtures/caps.ts";
-import {
-  ActiveSessionRuntime,
-  type ActiveSessionRuntimeEvent,
-} from "./active-session-runtime.ts";
+import { afterEach, expect, it, vi } from "vitest";
+import { CORE_UI_METHODS } from "@octos-org/octospace-client";
+import { turnNotification } from "../../test-fixtures/turn-notification.ts";
+import { active, hydrate, replay } from "./session-record-test-fixture.ts";
 
-const serverCapabilities = appuiCaps({});
-const opened: SessionOpened = {
-  session_id: "session-one",
-  active_profile_id: "coding",
-  workspace_root: "/srv/project",
-  capabilities: serverCapabilities,
-};
-const hydrated: SessionHydrateResult = {
-  session_id: "session-one",
-  cursor: { stream: "session-one", seq: 12 },
-};
-const connection: SessionConnectionInput = {
-  endpoint: " https://octos.example.test ",
-  token: " secret ",
-  sessionId: " stale-session-hint ",
-  profileId: " stale-profile ",
-  cwd: " /stale/workspace ",
-};
-const sessionConfig: SessionConnectionInput = {
-  ...connection,
-  sessionId: "session-one",
-  profileId: "coding",
-  cwd: "/srv/project",
-};
-
-class FakeActiveClient extends SessionTransport {
-  constructor() {
-    super("idle");
-  }
-  readonly calls: string[] = [];
-  readonly hydrateParams: SessionHydrateParams[] = [];
-
-  openImplementation: (
-    params: SessionOpenParams,
-  ) => Promise<SessionOpenResult> = async () => ({ opened });
-  hydrateImplementation: (
-    params: SessionHydrateParams,
-  ) => Promise<SessionHydrateResult> = async () => hydrated;
-
-  async connect(): Promise<void> {
-    this.calls.push("connect");
-    this.setStatus("connecting");
-    this.setStatus("connected");
-  }
-
-  override disconnect(): void {
-    this.calls.push("disconnect");
-    super.disconnect();
-  }
-
-  listConfigCapabilities(): Promise<ConfigCapabilitiesListResult> {
-    this.calls.push("capabilities");
-    return Promise.resolve({ capabilities: serverCapabilities });
-  }
-
-  openSession(params: SessionOpenParams): Promise<SessionOpenResult> {
-    this.calls.push("open");
-    return this.openImplementation(params);
-  }
-
-  hydrateSession(params: SessionHydrateParams): Promise<SessionHydrateResult> {
-    this.calls.push("hydrate");
-    this.hydrateParams.push(params);
-    return this.hydrateImplementation(params);
-  }
-}
-
-describe("ActiveSessionRuntime", () => {
-  it("fails closed when reconnect opens a different Session id", async () => {
-    vi.useFakeTimers();
-    try {
-      const server = new FakeActiveClient();
-      const candidate = new FakeActiveClient();
-      const reconnect = new FakeActiveClient();
-      reconnect.openImplementation = async () => ({
-        opened: { ...opened, session_id: "session-other" },
-      });
-      const clients = [server, reconnect];
-      const { runtime } = testRuntime(() => {
-        const client = clients.shift();
-        if (!client) throw new Error("unexpected client request");
-        return client;
-      });
-      await adoptConnected(runtime, candidate);
-
-      candidate.setStatus("disconnected");
-      await vi.advanceTimersByTimeAsync(500);
-
-      expect(reconnect.calls).toEqual(["connect", "open", "disconnect"]);
-      expect(runtime.currentAuthority()?.sessionId).toBe("session-one");
-      expect(runtime.getSnapshot()).toMatchObject({
-        phase: "reconnect_wait",
-        authenticated: true,
-        error: expect.stringContaining(
-          "session/open returned session-other, expected session-one",
-        ),
-        session: { sessionId: "session-one" },
-      });
-      runtime.disconnect();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("delivers streaming text without replacing the connection snapshot", async () => {
-    const { runtime, events } = testRuntime(() => new FakeActiveClient());
-    const candidate = new FakeActiveClient();
-    await adoptConnected(runtime, candidate);
-    const before = runtime.getSnapshot();
-    const onChange = vi.fn();
-    const unsubscribe = runtime.subscribe(onChange);
-    events.length = 0;
-    const delta: RpcNotification = {
-      jsonrpc: "2.0",
-      method: CORE_UI_METHODS.MESSAGE_DELTA,
-      params: { session_id: opened.session_id, turn_id: "turn", text: "hello" },
-    };
-    candidate.emit(delta);
-    expect(events.map((event) => event.type)).toEqual([
-      "raw-notification",
-      "notification",
-    ]);
-    expect(events.at(-1)).toMatchObject({ notification: delta });
-    expect(runtime.getSnapshot()).toBe(before);
-    expect(onChange).not.toHaveBeenCalled();
-    unsubscribe();
-    runtime.disconnect();
-  });
-
-  it("rehydrates after lossy replay before delivering further notifications", async () => {
-    const { runtime, events, candidate, recoveryHydrate } =
-      await beginLossyReplay(2);
-    candidate.emit(scopedNotification("buffered"));
-    expect(events.map((event) => event.type)).toEqual([
-      "raw-notification",
-      "raw-notification",
-    ]);
-    recoveryHydrate.resolve(hydrated);
-    await vi.waitFor(() => {
-      expect(runtime.getSnapshot().phase).toBe("ready");
-    });
-
-    expect(events.map((event) => event.type)).toEqual([
-      "raw-notification",
-      "raw-notification",
-      "session-hydrate",
-      "notification",
-      "session-ready",
-    ]);
-    expect(candidate.hydrateParams).toEqual([
-      {
-        session_id: "session-one",
-        include: ["messages", "threads", "turns", "pending_approvals"],
-      },
-    ]);
-  });
-
-  it("fails closed on the 4097th recovery event", async () => {
-    vi.useFakeTimers();
-    try {
-      const { runtime, events, candidate, recoveryHydrate } =
-        await beginLossyReplay(1);
-      for (let index = 0; index < 4_097; index += 1) {
-        candidate.emit(scopedNotification(String(index)));
-      }
-
-      expect(candidate.disconnectCount).toBe(1);
-      expect(runtime.getSnapshot()).toMatchObject({
-        phase: "reconnect_wait",
-        error: expect.stringContaining("4096"),
-        recovery: {
-          phase: "reconnecting",
-          // The reconnect banner must keep the actionable overflow cause
-          // instead of overwriting it with the generic retry text.
-          detail: expect.stringContaining("4096"),
-        },
-      });
-      const terminalEvents = events.length;
-      recoveryHydrate.resolve(hydrated);
-      await flushMicrotasks();
-
-      expect(events).toHaveLength(terminalEvents);
-      expect(runtime.getSnapshot()).toMatchObject({
-        phase: "reconnect_wait",
-        error: expect.stringContaining("4096"),
-        recovery: { phase: "reconnecting" },
-      });
-      expect(events.some((event) => event.type === "session-ready")).toBe(
-        false,
-      );
-      runtime.disconnect();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+const session_id = "session-one";
+const hydrated = hydrate(session_id, {
+  cursor: { stream: session_id, seq: 12 },
+});
+const scoped = (id: string) => ({
+  jsonrpc: "2.0" as const,
+  method: "test/" + id,
+  params: { session_id },
 });
 
-async function beginLossyReplay(dropped: number) {
-  const server = new FakeActiveClient();
-  const candidate = new FakeActiveClient();
-  const recoveryHydrate = deferred<SessionHydrateResult>();
-  candidate.hydrateImplementation = () => recoveryHydrate.promise;
-  const { runtime, events } = testRuntime(() => server);
-  await adoptConnected(runtime, candidate);
-  events.length = 0;
-  candidate.emit({
-    jsonrpc: "2.0",
-    method: CORE_UI_METHODS.REPLAY_LOSSY,
-    params: { session_id: "session-one", dropped_count: dropped },
-  });
-  return { runtime, events, candidate, recoveryHydrate };
-}
+afterEach(() => vi.useRealTimers());
 
-function testRuntime(
-  createClient: (config: SessionConnectionInput) => FakeActiveClient,
-): {
-  runtime: ActiveSessionRuntime<FakeActiveClient>;
-  events: ActiveSessionRuntimeEvent<FakeActiveClient>[];
-} {
-  const runtime = new ActiveSessionRuntime({
-    createClient,
-    validateServerCapabilities(value) {
-      if (!value) throw new Error("missing server capabilities");
+it("fails closed when reconnect opens a different session id", async () => {
+  vi.useFakeTimers();
+  const { runtime, candidate, reconnect } = await active(hydrated);
+  reconnect.openedFor = () => candidate.openedFor("session-other");
+  candidate.setStatus("disconnected");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(reconnect.calls).toEqual(["connect", "open", "disconnect"]);
+  expect(runtime.currentAuthority()?.sessionId).toBe(session_id);
+  expect(runtime.getSnapshot()).toMatchObject({
+    phase: "reconnect_wait",
+    authenticated: true,
+    error: expect.stringContaining(
+      "session/open returned session-other, expected session-one",
+    ),
+    session: { sessionId: session_id },
+  });
+  runtime.disconnect();
+});
+
+it("streams text without replacing the connection snapshot", async () => {
+  const { runtime, candidate, events } = await active(hydrated);
+  const before = runtime.getSnapshot();
+  const onChange = vi.fn();
+  const unsubscribe = runtime.subscribe(onChange);
+  const delta = turnNotification(
+    CORE_UI_METHODS.MESSAGE_DELTA,
+    session_id,
+    "turn",
+    { text: "hello" },
+  );
+  candidate.emit(delta);
+  expect(events.map((e) => e.type)).toEqual([
+    "raw-notification",
+    "notification",
+  ]);
+  expect(events.at(-1)).toMatchObject({ notification: delta });
+  expect(runtime.getSnapshot()).toBe(before);
+  expect(onChange).not.toHaveBeenCalled();
+  unsubscribe();
+  runtime.disconnect();
+});
+
+it("rehydrates after lossy replay before delivering more notifications", async () => {
+  const { runtime, candidate, events, recovery } = await replay(hydrated, 2);
+  candidate.emit(scoped("buffered"));
+  const raw = ["raw-notification", "raw-notification"];
+  expect(events.map((e) => e.type)).toEqual(raw);
+  recovery.resolve(hydrated);
+  await vi.waitFor(() => expect(runtime.getSnapshot().phase).toBe("ready"));
+  expect(events.map((e) => e.type)).toEqual([
+    ...raw,
+    "session-hydrate",
+    "notification",
+    "session-ready",
+  ]);
+  expect(candidate.hydrates).toEqual([
+    {
+      session_id,
+      include: ["messages", "threads", "turns", "pending_approvals"],
     },
-    validateSessionCapabilities(value) {
-      if (!value) throw new Error("missing Session capabilities");
-    },
-    random: () => 0.5,
-  });
-  const events: ActiveSessionRuntimeEvent<FakeActiveClient>[] = [];
-  runtime.subscribeEvents((event) => events.push(event));
-  return { runtime, events };
-}
+  ]);
+  runtime.disconnect();
+});
 
-/** Signs in, then adopts `candidate` as the connected session-one. */
-async function adoptConnected(
-  runtime: ActiveSessionRuntime<FakeActiveClient>,
-  candidate: FakeActiveClient,
-): Promise<void> {
-  candidate.status = "connected";
-  const expected = await runtime.authenticate(connection);
-  if (!expected) throw new Error("missing authority");
-  runtime.adoptCandidate({
-    expected,
-    config: sessionConfig,
-    candidate: { client: candidate, opened, hydrated, notifications: [] },
-  });
-}
-
-function scopedNotification(id: string): RpcNotification {
-  return {
-    jsonrpc: "2.0",
-    method: `test/${id}`,
-    params: { session_id: "session-one" },
+it("fails closed on the 4097th recovery event, even if a late hydrate succeeds", async () => {
+  vi.useFakeTimers();
+  const { runtime, candidate, events, recovery } = await replay(hydrated, 1);
+  for (let index = 0; index < 4097; index++)
+    candidate.emit(scoped(String(index)));
+  expect(candidate.disconnectCount).toBe(1);
+  // Keep the actionable overflow cause visible in the reconnect banner.
+  const error = expect.stringContaining("4096");
+  const failure = {
+    phase: "reconnect_wait",
+    error,
+    recovery: { phase: "reconnecting", detail: error },
   };
-}
-
-async function flushMicrotasks(): Promise<void> {
-  for (let index = 0; index < 8; index += 1) {
-    await Promise.resolve();
-  }
-}
+  expect(runtime.getSnapshot()).toMatchObject(failure);
+  const count = events.length;
+  recovery.resolve(hydrated);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(events).toHaveLength(count);
+  expect(runtime.getSnapshot()).toMatchObject(failure);
+  expect(events.map((e) => e.type)).not.toContain("session-ready");
+  runtime.disconnect();
+});
