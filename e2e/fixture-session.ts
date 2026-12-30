@@ -85,6 +85,53 @@ export async function connect(
   await submitConnection(page, token, origin);
 }
 
+/**
+ * A phone cannot use either device's localhost link. Serve the browser bundle
+ * at a named secure origin while keeping all requests inside this test shard.
+ */
+export async function handoffOrigins(page: Page, base: string) {
+  const site = "https://web.test";
+  const core = "https://core.test";
+  const sent: { method?: string; params?: unknown }[] = [];
+  await page.route(site + "/**", async (route) => {
+    const url = new URL(route.request().url());
+    const response = await page.request.get(
+      new URL(base).origin + url.pathname + url.search,
+    );
+    await route.fulfill({ response });
+  });
+  await page.routeWebSocket("wss://core.test/**", (client) => {
+    const url = new URL(client.url());
+    const remote = new WebSocket(
+      FIXTURE_ORIGIN.replace("http:", "ws:") + url.pathname + url.search,
+    );
+    const queue: string[] = [];
+    remote.onopen = () => {
+      for (const message of queue) remote.send(message);
+      queue.length = 0;
+    };
+    client.onMessage((data) => {
+      if (typeof data !== "string")
+        throw new Error("Expected a JSON-RPC text frame");
+      sent.push(JSON.parse(data));
+      if (remote.readyState === WebSocket.CONNECTING) queue.push(data);
+      else remote.send(data);
+    });
+    remote.onmessage = ({ data }) => client.send(data);
+    remote.onclose = () => void client.close();
+    client.onClose(() => remote.close());
+    page.once("close", () => remote.close());
+  });
+  return {
+    site,
+    core,
+    messages: (method: string) =>
+      sent
+        .filter((frame) => frame.method === method)
+        .map((frame) => frame.params),
+  };
+}
+
 /** Opens a saved conversation link: connect, then Open conversation. */
 export async function openLink(
   page: Page,

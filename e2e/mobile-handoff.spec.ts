@@ -1,8 +1,12 @@
 import { postFixture, scopeSessionList } from "./fixture-controls";
 import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
-import { messageBox, connect, FIXTURE_ORIGIN } from "./fixture-session";
-import { observeSent } from "./turn-observers";
+import {
+  messageBox,
+  connect,
+  FIXTURE_ORIGIN,
+  handoffOrigins,
+} from "./fixture-session";
 
 const TOKEN = "workspace-browse-e2e-token";
 
@@ -13,11 +17,13 @@ test.afterEach(async ({ request }) => {
 test("desktop handoff lets a fresh phone approve work without entering folders", async ({
   browser,
   request,
+  baseURL,
 }) => {
   const folder = "/srv/fixture/Projects/octoscode-web";
   await scopeSessionList(request, folder);
   const desktop = await browser.newPage();
-  await connect(desktop, "/", TOKEN);
+  const { site, core } = await handoffOrigins(desktop, baseURL!);
+  await connect(desktop, site, TOKEN, core);
   await desktop.getByRole("button", { name: "Open folder Projects" }).click();
   await desktop
     .getByRole("button", { name: "Use folder octoscode-web" })
@@ -56,14 +62,14 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
     isMobile: true,
     hasTouch: true,
   });
-  const decisions = observeSent(phone, "approval/respond");
+  const { messages } = await handoffOrigins(phone, baseURL!);
   await phone.goto(link);
-  // This fixture hosts web and Core on different ports. Cross-origin links
+  // This fixture hosts Web and Core on different domains. Cross-origin links
   // cannot choose the credential destination; the user enters it manually.
   // prettier-ignore
   await expect(phone.getByLabel("Server origin")).toHaveValue(new URL(link).origin,);
   await expect(phone.getByRole("alert")).toContainText("not filled in");
-  await phone.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
+  await phone.getByLabel("Server origin").fill(core);
   const tokenField = phone.getByLabel("Access token", { exact: true });
   await expect(tokenField).toHaveValue("");
   await tokenField.fill(TOKEN);
@@ -81,12 +87,14 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   // prettier-ignore
   await expect(phoneApproval.getByRole("button", { name: /Allow for this session/ }),).toHaveCount(0);
   await phoneApproval.getByRole("button", { name: /Allow once/ }).tap();
-  await expect.poll(decisions).toEqual([
-    expect.objectContaining({
-      decision: "approve",
-      approval_scope: "request",
-    }),
-  ]);
+  await expect
+    .poll(() => messages("approval/respond"))
+    .toEqual([
+      expect.objectContaining({
+        decision: "approve",
+        approval_scope: "request",
+      }),
+    ]);
   await handoff.getByRole("button", { name: "Close", exact: true }).click();
   await expect(approval).toHaveCount(0);
   await expect(desktop.getByText("Turn complete").first()).toBeVisible();
