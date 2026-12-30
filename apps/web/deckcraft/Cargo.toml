@@ -1,0 +1,24 @@
+[package]
+name = "octoscode-deck"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+deckcraft-anim = { git = "https://github.com/ymote/deckcraft", rev = "85f5de7762e0c0eab2d389a5446429eebfbdf704" }
+deckcraft-fonts = { git = "https://github.com/ymote/deckcraft", rev = "85f5de7762e0c0eab2d389a5446429eebfbdf704" }
+deckcraft-model = { git = "https://github.com/ymote/deckcraft", rev = "85f5de7762e0c0eab2d389a5446429eebfbdf704" }
+deckcraft-pptx = { git = "https://github.com/ymote/deckcraft", rev = "85f5de7762e0c0eab2d389a5446429eebfbdf704" }
+deckcraft-render = { git = "https://github.com/ymote/deckcraft", rev = "85f5de7762e0c0eab2d389a5446429eebfbdf704" }
+wasm-bindgen = "=0.2.129"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

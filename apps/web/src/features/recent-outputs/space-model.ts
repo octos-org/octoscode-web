@@ -89,8 +89,9 @@ export function fileGroup(path: string): SpaceKind {
   if (
     kind === "markdown" ||
     kind === "pdf" ||
+    kind === "designcraft" ||
     kind === "text" ||
-    ["doc", "docx", "odt", "rtf", "pages"].includes(ext)
+    ["doc", "docx", "odt", "rtf", "pages", "idml"].includes(ext)
   ) {
     return /(?:^|[\s/_.-])(?:research|reports?|analysis|studies)(?:[\s/_.-]|$)|调研|研究|报告|分析/i.test(
       path,

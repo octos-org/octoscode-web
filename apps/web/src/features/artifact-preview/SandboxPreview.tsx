@@ -19,19 +19,30 @@ export function SandboxPreview({
   blob,
   name,
   svg,
+  interactive: controlledInteractive,
+  onInteractiveChange,
+  fullScreen = false,
 }: {
   blob: Blob;
   name: string;
   svg: boolean;
+  interactive?: boolean | undefined;
+  onInteractiveChange?: ((value: boolean) => void) | undefined;
+  fullScreen?: boolean | undefined;
 }) {
   const t = useUiText();
   const [prepared, setPrepared] = useState<PreparedSandbox>();
-  const [interactive, setInteractive] = useState(false);
+  const [uncontrolledInteractive, setUncontrolledInteractive] = useState(false);
+  const interactive = controlledInteractive ?? uncontrolledInteractive;
+  const setInteractive = (next: boolean) => {
+    if (onInteractiveChange) onInteractiveChange(next);
+    else setUncontrolledInteractive(next);
+  };
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
     setPrepared(undefined);
-    setInteractive(false);
+    if (!onInteractiveChange) setUncontrolledInteractive(false);
     setError(null);
     void blob
       .text()
@@ -80,7 +91,13 @@ export function SandboxPreview({
   }
   const activeInteractive = interactive && prepared.interactiveDoc !== null;
   return (
-    <div className={styles.sandboxWrap}>
+    <div
+      className={
+        fullScreen
+          ? `${styles.sandboxWrap} ${styles.sandboxWrapFullScreen}`
+          : styles.sandboxWrap
+      }
+    >
       {prepared.interactiveDoc ? (
         <div className={styles.sandboxBar}>
           <span>
@@ -88,10 +105,7 @@ export function SandboxPreview({
               ? t("Interactive sandbox (offline)")
               : t("Static preview (scripts disabled)")}
           </span>
-          <button
-            type="button"
-            onClick={() => setInteractive((value) => !value)}
-          >
+          <button type="button" onClick={() => setInteractive(!interactive)}>
             {activeInteractive
               ? t("Switch to static preview")
               : t("Enable interactive mode")}

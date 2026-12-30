@@ -125,12 +125,22 @@ export function decorateCitationChildren(
       const el = child as ReactElement<{
         children?: ReactNode;
         className?: string;
+        node?: { tagName?: string };
       }>;
       if (el.type === CitationChip) return el;
-      if (typeof el.type === "string" && SKIP_TAGS.has(el.type)) return el;
+      const tagName =
+        typeof el.type === "string"
+          ? el.type
+          : typeof el.props.node?.tagName === "string"
+            ? el.props.node.tagName
+            : typeof el.type === "function"
+              ? el.type.name
+              : "";
+      if (SKIP_TAGS.has(tagName)) return el;
       if (
         typeof el.props.className === "string" &&
-        el.props.className.includes("katex")
+        (el.props.className.includes("katex") ||
+          el.props.className.includes("language-"))
       ) {
         return el;
       }

@@ -1442,7 +1442,9 @@ export class ActiveSessionRuntime<
     }
 
     const decision = this.#projection.observe(notification, options);
-    this.#publish();
+    // Text deltas belong to the timeline. Publishing an unchanged connection
+    // snapshot here also forces a synchronous external-store render per token.
+    if (decision.kind !== "ignore") this.#publish();
     if (decision.kind === "recover") {
       if (entry.retriedAfterHydrate) {
         this.#failCurrent(

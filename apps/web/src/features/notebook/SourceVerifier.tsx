@@ -237,6 +237,7 @@ export function SourceVerifier({
                 targetPage={citation.page}
                 highlightQuote={citation.quote}
                 showBanner={false}
+                fullScreen={inModal}
                 onExpand={inModal ? undefined : () => setExpanded(true)}
               />
             </Suspense>

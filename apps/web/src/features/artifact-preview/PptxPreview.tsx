@@ -1,50 +1,24 @@
-import { Unzip, UnzipInflate } from "fflate";
 import { useEffect, useState } from "react";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { PptxPlay } from "./PptxPlay.tsx";
+import { readOfficeParts } from "./office-parts.ts";
 import styles from "./ArtifactPreview.module.css";
 
 const presentation = "ppt/presentation.xml";
 const relationships = "ppt/_rels/presentation.xml.rels";
 
-// Only inflate the slide text and the two parts that define its reading order.
-// Count the bytes actually produced, including archives with deferred sizes.
-function slideParts(bytes: Uint8Array) {
-  const parts = new Map<string, string>();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let remaining = 12 * 1024 * 1024;
-  let entries = 0;
-  const zip = new Unzip((entry) => {
-    const path = entry.name;
-    if (++entries > 10_000) throw new Error("Too many archive entries");
-    if (
-      path !== presentation &&
-      path !== relationships &&
-      !/^ppt\/slides\/slide\d+\.xml$/.test(path)
-    )
-      return;
-    let xml = "";
-    entry.ondata = (error, data, done) => {
-      if (error) throw error;
-      remaining -= data.byteLength;
-      if (remaining < 0) throw new Error("Slide preview limit exceeded");
-      xml += decoder.decode(data, { stream: !done });
-      if (done) parts.set(path, xml);
-    };
-    entry.start();
-  });
-  zip.register(UnzipInflate);
-  const chunk = 4096;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    zip.push(bytes.subarray(i, i + chunk), i + chunk >= bytes.length);
-  }
-  return parts;
-}
-
 function readOutline(bytes: Uint8Array): string[][] {
-  const parts = slideParts(bytes);
+  const parts = readOfficeParts(
+    bytes,
+    (path) =>
+      path === presentation ||
+      path === relationships ||
+      /^ppt\/slides\/slide\d+\.xml$/.test(path),
+  );
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   const parser = new DOMParser();
   function elements(path: string, localName: string) {
-    const xml = parts.get(path);
+    const xml = decoder.decode(parts.get(path));
     if (!xml || /<!DOCTYPE/i.test(xml)) throw new Error("Invalid slide part");
     const doc = parser.parseFromString(xml, "application/xml");
     if (doc.getElementsByTagName("parsererror").length)
@@ -101,28 +75,29 @@ export default function PptxPreview({ blob }: { blob: Blob }) {
       current = false;
     };
   }, [blob]);
-  if (!outline)
-    return (
-      <div role="status" className={styles.message}>
-        {outline === null
-          ? t(
-              "Could not read the slide outline. Download the presentation to view it.",
-            )
-          : t("Loading preview…")}
-      </div>
-    );
   return (
     <div className={styles.outline}>
-      <p>{t("Slide outline · {count} slides", { count: outline.length })}</p>
-      <ol>
-        {outline.map(([heading, ...rest], index) => (
-          <li key={index}>
-            <span>{t("Slide {number}", { number: index + 1 })}</span>
-            <h3>{heading || t("No text on this slide")}</h3>
-            {rest.length > 0 && <p>{rest.join("\n")}</p>}
-          </li>
-        ))}
-      </ol>
+      <p className={styles.slideHeading}>
+        <span role="status">
+          {outline
+            ? t("Slide outline · {count} slides", { count: outline.length })
+            : outline === null
+              ? t("Slide outline unavailable")
+              : t("Loading preview…")}
+        </span>
+        <PptxPlay blob={blob} />
+      </p>
+      {outline && (
+        <ol>
+          {outline.map(([heading, ...rest], index) => (
+            <li key={index}>
+              <span>{t("Slide {number}", { number: index + 1 })}</span>
+              <h3>{heading || t("No text on this slide")}</h3>
+              {rest.length > 0 && <p>{rest.join("\n")}</p>}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

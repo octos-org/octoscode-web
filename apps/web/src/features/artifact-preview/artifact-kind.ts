@@ -1,5 +1,6 @@
 export type ArtifactKind =
   | "pptx"
+  | "designcraft"
   | "pdf"
   | "audio"
   | "video"
@@ -101,6 +102,7 @@ export function artifactKind(reference: string): ArtifactKind {
   const mime = mediaMime(extension);
   if (mime) return mime.startsWith("audio/") ? "audio" : "video";
   if (extension === "pptx" || extension === "ppsx") return "pptx";
+  if (extension === "designcraft") return "designcraft";
   if (extension === "pdf") return "pdf";
   if (extension === "csv") return "csv";
   if (IMAGE_EXTENSIONS.has(extension)) return "image";

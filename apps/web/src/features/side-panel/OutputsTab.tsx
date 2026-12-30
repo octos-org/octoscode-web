@@ -38,6 +38,8 @@ export interface OutputsTabProps {
   folderEntries?: readonly WorkspaceTreeEntry[] | null | undefined;
   onSelectPath: (path: string | null) => void;
   onOpenDelivered: (reference: string) => void;
+  onSaveOutputToNote?:
+    ((title: string, markdown: string) => void | Promise<void>) | undefined;
   /** Chat's file-outputs permission entry (T-E); absent in Code. */
   headerNote?: React.ReactNode | undefined;
   onCompose: (() => void) | null;
@@ -53,6 +55,7 @@ export interface OutputsTabProps {
 export function OutputsTab(props: OutputsTabProps) {
   const t = useUiText();
   const [revision, setRevision] = useState(0);
+  const [savingNote, setSavingNote] = useState(false);
 
   const root = props.workspaceRoot ?? "";
   const written = props.changes.filter(
@@ -149,6 +152,39 @@ export function OutputsTab(props: OutputsTabProps) {
               onClick={() => setRevision((value) => value + 1)}
             >
               {t("Refresh")}
+            </button>
+          ) : null}
+          {preview &&
+          access &&
+          props.onSaveOutputToNote &&
+          /\.(md|markdown|txt|csv|json|html?)$/i.test(
+            attachmentName(preview.reference),
+          ) ? (
+            <button
+              type="button"
+              className={styles.action}
+              data-output-save-to-note="entry"
+              disabled={savingNote}
+              onClick={() => {
+                setSavingNote(true);
+                const readBlob =
+                  preview.workspaceFile && access.downloadWorkspaceFile
+                    ? access.downloadWorkspaceFile(preview.reference)
+                    : access.download(preview.reference);
+                void readBlob
+                  .then((blob) => blob.text())
+                  .then((text) => {
+                    if (!text.trim()) return;
+                    const name = attachmentName(preview.reference).replace(
+                      /\.[^.]+$/,
+                      "",
+                    );
+                    return props.onSaveOutputToNote?.(name, text);
+                  })
+                  .finally(() => setSavingNote(false));
+              }}
+            >
+              {savingNote ? t("Saving…") : t("Save to notes")}
             </button>
           ) : null}
         </div>

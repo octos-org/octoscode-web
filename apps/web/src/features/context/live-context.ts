@@ -102,11 +102,15 @@ export function useLiveContext(
     () => new Map(),
   );
   useEffect(() => {
-    setKnown(new Map());
+    let current: ReadonlyMap<string, SessionContextFacts> = new Map();
+    setKnown(current);
     if (!client) return;
-    return client.subscribeNotifications((event) =>
-      setKnown((current) => rememberContext(current, event)),
-    );
+    return client.subscribeNotifications((event) => {
+      const next = rememberContext(current, event);
+      if (next === current) return;
+      current = next;
+      setKnown(next);
+    });
   }, [client]);
   const facts = (sessionId && known.get(sessionId)) || NO_FACTS;
   return {

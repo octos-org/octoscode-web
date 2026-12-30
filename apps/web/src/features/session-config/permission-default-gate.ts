@@ -6,7 +6,6 @@ import {
 import type { StorageLike } from "../connection/preferences.ts";
 import { bindWebSessionIdToProfile } from "../session/session-identity.ts";
 import {
-  defaultNetworkForPermissionMode,
   isDefaultsNetworkPolicy,
   isDefaultsPermissionMode,
   type DefaultsNetworkPolicy,
@@ -51,7 +50,9 @@ export function launchMatch(
   opened: {
     readonly session_id: string;
     readonly active_profile_id?: string;
-    readonly capabilities?: { readonly version?: { readonly protocol?: string } };
+    readonly capabilities?: {
+      readonly version?: { readonly protocol?: string };
+    };
   },
   launchId: string,
 ): "exact" | "other-profile" | "none" {
@@ -92,7 +93,12 @@ export async function confirmPermissionDefault(
     session_id: sessionId,
     update: { mode: gate.mode, network: gate.network },
   });
-  if (!result.applied || result.session_id !== sessionId)
+  if (
+    !result.applied ||
+    result.session_id !== sessionId ||
+    result.current.mode !== gate.mode ||
+    result.current.network !== gate.network
+  )
     throw new Error("The server did not apply the permission default.");
 }
 
@@ -126,10 +132,7 @@ export function loadPermissionDefaultGates(
     if (isDefaultsPermissionMode(mode) && isDefaultsNetworkPolicy(network))
       gates[sessionId] = {
         mode,
-        network:
-          mode === "danger_full_access" && network === "deny"
-            ? defaultNetworkForPermissionMode(mode)
-            : network,
+        network,
         phase: phase === "other-profile" ? "other-profile" : "failed",
       };
   }

@@ -126,12 +126,22 @@ function mockController(
 
 describe("Enterprise NotebookLM UI components", () => {
   it("recursively decorates citations inside formatted prose, handles ranges & CJK brackets, and preserves unknown indices", () => {
+    const CustomCode = ({
+      children,
+      className,
+    }: {
+      children?: string;
+      className?: string;
+    }) => <code className={className}>{String(children)}</code>;
     const decorated = decorateCitationChildren(
       [
         "Plain ",
         <strong key="b">bold [1, 99]</strong>,
         " and CJK 【2】 plus ",
         <code key="c">arr[1]</code>,
+        <CustomCode key="cc" className="language-bash">
+          {"unzip -p a.pptx | grep [1]"}
+        </CustomCode>,
       ],
       [SAMPLE_CITATION_1, SAMPLE_CITATION_2],
     );
@@ -140,6 +150,8 @@ describe("Enterprise NotebookLM UI components", () => {
     expect(html).toContain('aria-label="Open citation 2: Security-Policy.md"');
     expect(html).toContain("[99]");
     expect(html).toContain("<code>arr[1]</code>");
+    expect(html).toContain("unzip -p a.pptx | grep [1]");
+    expect(html).not.toContain("[object Object]");
   });
 
   it("renders accessible semantic CitationStrip (ul/li/button) and CitationChip", () => {
@@ -202,6 +214,7 @@ describe("Enterprise NotebookLM UI components", () => {
         totalCount={2}
         noteCount={0}
         selectedSkills={["pptx"]}
+        onRemoveSkills={() => undefined}
         readOnlyPermission
         onModeChange={() => undefined}
         onOpenSources={() => undefined}
@@ -209,6 +222,7 @@ describe("Enterprise NotebookLM UI components", () => {
       />,
     );
     expect(skillConflictHtml).toContain("pptx cannot load");
+    expect(skillConflictHtml).toContain("Remove skills");
     expect(skillConflictHtml).toContain("Switch to Sources + tools");
     expect(skillConflictHtml).toContain(
       "Read-only permission disables writing files",

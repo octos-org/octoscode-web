@@ -4,6 +4,7 @@ import type {
   SessionListResult,
 } from "@octos-org/octoscode-client/protocol";
 import { isFullSessionForProfile } from "../resume/resume-binding.ts";
+import { isStudioAgentSessionId } from "../podcast/use-studio-agent.ts";
 import type { WorkspaceCatalogSession } from "../session/workspace-session-catalog.ts";
 import { meaningfulSessionTitle } from "../session/session-title.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -32,6 +33,7 @@ function chatSessionsFromList(
   const rows: WorkspaceCatalogSession[] = [];
   for (const entry of result.sessions) {
     if (
+      isStudioAgentSessionId(entry.id) ||
       entry.work_mode !== "chat" ||
       !entry.workspace_root ||
       !isFullSessionForProfile(entry.id, profileId)

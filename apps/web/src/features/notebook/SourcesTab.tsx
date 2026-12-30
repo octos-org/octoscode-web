@@ -271,6 +271,7 @@ export function SourcesTab({
         <SourceInspector
           source={inspectedSource}
           notebook={notebook}
+          access={access}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           onClose={() => notebook.inspectSource(null)}
         />

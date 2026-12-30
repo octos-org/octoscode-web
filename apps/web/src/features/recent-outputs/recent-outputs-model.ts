@@ -78,6 +78,7 @@ export function formatTypeLabel(
     case "text":
       return { key: "Text" };
     case "pptx":
+    case "designcraft":
     case "unsupported":
       return ext
         ? { key: ext.toUpperCase(), literal: ext.toUpperCase() }

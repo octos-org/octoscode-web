@@ -158,8 +158,9 @@
   border-radius: 999px;
   background: var(--dsw-specific-bubble);
   color: var(--dsw-alias-state-business-primary);
-  font-family: var(--dsw-font-family-code);
   font-size: var(--dsw-font-size-micro);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .skillWarn {

@@ -3,7 +3,6 @@ import { UI_PROTOCOL_V2 } from "@octos-org/octoscode-client/protocol";
 import {
   defaultNetworkForPermissionMode,
   loadSessionDefaults,
-  normalizeSessionDefaults,
   saveSessionDefaults,
   type SessionDefaults,
 } from "./session-defaults.ts";
@@ -35,7 +34,10 @@ describe("session defaults permission/network pairing", () => {
 
     const setPermissionProfile = vi.fn(async () => ({
       session_id: "s1",
-      current: { mode: "danger_full_access" as const, network: "allow" as const },
+      current: {
+        mode: "danger_full_access" as const,
+        network: "allow" as const,
+      },
       applied: true,
     }));
     await confirmPermissionDefault({ setPermissionProfile }, "s1", {
@@ -48,7 +50,26 @@ describe("session defaults permission/network pairing", () => {
     });
   });
 
-  it("normalizes legacy danger_full_access + deny stored in localStorage", () => {
+  it("requires the server to confirm the requested network and permission together", async () => {
+    const setPermissionProfile = async () => ({
+      session_id: "s1",
+      applied: true,
+      current: {
+        mode: "danger_full_access" as const,
+        network: "allow" as const,
+      },
+    });
+    for (const mode of ["danger_full_access", "workspace_write"] as const) {
+      await expect(
+        confirmPermissionDefault({ setPermissionProfile }, "s1", {
+          mode,
+          network: "deny",
+        }),
+      ).rejects.toThrow("did not apply");
+    }
+  });
+
+  it("keeps saved offline defaults offline until a new preset is chosen", () => {
     const storage = memoryStorage();
     storage.setItem(
       "octoscode-web.session-defaults.v1:http://127.0.0.1:4173",
@@ -63,7 +84,7 @@ describe("session defaults permission/network pairing", () => {
     const loaded = loadSessionDefaults(storage, "http://127.0.0.1:4173");
     expect(loaded).toEqual({
       permissionMode: "danger_full_access",
-      network: "allow",
+      network: "deny",
       sandbox: { enabled: false, networkAccess: false, readAllowPaths: [] },
     });
 
@@ -72,14 +93,13 @@ describe("session defaults permission/network pairing", () => {
       network: "deny",
       sandbox: { enabled: false, networkAccess: false, readAllowPaths: [] },
     };
-    expect(normalizeSessionDefaults(stale).network).toBe("allow");
     saveSessionDefaults(stale, storage, "http://127.0.0.1:50080");
-    expect(loadSessionDefaults(storage, "http://127.0.0.1:50080")?.network).toBe(
-      "allow",
-    );
+    expect(
+      loadSessionDefaults(storage, "http://127.0.0.1:50080")?.network,
+    ).toBe("deny");
   });
 
-  it("recovers stale danger_full_access + deny permission default gates on reload", () => {
+  it("does not broaden a pending offline selection on reload", () => {
     const storage = memoryStorage();
     savePermissionDefaultGates(storage, {
       "web-1": {
@@ -97,7 +117,7 @@ describe("session defaults permission/network pairing", () => {
     const loaded = loadPermissionDefaultGates(storage);
     expect(loaded["web-1"]).toEqual({
       mode: "danger_full_access",
-      network: "allow",
+      network: "deny",
       phase: "failed",
     });
     expect(loaded["web-2"]).toEqual({

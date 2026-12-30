@@ -35,6 +35,13 @@ function listed(path: string, scope: Partial<RecentOutputSession> = {}) {
 }
 
 describe("Space file identity", () => {
+  it("groups editable publications with their print editions", () => {
+    for (const ext of ["designcraft", "IDML", "pdf"]) {
+      expect(listed(`printing/issue.${ext}`).group).toBe("document");
+      expect(listed(`research/issue.${ext}`).group).toBe("research");
+    }
+  });
+
   it("matches an absolute delivery to its workspace file without merging another folder, profile or workspace", () => {
     const path = "research/one/report.md";
     const delivered: RecentOutputRecord = {

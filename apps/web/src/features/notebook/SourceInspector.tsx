@@ -1,16 +1,25 @@
-import { useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 import type {
   NotebookChunkHit,
   NotebookSourceRecord,
 } from "@octos-org/octoscode-client/protocol";
+import { downloadBlob } from "../../shared/download-text.ts";
+import { errorMessage } from "../../shared/errors.ts";
 import {
+  ExpandIcon,
   FileIcon,
   FolderIcon,
   GlobeIcon,
   StickyNoteIcon,
   TrashIcon,
 } from "../../ui/Icon.tsx";
+import { artifactKind } from "../artifact-preview/artifact-kind.ts";
+import {
+  DocumentFullscreenModal,
+  type FullscreenDocumentKind,
+} from "../artifact-preview/DocumentFullscreenModal.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import {
   SENSITIVITY_LEVELS,
   SensitivityBadge,
@@ -19,11 +28,42 @@ import {
 import type { NotebookController } from "./use-notebook.ts";
 import styles from "./SourceInspector.module.css";
 
+const MarkdownBody = lazy(() =>
+  import("../markdown/MarkdownBody.tsx").then((m) => ({
+    default: m.MarkdownBody,
+  })),
+);
+const PdfPreview = lazy(() =>
+  import("../artifact-preview/PdfPreview.tsx").then((m) => ({
+    default: m.PdfPreview,
+  })),
+);
+const SandboxPreview = lazy(() =>
+  import("../artifact-preview/SandboxPreview.tsx").then((m) => ({
+    default: m.SandboxPreview,
+  })),
+);
+
 interface SourceInspectorProps {
   source: NotebookSourceRecord;
   notebook: NotebookController;
+  access?: AttachmentAccess | null | undefined;
   onOpenWorkspaceFile?: ((path: string) => void) | undefined;
   onClose: () => void;
+}
+
+function sourceDocumentKind(
+  source: NotebookSourceRecord,
+): FullscreenDocumentKind | null {
+  const mime = source.mime_type?.toLowerCase() ?? "";
+  if (mime === "application/pdf") return "pdf";
+  if (mime === "text/html" || mime === "application/xhtml+xml") return "html";
+  if (mime === "text/markdown" || mime === "text/x-markdown") return "markdown";
+  const detected = artifactKind(source.workspace_path ?? source.title);
+  if (detected === "pdf" || detected === "html" || detected === "markdown") {
+    return detected;
+  }
+  return null;
 }
 
 const PAGE_LIMIT = 5;
@@ -60,6 +100,7 @@ function sourceKindIcon(kind: NotebookSourceRecord["kind"]) {
 export function SourceInspector({
   source,
   notebook,
+  access,
   onOpenWorkspaceFile,
   onClose,
 }: SourceInspectorProps) {
@@ -75,13 +116,74 @@ export function SourceInspector({
   const [offset, setOffset] = useState(0);
   const [loadingChunks, setLoadingChunks] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [sourceBlob, setSourceBlob] = useState<Blob | null>(null);
+  const [sourceText, setSourceText] = useState<string | null>(null);
+  const [sourceLoading, setSourceLoading] = useState(false);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+
+  const docKind = sourceDocumentKind(source);
+  const canOpenFullscreenBlob = Boolean(
+    docKind &&
+    access &&
+    (source.file_handle ||
+      (source.workspace_path &&
+        access.downloadWorkspaceFile &&
+        access.workspacePathAvailable?.(source.workspace_path))),
+  );
 
   useEffect(() => {
     setTitleDraft(source.title);
     setSensDraft(normalizeSensitivity(source.sensitivity_label) ?? "");
     setOffset(0);
     setConfirmDelete(false);
+    setFullscreenOpen(false);
+    setSourceBlob(null);
+    setSourceText(null);
+    setSourceError(null);
   }, [source.id, source.title, source.sensitivity_label]);
+
+  useEffect(() => {
+    if (!fullscreenOpen || !docKind || !access) return;
+    let active = true;
+    const controller = new AbortController();
+    setSourceLoading(true);
+    setSourceError(null);
+    const reader = source.file_handle
+      ? access.download(source.file_handle, controller.signal)
+      : source.workspace_path && access.downloadWorkspaceFile
+        ? access.downloadWorkspaceFile(source.workspace_path, controller.signal)
+        : null;
+    if (!reader) {
+      setSourceLoading(false);
+      return;
+    }
+    void reader
+      .then(async (blob) => {
+        const text = docKind === "markdown" ? await blob.text() : null;
+        if (!active || controller.signal.aborted) return;
+        setSourceBlob(blob);
+        setSourceText(text);
+      })
+      .catch((reason: unknown) => {
+        if (active && !controller.signal.aborted) {
+          setSourceError(errorMessage(reason));
+        }
+      })
+      .finally(() => {
+        if (active) setSourceLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    access,
+    docKind,
+    fullscreenOpen,
+    source.file_handle,
+    source.workspace_path,
+  ]);
 
   const readSourceChunks = notebook.readSourceChunks;
   useEffect(() => {
@@ -132,6 +234,19 @@ export function SourceInspector({
           <SensitivityBadge label={source.sensitivity_label} compact />
         </div>
         <div className={styles.pager}>
+          {canOpenFullscreenBlob ? (
+            <button
+              type="button"
+              className={styles.button}
+              aria-haspopup="dialog"
+              aria-label={t("View {name} full screen", { name: source.title })}
+              data-source-fullscreen-trigger=""
+              onClick={() => setFullscreenOpen(true)}
+            >
+              <ExpandIcon size={13} />
+              {t("Full screen")}
+            </button>
+          ) : null}
           {source.workspace_path && onOpenWorkspaceFile ? (
             <button
               type="button"
@@ -310,6 +425,55 @@ export function SourceInspector({
           </ol>
         )}
       </div>
+      {fullscreenOpen && docKind ? (
+        <DocumentFullscreenModal
+          name={source.title}
+          badge={docKind === "markdown" ? "MD" : docKind.toUpperCase()}
+          path={source.workspace_path}
+          kind={docKind}
+          canDownload={Boolean(sourceBlob)}
+          onDownload={
+            sourceBlob
+              ? () => downloadBlob(sourceBlob, source.title)
+              : undefined
+          }
+          onClose={() => setFullscreenOpen(false)}
+        >
+          {sourceLoading ? (
+            <p className={styles.muted} role="status">
+              {t("Loading preview…")}
+            </p>
+          ) : sourceError ? (
+            <p className={styles.errorBox} role="alert">
+              {sourceError}
+            </p>
+          ) : (
+            <Suspense
+              fallback={
+                <p className={styles.muted} role="status">
+                  {t("Loading preview…")}
+                </p>
+              }
+            >
+              {docKind === "markdown" && sourceText !== null ? (
+                <MarkdownBody
+                  text={sourceText}
+                  tocScopeId={`src-fs-${source.id}`}
+                />
+              ) : docKind === "pdf" && sourceBlob ? (
+                <PdfPreview blob={sourceBlob} name={source.title} fullScreen />
+              ) : docKind === "html" && sourceBlob ? (
+                <SandboxPreview
+                  blob={sourceBlob}
+                  name={source.title}
+                  svg={false}
+                  fullScreen
+                />
+              ) : null}
+            </Suspense>
+          )}
+        </DocumentFullscreenModal>
+      ) : null}
     </section>
   );
 }

@@ -117,6 +117,16 @@ export interface ProductSidebarProps {
   onDiscover?: () => void;
   onNotebook?: (() => void) | undefined;
   notebookActive?: boolean;
+  notebookBusy?: boolean;
+  podcastAvailable?: boolean;
+  podcastActive?: boolean;
+  podcastBusy?: boolean;
+  podcastPlaying?: boolean;
+  onPodcast?: (() => void) | undefined;
+  videoAvailable?: boolean;
+  videoActive?: boolean;
+  videoBusy?: boolean;
+  onVideo?: (() => void) | undefined;
   discoverActive?: boolean;
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
@@ -222,6 +232,16 @@ export function ProductSidebar({
   onDiscover,
   onNotebook,
   notebookActive,
+  notebookBusy = false,
+  podcastAvailable = false,
+  podcastActive = false,
+  podcastBusy = false,
+  podcastPlaying = false,
+  onPodcast,
+  videoAvailable = false,
+  videoActive = false,
+  videoBusy = false,
+  onVideo,
   discoverActive,
   recentOutputsAvailable = false,
   recentOutputsActive = false,
@@ -265,7 +285,7 @@ export function ProductSidebar({
   const sessionCreationAvailable = creationOffered && !chatMode;
   const t = useUiText();
   const [moreOpen, setMoreOpen] = useState(false);
-  const accountLabel = historyProfile || t("Settings");
+  const accountId = useId();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
@@ -1182,6 +1202,97 @@ export function ProductSidebar({
           >
             <BookOpenIcon size={18} />
             {!collapsed && <span>{t("Notebook")}</span>}
+            {notebookBusy ? (
+              <span
+                className={styles.navBusyDot}
+                data-notebook-nav-busy="true"
+                aria-label={t("Running")}
+              />
+            ) : null}
+          </button>
+        ) : null}
+        {podcastAvailable && onPodcast ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${podcastActive ? styles.settingsActive : ""}`}
+            aria-label={t("Podcast Studio")}
+            aria-current={podcastActive ? "page" : undefined}
+            title={collapsed ? t("Podcast Studio") : undefined}
+            data-podcast-studio-nav="entry"
+            onClick={onPodcast}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
+            {!collapsed && <span>{t("Podcast")}</span>}
+            {podcastPlaying || podcastBusy ? (
+              <span className={styles.navStatusGroup}>
+                {podcastPlaying ? (
+                  <span
+                    className={styles.navPlayingEq}
+                    data-podcast-nav-playing="true"
+                    aria-label={t("Playing")}
+                  >
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                ) : null}
+                {podcastBusy ? (
+                  <span
+                    className={styles.navBusyDot}
+                    data-podcast-nav-busy="true"
+                    aria-label={t("Running")}
+                  />
+                ) : null}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+        {videoAvailable && onVideo ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${videoActive ? styles.settingsActive : ""}`}
+            aria-label={t("Video Studio")}
+            aria-current={videoActive ? "page" : undefined}
+            title={collapsed ? t("Video Studio") : undefined}
+            data-video-studio-nav="entry"
+            onClick={onVideo}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect width="18" height="18" x="3" y="3" rx="2" />
+              <path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4" />
+            </svg>
+            {!collapsed && <span>{t("Video")}</span>}
+            {videoBusy ? (
+              <span
+                className={styles.navBusyDot}
+                data-video-nav-busy="true"
+                aria-label={t("Running")}
+              />
+            ) : null}
           </button>
         ) : null}
         {onDiscover && (
@@ -1980,30 +2091,32 @@ export function ProductSidebar({
       </div>
 
       <div className={styles.footer}>
-        <button
-          type="button"
-          className={`${styles.settings} ${styles.account} ${settingsActive ? styles.settingsActive : ""}`}
-          aria-current={settingsActive ? "page" : undefined}
-          aria-label={
-            historyProfile && !collapsed
-              ? `${accountLabel} · ${t("Settings")}`
-              : t("Settings")
-          }
-          title={t("Settings")}
-          onClick={onSettings}
-        >
-          {!collapsed && (
+        <div className={styles.account}>
+          {!collapsed && historyProfile && (
             <>
-              {historyProfile && (
-                <span className={styles.avatar} aria-hidden="true">
-                  {accountLabel.charAt(0).toUpperCase()}
-                </span>
-              )}
-              <span className={styles.accountName}>{accountLabel}</span>
+              <span className={styles.avatar} aria-hidden="true">
+                {historyProfile.charAt(0).toUpperCase()}
+              </span>
+              <span id={accountId} className={styles.accountName}>
+                {historyProfile}
+              </span>
             </>
           )}
-          <GearIcon size={18} />
-        </button>
+          <button
+            type="button"
+            className={`${styles.settings} ${settingsActive ? styles.settingsActive : ""}`}
+            aria-current={settingsActive ? "page" : undefined}
+            aria-label={t("Settings")}
+            aria-describedby={
+              historyProfile && !collapsed ? accountId : undefined
+            }
+            title={t("Settings")}
+            onClick={onSettings}
+          >
+            {!collapsed && !historyProfile && t("Settings")}
+            <GearIcon size={18} />
+          </button>
+        </div>
       </div>
     </aside>
   );

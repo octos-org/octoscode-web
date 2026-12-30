@@ -6,6 +6,49 @@ export interface MediaCapabilities {
   voice_clone: boolean;
   podcast: boolean;
   image: boolean;
+  video?: boolean;
+}
+
+export type VideoTier = "realtime_hd" | "hd_1080p" | "cinema_768p" | "uhd_2k";
+export type VideoSrMode = "ane" | "metal" | "none";
+
+export interface VideoGenerateInput {
+  prompt: string;
+  title?: string;
+  tier?: VideoTier;
+  seconds?: number;
+  steps?: number;
+  seed?: number;
+  sr_mode?: VideoSrMode;
+  decoder?: "dwd" | "tiny";
+  signal?: AbortSignal;
+}
+
+export interface VideoRecord {
+  id: string;
+  title: string;
+  prompt: string;
+  handle: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  model: string;
+  tier: string;
+  out_res: string;
+  work_res: string;
+  frames: number;
+  clip_s: number;
+  total_s: number;
+  seed: number;
+  steps: number;
+  sr_mode: string;
+  sr_backend?: string | null;
+  te_s?: number | null;
+  dit_s?: number | null;
+  vdec_s?: number | null;
+  avae_s?: number | null;
+  mux_s?: number | null;
+  created_at: number;
 }
 
 export interface VoiceRecord {
@@ -38,18 +81,57 @@ export interface PodcastTurnInput {
   text: string;
 }
 
+export interface PodcastRecord {
+  id: string;
+  title: string;
+  handle: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  duration_sec: number;
+  turn_count: number;
+  host_a_label?: string | null;
+  host_b_label?: string | null;
+  turns: PodcastTurnInput[];
+  created_at: number;
+}
+
 export interface PodcastResult {
   ok: boolean;
+  id?: string;
   handle: string;
   filename: string;
   mime_type: string;
   size_bytes?: number;
   duration_sec?: number | null;
   turn_count: number;
+  podcast?: PodcastRecord;
+}
+
+export interface MediaDraftInput {
+  kind: "podcast" | "video";
+  title?: string;
+  content?: string;
+  current_script?: string;
+  instruction?: string;
+  language?: string;
+  host_a?: string;
+  host_b?: string;
+  turns?: number;
+  signal?: AbortSignal;
+}
+
+export interface MediaDraftResult {
+  ok: boolean;
+  kind: "podcast" | "video";
+  language: string;
+  model: string;
+  text: string;
 }
 
 export interface MediaProxyCommands {
   capabilities: (signal?: AbortSignal) => Promise<MediaCapabilities>;
+  draftMedia: (input: MediaDraftInput) => Promise<MediaDraftResult>;
   transcribeAudio: (
     audio: Blob,
     filename: string,
@@ -70,8 +152,20 @@ export interface MediaProxyCommands {
     pause_ms?: number;
     response_format?: "mp3" | "wav";
     title?: string;
+    host_a_label?: string;
+    host_b_label?: string;
     signal?: AbortSignal;
   }) => Promise<PodcastResult>;
+  listPodcasts: (signal?: AbortSignal) => Promise<PodcastRecord[]>;
+  renamePodcast: (
+    id: string,
+    title: string,
+    signal?: AbortSignal,
+  ) => Promise<PodcastRecord>;
+  deletePodcast: (id: string, signal?: AbortSignal) => Promise<void>;
+  listVideos: (signal?: AbortSignal) => Promise<VideoRecord[]>;
+  generateVideo: (input: VideoGenerateInput) => Promise<VideoRecord>;
+  deleteVideo: (id: string, signal?: AbortSignal) => Promise<void>;
   fetchMediaBlob: (handle: string, signal?: AbortSignal) => Promise<Blob>;
 }
 
@@ -106,6 +200,15 @@ export function createMediaProxyCommands(options: {
     async capabilities(signal) {
       return requestJson<MediaCapabilities>("media/capabilities", {
         method: "GET",
+        ...(signal ? { signal } : {}),
+      });
+    },
+
+    async draftMedia({ signal, ...body }) {
+      return requestJson<MediaDraftResult>("media/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
         ...(signal ? { signal } : {}),
       });
     },
@@ -160,7 +263,15 @@ export function createMediaProxyCommands(options: {
       );
     },
 
-    async generatePodcast({ turns, pause_ms, response_format, title, signal }) {
+    async generatePodcast({
+      turns,
+      pause_ms,
+      response_format,
+      title,
+      host_a_label,
+      host_b_label,
+      signal,
+    }) {
       return requestJson<PodcastResult>("audio/podcast", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -169,8 +280,76 @@ export function createMediaProxyCommands(options: {
           pause_ms: pause_ms ?? 320,
           response_format: response_format ?? "mp3",
           title,
+          ...(host_a_label ? { host_a_label } : {}),
+          ...(host_b_label ? { host_b_label } : {}),
           save: true,
         }),
+        ...(signal ? { signal } : {}),
+      });
+    },
+
+    async listPodcasts(signal) {
+      const data = await requestJson<{ podcasts?: PodcastRecord[] }>(
+        "audio/podcasts",
+        {
+          method: "GET",
+          ...(signal ? { signal } : {}),
+        },
+      );
+      return Array.isArray(data.podcasts) ? data.podcasts : [];
+    },
+
+    async renamePodcast(id, title, signal) {
+      const data = await requestJson<{ podcast?: PodcastRecord }>(
+        `audio/podcasts/${encodeURIComponent(id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title }),
+          ...(signal ? { signal } : {}),
+        },
+      );
+      if (!data.podcast) {
+        throw new Error("Server did not return updated podcast");
+      }
+      return data.podcast;
+    },
+
+    async deletePodcast(id, signal) {
+      await requestJson<{ ok?: boolean }>(
+        `audio/podcasts/${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+          ...(signal ? { signal } : {}),
+        },
+      );
+    },
+
+    async listVideos(signal) {
+      const data = await requestJson<{ videos?: VideoRecord[] }>("videos", {
+        method: "GET",
+        ...(signal ? { signal } : {}),
+      });
+      return Array.isArray(data.videos) ? data.videos : [];
+    },
+
+    async generateVideo({ signal, ...body }) {
+      const data = await requestJson<{ video?: VideoRecord }>(
+        "videos/generations",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          ...(signal ? { signal } : {}),
+        },
+      );
+      if (!data.video) throw new Error("Server did not return generated video");
+      return data.video;
+    },
+
+    async deleteVideo(id, signal) {
+      await requestJson<{ ok?: boolean }>(`videos/${encodeURIComponent(id)}`, {
+        method: "DELETE",
         ...(signal ? { signal } : {}),
       });
     },
@@ -183,7 +362,7 @@ export function createMediaProxyCommands(options: {
         ...(signal ? { signal } : {}),
       });
       if (!response.ok) {
-        throw new Error(`Audio download failed with HTTP ${response.status}`);
+        throw new Error(`Media download failed with HTTP ${response.status}`);
       }
       return response.blob();
     },

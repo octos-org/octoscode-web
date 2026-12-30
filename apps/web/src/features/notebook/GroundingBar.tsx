@@ -42,6 +42,7 @@ interface GroundingBarProps {
   guideOpen?: boolean | undefined;
   onDeselectSensitive?: (() => void) | undefined;
   selectedSkills?: readonly string[] | undefined;
+  onRemoveSkills?: (() => void) | undefined;
   readOnlyPermission?: boolean | undefined;
 }
 
@@ -68,6 +69,7 @@ export function GroundingBar({
   guideOpen = false,
   onDeselectSensitive,
   selectedSkills = [],
+  onRemoveSkills,
   readOnlyPermission = false,
 }: GroundingBarProps) {
   const t = useUiText();
@@ -317,6 +319,15 @@ export function GroundingBar({
             >
               {t("Switch to Standard")}
             </button>
+            {onRemoveSkills ? (
+              <button
+                type="button"
+                className={styles.warnBtn}
+                onClick={onRemoveSkills}
+              >
+                {t("Remove skills")}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}

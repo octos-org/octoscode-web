@@ -11,6 +11,14 @@ import {
   UploadIcon,
 } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import {
+  PODCAST_LANGUAGE_OPTIONS,
+  cleanSpokenText,
+  draftDialogueFromMarkdown,
+  readStoredPodcastLanguage,
+  writeStoredPodcastLanguage,
+  type PodcastSpeechLanguage,
+} from "../podcast/podcast-language.ts";
 import type { NotebookController } from "./use-notebook.ts";
 import styles from "./AudioOverviewCard.module.css";
 
@@ -19,10 +27,24 @@ export interface AudioOverviewCardProps {
   language: "en" | "zh";
   turnRunning: boolean;
   mediaCapabilities?: MediaCapabilities | null | undefined;
-  /** Optional external markdown (e.g. a saved Studio deliverable) pushed via "Listen". */
-  seedContent?: { title: string; markdown: string; nonce: number } | null;
+  /** Optional external markdown (e.g. a saved Studio deliverable or completed Research reply). */
+  seedContent?: {
+    title: string;
+    markdown: string;
+    autoGenerate?: boolean;
+    nonce: number;
+  } | null;
   podcastSkillAvailable: boolean;
   onRunAgentPodcast: () => void;
+  onOpenPodcastStudio?:
+    | ((seed?: {
+        title?: string;
+        script?: string;
+        sourceMarkdown?: string;
+        sourceCount?: number;
+        autoGenerate?: boolean;
+      }) => void)
+    | undefined;
 }
 
 interface GeneratedEpisode {
@@ -36,69 +58,14 @@ interface GeneratedEpisode {
   turns: PodcastTurnInput[];
 }
 
-function cleanSpokenText(raw: string): string {
-  return raw
-    .replace(/\[[0-9:,\s-]+\]/g, "")
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/[#*_`>|]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function draftDialogueFromMarkdown(
-  title: string,
-  markdown: string,
-  lang: "en" | "zh",
-): string {
-  const lines = markdown
-    .split(/\n+/)
-    .map((line) => cleanSpokenText(line))
-    .filter((line) => line.length >= 16);
-  const picks = lines.slice(0, 6);
-
-  if (lang === "zh") {
-    const out = [
-      `Host A: 大家好，欢迎收听今天的笔记本深度音频概览，本期主题是《${title}》。`,
-      `Host B: 我们直接看资料里的核心要点。${picks[0] ?? "这份文档梳理了最关键的事实脉络与风险点。"}`,
-    ];
-    picks.slice(1, 5).forEach((snippet, idx) => {
-      const speaker = idx % 2 === 0 ? "Host A" : "Host B";
-      const lead =
-        idx === 0
-          ? "这里还有一个非常值得关注的细节："
-          : idx === 1
-            ? "补充一点关键依据："
-            : idx === 2
-              ? "从实际影响来看，"
-              : "总结起来，";
-      out.push(`${speaker}: ${lead}${snippet.slice(0, 140)}`);
-    });
-    out.push(
-      "Host A: 感谢收听本期智能笔记本播客，完整引用和原文页码可以在左侧来源栏随时核验。",
-    );
-    return out.join("\n");
-  }
-
-  const out = [
-    `Host A: Welcome to today's NotebookLM Audio Overview covering ${title}.`,
-    `Host B: Let's jump straight into the core takeaway. ${picks[0] ?? "The source lays out the main evidence and operational risks."}`,
-  ];
-  picks.slice(1, 5).forEach((snippet, idx) => {
-    const speaker = idx % 2 === 0 ? "Host A" : "Host B";
-    out.push(`${speaker}: ${snippet.slice(0, 160)}`);
-  });
-  out.push(
-    "Host A: That wraps up this Audio Overview. Click any citation in the notebook to inspect the original page.",
-  );
-  return out.join("\n");
-}
-
 function parseDialogueScript(
   script: string,
   hostAVoice: string,
   hostBVoice: string,
+  speechLang: PodcastSpeechLanguage,
 ): PodcastTurnInput[] {
   const turns: PodcastTurnInput[] = [];
+  const explicitLang = speechLang === "auto" ? undefined : speechLang;
   let nextIsA = true;
   for (const rawLine of script.split(/\n+/)) {
     const line = rawLine.trim();
@@ -115,6 +82,7 @@ function parseDialogueScript(
       turns.push({
         speaker: isB ? "Host B" : "Host A",
         voice: isB ? hostBVoice : hostAVoice,
+        ...(explicitLang ? { lang: explicitLang } : {}),
         text,
       });
       nextIsA = isB;
@@ -124,6 +92,7 @@ function parseDialogueScript(
       turns.push({
         speaker: nextIsA ? "Host A" : "Host B",
         voice: nextIsA ? hostAVoice : hostBVoice,
+        ...(explicitLang ? { lang: explicitLang } : {}),
         text,
       });
       nextIsA = !nextIsA;
@@ -150,6 +119,7 @@ export function AudioOverviewCard({
   seedContent,
   podcastSkillAvailable,
   onRunAgentPodcast,
+  onOpenPodcastStudio,
 }: AudioOverviewCardProps) {
   const t = useUiText();
   const ttsAvailable = Boolean(mediaCapabilities?.tts);
@@ -157,6 +127,7 @@ export function AudioOverviewCard({
     Boolean(mediaCapabilities?.voice_clone) && notebook.canWrite;
   const hostAId = useId();
   const hostBId = useId();
+  const speechLangId = useId();
   const cloneNameId = useId();
   const cloneLangId = useId();
   const scriptId = useId();
@@ -167,6 +138,9 @@ export function AudioOverviewCard({
     language === "zh" ? "host_a" : "ellen",
   );
   const [hostBVoice, setHostBVoice] = useState("host_b");
+  const [speechLang, setSpeechLang] = useState<PodcastSpeechLanguage>(() =>
+    readStoredPodcastLanguage(),
+  );
   const [cloneOpen, setCloneOpen] = useState(false);
   const [cloneName, setCloneName] = useState("");
   const [cloneLang, setCloneLang] = useState<"Chinese" | "English">(
@@ -180,6 +154,7 @@ export function AudioOverviewCard({
   const [cloneBusy, setCloneBusy] = useState(false);
   const [scriptOpen, setScriptOpen] = useState(false);
   const [scriptDraft, setScriptDraft] = useState("");
+  const [draftingScript, setDraftingScript] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,6 +165,11 @@ export function AudioOverviewCard({
   const cloneChunksRef = useRef<Blob[]>([]);
   const cloneFileRef = useRef<HTMLInputElement>(null);
   const prevUrlRef = useRef<string | null>(null);
+  const pendingAutoGenRef = useRef<{
+    nonce: number;
+    title: string;
+    script: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!ttsAvailable) {
@@ -206,6 +186,14 @@ export function AudioOverviewCard({
         if (!active) return;
         setVoices(list);
         setVoicesReady(true);
+        if (list.length > 0) {
+          setHostAVoice((cur) =>
+            list.some((v) => v.id === cur) ? cur : list[0]!.id,
+          );
+          setHostBVoice((cur) =>
+            list.some((v) => v.id === cur) ? cur : (list[1]?.id ?? list[0]!.id),
+          );
+        }
       })
       .catch(() => {
         if (active) setVoicesReady(false);
@@ -240,11 +228,19 @@ export function AudioOverviewCard({
     const drafted = draftDialogueFromMarkdown(
       seedContent.title,
       seedContent.markdown,
+      speechLang,
       language,
     );
     setScriptDraft(drafted);
     setScriptOpen(true);
     setError(null);
+    if (seedContent.autoGenerate) {
+      pendingAutoGenRef.current = {
+        nonce: seedContent.nonce,
+        title: seedContent.title,
+        script: drafted,
+      };
+    }
   }, [seedContent?.nonce]);
 
   const reloadVoices = async () => {
@@ -253,6 +249,14 @@ export function AudioOverviewCard({
     const list = await api.listVoices();
     setVoices(list);
     setVoicesReady(true);
+    if (list.length > 0) {
+      setHostAVoice((cur) =>
+        list.some((v) => v.id === cur) ? cur : list[0]!.id,
+      );
+      setHostBVoice((cur) =>
+        list.some((v) => v.id === cur) ? cur : (list[1]?.id ?? list[0]!.id),
+      );
+    }
   };
 
   async function toggleCloneRecord() {
@@ -338,8 +342,12 @@ export function AudioOverviewCard({
       if (!api) return;
       await api.deleteVoice(id);
       await reloadVoices();
-      if (hostAVoice === id) setHostAVoice("host_a");
-      if (hostBVoice === id) setHostBVoice("host_b");
+      if (hostAVoice === id)
+        setHostAVoice(voices.find((v) => v.id !== id)?.id ?? "vivian");
+      if (hostBVoice === id)
+        setHostBVoice(
+          voices.find((v) => v.id !== id && v.id !== hostAVoice)?.id ?? "ryan",
+        );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : t("Failed to remove voice"),
@@ -347,56 +355,114 @@ export function AudioOverviewCard({
     }
   }
 
-  async function synthesizePodcast() {
+  async function draftScriptWithLlm(
+    sourceTitle: string,
+    sourceMarkdown: string,
+  ): Promise<string> {
+    setDraftingScript(true);
+    setError(null);
+    try {
+      const api = await notebook.mediaProxy();
+      if (!api) throw new Error(t("Server connection is not ready"));
+      const hostALabel = voices.find((v) => v.id === hostAVoice)?.name;
+      const hostBLabel = voices.find((v) => v.id === hostBVoice)?.name;
+      const drafted = await api.draftMedia({
+        kind: "podcast",
+        title: sourceTitle,
+        content: sourceMarkdown,
+        language: speechLang,
+        ...(hostALabel ? { host_a: hostALabel } : {}),
+        ...(hostBLabel ? { host_b: hostBLabel } : {}),
+        turns: 6,
+      });
+      setScriptDraft(drafted.text);
+      setScriptOpen(true);
+      return drafted.text;
+    } finally {
+      setDraftingScript(false);
+    }
+  }
+
+  async function collectActiveContext(): Promise<{
+    title: string;
+    content: string;
+  }> {
+    const selectedSources = notebook.sources.filter(
+      (s) => s.selected && s.status === "ready",
+    );
+    if (selectedSources.length > 0) {
+      const chunkRes = await notebook.readSourceChunks({
+        sourceId: selectedSources[0]!.id,
+        offset: 0,
+        limit: 5,
+      });
+      const excerpt = (chunkRes?.chunks ?? [])
+        .map((c) => c.snippet)
+        .join("\n\n");
+      return {
+        title: selectedSources[0]!.title,
+        content: excerpt || selectedSources[0]!.title,
+      };
+    }
+    if (notebook.notes.length > 0) {
+      const picks = notebook.notes.slice(0, 3);
+      return {
+        title: picks[0]!.title.replace(/^\[[^\]]+\]\s*/, "").trim(),
+        content: picks
+          .map((n) => `## ${n.title}\n${n.content_markdown}`)
+          .join("\n\n"),
+      };
+    }
+    throw new Error(
+      t("Select a source, save a note, or enter a dialogue script first."),
+    );
+  }
+
+  async function synthesizePodcast(override?: {
+    script?: string;
+    title?: string;
+  }) {
     setSynthesizing(true);
     setError(null);
     try {
       const api = await notebook.mediaProxy();
       if (!api) throw new Error(t("Server connection is not ready"));
 
-      let script = scriptDraft.trim();
-      let episodeTitle = seedContent?.title || t("Notebook Audio Overview");
+      let script = (override?.script ?? scriptDraft).trim();
+      let episodeTitle =
+        override?.title || seedContent?.title || t("Notebook Audio Overview");
 
       if (!script) {
-        const selectedSources = notebook.sources.filter(
-          (s) => s.selected && s.status === "ready",
-        );
-        if (selectedSources.length === 0) {
-          throw new Error(
-            t("Select at least one source or enter a dialogue script first."),
-          );
-        }
-        episodeTitle = selectedSources[0]!.title;
-        const chunkRes = await notebook.readSourceChunks({
-          sourceId: selectedSources[0]!.id,
-          offset: 0,
-          limit: 4,
-        });
-        const excerpt = (chunkRes?.chunks ?? [])
-          .map((c) => c.snippet)
-          .join("\n\n");
-        script = draftDialogueFromMarkdown(episodeTitle, excerpt, language);
-        setScriptDraft(script);
+        const ctx = await collectActiveContext();
+        episodeTitle = ctx.title;
+        script = await draftScriptWithLlm(ctx.title, ctx.content);
       }
 
-      const turns = parseDialogueScript(script, hostAVoice, hostBVoice);
+      const turns = parseDialogueScript(
+        script,
+        hostAVoice,
+        hostBVoice,
+        speechLang,
+      );
       if (turns.length === 0) {
         throw new Error(t("Dialogue script has no speakable lines."));
       }
 
+      const labelFor = (id: string) =>
+        voices.find((v) => v.id === id)?.name ?? id;
       const result = await api.generatePodcast({
         turns,
         pause_ms: 300,
         response_format: "mp3",
         title: episodeTitle,
+        host_a_label: labelFor(hostAVoice),
+        host_b_label: labelFor(hostBVoice),
       });
       const blob = await api.fetchMediaBlob(result.handle);
       const objectUrl = URL.createObjectURL(blob);
       if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
       prevUrlRef.current = objectUrl;
 
-      const labelFor = (id: string) =>
-        voices.find((v) => v.id === id)?.name ?? id;
       setEpisode({
         title: episodeTitle,
         objectUrl,
@@ -415,6 +481,13 @@ export function AudioOverviewCard({
       setSynthesizing(false);
     }
   }
+
+  useEffect(() => {
+    const pending = pendingAutoGenRef.current;
+    if (!pending || !voicesReady || synthesizing) return;
+    pendingAutoGenRef.current = null;
+    void synthesizePodcast({ script: pending.script, title: pending.title });
+  }, [voicesReady, synthesizing, seedContent?.nonce]);
 
   const customVoices = voices.filter((v) => !v.builtin);
   const voiceOptions =
@@ -469,16 +542,37 @@ export function AudioOverviewCard({
             </span>
           </div>
         </div>
-        {canCloneVoice ? (
-          <button
-            type="button"
-            className={styles.ghostBtn}
-            aria-expanded={cloneOpen}
-            onClick={() => setCloneOpen((v) => !v)}
-          >
-            {cloneOpen ? t("Close clone") : t("Clone voice")}
-          </button>
-        ) : null}
+        <div className={styles.headerActions}>
+          {onOpenPodcastStudio ? (
+            <button
+              type="button"
+              className={styles.ghostBtn}
+              onClick={() =>
+                onOpenPodcastStudio(
+                  scriptDraft.trim()
+                    ? {
+                        title:
+                          seedContent?.title || t("Notebook Audio Overview"),
+                        script: scriptDraft.trim(),
+                      }
+                    : undefined,
+                )
+              }
+            >
+              {language === "zh" ? "播客工作室" : t("Podcast Studio")}
+            </button>
+          ) : null}
+          {canCloneVoice ? (
+            <button
+              type="button"
+              className={styles.ghostBtn}
+              aria-expanded={cloneOpen}
+              onClick={() => setCloneOpen((v) => !v)}
+            >
+              {cloneOpen ? t("Close clone") : t("Clone voice")}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {ttsAvailable ? (
@@ -509,6 +603,26 @@ export function AudioOverviewCard({
               {voiceOptions.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name} {!v.builtin ? "★" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.voiceField} htmlFor={speechLangId}>
+            <span>{language === "zh" ? "语种" : t("Language")}</span>
+            <select
+              id={speechLangId}
+              className={styles.select}
+              data-podcast-lang-select="card"
+              value={speechLang}
+              onChange={(e) => {
+                const next = e.target.value as PodcastSpeechLanguage;
+                setSpeechLang(next);
+                writeStoredPodcastLanguage(next);
+              }}
+            >
+              {PODCAST_LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {language === "zh" ? opt.labelZh : opt.labelEn}
                 </option>
               ))}
             </select>
@@ -615,32 +729,85 @@ export function AudioOverviewCard({
             className={styles.primaryBtn}
             disabled={
               synthesizing ||
-              (!scriptDraft.trim() && notebook.selectedSourceIds.length === 0)
+              draftingScript ||
+              (!scriptDraft.trim() &&
+                notebook.selectedSourceIds.length === 0 &&
+                notebook.notes.length === 0)
             }
             onClick={() => void synthesizePodcast()}
           >
-            {synthesizing ? t("Synthesizing MP3…") : t("Generate podcast")}
+            {draftingScript
+              ? language === "zh"
+                ? "AI 起草脚本中…"
+                : t("Drafting script…")
+              : synthesizing
+                ? t("Synthesizing MP3…")
+                : t("Generate podcast")}
           </button>
         ) : null}
-        <button
-          type="button"
-          className={styles.secondaryBtn}
-          disabled={
-            !ttsAvailable ||
-            !podcastSkillAvailable ||
-            turnRunning ||
-            notebook.busy ||
-            !notebook.canWrite ||
-            notebook.selectedSourceIds.length === 0
-          }
-          title={t(
-            "Ask Octos to write a deep cited dialogue script and generate a full podcast via podcast-voice skill",
-          )}
-          onClick={onRunAgentPodcast}
-        >
-          <SparkIcon size={12} />
-          {t("AI full episode")}
-        </button>
+        {ttsAvailable ? (
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            disabled={
+              synthesizing ||
+              draftingScript ||
+              (notebook.selectedSourceIds.length === 0 &&
+                notebook.notes.length === 0 &&
+                !scriptDraft.trim())
+            }
+            onClick={() => {
+              void (async () => {
+                try {
+                  if (scriptDraft.trim()) {
+                    await draftScriptWithLlm(
+                      seedContent?.title || t("Notebook Audio Overview"),
+                      scriptDraft,
+                    );
+                  } else {
+                    const ctx = await collectActiveContext();
+                    await draftScriptWithLlm(ctx.title, ctx.content);
+                  }
+                } catch (err) {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : t("Failed to draft script"),
+                  );
+                }
+              })();
+            }}
+          >
+            <SparkIcon size={12} />
+            {draftingScript
+              ? language === "zh"
+                ? "起草中…"
+                : t("Drafting…")
+              : language === "zh"
+                ? "AI 起草脚本"
+                : t("AI draft script")}
+          </button>
+        ) : null}
+        {podcastSkillAvailable ? (
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            disabled={
+              !ttsAvailable ||
+              turnRunning ||
+              notebook.busy ||
+              !notebook.canWrite ||
+              notebook.selectedSourceIds.length === 0
+            }
+            title={t(
+              "Ask Octos to write a deep cited dialogue script and generate a full podcast via podcast-voice skill",
+            )}
+            onClick={onRunAgentPodcast}
+          >
+            <SparkIcon size={12} />
+            {t("AI full episode")}
+          </button>
+        ) : null}
         {ttsAvailable ? (
           <button
             type="button"

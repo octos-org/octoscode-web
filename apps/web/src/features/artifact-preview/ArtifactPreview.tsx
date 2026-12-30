@@ -8,6 +8,7 @@ import {
 } from "react";
 import { downloadBlob } from "../../shared/download-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { ExpandIcon } from "../../ui/Icon.tsx";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { formatAttachmentSize } from "../timeline/attachments.ts";
@@ -18,6 +19,10 @@ import {
   mediaMime,
   type ArtifactKind,
 } from "./artifact-kind.ts";
+import {
+  DocumentFullscreenModal,
+  type FullscreenDocumentKind,
+} from "./DocumentFullscreenModal.tsx";
 import { TextPreview } from "./TextPreview.tsx";
 import { sanitizedSvgBlob } from "./image-lightbox-view.ts";
 import styles from "./ArtifactPreview.module.css";
@@ -41,6 +46,7 @@ const CodeBlock = lazy(() =>
 const StructuredPreview = lazy(() => import("./StructuredPreview.tsx"));
 
 const PptxPreview = lazy(() => import("./PptxPreview.tsx"));
+const DesignCraftPreview = lazy(() => import("./DesignCraftPreview.tsx"));
 const PdfPreview = lazy(() =>
   import("./PdfPreview.tsx").then((module) => ({
     default: module.PdfPreview,
@@ -143,6 +149,9 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const [downloading, setDownloading] = useState(false);
   const [copyState, setCopyState] = useState<"copied" | "failed" | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [documentFullscreenOpen, setDocumentFullscreenOpen] = useState(false);
+  const [pdfPage, setPdfPage] = useState(1);
+  const [htmlInteractive, setHtmlInteractive] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [lightboxPreparing, setLightboxPreparing] = useState(false);
   const [lightboxError, setLightboxError] = useState<string | null>(null);
@@ -153,6 +162,9 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
 
   useEffect(() => {
     setLightboxOpen(false);
+    setDocumentFullscreenOpen(false);
+    setPdfPage(1);
+    setHtmlInteractive(false);
     setImageBroken(false);
   }, [reference]);
 
@@ -293,8 +305,12 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
 
   const oversized =
     error !== null && errorMessage(error).includes("workspace_file_too_large");
-  const canFullScreen =
-    (kind === "image" || kind === "svg") &&
+  const resolvedText = props.text ?? loadedText;
+  const isImageLightboxKind = kind === "image" || kind === "svg";
+  const isDocumentFullscreenKind =
+    kind === "markdown" || kind === "pdf" || kind === "html";
+  const canImageLightbox =
+    isImageLightboxKind &&
     Boolean(blob) &&
     !loading &&
     !oversizedByMetadata &&
@@ -302,6 +318,22 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     !sizeUnknown &&
     !imageBroken &&
     (!blob || blob.size <= previewLimit(kind));
+  const canDocumentFullscreen =
+    isDocumentFullscreenKind &&
+    !loading &&
+    !oversizedByMetadata &&
+    !oversized &&
+    !sizeUnknown &&
+    !badEncoding &&
+    error === null &&
+    (kind === "markdown"
+      ? resolvedText !== undefined
+      : Boolean(blob) && (!blob || blob.size <= previewLimit(kind)));
+  const canFullScreen = canImageLightbox || canDocumentFullscreen;
+  const openFullScreen = () => {
+    if (canImageLightbox) setLightboxOpen(true);
+    else if (canDocumentFullscreen) setDocumentFullscreenOpen(true);
+  };
   const canDownload =
     props.downloadAvailable !== false &&
     (props.downloadBlob
@@ -377,10 +409,19 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           kind={kind}
           name={props.name}
           extension={artifactExtension(reference)}
-          text={props.text ?? loadedText}
+          text={resolvedText}
           blob={blob}
           hasMore={props.hasMore}
           onLoadMore={props.onLoadMore}
+          pdfPage={pdfPage}
+          onPdfPageChange={setPdfPage}
+          onExpandDocument={
+            canDocumentFullscreen
+              ? () => setDocumentFullscreenOpen(true)
+              : undefined
+          }
+          htmlInteractive={htmlInteractive}
+          onHtmlInteractiveChange={setHtmlInteractive}
           onOpenLightbox={() => setLightboxOpen(true)}
           onImageBroken={setImageBroken}
         />
@@ -410,10 +451,14 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
             {canFullScreen ? (
               <button
                 type="button"
+                className="button button-sm"
                 aria-haspopup="dialog"
                 aria-label={t("View {name} full screen", { name: props.name })}
-                onClick={() => setLightboxOpen(true)}
+                title={t("Full screen")}
+                data-artifact-fullscreen-trigger=""
+                onClick={openFullScreen}
               >
+                <ExpandIcon size={13} />
                 {t("Full screen")}
               </button>
             ) : null}
@@ -493,15 +538,23 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           {canFullScreen ? (
             <button
               type="button"
+              className="button button-sm"
               aria-haspopup="dialog"
               aria-label={t("View {name} full screen", { name: props.name })}
-              onClick={() => setLightboxOpen(true)}
+              title={t("Full screen")}
+              data-artifact-fullscreen-trigger=""
+              onClick={openFullScreen}
             >
+              <ExpandIcon size={13} />
               {t("Full screen")}
             </button>
           ) : null}
           {props.path ? (
-            <button type="button" onClick={() => void copyPath()}>
+            <button
+              type="button"
+              className="button button-sm"
+              onClick={() => void copyPath()}
+            >
               {copyState === "copied" ? t("Path copied") : t("Copy path")}
             </button>
           ) : null}
@@ -525,6 +578,62 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           />
         </Suspense>
       ) : null}
+      {documentFullscreenOpen && canDocumentFullscreen ? (
+        <DocumentFullscreenModal
+          name={props.name}
+          badge={
+            artifactExtension(reference).toUpperCase() ||
+            (kind === "markdown" ? "MD" : kind.toUpperCase())
+          }
+          path={props.path}
+          kind={kind as FullscreenDocumentKind}
+          copyState={copyState}
+          onCopyPath={props.path ? () => void copyPath() : undefined}
+          canDownload={canDownload}
+          downloading={downloading}
+          onDownload={() => void download()}
+          onClose={() => setDocumentFullscreenOpen(false)}
+        >
+          <Suspense
+            fallback={
+              <div className={styles.message} role="status">
+                {t("Loading preview…")}
+              </div>
+            }
+          >
+            {kind === "markdown" ? (
+              <PaginatedText
+                key={`fs:${reference}`}
+                kind="markdown"
+                extension={artifactExtension(reference)}
+                text={resolvedText ?? ""}
+                hasMore={Boolean(props.hasMore)}
+                {...(props.onLoadMore ? { onLoadMore: props.onLoadMore } : {})}
+                emptyLabel={t("No text content.")}
+                tocScopeId={`fs-${reference}`}
+                fullScreen
+              />
+            ) : kind === "pdf" && blob ? (
+              <PdfPreview
+                blob={blob}
+                name={props.name}
+                targetPage={pdfPage}
+                onPageChange={setPdfPage}
+                fullScreen
+              />
+            ) : kind === "html" && blob ? (
+              <SandboxPreview
+                blob={blob}
+                name={props.name}
+                svg={false}
+                interactive={htmlInteractive}
+                onInteractiveChange={setHtmlInteractive}
+                fullScreen
+              />
+            ) : null}
+          </Suspense>
+        </DocumentFullscreenModal>
+      ) : null}
     </section>
   );
 }
@@ -537,6 +646,11 @@ function ArtifactBody({
   blob,
   hasMore = false,
   onLoadMore,
+  pdfPage,
+  onPdfPageChange,
+  onExpandDocument,
+  htmlInteractive,
+  onHtmlInteractiveChange,
   onOpenLightbox,
   onImageBroken,
 }: {
@@ -547,6 +661,11 @@ function ArtifactBody({
   blob?: Blob | undefined;
   hasMore?: boolean | undefined;
   onLoadMore?: (() => void) | undefined;
+  pdfPage: number;
+  onPdfPageChange: (page: number) => void;
+  onExpandDocument?: (() => void) | undefined;
+  htmlInteractive: boolean;
+  onHtmlInteractiveChange: (interactive: boolean) => void;
   onOpenLightbox: () => void;
   onImageBroken: (broken: boolean) => void;
 }) {
@@ -597,7 +716,19 @@ function ArtifactBody({
     );
   }
   if (kind === "pptx" && blob) return <PptxPreview blob={blob} />;
-  if (kind === "pdf" && blob) return <PdfPreview blob={blob} name={name} />;
+  if (kind === "designcraft" && blob)
+    return <DesignCraftPreview blob={blob} name={name} />;
+  if (kind === "pdf" && blob) {
+    return (
+      <PdfPreview
+        blob={blob}
+        name={name}
+        targetPage={pdfPage}
+        onPageChange={onPdfPageChange}
+        onExpand={onExpandDocument}
+      />
+    );
+  }
   if (kind === "csv" && blob) return <CsvPreview blob={blob} />;
   if (kind === "image" && blob)
     return (
@@ -609,7 +740,17 @@ function ArtifactBody({
       />
     );
   if ((kind === "html" || kind === "svg") && blob) {
-    return <SandboxPreview blob={blob} name={name} svg={kind === "svg"} />;
+    return (
+      <SandboxPreview
+        blob={blob}
+        name={name}
+        svg={kind === "svg"}
+        interactive={kind === "html" ? htmlInteractive : undefined}
+        onInteractiveChange={
+          kind === "html" ? onHtmlInteractiveChange : undefined
+        }
+      />
+    );
   }
   return (
     <PaginatedText
@@ -630,6 +771,8 @@ function PaginatedText({
   hasMore,
   onLoadMore,
   emptyLabel,
+  tocScopeId,
+  fullScreen = false,
 }: {
   kind: ArtifactKind;
   extension: string;
@@ -637,6 +780,8 @@ function PaginatedText({
   hasMore: boolean;
   onLoadMore?: () => void;
   emptyLabel: string;
+  tocScopeId?: string | undefined;
+  fullScreen?: boolean | undefined;
 }) {
   const t = useUiText();
   const pageCharacters =
@@ -650,13 +795,13 @@ function PaginatedText({
   return (
     <div
       className={
-        kind === "markdown"
+        kind === "markdown" && !fullScreen
           ? `${styles.textPage} ${styles.markdownPage}`
           : styles.textPage
       }
     >
       {kind === "markdown" ? (
-        <MarkdownBody text={visible} />
+        <MarkdownBody text={visible} tocScopeId={tocScopeId} />
       ) : (
         <CodeBlock
           code={visible}

@@ -41,9 +41,20 @@ const packageFile = (name: string, file: string) =>
 // uses a standard CJK encoding (UniGB-UCS2-H and the like) loads the ones it
 // names, and without them that text neither draws nor reads (T-0786).
 // ocr: Tesseract.js for local text recognition (T-0568). The core finds its
-// .wasm beside worker.min.js, and deploy/nginx.conf lets only this directory
-// compile WebAssembly. probe.js tells the page whether that policy is there.
+// .wasm beside worker.min.js. probe.js tests the worker's WebAssembly policy.
+// deck: DeckCraft and its fonts load together on Play, in a dedicated worker.
+const deckAsset = (file: string) =>
+  join(import.meta.dirname, "deckcraft", file);
+
 const STATIC_ASSET_GROUPS = {
+  deck: {
+    "worker.js": deckAsset("worker.js"),
+    "NOTICE.txt": deckAsset("NOTICE.txt"),
+    "deck.js": deckAsset("pkg/deck.js"),
+    "deck_bg.wasm": deckAsset("pkg/deck_bg.wasm"),
+    "Inter-400.ttf": deckAsset("fonts/Inter-400.ttf"),
+    "NotoSansSC-Regular.ttf": deckAsset("fonts/NotoSansSC-Regular.ttf"),
+  },
   pdfjs: {
     "jbig2_nowasm_fallback.js": packageFile(
       "pdfjs-dist",
@@ -257,6 +268,8 @@ function developmentProxy(): { proxy: Record<string, ProxyOptions> } | object {
         target,
         changeOrigin: true,
         ws: true,
+        timeout: 600_000,
+        proxyTimeout: 600_000,
         configure(proxy) {
           if (!trustedOrigin) return;
           proxy.on("proxyReqWs", (request) => {

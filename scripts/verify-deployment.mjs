@@ -161,15 +161,14 @@ for (const header of securityHeaderNames) {
     `nginx deployment contract is missing ${header}`,
   );
 }
-const locationBlocks =
-  effectiveNginx.match(/location\s[^\{]+\{[^\{\}]*\}/g) ?? [];
+const locationBlocks = effectiveNginx.match(/location\s[^{]+\{[^{}]*\}/g) ?? [];
 assert(
   locationBlocks.length > 0,
   "nginx reference configuration declares no location blocks",
 );
 for (const block of locationBlocks) {
   if (!block.includes("add_header")) continue;
-  const label = block.match(/location\s+([^\{]+?)\s*\{/)?.[1] ?? "unnamed";
+  const label = block.match(/location\s+([^{]+?)\s*\{/)?.[1] ?? "unnamed";
   for (const header of securityHeaderNames) {
     assert(
       block.includes(`add_header ${header} `),
@@ -179,37 +178,45 @@ for (const block of locationBlocks) {
   }
 }
 
-// T-0568: WebAssembly may compile only in the OCR worker's directory. Every
+// WebAssembly may compile only in the OCR and DeckCraft worker directories. Every
 // other policy (documents, assets, the pdf.js worker) keeps script-src 'self'.
 const policies = [
   ...effectiveNginx.matchAll(/add_header Content-Security-Policy "([^"]+)"/g),
 ].map((match) => match[1]);
-const ocrLocation = locationBlocks.find((block) =>
-  /^location\s+\^~\s+\/assets\/ocr-\s*\{/.test(block),
+const workerLocation = locationBlocks.find((block) =>
+  block.startsWith("location ~ ^/assets/(ocr|deck)-[0-9a-f]+/ {"),
 );
-assert(ocrLocation, "nginx needs the OCR worker location /assets/ocr-");
+assert(workerLocation, "nginx needs the OCR and DeckCraft worker location");
 const pagePolicy = policies[0];
 assert(
-  ocrLocation.includes(
+  workerLocation.includes(
     `"${pagePolicy.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';")}"`,
   ),
-  "the OCR location's policy must be the page policy plus 'wasm-unsafe-eval'",
+  "the worker location's policy must be the page policy plus 'wasm-unsafe-eval'",
 );
 assert(
   policies.filter((policy) => policy.includes("wasm-unsafe-eval")).length ===
     1 && !policies.some((policy) => policy.includes("'unsafe-eval'")),
-  "only the OCR location may allow WebAssembly, and no policy may allow eval",
+  "only the worker location may allow WebAssembly, and no policy may allow eval",
 );
 assert(
   /gzip_types[^;]*application\/wasm;/.test(effectiveNginx),
-  "nginx must compress the OCR engine's WebAssembly",
+  "nginx must compress the workers' WebAssembly",
 );
 const staticDirectories = (await readdir(resolve(dist, "assets"))).filter(
-  (name) => /^(?:ocr|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
+  (name) => /^(?:ocr|deck|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
 );
 for (const [group, files] of Object.entries({
   pdfjs: ["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"],
   cmaps: ["UniGB-UCS2-H.bcmap", "Adobe-GB1-UCS2.bcmap", "LICENSE"],
+  deck: [
+    "worker.js",
+    "deck.js",
+    "deck_bg.wasm",
+    "Inter-400.ttf",
+    "NotoSansSC-Regular.ttf",
+    "NOTICE.txt",
+  ],
   ocr: [
     "worker.min.js",
     "probe.js",
@@ -380,22 +387,35 @@ assert(
 );
 
 // Count the whole install, including lazy workers, OCR data and fonts.
+const deckDirectory = resolve(
+  dist,
+  "assets",
+  staticDirectories.find((name) => name.startsWith("deck-")),
+);
 let releaseBytes = 0;
+let deckBytes = 0;
 for (const entry of await readdir(dist, {
   recursive: true,
   withFileTypes: true,
 })) {
-  if (entry.isFile())
-    releaseBytes += (await stat(resolve(entry.parentPath, entry.name))).size;
+  if (!entry.isFile()) continue;
+  const bytes = (await stat(resolve(entry.parentPath, entry.name))).size;
+  releaseBytes += bytes;
+  if (entry.parentPath === deckDirectory) deckBytes += bytes;
 }
 
 // Fixed caps give each measured production size 5% headroom (docs/testing.md).
 assertSizeBudget("Initial JavaScript", initialJavaScriptBytes, 299_358);
 assertSizeBudget("Initial CSS", initialCssBytes, 27_348);
-assertSizeBudget("Web distribution", releaseBytes, 16_512_524);
+assertSizeBudget(
+  "Web excluding DeckCraft",
+  releaseBytes - deckBytes,
+  16_512_524,
+);
+assertSizeBudget("DeckCraft worker and fonts", deckBytes, 8_876_531);
 
 process.stdout.write(
-  `Verified deployment contract (${releaseBytes} B total, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
+  `Verified deployment contract (${releaseBytes} B total, ${deckBytes} B DeckCraft, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
 );
 
 function assert(condition, message) {

@@ -26,9 +26,19 @@ const catalog: Readonly<Record<string, string>> = {
   "Start a research report": "开始调研报告",
   "Create a website": "创建网站",
   "File type": "文件类型",
-  "Could not read the slide outline. Download the presentation to view it.":
-    "无法读取幻灯片大纲。请下载演示文稿后查看。",
+  "Slide outline unavailable": "无法读取幻灯片大纲",
+  Play: "放映",
+  "Play presentation": "播放幻灯片",
+  "Preparing slides…": "正在准备幻灯片…",
+  "Previous slide": "上一页幻灯片",
+  "Next slide": "下一页幻灯片",
+  "Exit presentation": "退出放映",
+  "Could not play this presentation. Download the file to open it locally.":
+    "无法放映此演示文稿。请下载文件后在本机打开。",
   "Slide outline · {count} slides": "幻灯片大纲 · 共 {count} 页",
+  "Embedded first page": "内嵌首页预览",
+  "No readable preview. Download the file to open it in DesignCraft.":
+    "无法读取首页预览。下载文件后可用 DesignCraft 打开。",
   "Slide {number}": "第 {number} 页",
   "No text on this slide": "此页没有文本",
   "Include source files": "包括源材料",
@@ -171,7 +181,6 @@ const catalog: Readonly<Record<string, string>> = {
     "此连接器不在服务器的 stdio 许可名单中。",
   "Select a skill to add its instruction to the draft. Select it again to remove it.":
     "选择技能可将使用说明加入草稿，再选一次即可移除。",
-  "Use the {name} skill.": "使用「{name}」技能。",
   "Add connector": "添加连接器",
   "Remove member": "移除成员",
   Expired: "已过期",
@@ -1309,6 +1318,11 @@ const catalog: Readonly<Record<string, string>> = {
     "无法应用新会话权限默认值",
   "The server hasn't confirmed your new-session permission default, so sending is blocked in this session.":
     "服务器尚未确认新会话权限默认值，此会话暂不能发送。",
+  "Choose a permission and network preset": "请选择权限和网络组合",
+  "This server cannot apply the saved permission and network combination. Choose a permission below for this session and update your defaults in Settings.":
+    "服务器不支持已保存的权限和网络组合。请在下方选择本次会话的权限，并在设置中更新默认值。",
+  "Select a confirmed permission before sending.":
+    "请先选择权限，待服务器确认后再发送。",
   "Retry permission default": "重试权限默认值",
   "This session's id isn't bound to the profile it opened under, so your new-session permission default was not sent and sending is blocked in this session.":
     "此会话的 id 没有绑定到它打开时所用的 profile，因此未发送新会话权限默认值，此会话暂不能发送。",
@@ -3138,6 +3152,7 @@ const catalog: Readonly<Record<string, string>> = {
     "当前未启用任何来源——请添加或勾选来源，或切换为标准模式。",
   "Add sources": "添加来源",
   "Switch to Standard": "切换为标准模式",
+  "Remove skills": "移除技能",
   "Switch to Sources + tools": "切换为来源 + 工具",
   "Sources only disables tools and skills ({skills} cannot load). Switch to Sources + tools or Standard to run this skill.":
     "仅基于来源模式已禁用工具与技能（{skills} 无法加载）。请切换为「来源 + 工具」或「标准模式」以运行该技能。",
@@ -3316,6 +3331,12 @@ const catalog: Readonly<Record<string, string>> = {
     "调用 podcast-voice 技能基于资料撰写双人脚本并合成 MP3",
   "Create an editable PowerPoint with the pptx skill and Office tools":
     "使用 pptx 技能和 Office 工具生成可编辑的演示稿",
+  "Editorial report": "专题报告排版",
+  "Lay out selected sources as a print PDF and an editable DesignCraft file":
+    "将所选资料排版为印刷 PDF 和可编辑的 DesignCraft 文档",
+  "Work with a PDF": "处理 PDF",
+  "Name a workspace PDF and choose pages to read, extract or rearrange":
+    "指定工作区的 PDF，按页阅读、提取或重排",
   "Interactive Website & Publish": "交互网页与发布",
   "Build a cited interactive HTML microsite ready to preview or publish":
     "构建带可点击引用的响应式交互 HTML 网站并支持一键发布",
@@ -3435,6 +3456,27 @@ const catalog: Readonly<Record<string, string>> = {
   "Live thought stream": "实时思考动态",
   "Thinking milestones": "思考脉络",
   "Use follow-up suggestion": "采纳追问建议",
+  "Video Studio": "视频工坊",
+  Podcast: "播客",
+  "Podcast Studio": "播客工作室",
+  "Loading Podcast Studio…": "正在加载播客工作室…",
+  "Connect to a server with Qwen3-TTS podcast synthesis enabled.":
+    "连接已启用 Qwen3-TTS 播客合成的服务器即可使用播客工作室。",
+  "Open in Studio": "进 Studio 创作",
+  "More Studio": "更多 Studio",
+  "Drafting script…": "AI 起草脚本中…",
+  "AI draft script": "AI 起草脚本",
+  "Select a source, save a note, or enter a dialogue script first.":
+    "请先选择来源、保存笔记，或输入对话脚本。",
+  "Failed to draft script": "AI 起草脚本失败",
+  "Loading Video Studio…": "正在加载视频工坊…",
+  "Connect to a server with MiniMax-H3 video generation enabled.":
+    "连接已启用 MiniMax-H3 视频生成的服务器即可使用视频工坊。",
+  "Failed to load video gallery": "加载视频库失败",
+  "Failed to load video file": "加载视频文件失败",
+  "Exit full screen": "退出全屏",
+  "Full width": "铺满宽度",
+  "Reading width": "阅读宽度",
 };
 
 export default catalog;

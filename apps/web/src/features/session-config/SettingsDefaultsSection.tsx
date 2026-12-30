@@ -49,6 +49,9 @@ export function SettingsDefaultsSection({
     network: "deny",
     sandbox: { enabled: false, networkAccess: false, readAllowPaths: [] },
   };
+  // Never silently grant network access when migrating a stored offline choice.
+  const matchesPreset =
+    current.network === defaultNetworkForPermissionMode(current.permissionMode);
   const next = (patch: Partial<SessionDefaults>) =>
     onDefaultsChange?.({ ...current, ...patch });
 
@@ -87,7 +90,7 @@ export function SettingsDefaultsSection({
           <select
             className={styles["session-config-select"]}
             data-setting="permission"
-            value={current.permissionMode}
+            value={matchesPreset ? current.permissionMode : ""}
             onChange={(event) => {
               const permissionMode = event.target
                 .value as SessionDefaults["permissionMode"];
@@ -97,6 +100,11 @@ export function SettingsDefaultsSection({
               });
             }}
           >
+            {!matchesPreset && (
+              <option value="" disabled>
+                {t("Choose a permission and network preset")}
+              </option>
+            )}
             {MODE_OPTIONS.map((option) => (
               <option key={option.id} value={option.id}>
                 {`${t(option.label)} · ${t(

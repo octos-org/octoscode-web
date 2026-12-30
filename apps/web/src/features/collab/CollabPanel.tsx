@@ -71,7 +71,9 @@ export function PeersSection(props: PeersSectionProps) {
         </div>
       ) : null}
       {props.peers.length === 0 ? (
-        <p className={styles.empty}>No peer agents attached to this session yet.</p>
+        <p className={styles.empty}>
+          No peer agents attached to this session yet.
+        </p>
       ) : (
         <ul className={styles.list}>
           {props.peers.map((peer) => (
@@ -84,11 +86,17 @@ export function PeersSection(props: PeersSectionProps) {
               </div>
               <div className={styles.meta}>
                 {peer.kind}
-                {peer.worktree_branch ? ` · branch ${peer.worktree_branch}` : ""}
+                {peer.worktree_branch
+                  ? ` · branch ${peer.worktree_branch}`
+                  : ""}
                 {peer.model ? ` · ${peer.model}` : ""}
               </div>
-              {peer.last_summary ? <div className={styles.meta}>{peer.last_summary}</div> : null}
-              {peer.last_error ? <p className={styles.error}>{peer.last_error}</p> : null}
+              {peer.last_summary ? (
+                <div className={styles.meta}>{peer.last_summary}</div>
+              ) : null}
+              {peer.last_error ? (
+                <p className={styles.error}>{peer.last_error}</p>
+              ) : null}
               {props.canWrite ? (
                 <div className={styles.inputRow}>
                   <input
@@ -97,7 +105,10 @@ export function PeersSection(props: PeersSectionProps) {
                     placeholder={`Message @${peer.slug}...`}
                     value={drafts[peer.slug] ?? ""}
                     onChange={(e) =>
-                      setDrafts((prev) => ({ ...prev, [peer.slug]: e.target.value }))
+                      setDrafts((prev) => ({
+                        ...prev,
+                        [peer.slug]: e.target.value,
+                      }))
                     }
                   />
                   <button
@@ -196,9 +207,13 @@ export function BoardSection(props: BoardSectionProps) {
               </div>
               <div className={styles.meta}>
                 {task.owner ? `owner: ${task.owner}` : "unassigned"}
-                {task.blocked_by.length > 0 ? ` · blocked by ${task.blocked_by.join(", ")}` : ""}
+                {task.blocked_by.length > 0
+                  ? ` · blocked by ${task.blocked_by.join(", ")}`
+                  : ""}
               </div>
-              {task.result_summary ? <div className={styles.meta}>{task.result_summary}</div> : null}
+              {task.result_summary ? (
+                <div className={styles.meta}>{task.result_summary}</div>
+              ) : null}
               {props.canWrite && task.status !== "completed" ? (
                 <div className={styles.inputRow}>
                   {task.status === "open" ? (
@@ -226,13 +241,14 @@ export function BoardSection(props: BoardSectionProps) {
         </ul>
       )}
 
-      <h4 className={styles.subhead}>Blackboard Posts ({props.posts.length})</h4>
+      <h4 className={styles.subhead}>
+        Blackboard Posts ({props.posts.length})
+      </h4>
       {props.canWrite ? (
         <div className={styles.inputRow}>
           <input
             type="text"
-            className={styles.input}
-            style={{ maxWidth: "90px" }}
+            className={styles.topic}
             placeholder="topic"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
@@ -264,17 +280,23 @@ export function BoardSection(props: BoardSectionProps) {
           {props.posts.map((post) => (
             <li key={post.id} className={styles.item}>
               <div className={styles.row}>
-                <span className={styles.badge}>#{post.seq} · {post.topic}</span>
+                <span className={styles.badge}>
+                  #{post.seq} · {post.topic}
+                </span>
                 <span className={styles.meta}>{post.author}</span>
               </div>
               <div className={styles.meta}>{post.body}</div>
               {post.mentions.length > 0 || post.oasp_anchor_id ? (
                 <div className={styles.row}>
                   {post.mentions.map((m) => (
-                    <span key={m} className={styles.badge}>@{m}</span>
+                    <span key={m} className={styles.badge}>
+                      @{m}
+                    </span>
                   ))}
                   {post.oasp_anchor_id ? (
-                    <span className={styles.badge}>anchor:{post.oasp_anchor_id}</span>
+                    <span className={styles.badge}>
+                      anchor:{post.oasp_anchor_id}
+                    </span>
                   ) : null}
                 </div>
               ) : null}
@@ -311,7 +333,9 @@ export function TreeCheckpointsSection(props: TreeCheckpointsSectionProps) {
   return (
     <div className={styles.form}>
       <div className={styles.row}>
-        <h4 className={styles.subhead}>Session Tree ({props.nodes.length} nodes)</h4>
+        <h4 className={styles.subhead}>
+          Session Tree ({props.nodes.length} nodes)
+        </h4>
         {props.canWrite && props.nodes.length > 0 ? (
           <button
             type="button"
@@ -354,9 +378,15 @@ export function TreeCheckpointsSection(props: TreeCheckpointsSectionProps) {
       ) : (
         <ul className={styles.list}>
           {props.nodes.map((node) => (
-            <li key={node.id} className={styles.item} data-active={node.is_active_path}>
+            <li
+              key={node.id}
+              className={styles.item}
+              data-active={node.is_active_path}
+            >
               <div className={styles.row}>
-                <strong>#{node.seq} · {node.role}</strong>
+                <strong>
+                  #{node.seq} · {node.role}
+                </strong>
                 <span className={styles.badge}>
                   {node.id === props.activeLeafId
                     ? "active leaf"
@@ -367,7 +397,9 @@ export function TreeCheckpointsSection(props: TreeCheckpointsSectionProps) {
               </div>
               <div className={styles.meta}>{node.preview}</div>
               {node.branch_summary ? (
-                <div className={styles.meta}>Summary: {node.branch_summary}</div>
+                <div className={styles.meta}>
+                  Summary: {node.branch_summary}
+                </div>
               ) : null}
               {props.canWrite && node.id !== props.activeLeafId ? (
                 <div>
@@ -431,9 +463,13 @@ export function TreeCheckpointsSection(props: TreeCheckpointsSectionProps) {
         </>
       ) : null}
 
-      <h4 className={styles.subhead}>File Checkpoints ({props.checkpoints.length})</h4>
+      <h4 className={styles.subhead}>
+        File Checkpoints ({props.checkpoints.length})
+      </h4>
       {props.checkpoints.length === 0 ? (
-        <p className={styles.empty}>No workspace checkpoints captured for this session yet.</p>
+        <p className={styles.empty}>
+          No workspace checkpoints captured for this session yet.
+        </p>
       ) : (
         <ul className={styles.list}>
           {props.checkpoints.map((chk) => (
@@ -441,7 +477,8 @@ export function TreeCheckpointsSection(props: TreeCheckpointsSectionProps) {
               <div className={styles.row}>
                 <strong>{chk.label || chk.turn_id}</strong>
                 <span className={styles.badge}>
-                  {chk.changed_files} file{chk.changed_files === 1 ? "" : "s"} changed
+                  {chk.changed_files} file{chk.changed_files === 1 ? "" : "s"}{" "}
+                  changed
                 </span>
               </div>
               {props.canWrite ? (
@@ -463,7 +500,9 @@ export function TreeCheckpointsSection(props: TreeCheckpointsSectionProps) {
 
       {props.extensions.length > 0 ? (
         <>
-          <h4 className={styles.subhead}>Active Extensions ({props.extensions.length})</h4>
+          <h4 className={styles.subhead}>
+            Active Extensions ({props.extensions.length})
+          </h4>
           <ul className={styles.list}>
             {props.extensions.map((ext) => (
               <li key={`${ext.source}:${ext.name}`} className={styles.item}>
@@ -472,8 +511,12 @@ export function TreeCheckpointsSection(props: TreeCheckpointsSectionProps) {
                   <span className={styles.badge}>{ext.source}</span>
                 </div>
                 <div className={styles.meta}>
-                  {ext.tools.length > 0 ? `tools: ${ext.tools.join(", ")}` : "no custom tools"}
-                  {ext.hooks.length > 0 ? ` · hooks: ${ext.hooks.join(", ")}` : ""}
+                  {ext.tools.length > 0
+                    ? `tools: ${ext.tools.join(", ")}`
+                    : "no custom tools"}
+                  {ext.hooks.length > 0
+                    ? ` · hooks: ${ext.hooks.join(", ")}`
+                    : ""}
                 </div>
               </li>
             ))}
@@ -585,7 +628,9 @@ export function CollabPanel({
           canWrite={canWrite}
           busy={collab.busy}
           onPost={(topic, body) => void collab.postToBoard(topic, body)}
-          onCreateTask={(title, desc) => void collab.createBoardTask(title, desc)}
+          onCreateTask={(title, desc) =>
+            void collab.createBoardTask(title, desc)
+          }
           onClaimTask={(task) => void collab.claimBoardTask(task)}
           onCompleteTask={(task) => void collab.completeBoardTask(task)}
         />
@@ -599,7 +644,9 @@ export function CollabPanel({
           canWrite={canWrite}
           turnRunning={turnRunning}
           busy={collab.busy}
-          onSwitchBranch={(id, options) => void collab.switchBranch(id, options)}
+          onSwitchBranch={(id, options) =>
+            void collab.switchBranch(id, options)
+          }
           onRestoreCheckpoint={(id) => void collab.restoreCheckpoint(id)}
           onInsertCommand={onInsertCommand}
         />

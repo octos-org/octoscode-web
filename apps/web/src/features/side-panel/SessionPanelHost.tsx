@@ -116,6 +116,34 @@ export interface SessionPanelHostProps {
   turnRunning?: boolean | undefined;
   loadStudioSkills?: (() => Promise<InstalledSkill[]>) | undefined;
   onGenerateStudioPreset?: ((preset: StudioPreset) => void) | undefined;
+  onOpenPodcastStudio?:
+    | ((seed?: {
+        title?: string;
+        script?: string;
+        sourceMarkdown?: string;
+        sourceCount?: number;
+        autoGenerate?: boolean;
+      }) => void)
+    | undefined;
+  onOpenVideoStudio?:
+    | ((seed?: {
+        title?: string;
+        prompt?: string;
+        sourceMarkdown?: string;
+        sourceCount?: number;
+      }) => void)
+    | undefined;
+  onCreatePodcastFromNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onCreateVideoFromNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onOpenStudioWithNotes?:
+    ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
+  onRunStudioPresetOnNotes?:
+    | ((preset: StudioPreset, notes: readonly NotebookNoteRecord[]) => void)
+    | undefined;
+  onSaveOutputToNote?:
+    ((title: string, markdown: string) => void | Promise<void>) | undefined;
   onSynthesizeNotes?:
     ((notes: readonly NotebookNoteRecord[]) => void) | undefined;
   onJumpToSource?: ((sourceId: string) => void) | undefined;
@@ -343,6 +371,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
             onGeneratePreset={(preset) =>
               props.onGenerateStudioPreset?.(preset)
             }
+            onOpenPodcastStudio={props.onOpenPodcastStudio}
+            onOpenVideoStudio={props.onOpenVideoStudio}
             onSelectCitation={(citation, list) => {
               props.notebook?.openCitation(citation, list);
               if (!props.sourcesRailOpen) props.onTabChange("sources");
@@ -354,6 +384,8 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
         <Suspense fallback={null}>
           <NotesTab
             notebook={props.notebook}
+            mediaCapabilities={props.mediaCapabilities}
+            turnRunning={Boolean(props.turnRunning)}
             onSelectCitation={(citation, list) => {
               props.notebook?.openCitation(citation, list);
               if (!props.sourcesRailOpen) props.onTabChange("sources");
@@ -365,6 +397,10 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
               props.onJumpToSource?.(sourceId);
             }}
             onSynthesizeNotes={props.onSynthesizeNotes}
+            onCreatePodcastFromNotes={props.onCreatePodcastFromNotes}
+            onCreateVideoFromNotes={props.onCreateVideoFromNotes}
+            onOpenStudioWithNotes={props.onOpenStudioWithNotes}
+            onRunStudioPresetOnNotes={props.onRunStudioPresetOnNotes}
           />
         </Suspense>
       ) : props.tab === "instructions" && props.instructions ? (
@@ -453,6 +489,7 @@ export function SessionPanelHost(props: SessionPanelHostProps) {
               workspaceRelativePath(reference, props.workspaceRoot),
             )
           }
+          onSaveOutputToNote={props.onSaveOutputToNote}
         />
       )}
     </SessionPanel>

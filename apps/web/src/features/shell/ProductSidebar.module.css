@@ -1060,6 +1060,81 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.navStatusGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+
+.navStatusGroup .navBusyDot {
+  margin-left: 0;
+}
+
+.navBusyDot {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 999px;
+  flex: none;
+  background: var(--dsw-alias-state-business-primary);
+  animation: navBusyPulse 1.2s ease-in-out infinite;
+}
+
+.navPlayingEq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  flex: none;
+}
+
+.navPlayingEq i {
+  display: block;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary);
+  animation: navEqBounce 0.85s ease-in-out infinite;
+}
+
+.navPlayingEq i:nth-child(1) {
+  height: 6px;
+  animation-delay: 0s;
+}
+
+.navPlayingEq i:nth-child(2) {
+  height: 11px;
+  animation-delay: 0.18s;
+}
+
+.navPlayingEq i:nth-child(3) {
+  height: 8px;
+  animation-delay: 0.34s;
+}
+
+@keyframes navEqBounce {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes navBusyPulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
 .settingsActive {
   background: var(--dsw-alias-interactive-bg-hover);
 }
@@ -1070,9 +1145,25 @@
   height: 19px;
 }
 
-.settings.account {
+.account {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   height: 44px;
-  padding-inline: 6px 10px;
+  padding-inline: 6px 44px;
+}
+
+.account .settings {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.collapsed .account {
+  width: 36px;
+  padding: 0;
 }
 
 .avatar {

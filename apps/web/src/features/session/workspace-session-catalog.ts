@@ -9,6 +9,7 @@ import {
   type UiProtocolCapabilities,
 } from "@octos-org/octoscode-client/protocol";
 import { isFullSessionForProfile } from "../resume/resume-binding.ts";
+import { isStudioAgentSessionId } from "../podcast/use-studio-agent.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { meaningfulSessionTitle } from "./session-title.ts";
 import type { ForkOrigin, KnownSessionRef } from "./known-session-registry.ts";
@@ -74,6 +75,9 @@ export function catalogSessionsFromList(
 ): WorkspaceCatalogSession[] {
   const rows: WorkspaceCatalogSession[] = [];
   for (const entry of entries) {
+    // Internal Podcast/Video Studio agent sessions live inside their Studio UIs,
+    // not in the main workspace chat list.
+    if (isStudioAgentSessionId(entry.id)) continue;
     // An Octos 3.0 id names no profile; its listing is already scoped.
     if (entry.id.includes(":") && !isFullSessionForProfile(entry.id, profileId))
       continue;

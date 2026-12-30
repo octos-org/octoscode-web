@@ -74,6 +74,19 @@ OCTOSCODE_WEB_BASE_PATH=/octoscode/ pnpm build
 
 Root deployments use the default `/`. A malformed base path fails the build.
 
+The PPTX player ships prebuilt, so normal Web builds only need the JavaScript
+toolchain. To rebuild the renderer after changing its Rust source, use the
+`wasm32-unknown-unknown` target and `wasm-bindgen-cli` 0.2.129 matching
+`apps/web/deckcraft/Cargo.lock`.
+
+```sh
+cd apps/web/deckcraft
+RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/source" \
+  cargo build --target-dir target --locked --release --target wasm32-unknown-unknown
+wasm-bindgen --target web --no-typescript --remove-name-section \
+  --out-dir pkg --out-name deck target/wasm32-unknown-unknown/release/octoscode_deck.wasm
+```
+
 ## Hosting requirements
 
 Serve the extracted directory over HTTPS and route unknown application paths to
@@ -125,18 +138,17 @@ classes. Remote transcript images are blocked, so `img-src` does not grant
 arbitrary HTTPS origins. CI runs both the semantic deployment verifier (against
 comment-stripped configuration) and `nginx -t`.
 
-Scanned PDFs are read locally in the browser on request: Tesseract.js runs in a
-worker from `assets/ocr-<hash>/`, whose WebAssembly needs `'wasm-unsafe-eval'`.
-The reference grants it only in `location ^~ /assets/ocr-`. A dedicated worker
-runs under its own script's policy, so pages and every other asset keep
-`script-src 'self'`. Custom ingress must carry that location over; without it
-the app reports that text recognition is unavailable on this server. The
-reference also compresses `application/wasm`. pdf.js's decoders for
-black-and-white (CCITT, JBIG2) and JPEG 2000 scans are plain JavaScript in
-`assets/pdfjs-<hash>/` and need no policy change. Its predefined Adobe CMaps,
-which Chinese, Japanese and Korean PDF text often needs, are binary files in
-`assets/cmaps-<hash>/` (about 1.2 MB; a page fetches only the ones it names) and
-also need no policy change.
+The OCR worker in `assets/ocr-<hash>/` and the PPTX player in
+`assets/deck-<hash>/` compile WebAssembly on demand. The reference allows
+`'wasm-unsafe-eval'` only for those two directories. Each dedicated worker runs
+under its own script's policy, so pages and other assets keep
+`script-src 'self'`. Custom ingress must preserve these worker policies and the
+`application/wasm` media type. The reference also compresses WebAssembly and
+TrueType fonts. pdf.js's decoders for black-and-white (CCITT, JBIG2) and JPEG
+2000 scans are plain JavaScript in `assets/pdfjs-<hash>/` and need no policy
+change. Its predefined Adobe CMaps, which Chinese, Japanese and Korean PDF text
+often needs, are binary files in `assets/cmaps-<hash>/` (about 1.2 MB; a page
+fetches only the ones it names) and also need no policy change.
 
 Authenticated file transfer retains Core's blob REST routes. Uploads use a
 Bearer header and confirmed Profile header; downloads also bind the confirmed

@@ -50,6 +50,17 @@ export const safeUrlTransform: UrlTransform = (url, key, node) =>
     ? url
     : "";
 
+function extractCodeText(node: unknown): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractCodeText).join("");
+  if (typeof node === "object" && "props" in node) {
+    const props = (node as { props?: { children?: unknown } }).props;
+    return extractCodeText(props?.children);
+  }
+  return "";
+}
+
 export const markdownComponents: Components = {
   a({ href, children }) {
     return <MarkdownLink href={href ?? ""}>{children}</MarkdownLink>;
@@ -66,7 +77,7 @@ export const markdownComponents: Components = {
   },
   code({ className, children }) {
     const language = /language-([^\s]+)/.exec(className ?? "")?.[1];
-    const value = String(children);
+    const value = extractCodeText(children);
     if (language || value.includes("\n")) {
       return (
         <Suspense
@@ -114,7 +125,7 @@ const streamingComponents: Components = {
   ...markdownComponents,
   code({ className, children }) {
     const language = /language-([^\s]+)/.exec(className ?? "")?.[1];
-    const value = String(children);
+    const value = extractCodeText(children);
     if (language || value.includes("\n")) {
       return (
         <pre className="md-code-plain">
