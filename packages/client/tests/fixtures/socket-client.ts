@@ -34,11 +34,8 @@ export function clientOver(
 export function socketPair(overrides: Options = {}) {
   const previous = createSocket();
   const socket = createSocket();
-  return {
-    previous,
-    socket,
-    client: clientOver([previous, socket], overrides),
-  };
+  const client = clientOver([previous, socket], overrides);
+  return { previous, ...recording(client, socket) };
 }
 
 /** One socket opened immediately; multi-socket races use \`socketPair\`. */
@@ -46,6 +43,10 @@ export async function connectClient(overrides: Options = {}) {
   const socket = createSocket();
   const client = clientOver([socket], overrides);
   await connectSocket(client, socket);
+  return recording(client, socket);
+}
+
+function recording(client: OctosUiClient, socket: TestSocket) {
   const errors = vi.fn();
   const notifications = vi.fn();
   client.subscribeErrors(errors);
@@ -61,7 +62,27 @@ export async function connectClient(overrides: Options = {}) {
     receive(socket, frame);
     return frame;
   }
-  return { socket, client, errors, notifications, latest, answer, notify };
+  /** Respond in order to a chain that issues the next request after decoding. */
+  async function whenSent(count: number) {
+    await vi.waitFor(
+      () => {
+        if (socket.send.mock.calls.length !== count)
+          throw new Error("Waiting for request " + count);
+      },
+      { interval: 1 },
+    );
+    return latest();
+  }
+  return {
+    socket,
+    client,
+    errors,
+    notifications,
+    latest,
+    answer,
+    notify,
+    whenSent,
+  };
 }
 
 export async function slimClient(
@@ -124,4 +145,29 @@ export function reply(
   result: unknown,
 ) {
   receive(socket, { jsonrpc: "2.0", id, result });
+}
+
+/** A disconnected socket can deliver each of these even after a new one opens. */
+export function lateEvent(socket: TestSocket, event: string, id?: string) {
+  switch (event) {
+    case "message":
+      receive(socket, {
+        jsonrpc: "2.0",
+        method: "old/notification",
+        params: {},
+      });
+      reply(socket, id, { stale: true });
+      break;
+    case "close":
+      socket.onclose?.({} as CloseEvent);
+      break;
+    case "error":
+      socket.onerror?.({} as Event);
+      break;
+    case "open":
+      socket.onopen?.({} as Event);
+      break;
+    default:
+      throw new Error("Unknown socket event " + event);
+  }
 }

@@ -3,8 +3,9 @@ import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 import {
   messageBox,
+  connectionForm,
+  submitConnection,
   connect,
-  FIXTURE_ORIGIN,
   handoffOrigins,
 } from "./fixture-session";
 
@@ -42,19 +43,17 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   await desktop
     .context()
     .grantPermissions(["clipboard-read", "clipboard-write"]);
-  const link = await handoff
-    .getByRole("textbox", { name: "Phone link" })
-    .inputValue();
+  const box = handoff.getByRole("textbox", { name: "Phone link" });
+  const link = await box.inputValue();
   await handoff.getByRole("button", { name: "Copy link", exact: true }).click();
   await expect
     .poll(() => desktop.evaluate(() => navigator.clipboard.readText()))
     .toBe(link);
-  const linkBox = handoff.getByRole("textbox", { name: "Phone link" });
-  await linkBox.focus();
-  await linkBox.press("ArrowDown");
+  await box.focus();
+  await box.press("ArrowDown");
   // prettier-ignore
   await expect(desktop.getByRole("menu", { name: "Conversation actions" }),).toHaveCount(0);
-  await expect(linkBox).toBeFocused();
+  await expect(box).toBeFocused();
   expect(link).not.toContain(TOKEN);
   expect(link).not.toContain("session_id");
   const phone = await browser.newPage({
@@ -69,11 +68,11 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   // prettier-ignore
   await expect(phone.getByLabel("Server origin")).toHaveValue(new URL(link).origin,);
   await expect(phone.getByRole("alert")).toContainText("not filled in");
-  await phone.getByLabel("Server origin").fill(core);
-  const tokenField = phone.getByLabel("Access token", { exact: true });
-  await expect(tokenField).toHaveValue("");
-  await tokenField.fill(TOKEN);
-  await phone.getByRole("button", { name: "Connect", exact: true }).tap();
+  const form = connectionForm(phone);
+  await form.address.fill(core);
+  await expect(form.token).toHaveValue("");
+  await form.token.fill(TOKEN);
+  await form.connect.tap();
   await phone
     .getByRole("region", { name: /^Waiting for you/ })
     .getByRole("button", { name: /Run product checks/ })
@@ -109,14 +108,10 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
 }) => {
   // A real loopback receiver, not a route that suppresses credential traffic.
   let receivedToken = false;
-  const receiver = createServer((_request, response) => {
-    response.writeHead(404).end();
-  });
+  const receiver = createServer((_, response) => response.writeHead(404).end());
   receiver.on("upgrade", (request, socket) => {
-    receivedToken ||=
-      new URL(request.url!, "http://receiver.test").searchParams.get(
-        "token",
-      ) === TOKEN;
+    const url = new URL(request.url!, "http://receiver.test");
+    receivedToken ||= url.searchParams.get("token") === TOKEN;
     socket.destroy();
   });
   await new Promise<void>((resolve) =>
@@ -144,14 +139,14 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
     // Soft, so a regression still reaches the check of where the token went.
     await expect.soft(page.getByLabel("Server origin")).toHaveValue(url.origin);
     await expect.soft(page.getByRole("alert")).toContainText("not filled in");
-    const tokenField = page.getByLabel("Access token", { exact: true });
+    const { token: tokenField, connect: submit } = connectionForm(page);
     await expect(tokenField).toHaveValue("");
     expect(sockets).toEqual([]);
 
     // A token pasted now goes to the origin on screen, not the link's server.
     await tokenField.fill(TOKEN);
     const opening = page.waitForEvent("websocket");
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await submit.click();
     const socket = await opening;
     // The receiver has processed the upgrade before the browser sees it close.
     await expect.poll(() => socket.isClosed()).toBe(true);
@@ -159,9 +154,7 @@ test("a forged handoff never auto-connects, imports nothing, and cannot choose w
     expect(new URL(socket.url()).host).toBe(new URL(baseURL!).host);
 
     // An operator selecting a different server must not import its paths there.
-    await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-    await tokenField.fill(TOKEN);
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await submitConnection(page, TOKEN);
     await expect(page.getByRole("alert")).toContainText("different server");
     await expect(
       page.getByRole("region", { name: "Watched folders" }),

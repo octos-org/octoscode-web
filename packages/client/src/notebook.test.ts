@@ -1,3 +1,4 @@
+import { savedRoute, selection } from "../tests/fixtures/routes.ts";
 import { expect, it, vi } from "vitest";
 import * as llm from "./next-llm.ts";
 import * as notebook from "./notebook.ts";
@@ -10,15 +11,11 @@ it("disambiguates keyless OASP routes advertising the same model and WebSocket U
   const model = "DeepSeek-V4.1-Flash";
   const profile = {
     default_model: model,
-    routes: ["West", "East"].map((label) => ({
-      id: label.toLowerCase(),
-      provider,
-      label,
-      base_url,
-      has_api_key: false,
-      models: [model],
-      is_default: label === "East",
-    })),
+    routes: ["West", "East"].map((label) =>
+      savedRoute(provider, model, base_url, label, {
+        is_default: label === "East",
+      }),
+    ),
   };
   const menu = llm.sessionModelsFromNext(profile, "");
   expect(menu?.models).toMatchObject([
@@ -51,13 +48,18 @@ it("disambiguates keyless OASP routes advertising the same model and WebSocket U
     has_api_key: false,
     route: { route_id: "east", api_type: provider, base_url },
   });
-  const selection = {
-    ...primary,
-    route: { route_id: "east", api_type: provider, base_url, api_key_env: "" },
+  const probe = {
+    profile_id: "local",
+    selection: selection(
+      provider,
+      primary.model_id,
+      "east",
+      "",
+      base_url,
+      provider,
+    ),
   };
-  expect(
-    llm.probeParams({ profile_id: "local", selection }, null),
-  ).toMatchObject({ provider, base_url });
+  expect(llm.probeParams(probe, null)).toMatchObject({ provider, base_url });
 });
 
 it("requires notebook.v1 and filters invalid citations without losing page or line ranges", () => {

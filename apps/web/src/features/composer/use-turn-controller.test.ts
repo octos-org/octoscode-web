@@ -4,15 +4,17 @@ import {
   OctosUiProtocolError,
   OctosUiRequestTimeoutError,
 } from "@octos-org/octoscode-client";
-import type { TimelineEntry } from "../timeline/model.ts";
 import type { NotebookTurnSelection } from "../notebook/use-notebook.ts";
-import {
-  createQueueBackedTurnController,
-  type TurnControllerDependencies,
-} from "./use-turn-controller.ts";
-import { PromptTurnQueue } from "./turn-queue.ts";
 import { deferred } from "../../test-fixtures/deferred.ts";
-import { turnClient } from "../../test-fixtures/connected-client.ts";
+import { renderController } from "../../test-fixtures/connected-client.ts";
+
+function delayedStart(prompt: string) {
+  const start = deferred<void>();
+  const harness = renderController();
+  harness.start.mockReturnValueOnce(start.promise);
+  harness.controller.enqueuePrompt(prompt);
+  return { start, harness };
+}
 
 // The REAL queue-backed controller over a recording client: what is sent, in
 // what order, and who owns the live turn. Each case is a race that shipped or
@@ -24,10 +26,8 @@ import { turnClient } from "../../test-fixtures/connected-client.ts";
 // fail if a prompt could be sent twice, skipped, or sent over another turn.
 describe("queue-backed turn controller async authority", () => {
   it("restores rejected active-only text instead of starting a new turn", async () => {
-    const restore = vi.fn();
-    const { controller, start } = renderController({
+    const { controller, start, restore } = renderController({
       canSteerActiveOnly: () => true,
-      onTurnNotSentRestore: restore,
       steer: async ({ markSent }) => {
         markSent();
         throw new OctosUiProtocolError(-32600, "turn ended");
@@ -52,15 +52,16 @@ describe("queue-backed turn controller async authority", () => {
       sourceIds: ["s"],
     };
     const received: string[] = [];
-    const { controller, activeTurnId, start, interrupt } = renderController({
-      notebookGrounding: () => selection,
-      canSteerActiveOnly: () => true,
-      steer: async ({ expectedTurnId, text, markSent }) => {
-        markSent();
-        received.push(text);
-        return { steered: true, turn_id: expectedTurnId };
-      },
-    });
+    const { controller, activeTurnId, start, interrupt, pending } =
+      renderController({
+        notebookGrounding: () => selection,
+        canSteerActiveOnly: () => true,
+        steer: async ({ expectedTurnId, text, markSent }) => {
+          markSent();
+          received.push(text);
+          return { steered: true, turn_id: expectedTurnId };
+        },
+      });
     controller.enqueuePrompt("question");
     await Promise.resolve();
     const owner = activeTurnId();
@@ -73,7 +74,7 @@ describe("queue-backed turn controller async authority", () => {
     await Promise.resolve();
     expect(received).toEqual(["clarification"]);
     expect(activeTurnId()).toBe(owner);
-    expect(controller.snapshot().pending.map((p) => p.text)).toEqual(["next"]);
+    expect(pending()).toEqual(["next"]);
     expect(interrupt).not.toHaveBeenCalled();
     expect(start).toHaveBeenCalledTimes(1);
     controller.observeSteerDropped(
@@ -82,10 +83,7 @@ describe("queue-backed turn controller async authority", () => {
         inputs: ["clarification"],
       }),
     );
-    expect(controller.snapshot().pending.map((p) => p.text)).toEqual([
-      "clarification",
-      "next",
-    ]);
+    expect(pending()).toEqual(["clarification", "next"]);
   });
 
   it("keeps a Notebook message queued if steering could start a new turn or change its sources", async () => {
@@ -132,18 +130,11 @@ describe("queue-backed turn controller async authority", () => {
     controller.settleTurn("second");
     controller.settleTurn("third");
     const requests = start.mock.calls.map(([input]) => input);
+    const strict = { grounding_mode: "strict_sources", source_ids: ["ridge"] };
     expect(requests).toMatchObject([
-      {
-        turn_id: "first",
-        grounding_mode: "strict_sources",
-        source_ids: ["ridge"],
-      },
-      {
-        turn_id: "second",
-        grounding_mode: "strict_sources",
-        source_ids: ["ridge"],
-      },
-      { turn_id: "third", grounding_mode: "strict_sources", source_ids: [] },
+      { ...strict, turn_id: "first" },
+      { ...strict, turn_id: "second" },
+      { ...strict, turn_id: "third", source_ids: [] },
       { turn_id: "fourth" },
     ]);
     expect(requests[3]).not.toHaveProperty("grounding_mode");
@@ -151,36 +142,20 @@ describe("queue-backed turn controller async authority", () => {
   });
 
   it("treats a start timeout as an unknown outcome instead of a rejection", async () => {
-    const start = deferred<void>();
-    const harness = renderController();
-    harness.start.mockReturnValueOnce(start.promise);
-
-    harness.controller.enqueuePrompt("slow server");
+    const { start, harness } = delayedStart("slow server");
     const turnId = harness.activeTurnId();
     start.reject(new OctosUiRequestTimeoutError("turn/start"));
 
-    await vi.waitFor(() => {
-      expect(harness.timeline).toContainEqual(
-        expect.objectContaining({
-          kind: "system",
-          title: "Turn start timed out",
-        }),
-      );
-    });
+    await expect.poll(harness.notices).toContain("Turn start timed out");
     // The queue must not advance into a turn that may still be running,
     // and recovery surfaces immediately so the UI is not stuck on Starting….
     expect(harness.controller.snapshot().active?.turnId).toBe(turnId);
-    expect(harness.controller.turnRecoveryNow()).toMatchObject({
-      turnId,
-      phase: "unknown",
-    });
+    const unknown = { turnId, phase: "unknown" };
+    expect(harness.controller.turnRecoveryNow()).toMatchObject(unknown);
     expect(harness.states).toEqual(["dispatching"]);
     // N79: Octos never acknowledged it, so the page may offer the text again.
     await harness.controller.retryTurnRecovery();
-    expect(harness.controller.turnRecoveryNow()).toEqual({
-      turnId,
-      phase: "unknown",
-    });
+    expect(harness.controller.turnRecoveryNow()).toEqual(unknown);
 
     // Server-side activity proves acceptance, promotes the dispatch, and clears recovery.
     expect(harness.controller.confirmTurnAccepted(turnId)).toBe(true);
@@ -197,20 +172,11 @@ describe("queue-backed turn controller async authority", () => {
   });
 
   it("does not send interrupt while turn/start is still dispatching", async () => {
-    const start = deferred<void>();
-    const harness = renderController();
-    harness.start.mockReturnValueOnce(start.promise);
-
-    harness.controller.enqueuePrompt("start slowly");
+    const { start, harness } = delayedStart("start slowly");
     await harness.controller.interrupt();
 
     expect(harness.interrupt).not.toHaveBeenCalled();
-    expect(harness.timeline).toContainEqual(
-      expect.objectContaining({
-        kind: "system",
-        title: "Turn is still starting",
-      }),
-    );
+    expect(harness.notices()).toContain("Turn is still starting");
 
     start.resolve(undefined);
     await vi.waitFor(() => {
@@ -292,37 +258,3 @@ describe("another attached client owns the session's turn", () => {
     expect(busy.controller.snapshot().active?.turnId).toBe(mine);
   });
 });
-
-function renderController(overrides: Partial<TurnControllerDependencies> = {}) {
-  const { client, start, interrupt } = turnClient();
-  let timeline: TimelineEntry[] = [];
-  const states: string[] = [];
-  const current: TurnControllerDependencies = {
-    client: () => client,
-    sessionId: () => "session-a",
-    canEnqueue: () => true,
-    canStart: () => true,
-    canInterrupt: () => true,
-    canGetTurnState: () => true,
-    setTimeline: (update) => {
-      timeline = typeof update === "function" ? update(timeline) : update;
-    },
-    setConnectionError: vi.fn(),
-    onDispatchState: ({ state }) => states.push(state),
-    ...overrides,
-  };
-  const controller = createQueueBackedTurnController({
-    queueRef: { current: new PromptTurnQueue() },
-    dependenciesRef: { current },
-  });
-  return {
-    controller,
-    start,
-    interrupt,
-    states,
-    get timeline() {
-      return timeline;
-    },
-    activeTurnId: () => controller.snapshot().active!.turnId,
-  };
-}

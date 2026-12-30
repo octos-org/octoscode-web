@@ -1,3 +1,4 @@
+import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   event,
@@ -9,22 +10,16 @@ import { timelineFromCanonicalHydrate as timelineFromHydrate } from "./canonical
 
 describe("canonical hydrate recovery", () => {
   it("keeps interrupted text, the new input and the final text in chronological order", () => {
-    const segment = (method: string, text: string) => ({
-      jsonrpc: "2.0" as const,
-      method,
-      params: { session_id: "s", turn_id: "same", text },
-    });
-    let entries = foldNotification(
-      [],
+    const segment = (method: string, text: string) =>
+      turnNotification(method, "s", "same", { text });
+    const events = [
       segment("message/delta", "Earlier text"),
-    );
-    entries = foldNotification(
-      entries,
       segment("turn/steer_applied", "New instruction"),
-    );
-    entries = foldNotification(
-      entries,
       segment("message/delta", "Revised reply"),
+    ];
+    const entries = events.reduce<Parameters<typeof foldNotification>[0]>(
+      (rows, notice) => foldNotification(rows, notice),
+      [],
     );
     expect(entries.map(({ kind, body }) => [kind, body])).toEqual([
       ["assistant", "Earlier text"],
@@ -73,36 +68,27 @@ describe("canonical hydrate recovery", () => {
 
   it("keeps a restored prompt ahead of its streaming reply after an earlier turn", () => {
     const previous = { thread_id: "previous", turn_id: "previous" };
-    const data = snapshot(
-      [
-        event(1, "user_message", { text: "First question" }, previous),
-        event(2, "assistant_delta", { text: "First answer" }, previous),
-        event(
-          1,
-          "user_message",
-          { text: "Next question" },
-          { cursor: { stream: "s", seq: 3 } },
-        ),
-        event(
-          2,
-          "assistant_delta",
-          { text: "Partial reply" },
-          { cursor: { stream: "s", seq: 4 } },
-        ),
+    const live = { thread_id: "thread", turn_id: "turn" };
+    const at = (seq: number) => ({ cursor: { stream: "s", seq } });
+    const events = [
+      event(1, "user_message", { text: "First question" }, previous),
+      event(2, "assistant_delta", { text: "First answer" }, previous),
+      event(1, "user_message", { text: "Next question" }, at(3)),
+      event(2, "assistant_delta", { text: "Partial reply" }, at(4)),
+    ];
+    const messages = [
+      message(0, "user", "First question", previous),
+      message(1, "assistant", "First answer", previous),
+      message(2, "user", "Next question"),
+    ];
+    const data = snapshot(events, {
+      messages,
+      turns: [
+        { ...previous, state: "completed" },
+        { ...live, state: "active" },
       ],
-      {
-        messages: [
-          message(0, "user", "First question", previous),
-          message(1, "assistant", "First answer", previous),
-          message(2, "user", "Next question"),
-        ],
-        turns: [
-          { ...previous, state: "completed" },
-          { turn_id: "turn", thread_id: "thread", state: "active" },
-        ],
-        projection_thread_sequences: { previous: 2, thread: 2 },
-      },
-    );
+      projection_thread_sequences: { previous: 2, thread: 2 },
+    });
     expect(timelineFromHydrate(data).map((row) => row.body)).toEqual([
       "First question",
       "First answer",

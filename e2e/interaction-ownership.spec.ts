@@ -44,45 +44,10 @@ async function injectScopeProbe(
   await expect(page.getByText(`Scope ownership barrier: ${event}`, { exact: true }),).toBeVisible();
 }
 
-interface PendingQuestion {
-  sessionId: string;
-  questionId: string;
-  turnId: string;
-}
-
 function requiredId(value: unknown): string {
   if (typeof value !== "string" || !value)
     throw new Error("Missing interaction identity");
   return value;
-}
-
-async function nextPendingQuestion(
-  frames: Frames,
-  seen: Set<string>,
-): Promise<PendingQuestion> {
-  const fresh = (): WireFrame[] =>
-    frames
-      .events("user_question/requested")
-      .filter(
-        (frame) =>
-          typeof frame.params?.question_id === "string" &&
-          !seen.has(frame.params.question_id),
-      );
-  await expect.poll(() => fresh().length).toBeGreaterThan(0);
-  const frame = fresh()[0]!;
-  const sessionId = requiredId(frame.params?.session_id);
-  const questionId = requiredId(frame.params?.question_id);
-  const turnId = requiredId(frame.params?.turn_id);
-  const owningStarts = frames
-    .calls("turn/start")
-    .filter(
-      (start) =>
-        start.params?.session_id === sessionId &&
-        start.params.turn_id === turnId,
-    );
-  expect(owningStarts).toHaveLength(1);
-  seen.add(questionId);
-  return { sessionId, questionId, turnId };
 }
 
 test("rejects same-base foreign-topic approval and terminal traffic without settling or poisoning the ordinary owner", async ({
@@ -174,46 +139,57 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
   await connectAndStartWorkspace(page, cwd);
   const sidebar = productNavigation(page);
   const sessions = sidebar.locator('[role="treeitem"][data-session-id]');
-  await expect(sessions).toHaveCount(1);
   const questionDialog = page.getByRole("dialog", { name: QUESTION_TITLE });
   const seen = new Set<string>();
-
-  async function askQuestion() {
+  async function askQuestion(count: number) {
+    const title =
+      count === 1
+        ? await selectedSessionId(sidebar)
+        : await newSessionIn(sidebar, workspaceName);
+    await expect(sessions).toHaveCount(count);
     await sendPrompt(page, "Request question fixture");
     await expect(questionDialog).toBeVisible();
-    return nextPendingQuestion(frames, seen);
+    const fresh = () =>
+      frames
+        .events("user_question/requested")
+        .find(
+          ({ params }) =>
+            typeof params?.question_id === "string" &&
+            !seen.has(params.question_id),
+        );
+    await expect.poll(fresh).toBeDefined();
+    const params = fresh()!.params!;
+    const sessionId = requiredId(params.session_id);
+    const turnId = requiredId(params.turn_id);
+    const questionId = requiredId(params.question_id);
+    const owners = frames
+      .startParams()
+      .filter(
+        (start) => start.session_id === sessionId && start.turn_id === turnId,
+      );
+    expect(owners).toHaveLength(1);
+    seen.add(questionId);
+    return { title, sessionId, turnId, questionId };
   }
-
-  const aTitle = await selectedSessionId(sidebar);
-  const a = await askQuestion();
-
-  const bTitle = await newSessionIn(sidebar, workspaceName);
-  await expect(sessions).toHaveCount(2);
-  const b = await askQuestion();
-
-  const cTitle = await newSessionIn(sidebar, workspaceName);
-  await expect(sessions).toHaveCount(3);
-  const c = await askQuestion();
-
+  const a = await askQuestion(1);
+  const b = await askQuestion(2);
+  const c = await askQuestion(3);
   // Three distinct Sessions, three distinct native question/turn ids, all
   // parked before any answer.
-  expect(new Set([aTitle, bTitle, cTitle]).size).toBe(3);
-  expect(new Set([a.sessionId, b.sessionId, c.sessionId]).size).toBe(3);
-  expect(new Set([a.questionId, b.questionId, c.questionId]).size).toBe(3);
-  expect(new Set([a.turnId, b.turnId, c.turnId]).size).toBe(3);
+  for (const field of ["title", "sessionId", "questionId", "turnId"] as const)
+    expect(new Set([a, b, c].map((item) => item[field])).size).toBe(3);
   expect(responds(frames)).toHaveLength(0);
 
   // Switching alone must not answer, cancel, interrupt, or emit a response.
-  for (const title of [aTitle, bTitle, cTitle, aTitle]) {
+  for (const title of [a.title, b.title, c.title, a.title]) {
     await selectSession(sidebar, title);
     await expect(questionDialog).toHaveCount(1);
   }
   expect(responds(frames)).toHaveLength(0);
   expect(frames.calls("turn/interrupt")).toHaveLength(0);
 
-  // prettier-ignore
-  const answerQuestion = async (title: string, expected: PendingQuestion,): Promise<void> => {
-    await selectSession(sidebar, title);
+  const answerQuestion = async (expected: typeof a) => {
+    await selectSession(sidebar, expected.title);
     await expect(questionDialog).toBeVisible({ timeout: 10_000 });
     await questionDialog.getByLabel(/Full/).check();
     await questionDialog.getByRole("button", { name: "Continue" }).click();
@@ -237,14 +213,14 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
   };
 
   // Out of order: B, then A, then C.
-  await answerQuestion(bTitle, b);
+  await answerQuestion(b);
   // B's resolution must not touch A or C: both still park their question.
-  await selectSession(sidebar, aTitle);
+  await selectSession(sidebar, a.title);
   await expect(questionDialog).toHaveCount(1);
-  await selectSession(sidebar, cTitle);
+  await selectSession(sidebar, c.title);
   await expect(questionDialog).toHaveCount(1);
-  await answerQuestion(aTitle, a);
-  await answerQuestion(cTitle, c);
+  await answerQuestion(a);
+  await answerQuestion(c);
 
   // Answers went out in the exact out-of-order sequence B, A, C, and every
   // one of the three requests got its own correlated ACK (no shared id).
@@ -262,21 +238,16 @@ test("keeps three concurrent parked questions bound to their Sessions and resolv
 
   // Include every terminal for these turns so a duplicate or non-completed
   // terminal changes the result, regardless of cross-session delivery order.
-  const expectedTurns = [a, b, c].map((q) => `${q.sessionId}|${q.turnId}`);
-  const capturedTerminals = () =>
+  const keys = [a, b, c].map((q) => q.sessionId + "|" + q.turnId);
+  const outcomes = () =>
     frames
-      .events("projection/envelope")
-      .flatMap(({ params }) => {
-        const key = `${params?.session_id}|${params?.turn_id}`;
-        if (
-          params?.payload?.type !== "turn_terminal" ||
-          !expectedTurns.includes(key)
-        )
-          return [];
-        return [`${key}|${params.payload.data?.outcome}`];
+      .terminals()
+      .flatMap(({ sessionId, turnId, outcome }) => {
+        const key = sessionId + "|" + turnId;
+        return keys.includes(key) ? [key + "|" + outcome] : [];
       })
       .sort();
   await expect
-    .poll(capturedTerminals)
-    .toEqual(expectedTurns.map((key) => `${key}|completed`).sort());
+    .poll(outcomes)
+    .toEqual(keys.map((key) => key + "|completed").sort());
 });

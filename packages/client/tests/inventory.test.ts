@@ -9,7 +9,6 @@ import {
 import {
   MCP_OAUTH_METHODS as oauth,
   APPUI_INVENTORY_METHODS as status,
-  MCP_CONNECTOR_MANAGE_V1,
   MCP_CONNECTOR_METHODS as manage,
 } from "../src/inventory-methods.ts";
 import { APPUI_SKILL_METHODS as skill } from "../src/skill-methods.ts";
@@ -24,31 +23,24 @@ import {
   revoked,
 } from "../../../test-fixtures/connectors.ts";
 
-const session_id = "s1";
-const profile_id = "p1";
+import {
+  profile_id,
+  session_id,
+  management,
+  methods,
+  signIn,
+  inventory,
+} from "./fixtures/inventory.ts";
 const scope = { session_id, profile_id };
+const parse = (value: unknown) =>
+  parseRuntimeMcp(value, session_id, profile_id);
+const failedServer = { id, status: "failed", tool_count: 0, tools: [] };
+
 const target = { session_id, connector_id: id };
 const summary = { connected: 0, connecting: 0, failed: 0, disabled: 0 };
 const empty = { ...scope, servers: [], summary };
-const methods = [...Object.values(manage), status.MCP];
-const management = makeCaps({ methods, features: [MCP_CONNECTOR_MANAGE_V1] });
-const signIn = makeCaps({
-  methods: [...methods, ...Object.values(oauth)],
-  features: [MCP_CONNECTOR_MANAGE_V1],
-});
 const url = "https://docs.example/mcp";
 const unadvertised = "not advertised";
-
-function inventory(caps = management) {
-  const request = vi.fn();
-  const commands = createInventoryCommands(
-    { request },
-    session_id,
-    profile_id,
-    caps,
-  );
-  return { request, commands };
-}
 
 it("only reads slim profile inventory before opening a session", async () => {
   const caps = makeCaps({
@@ -95,24 +87,23 @@ it("projects management status without connector configuration or secrets", () =
     servers: [server],
     summary: { ...summary, disabled: 1 },
   };
-  const result = parseRuntimeMcp(row, session_id, profile_id);
+  const result = parse(row);
   expect(result?.servers).toEqual([{ ...safe, toolCount: 0 }]);
   expect(JSON.stringify(result)).not.toMatch(/private\.example|secret-token/);
 });
 
 it("rejects other profiles, malformed nullable fields and unsafe counts", () => {
-  const parse = (value: unknown) =>
-    parseRuntimeMcp(value, session_id, profile_id);
   const foreign = { id: "1", profile_id: "p2" };
   expect(parse({ connectors: [{ connector: foreign }] })).toBeNull();
-  const server = { id, status: "failed", tool_count: 0, tools: [] };
   for (const fields of [
     { display_name: {} },
     { enabled: "false" },
     { authorization: {} },
     { chat_access: { enabled: true, always_allowed_tools: "all" } },
   ]) {
-    expect(parse({ ...empty, servers: [{ ...server, ...fields }] })).toBeNull();
+    expect(
+      parse({ ...empty, servers: [{ ...failedServer, ...fields }] }),
+    ).toBeNull();
   }
   expect(
     parse({ ...empty, summary: { ...summary, connected: 2 ** 54 } }),
@@ -154,21 +145,19 @@ it("checks advertised status methods and validates the response scope", async ()
 });
 
 it("rejects chat grants for a different session or connector", async () => {
-  const { commands, request } = inventory(
-    makeCaps({
-      features: ["approval.typed.v1", "mcp.chat_consent.v1"],
-      methods: [
-        status.MCP,
-        "mcp/chat/set_access",
-        "mcp/chat/forget_tool",
-        "approval/respond",
-      ],
-    }),
-  );
+  const features = ["approval.typed.v1", "mcp.chat_consent.v1"];
+  const access = "mcp/chat/set_access";
+  const methods = [
+    status.MCP,
+    access,
+    "mcp/chat/forget_tool",
+    "approval/respond",
+  ];
+  const { commands, request } = inventory(makeCaps({ features, methods }));
   const connector_id = "sqlite";
+  const owner = { session_id, connector_id };
   const response = {
-    session_id,
-    connector_id,
+    ...owner,
     chat_access: { enabled: true, always_allowed_tools: ["read_query"] },
   };
   const grant = () => commands.setChatConnectorAccess(connector_id, true);
@@ -181,11 +170,7 @@ it("rejects chat grants for a different session or connector", async () => {
     enabled: true,
     alwaysAllowedTools: ["read_query"],
   });
-  expect(request).toHaveBeenLastCalledWith("mcp/chat/set_access", {
-    session_id,
-    connector_id,
-    enabled: true,
-  });
+  expect(request).toHaveBeenLastCalledWith(access, { ...owner, enabled: true });
 });
 
 it("sends exact connector mutations without listing, accepting only allowlisted stdio entries", async () => {
@@ -229,13 +214,8 @@ it("decodes Core's create result and reports runtime rebuild failures", async ()
     connector.url,
   );
   const runtime = { restartRequired: true, effectiveFrom: "next_turn" };
-  expect(result).toEqual({
-    connector,
-    runtime,
-    created: true,
-    deleted: false,
-    listed: false,
-  });
+  const absent = { created: false, deleted: false, listed: false };
+  expect(result).toEqual({ ...absent, connector, runtime, created: true });
   const rebuild = {
     restart_required: false,
     effective_from: "next_turn",
@@ -255,11 +235,7 @@ it("decodes Core's create result and reports runtime rebuild failures", async ()
     { connector: { id: "a", name: "b" } },
     { runtime: { restart_required: "yes" } },
   ]) {
-    expect(mutation(raw)).toEqual({
-      created: false,
-      deleted: false,
-      listed: false,
-    });
+    expect(mutation(raw)).toEqual(absent);
   }
 });
 
@@ -315,12 +291,8 @@ it("only opens HTTPS or loopback authorization pages and keeps token storage pri
 
 it("binds sign-in, cancellation and revocation to their exact targets", async () => {
   const { commands, request } = inventory(signIn);
-  request
-    .mockResolvedValueOnce(started)
-    .mockResolvedValueOnce(started)
-    .mockResolvedValueOnce(completed)
-    .mockResolvedValueOnce({ cancelled: true })
-    .mockResolvedValueOnce(revoked);
+  for (const row of [started, started, completed, { cancelled: true }, revoked])
+    request.mockResolvedValueOnce(row);
   const { redirect_uri } = started;
   const callback_url = redirect_uri + "?code=c&state=s";
   await commands.startOAuth(id, redirect_uri);

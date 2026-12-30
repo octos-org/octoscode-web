@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
 import {
-  parseMcpConnectorMutation,
-  parseMcpOAuthStart,
-} from "@octos-org/octoscode-client/inventory";
+  inventory,
+  signIn,
+} from "../../../../../packages/client/tests/fixtures/inventory.ts";
 import {
   completed,
   id,
@@ -25,20 +25,12 @@ it("accepts only this sign-in's state, origin and callback path", async ({
   const path = oauth.OAUTH_CALLBACK_PATH;
   const connection = {};
   const profileId = "coding";
-  const commands = {
-    startOAuth: vi.fn().mockResolvedValue(
-      parseMcpOAuthStart({
-        ...started,
-        redirect_uri: origin + path,
-        expires_at: undefined,
-      }),
-    ),
-    completeOAuth: vi
-      .fn()
-      .mockResolvedValue(parseMcpConnectorMutation(completed)),
-    cancelOAuth: vi.fn(),
-    revokeOAuth: vi.fn(),
-  };
+  const { commands, request } = inventory(signIn, profileId);
+  const redirect_uri = origin + path;
+  request
+    .mockResolvedValueOnce({ ...started, redirect_uri, expires_at: undefined })
+    .mockResolvedValueOnce(completed);
+  const finish = vi.spyOn(commands, "completeOAuth");
   await oauth.startConnectorOAuth({
     connection,
     profileId,
@@ -59,14 +51,11 @@ it("accepts only this sign-in's state, origin and callback path", async ({
   await callback(origin + path + "?code=c&state=someone-else");
   await callback("https://evil.example" + path + query);
   await callback(origin + "/elsewhere" + query);
-  expect(commands.completeOAuth).not.toHaveBeenCalled();
+  expect(finish).not.toHaveBeenCalled();
   expect(oauth.connectorOAuthState(connection, profileId, id)?.kind).toBe(
     "waiting",
   );
   const valid = origin + path + query;
   await callback(valid);
-  expect(commands.completeOAuth).toHaveBeenCalledExactlyOnceWith(
-    started.flow_id,
-    valid,
-  );
+  expect(finish).toHaveBeenCalledExactlyOnceWith(started.flow_id, valid);
 });

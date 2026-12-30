@@ -1,3 +1,4 @@
+import { message } from "../../../../../test-fixtures/hydrate.ts";
 import { SessionTransport } from "./session-transport-fixture.ts";
 import { expect } from "vitest";
 import {
@@ -55,6 +56,26 @@ export function hydrate(
   };
 }
 
+/** Stored history of one turn, including prompts interrupted before a reply. */
+export function turnHistory(
+  sessionId: string,
+  seq: number,
+  turn_id: string,
+  prompt: string,
+  reply?: string,
+) {
+  const messages = [message(1, "user", prompt, { turn_id })];
+  if (reply !== undefined)
+    messages.push(message(2, "assistant", reply, { turn_id }));
+  return hydrate(sessionId, {
+    cursor: { stream: sessionId, seq },
+    turns: [
+      { turn_id, state: reply === undefined ? "interrupted" : "completed" },
+    ],
+    messages,
+  });
+}
+
 export { deferred } from "../../test-fixtures/deferred.ts";
 
 export class PooledClient extends SessionTransport {
@@ -73,6 +94,12 @@ export class PooledClient extends SessionTransport {
   readonly responses: unknown[] = [];
   private readonly startEntered: Array<() => void> = [];
   startGate: ((params: TurnStartParams) => Promise<unknown>) | null = null;
+  setHistory(
+    session: string,
+    history: SessionHydrateResult | Promise<SessionHydrateResult>,
+  ) {
+    this.hydratedFor = (id) => (id === session ? history : hydrate(id));
+  }
   checkStart: (params: TurnStartParams) => void = () => undefined;
   openedFor: (sessionId: string, cwd?: string) => SessionOpened = (
     sessionId,
@@ -293,7 +320,11 @@ export function harness(
       });
     };
   }
-  return { manager, pool, view, client };
+  const recover = () => {
+    client.setStatus("connected");
+    return manager.recoverRecords(new AbortController().signal);
+  };
+  return { manager, pool, view, client, recover };
 }
 
 export type Harness = ReturnType<typeof harness>;
@@ -350,10 +381,14 @@ export function envelope(
   } satisfies RpcNotification;
 }
 
-export function terminal(sessionId: string, turnId: string, seq = 1) {
-  return envelope(sessionId, turnId, seq, "turn_terminal", {
-    outcome: "completed",
-  });
+export function terminal(
+  sessionId: string,
+  turnId: string,
+  seq = 1,
+  outcome = "completed",
+  stream = sessionId,
+) {
+  return envelope(sessionId, turnId, seq, "turn_terminal", { outcome }, stream);
 }
 
 export function approvalRequested(

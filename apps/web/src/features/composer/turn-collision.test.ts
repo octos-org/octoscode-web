@@ -1,3 +1,4 @@
+import { renderController } from "../../test-fixtures/connected-client.ts";
 import { describe, expect, it } from "vitest";
 import { OctosUiProtocolError } from "@octos-org/octoscode-client/protocol";
 import { turnCollisionFrom } from "./turn-collision.ts";
@@ -16,10 +17,17 @@ const refused = (reason: string, data?: unknown) =>
 describe("turnCollisionFrom", () => {
   it.each([message, "session occupied"])(
     "identifies the owner from data despite wording %s",
-    (text) => {
-      expect(turnCollisionFrom(refused(text, busy))).toEqual({
-        turnId: OTHER_TURN,
-      });
+    async (text) => {
+      const failure = refused(text, busy);
+      expect(turnCollisionFrom(failure)).toEqual({ turnId: OTHER_TURN });
+      const { start, controller, restore } = renderController();
+      start.mockRejectedValueOnce(failure);
+      const draft = { turnId: crypto.randomUUID(), text: "keep my draft" };
+      controller.enqueueTurn(draft);
+      await expect
+        .poll(() => restore.mock.calls)
+        .toEqual([[draft, "session-a"]]);
+      expect(controller.snapshot().active?.turnId).toBe(OTHER_TURN);
     },
   );
   it.each([

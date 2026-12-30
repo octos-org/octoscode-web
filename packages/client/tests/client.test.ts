@@ -1,3 +1,4 @@
+import { savedRoute, selection } from "./fixtures/routes.ts";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   DEFAULT_UI_FEATURES,
@@ -129,11 +130,9 @@ it.each([
 
 it("bounds a silent handshake and ignores late callbacks after retry", async () => {
   vi.useFakeTimers();
-  const { previous, socket, client } = wire.socketPair({
+  const { previous, socket, client, errors } = wire.socketPair({
     connectTimeoutMs: 100,
   });
-  const errors = vi.fn();
-  client.subscribeErrors(errors);
   const first = expect(client.connect()).rejects.toThrow(
     "Connection timed out",
   );
@@ -142,9 +141,8 @@ it("bounds a silent handshake and ignores late callbacks after retry", async () 
   expect(client.status).toBe("error");
   expect(previous.close).toHaveBeenCalledOnce();
   await connectSocket(client, socket);
-  previous.onopen?.({} as Event);
-  previous.onerror?.({} as Event);
-  previous.onclose?.({} as CloseEvent);
+  for (const event of ["open", "error", "close"])
+    wire.lateEvent(previous, event);
   await vi.advanceTimersByTimeAsync(200);
   expect(client.status).toBe("connected");
   expect(errors).toHaveBeenCalledOnce();
@@ -159,11 +157,8 @@ it("bounds a silent handshake and ignores late callbacks after retry", async () 
 it.each(["open", "close", "error", "message"])(
   "ignores a replaced socket's late %s callback",
   async (event) => {
-    const { previous, socket, client } = wire.socketPair();
-    const errors = vi.fn();
-    const notifications = vi.fn();
-    client.subscribeErrors(errors);
-    client.subscribeNotifications(notifications);
+    const { previous, socket, client, errors, notifications } =
+      wire.socketPair();
     await connectSocket(client, previous);
     client.disconnect();
     await connectSocket(client, socket);
@@ -171,16 +166,7 @@ it.each(["open", "close", "error", "message"])(
     const settled = vi.fn();
     void pending.then(settled, settled);
     const { id } = sentFrame(socket, 0);
-    if (event === "message") {
-      receive(previous, {
-        jsonrpc: "2.0",
-        method: "old/notification",
-        params: {},
-      });
-      reply(previous, id, { stale: true });
-    } else if (event === "close") previous.onclose?.({} as CloseEvent);
-    else if (event === "error") previous.onerror?.({} as Event);
-    else previous.onopen?.({} as Event);
+    wire.lateEvent(previous, event, id);
     await Promise.resolve();
     await Promise.resolve();
     expect(client.status).toBe("connected");
@@ -249,12 +235,14 @@ it("rejects malformed typed results instead of leaking unchecked JSON", async ()
   }
 
   // Decoders can finish out of order. Observe all rejections together.
-  for (const result of await Promise.allSettled(pending)) {
-    expect(result.status).toBe("rejected");
-    if (result.status === "rejected") {
-      expect(result.reason).toBeInstanceOf(Error);
+  const results = await Promise.allSettled(pending);
+  for (const result of results) {
+    expect(result).toMatchObject({
+      status: "rejected",
+      reason: expect.any(Error),
+    });
+    if (result.status === "rejected")
       expect(result.reason.message).toContain("returned an invalid result");
-    }
   }
 });
 
@@ -274,18 +262,11 @@ it("validates lazily loaded task and model results before resolving callers", as
   });
 
   await expect(tasks).resolves.toEqual(fixture.task_list.result);
-  const endpoint = { id: "openai", label: "openai", base_url: "" };
+  const id = "openai";
+  const endpoint = { id, label: id, base_url: "", api_type: id };
+  const models = [{ id: "gpt-x", endpoints: [endpoint] }];
   await expect(catalog).resolves.toEqual({
-    families: [
-      {
-        id: "openai",
-        default_base_url: "",
-        env: "OPENAI_API_KEY",
-        models: [
-          { id: "gpt-x", endpoints: [{ ...endpoint, api_type: "openai" }] },
-        ],
-      },
-    ],
+    families: [{ id, default_base_url: "", env: "OPENAI_API_KEY", models }],
   });
 });
 
@@ -412,30 +393,20 @@ it.each([false, true])(
 
 it("gives model probes a longer deadline than ordinary requests", async () => {
   vi.useFakeTimers();
-  const { client, socket, answer, latest } = await connectClient({
+  const { client, answer, whenSent } = await connectClient({
     requestTimeoutMs,
   });
-  const route = {
-    route_id: "llm_1",
-    label: "",
-    base_url: "",
-    api_key_env: "",
-    api_type: "",
-  };
-  const selection = { family_id: "openai", model_id: "gpt-x", route };
-  const probe = client.testLlmProfile({ profile_id: "coding", selection });
+  const probe = client.testLlmProfile({
+    profile_id: "coding",
+    selection: selection("openai", "gpt-x", "llm_1"),
+  });
   const settled = vi.fn();
   const rejection = expect(probe).rejects.toThrow(OctosUiRequestTimeoutError);
   void probe.then(settled, settled);
   // The saved route is read first, under the ordinary timeout.
-  const sent = (n: number) =>
-    vi.waitFor(() => expect(socket.send).toHaveBeenCalledTimes(n), {
-      interval: 1,
-    });
-  await sent(1);
+  await whenSent(1);
   answer({ routes: [] });
-  await sent(2);
-  expect(latest().method).toBe("profile/llm/test");
+  expect((await whenSent(2)).method).toBe("profile/llm/test");
 
   // A slow provider must not trip the ordinary request timeout.
   await vi.advanceTimersByTimeAsync(requestTimeoutMs);
@@ -445,18 +416,13 @@ it("gives model probes a longer deadline than ordinary requests", async () => {
 });
 
 it("dispatches session open immediately and delivers notifications while its response is decoded", async () => {
-  const { socket, client, notifications, notify } = await connectClient();
+  const { socket, client, notifications, notify, answer } =
+    await connectClient();
   const opened = client.openSession({ session_id: "s1" });
   expect(socket.send).toHaveBeenCalledTimes(1);
-  const frame = sentFrame(socket, 0);
-  expect(frame.method).toBe("session/open");
-  const result = {
-    opened: {
-      session_id: "s1",
-      capabilities: fixture.config_capabilities_list.result.capabilities,
-    },
-  };
-  reply(socket, frame.id, result);
+  const { capabilities } = fixture.config_capabilities_list.result;
+  const result = { opened: { session_id: "s1", capabilities } };
+  expect(answer(result).method).toBe("session/open");
   const notification = notify("progress/updated", {
     session_id: "s1",
     metadata: { kind: "status" },
@@ -484,10 +450,13 @@ it("dispatches a cold-decoded mutation immediately and never replays it onto a r
 it("emits and validates authoritative product requests", async () => {
   const { socket, client } = await connectClient();
 
+  const { diff_preview_get: diff, launch_resolve: launch } = fixture;
   const workspaceDiff = {
-    session_id: fixture.diff_preview_get.request.session_id,
+    session_id: diff.request.session_id,
     profile_id: "coding",
   };
+  const config = { request: {}, ...fixture.config_capabilities_list };
+  const resume = { request: launch.request, result: launch.results.resume };
   const pending = [
     client.listPermissionProfiles(fixture.permission_profile_list.request),
     client.setPermissionProfile(permissionChange),
@@ -504,24 +473,12 @@ it("emits and validates authoritative product requests", async () => {
     ["permission/profile/list", fixture.permission_profile_list],
     ["permission/profile/set", fixture.permission_profile_set],
     ["diff/preview/get", fixture.diff_preview_get],
-    [
-      "diff/workspace/get",
-      { request: workspaceDiff, result: fixture.diff_preview_get.result },
-    ],
+    ["diff/workspace/get", { request: workspaceDiff, result: diff.result }],
     ["session/list", fixture.session_list],
     ["session/files.list", fixture.session_files_list],
     ["session/delete", fixture.session_delete],
-    [
-      "config/capabilities/list",
-      { request: {}, ...fixture.config_capabilities_list },
-    ],
-    [
-      "launch/resolve",
-      {
-        request: fixture.launch_resolve.request,
-        result: fixture.launch_resolve.results.resume,
-      },
-    ],
+    ["config/capabilities/list", config],
+    ["launch/resolve", resume],
   ] as const;
   const frames = sentFrames(socket);
   expect(frames).toHaveLength(exchanges.length);
@@ -553,40 +510,23 @@ it("renames a session with session/title.set and validates the echo", async () =
 });
 
 it("adds a model to its Octos 3.0 route and makes it the default", async () => {
-  const { socket, client } = await connectClient();
+  const { socket, client, whenSent, answer } = await connectClient();
   const base_url = "https://api.z.ai/api/paas/v4";
-  const route = {
-    route_id: "llm_1",
-    label: "Z",
-    base_url,
-    api_key_env: "",
-    api_type: "",
-  };
-  const saved = {
+  const saved = savedRoute("zai", "glm-5.2", base_url, "Z", {
     id: "llm_1",
-    provider: "zai",
-    label: "Z",
-    base_url,
     has_api_key: true,
-    models: ["glm-5.2"],
-    is_default: true,
-  };
+  });
   const save = client.upsertLlmProfile({
     profile_id: "coding",
     api_key: "key",
-    selection: { family_id: "zai", model_id: "glm-5.3", route },
+    selection: selection("zai", "glm-5.3", saved.id, saved.label, base_url),
   });
-  for (const [index, result] of [
-    { routes: [saved], default_model: "glm-5.2" },
-    { route: saved },
-    { profile: {} },
-  ].entries()) {
-    await vi.waitFor(() =>
-      expect(socket.send).toHaveBeenCalledTimes(index + 1),
-    );
-    reply(socket, sentFrame(socket, index).id, result);
+  const profile = { routes: [saved], default_model: "glm-5.2" };
+  const responses = [profile, { route: saved }, { profile: {} }];
+  for (const [i, result] of responses.entries()) {
+    await whenSent(i + 1);
+    answer(result);
   }
-
   await expect(save).resolves.toEqual({
     profile_id: "coding",
     applied: true,

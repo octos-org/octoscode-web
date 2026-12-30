@@ -77,6 +77,20 @@ export function observeFrames(page: Page) {
     /** Notifications the page received as `method`, in order. */
     events: (method: string) =>
       received.filter((frame) => frame.method === method),
+    startParams: () =>
+      sent.filter((f) => f.method === "turn/start").map((f) => f.params!),
+    terminals: () =>
+      received
+        .filter(
+          (f) =>
+            f.method === "projection/envelope" &&
+            f.params?.payload?.type === "turn_terminal",
+        )
+        .map(({ params }) => ({
+          sessionId: params!.session_id as string,
+          turnId: params!.turn_id as string,
+          outcome: params!.payload.data?.outcome as string,
+        })),
     replyTo,
     /** Waits until the server has answered `frame`. */
     async settled(frame: WireFrame) {

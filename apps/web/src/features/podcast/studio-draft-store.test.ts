@@ -1,17 +1,11 @@
+import {
+  podcast as script,
+  video as scene,
+} from "../../test-fixtures/studio.ts";
 import { expect, it } from "vitest";
 import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import * as drafts from "./studio-draft-store.ts";
 
-const noteContext = {
-  title: "A",
-  notes: [{ title: "A", markdown: "Details" }],
-  count: 1,
-};
-const script = {
-  title: "Space Compute",
-  content: "Host A: Hi\nHost B: Hello",
-  noteContext,
-};
 const original = { ...script, sessionId: "studio-podcast-11111111" };
 
 it("isolates drafts by kind, endpoint, profile and workspace, including on clear", () => {
@@ -25,12 +19,6 @@ it("isolates drafts by kind, endpoint, profile and workspace, including on clear
   const video = { ...scope, kind: "video" as const };
   const read = (s: drafts.StudioDraftScope) =>
     drafts.readScopedStudioDraft(s, storage);
-  const scene = {
-    title: "Sunset",
-    content: "Waves",
-    sessionId: "studio-video-22222222",
-    noteContext: null,
-  };
   drafts.writeScopedStudioDraft(scope, original, storage);
   drafts.writeScopedStudioDraft(video, scene, storage);
   expect(read(scope)).toEqual(original);
@@ -49,7 +37,7 @@ it("isolates drafts by kind, endpoint, profile and workspace, including on clear
 it("previews a new draft without overwriting the committed script on cancel or failure", () => {
   const initial = drafts.createStudioDraftState(original);
   const next = {
-    ...noteContext,
+    count: 1,
     title: "New",
     notes: [{ title: "N1", markdown: "New facts" }],
   };

@@ -1,4 +1,3 @@
-import { message } from "../../../../../test-fixtures/hydrate.ts";
 import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,6 +14,7 @@ import {
   flush,
   harness,
   hydrate,
+  turnHistory,
   open,
   rows,
   expectStarts,
@@ -58,9 +58,7 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
     h.client.emit(terminal("A", "follow-up", 4));
     expect(generate("stopped")).toBe(true);
     h.client.emit(delta("A", "stopped", 5, "Partial"));
-    h.client.emit(
-      envelope("A", "stopped", 6, "turn_terminal", { outcome: "interrupted" }),
-    );
+    h.client.emit(terminal("A", "stopped", 6, "interrupted"));
     expect(saved).toEqual(["# Report\nBird count"]);
     h.manager.suspendRecords();
   });
@@ -99,9 +97,7 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
         text: "hello",
       }),
     );
-    h.client.emit(
-      envelope("A", "A1", 3, "turn_terminal", { outcome: "completed" }, "/A"),
-    );
+    h.client.emit(terminal("A", "A1", 3, "completed", "/A"));
     h.client.emit(turnNotification(CORE_UI_METHODS.TURN_COMPLETED, "A", "A1"));
     await flush();
     expectStarts(h.client, "A/A1");
@@ -136,22 +132,12 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
       ],
     });
     const recovery = deferred<SessionHydrateResult>();
-    h.client.hydratedFor = (id) =>
-      id === "A" ? recovery.promise : hydrate(id);
-    h.client.setStatus("connected");
-    const recovered = h.manager.recoverRecords(new AbortController().signal);
+    h.client.setHistory("A", recovery.promise);
+    const recovered = h.recover();
     await flush();
     expectStarts(h.client, "A/A1");
     expect(b.runtime.currentAuthority()).toBeNull();
-    recovery.resolve(
-      hydrate("A", {
-        cursor: { stream: "A", seq: 9 },
-        turns: [{ turn_id: "A1", state: "interrupted" }],
-        messages: [
-          message(1, "user", "A1", { turn_id: "A1", persisted_at: "" }),
-        ],
-      }),
-    );
+    recovery.resolve(turnHistory("A", 9, "A1", "A1"));
     expect((await recovered).map((result) => result.state)).toEqual([
       "rehydrated",
       "rehydrated",
@@ -196,8 +182,7 @@ describe("SessionRecordManager real record/controller/runtime integration", () =
     const live = await open(h, "live");
     h.manager.select(live.scope);
     const racingHydrate = deferred<SessionHydrateResult>();
-    h.client.hydratedFor = (id) =>
-      id === "doomed" ? racingHydrate.promise : hydrate(id);
+    h.client.setHistory("doomed", racingHydrate.promise);
     const opening = open(h, "doomed");
     await flush();
     expect(fence.begin("doomed")).toBe(true);

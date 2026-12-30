@@ -1,3 +1,9 @@
+import type { TimelineEntry } from "../features/timeline/model.ts";
+import {
+  createQueueBackedTurnController,
+  type TurnControllerDependencies,
+} from "../features/composer/use-turn-controller.ts";
+import { PromptTurnQueue } from "../features/composer/turn-queue.ts";
 import { vi } from "vitest";
 import {
   CORE_UI_FEATURES,
@@ -15,7 +21,7 @@ import { createHistoryBinding } from "../features/history/history-binding.ts";
 import { appuiCaps } from "./caps.ts";
 import { message } from "../../../../test-fixtures/hydrate.ts";
 
-export function turnClient(endpoint = "ws://server.test/ui") {
+function turnClient(endpoint = "ws://server.test/ui") {
   const client = new OctosUiClient({ endpoint });
   const start = vi.spyOn(client, "startTurn").mockResolvedValue({});
   const interrupt = vi.spyOn(client, "interruptTurn").mockResolvedValue({});
@@ -178,4 +184,44 @@ export async function historySession() {
   const record = await h.open("coding:local:A");
   const binding = createHistoryBinding({ manager: h.manager, record });
   return { ...h, record, binding, session_id: record.scope.sessionId };
+}
+
+/** A controller attached to a session with a recording transport. */
+export function renderController(
+  overrides: Partial<TurnControllerDependencies> = {},
+) {
+  const { client, start, interrupt } = turnClient();
+  const restore = vi.fn();
+  let timeline: TimelineEntry[] = [];
+  const states: string[] = [];
+  const current: TurnControllerDependencies = {
+    client: () => client,
+    sessionId: () => "session-a",
+    canEnqueue: () => true,
+    canStart: () => true,
+    canInterrupt: () => true,
+    canGetTurnState: () => true,
+    setTimeline: (update) => {
+      timeline = typeof update === "function" ? update(timeline) : update;
+    },
+    setConnectionError: vi.fn(),
+    onTurnNotSentRestore: restore,
+    onDispatchState: ({ state }) => states.push(state),
+    ...overrides,
+  };
+  const controller = createQueueBackedTurnController({
+    queueRef: { current: new PromptTurnQueue() },
+    dependenciesRef: { current },
+  });
+  return {
+    controller,
+    start,
+    interrupt,
+    states,
+    restore,
+    notices: () =>
+      timeline.filter((e) => e.kind === "system").map((e) => e.title),
+    pending: () => controller.snapshot().pending.map((p) => p.text),
+    activeTurnId: () => controller.snapshot().active!.turnId,
+  };
 }

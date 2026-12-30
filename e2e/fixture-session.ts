@@ -32,8 +32,8 @@ export async function connectAndStartWorkspace(
   cwd: string,
 ): Promise<void> {
   await page.goto("/");
-  await page.getByLabel("Server origin").fill(FIXTURE_ORIGIN);
-  await page.getByLabel("Access token", { exact: true }).fill(FIXTURE_TOKEN);
+  await connectionForm(page).address.fill(FIXTURE_ORIGIN);
+  await connectionForm(page).token.fill(FIXTURE_TOKEN);
   await page
     .getByRole("button", { name: "Connect", exact: true })
     .press("Enter");
@@ -52,15 +52,25 @@ export async function connectAndStartWorkspace(
   await expect(page.getByPlaceholder(COMPOSER_PLACEHOLDER)).toBeEnabled();
 }
 
+/** Locators shared across sign-in, pairing, handoff and disconnect. */
+export function connectionForm(page: Page) {
+  return {
+    address: page.getByLabel("Server origin"),
+    token: page.getByLabel("Access token", { exact: true }),
+    connect: page.getByRole("button", { name: "Connect", exact: true }),
+    heading: page.getByRole("heading", { name: "Connect to Octos" }),
+  };
+}
+
 /** Submit the current connection form with Enter, retaining the page URL. */
 export async function authenticate(
   page: Page,
   token = FIXTURE_TOKEN,
   origin = FIXTURE_ORIGIN,
 ) {
-  await page.getByLabel("Server origin").fill(origin);
-  const tokenField = page.getByLabel("Access token", { exact: true });
-  await submitWithEnter(tokenField, token);
+  const form = connectionForm(page);
+  await form.address.fill(origin);
+  await submitWithEnter(form.token, token);
 }
 
 /** Submit the visible connection form with the Connect button. */
@@ -69,9 +79,10 @@ export async function submitConnection(
   token: string,
   origin = FIXTURE_ORIGIN,
 ) {
-  await page.getByLabel("Server origin").fill(origin);
-  await page.getByLabel("Access token", { exact: true }).fill(token);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  const form = connectionForm(page);
+  await form.address.fill(origin);
+  await form.token.fill(token);
+  await form.connect.click();
 }
 
 /** Opens `url` and connects from the connect form with `token`. */
