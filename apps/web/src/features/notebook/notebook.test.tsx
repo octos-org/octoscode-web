@@ -1,4 +1,5 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { notebookState } from "../../test-fixtures/notebook.ts";
+import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ComponentProps, ComponentPropsWithoutRef } from "react";
 import {
@@ -20,37 +21,32 @@ const CustomCode = (props: ComponentPropsWithoutRef<"code">) => (
 );
 
 function bar(props: Partial<ComponentProps<typeof GroundingBar>>) {
-  const count = (props.sources ?? sources).length;
-  return renderToStaticMarkup(
-    <GroundingBar
-      mode="strict_sources"
-      sources={sources}
-      selectedCount={count}
-      totalCount={count}
-      noteCount={0}
-      onModeChange={noop}
-      onOpenSources={noop}
-      onOpenNotes={noop}
-      {...props}
-    />,
-  );
+  const notebook = notebookState();
+  const count = (props.sources ?? notebook.sources).length;
+  const defaults = {
+    mode: notebook.groundingMode,
+    sources: notebook.sources,
+    selectedCount: count,
+    totalCount: count,
+    noteCount: 0,
+    onModeChange: noop,
+    onOpenSources: noop,
+    onOpenNotes: noop,
+  };
+  return render(<GroundingBar {...defaults} {...props} />);
 }
 
 function guide(items: typeof sources) {
-  const notebook = {
-    sources: items,
-    canWrite: true,
-    busy: false,
-    groundingMode: "strict_sources" as const,
-    addFiles: async () => undefined,
+  const actions = {
+    onAskQuestion: noop,
+    onGeneratePreset: noop,
+    onOpenSources: noop,
   };
-  return renderToStaticMarkup(
+  return render(
     <NotebookGuide
-      notebook={notebook}
+      notebook={notebookState(items)}
       language="en"
-      onAskQuestion={noop}
-      onGeneratePreset={noop}
-      onOpenSources={noop}
+      {...actions}
     />,
   );
 }
@@ -69,7 +65,7 @@ describe("Enterprise NotebookLM UI components", () => {
       ],
       citations,
     );
-    const html = renderToStaticMarkup(<p>{decorated}</p>);
+    const html = render(<p>{decorated}</p>);
     expect(html).toContain('aria-label="Open citation 1: Q3-Board-Pack.pdf"');
     expect(html).toContain('aria-label="Open citation 2: Security-Policy.md"');
     expect(html).toContain("[99]");
@@ -79,16 +75,11 @@ describe("Enterprise NotebookLM UI components", () => {
   });
 
   it("renders accessible semantic CitationStrip (ul/li/button) and CitationChip", () => {
-    const chipHtml = renderToStaticMarkup(<CitationChip citation={citation} />);
-    expect(chipHtml).toContain(">1</button>");
-    const stripHtml = renderToStaticMarkup(
-      <CitationStrip citations={citations} />,
-    );
-    expect(stripHtml).toContain("<ul");
-    expect(stripHtml).toContain("<li");
-    expect(stripHtml).toContain(board.title);
-    expect(stripHtml).toContain("p. 2");
-    expect(stripHtml).toContain("Line 12");
+    const chip = render(<CitationChip citation={citation} />);
+    expect(chip).toContain(">1</button>");
+    const list = render(<CitationStrip citations={citations} />);
+    for (const item of ["<ul", "<li", board.title, "p. 2", "Line 12"])
+      expect(list).toContain(item);
   });
 
   it("renders GroundingBar with sensitivity posture, 0-source warning, and egress guardrail", () => {
@@ -124,9 +115,7 @@ describe("Enterprise NotebookLM UI components", () => {
 
   it("computes highest sensitivity and renders NotebookGuide empty & populated states", () => {
     expect(highestSensitivity(sources)).toBe("Confidential");
-    const badgeHtml = renderToStaticMarkup(
-      <SensitivityBadge label="Restricted" />,
-    );
+    const badgeHtml = render(<SensitivityBadge label="Restricted" />);
     expect(badgeHtml).toContain("Restricted");
 
     const emptyGuide = guide([]);

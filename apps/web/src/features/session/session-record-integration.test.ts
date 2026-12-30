@@ -1,4 +1,4 @@
-import { message } from "../../test-fixtures/hydrate.ts";
+import { message } from "../../../../../test-fixtures/hydrate.ts";
 import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { describe, expect, it } from "vitest";
 import {

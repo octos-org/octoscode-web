@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { message } from "../../test-fixtures/hydrate.ts";
+import { message } from "../../../../../test-fixtures/hydrate.ts";
 import { row, tool, turnEnd } from "../../test-fixtures/timeline.ts";
 import * as sessions from "../session/session-record-test-fixture.ts";
 import {

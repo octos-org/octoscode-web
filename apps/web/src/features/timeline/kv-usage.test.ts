@@ -1,3 +1,9 @@
+import {
+  message,
+  thread,
+  usage,
+} from "../../../../../test-fixtures/hydrate.ts";
+import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { describe, expect, it } from "vitest";
 import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
 import { foldNotification, timelineFromHydrate } from "./model.ts";
@@ -5,22 +11,13 @@ import { formatCompactTokens, kvCacheBadgeStats } from "./turn-summary.ts";
 
 describe("OASP semantic KV turn usage decoding", () => {
   it("decodes nested params.usage on TURN_COMPLETED including semantic KV fields", () => {
-    const entries = foldNotification([], {
-      jsonrpc: "2.0",
-      method: CORE_UI_METHODS.TURN_COMPLETED,
-      params: {
-        turn_id: "trn-1",
-        usage: {
-          input_tokens: 5280,
-          output_tokens: 640,
-          cache_read_tokens: 261120,
-          semantic_boundary_id: "auto_post_think@261120",
-          semantic_restored_tokens: 261120,
-          semantic_anchor_count: 23,
-          tok_per_s: 99.7,
-        },
-      },
-    });
+    const done = turnNotification(
+      CORE_UI_METHODS.TURN_COMPLETED,
+      "web-1",
+      "trn-1",
+      { usage },
+    );
+    const entries = foldNotification([], done);
     const terminal = entries.find((entry) => entry.id === "terminal:trn-1");
     expect(terminal?.turnUsage).toEqual({
       input: 5280,
@@ -44,29 +41,19 @@ describe("OASP semantic KV turn usage decoding", () => {
   });
 
   it("attaches hydrated turnUsage onto assistant entries and formats compact tokens", () => {
-    const entries = timelineFromHydrate({
-      session_id: "web-1",
-      cursor: { stream: "web-1", seq: 1 },
-      messages: [
-        {
-          seq: 1,
-          role: "assistant",
-          content: "Answer",
-          persisted_at: "2026-12-26T12:00:00Z",
-          turn_id: "t1",
-          media: [],
-          usage: {
-            input_tokens: 1000,
-            output_tokens: 200,
-            cache_read_tokens: 99000,
-            semantic_boundary_id: "octos_turn_end",
-            semantic_restored_tokens: 99000,
-            semantic_anchor_count: 12,
-            tok_per_s: 88.2,
-          },
-        },
-      ],
-    });
+    const cached = {
+      input_tokens: 1000,
+      output_tokens: 200,
+      cache_read_tokens: 99000,
+      semantic_boundary_id: "octos_turn_end",
+      semantic_restored_tokens: 99000,
+      semantic_anchor_count: 12,
+      tok_per_s: 88.2,
+    };
+    const messages = [
+      message(1, "assistant", "Answer", { turn_id: "t1", usage: cached }),
+    ];
+    const entries = timelineFromHydrate({ ...thread("web-1"), messages });
     const assistant = entries.find((entry) => entry.kind === "assistant");
     expect(kvCacheBadgeStats(assistant?.turnUsage)).toEqual({
       cachedTokens: 99000,

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { event, snapshot, message } from "../../test-fixtures/hydrate.ts";
+import {
+  event,
+  snapshot,
+  message,
+} from "../../../../../test-fixtures/hydrate.ts";
 import { foldNotification } from "./model.ts";
 import { timelineFromCanonicalHydrate as timelineFromHydrate } from "./canonical-hydrate.ts";
 

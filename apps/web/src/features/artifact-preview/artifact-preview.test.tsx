@@ -1,3 +1,4 @@
+import { notebookState } from "../../test-fixtures/notebook.ts";
 import { strToU8, zipSync } from "fflate";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -78,21 +79,13 @@ it("can preview a workspace source without linking a non-HTTP URL", () => {
     workspace_path: "research/report.md",
     source_url: "javascript:alert(1)",
   };
-  const notebook = {
-    canWrite: false,
-    busy: false,
-    readSourceChunks: async () => null,
-    updateSource: async () => undefined,
-    removeSource: async () => undefined,
+  const props = {
+    source,
+    notebook: notebookState(sources, false),
+    onOpenWorkspaceFile: noop,
+    onClose: noop,
   };
-  const html = render(
-    <SourceInspector
-      source={source}
-      notebook={notebook}
-      onOpenWorkspaceFile={noop}
-      onClose={noop}
-    />,
-  );
+  const html = render(<SourceInspector {...props} />);
   expect(html).toContain(">Preview<");
   expect(html).toContain(">Close<");
   expect(html).not.toContain("javascript:");
@@ -110,13 +103,14 @@ describe("HTML sandbox CSS sanitization and panel width clamping", () => {
       .nested { content: "</st</styleyle><a href='https://breakout.test'>x</a>"; }
     `;
     const cleaned = sanitizeSandboxCss(raw);
-    expect(cleaned).not.toContain("@import");
-    expect(cleaned).not.toContain("evil.example");
-    expect(cleaned).not.toContain("</style");
-    expect(cleaned).not.toContain("<");
-    expect(cleaned).toContain("--accent: #3f7f00");
-    expect(cleaned).toContain("linear-gradient");
-    expect(cleaned).toContain("url(#stockFill)");
+    for (const unsafe of ["@import", "evil.example", "</style", "<"])
+      expect(cleaned).not.toContain(unsafe);
+    for (const safe of [
+      "--accent: #3f7f00",
+      "linear-gradient",
+      "url(#stockFill)",
+    ])
+      expect(cleaned).toContain(safe);
   });
 
   it("embeds sanitized styles and tab-panel fallback under strict script-free CSP", () => {
@@ -157,23 +151,21 @@ it.each([
 ] as const)(
   "offers the correct full-screen controls for %s",
   (kind, name, badge) => {
-    const actions =
-      kind === "markdown"
-        ? {
-            path: report.path,
-            canDownload: true,
-            onDownload: noop,
-            onCopyPath: noop,
-          }
-        : {};
+    const actions = {
+      path: report.path,
+      canDownload: true,
+      onDownload: noop,
+      onCopyPath: noop,
+    };
+    const props = {
+      kind,
+      name,
+      badge,
+      onClose: noop,
+      ...(kind === "markdown" ? actions : {}),
+    };
     const html = render(
-      <DocumentFullscreenModal
-        kind={kind}
-        name={name}
-        badge={badge}
-        onClose={noop}
-        {...actions}
-      >
+      <DocumentFullscreenModal {...props}>
         <p>Body</p>
       </DocumentFullscreenModal>,
     );

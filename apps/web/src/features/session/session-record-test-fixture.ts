@@ -335,7 +335,7 @@ export function envelope(
   type: string,
   data: unknown,
   stream = sessionId,
-): RpcNotification {
+) {
   return {
     jsonrpc: "2.0",
     method: CORE_UI_METHODS.PROJECTION_ENVELOPE,
@@ -347,7 +347,7 @@ export function envelope(
       cursor: { stream, seq: seq + 1 },
       payload: { type, data },
     },
-  };
+  } satisfies RpcNotification;
 }
 
 export function terminal(sessionId: string, turnId: string, seq = 1) {

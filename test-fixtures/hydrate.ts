@@ -1,7 +1,7 @@
 import {
   type ProjectionEnvelopeV2,
   type SessionHydrateResult,
-} from "@octos-org/octoscode-client";
+} from "../packages/client/src/types.ts";
 export function event(
   seq: number,
   type: string,
@@ -47,3 +47,27 @@ export function message(
     ...extra,
   };
 }
+
+/** Canonical empty Core thread shared by history and hydrate responses. */
+export function thread(session_id: string, seq = 1) {
+  return {
+    session_id,
+    cursor: { stream: session_id, seq },
+    messages: [],
+    threads: [],
+    turns: [],
+    pending_approvals: [],
+    pending_questions: [],
+  };
+}
+
+/** KV usage as sent both on live turn completion and by the slim hydrate route. */
+export const usage = {
+  input_tokens: 5280,
+  output_tokens: 640,
+  cache_read_tokens: 261120,
+  semantic_boundary_id: "auto_post_think@261120",
+  semantic_restored_tokens: 261120,
+  semantic_anchor_count: 23,
+  tok_per_s: 99.7,
+};

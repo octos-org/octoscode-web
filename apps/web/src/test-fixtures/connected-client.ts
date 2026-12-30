@@ -13,7 +13,7 @@ import {
 import { SessionRecordManager } from "../features/session/session-record-manager.ts";
 import { createHistoryBinding } from "../features/history/history-binding.ts";
 import { appuiCaps } from "./caps.ts";
-import { message } from "./hydrate.ts";
+import { message } from "../../../../test-fixtures/hydrate.ts";
 
 export function turnClient(endpoint = "ws://server.test/ui") {
   const client = new OctosUiClient({ endpoint });

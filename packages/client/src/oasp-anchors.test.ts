@@ -1,9 +1,11 @@
-import { expect, it, vi } from "vitest";
+import { usage } from "../../../test-fixtures/hydrate.ts";
+import { httpResponses } from "../tests/fixtures/http.ts";
+import { expect, it } from "vitest";
 import { createOaspAnchorCommands } from "./oasp-anchors.ts";
 import { parseSessionHydrateResult } from "./hydrate.ts";
 
 const endpoint = "ws://127.0.0.1:18765/api/ui-protocol/ws";
-const boundary_id = "auto_post_think@261120";
+const boundary_id = usage.semantic_boundary_id;
 const anchor = {
   boundary_id,
   token_pos: 261120,
@@ -26,15 +28,13 @@ it("authenticates all semantic anchor operations and propagates server errors", 
       title: "Research · " + boundary_id,
     },
   };
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(Response.json(listed))
-    .mockResolvedValueOnce(Response.json({ ok: true, already_resident: false }))
-    .mockResolvedValueOnce(Response.json(fork))
-    .mockResolvedValueOnce(Response.json({ ok: true, dropped: true }))
-    .mockResolvedValueOnce(
-      Response.json({ error: "anchor not found" }, { status: 404 }),
-    );
+  const { fetch, requests } = httpResponses(
+    Response.json(listed),
+    Response.json({ ok: true, already_resident: false }),
+    Response.json(fork),
+    Response.json({ ok: true, dropped: true }),
+    Response.json({ error: "anchor not found" }, { status: 404 }),
+  );
   const api = createOaspAnchorCommands({
     endpoint,
     token: "secret-tok",
@@ -45,14 +45,9 @@ it("authenticates all semantic anchor operations and propagates server errors", 
   expect(await api.fork(session_id, { boundary_id })).toEqual(fork);
   expect((await api.drop(session_id, boundary_id, true)).dropped).toBe(true);
   const base = "http://127.0.0.1:18765/api/sessions/web-1/oasp/anchors";
-  expect(
-    fetch.mock.calls.map(([url, init]) => {
-      expect(new Headers(init?.headers).get("Authorization")).toBe(
-        "Bearer secret-tok",
-      );
-      return [init?.method, String(url)];
-    }),
-  ).toEqual([
+  for (const req of requests)
+    expect(req.headers.get("Authorization")).toBe("Bearer secret-tok");
+  expect(requests.map((r) => [r.method, r.url])).toEqual([
     ["GET", base],
     ["POST", base + "/prefetch"],
     ["POST", base + "/fork"],
@@ -65,15 +60,6 @@ it("authenticates all semantic anchor operations and propagates server errors", 
 });
 
 it("preserves semantic KV usage on hydrated v3-slim messages", () => {
-  const usage = {
-    input_tokens: 5280,
-    output_tokens: 412,
-    cache_read_tokens: 261120,
-    semantic_boundary_id: boundary_id,
-    semantic_restored_tokens: 261120,
-    semantic_anchor_count: 23,
-    tok_per_s: 99.7,
-  };
   const result = parseSessionHydrateResult({
     session: { session_id: "web-1" },
     messages: [

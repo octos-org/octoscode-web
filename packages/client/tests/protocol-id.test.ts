@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { isProtocolUuid, isSteerTurnId } from "../src/protocol-id.ts";
 
 // Rust `uuid` 1.20 `Uuid::parse_str` / `try_parse` (parser.rs 147-162) accepts
@@ -66,63 +66,33 @@ const REJECTED: string[] = [
   "936da01f",
 ];
 
-const NON_STRINGS: ReadonlyArray<readonly [string, unknown]> = [
+it.each(ACCEPTED)("accepts the Rust UUID form %j", (value) => {
+  expect(isProtocolUuid(value)).toBe(true);
+});
+
+it.each(REJECTED)("rejects the malformed UUID %j", (value) => {
+  expect(isProtocolUuid(value)).toBe(false);
+});
+
+it.each([
   ["number", 42],
   ["null", null],
   ["undefined", undefined],
   ["object", { id: CANON }],
   ["array", [CANON]],
   ["boolean", true],
-];
-
-describe("isProtocolUuid — accepted Rust-parity shapes (uuid 1.20 try_parse)", () => {
-  for (const value of ACCEPTED) {
-    it(`accepts ${JSON.stringify(value)}`, () => {
-      expect(isProtocolUuid(value)).toBe(true);
-    });
-  }
-});
-
-describe("isProtocolUuid — rejected malformed / wrong-shape forms", () => {
-  for (const value of REJECTED) {
-    it(`rejects ${JSON.stringify(value)}`, () => {
-      expect(isProtocolUuid(value)).toBe(false);
-    });
-  }
-});
-
-describe("isProtocolUuid — non-string runtime types", () => {
-  for (const [label, value] of NON_STRINGS) {
-    it(`rejects ${label}`, () => {
-      expect(isProtocolUuid(value)).toBe(false);
-    });
-  }
+] as const)("rejects a %s at runtime", (_label, value) => {
+  expect(isProtocolUuid(value)).toBe(false);
 });
 
 // Rust `try_parse` dispatches on the FULL byte length, so any line terminator
 // appended to an otherwise-valid shape is a wrong-length input and must be
 // refused. A JavaScript `$` (non-multiline) assertion must reject these too;
 // this matrix proves that for every ECMAScript LineTerminator.
-const TERMINATORS: ReadonlyArray<readonly [string, string]> = [
-  ["LF", "\n"],
-  ["CR", "\r"],
-  ["CRLF", "\r\n"],
-  ["U+2028", "\u2028"],
-  ["U+2029", "\u2029"],
-];
-
-const TERMINATED_BASES: ReadonlyArray<readonly [string, string]> = [
-  ["bare simple32", SIMPLE],
-  ["bare hyphen36", CANON],
-  ["urn+hyphen36", `urn:uuid:${CANON}`],
-];
-
-describe("isProtocolUuid — rejects a trailing line terminator on every shape", () => {
-  for (const [baseName, base] of TERMINATED_BASES) {
-    for (const [termName, terminator] of TERMINATORS) {
-      it(`rejects ${baseName} + ${termName}`, () => {
-        expect(isProtocolUuid(`${base}${terminator}`)).toBe(false);
-      });
-    }
-  }
-});
+const terminators = ["\n", "\r", "\r\n", "\u2028", "\u2029"];
+it.each(ACCEPTED.flatMap((id) => terminators.map((end) => id + end)))(
+  "rejects line-terminated %j",
+  (value) => {
+    expect(isProtocolUuid(value)).toBe(false);
+  },
+);

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type {
-  RecentOutputRecord,
-  RecentOutputSession,
-} from "./recent-outputs-model.ts";
+import type { RecentOutputSession } from "./recent-outputs-model.ts";
 import {
   fileDate,
   isVisibleEntry,
@@ -22,16 +19,15 @@ const notebook: RecentOutputSession = {
 };
 
 function listed(path: string, scope: Partial<RecentOutputSession> = {}) {
-  return workspaceFile(
-    { ...notebook, ...scope },
-    {
-      path,
-      name: path.split("/").at(-1)!,
-      kind: "file",
-      sizeBytes: 82,
-      modifiedAt: 12,
-    },
-  );
+  const name = path.split("/").at(-1)!;
+  const file = {
+    path,
+    name,
+    kind: "file" as const,
+    sizeBytes: 82,
+    modifiedAt: 12,
+  };
+  return workspaceFile({ ...notebook, ...scope }, file);
 }
 
 describe("Space file identity", () => {
@@ -44,24 +40,23 @@ describe("Space file identity", () => {
 
   it("matches an absolute delivery to its workspace file without merging another folder, profile or workspace", () => {
     const path = "research/one/report.md";
-    const delivered: RecentOutputRecord = {
+    const reference = notebook.workspaceRoot + "/" + path;
+    const delivered = {
       ...notebook,
       id: "reply",
       name: "report.md",
-      kind: "markdown",
-      reference: notebook.workspaceRoot + "/" + path,
+      kind: "markdown" as const,
+      reference,
       deliveredAtMs: 10,
       turnId: "turn",
     };
-    const files = mergeSpaceFiles(
-      [delivered],
-      [
-        listed(path, { sessionId: "other" }),
-        listed("research/two/report.md"),
-        listed(path, { profileId: "second" }),
-        listed(path, { workspaceRoot: "/other/notebook" }),
-      ],
-    );
+    const workspace = [
+      listed(path, { sessionId: "other" }),
+      listed("research/two/report.md"),
+      listed(path, { profileId: "second" }),
+      listed(path, { workspaceRoot: "/other/notebook" }),
+    ];
+    const files = mergeSpaceFiles([delivered], workspace);
     expect(files).toHaveLength(4);
     expect(files.filter((f) => f.origin === "delivery")).toMatchObject([
       {
@@ -95,25 +90,21 @@ describe("Space file identity", () => {
   });
 
   it("keeps the source collection accessible while recommending the report and website", () => {
+    const supporting = ["01_source.md", "snapshot.html", "_search_results.md"];
+    const paths = [...supporting, "report.md"].map((name) =>
+      listed("research/one/" + name),
+    );
     const files = mergeSpaceFiles(
       [],
-      [
-        listed("research/one/01_source.md"),
-        listed("research/one/report.md"),
-        listed("research/one/snapshot.html"),
-        listed("site/one/index.html"),
-        listed("research/one/_search_results.md"),
-      ],
+      [...paths, listed("site/one/index.html")],
     );
     expect(files.filter(suggestedFile).map((f) => f.group)).toEqual([
       "research",
       "site",
     ]);
-    expect(files.filter((f) => f.support).map((f) => f.name)).toEqual([
-      "01_source.md",
-      "snapshot.html",
-      "_search_results.md",
-    ]);
+    expect(files.filter((f) => f.support).map((f) => f.name)).toEqual(
+      supporting,
+    );
   });
 
   it("does not follow symlinks or descend into hidden and scratch folders", () => {
