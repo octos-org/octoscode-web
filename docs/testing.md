@@ -23,13 +23,15 @@ workers and data files. The on-demand DeckCraft renderer/fonts and lazy Mermaid
 renderer each have their own budget so adding them keeps the existing limits for
 the rest of the app. Each limit allows 5% above its measured baseline.
 
-| Scope                               | Baseline (bytes) | Limit (bytes) |
-| ----------------------------------- | ---------------: | ------------: |
-| Initial JavaScript                  |          285,103 |       299,358 |
-| Initial CSS                         |           26,046 |        27,348 |
-| Web excluding DeckCraft and Mermaid |       16,518,340 |    17,344,257 |
-| DeckCraft worker and fonts          |        8,453,839 |     8,876,531 |
-| Mermaid diagram renderer            |        1,534,000 |     1,610,700 |
+| Scope                                   | Baseline (bytes) | Limit (bytes) |
+| --------------------------------------- | ---------------: | ------------: |
+| Initial JavaScript                      |          285,103 |       299,358 |
+| Initial CSS                             |           26,046 |        27,348 |
+| Web excluding Craft workers and Mermaid |       16,542,467 |    17,344,257 |
+| DeckCraft worker and fonts              |        8,453,839 |     8,876,531 |
+| GridCraft worker                        |        4,598,014 |     4,827,915 |
+| WordCraft worker                        |       20,974,842 |    22,023,585 |
+| Mermaid diagram renderer                |        1,534,000 |     1,610,700 |
 
 If a build exceeds a limit, reduce the assets or explain in the PR why the
 additional bytes are necessary and propose a new limit for review.

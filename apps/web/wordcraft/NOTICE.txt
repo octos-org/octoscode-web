@@ -1,0 +1,9 @@
+OctoSpace WordCraft WebAssembly Worker
+======================================
+
+This directory contains the compiled WebAssembly bundle for read-only
+Word document layout and rasterization in OctoSpace, built from StoryTold
+WordCraft (https://github.com/storytold/wordcraft, dual-licensed under
+MIT OR Apache-2.0) and StoryTold craft-libs
+(https://github.com/storytold/craft-libs, MIT OR Apache-2.0), plus their
+open-source Rust crate dependencies pinned in Cargo.lock.

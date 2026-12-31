@@ -46,6 +46,8 @@ const CodeBlock = lazy(() =>
 const StructuredPreview = lazy(() => import("./StructuredPreview.tsx"));
 
 const PptxPreview = lazy(() => import("./PptxPreview.tsx"));
+const XlsxPreview = lazy(() => import("./XlsxPreview.tsx"));
+const DocxPreview = lazy(() => import("./DocxPreview.tsx"));
 const DesignCraftPreview = lazy(() => import("./DesignCraftPreview.tsx"));
 const PdfPreview = lazy(() =>
   import("./PdfPreview.tsx").then((module) => ({
@@ -155,6 +157,8 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [documentFullscreenOpen, setDocumentFullscreenOpen] = useState(false);
   const [pdfPage, setPdfPage] = useState(1);
+  const [docxPage, setDocxPage] = useState(1);
+  const [xlsxSheet, setXlsxSheet] = useState(0);
   const [htmlInteractive, setHtmlInteractive] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [lightboxPreparing, setLightboxPreparing] = useState(false);
@@ -168,6 +172,8 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     setLightboxOpen(false);
     setDocumentFullscreenOpen(false);
     setPdfPage(1);
+    setDocxPage(1);
+    setXlsxSheet(0);
     setHtmlInteractive(false);
     setImageBroken(false);
   }, [reference]);
@@ -312,7 +318,11 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const resolvedText = props.text ?? loadedText;
   const isImageLightboxKind = kind === "image" || kind === "svg";
   const isDocumentFullscreenKind =
-    kind === "markdown" || kind === "pdf" || kind === "html";
+    kind === "markdown" ||
+    kind === "pdf" ||
+    kind === "html" ||
+    kind === "xlsx" ||
+    kind === "docx";
   const canImageLightbox =
     isImageLightboxKind &&
     Boolean(blob) &&
@@ -431,6 +441,10 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           onLoadMore={props.onLoadMore}
           pdfPage={pdfPage}
           onPdfPageChange={setPdfPage}
+          docxPage={docxPage}
+          onDocxPageChange={setDocxPage}
+          xlsxSheet={xlsxSheet}
+          onXlsxSheetChange={setXlsxSheet}
           onExpandDocument={
             canDocumentFullscreen
               ? () => setDocumentFullscreenOpen(true)
@@ -650,6 +664,22 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
                 onInteractiveChange={setHtmlInteractive}
                 fullScreen
               />
+            ) : kind === "xlsx" && blob ? (
+              <XlsxPreview
+                blob={blob}
+                name={props.name}
+                activeSheet={xlsxSheet}
+                onSheetChange={setXlsxSheet}
+                fullScreen
+              />
+            ) : kind === "docx" && blob ? (
+              <DocxPreview
+                blob={blob}
+                name={props.name}
+                targetPage={docxPage}
+                onPageChange={setDocxPage}
+                fullScreen
+              />
             ) : null}
           </Suspense>
         </DocumentFullscreenModal>
@@ -668,6 +698,10 @@ function ArtifactBody({
   onLoadMore,
   pdfPage,
   onPdfPageChange,
+  docxPage,
+  onDocxPageChange,
+  xlsxSheet,
+  onXlsxSheetChange,
   onExpandDocument,
   htmlInteractive,
   onHtmlInteractiveChange,
@@ -683,6 +717,10 @@ function ArtifactBody({
   onLoadMore?: (() => void) | undefined;
   pdfPage: number;
   onPdfPageChange: (page: number) => void;
+  docxPage: number;
+  onDocxPageChange: (page: number) => void;
+  xlsxSheet: number;
+  onXlsxSheetChange: (sheet: number) => void;
   onExpandDocument?: (() => void) | undefined;
   htmlInteractive: boolean;
   onHtmlInteractiveChange: (interactive: boolean) => void;
@@ -736,6 +774,28 @@ function ArtifactBody({
     );
   }
   if (kind === "pptx" && blob) return <PptxPreview blob={blob} />;
+  if (kind === "xlsx" && blob) {
+    return (
+      <XlsxPreview
+        blob={blob}
+        name={name}
+        activeSheet={xlsxSheet}
+        onSheetChange={onXlsxSheetChange}
+        onExpand={onExpandDocument}
+      />
+    );
+  }
+  if (kind === "docx" && blob) {
+    return (
+      <DocxPreview
+        blob={blob}
+        name={name}
+        targetPage={docxPage}
+        onPageChange={onDocxPageChange}
+        onExpand={onExpandDocument}
+      />
+    );
+  }
   if (kind === "designcraft" && blob)
     return <DesignCraftPreview blob={blob} name={name} />;
   if (kind === "pdf" && blob) {

@@ -30,8 +30,13 @@ describe("Office previews", () => {
       "assets/preview.png": svg,
       "preview.png": png,
     });
-    expect(artifactKind("report.DesignCraft")).toBe("designcraft");
-    expect(artifactReadsBlob("report.designcraft")).toBe(true);
+    for (const [f, k] of [
+      ["report.DesignCraft", "designcraft"],
+      ["model.xlsx", "xlsx"],
+      ["spec.docx", "docx"],
+    ] as const) {
+      expect([artifactKind(f), artifactReadsBlob(f)]).toEqual([k, true]);
+    }
     const preview = designCraftCover(bytes);
     expect(preview.type).toBe("image/png");
     expect(new Uint8Array(await preview.arrayBuffer())).toEqual(png);
@@ -134,6 +139,8 @@ it.each([
   ["markdown", report.name, "MD"],
   ["pdf", "paper.pdf", "PDF"],
   ["html", "dashboard.html", "HTML"],
+  ["xlsx", "model.xlsx", "XLSX"],
+  ["docx", "spec.docx", "DOCX"],
 ] as const)(
   "offers the correct full-screen controls for %s",
   (kind, name, badge) => {

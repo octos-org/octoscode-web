@@ -1,0 +1,9 @@
+OctoSpace GridCraft WebAssembly Worker
+======================================
+
+This directory contains the compiled WebAssembly bundle for read-only
+spreadsheet inspection and formula evaluation in OctoSpace, built from
+StoryTold GridCraft (https://github.com/storytold/gridcraft, dual-licensed
+under MIT OR Apache-2.0) and StoryTold craft-libs
+(https://github.com/storytold/craft-libs, MIT OR Apache-2.0), plus their
+open-source Rust crate dependencies pinned in Cargo.lock.

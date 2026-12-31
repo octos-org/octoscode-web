@@ -3522,6 +3522,15 @@ const catalog: Readonly<Record<string, string>> = {
   "Target chat ID": "目标会话 ID",
   "Latest active chat": "默认最近活跃会话",
   "IM delivery: {target}": "IM 推送：{target}",
+  "{count} formulas": "{count} 个公式",
+  "Copy Markdown": "复制 Markdown",
+  "This spreadsheet couldn't be previewed. Download it to open it in another app.":
+    "无法预览此电子表格。请下载后使用其他应用打开。",
+  "This preview stops at 100,000 rows or 200 columns, so the file has more than is shown. Download it for all of it.":
+    "此预览最多显示 100,000 行或 200 列，文件其余内容未完全展示。请下载查看全部内容。",
+  "Page view": "页面视图",
+  "Text view": "文本视图",
+  "Word document page {page}": "Word 文档第 {page} 页",
 };
 
 export default catalog;
