@@ -106,6 +106,10 @@ export interface ArtifactPreviewProps {
   downloadAvailable?: boolean | undefined;
   /** Optional host integration; hidden until the server offers a real reveal action. */
   onReveal?: (path: string) => void;
+  /** Increment to open full-screen view automatically once preview data is ready. */
+  fullscreenRequest?: number | undefined;
+  /** Suppress the secondary embedded action bar when the host card renders its own actions. */
+  hideEmbeddedActions?: boolean | undefined;
 }
 
 export function ArtifactPreview(props: ArtifactPreviewProps) {
@@ -330,6 +334,18 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
       ? resolvedText !== undefined
       : Boolean(blob) && (!blob || blob.size <= previewLimit(kind)));
   const canFullScreen = canImageLightbox || canDocumentFullscreen;
+  const handledFullscreenRequestRef = useRef(0);
+  useEffect(() => {
+    const req = props.fullscreenRequest ?? 0;
+    if (req <= 0 || req === handledFullscreenRequestRef.current) return;
+    if (canImageLightbox) {
+      handledFullscreenRequestRef.current = req;
+      setLightboxOpen(true);
+    } else if (canDocumentFullscreen) {
+      handledFullscreenRequestRef.current = req;
+      setDocumentFullscreenOpen(true);
+    }
+  }, [props.fullscreenRequest, canImageLightbox, canDocumentFullscreen]);
   const openFullScreen = () => {
     if (canImageLightbox) setLightboxOpen(true);
     else if (canDocumentFullscreen) setDocumentFullscreenOpen(true);
@@ -533,7 +549,9 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           onRetry={() => void download()}
         />
       ) : null}
-      {props.embedded && (props.path || canFullScreen) ? (
+      {props.embedded &&
+      !props.hideEmbeddedActions &&
+      (props.path || canFullScreen) ? (
         <div className={`${styles.actions} ${styles.embeddedActions}`}>
           {canFullScreen ? (
             <button

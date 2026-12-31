@@ -7,23 +7,11 @@ import {
   type FormEvent,
 } from "react";
 import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
-import type {
-  VoiceDuplexSession,
-  VoiceRecord,
-} from "@octos-org/octospace-client/media-proxy";
+import type { VoiceRecord } from "@octos-org/octospace-client/media-proxy";
 import { BookOpenIcon, CheckIcon } from "../../ui/Icon.tsx";
 import { useOutsideDismiss } from "../product-controls/SessionControlBar.tsx";
-import {
-  createAec3AudioEngine,
-  createLipSyncTracker,
-  downsampleToPcm16,
-  type Aec3AudioEngine,
-  type LipSyncViseme,
-} from "./aec3-audio.ts";
-import {
-  createThinkingChimes,
-  type ThinkingChimeController,
-} from "./thinking-chimes.ts";
+import type { LipSyncViseme } from "./aec3-audio.ts";
+import { VoiceCall, type CallSettings } from "./voice-call.ts";
 import {
   VOICE_PERSONAS,
   VoiceAvatar,
@@ -35,9 +23,6 @@ import { VoiceWaveform } from "./VoiceWaveform.tsx";
 import styles from "./VoiceCallView.module.css";
 
 const PERSONA_STORAGE_KEY = "octospace.voice.persona";
-const UNIFIED_SESSION_STORAGE_KEY = "octospace.voice.unifiedSessionId";
-const UNIFIED_NOTE_TITLE_ZH = "Octo 实时语音笔记";
-const UNIFIED_NOTE_TITLE_EN = "Octo Live Voice Notes";
 
 type VoiceHeaderMenu = "persona" | "voice" | "audio" | null;
 
@@ -50,17 +35,6 @@ function readStoredPersona(): VoiceAvatarPersona {
     );
   } catch {
     return "nangong";
-  }
-}
-
-function readStoredUnifiedSessionId(): string | null {
-  try {
-    const raw = window.localStorage
-      .getItem(UNIFIED_SESSION_STORAGE_KEY)
-      ?.trim();
-    return raw ? raw : null;
-  } catch {
-    return null;
   }
 }
 
@@ -98,50 +72,6 @@ function formatClock(sec: number): string {
 function shortTimeLabel(): string {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
-}
-
-function buildUnifiedVoiceNotebookMarkdown(
-  priorMarkdown: string,
-  callHeading: string,
-  turns: readonly VoiceTurnItem[],
-  voiceName: string,
-  zh: boolean,
-): string {
-  const sectionLines = [
-    `## ${callHeading}`,
-    "",
-    zh
-      ? `- 播报音色：${voiceName} · 本次通话 ${turns.length} 条记录`
-      : `- Voice: ${voiceName} · ${turns.length} turns in this call`,
-    "",
-  ];
-  for (const item of turns) {
-    const who = item.role === "user" ? (zh ? "你" : "You") : "Octo";
-    const suffix = item.interrupted
-      ? zh
-        ? " *(已打断)*"
-        : " *(interrupted)*"
-      : "";
-    sectionLines.push(`### [${item.timeLabel}] ${who}${suffix}`);
-    if (item.tools && item.tools.length > 0) {
-      sectionLines.push(
-        zh
-          ? `> 调用工具：${item.tools.join("、")}`
-          : `> Tools: ${item.tools.join(", ")}`,
-      );
-    }
-    sectionLines.push("", item.text.trim(), "");
-  }
-  const section = sectionLines.join("\n").trim();
-  const prior = priorMarkdown.trim();
-  if (prior) {
-    return `${prior}\n\n---\n\n${section}\n`;
-  }
-  const rootTitle = zh ? UNIFIED_NOTE_TITLE_ZH : UNIFIED_NOTE_TITLE_EN;
-  const intro = zh
-    ? `- 统一会话自动归档（纯 Rust WASM AEC3 + OASP WS 全双工实时语音）`
-    : `- Unified session archive (Pure-Rust WASM AEC3 + OASP WS full-duplex voice)`;
-  return `# ${rootTitle}\n\n${intro}\n\n---\n\n${section}\n`;
 }
 
 function PhoneGlyph() {
@@ -411,8 +341,8 @@ export function VoiceCallView({
 }: VoiceCallViewProps) {
   const zh = language === "zh";
 
-  const [callActive, setCallActive] = useState(false);
   const [avatarState, setAvatarState] = useState<VoiceAvatarState>("idle");
+  const callActive = avatarState !== "idle";
   const [persona, setPersona] = useState<VoiceAvatarPersona>(
     () => initialPersona ?? readStoredPersona(),
   );
@@ -452,21 +382,18 @@ export function VoiceCallView({
     initialSpeechLang ?? "auto",
   );
 
-  // Live captions, tools, AEC3 telemetry, and auto-Notebook sync state
+  // Captions, tools, AEC3 telemetry and archive acknowledgments.
   const [liveUserLine, setLiveUserLine] = useState("");
   const [liveAssistantLine, setLiveAssistantLine] = useState("");
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [aecDelayMs, setAecDelayMs] = useState<number | null>(null);
   const [aecErleDb, setAecErleDb] = useState<number | null>(null);
   const [turns, setTurns] = useState<VoiceTurnItem[]>([]);
-  const [boundSessionId, setBoundSessionId] = useState<string | null>(
-    () => activeSessionId || readStoredUnifiedSessionId(),
-  );
+  const [boundSessionId, setBoundSessionId] = useState<string | null>(null);
   const [boundWorkspaceRoot, setBoundWorkspaceRoot] = useState<string | null>(
     null,
   );
   const [savedTurnCount, setSavedTurnCount] = useState(0);
-  const [noteSyncing, setNoteSyncing] = useState(false);
   const [openMenu, setOpenMenu] = useState<VoiceHeaderMenu>(null);
   const menuBarRef = useRef<HTMLDivElement>(null);
 
@@ -483,45 +410,8 @@ export function VoiceCallView({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [openMenu]);
 
-  // Refs for real-time audio / WS hot path (zero stale closures)
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const micStreamRef = useRef<MediaStream | null>(null);
-  const aecEngineRef = useRef<Aec3AudioEngine | null>(null);
-  const voiceWsRef = useRef<VoiceDuplexSession | null>(null);
-  const chimesRef = useRef<ThinkingChimeController | null>(null);
-  const mutedRef = useRef(false);
-  mutedRef.current = muted;
-  const autoBargeRef = useRef(true);
-  autoBargeRef.current = autoBargeIn;
-  const avatarStateRef = useRef<VoiceAvatarState>("idle");
-  avatarStateRef.current = avatarState;
-  const boundSessionIdRef = useRef<string | null>(null);
-  boundSessionIdRef.current = boundSessionId;
-  const savedNoteIdRef = useRef<string | null>(null);
-  const priorNoteMarkdownRef = useRef<string>("");
-  const noteLoadedForSessionRef = useRef<string | null>(null);
-  const syncedTurnCountRef = useRef<number>(0);
-  const turnsRef = useRef<VoiceTurnItem[]>([]);
-  turnsRef.current = turns;
-  const callTitleRef = useRef<string>("");
-  const currentToolsRef = useRef<string[]>([]);
-  const currentAssistantAccRef = useRef<string>("");
-  const turnDonePendingAudioRef = useRef<boolean>(false);
-
-  // Client-side speech VAD + 320ms pre-roll ring buffer (32 x 10ms frames)
-  const preRollRef = useRef<Int16Array[]>([]);
-  const userSpeakingRef = useRef<boolean>(false);
-  const speechOnsetFramesRef = useRef<number>(0);
-  const silenceFramesRef = useRef<number>(0);
-  const bargeStreakRef = useRef<number>(0);
-  const uiThrottleRef = useRef<number>(0);
-  const smoothWaveRef = useRef<Float32Array>(new Float32Array(28));
-  const lipSyncRef = useRef(createLipSyncTracker());
+  const callRef = useRef<VoiceCall | null>(null);
   const autoStartedRef = useRef(false);
-
-  // Audio decode chain so WAV chunks enqueue strictly in sequence order
-  const decodeChainRef = useRef<Promise<void>>(Promise.resolve());
-  const audioEpochRef = useRef<number>(0);
 
   const selectedVoiceLabel = useMemo(
     () => voices.find((v) => v.id === selectedVoice)?.name ?? selectedVoice,
@@ -576,10 +466,6 @@ export function VoiceCallView({
   }, [callActive, onCallActiveChange]);
 
   useEffect(() => {
-    chimesRef.current?.setEnabled(chimesEnabled);
-  }, [chimesEnabled]);
-
-  useEffect(() => {
     if (!callActive) {
       setCallSeconds(0);
       return;
@@ -591,530 +477,123 @@ export function VoiceCallView({
     return () => window.clearInterval(timer);
   }, [callActive]);
 
-  // Sync updated voice/language/web-search config over live WS mid-call
-  useEffect(() => {
-    if (!callActive || !voiceWsRef.current) return;
-    voiceWsRef.current.sendConfig({
+  const settings = useMemo<CallSettings>(
+    () => ({
       voice: selectedVoice,
       language: speechLang,
-      web_search: webSearchEnabled,
-    });
-  }, [callActive, selectedVoice, speechLang, webSearchEnabled]);
-
-  const rememberUnifiedSessionId = useCallback((sid: string) => {
-    boundSessionIdRef.current = sid;
-    setBoundSessionId(sid);
-    try {
-      window.localStorage.setItem(UNIFIED_SESSION_STORAGE_KEY, sid);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  const syncConversationToNotebook = useCallback(
-    async (allTurns: readonly VoiceTurnItem[]) => {
-      const targetSessionId =
-        activeSessionId || boundSessionIdRef.current || null;
-      if (!targetSessionId || allTurns.length === 0) return;
-      setNoteSyncing(true);
-      try {
-        const commands = await client.notebookCommands(targetSessionId);
-        // Load existing unified voice note once per call so every call appends cleanly
-        // into ONE unified Notebook session + ONE unified Voice note instead of scattering entries.
-        if (noteLoadedForSessionRef.current !== targetSessionId) {
-          noteLoadedForSessionRef.current = targetSessionId;
-          const existingNotes = await commands.listNotes().catch(() => []);
-          const unifiedExisting =
-            existingNotes.find(
-              (n) =>
-                n.title === UNIFIED_NOTE_TITLE_ZH ||
-                n.title === UNIFIED_NOTE_TITLE_EN,
-            ) ?? existingNotes[0];
-          if (unifiedExisting) {
-            savedNoteIdRef.current = unifiedExisting.id;
-            priorNoteMarkdownRef.current =
-              unifiedExisting.content_markdown.trim();
-          } else {
-            savedNoteIdRef.current = null;
-            priorNoteMarkdownRef.current = "";
-          }
-        }
-        const callHeading =
-          callTitleRef.current ||
-          `${zh ? "通话" : "Call"} · ${shortTimeLabel()}`;
-        const unifiedTitle = zh ? UNIFIED_NOTE_TITLE_ZH : UNIFIED_NOTE_TITLE_EN;
-        const markdown = buildUnifiedVoiceNotebookMarkdown(
-          priorNoteMarkdownRef.current,
-          callHeading,
-          allTurns,
-          selectedVoiceLabel,
-          zh,
-        );
-        const saved = await commands.upsertNote({
-          ...(savedNoteIdRef.current
-            ? { note_id: savedNoteIdRef.current }
-            : {}),
-          title: unifiedTitle,
-          content_markdown: markdown,
-        });
-        savedNoteIdRef.current = saved.id;
-        syncedTurnCountRef.current = allTurns.length;
-        setSavedTurnCount(allTurns.length);
-      } catch {
-        // Non-fatal if session does not have notebook enabled yet
-      } finally {
-        setNoteSyncing(false);
-      }
-    },
-    [activeSessionId, client, selectedVoiceLabel, zh],
+      webSearch: webSearchEnabled,
+      autoBargeIn,
+      chimes: chimesEnabled,
+      muted,
+    }),
+    [
+      selectedVoice,
+      speechLang,
+      webSearchEnabled,
+      autoBargeIn,
+      chimesEnabled,
+      muted,
+    ],
   );
-
-  const triggerBargeIn = useCallback(
-    (preserveCapturingSpeech: boolean) => {
-      audioEpochRef.current += 1;
-      chimesRef.current?.stopThinking();
-      chimesRef.current?.playBargeIn();
-      aecEngineRef.current?.clearPlayback();
-      voiceWsRef.current?.bargeIn();
-      turnDonePendingAudioRef.current = false;
-
-      const partial = currentAssistantAccRef.current.trim();
-      if (partial) {
-        const partialItem: VoiceTurnItem = {
-          id: `asst_int_${Date.now()}`,
-          role: "assistant",
-          text: partial,
-          timeLabel: shortTimeLabel(),
-          ...(currentToolsRef.current.length > 0
-            ? { tools: [...currentToolsRef.current] }
-            : {}),
-          interrupted: true,
-        };
-        currentAssistantAccRef.current = "";
-        currentToolsRef.current = [];
-        setTurns((prev) => {
-          const next = [...prev, partialItem];
-          void syncConversationToNotebook(next);
-          return next;
-        });
-      }
-
-      setActiveTool(null);
-      setViseme(0);
-      setAvatarState("interrupted");
-      if (!preserveCapturingSpeech) {
-        userSpeakingRef.current = false;
-        speechOnsetFramesRef.current = 0;
-        silenceFramesRef.current = 0;
-        voiceWsRef.current?.resetAudio();
-      }
-      window.setTimeout(() => {
-        setAvatarState((cur) => (cur === "interrupted" ? "listening" : cur));
-      }, 360);
-    },
-    [syncConversationToNotebook],
-  );
-
-  const endCall = useCallback(async () => {
-    if (turnsRef.current.length > syncedTurnCountRef.current) {
-      void syncConversationToNotebook(turnsRef.current);
-    }
-    chimesRef.current?.playDisconnect();
-    chimesRef.current?.dispose();
-    chimesRef.current = null;
-    audioEpochRef.current += 1;
-
-    voiceWsRef.current?.close();
-    voiceWsRef.current = null;
-
-    aecEngineRef.current?.destroy();
-    aecEngineRef.current = null;
-
-    micStreamRef.current?.getTracks().forEach((tr) => tr.stop());
-    micStreamRef.current = null;
-
-    if (audioCtxRef.current) {
-      await audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
-    }
-
-    preRollRef.current = [];
-    userSpeakingRef.current = false;
-    speechOnsetFramesRef.current = 0;
-    silenceFramesRef.current = 0;
-    bargeStreakRef.current = 0;
-    setCallActive(false);
-    setAvatarState("idle");
-    lipSyncRef.current.reset();
-    setViseme(0);
-    setMicLevel(0);
-    smoothWaveRef.current.fill(0);
-    setWaveBars(Array.from({ length: 28 }, () => 0));
-    setActiveTool(null);
-  }, [syncConversationToNotebook]);
 
   useEffect(() => {
-    return () => {
-      void endCall();
-      onCallActiveChange?.(false);
-    };
-  }, [endCall, onCallActiveChange]);
+    callRef.current?.update(settings);
+  }, [settings]);
 
-  const startCall = useCallback(async () => {
-    if (callActive) return;
+  const finishCall = useCallback((message?: string) => {
+    callRef.current = null;
+    setAvatarState("idle");
+    setViseme(0);
+    setMicLevel(0);
+    setWaveBars(Array.from({ length: 28 }, () => 0));
+    setAecDelayMs(null);
+    setAecErleDb(null);
+    setActiveTool(null);
+    if (message) setError(message);
+  }, []);
+
+  const endCall = useCallback(() => {
+    callRef.current?.stop(true);
+    finishCall();
+  }, [finishCall]);
+
+  // A settings change should never tear down a call. Scope changes remount
+  // this view, which also disposes a microphone acquisition still in flight.
+  useEffect(
+    () => () => {
+      callRef.current?.stop();
+      callRef.current = null;
+    },
+    [],
+  );
+
+  useEffect(() => () => onCallActiveChange?.(false), [onCallActiveChange]);
+
+  const startCall = useCallback(() => {
+    if (callRef.current) return;
+    const addTurn = (item: Omit<VoiceTurnItem, "id" | "timeLabel">) => {
+      const timeLabel = shortTimeLabel();
+      setTurns((prev) => [
+        ...prev,
+        { ...item, timeLabel, id: String(prev.length) },
+      ]);
+    };
+    const call = new VoiceCall(settings, {
+      phase: setAvatarState,
+      ready(sessionId, root) {
+        setBoundSessionId(sessionId);
+        setBoundWorkspaceRoot(root ?? null);
+      },
+      user(text) {
+        setLiveUserLine(text);
+        addTurn({ role: "user", text });
+      },
+      caption: setLiveAssistantLine,
+      reply(text, tools, interrupted) {
+        addTurn({ role: "assistant", text, tools, interrupted });
+      },
+      tool: setActiveTool,
+      archived: (count) => setSavedTurnCount((saved) => saved + count),
+      archiveError: (message) =>
+        setError(
+          zh ? `笔记保存失败 · ${message}` : `Could not save note · ${message}`,
+        ),
+      error: setError,
+      ended: finishCall,
+      meter(viseme, level, wave, frame) {
+        setViseme(viseme);
+        setWaveBars(wave);
+        setMicLevel(level);
+        if (frame.delayMs !== undefined && frame.delayMs >= 0)
+          setAecDelayMs(frame.delayMs);
+        if (frame.erleDb !== undefined) setAecErleDb(frame.erleDb);
+      },
+    });
+    callRef.current = call;
     setError(null);
     setAvatarState("connecting");
     setLiveUserLine("");
     setLiveAssistantLine("");
     setActiveTool(null);
-    noteLoadedForSessionRef.current = null;
-    priorNoteMarkdownRef.current = "";
-    syncedTurnCountRef.current = 0;
     setSavedTurnCount(0);
     setTurns([]);
-    callTitleRef.current = `${zh ? "通话" : "Call"} · ${new Date().toLocaleString(zh ? "zh-CN" : "en-US", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}`;
-
-    try {
-      // Disable browser AEC so pure-Rust WebRTC M145 WASM AEC3 handles echo cancellation directly.
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      });
-      micStreamRef.current = stream;
-
-      const ctx = new AudioContext({ latencyHint: "interactive" });
-      await ctx.resume();
-      audioCtxRef.current = ctx;
-
-      const chimes = createThinkingChimes(
-        () => audioCtxRef.current,
-        chimesEnabled,
-      );
-      chimesRef.current = chimes;
-
-      const api = await client.mediaProxyCommands();
-      const ws = await api.openVoiceSession({
-        onReady(info) {
-          if (info.session_id) {
-            rememberUnifiedSessionId(info.session_id);
-          }
-          if (info.workspace_root) {
-            setBoundWorkspaceRoot(info.workspace_root);
-          }
-        },
-        onState(nextState, meta) {
-          if (meta?.session_id) {
-            rememberUnifiedSessionId(meta.session_id);
-          }
-          if (nextState === "transcribing") {
-            setAvatarState("transcribing");
-            chimesRef.current?.startThinking();
-          } else if (nextState === "thinking") {
-            setAvatarState("thinking");
-            chimesRef.current?.startThinking();
-          } else if (nextState === "listening") {
-            chimesRef.current?.stopThinking();
-            setAvatarState("listening");
-          }
-        },
-        onTranscript(info) {
-          const text = info.text.trim();
-          if (!text) return;
-          setLiveUserLine(text);
-          setLiveAssistantLine("");
-          currentAssistantAccRef.current = "";
-          currentToolsRef.current = [];
-          const userItem: VoiceTurnItem = {
-            id: `usr_${Date.now()}`,
-            role: "user",
-            text,
-            timeLabel: shortTimeLabel(),
-          };
-          // Keep in call buffer and sync as a complete round on turn_done / barge_in / hangup
-          setTurns((prev) => [...prev, userItem]);
-        },
-        onAssistantDelta({ delta }) {
-          currentAssistantAccRef.current += delta;
-          setLiveAssistantLine(currentAssistantAccRef.current);
-        },
-        onTool({ name, status }) {
-          if (status === "running") {
-            setActiveTool(name);
-            if (!currentToolsRef.current.includes(name)) {
-              currentToolsRef.current.push(name);
-            }
-          } else {
-            setActiveTool((cur) => (cur === name ? null : cur));
-          }
-        },
-        onAudio(chunk) {
-          const epochAtReceive = audioEpochRef.current;
-          chimesRef.current?.stopThinking();
-          setActiveTool(null);
-          setAvatarState("speaking");
-
-          // Decode 24 kHz WAV -> AudioContext sampleRate mono PCM strictly in order
-          decodeChainRef.current = decodeChainRef.current
-            .then(async () => {
-              const curCtx = audioCtxRef.current;
-              const curEngine = aecEngineRef.current;
-              if (
-                !curCtx ||
-                !curEngine ||
-                epochAtReceive !== audioEpochRef.current
-              ) {
-                return;
-              }
-              const decoded = await curCtx.decodeAudioData(
-                chunk.wavBytes.slice(0),
-              );
-              if (epochAtReceive !== audioEpochRef.current) return;
-              curEngine.pushRenderPcm(decoded.getChannelData(0));
-            })
-            .catch(() => {
-              // Ignore decode error on aborted chunk
-            });
-        },
-        onTurnDone({ session_id, text }) {
-          if (session_id) {
-            rememberUnifiedSessionId(session_id);
-          }
-          chimesRef.current?.stopThinking();
-          setActiveTool(null);
-          const finalReply =
-            text.trim() || currentAssistantAccRef.current.trim();
-          currentAssistantAccRef.current = "";
-          const usedTools = [...currentToolsRef.current];
-          currentToolsRef.current = [];
-
-          if (finalReply) {
-            setLiveAssistantLine(finalReply);
-            const assistantItem: VoiceTurnItem = {
-              id: `asst_${Date.now()}`,
-              role: "assistant",
-              text: finalReply,
-              timeLabel: shortTimeLabel(),
-              ...(usedTools.length > 0 ? { tools: usedTools } : {}),
-            };
-            setTurns((prev) => {
-              const next = [...prev, assistantItem];
-              void syncConversationToNotebook(next);
-              return next;
-            });
-          }
-          if (avatarStateRef.current === "speaking") {
-            turnDonePendingAudioRef.current = true;
-          } else {
-            setAvatarState("listening");
-          }
-        },
-        onInterrupted() {
-          chimesRef.current?.stopThinking();
-          setActiveTool(null);
-        },
-        onError(message) {
-          chimesRef.current?.stopThinking();
-          setError(message);
-          setAvatarState("listening");
-        },
-        onClose() {
-          chimesRef.current?.stopThinking();
-        },
-      });
-      voiceWsRef.current = ws;
-
-      const engine = await createAec3AudioEngine(ctx, stream, {
-        nsLevel: 2,
-        enableAgc: true,
-        enableHpf: true,
-        onPlaybackDrained() {
-          lipSyncRef.current.reset();
-          setViseme(0);
-          if (turnDonePendingAudioRef.current) {
-            turnDonePendingAudioRef.current = false;
-            setAvatarState("listening");
-          }
-        },
-        onCapture(frame) {
-          // 1. Update calm syllable-paced lip-sync, real-time waveform & mic halo
-          const lip = lipSyncRef.current.update(
-            frame.spkRms,
-            frame.spkZcr,
-            frame.spkActive,
-          );
-          if (frame.wave) {
-            const smooth = smoothWaveRef.current;
-            const gain = frame.spkActive ? 5.2 : 6.4;
-            const n = Math.min(smooth.length, frame.wave.length);
-            for (let i = 0; i < n; i += 1) {
-              const target =
-                mutedRef.current && !frame.spkActive
-                  ? 0
-                  : Math.min(1, Math.pow(frame.wave[i]! * gain, 0.72));
-              // Fast attack, smooth organic release
-              smooth[i] =
-                target > smooth[i]!
-                  ? smooth[i]! * 0.3 + target * 0.7
-                  : smooth[i]! * 0.72 + target * 0.28;
-            }
-          }
-          uiThrottleRef.current += 1;
-          if (uiThrottleRef.current % 3 === 0) {
-            setViseme(lip.viseme);
-            setWaveBars(Array.from(smoothWaveRef.current));
-            const level: 0 | 1 | 2 | 3 | 4 =
-              mutedRef.current || frame.rms < 0.014
-                ? 0
-                : frame.rms < 0.032
-                  ? 1
-                  : frame.rms < 0.065
-                    ? 2
-                    : frame.rms < 0.11
-                      ? 3
-                      : 4;
-            setMicLevel(level);
-          }
-          if (typeof frame.delayMs === "number" && frame.delayMs >= 0) {
-            setAecDelayMs(frame.delayMs);
-          }
-          if (typeof frame.erleDb === "number") {
-            setAecErleDb(frame.erleDb);
-          }
-
-          if (mutedRef.current) return;
-
-          const pcm16 = downsampleToPcm16(frame.pcm, ctx.sampleRate, 16000);
-          const curState = avatarStateRef.current;
-
-          // 2. Full-duplex barge-in detection while Octo is speaking / thinking
-          const aiBusy =
-            frame.spkActive ||
-            curState === "speaking" ||
-            curState === "thinking" ||
-            curState === "transcribing";
-          if (aiBusy) {
-            // Keep pre-roll fresh so the interrupting first syllable is never clipped!
-            preRollRef.current.push(pcm16);
-            if (preRollRef.current.length > 32) preRollRef.current.shift();
-
-            if (autoBargeRef.current && frame.rms > 0.052) {
-              bargeStreakRef.current += 1;
-              if (bargeStreakRef.current >= 20) {
-                // 200ms sustained human voice above WASM-AEC3 floor -> instant barge-in!
-                bargeStreakRef.current = 0;
-                triggerBargeIn(true);
-                userSpeakingRef.current = true;
-                silenceFramesRef.current = 0;
-                voiceWsRef.current?.resetAudio();
-                for (const pre of preRollRef.current) {
-                  voiceWsRef.current?.sendAudioPcm16(pre);
-                }
-                preRollRef.current = [];
-              }
-            } else {
-              bargeStreakRef.current = 0;
-            }
-            return;
-          }
-
-          // 3. Normal listening VAD (onset 140ms, silence endpoint 700ms)
-          const speechThresh = 0.024;
-          if (!userSpeakingRef.current) {
-            preRollRef.current.push(pcm16);
-            if (preRollRef.current.length > 32) preRollRef.current.shift();
-
-            if (frame.rms > speechThresh) {
-              speechOnsetFramesRef.current += 1;
-              if (speechOnsetFramesRef.current >= 14) {
-                userSpeakingRef.current = true;
-                speechOnsetFramesRef.current = 0;
-                silenceFramesRef.current = 0;
-                voiceWsRef.current?.resetAudio();
-                for (const pre of preRollRef.current) {
-                  voiceWsRef.current?.sendAudioPcm16(pre);
-                }
-                preRollRef.current = [];
-              }
-            } else {
-              speechOnsetFramesRef.current = 0;
-            }
-          } else {
-            voiceWsRef.current?.sendAudioPcm16(pcm16);
-            if (frame.rms > speechThresh * 0.72) {
-              silenceFramesRef.current = 0;
-            } else {
-              silenceFramesRef.current += 1;
-              if (silenceFramesRef.current >= 70) {
-                // 700ms silence -> commit utterance for instant ASR + Agent + streaming TTS!
-                userSpeakingRef.current = false;
-                silenceFramesRef.current = 0;
-                voiceWsRef.current?.commit();
-              }
-            }
-          }
-        },
-        onError(err) {
-          setError(err.message);
-        },
-      });
-      aecEngineRef.current = engine;
-
-      ws.sendConfig({
-        ...(activeSessionId ? { session_id: activeSessionId } : {}),
-        ...(workspaceRoot ? { workspace_root: workspaceRoot } : {}),
-        voice: selectedVoice,
-        language: speechLang,
-        sample_rate: 16000,
-        web_search: webSearchEnabled,
-      });
-
-      setCallActive(true);
-      setAvatarState("listening");
-      chimes.playConnect();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : zh
-            ? "启动实时语音通话失败"
-            : "Failed to start voice call",
-      );
-      await endCall();
-    }
-  }, [
-    activeSessionId,
-    callActive,
-    chimesEnabled,
-    client,
-    endCall,
-    rememberUnifiedSessionId,
-    selectedVoice,
-    speechLang,
-    syncConversationToNotebook,
-    triggerBargeIn,
-    webSearchEnabled,
-    workspaceRoot,
-    zh,
-  ]);
+    void call.start(client, workspaceRoot, activeSessionId);
+  }, [activeSessionId, client, finishCall, settings, workspaceRoot, zh]);
 
   useEffect(() => {
-    if (!autoStart || autoStartedRef.current || callActive) return;
-    autoStartedRef.current = true;
-    void startCall();
-  }, [autoStart, callActive, startCall]);
+    if (!autoStart || autoStartedRef.current) return;
+    // Avoid acquiring a microphone for a discarded StrictMode mount.
+    const task = window.setTimeout(() => {
+      autoStartedRef.current = true;
+      startCall();
+    }, 0);
+    return () => window.clearTimeout(task);
+  }, [autoStart, startCall]);
 
-  const handlePopOutWindow = useCallback(async () => {
+  const handlePopOutWindow = useCallback(() => {
     const wasActive = callActive;
-    const sid = activeSessionId || boundSessionIdRef.current || null;
+    const sid = boundSessionId;
     const wsRoot = boundWorkspaceRoot || workspaceRoot || null;
-    if (wasActive) {
-      // Release mic/AEC3 in main tab before handing off to the standalone call window
-      await endCall();
-    }
     const url = new URL(window.location.href);
     url.searchParams.set("view", "voice");
     url.searchParams.set("voice", selectedVoice);
@@ -1122,7 +601,9 @@ export function VoiceCallView({
     url.searchParams.set("web", webSearchEnabled ? "1" : "0");
     url.searchParams.set("persona", persona);
     if (sid) url.searchParams.set("session", sid);
+    else url.searchParams.delete("session");
     if (wsRoot) url.searchParams.set("ws", wsRoot);
+    else url.searchParams.delete("ws");
     if (wasActive) url.searchParams.set("autostart", "1");
     else url.searchParams.delete("autostart");
 
@@ -1138,10 +619,11 @@ export function VoiceCallView({
           : "Popup blocked by browser — allow popups for this site to open a standalone call window.",
       );
     } else {
+      if (wasActive) endCall();
       popup.focus();
     }
   }, [
-    activeSessionId,
+    boundSessionId,
     boundWorkspaceRoot,
     callActive,
     endCall,
@@ -1156,16 +638,7 @@ export function VoiceCallView({
   function handleTextSubmit(event: FormEvent) {
     event.preventDefault();
     const trimmed = textInput.trim();
-    if (!trimmed || !voiceWsRef.current) return;
-    setTextInput("");
-    if (
-      avatarState === "speaking" ||
-      avatarState === "thinking" ||
-      avatarState === "transcribing"
-    ) {
-      triggerBargeIn(false);
-    }
-    voiceWsRef.current.commit(trimmed);
+    if (trimmed && callRef.current?.submit(trimmed)) setTextInput("");
   }
 
   const stateHeadline = useMemo(() => {
@@ -1183,7 +656,7 @@ export function VoiceCallView({
       return zh ? "正在听写你的语音…" : "Transcribing speech…";
     }
     if (avatarState === "thinking") {
-      return zh ? "叮咚思考中…" : "Thinking…";
+      return zh ? "思考中…" : "Thinking…";
     }
     if (avatarState === "speaking") {
       return autoBargeIn
@@ -1206,7 +679,7 @@ export function VoiceCallView({
         : "Listening — go ahead and speak…";
   }, [avatarState, autoBargeIn, muted, zh]);
 
-  const notebookSessionTarget = activeSessionId || boundSessionId;
+  const notebookSessionTarget = boundSessionId;
   const speechLangLabel =
     speechLang === "zh"
       ? zh
@@ -1223,21 +696,18 @@ export function VoiceCallView({
       : zh
         ? "纯 Rust WASM AEC3 已就绪"
         : "Pure-Rust WASM AEC3 Ready";
-  const notebookTip = noteSyncing
-    ? zh
-      ? "正在统一归档到语音 Notebook…"
-      : "Syncing to unified Voice Notebook…"
-    : savedTurnCount > 0
+  const notebookTip =
+    savedTurnCount > 0
       ? zh
-        ? `已统一归档 ${savedTurnCount} 条对话 · 点击打开语音 Notebook`
-        : `${savedTurnCount} turns archived · Open unified Voice Notebook`
+        ? `已归档 ${savedTurnCount} 条消息 · 打开语音笔记`
+        : `${savedTurnCount} messages archived · Open voice notes`
       : notebookSessionTarget && onOpenNotebookSession
         ? zh
-          ? "打开统一语音 Notebook 会话"
-          : "Open unified Voice Notebook session"
+          ? "打开当前工作区的语音笔记"
+          : "Open this workspace’s voice notes"
         : zh
-          ? "对话将统一归档到同一个语音 Notebook 会话"
-          : "Calls archive into one unified Voice Notebook session";
+          ? "通话会保存在当前工作区的语音笔记中"
+          : "Calls are saved in this workspace’s voice notes";
 
   return (
     <section
@@ -1591,7 +1061,7 @@ export function VoiceCallView({
             ) : null}
           </div>
 
-          {/* 5. Unified Voice Notebook Icon */}
+          {/* 5. Workspace voice notes */}
           <button
             type="button"
             className={`${styles.iconCircleBtn} ${savedTurnCount > 0 ? styles.iconCircleBtnActive : ""}`}
@@ -1716,7 +1186,7 @@ export function VoiceCallView({
 
       {/* Bottom Floating Call Dock */}
       <footer className={styles.bottomArea}>
-        {showTextBar && callActive ? (
+        {showTextBar && callActive && avatarState !== "connecting" ? (
           <form className={styles.textPromptForm} onSubmit={handleTextSubmit}>
             <input
               type="text"
@@ -1764,11 +1234,12 @@ export function VoiceCallView({
                   ? "开始实时语音通话"
                   : "Start voice call"
             }
-            onClick={() => {
+            onClick={(event) => {
+              if (event.detail > 1) return;
               if (callActive) {
-                void endCall();
+                endCall();
               } else {
-                void startCall();
+                startCall();
               }
             }}
           >
@@ -1786,7 +1257,7 @@ export function VoiceCallView({
             }
             aria-label={zh ? "打断 Octo" : "Interrupt Octo"}
             data-tip={zh ? "立刻打断" : "Interrupt"}
-            onClick={() => triggerBargeIn(false)}
+            onClick={() => callRef.current?.interrupt()}
           >
             <InterruptGlyph />
           </button>
@@ -1794,7 +1265,7 @@ export function VoiceCallView({
           <button
             type="button"
             className={`${styles.dockBtn} ${showTextBar ? styles.dockBtnActive : ""}`}
-            disabled={!callActive}
+            disabled={!callActive || avatarState === "connecting"}
             aria-label={zh ? "文字输入" : "Type message"}
             data-tip={zh ? "文字速发" : "Type"}
             onClick={() => setShowTextBar((v) => !v)}

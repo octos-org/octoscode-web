@@ -1,7 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { CORE_UI_METHODS } from "@octos-org/octospace-client";
 import { turnNotification } from "../../test-fixtures/turn-notification.ts";
-import { active, hydrate, replay } from "./session-record-test-fixture.ts";
+import { ActiveSessionRuntime } from "./active-session-runtime.ts";
+import {
+  active,
+  hydrate,
+  replay,
+  PooledClient,
+  requireCaps,
+  sessionConfig,
+} from "./session-record-test-fixture.ts";
 
 const session_id = "session-one";
 const hydrated = hydrate(session_id, {
@@ -14,6 +22,39 @@ const scoped = (id: string) => ({
 });
 
 afterEach(() => vi.useRealTimers());
+
+it("reports the pooled transport retries even without an owned session", async () => {
+  vi.useFakeTimers();
+  const first = new PooledClient("idle");
+  const second = new PooledClient("idle");
+  const connected = new PooledClient("idle");
+  second.connect = async () => {
+    throw new Error("WebSocket handshake failed");
+  };
+  const clients = [first, second, connected];
+  const pool = new ActiveSessionRuntime({
+    createClient: () => clients.shift()!,
+    validateServerCapabilities: requireCaps,
+    validateSessionCapabilities: requireCaps,
+    random: () => 0.5,
+  });
+  await pool.authenticate(sessionConfig(""));
+  first.setStatus("disconnected");
+  expect(pool.getSnapshot().recovery.reconnectAttempt).toBe(1);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(pool.getSnapshot()).toMatchObject({
+    error: "WebSocket handshake failed",
+    recovery: { phase: "reconnecting", reconnectAttempt: 2 },
+  });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(pool.getSnapshot()).toMatchObject({
+    phase: "authenticated",
+    error: null,
+    recovery: { phase: "idle", reconnectAttempt: 0 },
+  });
+  expect(pool.getSnapshot().diagnostics.at(-1)?.kind).toBe("recovered");
+  pool.disconnect();
+});
 
 it("fails closed when reconnect opens a different session id", async () => {
   vi.useFakeTimers();

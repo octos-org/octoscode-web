@@ -677,6 +677,7 @@ export interface HydratedTurn {
   completed_at_durable?: boolean;
   thread_id?: string;
   im_sender?: ImGroupSender;
+  has_model_activity?: boolean;
 }
 
 /** Actual retained tool mutations, oldest first through the hydrate cursor. */

@@ -6,7 +6,6 @@ import type {
 } from "@octos-org/octospace-client/protocol";
 import {
   AlertTriangleIcon,
-  BookOpenIcon,
   CheckIcon,
   ChevronDownIcon,
   FileIcon,
@@ -38,8 +37,6 @@ interface GroundingBarProps {
   onOpenSources: () => void;
   onOpenNotes: () => void;
   onOpenStudio?: (() => void) | undefined;
-  onToggleGuide?: (() => void) | undefined;
-  guideOpen?: boolean | undefined;
   onDeselectSensitive?: (() => void) | undefined;
   selectedSkills?: readonly string[] | undefined;
   onRemoveSkills?: (() => void) | undefined;
@@ -65,8 +62,6 @@ export function GroundingBar({
   onOpenSources,
   onOpenNotes,
   onOpenStudio,
-  onToggleGuide,
-  guideOpen = false,
   onDeselectSensitive,
   selectedSkills = [],
   onRemoveSkills,
@@ -223,19 +218,6 @@ export function GroundingBar({
               onClick={onOpenStudio}
             >
               <SparkIcon size={15} />
-            </button>
-          )}
-          {onToggleGuide && (
-            <button
-              type="button"
-              className={`${styles.linkButton} ${styles.iconOnlyButton}`}
-              data-tip={t("Guide")}
-              data-tip-side="top"
-              aria-label={t("Guide")}
-              aria-pressed={guideOpen}
-              onClick={onToggleGuide}
-            >
-              <BookOpenIcon size={15} />
             </button>
           )}
           <button

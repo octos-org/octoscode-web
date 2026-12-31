@@ -4,7 +4,7 @@ export interface Aec3CaptureFrame {
   pcm: Float32Array;
   wave?: Float32Array;
   rms: number;
-  rawRms: number;
+  echo: boolean;
   spkRms: number;
   spkZcr: number;
   spkActive: boolean;
@@ -15,10 +15,8 @@ export interface Aec3CaptureFrame {
 }
 
 export interface Aec3AudioEngine {
-  sampleRate: number;
-  pushRenderPcm: (pcm: Float32Array) => void;
+  pushRenderPcm: (pcm: Float32Array, ticket: number) => void;
   clearPlayback: () => void;
-  setStreamDelayMs: (delayMs: number) => void;
   destroy: () => void;
 }
 
@@ -136,9 +134,12 @@ export function createLipSyncTracker(): LipSyncTracker {
   };
 }
 
-async function fetchAec3WasmBytes(baseDir: string): Promise<ArrayBuffer> {
+async function fetchAec3WasmBytes(
+  baseDir: string,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> {
   const gzUrl = new URL("sonora_wasm.wasm.gz", baseDir).href;
-  const resp = await fetch(gzUrl);
+  const resp = await fetch(gzUrl, { signal });
   if (!resp.ok) {
     throw new Error(`Failed to fetch AEC3 WASM (${resp.status})`);
   }
@@ -169,7 +170,9 @@ export async function createAec3AudioEngine(
     enableAgc?: boolean;
     enableHpf?: boolean;
     onCapture: (frame: Aec3CaptureFrame) => void;
-    onPlaybackDrained?: () => void;
+    signal: AbortSignal;
+    onPlaying: (ticket: number) => void;
+    onPlayed: (ticket: number) => void;
     onError?: (err: Error) => void;
   },
 ): Promise<Aec3AudioEngine> {
@@ -177,10 +180,11 @@ export async function createAec3AudioEngine(
   const workletUrl = new URL("aec3-worklet.js", aec3Dir).href;
 
   const [wasmBytes] = await Promise.all([
-    fetchAec3WasmBytes(aec3Dir),
+    fetchAec3WasmBytes(aec3Dir, options.signal),
     audioContext.audioWorklet.addModule(workletUrl),
   ]);
 
+  options.signal.throwIfAborted();
   const node = new AudioWorkletNode(audioContext, "sonora-aec3-processor", {
     numberOfInputs: 1,
     numberOfOutputs: 1,
@@ -194,7 +198,15 @@ export async function createAec3AudioEngine(
       1000,
   );
 
+  let abort: () => void;
   await new Promise<void>((resolve, reject) => {
+    abort = () => reject(options.signal.reason);
+    options.signal.addEventListener("abort", abort, { once: true });
+    node.onprocessorerror = () => {
+      const err = new Error("Audio processing stopped");
+      reject(err);
+      options.onError?.(err);
+    };
     node.port.onmessage = (event) => {
       const msg = event.data as Record<string, unknown> | null;
       if (!msg || typeof msg !== "object") return;
@@ -208,14 +220,16 @@ export async function createAec3AudioEngine(
         );
         options.onError?.(err);
         reject(err);
-      } else if (msg.type === "playback_drained") {
-        options.onPlaybackDrained?.();
+      } else if (msg.type === "playing" && typeof msg.ticket === "number") {
+        options.onPlaying(msg.ticket);
+      } else if (msg.type === "played" && typeof msg.ticket === "number") {
+        options.onPlayed(msg.ticket);
       } else if (msg.type === "capture" && msg.pcm instanceof Float32Array) {
         options.onCapture({
           pcm: msg.pcm,
           ...(msg.wave instanceof Float32Array ? { wave: msg.wave } : {}),
           rms: typeof msg.rms === "number" ? msg.rms : 0,
-          rawRms: typeof msg.rawRms === "number" ? msg.rawRms : 0,
+          echo: msg.echo === true,
           spkRms: typeof msg.spkRms === "number" ? msg.spkRms : 0,
           spkZcr: typeof msg.spkZcr === "number" ? msg.spkZcr : 0,
           spkActive: Boolean(msg.spkActive),
@@ -236,29 +250,29 @@ export async function createAec3AudioEngine(
         enableAgc: options.enableAgc ?? true,
         enableHpf: options.enableHpf ?? true,
         streamDelayMs: hwDelayMs,
-        emitRaw: false,
       },
       [wasmBytes],
     );
-  });
+  }).finally(() => options.signal.removeEventListener("abort", abort));
+  options.signal.throwIfAborted();
 
   const micSource = audioContext.createMediaStreamSource(micStream);
   micSource.connect(node);
   node.connect(audioContext.destination);
 
   return {
-    sampleRate: audioContext.sampleRate,
-    pushRenderPcm(pcm) {
+    pushRenderPcm(pcm, ticket) {
       const copy = new Float32Array(pcm);
-      node.port.postMessage({ type: "render", pcm: copy }, [copy.buffer]);
+      node.port.postMessage({ type: "render", ticket, pcm: copy }, [
+        copy.buffer,
+      ]);
     },
     clearPlayback() {
       node.port.postMessage({ type: "clear" });
     },
-    setStreamDelayMs(delayMs) {
-      node.port.postMessage({ type: "delay", delayMs });
-    },
     destroy() {
+      node.port.onmessage = null;
+      node.onprocessorerror = null;
       node.port.postMessage({ type: "destroy" });
       try {
         micSource.disconnect();

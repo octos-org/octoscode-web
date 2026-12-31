@@ -1,8 +1,8 @@
 /**
  * Browser AudioWorkletProcessor backed by pure-Rust WebRTC AEC3 (`sonora_wasm.wasm`).
  *
- * Runs entirely on the real-time audio rendering thread with ZERO per-quantum heap
- * allocations:
+ * Runs on the real-time audio thread. Reuses the frame buffers and transfers
+ * the cleaned PCM and waveform to the main thread every 10 ms.
  * - Bridges WebAudio's 128-sample quantum <-> AEC3's 10ms frame (e.g. 480 samples @ 48kHz).
  * - Accepts TTS far-end PCM via `port.postMessage({ type: "render", pcm: Float32Array })`,
  *   plays it directly to `outputs[0][0]`, AND feeds the exact sample-aligned playback
@@ -12,109 +12,38 @@
  *   10 ms frames + live telemetry (`erleDb`, `erlDb`, `delayMs`, `residualEcho`, `rms`).
  */
 
-class FloatRingBuffer {
-  constructor(capacity) {
-    this.buf = new Float32Array(capacity);
-    this.capacity = capacity;
-    this.readIdx = 0;
-    this.writeIdx = 0;
-    this.length = 0;
-  }
-
-  clear() {
-    this.readIdx = 0;
-    this.writeIdx = 0;
-    this.length = 0;
-  }
-
-  push(samples) {
-    const n = samples.length;
-    for (let i = 0; i < n; i += 1) {
-      if (this.length >= this.capacity) {
-        this.readIdx = (this.readIdx + 1) % this.capacity;
-        this.length -= 1;
-      }
-      this.buf[this.writeIdx] = samples[i];
-      this.writeIdx = (this.writeIdx + 1) % this.capacity;
-      this.length += 1;
-    }
-  }
-
-  popInto(dest, count) {
-    const avail = Math.min(count, this.length);
-    for (let i = 0; i < avail; i += 1) {
-      dest[i] = this.buf[this.readIdx];
-      this.readIdx = (this.readIdx + 1) % this.capacity;
-    }
-    for (let i = avail; i < count; i += 1) {
-      dest[i] = 0;
-    }
-    this.length -= avail;
-    return avail;
-  }
-}
-
 class SonoraAec3Processor extends AudioWorkletProcessor {
-  constructor(options) {
+  constructor() {
     super();
-    const opts = options?.processorOptions ?? {};
     this.ready = false;
     this.destroyed = false;
     this.wasm = null;
     this.memory = null;
     this.handle = 0;
-    this.frameSamples = Math.floor(sampleRate / 100);
-    this.renderPtr = 0;
-    this.captureInPtr = 0;
-    this.captureOutPtr = 0;
-
-    // 60 seconds of TTS playback buffer + 10ms framing accumulators
-    this.playQueue = new FloatRingBuffer(sampleRate * 60);
-    this.renderAcc = new Float32Array(this.frameSamples);
-    this.renderAccFill = 0;
-    this.captureAcc = new Float32Array(this.frameSamples);
-    this.captureAccFill = 0;
-    this.quantumScratch = new Float32Array(128);
+    // The caller keeps at most two decoded chunks in flight. Their boundaries
+    // tell the main thread exactly how much made it to the speaker.
+    this.playQueue = [];
+    this.playOffset = 0;
+    this.fill = 0;
     this.statsCounter = 0;
-    this.emitRaw = false;
-    this.lastSpkRms = 0;
-    this.lastSpkZcr = 0;
-    this.lastSpkWave = new Float32Array(28);
+    this.echoTail = 0;
     this.wasPlaying = false;
 
     this.port.onmessage = (event) => {
       const msg = event.data;
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "init" && msg.wasmBytes) {
-        this.emitRaw = Boolean(msg.emitRaw);
-        void this.initWasm(msg.wasmBytes, {
-          nsLevel: msg.nsLevel ?? 2,
-          enableAgc: msg.enableAgc ?? true,
-          enableHpf: msg.enableHpf ?? true,
-          streamDelayMs: msg.streamDelayMs ?? 0,
-        });
+        void this.initWasm(msg.wasmBytes, msg);
       } else if (msg.type === "render" && msg.pcm instanceof Float32Array) {
-        this.playQueue.push(msg.pcm);
+        this.playQueue.push(msg);
       } else if (msg.type === "clear") {
         // Barge-in: flush remaining TTS audio within one 128-sample quantum.
-        this.playQueue.clear();
-      } else if (msg.type === "delay" && typeof msg.delayMs === "number") {
-        if (this.ready && this.handle) {
-          this.wasm.aec3_set_stream_delay_ms(this.handle, msg.delayMs | 0);
-        }
+        this.playQueue.length = 0;
+        this.playOffset = 0;
       } else if (msg.type === "destroy") {
         this.destroy();
       }
     };
-
-    if (opts.wasmBytes) {
-      void this.initWasm(opts.wasmBytes, {
-        nsLevel: opts.nsLevel ?? 2,
-        enableAgc: opts.enableAgc ?? true,
-        enableHpf: opts.enableHpf ?? true,
-        streamDelayMs: opts.streamDelayMs ?? 0,
-      });
-    }
   }
 
   async initWasm(wasmBytes, cfg) {
@@ -131,6 +60,10 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
         cfg.enableHpf ? 1 : 0,
       );
       this.frameSamples = exp.aec3_frame_samples(this.handle);
+      this.history = new Float32Array(this.frameSamples * 28);
+      // Correlation over 30 ms distinguishes echo from unrelated voiced
+      // sounds that happen to share a pitch over one frame.
+      this.micWindow = new Float32Array(this.frameSamples * 3);
       this.renderPtr = exp.aec3_render_ptr(this.handle);
       this.captureInPtr = exp.aec3_capture_in_ptr(this.handle);
       this.captureOutPtr = exp.aec3_capture_out_ptr(this.handle);
@@ -139,8 +72,6 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
       }
       this.renderAcc = new Float32Array(this.frameSamples);
       this.captureAcc = new Float32Array(this.frameSamples);
-      this.renderAccFill = 0;
-      this.captureAccFill = 0;
       this.ready = true;
       this.port.postMessage({
         type: "ready",
@@ -158,187 +89,143 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
   destroy() {
     this.destroyed = true;
     this.ready = false;
-    this.playQueue.clear();
+    this.playQueue.length = 0;
     if (this.wasm && this.handle) {
       this.wasm.aec3_free(this.handle);
       this.handle = 0;
     }
   }
 
+  matchesSpeaker(delayMs) {
+    // Check the raw mic against the render reference near AEC3's estimated
+    // delay. If the reference explains most input power, AGC-amplified
+    // residual echo should not start a new utterance.
+    const frame = this.micWindow;
+    const n = frame.length;
+    let power = 0;
+    for (let i = 0; i < n; i += 8) power += frame[i] * frame[i];
+    if (!power) return false;
+    const end = this.history.length - n;
+    const center = end - Math.round((delayMs * this.frameSamples) / 10);
+    const stop = Math.min(end, center + this.frameSamples);
+    for (
+      let start = Math.max(0, center - this.frameSamples);
+      start <= stop;
+      start += 2
+    ) {
+      let cross = 0;
+      let energy = 0;
+      for (let i = 0; i < n; i += 8) {
+        const ref = this.history[start + i];
+        cross += frame[i] * ref;
+        energy += ref * ref;
+      }
+      if (cross * cross > energy * power * 0.5) return true;
+    }
+    return false;
+  }
+
   process(inputs, outputs) {
     if (this.destroyed) return false;
-    const micIn = inputs[0]?.[0];
-    const spkOut = outputs[0]?.[0];
-    const quantum = spkOut ? spkOut.length : micIn ? micIn.length : 128;
+    if (!this.ready) return true;
+    const mic = inputs[0]?.[0];
+    const speaker = outputs[0][0];
 
-    if (this.quantumScratch.length !== quantum) {
-      this.quantumScratch = new Float32Array(quantum);
-    }
-
-    // 1. Pop far-end TTS playback audio -> speaker output AND AEC3 render reference.
-    const popped = this.playQueue.popInto(this.quantumScratch, quantum);
-    if (spkOut) {
-      spkOut.set(this.quantumScratch);
-    }
-
-    // Track real-time speaker energy & zero-crossing rate for audio-driven avatar lip-sync.
-    let spkSq = 0;
-    let zc = 0;
-    let prevSample = 0;
-    for (let i = 0; i < quantum; i += 1) {
-      const s = this.quantumScratch[i];
-      spkSq += s * s;
-      if (i > 0 && ((s >= 0 && prevSample < 0) || (s < 0 && prevSample >= 0))) {
-        zc += 1;
+    // WebAudio zeroes the mono output at the start of every quantum. Play
+    // directly into it, preserving ticket boundaries even within a quantum.
+    let popped = 0;
+    while (popped < speaker.length && this.playQueue.length) {
+      const { pcm, ticket } = this.playQueue[0];
+      if (this.playOffset === 0) {
+        this.port.postMessage({ type: "playing", ticket });
       }
-      prevSample = s;
-    }
-    this.lastSpkRms = Math.sqrt(spkSq / quantum);
-    this.lastSpkZcr = zc / Math.max(1, quantum - 1);
-    const isPlayingNow = popped > 0 || this.playQueue.length > 0;
-    if (this.wasPlaying && !isPlayingNow) {
-      this.port.postMessage({ type: "playback_drained" });
-    }
-    this.wasPlaying = isPlayingNow;
-
-    if (!this.ready || !this.handle) {
-      return true;
-    }
-
-    const frameSamples = this.frameSamples;
-
-    // Accumulate 10 ms render frames and feed AEC3 reference.
-    let rOff = 0;
-    while (rOff < quantum) {
-      const take = Math.min(quantum - rOff, frameSamples - this.renderAccFill);
-      this.renderAcc.set(
-        this.quantumScratch.subarray(rOff, rOff + take),
-        this.renderAccFill,
+      const count = Math.min(
+        speaker.length - popped,
+        pcm.length - this.playOffset,
       );
-      this.renderAccFill += take;
-      rOff += take;
-      if (this.renderAccFill === frameSamples) {
-        const renderView = new Float32Array(
-          this.memory.buffer,
-          this.renderPtr,
-          frameSamples,
-        );
-        renderView.set(this.renderAcc);
-        this.wasm.aec3_process_render(this.handle);
-        // Extract 28-bin RMS envelope of live speaker audio for real-time waveform visualization.
-        const bins = this.lastSpkWave.length;
-        const binSize = Math.max(1, Math.floor(frameSamples / bins));
-        for (let b = 0; b < bins; b += 1) {
-          let sq = 0;
-          const start = b * binSize;
-          const end = Math.min(frameSamples, start + binSize);
-          for (let j = start; j < end; j += 1) {
-            const v = this.renderAcc[j];
-            sq += v * v;
-          }
-          this.lastSpkWave[b] = Math.sqrt(sq / Math.max(1, end - start));
-        }
-        this.renderAccFill = 0;
+      for (let i = 0; i < count; i++) {
+        speaker[popped++] = pcm[this.playOffset++];
+      }
+      if (this.playOffset === pcm.length) {
+        this.playQueue.shift();
+        this.playOffset = 0;
+        this.port.postMessage({ type: "played", ticket });
       }
     }
 
-    // 2. Accumulate 10 ms capture frames, run AEC3 (+ NS/AGC2/HPF), emit clean PCM.
-    if (micIn) {
-      let cOff = 0;
-      while (cOff < quantum) {
-        const take = Math.min(
-          quantum - cOff,
-          frameSamples - this.captureAccFill,
-        );
-        this.captureAcc.set(
-          micIn.subarray(cOff, cOff + take),
-          this.captureAccFill,
-        );
-        this.captureAccFill += take;
-        cOff += take;
-        if (this.captureAccFill === frameSamples) {
-          const capInView = new Float32Array(
-            this.memory.buffer,
-            this.captureInPtr,
-            frameSamples,
-          );
-          capInView.set(this.captureAcc);
-          this.wasm.aec3_process_capture(this.handle);
-
-          const capOutView = new Float32Array(
-            this.memory.buffer,
-            this.captureOutPtr,
-            frameSamples,
-          );
-          const clean = new Float32Array(frameSamples);
-          clean.set(capOutView);
-
-          let sumSq = 0;
-          let rawSumSq = 0;
-          for (let i = 0; i < frameSamples; i += 1) {
-            const s = clean[i];
-            sumSq += s * s;
-            const r = this.captureAcc[i];
-            rawSumSq += r * r;
-          }
-          const rms = Math.sqrt(sumSq / frameSamples);
-          const rawRms = Math.sqrt(rawSumSq / frameSamples);
-
-          // 28-bin live waveform envelope: speaker PCM while Octo speaks, AEC3-cleaned mic PCM otherwise.
-          const wave = new Float32Array(28);
-          if (this.wasPlaying) {
-            wave.set(this.lastSpkWave);
-          } else {
-            const bins = wave.length;
-            const binSize = Math.max(1, Math.floor(frameSamples / bins));
-            for (let b = 0; b < bins; b += 1) {
-              let sq = 0;
-              const start = b * binSize;
-              const end = Math.min(frameSamples, start + binSize);
-              for (let j = start; j < end; j += 1) {
-                const v = clean[j];
-                sq += v * v;
-              }
-              wave[b] = Math.sqrt(sq / Math.max(1, end - start));
-            }
-          }
-
-          const transfers = [clean.buffer, wave.buffer];
-          let rawCopy;
-          if (this.emitRaw) {
-            rawCopy = new Float32Array(frameSamples);
-            rawCopy.set(this.captureAcc);
-            transfers.push(rawCopy.buffer);
-          }
-
-          this.statsCounter += 1;
-          const emitStats = this.statsCounter % 10 === 0; // every 100 ms
-          const payload = {
-            type: "capture",
-            pcm: clean,
-            wave,
-            rms,
-            rawRms,
-            spkRms: this.lastSpkRms,
-            spkZcr: this.lastSpkZcr,
-            spkActive: this.wasPlaying,
-            ...(rawCopy ? { rawPcm: rawCopy } : {}),
-            ...(emitStats
-              ? {
-                  erleDb: this.wasm.aec3_last_erle_db(this.handle),
-                  erlDb: this.wasm.aec3_last_erl_db(this.handle),
-                  delayMs: this.wasm.aec3_last_delay_ms(this.handle),
-                  residualEcho: this.wasm.aec3_last_residual_echo(this.handle),
-                }
-              : {}),
-          };
-          this.port.postMessage(payload, transfers);
-          this.captureAccFill = 0;
-        }
+    // One sample clock for the render reference and microphone. A missing
+    // input channel contributes silence so the next capture stays aligned.
+    for (let i = 0; i < speaker.length; i++) {
+      this.renderAcc[this.fill] = speaker[i];
+      this.captureAcc[this.fill] = mic?.[i] ?? 0;
+      if (i < popped) this.wasPlaying = true;
+      if (++this.fill === this.frameSamples) {
+        this.processFrame();
+        this.fill = 0;
+        this.wasPlaying = false;
       }
     }
-
     return true;
+  }
+
+  processFrame() {
+    const { frameSamples: n, renderAcc: render, wasm, handle, memory } = this;
+    this.history.copyWithin(0, n);
+    this.history.set(render, this.history.length - n);
+    new Float32Array(memory.buffer, this.renderPtr, n).set(render);
+    wasm.aec3_process_render(handle);
+    new Float32Array(memory.buffer, this.captureInPtr, n).set(this.captureAcc);
+    wasm.aec3_process_capture(handle);
+    const clean = new Float32Array(
+      memory.buffer,
+      this.captureOutPtr,
+      n,
+    ).slice();
+    const delayMs = wasm.aec3_last_delay_ms(handle);
+
+    // The last syllable can reach the microphone after playback has drained.
+    if (this.wasPlaying) this.echoTail = this.history.length / n;
+    else if (this.echoTail > 0) this.echoTail--;
+    this.micWindow.copyWithin(0, n);
+    this.micWindow.set(this.captureAcc, this.micWindow.length - n);
+    const echo = this.echoTail > 0 && this.matchesSpeaker(delayMs);
+
+    // Use the same 10 ms of sound for voice detection, lip sync and the
+    // 28-bin waveform. Only one of the two signals is displayed at a time.
+    let micPower = 0;
+    let speakerPower = 0;
+    let crossings = 0;
+    const wave = new Float32Array(28);
+    const source = this.wasPlaying ? render : clean;
+    for (let b = 0; b < wave.length; b++) {
+      const start = Math.floor((b * n) / wave.length);
+      const end = Math.floor(((b + 1) * n) / wave.length);
+      let power = 0;
+      for (let i = start; i < end; i++) {
+        micPower += clean[i] * clean[i];
+        speakerPower += render[i] * render[i];
+        if (i > 0 && render[i] < 0 !== render[i - 1] < 0) crossings++;
+        power += source[i] * source[i];
+      }
+      wave[b] = Math.sqrt(power / (end - start));
+    }
+    const payload = {
+      type: "capture",
+      pcm: clean,
+      wave,
+      rms: Math.sqrt(micPower / n),
+      echo,
+      spkRms: Math.sqrt(speakerPower / n),
+      spkZcr: crossings / (n - 1),
+      spkActive: this.wasPlaying,
+    };
+    if (++this.statsCounter % 10 === 0) {
+      payload.erleDb = wasm.aec3_last_erle_db(handle);
+      payload.erlDb = wasm.aec3_last_erl_db(handle);
+      payload.delayMs = delayMs;
+      payload.residualEcho = wasm.aec3_last_residual_echo(handle);
+    }
+    this.port.postMessage(payload, [clean.buffer, wave.buffer]);
   }
 }
 

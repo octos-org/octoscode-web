@@ -1140,14 +1140,11 @@ export class ActiveSessionRuntime<
     const baseDelay = Math.min(500 * 2 ** Math.min(attempt - 1, 4), 5_000);
     const random = (this.#options.random ?? Math.random)();
     const delayMs = Math.round(baseDelay * (0.8 + random * 0.4));
-    if (this.#target.kind === "session") {
-      this.#projection.beginReconnect(attempt);
-      this.#recovering = true;
-      this.#recoveryBuffer = [];
-    } else {
-      this.#recovering = false;
-      this.#recoveryBuffer = [];
-    }
+    // Pooled transports retry without a Session of their own. They still
+    // own the attempt count for every suspended record.
+    this.#projection.beginReconnect(attempt);
+    this.#recovering = this.#target.kind === "session";
+    this.#recoveryBuffer = [];
     this.#phase = "reconnect_wait";
     this.#logDiagnostic("reconnect-scheduled");
     this.#publish();
@@ -1231,6 +1228,8 @@ export class ActiveSessionRuntime<
         this.#error = null;
         this.#identityValidated = true;
         this.#retryAttempt = 0;
+        this.#projection.reset("");
+        this.#logDiagnostic("recovered");
         this.#publish();
         this.#emit({
           type: "authenticated",

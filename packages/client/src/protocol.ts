@@ -1,4 +1,5 @@
 export const TURN_FOLLOWUP_SUGGESTED = "turn/followup_suggested";
+export const SESSION_TITLE_UPDATED = "session/title_updated";
 
 export {
   SESSION_HISTORY_SEARCH,

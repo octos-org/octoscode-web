@@ -20,12 +20,6 @@ import { useUiText } from "../preferences/ui-text.tsx";
 
 import { MarkdownLink } from "./MarkdownLink.tsx";
 import { MarkdownImage } from "./MarkdownImage.tsx";
-import { ReplyToc } from "./ReplyToc.tsx";
-import {
-  createRehypeHeadingIds,
-  extractMarkdownHeadings,
-  shouldShowReplyToc,
-} from "./markdown-headings.ts";
 import { AttachmentAccessContext } from "../timeline/attachment-access.ts";
 import { CitationContext } from "../notebook/citation-context.ts";
 import { decorateCitationChildren } from "../notebook/citation-text.tsx";
@@ -182,11 +176,7 @@ export function MarkdownBody({
   );
 }
 
-function MarkdownContent({
-  text,
-  streaming = false,
-  tocScopeId,
-}: MarkdownBodyProps) {
+function MarkdownContent({ text, streaming = false }: MarkdownBodyProps) {
   const { citations, onSelectCitation } = useContext(CitationContext);
   const citedComponents = useMemo<Components | undefined>(() => {
     if (!citations.length) return undefined;
@@ -234,21 +224,6 @@ function MarkdownContent({
   // value lets React render the markdown at low priority and skip stale
   // intermediate texts, so a long reply keeps flowing while it formats.
   const deferredText = useDeferredValue(text);
-  const headings = useMemo(
-    () =>
-      !streaming && tocScopeId ? extractMarkdownHeadings(text, tocScopeId) : [],
-    [streaming, text, tocScopeId],
-  );
-  const showToc = Boolean(
-    !streaming && tocScopeId && shouldShowReplyToc(text, headings),
-  );
-  const headingPlugins = useMemo(
-    () =>
-      showToc && tocScopeId
-        ? ([createRehypeHeadingIds(tocScopeId)] as Options["rehypePlugins"])
-        : undefined,
-    [showToc, tocScopeId],
-  );
   if (streaming) {
     // Rendered as markdown as it arrives, not held back as raw text until the
     // turn ends. Two things wait for the finished reply: math, since a
@@ -265,15 +240,9 @@ function MarkdownContent({
       </div>
     );
   }
-  // Heading ids depend on the reply's scope when its contents are shown.
-  const cacheAs = citedComponents
-    ? undefined
-    : showToc && tocScopeId
-      ? `toc:${tocScopeId}`
-      : "";
+  const cacheAs = citedComponents ? undefined : "";
   return (
     <div className="markdown-body">
-      {showToc ? <ReplyToc headings={headings} /> : null}
       {hasMath(text) ? (
         // Until the math chunk resolves the same text renders unformatted
         // rather than blank, so a reply is never briefly missing.
@@ -282,7 +251,6 @@ function MarkdownContent({
             <PlainMarkdown
               text={text}
               components={citedComponents ?? markdownComponents}
-              rehypePlugins={headingPlugins}
               {...(cacheAs !== undefined ? { cacheAs } : {})}
             />
           }
@@ -290,7 +258,6 @@ function MarkdownContent({
           <MathMarkdown
             text={text}
             components={citedComponents ?? markdownComponents}
-            extraRehypePlugins={headingPlugins}
             {...(cacheAs !== undefined ? { cacheAs } : {})}
           />
         </Suspense>
@@ -298,7 +265,6 @@ function MarkdownContent({
         <PlainMarkdown
           text={text}
           components={citedComponents ?? markdownComponents}
-          rehypePlugins={headingPlugins}
           {...(cacheAs !== undefined ? { cacheAs } : {})}
         />
       )}

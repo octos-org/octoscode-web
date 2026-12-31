@@ -3,8 +3,6 @@
  * for full-duplex voice calls (zero external audio asset bytes).
  */
 
-const PENTATONIC_HZ = [523.25, 659.25, 783.99, 880.0, 1046.5, 783.99] as const;
-
 export interface ThinkingChimeController {
   setEnabled: (enabled: boolean) => void;
   playConnect: () => void;
@@ -20,8 +18,8 @@ export function createThinkingChimes(
   initialEnabled = true,
 ): ThinkingChimeController {
   let enabled = initialEnabled;
-  let thinkingTimer: number | null = null;
-  let stepIndex = 0;
+  let thinking = false;
+  let thinkingNotes: GainNode[] = [];
 
   function playBellNote(
     ctx: AudioContext,
@@ -61,25 +59,23 @@ export function createThinkingChimes(
     osc2.connect(harmGain);
     osc2.start(now);
     osc2.stop(now + durationSec * 0.6 + 0.02);
+    return [master, harmGain];
   }
 
   function playThinkingMotif() {
     if (!enabled) return;
     const ctx = getContext();
     if (!ctx || ctx.state !== "running") return;
-    const a = PENTATONIC_HZ[stepIndex % PENTATONIC_HZ.length]!;
-    const b = PENTATONIC_HZ[(stepIndex + 2) % PENTATONIC_HZ.length]!;
-    stepIndex += 1;
-    // Soft "ding-dong" pair
-    playBellNote(ctx, a, 0, 0.42, 0.045);
-    playBellNote(ctx, b, 0.19, 0.48, 0.038);
+    thinkingNotes = [
+      ...playBellNote(ctx, 523.25, 0, 0.42, 0.045),
+      ...playBellNote(ctx, 783.99, 0.19, 0.48, 0.038),
+    ];
   }
 
   function stopThinking() {
-    if (thinkingTimer !== null) {
-      window.clearInterval(thinkingTimer);
-      thinkingTimer = null;
-    }
+    thinking = false;
+    for (const note of thinkingNotes) note.disconnect();
+    thinkingNotes = [];
   }
 
   return {
@@ -89,7 +85,6 @@ export function createThinkingChimes(
     },
 
     playConnect() {
-      if (!enabled) return;
       const ctx = getContext();
       if (!ctx || ctx.state !== "running") return;
       playBellNote(ctx, 523.25, 0, 0.28, 0.06);
@@ -97,7 +92,6 @@ export function createThinkingChimes(
     },
 
     playBargeIn() {
-      if (!enabled) return;
       const ctx = getContext();
       if (!ctx || ctx.state !== "running") return;
       playBellNote(ctx, 440, 0, 0.14, 0.045);
@@ -106,7 +100,6 @@ export function createThinkingChimes(
 
     playDisconnect() {
       stopThinking();
-      if (!enabled) return;
       const ctx = getContext();
       if (!ctx || ctx.state !== "running") return;
       playBellNote(ctx, 659.25, 0, 0.24, 0.05);
@@ -114,11 +107,9 @@ export function createThinkingChimes(
     },
 
     startThinking() {
-      if (!enabled) return;
-      if (thinkingTimer !== null) return;
-      stepIndex = 0;
+      if (thinking) return;
+      thinking = true;
       playThinkingMotif();
-      thinkingTimer = window.setInterval(playThinkingMotif, 1350);
     },
 
     stopThinking,

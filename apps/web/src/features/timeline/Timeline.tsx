@@ -32,7 +32,6 @@ import { isCommandTool, toolTitle } from "./tool-presentation.ts";
 import { isDeliverableArtifactPath } from "./artifact-tools.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { TurnSummary } from "./TurnSummary.tsx";
-import { kvCacheBadgeStats } from "./turn-summary.ts";
 import { recoveredFailuresByTurn } from "./turn-summary.ts";
 import {
   terminalEntriesByTurn,
@@ -47,7 +46,6 @@ import type { TurnActivity } from "./turn-activity.ts";
 import { AttachmentList } from "./AttachmentList.tsx";
 import { CommandOutput } from "../tool-output/CommandOutput.tsx";
 import { workspaceRelativeArtifactPath } from "./session-file-read.ts";
-import foldStyles from "./TimelineFolds.module.css";
 import type { ConversationViewState } from "./use-conversation-scroll.ts";
 import { FailureDetails } from "../error/ErrorNotice.tsx";
 import type { FailureFacts } from "../error/diagnostics.tsx";
@@ -135,8 +133,6 @@ export const Timeline = memo(function Timeline({
   folds,
   onToggleFold,
   onSetFold,
-  onExpandAll,
-  onCollapseAll,
   activity = null,
   workspaceFileReadAvailable = false,
   workspaceRoot = "",
@@ -184,10 +180,6 @@ export const Timeline = memo(function Timeline({
       ),
     [renderableEntries, showThinking, workspaceRoot],
   );
-  const hasFoldable = visibleEntries.some(
-    (entry) => entry.kind === "reasoning" || entry.kind === "tool",
-  );
-  const showFoldBar = hasFoldable && Boolean(onExpandAll || onCollapseAll);
   // Entry rows keep a stable toggle identity so their memo boundary holds
   // while the parent re-creates its handler on every render.
   const toggleRef = useRef(onToggleFold);
@@ -373,35 +365,13 @@ export const Timeline = memo(function Timeline({
       role="log"
       aria-label={t("Conversation timeline")}
     >
-      {showFoldBar ? (
-        <div className={foldStyles.timelineFoldsBar}>
-          {onExpandAll ? (
-            <button
-              type="button"
-              className={foldStyles.timelineFoldsButton}
-              onClick={onExpandAll}
-            >
-              {t("Expand all")}
-            </button>
-          ) : null}
-          {onCollapseAll ? (
-            <button
-              type="button"
-              className={foldStyles.timelineFoldsButton}
-              onClick={onCollapseAll}
-            >
-              {t("Collapse all")}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       {startIndex > 0 ? (
         <button
           type="button"
           className={styles.earlierButton}
           onClick={() => {
-            // Skip the fold bar and this button: anchor the first entry row.
-            const first = timelineRef.current?.children[showFoldBar ? 2 : 1];
+            // Skip this button: anchor the first entry row.
+            const first = timelineRef.current?.children[1];
             if (first)
               revealAnchor.current = {
                 element: first,
@@ -993,21 +963,6 @@ function DefaultEntry({
           ...(entry.turnId ? { turnId: entry.turnId } : {}),
         }
       : undefined);
-  const kv =
-    entry.kind === "assistant" && !running
-      ? kvCacheBadgeStats(entry.turnUsage)
-      : null;
-  const kvTitle = kv
-    ? [
-        kv.boundaryId ? t("Anchor {id}", { id: kv.boundaryId }) : null,
-        kv.anchorCount !== undefined
-          ? t("{count} anchors", { count: kv.anchorCount })
-          : null,
-        kv.tokPerS !== undefined ? `${kv.tokPerS.toFixed(1)} tok/s` : null,
-      ]
-        .filter((part): part is string => Boolean(part))
-        .join(" · ") || undefined
-    : undefined;
   return (
     <article
       data-timeline-entry={entry.id}
@@ -1105,21 +1060,10 @@ function DefaultEntry({
             onSelect={onSelectCitation}
           />
         ) : null}
-        {kv ||
-        onEditMessage ||
+        {onEditMessage ||
         (onSaveTemplate && entry.kind === "user") ||
         (onPinToNote && entry.kind === "assistant" && !running) ? (
           <div className={styles.messageActions}>
-            {kv ? (
-              <span className={styles.kvBadge} title={kvTitle}>
-                {kv.hitPercent !== null
-                  ? t("KV hit {percent}% · {tokens}", {
-                      percent: kv.hitPercent,
-                      tokens: kv.compactTokens,
-                    })
-                  : t("KV cache {tokens}", { tokens: kv.compactTokens })}
-              </span>
-            ) : null}
             {onEditMessage && (
               <button
                 type="button"

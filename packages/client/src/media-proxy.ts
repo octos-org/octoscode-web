@@ -4,6 +4,7 @@ export interface MediaCapabilities {
   asr: boolean;
   tts: boolean;
   voice_clone: boolean;
+  voice_duplex?: boolean;
   podcast: boolean;
   image: boolean;
   video?: boolean;
@@ -224,8 +225,11 @@ export interface VoiceDuplexHandlers {
     session_id: string;
     text: string;
   }) => void;
+  onDraftReset?: (text: string) => void;
+  onArchived?: (messages: number) => void;
+  onArchiveError?: (message: string) => void;
   onInterrupted?: () => void;
-  onError?: (message: string) => void;
+  onError?: (message: string, fatal: boolean) => void;
   onClose?: () => void;
 }
 
@@ -241,7 +245,7 @@ export interface VoiceDuplexSession {
   }) => void;
   sendAudioPcm16: (pcm16: Int16Array) => void;
   resetAudio: () => void;
-  bargeIn: () => void;
+  bargeIn: (playedChunks?: number) => void;
   commit: (text?: string) => void;
   close: () => void;
 }
@@ -294,6 +298,7 @@ export interface MediaProxyCommands {
   }) => VideoJobsSubscription;
   openVoiceSession: (
     handlers: VoiceDuplexHandlers,
+    signal?: AbortSignal,
   ) => Promise<VoiceDuplexSession>;
   deleteVideo: (id: string, signal?: AbortSignal) => Promise<void>;
   fetchMediaBlob: (handle: string, signal?: AbortSignal) => Promise<Blob>;
@@ -802,14 +807,22 @@ export function createMediaProxyCommands(options: {
       };
     },
 
-    openVoiceSession(handlers) {
+    openVoiceSession(handlers, signal) {
       return new Promise<VoiceDuplexSession>((resolve, reject) => {
+        signal?.throwIfAborted();
         const protos = wsProtocols();
         const ws = protos
           ? new WebSocket(wsApi("audio/voice/ws"), protos)
           : new WebSocket(wsApi("audio/voice/ws"));
         ws.binaryType = "arraybuffer";
         let opened = false;
+        let nextId = 0;
+        let currentId: number | undefined;
+        const abort = () => {
+          if (!opened) reject(signal?.reason);
+          ws.close();
+        };
+        signal?.addEventListener("abort", abort, { once: true });
 
         const sendJson = (payload: Record<string, unknown>) => {
           if (ws.readyState === WebSocket.OPEN) {
@@ -823,36 +836,30 @@ export function createMediaProxyCommands(options: {
           },
           sendAudioPcm16(pcm16) {
             if (ws.readyState === WebSocket.OPEN && pcm16.byteLength > 0) {
-              const copy = new Uint8Array(pcm16.byteLength);
-              copy.set(
-                new Uint8Array(
-                  pcm16.buffer,
-                  pcm16.byteOffset,
-                  pcm16.byteLength,
-                ),
-              );
-              ws.send(copy.buffer);
+              ws.send(pcm16.slice());
             }
           },
           resetAudio() {
             sendJson({ type: "voice.reset_audio" });
           },
-          bargeIn() {
-            sendJson({ type: "voice.barge_in" });
+          bargeIn(playedChunks = 0) {
+            if (currentId === undefined) return;
+            sendJson({
+              type: "voice.barge_in",
+              request_id: currentId,
+              played_chunks: playedChunks,
+            });
+            currentId = undefined;
           },
           commit(text) {
+            currentId = ++nextId;
             sendJson({
               type: "voice.commit",
+              request_id: currentId,
               ...(text ? { text } : {}),
             });
           },
-          close() {
-            try {
-              ws.close();
-            } catch {
-              // ignore close error
-            }
-          },
+          close: () => ws.close(),
         };
 
         ws.addEventListener("open", () => {
@@ -868,11 +875,15 @@ export function createMediaProxyCommands(options: {
           } catch {
             return;
           }
-          const kind = typeof msg.type === "string" ? msg.type : "";
+          if (signal?.aborted) return;
+          const { type: kind } = msg;
+          const turnId = typeof msg.turn_id === "string" ? msg.turn_id : "";
+          const sessionId =
+            typeof msg.session_id === "string" ? msg.session_id : "";
+          const text = typeof msg.text === "string" ? msg.text : "";
           if (kind === "voice.ready") {
             handlers.onReady?.({
-              session_id:
-                typeof msg.session_id === "string" ? msg.session_id : "",
+              session_id: sessionId,
               ...(typeof msg.workspace_root === "string" && msg.workspace_root
                 ? { workspace_root: msg.workspace_root }
                 : {}),
@@ -884,18 +895,40 @@ export function createMediaProxyCommands(options: {
                 ? { web_search: msg.web_search }
                 : {}),
             });
+          } else if (kind === "voice.archived") {
+            // Saving an interrupted turn may finish after the next commit.
+            if (typeof msg.messages === "number")
+              handlers.onArchived?.(msg.messages);
+          } else if (kind === "voice.archive_error") {
+            handlers.onArchiveError?.(
+              typeof msg.error === "string"
+                ? msg.error
+                : "Voice archive failed",
+            );
+          } else if (kind === "voice.error" && msg.fatal === true) {
+            handlers.onError?.(
+              typeof msg.error === "string"
+                ? msg.error
+                : "Voice configuration failed",
+              true,
+            );
+          } else if (kind === "voice.interrupted") {
+            if (msg.request_id === nextId) {
+              currentId = undefined;
+              handlers.onInterrupted?.();
+            }
+          } else if (currentId === undefined || msg.request_id !== currentId) {
+            return;
+          } else if (kind === "voice.draft_reset") {
+            handlers.onDraftReset?.(text);
           } else if (kind === "voice.state" && typeof msg.state === "string") {
             handlers.onState?.(msg.state, {
-              ...(typeof msg.session_id === "string"
-                ? { session_id: msg.session_id }
-                : {}),
-              ...(typeof msg.turn_id === "string"
-                ? { turn_id: msg.turn_id }
-                : {}),
+              ...(sessionId ? { session_id: sessionId } : {}),
+              ...(turnId ? { turn_id: turnId } : {}),
             });
           } else if (kind === "voice.transcript") {
             handlers.onTranscript?.({
-              text: typeof msg.text === "string" ? msg.text : "",
+              text,
               asr_ms: typeof msg.asr_ms === "number" ? msg.asr_ms : 0,
               ...(typeof msg.duration_sec === "number"
                 ? { duration_sec: msg.duration_sec }
@@ -903,12 +936,12 @@ export function createMediaProxyCommands(options: {
             });
           } else if (kind === "voice.assistant_delta") {
             handlers.onAssistantDelta?.({
-              turn_id: typeof msg.turn_id === "string" ? msg.turn_id : "",
+              turn_id: turnId,
               delta: typeof msg.delta === "string" ? msg.delta : "",
             });
           } else if (kind === "voice.tool") {
             handlers.onTool?.({
-              turn_id: typeof msg.turn_id === "string" ? msg.turn_id : "",
+              turn_id: turnId,
               name: typeof msg.name === "string" ? msg.name : "",
               status: typeof msg.status === "string" ? msg.status : "running",
             });
@@ -918,9 +951,9 @@ export function createMediaProxyCommands(options: {
             if (!b64) return;
             const bytes = decodeBase64Bytes(b64);
             handlers.onAudio?.({
-              turn_id: typeof msg.turn_id === "string" ? msg.turn_id : "",
+              turn_id: turnId,
               seq: typeof msg.seq === "number" ? msg.seq : 0,
-              text: typeof msg.text === "string" ? msg.text : "",
+              text,
               duration_sec:
                 typeof msg.duration_sec === "number" ? msg.duration_sec : 0,
               sample_rate:
@@ -929,16 +962,15 @@ export function createMediaProxyCommands(options: {
             });
           } else if (kind === "voice.turn_done") {
             handlers.onTurnDone?.({
-              turn_id: typeof msg.turn_id === "string" ? msg.turn_id : "",
-              session_id:
-                typeof msg.session_id === "string" ? msg.session_id : "",
-              text: typeof msg.text === "string" ? msg.text : "",
+              turn_id: turnId,
+              session_id: sessionId,
+              text,
             });
-          } else if (kind === "voice.interrupted") {
-            handlers.onInterrupted?.();
           } else if (kind === "voice.error") {
+            currentId = undefined;
             handlers.onError?.(
               typeof msg.error === "string" ? msg.error : "Voice stream error",
+              false,
             );
           }
         });
@@ -947,11 +979,12 @@ export function createMediaProxyCommands(options: {
           if (!opened) {
             reject(new Error("Voice WebSocket connection failed"));
           } else {
-            handlers.onError?.("Voice WebSocket connection error");
+            handlers.onError?.("Voice WebSocket connection error", true);
           }
         });
 
         ws.addEventListener("close", () => {
+          signal?.removeEventListener("abort", abort);
           if (!opened) {
             reject(new Error("Voice WebSocket closed before opening"));
           } else {

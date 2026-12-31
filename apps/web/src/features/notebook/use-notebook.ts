@@ -9,6 +9,9 @@ import {
 import {
   isRecord,
   NOTEBOOK_EVENTS,
+  NOTEBOOK_METHODS,
+  OctosUiProtocolError,
+  supportsFeature,
   supportsNotebook,
   type CitationRef,
   type GroundingMode,
@@ -124,6 +127,7 @@ export interface ScannedPdfPending {
 
 export interface UseNotebookOptions {
   client: OctosUiClient | null;
+  connected: boolean;
   sessionId: string | null;
   capabilities: UiProtocolCapabilities | undefined;
   sessionWorkMode: "chat" | "code" | "notebook" | undefined;
@@ -212,6 +216,7 @@ export interface NotebookController {
   removeSource: (sourceId: string) => Promise<void>;
   saveNote: (input: {
     noteId?: string;
+    ifUpdatedAt?: string;
     entryId?: string;
     title: string;
     contentMarkdown: string;
@@ -238,15 +243,14 @@ function upsertSourceById(
 
 export function useNotebook({
   client,
+  connected,
   sessionId,
   capabilities,
   sessionWorkMode,
   canWrite,
   uploadFile,
 }: UseNotebookOptions): NotebookController {
-  const available = Boolean(
-    client && sessionId && supportsNotebook(capabilities),
-  );
+  const available = Boolean(sessionId && supportsNotebook(capabilities));
   const [sources, setSources] = useState<NotebookSourceRecord[]>([]);
   const [notes, setNotes] = useState<NotebookNoteRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -308,7 +312,8 @@ export function useNotebook({
   const isVisible = useCallback(() => visible.current === view, [view]);
 
   const refresh = useCallback(async () => {
-    if (!available || !client || !sessionId || !isVisible()) return;
+    if (!connected || !available || !client || !sessionId || !isVisible())
+      return;
     const epoch = ++refreshEpoch.current;
     setLoading(true);
     try {
@@ -326,14 +331,19 @@ export function useNotebook({
     } finally {
       if (epoch === refreshEpoch.current) setLoading(false);
     }
-  }, [available, client, sessionId, isVisible]);
+  }, [connected, available, client, sessionId, isVisible]);
 
   useLayoutEffect(() => {
+    // A new pooled client can exist before authentication and session/open.
+    // Keep the editor mounted while offline and refresh after the resume.
+    const suspended =
+      !connected && available && view.sessionId === visible.current.sessionId;
     visible.current = view;
     refreshEpoch.current += 1;
     searchEpoch.current += 1;
     setBusyCount(0);
     setLoading(false);
+    if (suspended) return;
     setSourceComposerIntent(null);
     setSources([]);
     setNotes([]);
@@ -349,7 +359,7 @@ export function useNotebook({
     setError(null);
     if (!available) return;
     void refresh();
-  }, [available, view, refresh]);
+  }, [connected, available, view, refresh]);
 
   useEffect(() => {
     if (!available || !client || !sessionId) return;
@@ -469,13 +479,24 @@ export function useNotebook({
         if (isVisible()) onVisible?.(result);
         return result;
       } catch (reason) {
-        if (isVisible()) setError(errorMessage(reason));
+        if (!isVisible()) return null;
+        if (
+          reason instanceof OctosUiProtocolError &&
+          reason.method === NOTEBOOK_METHODS.NOTE_UPSERT &&
+          reason.code === -32004
+        ) {
+          // A concurrent save beat its notification. Reconcile the editor
+          // with that version without replacing its draft or retrying a write.
+          await refresh();
+        } else {
+          setError(errorMessage(reason));
+        }
         return null;
       } finally {
         if (foreground && isVisible()) setBusyCount((n) => n - 1);
       }
     },
-    [available, canWrite, client, sessionId, isVisible],
+    [available, canWrite, client, sessionId, isVisible, refresh],
   );
 
   const openCitation = useCallback(
@@ -853,6 +874,10 @@ export function useNotebook({
         async (commands) => {
           const saved = await commands.upsertNote({
             ...(input.noteId ? { note_id: input.noteId } : {}),
+            ...(input.ifUpdatedAt &&
+            supportsFeature(capabilities, "notebook.note_if_unchanged.v1")
+              ? { if_updated_at: input.ifUpdatedAt }
+              : {}),
             title: input.title,
             content_markdown: input.contentMarkdown,
             ...(input.citations?.length ? { citations: input.citations } : {}),
@@ -875,7 +900,7 @@ export function useNotebook({
         },
       );
     },
-    [withBusy],
+    [capabilities, withBusy],
   );
 
   const deleteNote = useCallback(

@@ -1376,40 +1376,60 @@ export function createQueueBackedTurnController(options: {
     const serverTurn = hydrated.turns?.find(
       (turn) => turn.turn_id === snapshot.active?.turnId,
     );
+    const latestHydratedTurn = hydrated.turns?.at(-1);
+    const matchedPersistedTerminal =
+      !serverTurn &&
+      !serverActive &&
+      latestHydratedTurn &&
+      isTurnLifecycleState(latestHydratedTurn.state) &&
+      latestHydratedTurn.state !== "active" &&
+      latestHydratedTurn.state !== "interrupting" &&
+      latestHydratedTurn.state !== "unknown" &&
+      Boolean(snapshot.active.text.trim()) &&
+      (hydrated.messages ?? []).some(
+        (msg) =>
+          msg.role === "user" &&
+          msg.turn_id === latestHydratedTurn.turn_id &&
+          msg.content.trim() === snapshot.active!.text.trim(),
+      )
+        ? latestHydratedTurn
+        : undefined;
+    const resolvedServerTurn = serverTurn ?? matchedPersistedTerminal;
     // Absence is not proof that a just-dispatched start was rejected: hydrate
     // and the RPC can cross in flight. Preserve its authority so a later
     // rejection can still settle the local queue. Any explicit server state
     // supersedes that request completion.
     if (
-      serverTurn &&
-      isTurnLifecycleState(serverTurn.state) &&
-      serverTurn.state !== "unknown"
+      resolvedServerTurn &&
+      isTurnLifecycleState(resolvedServerTurn.state) &&
+      resolvedServerTurn.state !== "unknown"
     ) {
-      attemptedTurns.add(serverTurn.turn_id);
+      attemptedTurns.add(resolvedServerTurn.turn_id);
       startRequests.invalidate();
       if (locallyStartedTurn?.turnId === snapshot.active.turnId) {
         acceptLocalDispatch(
           snapshot.active.turnId,
-          serverTurn.state === "completed"
+          resolvedServerTurn.state === "completed"
             ? "completed"
-            : serverTurn.state === "active" ||
-                serverTurn.state === "interrupting"
+            : resolvedServerTurn.state === "active" ||
+                resolvedServerTurn.state === "interrupting"
               ? "running"
               : "failed",
         );
       }
     }
     if (
-      serverTurn &&
-      isTurnLifecycleState(serverTurn.state) &&
-      serverTurn.state !== "active" &&
-      serverTurn.state !== "interrupting" &&
-      serverTurn.state !== "unknown"
+      resolvedServerTurn &&
+      isTurnLifecycleState(resolvedServerTurn.state) &&
+      resolvedServerTurn.state !== "active" &&
+      resolvedServerTurn.state !== "interrupting" &&
+      resolvedServerTurn.state !== "unknown"
     ) {
       if (acceptedOwner?.turnId === snapshot.active.turnId) {
         acceptedOwner = {
           ...acceptedOwner,
-          state: serverTurn.state === "completed" ? "completed" : "failed",
+          state:
+            resolvedServerTurn.state === "completed" ? "completed" : "failed",
         };
       }
       const transition = queueOf().settle(snapshot.active.turnId);
@@ -1427,9 +1447,9 @@ export function createQueueBackedTurnController(options: {
     // Hydrate can omit a received turn after registry/ledger loss. A later
     // snapshot is not proof it never ran, even when the start ACK timed out.
     if (
-      !serverTurn ||
-      serverTurn.state === "unknown" ||
-      !isTurnLifecycleState(serverTurn.state)
+      !resolvedServerTurn ||
+      resolvedServerTurn.state === "unknown" ||
+      !isTurnLifecycleState(resolvedServerTurn.state)
     ) {
       void retryTurnRecovery();
     }

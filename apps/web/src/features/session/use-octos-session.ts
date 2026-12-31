@@ -411,6 +411,8 @@ export interface OctosSessionRuntime {
    */
   protocol: {
     client: OctosUiClient | null;
+    /** Local editor state follows the selected session across transport reconnects. */
+    sessionScopeKey: string | undefined;
     authorityKey: string;
     sessionId: string;
     profileId: string;
@@ -893,6 +895,8 @@ export function useOctosSession({
   // Capture the rendered owner. Interaction callbacks and draft edits must not
   // look up a newly selected Session after the user's original click.
   const viewRecord = recordManager.selected();
+  const sessionScopeKey =
+    viewRecord && sessionRuntimeScopeKey(viewRecord.scope);
   const viewAuthority = viewRecord?.runtime.currentAuthority();
   const viewEpoch = authEpochRef.current;
   const viewDraft = viewRecord ? composerDrafts.get(viewRecord) : null;
@@ -912,6 +916,11 @@ export function useOctosSession({
     viewRecord.payload &&
     viewRecord.runtime.isSuspended(),
   );
+  // A detached record keeps its own cursor, but it cannot see a failed
+  // handshake or schedule retries. Those belong to the shared transport.
+  const transport = viewSuspended
+    ? serverConnection.snapshot
+    : connectionSnapshot;
   const interactionLedger = viewRecord?.interactions ?? null;
   const interactionSnapshot = useSyncExternalStore(
     interactionLedger?.subscribe ?? subscribeNone,
@@ -2237,16 +2246,24 @@ export function useOctosSession({
     connection: {
       status: connectionSnapshot.status,
       closed: viewRecord?.closed ?? false,
-      error: connectionSnapshot.error,
+      error: transport.error,
       opened:
         connectionSnapshot.session?.opened ??
         (viewRecord?.closed || viewSuspended
           ? (viewRecord?.payload?.opened ?? null)
           : null),
       recovery: viewSuspended
-        ? { ...connectionSnapshot.recovery, phase: "reconnecting" }
+        ? {
+            ...connectionSnapshot.recovery,
+            ...transport.recovery,
+            sessionId: connectionSnapshot.recovery.sessionId,
+            phase:
+              transport.phase === "authenticated"
+                ? "hydrating"
+                : "reconnecting",
+          }
         : connectionSnapshot.recovery,
-      diagnostics: connectionSnapshot.diagnostics,
+      diagnostics: transport.diagnostics,
       capabilities:
         connectionSnapshot.session?.capabilities ??
         connectionSnapshot.serverCapabilities,
@@ -2450,10 +2467,11 @@ export function useOctosSession({
     },
     protocol: {
       client: currentClient(),
+      sessionScopeKey: sessionScopeKey ?? undefined,
       authorityKey: (() => {
         const authority = currentAuthority();
-        return viewRecord
-          ? `${authority?.generation ?? 0}:${sessionRuntimeScopeKey(viewRecord.scope)}`
+        return sessionScopeKey
+          ? `${authority?.generation ?? 0}:${sessionScopeKey}`
           : `${authEpochRef.current}:${authority?.generation ?? 0}:${authority?.sessionId ?? ""}:${authority?.profileId ?? ""}`;
       })(),
       sessionId: currentSessionId(),

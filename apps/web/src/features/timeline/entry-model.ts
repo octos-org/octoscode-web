@@ -90,6 +90,8 @@ export interface TimelineEntry {
   /** Durable turn timing from session/hydrate, independent of tool card time. */
   turnStartedAtMs?: number;
   turnEndedAtMs?: number;
+  /** Server reported live model/tool activity on this running turn before hydrate. */
+  turnHasModelActivity?: boolean;
   /** First-seen wall-clock for a streamed block (duration in fold headers). */
   startedAtMs?: number;
   /** Latest stream time while running; final time once settled. */

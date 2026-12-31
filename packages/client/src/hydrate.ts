@@ -129,19 +129,129 @@ export function parseSessionHydrateResult(
       });
     }
     const turnState = isRecord(value.turn_state) ? value.turn_state : null;
-    const turns: HydratedTurn[] =
+    const activeTurnId =
       turnState?.running === true &&
       typeof turnState.active_turn_id === "string"
-        ? [
-            {
-              turn_id: turnState.active_turn_id,
-              state: "active",
-              ...(typeof turnState.started_at === "string"
-                ? { started_at: turnState.started_at }
+        ? turnState.active_turn_id
+        : null;
+    const turnsById = new Map<string, HydratedTurn>();
+    for (const msg of messages) {
+      const tid = msg.turn_id;
+      if (!tid) continue;
+      const prev = turnsById.get(tid);
+      if (msg.role === "user") {
+        if (!prev) {
+          turnsById.set(tid, {
+            turn_id: tid,
+            state: tid === activeTurnId ? "active" : "interrupted",
+            started_at: msg.persisted_at,
+          });
+        }
+      } else if (msg.role === "assistant") {
+        turnsById.set(tid, {
+          ...(prev ?? { turn_id: tid }),
+          turn_id: tid,
+          state: tid === activeTurnId ? "active" : "completed",
+          completed_at: msg.persisted_at,
+          completed_at_durable: true,
+        });
+      } else if (msg.role === "error") {
+        turnsById.set(tid, {
+          ...(prev ?? { turn_id: tid }),
+          turn_id: tid,
+          state: tid === activeTurnId ? "active" : "errored",
+          completed_at: msg.persisted_at,
+          completed_at_durable: true,
+        });
+      }
+    }
+    if (activeTurnId) {
+      const prev = turnsById.get(activeTurnId);
+      turnsById.delete(activeTurnId);
+      turnsById.set(activeTurnId, {
+        ...(prev ?? { turn_id: activeTurnId }),
+        turn_id: activeTurnId,
+        state: "active",
+        ...(typeof turnState?.started_at === "string"
+          ? { started_at: turnState.started_at }
+          : {}),
+        ...(turnState?.has_model_activity === true
+          ? { has_model_activity: true }
+          : {}),
+      });
+    }
+    const turns: HydratedTurn[] = [...turnsById.values()];
+    const replayedToolEnvelopes: ProjectionEnvelopeV2[] = [];
+    if (activeTurnId && Array.isArray(turnState?.active_tools)) {
+      let synthSeq = 1;
+      for (const rawTool of turnState.active_tools) {
+        if (
+          !isRecord(rawTool) ||
+          typeof rawTool.tool_call_id !== "string" ||
+          !rawTool.tool_call_id.trim() ||
+          typeof rawTool.name !== "string" ||
+          !rawTool.name.trim()
+        ) {
+          continue;
+        }
+        const toolCallId = rawTool.tool_call_id;
+        replayedToolEnvelopes.push({
+          session_id: sessionId,
+          thread_id: activeTurnId,
+          seq: synthSeq++,
+          turn_id: activeTurnId,
+          payload: {
+            type: "tool_start",
+            data: {
+              tool_call_id: toolCallId,
+              name: rawTool.name,
+              ...(typeof rawTool.arguments_preview === "string"
+                ? { arguments_preview: rawTool.arguments_preview }
                 : {}),
             },
-          ]
-        : [];
+          },
+        });
+        if (
+          rawTool.status === "running" &&
+          typeof rawTool.latest_progress === "string" &&
+          rawTool.latest_progress.length > 0
+        ) {
+          replayedToolEnvelopes.push({
+            session_id: sessionId,
+            thread_id: activeTurnId,
+            seq: synthSeq++,
+            turn_id: activeTurnId,
+            payload: {
+              type: "tool_progress",
+              data: {
+                tool_call_id: toolCallId,
+                message: rawTool.latest_progress,
+              },
+            },
+          });
+        } else if (
+          rawTool.status === "complete" ||
+          rawTool.status === "error"
+        ) {
+          replayedToolEnvelopes.push({
+            session_id: sessionId,
+            thread_id: activeTurnId,
+            seq: synthSeq++,
+            turn_id: activeTurnId,
+            payload: {
+              type: "tool_end",
+              data: {
+                tool_call_id: toolCallId,
+                status: rawTool.status,
+                ...(typeof rawTool.output_preview === "string"
+                  ? { output_preview: rawTool.output_preview }
+                  : {}),
+              },
+            },
+          });
+        }
+      }
+    }
     const pendingApprovals = Array.isArray(turnState?.pending_approvals)
       ? turnState.pending_approvals.map(
           (entry) =>
@@ -168,6 +278,9 @@ export function parseSessionHydrateResult(
       },
       messages,
       turns,
+      ...(replayedToolEnvelopes.length
+        ? { replayed_tool_envelopes: replayedToolEnvelopes }
+        : {}),
       pending_approvals: pendingApprovals,
       pending_questions: pendingQuestions,
     };

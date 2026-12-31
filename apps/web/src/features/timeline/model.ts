@@ -522,6 +522,9 @@ export function withHydratedTurnTiming(
         : {}),
       ...(Number.isFinite(startedAtMs) ? { turnStartedAtMs: startedAtMs } : {}),
       ...(Number.isFinite(endedAtMs) ? { turnEndedAtMs: endedAtMs } : {}),
+      ...(turn.has_model_activity === true
+        ? { turnHasModelActivity: true }
+        : {}),
     };
   });
 }
@@ -690,7 +693,7 @@ export function foldNotification(
       });
     }
     case CORE_UI_METHODS.TOOL_PROGRESS:
-      return progressTool(entries, toolEntryId(turnId, params.tool_call_id), {
+      return progressTool(entries, turnId, params.tool_call_id, {
         body: typeof params.message === "string" ? params.message : undefined,
       });
     case CORE_UI_METHODS.TOOL_COMPLETED:
@@ -886,7 +889,7 @@ function foldProjection(
       });
     }
     case "tool_progress":
-      return progressTool(entries, toolEntryId(turnId, data.tool_call_id), {
+      return progressTool(entries, turnId, data.tool_call_id, {
         body: typeof data.message === "string" ? data.message : "",
       });
     case "tool_end": {
@@ -1250,16 +1253,37 @@ function startTool(
 
 function progressTool(
   entries: readonly TimelineEntry[],
-  id: string,
+  turnId: string,
+  toolCallId: unknown,
   patch: { body?: string | undefined },
 ): TimelineEntry[] {
+  const id = toolEntryId(turnId, toolCallId);
   const existing = entries.find((entry) => entry.id === id);
   if (existing?.toolSettled) {
     return entries.slice();
   }
+  if (!existing) {
+    // Reconnecting mid-tool can deliver tool/progress without an earlier
+    // tool/started in this client's timeline; materialize the live tool card
+    // instead of silently dropping progress updates.
+    if (typeof toolCallId !== "string" || !toolCallId.trim()) {
+      return entries.slice();
+    }
+    const background = hasTerminal(entries, turnId);
+    return upsert(entries, {
+      id,
+      kind: "tool",
+      title: "Working step",
+      body: patch.body ?? "",
+      status: background ? "info" : "running",
+      ...(background ? { statusLabel: "Background" } : {}),
+      turnId,
+      startedAtMs: Date.now(),
+    });
+  }
   return patchEntry(entries, id, {
     ...patch,
-    ...(existing?.turnId && hasTerminal(entries, existing.turnId)
+    ...(existing.turnId && hasTerminal(entries, existing.turnId)
       ? { status: "info", statusLabel: "Background" }
       : {}),
   });

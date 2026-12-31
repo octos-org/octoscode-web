@@ -252,16 +252,6 @@ export function LiveTurnStage({
               <span key={value}>{value}</span>
             ))}
           </span>
-          {!failedTurn && model.retriedCount > 0 ? (
-            <span className={styles.statusNote}>
-              {t(
-                model.retriedCount === 1
-                  ? "1 failed step repeated successfully"
-                  : "{count} failed steps repeated successfully",
-                { count: model.retriedCount },
-              )}
-            </span>
-          ) : null}
           {failureCount > 0 ? (
             <span className={styles.statusNote} data-tone="error">
               {t(
