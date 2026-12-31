@@ -649,8 +649,8 @@ export function VoiceCallView({
     }
     if (avatarState === "connecting") {
       return zh
-        ? "正在加载纯 Rust WASM AEC3 引擎…"
-        : "Loading WASM AEC3 engine…";
+        ? "正在连接麦克风与实时语音…"
+        : "Connecting microphone & voice…";
     }
     if (avatarState === "transcribing") {
       return zh ? "正在听写你的语音…" : "Transcribing speech…";

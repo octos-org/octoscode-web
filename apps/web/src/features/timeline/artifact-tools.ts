@@ -200,7 +200,8 @@ function autoPreviewPriority(path: string): number {
   const ext = artifactFileExtension(path);
   if (!ext) return 0;
   if (ext === "html" || ext === "htm" || ext === "pptx") return 5;
-  if (ext === "md" || ext === "markdown") return 4;
+  if (ext === "md" || ext === "markdown" || ext === "docx" || ext === "xlsx")
+    return 4;
   if (ext === "pdf" || ext === "svg") return 3;
   if (
     ext === "png" ||

@@ -184,11 +184,13 @@ const policies = [
   ...effectiveNginx.matchAll(/add_header Content-Security-Policy "([^"]+)"/g),
 ].map((match) => match[1]);
 const workerLocation = locationBlocks.find((block) =>
-  block.startsWith("location ~ ^/assets/(ocr|deck|aec3)-[0-9a-f]+/ {"),
+  block.startsWith(
+    "location ~ ^/assets/(ocr|deck|grid|word|aec3)-[0-9a-f]+/ {",
+  ),
 );
 assert(
   workerLocation,
-  "nginx needs the OCR, DeckCraft, and AEC3 worker location",
+  "nginx needs the OCR, DeckCraft, GridCraft, WordCraft, and AEC3 worker location",
 );
 const pagePolicy = policies[0];
 assert(
@@ -207,7 +209,7 @@ assert(
   "nginx must compress the workers' WebAssembly",
 );
 const staticDirectories = (await readdir(resolve(dist, "assets"))).filter(
-  (name) => /^(?:ocr|deck|aec3|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
+  (name) => /^(?:ocr|deck|grid|word|aec3|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
 );
 for (const [group, files] of Object.entries({
   aec3: ["aec3-worklet.js", "sonora_wasm.wasm.gz", "NOTICE.txt"],
@@ -221,6 +223,8 @@ for (const [group, files] of Object.entries({
     "NotoSansSC-Regular.ttf",
     "NOTICE.txt",
   ],
+  grid: ["worker.js", "grid.js", "grid_bg.wasm", "NOTICE.txt"],
+  word: ["worker.js", "word.js", "word_bg.wasm", "NOTICE.txt"],
   ocr: [
     "worker.min.js",
     "probe.js",
@@ -399,9 +403,21 @@ const deckDirectory = resolve(
   "assets",
   staticDirectories.find((name) => name.startsWith("deck-")),
 );
+const gridDirectory = resolve(
+  dist,
+  "assets",
+  staticDirectories.find((name) => name.startsWith("grid-")),
+);
+const wordDirectory = resolve(
+  dist,
+  "assets",
+  staticDirectories.find((name) => name.startsWith("word-")),
+);
 const assetsDirectory = resolve(dist, "assets");
 let releaseBytes = 0;
 let deckBytes = 0;
+let gridBytes = 0;
+let wordBytes = 0;
 let mermaidBytes = 0;
 for (const entry of await readdir(dist, {
   recursive: true,
@@ -411,6 +427,8 @@ for (const entry of await readdir(dist, {
   const bytes = (await stat(resolve(entry.parentPath, entry.name))).size;
   releaseBytes += bytes;
   if (entry.parentPath === deckDirectory) deckBytes += bytes;
+  if (entry.parentPath === gridDirectory) gridBytes += bytes;
+  if (entry.parentPath === wordDirectory) wordBytes += bytes;
   if (
     entry.parentPath === assetsDirectory &&
     /^MermaidBlock-[A-Za-z0-9_-]{8}\.(?:js|css)$/.test(entry.name)
@@ -423,15 +441,17 @@ for (const entry of await readdir(dist, {
 assertSizeBudget("Initial JavaScript", initialJavaScriptBytes, 299_358);
 assertSizeBudget("Initial CSS", initialCssBytes, 27_348);
 assertSizeBudget(
-  "Web excluding DeckCraft and Mermaid",
-  releaseBytes - deckBytes - mermaidBytes,
+  "Web excluding Craft workers and Mermaid",
+  releaseBytes - deckBytes - gridBytes - wordBytes - mermaidBytes,
   17_344_257,
 );
 assertSizeBudget("DeckCraft worker and fonts", deckBytes, 8_876_531);
+assertSizeBudget("GridCraft worker", gridBytes, 4_827_915);
+assertSizeBudget("WordCraft worker", wordBytes, 22_023_585);
 assertSizeBudget("Mermaid diagram renderer", mermaidBytes, 1_610_700);
 
 process.stdout.write(
-  `Verified deployment contract (${releaseBytes} B total, ${deckBytes} B DeckCraft, ${mermaidBytes} B Mermaid, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
+  `Verified deployment contract (${releaseBytes} B total, ${deckBytes} B DeckCraft, ${gridBytes} B GridCraft, ${wordBytes} B WordCraft, ${mermaidBytes} B Mermaid, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
 );
 
 function assert(condition, message) {

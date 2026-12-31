@@ -4,7 +4,8 @@ import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./DocumentFullscreenModal.module.css";
 
-export type FullscreenDocumentKind = "markdown" | "pdf" | "html";
+export type FullscreenDocumentKind =
+  "markdown" | "pdf" | "html" | "xlsx" | "docx";
 
 export interface DocumentFullscreenModalProps {
   /** Display name / title shown in the top bar. */

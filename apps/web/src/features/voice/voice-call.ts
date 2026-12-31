@@ -86,6 +86,13 @@ export class VoiceCall {
   ) {
     const { signal } = this.#lifetime;
     try {
+      // Create and unlock AudioContext synchronously inside the user click gesture
+      // BEFORE awaiting getUserMedia(), otherwise Chrome/Safari autoplay policy can
+      // leave ctx.resume() permanently suspended once the gesture expires.
+      const ctx = new AudioContext({ latencyHint: "interactive" });
+      this.#ctx = ctx;
+      const resumePromise = ctx.resume();
+
       // AEC3 handles echo cancellation and gain in the worklet.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -108,9 +115,7 @@ export class VoiceCall {
           { signal },
         );
       }
-      const ctx = new AudioContext({ latencyHint: "interactive" });
-      this.#ctx = ctx;
-      await ctx.resume();
+      await resumePromise;
       signal.throwIfAborted();
       this.#chimes = createThinkingChimes(() => ctx, this.#settings.chimes);
       const engine = await createAec3AudioEngine(ctx, stream, {

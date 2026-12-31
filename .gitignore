@@ -1,5 +1,7 @@
 node_modules/
 /apps/web/deckcraft/target/
+/apps/web/gridcraft/target/
+/apps/web/wordcraft/target/
 dist/
 coverage/
 .DS_Store

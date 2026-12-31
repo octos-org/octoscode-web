@@ -78,6 +78,8 @@ export function formatTypeLabel(
     case "text":
       return { key: "Text" };
     case "pptx":
+    case "xlsx":
+    case "docx":
     case "designcraft":
     case "unsupported":
       return ext

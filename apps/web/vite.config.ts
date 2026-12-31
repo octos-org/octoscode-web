@@ -51,6 +51,10 @@ const packageFile = (name: string, file: string) =>
 // deck: DeckCraft and its fonts load together on Play, in a dedicated worker.
 const deckAsset = (file: string) =>
   join(import.meta.dirname, "deckcraft", file);
+const gridAsset = (file: string) =>
+  join(import.meta.dirname, "gridcraft", file);
+const wordAsset = (file: string) =>
+  join(import.meta.dirname, "wordcraft", file);
 const aec3Asset = (file: string) => join(import.meta.dirname, "aec3", file);
 
 const STATIC_ASSET_GROUPS = {
@@ -66,6 +70,18 @@ const STATIC_ASSET_GROUPS = {
     "deck_bg.wasm": deckAsset("pkg/deck_bg.wasm"),
     "Inter-400.ttf": deckAsset("fonts/Inter-400.ttf"),
     "NotoSansSC-Regular.ttf": deckAsset("fonts/NotoSansSC-Regular.ttf"),
+  },
+  grid: {
+    "worker.js": gridAsset("worker.js"),
+    "NOTICE.txt": gridAsset("NOTICE.txt"),
+    "grid.js": gridAsset("pkg/grid.js"),
+    "grid_bg.wasm": gridAsset("pkg/grid_bg.wasm"),
+  },
+  word: {
+    "worker.js": wordAsset("worker.js"),
+    "NOTICE.txt": wordAsset("NOTICE.txt"),
+    "word.js": wordAsset("pkg/word.js"),
+    "word_bg.wasm": wordAsset("pkg/word_bg.wasm"),
   },
   pdfjs: {
     "jbig2_nowasm_fallback.js": packageFile(
