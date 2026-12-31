@@ -36,9 +36,8 @@ test("desktop handoff lets a fresh phone approve work without entering folders",
   const approval = desktop.getByRole("dialog", { name: "Run product checks?" });
   await expect(approval).toBeVisible();
   await desktop
-    .getByRole("button", { name: "More actions", exact: true })
+    .getByRole("button", { name: "Continue on phone", exact: true })
     .click();
-  await desktop.getByRole("menuitem", { name: "Continue on phone" }).click();
   const handoff = desktop.getByRole("dialog", { name: "Continue on phone" });
   await desktop
     .context()

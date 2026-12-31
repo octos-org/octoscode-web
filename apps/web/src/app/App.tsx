@@ -7978,11 +7978,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         ? activeWorkspaceName
                         : t("Conversation")
                   }
-                  // The menu keeps Help accessible when the header is narrow.
-                  onForkConversation={
-                    forkHistoryAvailable ? () => openHistory("fork") : undefined
+                  // Keep Help in the overflow menu only on narrow layouts where
+                  // the header hides its standalone Help button.
+                  onOpenHelp={
+                    compact ? () => setShortcutHelpOpen(true) : undefined
                   }
-                  onOpenHelp={() => setShortcutHelpOpen(true)}
                   triggerClassName={
                     compact
                       ? (productStyles.compactReview ?? "")
@@ -8298,6 +8298,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                   : undefined
                               }
                               pinnedEntryIds={notebook.pinnedEntryIds}
+                              onForkConversation={
+                                forkHistoryAvailable
+                                  ? () => openHistory("fork")
+                                  : undefined
+                              }
                               onPinToNote={
                                 notebook.available && notebook.canWrite
                                   ? (entry) => {

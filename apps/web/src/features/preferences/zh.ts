@@ -3514,6 +3514,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Showing source (diagram unavailable)": "无法渲染图表，已显示源码",
   "Download SVG": "下载 SVG",
   "Reset zoom": "重置缩放",
+  "Copy reply": "复制回复",
+  "Saved to notes": "已存为笔记",
 };
 
 export default catalog;

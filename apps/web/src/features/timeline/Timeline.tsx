@@ -20,7 +20,16 @@ import { CitationContext } from "../notebook/citation-context.ts";
 import { CitationStrip } from "../notebook/CitationStrip.tsx";
 import { ReplyCodeMode } from "../markdown/reply-code-mode.ts";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
-import { CheckIcon, ChevronDownIcon, FileIcon } from "../../ui/Icon.tsx";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  FileIcon,
+  GitForkIcon,
+  PencilIcon,
+  StarIcon,
+  StickyNoteIcon,
+} from "../../ui/Icon.tsx";
 import styles from "./Timeline.module.css";
 import type { RecoveryPrompt, TimelineEntry } from "./entry-model.ts";
 import { toolKind, type ToolKind } from "./tool-kind.ts";
@@ -116,6 +125,7 @@ interface TimelineProps {
     | undefined;
   onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
   pinnedEntryIds?: ReadonlySet<string> | undefined;
+  onForkConversation?: (() => void) | undefined;
 }
 
 export interface TurnUndoSlot {
@@ -156,6 +166,7 @@ export const Timeline = memo(function Timeline({
   onSelectCitation,
   onPinToNote,
   pinnedEntryIds,
+  onForkConversation,
 }: TimelineProps) {
   const t = useUiText();
   // An assistant row with no text still renders when it delivers files (a
@@ -453,6 +464,7 @@ export const Timeline = memo(function Timeline({
               onSelectCitation={onSelectCitation}
               onPinToNote={onPinToNote}
               pinnedToNote={Boolean(pinnedEntryIds?.has(item.entry.id))}
+              onForkConversation={onForkConversation}
               compareVersions={compareVersions}
               expanded={entryExpanded(folds, item.entry.id)}
               onToggleFold={toggleFold}
@@ -489,6 +501,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
   onSelectCitation,
   onPinToNote,
   pinnedToNote = false,
+  onForkConversation,
   compareVersions,
   entry,
   highlighted = false,
@@ -506,6 +519,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
     | undefined;
   onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
   pinnedToNote?: boolean;
+  onForkConversation?: (() => void) | undefined;
   compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
@@ -542,6 +556,7 @@ const TimelineEntryView = memo(function TimelineEntryView({
           onSelectCitation={onSelectCitation}
           onPinToNote={onPinToNote}
           pinnedToNote={pinnedToNote}
+          onForkConversation={onForkConversation}
           compareVersions={compareVersions}
           entry={entry}
           highlighted={highlighted}
@@ -909,6 +924,7 @@ function DefaultEntry({
   onSelectCitation,
   onPinToNote,
   pinnedToNote = false,
+  onForkConversation,
   compareVersions,
   entry,
   highlighted = false,
@@ -923,6 +939,7 @@ function DefaultEntry({
     | undefined;
   onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
   pinnedToNote?: boolean;
+  onForkConversation?: (() => void) | undefined;
   compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
@@ -931,9 +948,25 @@ function DefaultEntry({
   onSetFold: (id: string, open: boolean) => void;
 }) {
   const t = useUiText();
+  const [copiedReply, setCopiedReply] = useState(false);
   const running = entry.status === "running";
   const plan = entry.kind === "assistant" ? parseTextPlan(entry.body) : null;
   const markdown = plan ? streamingSafe(plan.rest, running) : entry.body;
+  const canCopyReply =
+    entry.kind === "assistant" && !running && markdown.trim().length > 0;
+  const showUserActions =
+    entry.kind === "user" && Boolean(onEditMessage || onSaveTemplate);
+  const showAssistantActions =
+    entry.kind === "assistant" &&
+    !running &&
+    Boolean(canCopyReply || onPinToNote || onForkConversation);
+  const copyReply = () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(markdown).then(() => {
+      setCopiedReply(true);
+      window.setTimeout(() => setCopiedReply(false), 1600);
+    });
+  };
   const terminalNotice =
     entry.kind === "system" &&
     (entry.latestTurnOutcome === "interrupted" ||
@@ -1060,36 +1093,77 @@ function DefaultEntry({
             onSelect={onSelectCitation}
           />
         ) : null}
-        {onEditMessage ||
-        (onSaveTemplate && entry.kind === "user") ||
-        (onPinToNote && entry.kind === "assistant" && !running) ? (
-          <div className={styles.messageActions}>
-            {onEditMessage && (
+        {showUserActions || showAssistantActions ? (
+          <div
+            className={`${styles.messageActions}${showAssistantActions ? ` ${styles.messageActionsAssistant}` : ""}`}
+          >
+            {onEditMessage && entry.kind === "user" ? (
               <button
                 type="button"
-                className={styles.editMessage}
+                className={styles.messageIconAction}
+                aria-label={t("Edit and resend")}
+                data-tip={t("Edit and resend")}
+                data-tip-side="top"
                 onClick={() => onEditMessage(entry)}
               >
-                {t("Edit and resend")}
+                <PencilIcon size={14} />
               </button>
-            )}
+            ) : null}
             {onSaveTemplate && entry.kind === "user" ? (
               <button
                 type="button"
-                className={styles.editMessage}
+                className={styles.messageIconAction}
+                aria-label={t("Save as my template")}
+                data-tip={t("Save as my template")}
+                data-tip-side="top"
                 onClick={() => onSaveTemplate(entry)}
               >
-                {t("Save as my template")}
+                <StarIcon size={14} />
+              </button>
+            ) : null}
+            {canCopyReply ? (
+              <button
+                type="button"
+                className={`${styles.messageIconAction}${copiedReply ? ` ${styles.messageIconActionDone}` : ""}`}
+                aria-label={copiedReply ? t("Copied") : t("Copy reply")}
+                data-tip={copiedReply ? t("Copied") : t("Copy reply")}
+                data-tip-side="top"
+                onClick={copyReply}
+              >
+                {copiedReply ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
               </button>
             ) : null}
             {onPinToNote && entry.kind === "assistant" && !running ? (
               <button
                 type="button"
-                className={styles.editMessage}
+                className={`${styles.messageIconAction}${pinnedToNote ? ` ${styles.messageIconActionDone}` : ""}`}
+                aria-label={
+                  pinnedToNote ? t("Saved to notes") : t("Save to notes")
+                }
+                data-tip={
+                  pinnedToNote ? t("Saved to notes") : t("Save to notes")
+                }
+                data-tip-side="top"
                 disabled={pinnedToNote}
                 onClick={() => onPinToNote(entry)}
               >
-                {pinnedToNote ? t("Saved to notes ✓") : t("Save to notes")}
+                {pinnedToNote ? (
+                  <CheckIcon size={14} />
+                ) : (
+                  <StickyNoteIcon size={14} />
+                )}
+              </button>
+            ) : null}
+            {onForkConversation && entry.kind === "assistant" && !running ? (
+              <button
+                type="button"
+                className={styles.messageIconAction}
+                aria-label={t("Fork conversation")}
+                data-tip={t("Fork conversation")}
+                data-tip-side="top"
+                onClick={onForkConversation}
+              >
+                <GitForkIcon size={14} />
               </button>
             ) : null}
           </div>
