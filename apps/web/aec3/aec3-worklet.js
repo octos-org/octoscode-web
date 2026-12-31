@@ -24,10 +24,13 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
     // tell the main thread exactly how much made it to the speaker.
     this.playQueue = [];
     this.playOffset = 0;
+    this.sfxQueue = [];
+    this.sfxOffset = 0;
     this.fill = 0;
     this.statsCounter = 0;
     this.echoTail = 0;
     this.wasPlaying = false;
+    this.wasSfxPlaying = false;
 
     this.port.onmessage = (event) => {
       const msg = event.data;
@@ -36,6 +39,11 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
         void this.initWasm(msg.wasmBytes, msg);
       } else if (msg.type === "render" && msg.pcm instanceof Float32Array) {
         this.playQueue.push(msg);
+      } else if (msg.type === "sfx" && msg.pcm instanceof Float32Array) {
+        this.sfxQueue.push(msg.pcm);
+      } else if (msg.type === "clear_sfx") {
+        this.sfxQueue.length = 0;
+        this.sfxOffset = 0;
       } else if (msg.type === "clear") {
         // Barge-in: flush remaining TTS audio within one 128-sample quantum.
         this.playQueue.length = 0;
@@ -60,7 +68,7 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
         cfg.enableHpf ? 1 : 0,
       );
       this.frameSamples = exp.aec3_frame_samples(this.handle);
-      this.history = new Float32Array(this.frameSamples * 28);
+      this.history = new Float32Array(this.frameSamples * 35);
       // Correlation over 30 ms distinguishes echo from unrelated voiced
       // sounds that happen to share a pitch over one frame.
       this.micWindow = new Float32Array(this.frameSamples * 3);
@@ -71,6 +79,7 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
         exp.aec3_set_stream_delay_ms(this.handle, cfg.streamDelayMs | 0);
       }
       this.renderAcc = new Float32Array(this.frameSamples);
+      this.ttsAcc = new Float32Array(this.frameSamples);
       this.captureAcc = new Float32Array(this.frameSamples);
       this.ready = true;
       this.port.postMessage({
@@ -90,37 +99,56 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
     this.destroyed = true;
     this.ready = false;
     this.playQueue.length = 0;
+    this.sfxQueue.length = 0;
     if (this.wasm && this.handle) {
       this.wasm.aec3_free(this.handle);
       this.handle = 0;
     }
   }
 
-  matchesSpeaker(delayMs) {
+  matchesSpeaker(delayMs, erleDb) {
     // Check the raw mic against the render reference near AEC3's estimated
-    // delay. If the reference explains most input power, AGC-amplified
-    // residual echo should not start a new utterance.
+    // delay (and across the acoustic window before delay convergence). If the
+    // reference explains a large share of input power, residual echo should
+    // not self-interrupt the call.
     const frame = this.micWindow;
     const n = frame.length;
     let power = 0;
     for (let i = 0; i < n; i += 8) power += frame[i] * frame[i];
-    if (!power) return false;
+    if (power < 1e-8) return false;
     const end = this.history.length - n;
-    const center = end - Math.round((delayMs * this.frameSamples) / 10);
-    const stop = Math.min(end, center + this.frameSamples);
-    for (
-      let start = Math.max(0, center - this.frameSamples);
-      start <= stop;
-      start += 2
-    ) {
-      let cross = 0;
-      let energy = 0;
-      for (let i = 0; i < n; i += 8) {
-        const ref = this.history[start + i];
-        cross += frame[i] * ref;
-        energy += ref * ref;
+    const search = (from, to, step, threshold) => {
+      const lo = Math.max(0, from);
+      const hi = Math.min(end, to);
+      for (let start = lo; start <= hi; start += step) {
+        let cross = 0;
+        let energy = 0;
+        for (let i = 0; i < n; i += 8) {
+          const ref = this.history[start + i];
+          cross += frame[i] * ref;
+          energy += ref * ref;
+        }
+        if (energy > 1e-8 && cross * cross > energy * power * threshold) {
+          return true;
+        }
       }
-      if (cross * cross > energy * power * 0.5) return true;
+      return false;
+    };
+    if (delayMs > 0) {
+      const center = end - Math.round((delayMs * this.frameSamples) / 10);
+      if (
+        search(
+          center - this.frameSamples * 2,
+          center + this.frameSamples * 2,
+          4,
+          0.38,
+        )
+      ) {
+        return true;
+      }
+    }
+    if (delayMs <= 0 || erleDb < 4) {
+      return search(end - this.frameSamples * 25, end, 12, 0.4);
     }
     return false;
   }
@@ -132,7 +160,7 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
     const speaker = outputs[0][0];
 
     // WebAudio zeroes the mono output at the start of every quantum. Play
-    // directly into it, preserving ticket boundaries even within a quantum.
+    // TTS directly into it, preserving ticket boundaries even within a quantum.
     let popped = 0;
     while (popped < speaker.length && this.playQueue.length) {
       const { pcm, ticket } = this.playQueue[0];
@@ -153,23 +181,55 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
       }
     }
 
+    // Mix UI chimes/SFX into the same speaker output and AEC3 render reference
+    // so chimes never trigger false mic barge-in, while keeping TTS lip-sync
+    // driven solely by spoken audio.
+    let sfxPopped = 0;
+    const ttsSnapshot = new Float32Array(speaker.length);
+    for (let i = 0; i < popped; i++) ttsSnapshot[i] = speaker[i];
+    while (sfxPopped < speaker.length && this.sfxQueue.length) {
+      const pcm = this.sfxQueue[0];
+      const count = Math.min(
+        speaker.length - sfxPopped,
+        pcm.length - this.sfxOffset,
+      );
+      for (let i = 0; i < count; i++) {
+        const mixed = speaker[sfxPopped] + pcm[this.sfxOffset++];
+        speaker[sfxPopped++] = mixed > 1 ? 1 : mixed < -1 ? -1 : mixed;
+      }
+      if (this.sfxOffset === pcm.length) {
+        this.sfxQueue.shift();
+        this.sfxOffset = 0;
+      }
+    }
+
     // One sample clock for the render reference and microphone. A missing
     // input channel contributes silence so the next capture stays aligned.
     for (let i = 0; i < speaker.length; i++) {
       this.renderAcc[this.fill] = speaker[i];
+      this.ttsAcc[this.fill] = ttsSnapshot[i];
       this.captureAcc[this.fill] = mic?.[i] ?? 0;
       if (i < popped) this.wasPlaying = true;
+      if (i < sfxPopped) this.wasSfxPlaying = true;
       if (++this.fill === this.frameSamples) {
         this.processFrame();
         this.fill = 0;
         this.wasPlaying = false;
+        this.wasSfxPlaying = false;
       }
     }
     return true;
   }
 
   processFrame() {
-    const { frameSamples: n, renderAcc: render, wasm, handle, memory } = this;
+    const {
+      frameSamples: n,
+      renderAcc: render,
+      ttsAcc: tts,
+      wasm,
+      handle,
+      memory,
+    } = this;
     this.history.copyWithin(0, n);
     this.history.set(render, this.history.length - n);
     new Float32Array(memory.buffer, this.renderPtr, n).set(render);
@@ -182,13 +242,17 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
       n,
     ).slice();
     const delayMs = wasm.aec3_last_delay_ms(handle);
+    const erleDb = wasm.aec3_last_erle_db(handle);
 
-    // The last syllable can reach the microphone after playback has drained.
-    if (this.wasPlaying) this.echoTail = this.history.length / n;
-    else if (this.echoTail > 0) this.echoTail--;
+    // The last syllable or chime can reach the microphone after playback drains.
+    if (this.wasPlaying || this.wasSfxPlaying) {
+      this.echoTail = this.history.length / n;
+    } else if (this.echoTail > 0) {
+      this.echoTail--;
+    }
     this.micWindow.copyWithin(0, n);
     this.micWindow.set(this.captureAcc, this.micWindow.length - n);
-    const echo = this.echoTail > 0 && this.matchesSpeaker(delayMs);
+    const echo = this.echoTail > 0 && this.matchesSpeaker(delayMs, erleDb);
 
     // Use the same 10 ms of sound for voice detection, lip sync and the
     // 28-bin waveform. Only one of the two signals is displayed at a time.
@@ -196,15 +260,15 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
     let speakerPower = 0;
     let crossings = 0;
     const wave = new Float32Array(28);
-    const source = this.wasPlaying ? render : clean;
+    const source = this.wasPlaying ? tts : clean;
     for (let b = 0; b < wave.length; b++) {
       const start = Math.floor((b * n) / wave.length);
       const end = Math.floor(((b + 1) * n) / wave.length);
       let power = 0;
       for (let i = start; i < end; i++) {
         micPower += clean[i] * clean[i];
-        speakerPower += render[i] * render[i];
-        if (i > 0 && render[i] < 0 !== render[i - 1] < 0) crossings++;
+        speakerPower += tts[i] * tts[i];
+        if (i > 0 && tts[i] < 0 !== tts[i - 1] < 0) crossings++;
         power += source[i] * source[i];
       }
       wave[b] = Math.sqrt(power / (end - start));
@@ -215,12 +279,13 @@ class SonoraAec3Processor extends AudioWorkletProcessor {
       wave,
       rms: Math.sqrt(micPower / n),
       echo,
+      echoTail: this.echoTail > 0,
       spkRms: Math.sqrt(speakerPower / n),
       spkZcr: crossings / (n - 1),
       spkActive: this.wasPlaying,
     };
     if (++this.statsCounter % 10 === 0) {
-      payload.erleDb = wasm.aec3_last_erle_db(handle);
+      payload.erleDb = erleDb;
       payload.erlDb = wasm.aec3_last_erl_db(handle);
       payload.delayMs = delayMs;
       payload.residualEcho = wasm.aec3_last_residual_echo(handle);

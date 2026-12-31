@@ -1,6 +1,8 @@
 /**
- * Procedural WebAudio micro-SFX & pentatonic "ding-dong" thinking chimes
- * for full-duplex voice calls (zero external audio asset bytes).
+ * Procedural micro-SFX & pentatonic "ding-dong" thinking chimes for full-duplex
+ * voice calls. Synthesizes PCM directly into the AEC3 AudioWorklet render path
+ * so chimes are sample-aligned with the echo canceller and never trigger false
+ * microphone barge-in on laptop speakers.
  */
 
 export interface ThinkingChimeController {
@@ -13,69 +15,83 @@ export interface ThinkingChimeController {
   dispose: () => void;
 }
 
+export interface ChimeOutputSink {
+  sampleRate: number;
+  pushSfxPcm: (pcm: Float32Array) => void;
+  clearSfx: () => void;
+  playAfterTeardown?: (pcm: Float32Array) => void;
+}
+
+interface BellNote {
+  freqHz: number;
+  startSec: number;
+  durationSec: number;
+  peakGain: number;
+}
+
+function synthesizeChime(sampleRate: number, notes: BellNote[]): Float32Array {
+  const totalSec = notes.reduce(
+    (max, n) => Math.max(max, n.startSec + n.durationSec),
+    0,
+  );
+  const totalSamples = Math.max(1, Math.ceil(totalSec * sampleRate));
+  const out = new Float32Array(totalSamples);
+  const twoPi = Math.PI * 2;
+
+  for (const note of notes) {
+    const startIdx = Math.floor(note.startSec * sampleRate);
+    const len = Math.floor(note.durationSec * sampleRate);
+    const attack = Math.max(1, Math.floor(0.014 * sampleRate));
+    const harmLen = Math.floor(note.durationSec * 0.55 * sampleRate);
+    for (let i = 0; i < len && startIdx + i < totalSamples; i++) {
+      const t = i / sampleRate;
+      const env =
+        i < attack
+          ? i / attack
+          : Math.pow(0.001, (i - attack) / Math.max(1, len - attack));
+      const fund = Math.sin(twoPi * note.freqHz * t) * note.peakGain * env;
+      let harm = 0;
+      if (i < harmLen) {
+        const hEnv =
+          i < attack
+            ? i / attack
+            : Math.pow(0.001, (i - attack) / Math.max(1, harmLen - attack));
+        // Soft 2x triangle overtone
+        const phase = (note.freqHz * 2 * t) % 1;
+        const tri = 4 * Math.abs(phase - 0.5) - 1;
+        harm = tri * note.peakGain * 0.24 * hEnv;
+      }
+      out[startIdx + i] = Math.max(
+        -1,
+        Math.min(1, out[startIdx + i]! + fund + harm),
+      );
+    }
+  }
+  return out;
+}
+
 export function createThinkingChimes(
-  getContext: () => AudioContext | null,
+  getSink: () => ChimeOutputSink | null,
   initialEnabled = true,
 ): ThinkingChimeController {
   let enabled = initialEnabled;
   let thinking = false;
-  let thinkingNotes: GainNode[] = [];
 
-  function playBellNote(
-    ctx: AudioContext,
-    freqHz: number,
-    startOffsetSec: number,
-    durationSec: number,
-    peakGain: number,
-  ) {
-    const now = ctx.currentTime + startOffsetSec;
-    const master = ctx.createGain();
-    master.gain.setValueAtTime(0.0001, now);
-    master.gain.exponentialRampToValueAtTime(peakGain, now + 0.014);
-    master.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-    master.connect(ctx.destination);
-
-    // Warm glass-marimba fundamental
-    const osc1 = ctx.createOscillator();
-    osc1.type = "sine";
-    osc1.frequency.setValueAtTime(freqHz, now);
-    osc1.connect(master);
-    osc1.start(now);
-    osc1.stop(now + durationSec + 0.02);
-
-    // Gentle crystal overtone (2x harmonic, faster decay)
-    const harmGain = ctx.createGain();
-    harmGain.gain.setValueAtTime(0.0001, now);
-    harmGain.gain.exponentialRampToValueAtTime(peakGain * 0.28, now + 0.01);
-    harmGain.gain.exponentialRampToValueAtTime(
-      0.0001,
-      now + durationSec * 0.55,
-    );
-    harmGain.connect(ctx.destination);
-
-    const osc2 = ctx.createOscillator();
-    osc2.type = "triangle";
-    osc2.frequency.setValueAtTime(freqHz * 2, now);
-    osc2.connect(harmGain);
-    osc2.start(now);
-    osc2.stop(now + durationSec * 0.6 + 0.02);
-    return [master, harmGain];
-  }
-
-  function playThinkingMotif() {
-    if (!enabled) return;
-    const ctx = getContext();
-    if (!ctx || ctx.state !== "running") return;
-    thinkingNotes = [
-      ...playBellNote(ctx, 523.25, 0, 0.42, 0.045),
-      ...playBellNote(ctx, 783.99, 0.19, 0.48, 0.038),
-    ];
+  function emit(notes: BellNote[], teardown = false) {
+    const sink = getSink();
+    if (!sink || sink.sampleRate <= 0) return;
+    const pcm = synthesizeChime(sink.sampleRate, notes);
+    if (teardown && sink.playAfterTeardown) {
+      sink.playAfterTeardown(pcm);
+    } else {
+      sink.pushSfxPcm(pcm);
+    }
   }
 
   function stopThinking() {
+    if (!thinking) return;
     thinking = false;
-    for (const note of thinkingNotes) note.disconnect();
-    thinkingNotes = [];
+    getSink()?.clearSfx();
   }
 
   return {
@@ -85,31 +101,37 @@ export function createThinkingChimes(
     },
 
     playConnect() {
-      const ctx = getContext();
-      if (!ctx || ctx.state !== "running") return;
-      playBellNote(ctx, 523.25, 0, 0.28, 0.06);
-      playBellNote(ctx, 783.99, 0.11, 0.36, 0.055);
+      emit([
+        { freqHz: 523.25, startSec: 0, durationSec: 0.26, peakGain: 0.045 },
+        { freqHz: 783.99, startSec: 0.11, durationSec: 0.32, peakGain: 0.04 },
+      ]);
     },
 
     playBargeIn() {
-      const ctx = getContext();
-      if (!ctx || ctx.state !== "running") return;
-      playBellNote(ctx, 440, 0, 0.14, 0.045);
-      playBellNote(ctx, 587.33, 0.05, 0.18, 0.04);
+      emit([
+        { freqHz: 440, startSec: 0, durationSec: 0.12, peakGain: 0.032 },
+        { freqHz: 587.33, startSec: 0.05, durationSec: 0.16, peakGain: 0.028 },
+      ]);
     },
 
     playDisconnect() {
       stopThinking();
-      const ctx = getContext();
-      if (!ctx || ctx.state !== "running") return;
-      playBellNote(ctx, 659.25, 0, 0.24, 0.05);
-      playBellNote(ctx, 440, 0.12, 0.34, 0.045);
+      emit(
+        [
+          { freqHz: 659.25, startSec: 0, durationSec: 0.22, peakGain: 0.045 },
+          { freqHz: 440, startSec: 0.11, durationSec: 0.3, peakGain: 0.04 },
+        ],
+        true,
+      );
     },
 
     startThinking() {
-      if (thinking) return;
+      if (!enabled || thinking) return;
       thinking = true;
-      playThinkingMotif();
+      emit([
+        { freqHz: 523.25, startSec: 0, durationSec: 0.36, peakGain: 0.032 },
+        { freqHz: 783.99, startSec: 0.17, durationSec: 0.4, peakGain: 0.028 },
+      ]);
     },
 
     stopThinking,

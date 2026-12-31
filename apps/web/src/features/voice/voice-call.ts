@@ -65,6 +65,8 @@ export class VoiceCall {
   #lip = createLipSyncTracker();
   #wave = new Float32Array(28);
   #frames = 0;
+  #vadCooldownFrames = 0;
+  #interruptTimer: number | null = null;
   #input = new VoiceInput({
     begin: () => {
       if (this.#busy()) this.#bargeIn();
@@ -115,9 +117,29 @@ export class VoiceCall {
           { signal },
         );
       }
-      await resumePromise;
+      // Wait for AudioContext to enter "running". If macOS CoreAudio switched
+      // audio route while acquiring the microphone, kick resume() once more.
+      const ensureRunning = async () => {
+        if (ctx.state === "running") return;
+        await Promise.race([
+          resumePromise.then(() =>
+            ctx.state === "running" ? undefined : ctx.resume(),
+          ),
+          new Promise<never>((_, reject) =>
+            window.setTimeout(
+              () =>
+                reject(
+                  new Error(
+                    "Audio output remained suspended — click the call button again",
+                  ),
+                ),
+              4000,
+            ),
+          ),
+        ]);
+      };
+      await ensureRunning();
       signal.throwIfAborted();
-      this.#chimes = createThinkingChimes(() => ctx, this.#settings.chimes);
       const engine = await createAec3AudioEngine(ctx, stream, {
         signal,
         onCapture: (frame) => this.#capture(frame, ctx.sampleRate),
@@ -130,9 +152,28 @@ export class VoiceCall {
         return;
       }
       this.#engine = engine;
+      this.#chimes = createThinkingChimes(
+        () => ({
+          sampleRate: ctx.sampleRate,
+          pushSfxPcm: (pcm) => engine.pushSfxPcm(pcm),
+          clearSfx: () => engine.clearSfx(),
+          playAfterTeardown: (pcm) => {
+            if (ctx.state !== "running") return;
+            const buf = ctx.createBuffer(1, pcm.length, ctx.sampleRate);
+            buf.getChannelData(0).set(pcm);
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.connect(ctx.destination);
+            src.start();
+          },
+        }),
+        this.#settings.chimes,
+      );
       this.#playback = new VoicePlayback({
-        decode: async (bytes) =>
-          (await ctx.decodeAudioData(bytes)).getChannelData(0),
+        decode: async (bytes) => {
+          if (ctx.state === "suspended") void ctx.resume();
+          return (await ctx.decodeAudioData(bytes)).getChannelData(0);
+        },
         render: (pcm, ticket) => engine.pushRenderPcm(pcm, ticket),
         clear: () => engine.clearPlayback(),
         speaking: () => this.#setPhase("speaking"),
@@ -185,6 +226,10 @@ export class VoiceCall {
 
   #setPhase(phase: VoiceAvatarState) {
     if (this.#phase === phase) return;
+    if (this.#interruptTimer !== null) {
+      window.clearTimeout(this.#interruptTimer);
+      this.#interruptTimer = null;
+    }
     this.#phase = phase;
     if (phase === "thinking" || phase === "transcribing")
       this.#chimes?.startThinking();
@@ -226,6 +271,12 @@ export class VoiceCall {
     this.#setPhase("interrupted");
     this.#chimes?.playBargeIn();
     this.#finishReply(true);
+    // If voice.barge_in races with a turn that already finished on the server,
+    // no voice.interrupted ack will arrive — recover cleanly to listening.
+    this.#interruptTimer = window.setTimeout(() => {
+      this.#interruptTimer = null;
+      if (this.#phase === "interrupted") this.#setPhase("listening");
+    }, 450);
   }
 
   interrupt() {
@@ -248,6 +299,7 @@ export class VoiceCall {
       onReady: (info) => {
         this.#events.ready(info.session_id, info.workspace_root);
         if (this.#phase === "connecting") {
+          this.#vadCooldownFrames = 35;
           this.#setPhase("listening");
           this.#chimes?.playConnect();
         }
@@ -336,11 +388,21 @@ export class VoiceCall {
                 : 4;
       this.#events.meter(lip.viseme, level, Array.from(this.#wave), frame);
     }
-    if (muted || (this.#busy() && !autoBargeIn)) return;
+    if (this.#vadCooldownFrames > 0) {
+      this.#vadCooldownFrames -= 1;
+      return;
+    }
+    // Never auto-barge-in while ASR is transcribing the utterance that just ended.
+    if (
+      muted ||
+      this.#phase === "transcribing" ||
+      (this.#busy() && !autoBargeIn)
+    )
+      return;
     this.#input.capture(
       downsampleToPcm16(frame.pcm, rate),
       frame.echo ? 0 : frame.rms,
-      frame.spkActive,
+      frame.spkActive || frame.echoTail || this.#busy(),
     );
   }
 
@@ -353,13 +415,19 @@ export class VoiceCall {
   stop(hangup = false) {
     if (this.#lifetime.signal.aborted) return;
     this.#lifetime.abort();
+    if (this.#interruptTimer !== null) {
+      window.clearTimeout(this.#interruptTimer);
+      this.#interruptTimer = null;
+    }
     for (const track of this.#stream?.getTracks() ?? []) track.stop();
     this.#input.reset();
     this.#playback?.reset();
     this.#engine?.destroy();
-    this.#chimes?.dispose();
     const ctx = this.#ctx;
-    if (!ctx) return;
+    if (!ctx) {
+      this.#chimes?.dispose();
+      return;
+    }
     if (
       hangup &&
       this.#chimes &&
@@ -367,9 +435,11 @@ export class VoiceCall {
       this.#phase !== "connecting"
     ) {
       this.#chimes.playDisconnect();
+      this.#chimes.dispose();
       // The mic and worklet have been detached. Only the hangup tone remains.
       window.setTimeout(() => void ctx.close(), 500);
     } else {
+      this.#chimes?.dispose();
       void ctx.close();
     }
   }

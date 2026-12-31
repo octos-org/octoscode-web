@@ -5,6 +5,7 @@ export interface Aec3CaptureFrame {
   wave?: Float32Array;
   rms: number;
   echo: boolean;
+  echoTail: boolean;
   spkRms: number;
   spkZcr: number;
   spkActive: boolean;
@@ -16,6 +17,8 @@ export interface Aec3CaptureFrame {
 
 export interface Aec3AudioEngine {
   pushRenderPcm: (pcm: Float32Array, ticket: number) => void;
+  pushSfxPcm: (pcm: Float32Array) => void;
+  clearSfx: () => void;
   clearPlayback: () => void;
   destroy: () => void;
 }
@@ -230,6 +233,7 @@ export async function createAec3AudioEngine(
           ...(msg.wave instanceof Float32Array ? { wave: msg.wave } : {}),
           rms: typeof msg.rms === "number" ? msg.rms : 0,
           echo: msg.echo === true,
+          echoTail: msg.echoTail === true,
           spkRms: typeof msg.spkRms === "number" ? msg.spkRms : 0,
           spkZcr: typeof msg.spkZcr === "number" ? msg.spkZcr : 0,
           spkActive: Boolean(msg.spkActive),
@@ -266,6 +270,13 @@ export async function createAec3AudioEngine(
       node.port.postMessage({ type: "render", ticket, pcm: copy }, [
         copy.buffer,
       ]);
+    },
+    pushSfxPcm(pcm) {
+      const copy = new Float32Array(pcm);
+      node.port.postMessage({ type: "sfx", pcm: copy }, [copy.buffer]);
+    },
+    clearSfx() {
+      node.port.postMessage({ type: "clear_sfx" });
     },
     clearPlayback() {
       node.port.postMessage({ type: "clear" });
