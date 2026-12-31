@@ -3092,6 +3092,9 @@ const catalog: Readonly<Record<string, string>> = {
   "Note title": "笔记标题",
   "Write Markdown notes…": "编写 Markdown 笔记…",
   "Save note": "保存笔记",
+  "Save as new note": "另存为新笔记",
+  "This note changed or was deleted. Your draft is still here.":
+    "原笔记已被修改或删除，当前草稿已保留。",
   "Save grounded answers from the conversation or write research notes here, then promote any note into a searchable source.":
     "将带引用的回答存为笔记，或在此记录研究笔记，并可随时转为可检索来源。",
   "In sources": "已转为来源",
@@ -3470,6 +3473,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Thinking milestones": "思考脉络",
   "Use follow-up suggestion": "采纳追问建议",
   "Video Studio": "视频工坊",
+  Voice: "语音通话",
+  "Voice Call": "实时语音通话",
   Podcast: "播客",
   "Podcast Studio": "播客工作室",
   "Loading Podcast Studio…": "正在加载播客工作室…",
@@ -3498,6 +3503,20 @@ const catalog: Readonly<Record<string, string>> = {
     "当前未选择任何知识库来源。请在「来源」面板添加或勾选至少一个来源，再使用「仅基于来源」模式提问。",
   "Model reasoning stalled. Continuing this turn with reasoning disabled.":
     "模型推理阶段停滞，已临时关闭深度思考并继续完成本轮回答。",
+  "Sidebar sections": "侧栏切换",
+  Flowchart: "流程图",
+  "Sequence diagram": "时序图",
+  "State diagram": "状态图",
+  "Class diagram": "类图",
+  "ER diagram": "ER 图",
+  Chart: "图表",
+  Diagram: "图表",
+  "Showing source (diagram unavailable)": "无法渲染图表，已显示源码",
+  "Download SVG": "下载 SVG",
+  "Reset zoom": "重置缩放",
+  "Copy reply": "复制回复",
+  "Saved to notes": "已存为笔记",
+  "Export…": "导出…",
 };
 
 export default catalog;

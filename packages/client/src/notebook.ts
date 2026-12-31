@@ -113,6 +113,7 @@ export interface NotebookSourceUpdateInput {
 
 export interface NotebookNoteUpsertInput {
   note_id?: string;
+  if_updated_at?: string;
   title: string;
   content_markdown: string;
   citations?: readonly CitationRef[];

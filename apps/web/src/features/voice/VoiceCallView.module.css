@@ -1,0 +1,1549 @@
+.root {
+  --voice-stage-bg: var(--vc-bg);
+  --voice-stage-ink: var(--vc-ink);
+  --voice-stage-muted: color-mix(in srgb, var(--vc-ink) 72%, transparent);
+  --voice-glass-bg: color-mix(in srgb, var(--vc-bg) 56%, var(--vc-c2) 14%);
+  --voice-glass-bg-strong: color-mix(
+    in srgb,
+    var(--vc-bg) 74%,
+    var(--vc-c2) 18%
+  );
+  --voice-glass-border: color-mix(in srgb, var(--vc-ink) 18%, transparent);
+  --voice-glass-hover: color-mix(in srgb, var(--vc-ink) 14%, transparent);
+  --voice-aurora-a: color-mix(in srgb, var(--vc-c1) 46%, transparent);
+  --voice-aurora-b: color-mix(in srgb, var(--vc-c2) 44%, transparent);
+  --voice-aurora-c: color-mix(in srgb, var(--vc-c3) 34%, transparent);
+  --voice-aurora-speak-a: color-mix(in srgb, var(--vc-c3) 52%, transparent);
+  --voice-aurora-speak-b: color-mix(in srgb, var(--vc-c6) 48%, transparent);
+  --voice-aurora-speak-c: color-mix(in srgb, var(--vc-c1) 52%, transparent);
+  --voice-aurora-think-a: color-mix(in srgb, var(--vc-c6) 54%, transparent);
+  --voice-aurora-think-b: color-mix(in srgb, var(--vc-c4) 40%, transparent);
+  --voice-aurora-think-c: color-mix(in srgb, var(--vc-c1) 44%, transparent);
+  --voice-aurora-barge-a: color-mix(in srgb, var(--vc-c4) 56%, transparent);
+  --voice-aurora-barge-b: color-mix(in srgb, var(--vc-c5) 45%, transparent);
+  --voice-orb-core: var(--vc-bg);
+  --voice-orb-glow: color-mix(in srgb, var(--vc-c1) 42%, transparent);
+  --voice-orb-ring: color-mix(in srgb, var(--vc-c1) 34%, transparent);
+  --voice-avatar-spark: var(--vc-ink);
+  --voice-portrait-ring: color-mix(in srgb, var(--vc-ink) 32%, transparent);
+  --voice-call-start: var(--vc-c3);
+  --voice-call-start-hover: color-mix(in srgb, var(--vc-c3) 82%, var(--vc-bg));
+  --voice-call-hangup: var(--vc-c5);
+  --voice-call-hangup-hover: color-mix(in srgb, var(--vc-c5) 82%, var(--vc-bg));
+  --voice-accent-cyan: var(--vc-c1);
+  --voice-accent-violet: var(--vc-c6);
+  --voice-accent-amber: var(--vc-c4);
+  --voice-accent-emerald: var(--vc-c3);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: clip;
+  background: var(--voice-stage-bg);
+  color: var(--voice-stage-ink);
+  isolation: isolate;
+}
+
+/* Cool multi-layer drifting Aurora Mesh Gradient backdrop */
+.auroraLayer,
+.auroraLayer::before,
+.auroraLayer::after {
+  position: absolute;
+  inset: -28%;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.auroraLayer {
+  background:
+    radial-gradient(48% 44% at 22% 24%, var(--voice-aurora-a), transparent 72%),
+    radial-gradient(46% 48% at 80% 26%, var(--voice-aurora-b), transparent 72%),
+    radial-gradient(56% 46% at 50% 82%, var(--voice-aurora-c), transparent 74%);
+  filter: blur(42px);
+  animation: auroraDrift 18s ease-in-out infinite alternate;
+  transition:
+    opacity 0.45s ease,
+    transform 0.6s ease;
+}
+
+.auroraLayer::before {
+  content: "";
+  background:
+    radial-gradient(
+      44% 42% at 72% 32%,
+      var(--voice-aurora-speak-a),
+      transparent 70%
+    ),
+    radial-gradient(
+      42% 46% at 28% 70%,
+      var(--voice-aurora-speak-b),
+      transparent 72%
+    ),
+    radial-gradient(
+      50% 42% at 55% 18%,
+      var(--voice-aurora-speak-c),
+      transparent 74%
+    );
+  opacity: 0;
+  animation: auroraOrbit 14s linear infinite;
+  transition: opacity 0.45s ease;
+}
+
+.auroraLayer::after {
+  content: "";
+  background:
+    radial-gradient(
+      45% 44% at 34% 28%,
+      var(--voice-aurora-think-a),
+      transparent 70%
+    ),
+    radial-gradient(
+      44% 44% at 70% 68%,
+      var(--voice-aurora-think-b),
+      transparent 70%
+    ),
+    radial-gradient(
+      46% 42% at 52% 48%,
+      var(--voice-aurora-think-c),
+      transparent 74%
+    );
+  opacity: 0;
+  animation: auroraDrift 9s ease-in-out infinite alternate-reverse;
+  transition: opacity 0.35s ease;
+}
+
+.root[data-call-state="speaking"] .auroraLayer::before {
+  opacity: 1;
+}
+
+.root[data-call-state="thinking"] .auroraLayer::after,
+.root[data-call-state="transcribing"] .auroraLayer::after {
+  opacity: 1;
+}
+
+.root[data-call-state="interrupted"] .auroraLayer {
+  background:
+    radial-gradient(
+      52% 48% at 50% 45%,
+      var(--voice-aurora-barge-a),
+      transparent 72%
+    ),
+    radial-gradient(
+      48% 48% at 30% 70%,
+      var(--voice-aurora-barge-b),
+      transparent 74%
+    );
+}
+
+@keyframes auroraDrift {
+  0% {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, 2.5%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-1.5%, 3%, 0) scale(1.03);
+  }
+}
+
+@keyframes auroraOrbit {
+  0% {
+    transform: rotate(0deg) scale(1.04);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.1);
+  }
+  100% {
+    transform: rotate(360deg) scale(1.04);
+  }
+}
+
+/* Top frosted glass header: ultra-clean 1-row icon controls */
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 18px 6px;
+  flex-wrap: nowrap;
+  z-index: 6;
+}
+
+.topLeft,
+.topRight {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: nowrap;
+}
+
+.brandPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--voice-glass-bg);
+  border: 1px solid var(--voice-glass-border);
+  backdrop-filter: blur(18px);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.timerInline {
+  padding-left: 6px;
+  border-left: 1px solid var(--voice-glass-border);
+  color: var(--voice-stage-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.liveDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--voice-stage-muted);
+}
+
+.liveDotActive {
+  background: var(--voice-accent-emerald);
+  box-shadow: 0 0 10px var(--voice-accent-emerald);
+  animation: pulseDot 1.6s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.84);
+  }
+}
+
+.menuAnchor {
+  position: relative;
+}
+
+.iconCircleBtn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--voice-glass-border);
+  background: var(--voice-glass-bg);
+  backdrop-filter: blur(18px);
+  color: var(--voice-stage-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.14s ease,
+    box-shadow 0.16s ease;
+}
+
+.iconCircleBtn:hover:not(:disabled) {
+  background: var(--voice-glass-bg-strong);
+  color: var(--voice-stage-ink);
+  border-color: color-mix(in srgb, var(--vc-ink) 36%, transparent);
+  transform: translateY(-1px);
+}
+
+.iconCircleBtn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.iconCircleBtnActive {
+  background: var(--voice-glass-bg-strong);
+  color: var(--voice-stage-ink);
+  border-color: var(--voice-accent-cyan);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--vc-c1) 34%, transparent);
+}
+
+.personaIconBtn {
+  overflow: hidden;
+  padding: 2px;
+}
+
+.personaIconImg {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.personaOrbMini {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: block;
+  background: radial-gradient(
+    circle at 35% 30%,
+    var(--vc-c1),
+    var(--vc-c2) 55%,
+    var(--vc-c6) 100%
+  );
+}
+
+.iconCountBadge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--voice-accent-cyan);
+  color: var(--voice-orb-core);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Floating frosted-glass popovers */
+.glassPopover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 20;
+  border-radius: 18px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--vc-bg) 88%, var(--vc-c2) 12%);
+  border: 1px solid color-mix(in srgb, var(--vc-ink) 22%, transparent);
+  backdrop-filter: blur(26px);
+  box-shadow: 0 22px 48px color-mix(in srgb, var(--vc-bg) 76%, transparent);
+  color: var(--voice-stage-ink);
+  animation: popoverFadeIn 140ms ease-out;
+}
+
+@keyframes popoverFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.popoverTitle {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--voice-stage-muted);
+  margin: 0 0 8px 2px;
+  letter-spacing: 0.02em;
+}
+
+.popoverFoot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--voice-glass-border);
+  font-size: 11px;
+  color: var(--voice-stage-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Persona Gallery Popover (2x3 visual character grid) */
+.personaPopover {
+  width: min(296px, calc(100vw - 24px));
+}
+
+.personaGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.personaCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px 7px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--vc-ink) 5%, transparent);
+  color: var(--voice-stage-ink);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.14s ease;
+}
+
+.personaCard:hover {
+  background: color-mix(in srgb, var(--vc-ink) 11%, transparent);
+  transform: translateY(-1px);
+}
+
+.personaCardActive {
+  background: color-mix(in srgb, var(--vc-c1) 18%, transparent);
+  border-color: var(--voice-accent-cyan);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--vc-c1) 28%, transparent);
+}
+
+.personaCardImg {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  object-position: center bottom;
+  display: block;
+  filter: drop-shadow(
+    0 6px 10px color-mix(in srgb, var(--vc-bg) 60%, transparent)
+  );
+}
+
+.personaOrbCard {
+  width: 46px;
+  height: 46px;
+  margin: 6px 0;
+  border-radius: 50%;
+  display: block;
+  background: radial-gradient(
+    circle at 35% 30%,
+    var(--vc-c1),
+    var(--vc-c2) 55%,
+    var(--vc-c6) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--vc-ink) 32%, transparent);
+}
+
+.personaCardName {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.personaCardTitle {
+  font-size: 11px;
+  color: var(--voice-stage-muted);
+  line-height: 1.2;
+}
+
+/* Voice & Language Popover */
+.voicePopover {
+  width: min(264px, calc(100vw - 24px));
+}
+
+.langSegment {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--vc-ink) 7%, transparent);
+  margin-bottom: 12px;
+}
+
+.langSegBtn {
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--voice-stage-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.langSegBtn:hover {
+  color: var(--voice-stage-ink);
+}
+
+.langSegBtnActive {
+  background: color-mix(in srgb, var(--vc-c1) 24%, var(--vc-bg));
+  color: var(--voice-stage-ink);
+}
+
+.voiceList {
+  max-height: 224px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.voiceGroupLabel {
+  font-size: 11px;
+  color: var(--voice-stage-muted);
+  padding: 6px 6px 2px;
+}
+
+.voiceOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--voice-stage-ink);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.voiceOption:hover {
+  background: var(--voice-glass-hover);
+}
+
+.voiceOptionActive {
+  background: color-mix(in srgb, var(--vc-c1) 18%, transparent);
+  border-color: color-mix(in srgb, var(--vc-c1) 52%, transparent);
+}
+
+.voiceOptionName {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.voiceOptionName small {
+  font-size: 11px;
+  color: var(--voice-stage-muted);
+}
+
+/* Audio Preferences Popover */
+.audioPopover {
+  width: min(244px, calc(100vw - 24px));
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--voice-stage-ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.toggleRow:hover {
+  background: var(--voice-glass-hover);
+}
+
+.switchTrack {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vc-ink) 20%, transparent);
+  transition: background 0.16s ease;
+  flex: none;
+}
+
+.switchTrackOn {
+  background: var(--voice-accent-cyan);
+}
+
+.switchThumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--voice-stage-ink);
+  transition: transform 0.16s ease;
+}
+
+.switchTrackOn .switchThumb {
+  transform: translateX(14px);
+}
+
+/* Center immersive call stage */
+.centerStage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 24px 12px;
+  gap: 16px;
+  z-index: 1;
+}
+
+/* Virtual Avatar: Foreground 3D Companion over Irregular Gaseous Holographic Xianxia Qi Aura */
+.avatarStage {
+  --holo-a: var(--vc-c1);
+  --holo-b: var(--vc-c6);
+  --holo-c: var(--vc-c2);
+  position: relative;
+  width: 312px;
+  height: 292px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  isolation: isolate;
+}
+
+/* Persona-tuned Xianxia holographic spirit-Qi palettes */
+.avatarStage[data-avatar-persona="nangong"] {
+  --holo-a: var(--vc-c1);
+  --holo-b: var(--vc-c6);
+  --holo-c: var(--vc-ink);
+}
+.avatarStage[data-avatar-persona="hanli"] {
+  --holo-a: var(--vc-c3);
+  --holo-b: var(--vc-c1);
+  --holo-c: var(--vc-c4);
+}
+.avatarStage[data-avatar-persona="ziling"] {
+  --holo-a: var(--vc-c6);
+  --holo-b: var(--vc-c5);
+  --holo-c: var(--vc-c1);
+}
+.avatarStage[data-avatar-persona="yinyue"] {
+  --holo-a: var(--vc-c1);
+  --holo-b: var(--vc-c2);
+  --holo-c: var(--vc-c6);
+}
+.avatarStage[data-avatar-persona="modern"] {
+  --holo-a: var(--vc-c1);
+  --holo-b: var(--vc-c2);
+  --holo-c: var(--vc-c3);
+}
+
+.holoAuraField {
+  position: absolute;
+  inset: -44px -56px -34px;
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform 260ms ease-out,
+    filter 280ms ease;
+}
+
+/* Irregular morphing gaseous holographic Qi plumes */
+.holoPlumeA,
+.holoPlumeB,
+.holoPlumeC,
+.holoVeil {
+  position: absolute;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.holoPlumeA {
+  inset: 14% 16% 18% 12%;
+  background:
+    radial-gradient(
+      58% 64% at 36% 42%,
+      color-mix(in srgb, var(--holo-a) 68%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      62% 54% at 68% 58%,
+      color-mix(in srgb, var(--holo-b) 62%, transparent),
+      transparent 74%
+    ),
+    conic-gradient(
+      from 40deg at 52% 48%,
+      color-mix(in srgb, var(--holo-a) 44%, transparent),
+      color-mix(in srgb, var(--holo-b) 52%, transparent),
+      color-mix(in srgb, var(--holo-c) 38%, transparent),
+      color-mix(in srgb, var(--holo-a) 44%, transparent)
+    );
+  border-radius: 44% 56% 62% 38% / 48% 36% 64% 52%;
+  filter: blur(28px);
+  opacity: 0.72;
+  animation: holoMorphA 11s ease-in-out infinite alternate;
+}
+
+.holoPlumeB {
+  inset: 10% 10% 20% 20%;
+  background:
+    radial-gradient(
+      52% 62% at 64% 34%,
+      color-mix(in srgb, var(--holo-b) 72%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      56% 52% at 32% 68%,
+      color-mix(in srgb, var(--holo-c) 56%, transparent),
+      transparent 74%
+    );
+  border-radius: 60% 40% 38% 62% / 54% 62% 38% 46%;
+  filter: blur(34px);
+  opacity: 0.64;
+  animation: holoMorphB 14s ease-in-out infinite alternate;
+}
+
+.holoPlumeC {
+  inset: 22% 20% 10% 18%;
+  background: radial-gradient(
+    64% 58% at 50% 62%,
+    color-mix(in srgb, var(--holo-a) 52%, var(--vc-ink) 18%),
+    color-mix(in srgb, var(--holo-b) 34%, transparent) 48%,
+    transparent 76%
+  );
+  border-radius: 52% 48% 44% 56% / 42% 58% 42% 58%;
+  filter: blur(24px);
+  opacity: 0.56;
+  animation: holoMorphC 9s ease-in-out infinite alternate;
+}
+
+/* Prismatic diagonal holographic light veil */
+.holoVeil {
+  inset: 8% 12% 16% 12%;
+  background: linear-gradient(
+    126deg,
+    transparent 18%,
+    color-mix(in srgb, var(--holo-a) 40%, transparent) 38%,
+    color-mix(in srgb, var(--vc-ink) 32%, transparent) 50%,
+    color-mix(in srgb, var(--holo-b) 42%, transparent) 62%,
+    transparent 82%
+  );
+  border-radius: 38% 62% 55% 45% / 60% 40% 60% 40%;
+  filter: blur(20px);
+  opacity: 0.44;
+  animation: holoVeilDrift 8.5s ease-in-out infinite alternate;
+}
+
+/* Flowing organic Xianxia Qi ribbons & gaseous wisps */
+.holoWispsSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  mix-blend-mode: screen;
+  opacity: 0.84;
+  animation: holoWispSway 12s ease-in-out infinite alternate;
+}
+
+.holoVaporPathA {
+  opacity: 0.42;
+  stroke-dasharray: 260 180;
+  animation: holoQiFlow 9s linear infinite;
+}
+
+.holoVaporPathB {
+  opacity: 0.36;
+  stroke-dasharray: 220 190;
+  animation: holoQiFlowRev 11.5s linear infinite;
+}
+
+.holoFilamentA {
+  opacity: 0.82;
+  stroke-dasharray: 180 260;
+  animation: holoQiFlow 6.8s linear infinite;
+}
+
+.holoFilamentB {
+  opacity: 0.72;
+  stroke-dasharray: 150 250;
+  animation: holoQiFlowRev 8.2s linear infinite;
+}
+
+.holoFilamentC {
+  opacity: 0.58;
+  stroke-dasharray: 120 220;
+  animation: holoQiFlow 5.6s linear infinite;
+}
+
+/* Ascending ethereal spiritual Qi motes (灵气光尘) */
+.holoMotes {
+  position: absolute;
+  inset: 6% 10% 10% 10%;
+  pointer-events: none;
+}
+
+.holoMotes span {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--vc-ink) 0%,
+    var(--holo-a) 48%,
+    transparent 74%
+  );
+  box-shadow: 0 0 12px color-mix(in srgb, var(--holo-a) 85%, transparent);
+  opacity: 0;
+  animation: moteRise 5.6s ease-in-out infinite;
+}
+
+.mote1 {
+  width: 6px;
+  height: 6px;
+  left: 16%;
+  bottom: 22%;
+  animation-delay: 0s;
+}
+.mote2 {
+  width: 4px;
+  height: 4px;
+  left: 26%;
+  bottom: 14%;
+  animation-delay: 1.4s;
+}
+.mote3 {
+  width: 7px;
+  height: 7px;
+  right: 18%;
+  bottom: 20%;
+  background: radial-gradient(
+    circle,
+    var(--vc-ink) 0%,
+    var(--holo-b) 52%,
+    transparent 76%
+  );
+  box-shadow: 0 0 14px color-mix(in srgb, var(--holo-b) 85%, transparent);
+  animation-delay: 0.7s;
+}
+.mote4 {
+  width: 5px;
+  height: 5px;
+  right: 28%;
+  bottom: 28%;
+  animation-delay: 2.3s;
+}
+.mote5 {
+  width: 4px;
+  height: 4px;
+  left: 38%;
+  bottom: 10%;
+  animation-delay: 3.1s;
+}
+.mote6 {
+  width: 6px;
+  height: 6px;
+  right: 12%;
+  bottom: 34%;
+  animation-delay: 1.9s;
+}
+.mote7 {
+  width: 5px;
+  height: 5px;
+  left: 12%;
+  bottom: 38%;
+  background: radial-gradient(
+    circle,
+    var(--vc-ink) 0%,
+    var(--holo-c) 52%,
+    transparent 76%
+  );
+  animation-delay: 3.8s;
+}
+.mote8 {
+  width: 4px;
+  height: 4px;
+  left: 62%;
+  bottom: 16%;
+  animation-delay: 4.4s;
+}
+
+.holoMotesActive span {
+  animation-duration: 3.2s;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--vc-c4) 90%, transparent);
+}
+
+/* Audio-reactive Qi dynamics: listening, speaking, thinking */
+.avatarStage[data-mic-level="1"] .holoAuraField {
+  transform: scale(1.03);
+}
+.avatarStage[data-mic-level="2"] .holoAuraField {
+  transform: scale(1.07);
+}
+.avatarStage[data-mic-level="3"] .holoAuraField,
+.avatarStage[data-mic-level="4"] .holoAuraField {
+  transform: scale(1.12);
+  filter: saturate(1.25) brightness(1.12);
+}
+
+.avatarStage[data-voice-state="speaking"][data-viseme="1"] .holoAuraField {
+  transform: scale(1.04);
+  filter: brightness(1.08);
+}
+.avatarStage[data-voice-state="speaking"][data-viseme="2"] .holoAuraField {
+  transform: scale(1.08);
+  filter: saturate(1.2) brightness(1.16);
+}
+.avatarStage[data-voice-state="speaking"][data-viseme="3"] .holoAuraField {
+  transform: scale(1.13);
+  filter: saturate(1.32) brightness(1.22);
+}
+
+.avatarStage[data-voice-state="speaking"] .holoFilamentA,
+.avatarStage[data-voice-state="speaking"] .holoFilamentB {
+  animation-duration: 4.2s;
+  opacity: 0.96;
+}
+
+.avatarStage[data-voice-state="thinking"] .holoVeil,
+.avatarStage[data-voice-state="transcribing"] .holoVeil {
+  opacity: 0.78;
+  animation-duration: 4.5s;
+}
+
+.avatarStage[data-voice-state="thinking"] .holoPlumeC,
+.avatarStage[data-voice-state="transcribing"] .holoPlumeC {
+  background: radial-gradient(
+    64% 58% at 50% 56%,
+    color-mix(in srgb, var(--vc-c4) 56%, transparent),
+    color-mix(in srgb, var(--holo-b) 48%, transparent) 52%,
+    transparent 76%
+  );
+  opacity: 0.82;
+}
+
+@keyframes holoMorphA {
+  0% {
+    border-radius: 44% 56% 62% 38% / 48% 36% 64% 52%;
+    transform: translate3d(-8px, 4px, 0) rotate(-6deg) scale(0.98);
+  }
+  50% {
+    border-radius: 64% 36% 42% 58% / 38% 64% 36% 62%;
+    transform: translate3d(10px, -8px, 0) rotate(10deg) scale(1.06);
+  }
+  100% {
+    border-radius: 36% 64% 54% 46% / 60% 42% 58% 40%;
+    transform: translate3d(-4px, -10px, 0) rotate(-12deg) scale(1.02);
+  }
+}
+
+@keyframes holoMorphB {
+  0% {
+    border-radius: 60% 40% 38% 62% / 54% 62% 38% 46%;
+    transform: translate3d(10px, -6px, 0) rotate(8deg) scale(1.04);
+  }
+  50% {
+    border-radius: 38% 62% 64% 36% / 42% 48% 52% 58%;
+    transform: translate3d(-12px, 6px, 0) rotate(-11deg) scale(0.96);
+  }
+  100% {
+    border-radius: 56% 44% 46% 54% / 64% 36% 64% 36%;
+    transform: translate3d(6px, 8px, 0) rotate(14deg) scale(1.07);
+  }
+}
+
+@keyframes holoMorphC {
+  0% {
+    border-radius: 52% 48% 44% 56% / 42% 58% 42% 58%;
+    transform: translate3d(-6px, 6px, 0) scale(0.96);
+  }
+  100% {
+    border-radius: 40% 60% 62% 38% / 58% 42% 58% 42%;
+    transform: translate3d(8px, -10px, 0) scale(1.08);
+  }
+}
+
+@keyframes holoVeilDrift {
+  0% {
+    transform: translate3d(-14px, 8px, 0) rotate(-10deg) scale(0.96);
+  }
+  100% {
+    transform: translate3d(16px, -12px, 0) rotate(12deg) scale(1.08);
+  }
+}
+
+@keyframes holoWispSway {
+  0% {
+    transform: translate3d(-4px, 4px, 0) rotate(-3deg) scale(0.99);
+  }
+  100% {
+    transform: translate3d(5px, -6px, 0) rotate(4deg) scale(1.03);
+  }
+}
+
+@keyframes holoQiFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -440;
+  }
+}
+
+@keyframes holoQiFlowRev {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 410;
+  }
+}
+
+@keyframes moteRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.6);
+  }
+  28% {
+    opacity: 0.92;
+  }
+  72% {
+    opacity: 0.62;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(14px, -138px, 0) scale(1.15);
+  }
+}
+
+.portraitFloating {
+  position: relative;
+  z-index: 3;
+  width: 274px;
+  height: 274px;
+  transition: transform 260ms ease-out;
+  isolation: isolate;
+  filter: drop-shadow(
+      0 18px 28px color-mix(in srgb, var(--vc-bg) 62%, transparent)
+    )
+    drop-shadow(0 0 22px color-mix(in srgb, var(--holo-a) 28%, transparent));
+}
+
+.avatarStage[data-voice-state="speaking"][data-viseme="2"] .portraitFloating,
+.avatarStage[data-voice-state="speaking"][data-viseme="3"] .portraitFloating {
+  transform: scale(1.024);
+}
+
+.portraitStack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  animation: portraitBreathe 5.8s ease-in-out infinite;
+  mask-image: linear-gradient(
+    to bottom,
+    var(--vc-ink) 0%,
+    var(--vc-ink) 74%,
+    transparent 99%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--vc-ink) 0%,
+    var(--vc-ink) 74%,
+    transparent 99%
+  );
+}
+
+.avatarStage[data-voice-state="speaking"] .portraitStack {
+  animation: portraitSpeak 3.2s ease-in-out infinite;
+}
+
+.avatarStage[data-voice-state="thinking"] .portraitStack,
+.avatarStage[data-voice-state="transcribing"] .portraitStack {
+  animation: portraitThink 4s ease-in-out infinite;
+}
+
+.portraitBaseImg,
+.portraitLayerImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  user-select: none;
+  pointer-events: none;
+}
+
+.portraitLayerImg {
+  opacity: 0;
+  transition: opacity 150ms ease-in-out;
+}
+
+.portraitLayerImg[data-active="soft"] {
+  opacity: 0.56;
+}
+
+.portraitLayerImg[data-active="full"] {
+  opacity: 1;
+}
+
+@keyframes portraitBreathe {
+  0%,
+  100% {
+    transform: scale(1.02) translateY(0px);
+  }
+  50% {
+    transform: scale(1.032) translateY(-2px);
+  }
+}
+
+@keyframes portraitSpeak {
+  0%,
+  100% {
+    transform: scale(1.025) translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.038) translateY(-2px) rotate(0.45deg);
+  }
+}
+
+@keyframes portraitThink {
+  0%,
+  100% {
+    transform: scale(1.02) translateY(0px) rotate(-0.6deg);
+  }
+  50% {
+    transform: scale(1.03) translateY(-2.5px) rotate(0.8deg);
+  }
+}
+
+/* Liquid Iridescent Fluid Orb (Doubao / ChatGPT Voice style) */
+.fluidOrb {
+  position: relative;
+  z-index: 3;
+  width: 214px;
+  height: 214px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 32% 24%,
+    color-mix(in srgb, var(--vc-c1) 42%, var(--vc-ink) 28%),
+    color-mix(in srgb, var(--vc-c2) 66%, var(--vc-bg)) 56%,
+    var(--vc-bg) 100%
+  );
+  box-shadow:
+    0 24px 56px color-mix(in srgb, var(--vc-bg) 72%, transparent),
+    0 0 48px var(--voice-orb-glow);
+  transition: transform 220ms ease-out;
+  isolation: isolate;
+}
+
+.avatarStage[data-voice-state="speaking"][data-viseme="1"] .fluidOrb {
+  transform: scale(1.03);
+}
+.avatarStage[data-voice-state="speaking"][data-viseme="2"] .fluidOrb {
+  transform: scale(1.06);
+}
+.avatarStage[data-voice-state="speaking"][data-viseme="3"] .fluidOrb {
+  transform: scale(1.09);
+}
+
+.orbBlobA,
+.orbBlobB,
+.orbBlobC {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(22px);
+  pointer-events: none;
+}
+
+.orbBlobA {
+  width: 150px;
+  height: 150px;
+  top: -26px;
+  left: -18px;
+  background: radial-gradient(circle, var(--vc-c1) 0%, transparent 72%);
+  opacity: 0.85;
+  animation: orbFloatA 7.4s ease-in-out infinite alternate;
+}
+
+.orbBlobB {
+  width: 164px;
+  height: 164px;
+  bottom: -34px;
+  right: -24px;
+  background: radial-gradient(circle, var(--vc-c6) 0%, transparent 72%);
+  opacity: 0.82;
+  animation: orbFloatB 8.6s ease-in-out infinite alternate;
+}
+
+.orbBlobC {
+  width: 128px;
+  height: 128px;
+  bottom: 8px;
+  left: 26px;
+  background: radial-gradient(circle, var(--vc-c3) 0%, transparent 72%);
+  opacity: 0.56;
+  animation: orbFloatA 6.2s ease-in-out infinite alternate-reverse;
+}
+
+.avatarStage[data-voice-state="thinking"] .orbBlobC,
+.avatarStage[data-voice-state="transcribing"] .orbBlobC {
+  background: radial-gradient(circle, var(--vc-c4) 0%, transparent 72%);
+  opacity: 0.82;
+}
+
+.orbSheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse 58% 36% at 36% 20%,
+    color-mix(in srgb, var(--vc-ink) 52%, transparent),
+    transparent 74%
+  );
+  pointer-events: none;
+}
+
+.orbRim {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--vc-ink) 32%, transparent);
+  pointer-events: none;
+}
+
+@keyframes orbFloatA {
+  0% {
+    transform: translate3d(-8px, -6px, 0) scale(0.95);
+  }
+  100% {
+    transform: translate3d(16px, 14px, 0) scale(1.12);
+  }
+}
+
+@keyframes orbFloatB {
+  0% {
+    transform: translate3d(10px, 8px, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-16px, -12px, 0) scale(0.94);
+  }
+}
+
+/* Subtle persona name & title caption */
+.personaMetaRow {
+  position: relative;
+  z-index: 4;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: -2px;
+}
+
+.personaName {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--voice-stage-ink);
+}
+
+.personaTitle {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--voice-glass-bg);
+  border: 1px solid var(--voice-glass-border);
+  color: var(--voice-stage-muted);
+}
+
+/* Live real-time acoustic waveform under the Avatar */
+.waveformWrap {
+  width: min(328px, 86vw);
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--voice-glass-bg);
+  border: 1px solid var(--voice-glass-border);
+  backdrop-filter: blur(14px);
+}
+
+.waveformSvg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.waveformBar {
+  transition:
+    height 55ms linear,
+    y 55ms linear;
+}
+
+/* State caption & live subtitles */
+.stateLabel {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
+.toolChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--voice-glass-bg-strong);
+  border: 1px solid var(--voice-accent-violet);
+  color: var(--voice-stage-ink);
+  font-size: 12px;
+}
+
+.subtitleCard {
+  width: min(640px, 100%);
+  min-height: 76px;
+  max-height: 148px;
+  overflow-y: auto;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--voice-glass-bg);
+  border: 1px solid var(--voice-glass-border);
+  backdrop-filter: blur(20px);
+  text-align: center;
+}
+
+.subtitleUser {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--voice-stage-muted);
+}
+
+.subtitleAssistant {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--voice-stage-ink);
+}
+
+.errorBanner {
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--voice-glass-bg-strong);
+  border: 1px solid var(--voice-call-hangup);
+  color: var(--voice-stage-ink);
+  font-size: 13px;
+}
+
+/* Optional slide-up transcript drawer */
+.transcriptDrawer {
+  width: min(680px, 100%);
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--voice-glass-bg-strong);
+  border: 1px solid var(--voice-glass-border);
+  backdrop-filter: blur(20px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.transcriptRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.transcriptRole {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--voice-accent-cyan);
+}
+
+.transcriptRoleUser {
+  color: var(--voice-accent-emerald);
+}
+
+/* Bottom floating call dock (ChatGPT Talk / Doubao style) */
+.bottomArea {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px 26px;
+  z-index: 2;
+}
+
+.textPromptForm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, 100%);
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  background: var(--voice-glass-bg-strong);
+  border: 1px solid var(--voice-glass-border);
+  backdrop-filter: blur(18px);
+}
+
+.textPromptInput {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--voice-stage-ink);
+  font-size: 14px;
+}
+
+.textPromptInput::placeholder {
+  color: var(--voice-stage-muted);
+}
+
+.textSendBtn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: none;
+  background: var(--voice-accent-cyan);
+  color: var(--voice-orb-core);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.callDock {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--voice-glass-bg);
+  border: 1px solid var(--voice-glass-border);
+  backdrop-filter: blur(22px);
+}
+
+.dockBtn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--voice-glass-border);
+  background: var(--voice-glass-bg-strong);
+  color: var(--voice-stage-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.dockBtn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--voice-glass-hover);
+  border-color: var(--voice-accent-cyan);
+}
+
+.dockBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dockBtnActive {
+  border-color: var(--voice-accent-amber);
+  color: var(--voice-accent-amber);
+}
+
+.callPrimaryBtn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: none;
+  background: var(--voice-call-start);
+  color: var(--voice-avatar-spark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 10px 28px var(--voice-orb-glow);
+  transition:
+    transform 0.14s ease,
+    background 0.15s ease;
+}
+
+.callPrimaryBtn:hover:not(:disabled) {
+  transform: scale(1.05);
+  background: var(--voice-call-start-hover);
+}
+
+.callHangupBtn {
+  background: var(--voice-call-hangup);
+}
+
+.callHangupBtn:hover:not(:disabled) {
+  background: var(--voice-call-hangup-hover);
+}
+
+.hintLine {
+  margin: 0;
+  font-size: 12px;
+  color: var(--voice-stage-muted);
+  text-align: center;
+}
+
+/* Compact Doubao/FaceTime-style popped-out standalone window layout */
+@media (max-width: 560px) {
+  .topBar {
+    padding: 12px 12px 6px;
+    gap: 6px;
+  }
+
+  .topLeft,
+  .topRight {
+    gap: 5px;
+  }
+
+  .iconCircleBtn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .avatarStage {
+    width: 236px;
+    height: 236px;
+  }
+
+  .portraitFloating {
+    width: 228px;
+    height: 228px;
+  }
+
+  .fluidOrb {
+    width: 188px;
+    height: 188px;
+  }
+
+  .centerStage {
+    padding: 6px 14px 8px;
+    gap: 12px;
+  }
+
+  .callDock {
+    gap: 10px;
+    padding: 8px 14px;
+  }
+
+  .dockBtn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .callPrimaryBtn {
+    width: 58px;
+    height: 58px;
+  }
+}

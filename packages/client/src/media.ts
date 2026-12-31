@@ -1,4 +1,5 @@
 import { supportsMethod } from "./interaction.ts";
+import { UI_PROTOCOL_V2 } from "./contract.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 import { serverApiUrl, serverFetch } from "./server-url.ts";
@@ -178,7 +179,10 @@ export function createMediaCommands(options: {
       if (!path || path.length > 16384 || /\p{Cc}/u.test(path))
         throw new Error("Invalid file reference");
       const url = blobApiUrl(options.endpoint, "files");
-      if (options.isSlimServer) {
+      const isSlim =
+        Boolean(options.isSlimServer) ||
+        options.capabilities.version.protocol === UI_PROTOCOL_V2.protocol;
+      if (isSlim) {
         if (path.startsWith("up/")) {
           url.searchParams.set("handle", path);
         } else {

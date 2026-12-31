@@ -5,7 +5,7 @@ import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { useState, type ReactNode } from "react";
 import type { RecoveryPrompt, TimelineEntry } from "./entry-model.ts";
 import { failedTurnAction, turnFailureReason } from "./turn-recovery.ts";
-import { kvCacheBadgeStats, summarizeTurn } from "./turn-summary.ts";
+import { summarizeTurn } from "./turn-summary.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./TurnSummary.module.css";
 import { FailureDetails } from "../error/ErrorNotice.tsx";
@@ -13,9 +13,9 @@ import { FailureDetails } from "../error/ErrorNotice.tsx";
 type ReadTurnPreview = (id: string) => Promise<DiffPreviewFile[]>;
 
 /**
- * The close of a turn. A turn that completed reads as done: steps that failed
- * and were retried say so quietly, steps that stayed failed are named in red,
- * and only a turn that itself failed is drawn as a warning.
+ * The close of a turn. Rendered only when there is user-actionable information:
+ * changed files to review/undo, unrecovered step failures, or a stopped/failed turn.
+ * Cleanly completed chat/research turns emit no debug receipt box.
  */
 export function TurnSummary({
   turnId,
@@ -45,7 +45,6 @@ export function TurnSummary({
   workspaceRoot?: string | undefined;
 }) {
   const t = useUiText();
-  const [detailSeconds, setDetailSeconds] = useState<number | undefined>();
   const previews = new Map(
     Array.from(changes ?? [], ([path, id]) => [
       outputFileKey(path, workspaceRoot),
@@ -59,19 +58,6 @@ export function TurnSummary({
     previews,
     terminal,
   );
-  const seconds = summary.seconds ?? detailSeconds;
-  const kv = kvCacheBadgeStats(summary.usage);
-  const kvTitle = kv
-    ? [
-        kv.boundaryId ? t("Anchor {id}", { id: kv.boundaryId }) : null,
-        kv.anchorCount !== undefined
-          ? t("{count} anchors", { count: kv.anchorCount })
-          : null,
-        kv.tokPerS !== undefined ? `${kv.tokPerS.toFixed(1)} tok/s` : null,
-      ]
-        .filter((part): part is string => Boolean(part))
-        .join(" · ") || undefined
-    : undefined;
   const recorded = summary.changedFiles.length + summary.unlistedChanges;
   const failed = terminal.status === "error";
   const outcome =
@@ -91,6 +77,17 @@ export function TurnSummary({
     terminal.body !== "This turn failed before it completed."
       ? terminal.body
       : "";
+
+  const hasChangedFiles = recorded > 0 || summary.changesUnknown;
+  const hasActionableSummary =
+    outcome !== "complete" ||
+    hasChangedFiles ||
+    summary.failedSteps > 0 ||
+    Boolean(recovery);
+  if (!hasActionableSummary) {
+    return null;
+  }
+
   return (
     <section
       className={`${styles.summary}${failed ? ` ${styles.warning}` : ""}`}
@@ -99,133 +96,67 @@ export function TurnSummary({
       data-failed-steps={summary.failedSteps}
       data-retried-steps={summary.retriedSteps}
     >
-      <details
-        className={styles.receipt}
-        onToggle={(event) => {
-          if (
-            event.target === event.currentTarget &&
-            event.currentTarget.open &&
-            seconds === undefined &&
-            source?.seconds
-          )
-            void source
-              .seconds(turnId)
-              .then(setDetailSeconds, () => setDetailSeconds(undefined));
-        }}
-      >
-        <summary>
-          <strong>{t(terminal.title)}</strong>
-          {recorded > 0 ? (
-            <span>
-              {t(
-                summary.changesUnknown
-                  ? recorded === 1
-                    ? "1 file recorded; other changes not counted"
-                    : "{count} files recorded; other changes not counted"
-                  : recorded === 1
-                    ? "1 file changed"
-                    : "{count} files changed",
-                { count: recorded },
-              )}
-            </span>
+      {hasChangedFiles || summary.failedSteps > 0 || outcome !== "complete" ? (
+        <details className={styles.receipt}>
+          <summary>
+            {outcome !== "complete" ? (
+              <strong>{t(terminal.title)}</strong>
+            ) : null}
+            {recorded > 0 ? (
+              <span>
+                {t(
+                  summary.changesUnknown
+                    ? recorded === 1
+                      ? "1 file recorded; other changes not counted"
+                      : "{count} files recorded; other changes not counted"
+                    : recorded === 1
+                      ? "1 file changed"
+                      : "{count} files changed",
+                  { count: recorded },
+                )}
+              </span>
+            ) : null}
+            {summary.failedSteps ? (
+              <span className={styles.failure}>
+                {t(
+                  summary.failedSteps === 1
+                    ? "1 step failed"
+                    : "{count} steps failed",
+                  { count: summary.failedSteps },
+                )}
+              </span>
+            ) : null}
+          </summary>
+          {summary.changedFiles.length ? (
+            <ul aria-label={t("Changed files")} className={styles.files}>
+              {summary.changedFiles.map((path) => {
+                const previewId = previews.get(path);
+                return (
+                  <li key={path}>
+                    {previewId && source?.preview ? (
+                      <RecordedDiff
+                        key={previewId}
+                        path={path}
+                        previewId={previewId}
+                        workspaceRoot={workspaceRoot}
+                        readPreview={source.preview}
+                      />
+                    ) : (
+                      path
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
-          {summary.outputFiles.length ? (
-            <span>
-              {t(
-                summary.outputFiles.length === 1
-                  ? "1 file delivered"
-                  : "{count} files delivered",
-                {
-                  count: summary.outputFiles.length,
-                },
-              )}
-            </span>
-          ) : null}
-          {seconds !== undefined ? (
-            <span>{t("Duration {seconds}s", { seconds })}</span>
-          ) : null}
-          {kv ? (
-            <span className={styles.kvBadge} title={kvTitle}>
-              {kv.hitPercent !== null
-                ? t("KV hit {percent}% · {tokens}", {
-                    percent: kv.hitPercent,
-                    tokens: kv.compactTokens,
-                  })
-                : t("KV cache {tokens}", { tokens: kv.compactTokens })}
-            </span>
-          ) : null}
-          {summary.retriedSteps ? (
-            <span className={styles.retried}>
-              {t(
-                summary.retriedSteps === 1
-                  ? "1 failed step repeated successfully"
-                  : "{count} failed steps repeated successfully",
-                {
-                  count: summary.retriedSteps,
-                },
-              )}
-            </span>
-          ) : null}
-          {summary.failedSteps ? (
-            <span className={styles.failure}>
-              {t(
-                summary.failedSteps === 1
-                  ? "1 step failed"
-                  : "{count} steps failed",
-                { count: summary.failedSteps },
-              )}
-            </span>
-          ) : null}
-        </summary>
-        {summary.changedFiles.length ? (
-          <ul aria-label={t("Changed files")} className={styles.files}>
-            {summary.changedFiles.map((path) => {
-              const previewId = previews.get(path);
-              return (
-                <li key={path}>
-                  {previewId && source?.preview ? (
-                    <RecordedDiff
-                      key={previewId}
-                      path={path}
-                      previewId={previewId}
-                      workspaceRoot={workspaceRoot}
-                      readPreview={source.preview}
-                    />
-                  ) : (
-                    path
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-        {summary.outputFiles.length ? (
-          <p className={styles.outputs}>
-            {t("Output files: {files}", {
-              files: summary.outputFiles.join(", "),
-            })}
-          </p>
-        ) : null}
-        {summary.usage ? (
-          <p className={styles.meta}>
-            {t("{input} tokens in · {output} tokens out", {
-              input: summary.usage.input,
-              output: summary.usage.output,
-            })}
-            {kv
-              ? ` · ${
-                  kv.hitPercent !== null
-                    ? t("KV hit {percent}% · {tokens}", {
-                        percent: kv.hitPercent,
-                        tokens: kv.compactTokens,
-                      })
-                    : t("KV cache {tokens}", { tokens: kv.compactTokens })
-                }${kvTitle ? ` (${kvTitle})` : ""}`
-              : ""}
-          </p>
-        ) : null}
-        {undo?.({ turnId, changed: recorded > 0 || summary.changesUnknown })}
-      </details>
+          {hasChangedFiles
+            ? undo?.({
+                turnId,
+                changed: recorded > 0 || summary.changesUnknown,
+              })
+            : null}
+        </details>
+      ) : null}
       {outcome !== "complete" ? (
         <>
           <p className={failed ? styles.error : styles.meta}>

@@ -1,0 +1,232 @@
+/**
+ * Browser AudioWorkletProcessor backed by pure-Rust WebRTC AEC3 (`sonora_wasm.wasm`).
+ *
+ * Runs on the real-time audio thread. Reuses the frame buffers and transfers
+ * the cleaned PCM and waveform to the main thread every 10 ms.
+ * - Bridges WebAudio's 128-sample quantum <-> AEC3's 10ms frame (e.g. 480 samples @ 48kHz).
+ * - Accepts TTS far-end PCM via `port.postMessage({ type: "render", pcm: Float32Array })`,
+ *   plays it directly to `outputs[0][0]`, AND feeds the exact sample-aligned playback
+ *   frame into `aec3_process_render` so AEC3 cancels acoustic echo even over pure WebSocket.
+ * - Supports instant barge-in playback flush via `{ type: "clear" }` (< 2.7 ms at 48 kHz).
+ * - Processes `inputs[0][0]` (microphone) via `aec3_process_capture` and posts clean
+ *   10 ms frames + live telemetry (`erleDb`, `erlDb`, `delayMs`, `residualEcho`, `rms`).
+ */
+
+class SonoraAec3Processor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.ready = false;
+    this.destroyed = false;
+    this.wasm = null;
+    this.memory = null;
+    this.handle = 0;
+    // The caller keeps at most two decoded chunks in flight. Their boundaries
+    // tell the main thread exactly how much made it to the speaker.
+    this.playQueue = [];
+    this.playOffset = 0;
+    this.fill = 0;
+    this.statsCounter = 0;
+    this.echoTail = 0;
+    this.wasPlaying = false;
+
+    this.port.onmessage = (event) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== "object") return;
+      if (msg.type === "init" && msg.wasmBytes) {
+        void this.initWasm(msg.wasmBytes, msg);
+      } else if (msg.type === "render" && msg.pcm instanceof Float32Array) {
+        this.playQueue.push(msg);
+      } else if (msg.type === "clear") {
+        // Barge-in: flush remaining TTS audio within one 128-sample quantum.
+        this.playQueue.length = 0;
+        this.playOffset = 0;
+      } else if (msg.type === "destroy") {
+        this.destroy();
+      }
+    };
+  }
+
+  async initWasm(wasmBytes, cfg) {
+    try {
+      const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+      if (this.destroyed) return;
+      const exp = instance.exports;
+      this.wasm = exp;
+      this.memory = exp.memory;
+      this.handle = exp.aec3_new(
+        sampleRate >>> 0,
+        (cfg.nsLevel ?? 2) >>> 0,
+        cfg.enableAgc ? 1 : 0,
+        cfg.enableHpf ? 1 : 0,
+      );
+      this.frameSamples = exp.aec3_frame_samples(this.handle);
+      this.history = new Float32Array(this.frameSamples * 28);
+      // Correlation over 30 ms distinguishes echo from unrelated voiced
+      // sounds that happen to share a pitch over one frame.
+      this.micWindow = new Float32Array(this.frameSamples * 3);
+      this.renderPtr = exp.aec3_render_ptr(this.handle);
+      this.captureInPtr = exp.aec3_capture_in_ptr(this.handle);
+      this.captureOutPtr = exp.aec3_capture_out_ptr(this.handle);
+      if (cfg.streamDelayMs > 0) {
+        exp.aec3_set_stream_delay_ms(this.handle, cfg.streamDelayMs | 0);
+      }
+      this.renderAcc = new Float32Array(this.frameSamples);
+      this.captureAcc = new Float32Array(this.frameSamples);
+      this.ready = true;
+      this.port.postMessage({
+        type: "ready",
+        sampleRate,
+        frameSamples: this.frameSamples,
+      });
+    } catch (err) {
+      this.port.postMessage({
+        type: "error",
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  destroy() {
+    this.destroyed = true;
+    this.ready = false;
+    this.playQueue.length = 0;
+    if (this.wasm && this.handle) {
+      this.wasm.aec3_free(this.handle);
+      this.handle = 0;
+    }
+  }
+
+  matchesSpeaker(delayMs) {
+    // Check the raw mic against the render reference near AEC3's estimated
+    // delay. If the reference explains most input power, AGC-amplified
+    // residual echo should not start a new utterance.
+    const frame = this.micWindow;
+    const n = frame.length;
+    let power = 0;
+    for (let i = 0; i < n; i += 8) power += frame[i] * frame[i];
+    if (!power) return false;
+    const end = this.history.length - n;
+    const center = end - Math.round((delayMs * this.frameSamples) / 10);
+    const stop = Math.min(end, center + this.frameSamples);
+    for (
+      let start = Math.max(0, center - this.frameSamples);
+      start <= stop;
+      start += 2
+    ) {
+      let cross = 0;
+      let energy = 0;
+      for (let i = 0; i < n; i += 8) {
+        const ref = this.history[start + i];
+        cross += frame[i] * ref;
+        energy += ref * ref;
+      }
+      if (cross * cross > energy * power * 0.5) return true;
+    }
+    return false;
+  }
+
+  process(inputs, outputs) {
+    if (this.destroyed) return false;
+    if (!this.ready) return true;
+    const mic = inputs[0]?.[0];
+    const speaker = outputs[0][0];
+
+    // WebAudio zeroes the mono output at the start of every quantum. Play
+    // directly into it, preserving ticket boundaries even within a quantum.
+    let popped = 0;
+    while (popped < speaker.length && this.playQueue.length) {
+      const { pcm, ticket } = this.playQueue[0];
+      if (this.playOffset === 0) {
+        this.port.postMessage({ type: "playing", ticket });
+      }
+      const count = Math.min(
+        speaker.length - popped,
+        pcm.length - this.playOffset,
+      );
+      for (let i = 0; i < count; i++) {
+        speaker[popped++] = pcm[this.playOffset++];
+      }
+      if (this.playOffset === pcm.length) {
+        this.playQueue.shift();
+        this.playOffset = 0;
+        this.port.postMessage({ type: "played", ticket });
+      }
+    }
+
+    // One sample clock for the render reference and microphone. A missing
+    // input channel contributes silence so the next capture stays aligned.
+    for (let i = 0; i < speaker.length; i++) {
+      this.renderAcc[this.fill] = speaker[i];
+      this.captureAcc[this.fill] = mic?.[i] ?? 0;
+      if (i < popped) this.wasPlaying = true;
+      if (++this.fill === this.frameSamples) {
+        this.processFrame();
+        this.fill = 0;
+        this.wasPlaying = false;
+      }
+    }
+    return true;
+  }
+
+  processFrame() {
+    const { frameSamples: n, renderAcc: render, wasm, handle, memory } = this;
+    this.history.copyWithin(0, n);
+    this.history.set(render, this.history.length - n);
+    new Float32Array(memory.buffer, this.renderPtr, n).set(render);
+    wasm.aec3_process_render(handle);
+    new Float32Array(memory.buffer, this.captureInPtr, n).set(this.captureAcc);
+    wasm.aec3_process_capture(handle);
+    const clean = new Float32Array(
+      memory.buffer,
+      this.captureOutPtr,
+      n,
+    ).slice();
+    const delayMs = wasm.aec3_last_delay_ms(handle);
+
+    // The last syllable can reach the microphone after playback has drained.
+    if (this.wasPlaying) this.echoTail = this.history.length / n;
+    else if (this.echoTail > 0) this.echoTail--;
+    this.micWindow.copyWithin(0, n);
+    this.micWindow.set(this.captureAcc, this.micWindow.length - n);
+    const echo = this.echoTail > 0 && this.matchesSpeaker(delayMs);
+
+    // Use the same 10 ms of sound for voice detection, lip sync and the
+    // 28-bin waveform. Only one of the two signals is displayed at a time.
+    let micPower = 0;
+    let speakerPower = 0;
+    let crossings = 0;
+    const wave = new Float32Array(28);
+    const source = this.wasPlaying ? render : clean;
+    for (let b = 0; b < wave.length; b++) {
+      const start = Math.floor((b * n) / wave.length);
+      const end = Math.floor(((b + 1) * n) / wave.length);
+      let power = 0;
+      for (let i = start; i < end; i++) {
+        micPower += clean[i] * clean[i];
+        speakerPower += render[i] * render[i];
+        if (i > 0 && render[i] < 0 !== render[i - 1] < 0) crossings++;
+        power += source[i] * source[i];
+      }
+      wave[b] = Math.sqrt(power / (end - start));
+    }
+    const payload = {
+      type: "capture",
+      pcm: clean,
+      wave,
+      rms: Math.sqrt(micPower / n),
+      echo,
+      spkRms: Math.sqrt(speakerPower / n),
+      spkZcr: crossings / (n - 1),
+      spkActive: this.wasPlaying,
+    };
+    if (++this.statsCounter % 10 === 0) {
+      payload.erleDb = wasm.aec3_last_erle_db(handle);
+      payload.erlDb = wasm.aec3_last_erl_db(handle);
+      payload.delayMs = delayMs;
+      payload.residualEcho = wasm.aec3_last_residual_echo(handle);
+    }
+    this.port.postMessage(payload, [clean.buffer, wave.buffer]);
+  }
+}
+
+registerProcessor("sonora-aec3-processor", SonoraAec3Processor);

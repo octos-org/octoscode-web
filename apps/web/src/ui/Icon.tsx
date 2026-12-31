@@ -378,3 +378,32 @@ export function PluginsIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+export function GitForkIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 16 16", className)}>
+      <circle cx="4.5" cy="3.5" r="1.75" />
+      <circle cx="11.5" cy="3.5" r="1.75" />
+      <circle cx="8" cy="12.5" r="1.75" />
+      <path d="M4.5 5.25v1.25a2 2 0 0 0 2 2h3a2 2 0 0 0 2-2V5.25M8 8.5v2.25" />
+    </svg>
+  );
+}
+
+export function ShareExportIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 16 16", className)}>
+      <path d="M8 2.25v7.25M5.25 4.75 8 2l2.75 2.75" />
+      <path d="M3.25 9.25v3a1.5 1.5 0 0 0 1.5 1.5h6.5a1.5 1.5 0 0 0 1.5-1.5v-3" />
+    </svg>
+  );
+}
+
+export function SmartphoneIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...svgProps(size, "0 0 16 16", className)}>
+      <rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.75" />
+      <path d="M7.25 11.75h1.5" />
+    </svg>
+  );
+}

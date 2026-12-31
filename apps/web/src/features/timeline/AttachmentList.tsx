@@ -19,6 +19,7 @@ import {
   ArtifactPreview,
   BROKEN_IMAGE,
 } from "../artifact-preview/ArtifactPreview.tsx";
+import { artifactKind } from "../artifact-preview/artifact-kind.ts";
 import {
   attachmentName,
   attachmentNameParts,
@@ -27,7 +28,7 @@ import {
   isWorkspaceUpload,
 } from "./attachments.ts";
 import { filterVisibleAttachments } from "./artifact-tools.ts";
-import { FileIcon } from "../../ui/Icon.tsx";
+import { ExpandIcon, FileIcon } from "../../ui/Icon.tsx";
 import styles from "./AttachmentList.module.css";
 
 const ImageLightbox = lazy(() =>
@@ -89,12 +90,20 @@ function AttachmentItem({
   const image = isPreviewableImage(name);
   const pptx = /\.pptx$/i.test(name);
   const autoCover = image || pptx;
+  const kind = artifactKind(reference);
+  const supportsFullscreen =
+    kind === "markdown" ||
+    kind === "pdf" ||
+    kind === "html" ||
+    kind === "image" ||
+    kind === "svg";
   const [preview, setPreview] = useState<string | null>(null);
   const [pptxBlob, setPptxBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [fullscreenRequest, setFullscreenRequest] = useState(0);
   const [size, setSize] = useState<string | null>(null);
   const [sizeBytes, setSizeBytes] = useState<number | null>(null);
   const [largerThanBytes, setLargerThanBytes] = useState<number | null>(null);
@@ -361,6 +370,29 @@ function AttachmentItem({
           >
             {previewOpen ? t("Hide preview") : t("Preview")}
           </button>
+          {supportsFullscreen ? (
+            <button
+              type="button"
+              className={`${styles.download} ${styles.actionWithIcon}`}
+              disabled={previewDisabled}
+              aria-haspopup="dialog"
+              aria-label={t("View {name} full screen", { name })}
+              data-tip={t("Full screen")}
+              data-tip-side="bottom"
+              data-attachment-fullscreen-trigger=""
+              onClick={() => {
+                if (image && preview && !previewOpen && !thumbnailBroken) {
+                  setLightboxOpen(true);
+                  return;
+                }
+                setPreviewOpen(true);
+                setFullscreenRequest((value) => value + 1);
+              }}
+            >
+              <ExpandIcon size={13} />
+              <span>{t("Full screen")}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className={styles.download}
@@ -400,6 +432,8 @@ function AttachmentItem({
             sizeRequired={!workspaceFile && !image}
             sizePending={sizeState === "pending"}
             downloadAvailable={saveAvailable}
+            fullscreenRequest={fullscreenRequest}
+            hideEmbeddedActions
             {...(sizeBytes === null ? {} : { sizeBytes })}
             {...(largerThanBytes === null ? {} : { largerThanBytes })}
             loadBlob={(signal) =>

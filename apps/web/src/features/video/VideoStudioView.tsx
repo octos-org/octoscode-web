@@ -1022,6 +1022,8 @@ export function VideoStudioView({
     [client, t],
   );
 
+  const [wsConnected, setWsConnected] = useState(false);
+
   const handleVideoJobUpdate = useCallback((job: VideoJobRecord) => {
     setJobs((current) => {
       const list = current ?? [];
@@ -1069,6 +1071,9 @@ export function VideoStudioView({
             receivedSnapshot = true;
           },
           onUpdate: handleVideoJobUpdate,
+          onStateChange: (connected) => {
+            if (!cancelled) setWsConnected(connected);
+          },
         });
       })
       .catch(() => {
@@ -1077,8 +1082,35 @@ export function VideoStudioView({
     return () => {
       cancelled = true;
       sub?.close();
+      setWsConnected(false);
     };
   }, [client, handleVideoJobUpdate, loadGallery]);
+
+  // Anti-jitter safety net: if WS temporarily drops mid-render, gently poll
+  // the tracked job and swallow transient network blips until WS reconnects.
+  useEffect(() => {
+    if (!generating || wsConnected || !trackedId) return;
+    let cancelled = false;
+    const poll = async () => {
+      if (cancelled) return;
+      try {
+        const api = await client.mediaProxyCommands();
+        const latest = await api.getVideoJob(trackedId);
+        if (!cancelled) {
+          handleVideoJobUpdate(latest);
+        }
+      } catch {
+        // Swallow transient HTTP/proxy jitter and retry on the next tick.
+      }
+    };
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [client, generating, wsConnected, trackedId, handleVideoJobUpdate]);
 
   useEffect(() => {
     let activeCap = true;

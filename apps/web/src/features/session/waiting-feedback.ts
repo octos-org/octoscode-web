@@ -4,7 +4,7 @@ const SILENCE_STALL_THRESHOLD_MS = 90_000;
 const LONG_WORKFLOW_STALL_THRESHOLD_MS = 10 * 60_000;
 
 const LONG_RUNNING_TOOL_RE =
-  /\b(workflow_run|deep_search|deep_crawl|invoke_subagent)\b/i;
+  /\b(workflow_run|deep_search|deep_crawl|invoke_subagent|Working step)\b/i;
 
 export interface WaitingFeedback {
   readonly phase: string;

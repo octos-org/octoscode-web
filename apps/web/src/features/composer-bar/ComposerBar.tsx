@@ -14,7 +14,6 @@ import {
 } from "react";
 import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import {
-  CheckIcon,
   ChevronDownIcon,
   FolderIcon,
   LinkIcon,
@@ -115,35 +114,19 @@ export function EffortChip({
 }) {
   const t = useUiText();
   const popover = usePopover();
-  const menuId = useId();
-  const selected = useRef<HTMLButtonElement>(null);
-  const choice = REASONING_CHOICES.find((item) => item.value === (value ?? ""));
-  const level = value && choice ? t(choice.label) : t("Default");
+  const panelId = useId();
+  const sliderRef = useRef<HTMLInputElement>(null);
+  const idx = Math.max(
+    0,
+    REASONING_CHOICES.findIndex((item) => item.value === (value ?? "")),
+  );
+  const choice = REASONING_CHOICES[idx] ?? REASONING_CHOICES[0];
+  const level = value ? t(choice.label) : t("Default");
   const title = t("Thinking effort · {level}", { level });
 
   useEffect(() => {
-    if (popover.open) selected.current?.focus();
+    if (popover.open) sliderRef.current?.focus();
   }, [popover.open]);
-
-  const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Tab" && event.shiftKey) {
-      event.preventDefault();
-      popover.close(true);
-      return;
-    }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const items = Array.from(event.currentTarget.querySelectorAll("button"));
-    const index = items.indexOf(event.target as HTMLButtonElement);
-    const step = event.key === "ArrowUp" ? -1 : 1;
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? items.length - 1
-          : (index + step + items.length) % items.length;
-    items[next]?.focus();
-  };
 
   return (
     <div
@@ -161,69 +144,67 @@ export function EffortChip({
       <button
         type="button"
         ref={popover.triggerRef}
-        className={`${controlStyles.trigger} ${styles.effortTrigger}`}
+        className={`${controlStyles.trigger} ${styles.iconTrigger} ${styles.effortTrigger}`}
+        data-effort-set={value ? "true" : undefined}
         aria-label={title}
-        title={title}
-        aria-haspopup="menu"
+        data-tip={title}
+        data-tip-side="top"
+        aria-haspopup="dialog"
         aria-expanded={popover.open}
-        aria-controls={popover.open ? menuId : undefined}
+        aria-controls={popover.open ? panelId : undefined}
         onClick={() => popover.setOpen((open) => !open)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            popover.setOpen(true);
-          }
-        }}
       >
         <EffortDial value={value} />
-        <span className={controlStyles.triggerLabel}>
-          {value ? level : t("Thinking")}
-        </span>
-        <Chevron open={popover.open} />
       </button>
       {popover.open ? (
         <div
-          id={menuId}
-          role="menu"
+          id={panelId}
+          role="dialog"
           aria-label={t("Thinking effort")}
-          className={`${controlStyles.menu} ${controlStyles.composerMenu} ${styles.effortMenu}`}
-          onKeyDown={navigate}
+          data-composer-popover="true"
+          className={`${controlStyles.menu} ${controlStyles.composerMenu} ${styles.effortPopover}`}
         >
-          <div className={controlStyles.groupTitle}>
-            {t("Effort for new prompts")}
+          <div className={styles.effortHead}>
+            <span className={styles.effortTitle}>{t("Thinking effort")}</span>
+            <span className={styles.effortBadge}>{level}</span>
           </div>
-          <div className={controlStyles.options}>
-            {REASONING_CHOICES.map((item) => {
+          <div className={styles.effortSliderWrap} data-step={String(idx)}>
+            <span className={styles.effortRail} aria-hidden="true" />
+            <span className={styles.effortFill} aria-hidden="true" />
+            <input
+              ref={sliderRef}
+              type="range"
+              min={0}
+              max={REASONING_CHOICES.length - 1}
+              step={1}
+              value={idx}
+              className={styles.effortRange}
+              aria-label={t("Thinking effort")}
+              aria-valuetext={`${level} · ${t(choice.hint)}`}
+              onChange={(event) => {
+                const picked = REASONING_CHOICES[Number(event.target.value)];
+                if (picked) onSelect(picked.value || undefined);
+              }}
+            />
+          </div>
+          <div className={styles.effortStops}>
+            {REASONING_CHOICES.map((item, stopIdx) => {
               const effort = item.value || undefined;
-              const checked = effort === value;
+              const active = stopIdx === idx;
               return (
                 <button
                   type="button"
-                  role="menuitemradio"
                   key={item.value}
-                  ref={checked ? selected : undefined}
-                  aria-checked={checked}
-                  tabIndex={-1}
-                  className={controlStyles.option}
-                  onClick={() => {
-                    onSelect(effort);
-                    popover.close(true);
-                  }}
+                  aria-pressed={active}
+                  className={styles.effortStop}
+                  onClick={() => onSelect(effort)}
                 >
-                  <EffortDial value={effort} />
-                  <span className={controlStyles.optionCopy}>
-                    <span className={controlStyles.optionName}>
-                      {effort ? t(item.label) : t("Default")}
-                    </span>
-                    <span className={controlStyles.optionDescription}>
-                      {t(item.hint)}
-                    </span>
-                  </span>
-                  {checked ? <CheckIcon size={16} /> : null}
+                  {effort ? t(item.label) : t("Default")}
                 </button>
               );
             })}
           </div>
+          <div className={styles.effortHint}>{t(choice.hint)}</div>
         </div>
       ) : null}
     </div>
@@ -276,7 +257,8 @@ export function ModelChip({
               })
             : t("Model: {model}", { model: label })
         }
-        title={facts?.length ? [label, ...facts].join(" · ") : label}
+        data-tip={facts?.length ? [label, ...facts].join(" · ") : label}
+        data-tip-side="top"
         aria-haspopup="menu"
         aria-expanded={popover.open}
         aria-controls={popover.open ? menuId : undefined}

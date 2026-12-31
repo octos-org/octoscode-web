@@ -1,8 +1,14 @@
 import { turnNotification } from "../../test-fixtures/turn-notification.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseSessionHydrateResult } from "../../../../../packages/client/src/hydrate.ts";
 import * as replay from "../../../../../test-fixtures/replay.ts";
 import { event } from "../../../../../test-fixtures/hydrate.ts";
-import { foldNotification } from "./model.ts";
+import { backgroundSessionState } from "../session/background-session-status.ts";
+import { timelineActivity } from "./entry-model.ts";
+import {
+  foldNotification,
+  timelineFromHydrate as timelineFromSlimHydrate,
+} from "./model.ts";
 import { timelineFromCanonicalHydrate as timelineFromHydrate } from "./canonical-hydrate.ts";
 
 describe("canonical hydrate recovery", () => {
@@ -83,5 +89,133 @@ describe("canonical hydrate recovery", () => {
       params: event(11, "assistant_delta", { text: "late" }),
     });
     expect(late).toEqual(entries);
+  });
+
+  it("materializes an in-flight tool entry when tool/progress arrives after a mid-turn reconnect", () => {
+    const entries = foldNotification([], {
+      jsonrpc: "2.0",
+      method: "tool/progress",
+      params: {
+        session_id: "s",
+        turn_id: "trn_live",
+        tool_call_id: "call_1496_0",
+        message: "[extract/batch_1] Writing… (512 chars)\n",
+      },
+    });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      id: "tool:trn_live:call_1496_0",
+      kind: "tool",
+      status: "running",
+      body: "[extract/batch_1] Writing… (512 chars)\n",
+    });
+    expect(timelineActivity(entries, "trn_live")).toBe("Running Working step…");
+  });
+
+  it("reconstructs active_tools and turn_state timing from slim session/hydrate", () => {
+    const parsed = parseSessionHydrateResult({
+      session: { session_id: "s", message_count: 1 },
+      messages: [
+        {
+          id: "msg_1",
+          seq: 1,
+          turn_id: "trn_live",
+          role: "user",
+          content: "Deep research this",
+          created_at: "2026-12-30T20:45:54.000Z",
+        },
+      ],
+      turn_state: {
+        session_id: "s",
+        running: true,
+        active_turn_id: "trn_live",
+        started_at: "2026-12-30T20:45:53.000Z",
+        pending_approvals: [],
+        pending_questions: [],
+        has_model_activity: true,
+        active_tools: [
+          {
+            tool_call_id: "call_1496_0",
+            name: "workflow_run",
+            arguments_preview: '{"workflow":"deep_research"}',
+            latest_progress: "[prepare] Preparing workflow `deep_research`…",
+            status: "running",
+            started_at: "2026-12-30T20:50:04.000Z",
+          },
+        ],
+      },
+      approval_scopes: [],
+    });
+    expect(parsed).not.toBeNull();
+    const entries = timelineFromSlimHydrate(parsed!);
+    expect(entries.find((e) => e.kind === "user")?.turnStartedAtMs).toBe(
+      Date.parse("2026-12-30T20:45:53.000Z"),
+    );
+    expect(entries.find((e) => e.kind === "user")?.turnHasModelActivity).toBe(
+      true,
+    );
+    const tool = entries.find((e) => e.kind === "tool");
+    expect(tool).toMatchObject({
+      title: "workflow_run",
+      status: "running",
+      body: "[prepare] Preparing workflow `deep_research`…",
+    });
+    expect(timelineActivity(entries, "trn_live")).toBe("Running workflow_run…");
+  });
+
+  it("clears stale earlier failure once a later slim turn completes on the server", () => {
+    const parsed = parseSessionHydrateResult({
+      session: { session_id: "s", message_count: 4 },
+      messages: [
+        {
+          id: "msg_1",
+          seq: 1,
+          turn_id: "trn_failed",
+          role: "user",
+          content: "First try",
+          created_at: "2026-12-30T23:32:55.000Z",
+        },
+        {
+          id: "msg_2",
+          seq: 2,
+          turn_id: "trn_failed",
+          role: "error",
+          content: "turn stream ended unexpectedly",
+          created_at: "2026-12-30T23:32:55.100Z",
+        },
+        {
+          id: "msg_3",
+          seq: 3,
+          turn_id: "trn_done",
+          role: "user",
+          content: "Try again",
+          created_at: "2026-12-31T00:00:27.000Z",
+        },
+        {
+          id: "msg_4",
+          seq: 4,
+          turn_id: "trn_done",
+          role: "assistant",
+          content: "Completed report",
+          created_at: "2026-12-31T00:08:16.000Z",
+        },
+      ],
+      turn_state: {
+        session_id: "s",
+        running: false,
+        pending_approvals: [],
+        pending_questions: [],
+      },
+      approval_scopes: [],
+    });
+    expect(parsed).not.toBeNull();
+    expect(parsed!.turns?.map((t) => [t.turn_id, t.state])).toEqual([
+      ["trn_failed", "errored"],
+      ["trn_done", "completed"],
+    ]);
+    const entries = timelineFromSlimHydrate(parsed!);
+    expect(
+      backgroundSessionState({ active: null, pending: [] }, false, entries),
+    ).toBe("completed");
   });
 });

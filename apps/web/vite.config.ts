@@ -51,8 +51,14 @@ const packageFile = (name: string, file: string) =>
 // deck: DeckCraft and its fonts load together on Play, in a dedicated worker.
 const deckAsset = (file: string) =>
   join(import.meta.dirname, "deckcraft", file);
+const aec3Asset = (file: string) => join(import.meta.dirname, "aec3", file);
 
 const STATIC_ASSET_GROUPS = {
+  aec3: {
+    "aec3-worklet.js": aec3Asset("aec3-worklet.js"),
+    "sonora_wasm.wasm.gz": aec3Asset("sonora_wasm.wasm.gz"),
+    "NOTICE.txt": aec3Asset("NOTICE.txt"),
+  },
   deck: {
     "worker.js": deckAsset("worker.js"),
     "NOTICE.txt": deckAsset("NOTICE.txt"),

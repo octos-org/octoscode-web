@@ -16,12 +16,12 @@ export interface VoiceInputBarProps {
 function MicGlyph() {
   return (
     <svg
-      width="13"
-      height="13"
+      width="15"
+      height="15"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -29,6 +29,29 @@ function MicGlyph() {
       <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
       <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
       <line x1="12" x2="12" y1="19" y2="22" />
+    </svg>
+  );
+}
+
+function AudioClipGlyph() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2 10v3" />
+      <path d="M6 6v11" />
+      <path d="M10 3v18" />
+      <path d="M14 8v7" />
+      <path d="M18 5v13" />
+      <path d="M22 10v3" />
     </svg>
   );
 }
@@ -185,7 +208,9 @@ export function VoiceInputBar({
         className={
           phase === "recording"
             ? `${styles.asrBtn} ${styles.asrBtnActive}`
-            : styles.asrBtn
+            : phase === "transcribing"
+              ? styles.asrBtn
+              : `${styles.asrBtn} ${styles.asrIconBtn}`
         }
         disabled={disabled || phase === "transcribing"}
         aria-pressed={phase === "recording"}
@@ -194,16 +219,22 @@ export function VoiceInputBar({
             ? t("Stop recording and transcribe")
             : t("Voice input (ASR)")
         }
+        data-tip={
+          phase === "recording"
+            ? t("Stop recording and transcribe")
+            : t("Voice input (ASR)")
+        }
+        data-tip-side="top"
         onClick={() => void toggleRecord()}
       >
         <MicGlyph />
-        <span>
-          {phase === "recording"
-            ? `${t("Stop & transcribe")} ${mm}:${ss}`
-            : phase === "transcribing"
-              ? t("Transcribing…")
-              : t("Voice input")}
-        </span>
+        {phase === "recording" ? (
+          <span>
+            {mm}:{ss}
+          </span>
+        ) : phase === "transcribing" ? (
+          <span>{t("Transcribing…")}</span>
+        ) : null}
       </button>
       <input
         ref={fileInputRef}
@@ -219,12 +250,14 @@ export function VoiceInputBar({
       />
       <button
         type="button"
-        className={styles.asrUploadBtn}
+        className={`${styles.asrUploadBtn} ${styles.asrIconBtn}`}
         disabled={disabled || phase !== "idle"}
-        title={t("Transcribe an audio file into the prompt")}
+        aria-label={t("Transcribe an audio file into the prompt")}
+        data-tip={t("Transcribe an audio file into the prompt")}
+        data-tip-side="top"
         onClick={() => fileInputRef.current?.click()}
       >
-        {t("Audio clip")}
+        <AudioClipGlyph />
       </button>
       {statusError ? (
         <span className={styles.asrError} role="status">

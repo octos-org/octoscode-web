@@ -467,8 +467,13 @@ section.toolBlock > .toolHeader {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--dsw-space-2);
+  gap: 2px;
   margin-top: var(--dsw-space-1);
+}
+
+.messageActionsAssistant {
+  justify-content: flex-start;
+  margin-top: var(--dsw-space-2);
 }
 
 .kvBadge {
@@ -490,23 +495,39 @@ section.toolBlock > .toolHeader {
   line-height: 1.4;
 }
 
-.editMessage {
-  padding: var(--dsw-space-1) var(--dsw-space-2);
-  color: var(--dsw-alias-label-secondary);
+.messageIconAction {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-tertiary);
   background: transparent;
   border: 0;
   border-radius: var(--dsw-radius-sm);
-  font: inherit;
-  font-size: var(--dsw-font-size-xs);
   cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
-.editMessage:hover,
-.editMessage:focus-visible {
-  text-decoration: underline;
+.messageIconAction:hover:not(:disabled),
+.messageIconAction:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.messageIconAction:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+.messageIconActionDone {
+  color: var(--dsw-alias-state-business-primary);
+}
+.messageIconAction:disabled {
+  cursor: default;
 }
 @media (pointer: coarse) {
-  .editMessage {
-    min-height: 44px;
-    padding: var(--dsw-space-2) var(--dsw-space-3);
+  .messageIconAction {
+    width: 36px;
+    height: 36px;
   }
 }

@@ -88,9 +88,6 @@
 }
 
 .embeddedActions {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   padding: var(--dsw-space-2) var(--dsw-space-3);
   border-top: 1px solid var(--dsw-alias-border-l1);
   border-bottom: 1px solid var(--dsw-alias-border-l1);

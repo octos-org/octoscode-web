@@ -32,6 +32,7 @@ export default function ConversationExportDialog({
   const [transcript, setTranscript] = useState<Transcript | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
+  const [copied, setCopied] = useState(false);
   const scopeNote = t(
     "This Core can export its loaded history. Earlier archived messages may be missing.",
   );
@@ -52,6 +53,16 @@ export default function ConversationExportDialog({
 
   const speakerLabel = (role: "user" | "assistant") =>
     role === "user" ? t("User") : t("Assistant");
+  const copyMarkdown = () => {
+    if (!transcript || typeof navigator === "undefined" || !navigator.clipboard)
+      return;
+    void navigator.clipboard
+      .writeText(transcriptMarkdown(transcript, title, t))
+      .then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1600);
+      });
+  };
   const download = () => {
     if (!transcript) return;
     downloadText(
@@ -135,6 +146,9 @@ export default function ConversationExportDialog({
       {hasContent && transcript && (
         <>
           <div className={styles.actions}>
+            <button type="button" onClick={copyMarkdown}>
+              {copied ? t("Copied") : t("Copy as Markdown")}
+            </button>
             <button type="button" onClick={download}>
               {t("Download Markdown")}
             </button>

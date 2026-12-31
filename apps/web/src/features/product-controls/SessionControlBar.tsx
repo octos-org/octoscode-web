@@ -409,6 +409,8 @@ export function PermissionControl(props: PermissionControlProps) {
           type="button"
           className={`${styles.trigger} ${styles.permissionTrigger}`}
           aria-label={`${labels.menu}: ${label}`}
+          data-tip={`${labels.menu}: ${label}`}
+          data-tip-side="top"
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}

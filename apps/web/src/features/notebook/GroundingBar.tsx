@@ -6,7 +6,6 @@ import type {
 } from "@octos-org/octospace-client/protocol";
 import {
   AlertTriangleIcon,
-  BookOpenIcon,
   CheckIcon,
   ChevronDownIcon,
   FileIcon,
@@ -38,8 +37,6 @@ interface GroundingBarProps {
   onOpenSources: () => void;
   onOpenNotes: () => void;
   onOpenStudio?: (() => void) | undefined;
-  onToggleGuide?: (() => void) | undefined;
-  guideOpen?: boolean | undefined;
   onDeselectSensitive?: (() => void) | undefined;
   selectedSkills?: readonly string[] | undefined;
   onRemoveSkills?: (() => void) | undefined;
@@ -65,8 +62,6 @@ export function GroundingBar({
   onOpenSources,
   onOpenNotes,
   onOpenStudio,
-  onToggleGuide,
-  guideOpen = false,
   onDeselectSensitive,
   selectedSkills = [],
   onRemoveSkills,
@@ -139,15 +134,15 @@ export function GroundingBar({
             <button
               type="button"
               ref={buttonRef}
-              className={styles.modeButton}
+              className={`${styles.modeButton} ${styles.modeIconButton}`}
               aria-expanded={menuOpen}
               aria-label={active.label}
-              data-tip={active.description}
+              data-tip={`${active.label} · ${active.description}`}
               data-tip-side="top"
               onClick={() => setMenuOpen(!menuOpen)}
             >
               <active.Icon size={15} />
-              <span>{active.label}</span> <ChevronDownIcon size={12} />
+              <ChevronDownIcon size={11} />
             </button>
             {menuOpen && (
               <div
@@ -184,19 +179,18 @@ export function GroundingBar({
           {onResearch ? (
             <button
               type="button"
-              className={styles.modeButton}
+              className={`${styles.modeButton} ${styles.iconOnlyButton}`}
               aria-pressed={composingResearch}
               aria-label={t("Deep Research")}
-              data-tip={t(
+              data-tip={`${t("Deep Research")} · ${t(
                 "Research the web and any selected sources. Ask for a report or an editable PPTX.",
-              )}
+              )}`}
               data-tip-side="top"
               onClick={
                 composingResearch ? () => onModeChange("hybrid") : onResearch
               }
             >
               <GlobeIcon size={15} />
-              <span>{t("Deep Research")}</span>
             </button>
           ) : null}
         </div>
@@ -210,45 +204,34 @@ export function GroundingBar({
             aria-label={sourceSummary}
           >
             <FileIcon size={15} />
-            {selectedCount}/{totalCount}
+            <span className={styles.countTag}>
+              {selectedCount}/{totalCount}
+            </span>
           </button>
           {onOpenStudio && (
             <button
               type="button"
-              className={styles.linkButton}
+              className={`${styles.linkButton} ${styles.iconOnlyButton}`}
               data-tip={t("Studio")}
               data-tip-side="top"
               aria-label={t("Studio")}
               onClick={onOpenStudio}
             >
               <SparkIcon size={15} />
-              <span>{t("Studio")}</span>
-            </button>
-          )}
-          {onToggleGuide && (
-            <button
-              type="button"
-              className={styles.linkButton}
-              data-tip={t("Guide")}
-              data-tip-side="top"
-              aria-label={t("Guide")}
-              aria-pressed={guideOpen}
-              onClick={onToggleGuide}
-            >
-              <BookOpenIcon size={15} />
-              <span>{t("Guide")}</span>
             </button>
           )}
           <button
             type="button"
-            className={styles.linkButton}
+            className={`${styles.linkButton} ${noteCount === 0 ? styles.iconOnlyButton : ""}`}
             onClick={onOpenNotes}
             data-tip={notesSummary}
             data-tip-side="top"
             aria-label={notesSummary}
           >
             <StickyNoteIcon size={15} />
-            <span>{notesSummary}</span>
+            {noteCount > 0 ? (
+              <span className={styles.countTag}>{noteCount}</span>
+            ) : null}
           </button>
         </div>
       </div>

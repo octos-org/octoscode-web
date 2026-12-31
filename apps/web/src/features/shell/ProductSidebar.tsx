@@ -31,8 +31,10 @@ import {
   SearchIcon,
   SlidersIcon,
   BookOpenIcon,
+  MoonIcon,
   PluginsIcon,
   SpaceIcon,
+  SunIcon,
   PencilIcon,
 } from "../../ui/Icon.tsx";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
@@ -128,6 +130,10 @@ export interface ProductSidebarProps {
   videoActive?: boolean;
   videoBusy?: boolean;
   onVideo?: (() => void) | undefined;
+  voiceAvailable?: boolean;
+  voiceActive?: boolean;
+  voiceLive?: boolean;
+  onVoice?: (() => void) | undefined;
   discoverActive?: boolean;
   recentOutputsAvailable?: boolean;
   recentOutputsActive?: boolean;
@@ -181,6 +187,8 @@ export interface ProductSidebarProps {
    */
   onSessionDelete?:
     ((sessionId: string) => Promise<RowError | null>) | undefined;
+  /** Opens the full conversation export dialog (Copy / Markdown / PDF) for a row. */
+  onSessionExport?: ((sessionId: string, title: string) => void) | undefined;
   /** N91: browser-local pin and tag preference handlers. */
   onTogglePin?: ((sessionId: string) => void) | undefined;
   onAddTag?: ((sessionId: string, tag: string) => void) | undefined;
@@ -196,6 +204,16 @@ export interface ProductSidebarProps {
   onHelp?: (() => void) | undefined;
   onSettings: () => void;
   onRetry?: () => void;
+  /** Integrated Sources tab inside the far-left sidebar (desktop Notebook). */
+  sourcesTab?: "sessions" | "sources" | undefined;
+  onSourcesTabChange?: ((tab: "sessions" | "sources") => void) | undefined;
+  sourcesBadge?: string | undefined;
+  sourcesContent?: ReactNode | undefined;
+  /** Quick language & theme toggles placed in the top-left sidebar header. */
+  language?: "en" | "zh" | undefined;
+  onToggleLanguage?: (() => void) | undefined;
+  darkTheme?: boolean | undefined;
+  onToggleTheme?: (() => void) | undefined;
 }
 
 interface SearchResult {
@@ -244,6 +262,10 @@ export function ProductSidebar({
   videoActive = false,
   videoBusy = false,
   onVideo,
+  voiceAvailable = false,
+  voiceActive = false,
+  voiceLive = false,
+  onVoice,
   discoverActive,
   recentOutputsAvailable = false,
   recentOutputsActive = false,
@@ -273,6 +295,7 @@ export function ProductSidebar({
   onSessionSelect,
   onSessionRename,
   onSessionDelete,
+  onSessionExport,
   onTogglePin,
   onAddTag,
   onRenameTag,
@@ -283,8 +306,19 @@ export function ProductSidebar({
   onHelp,
   onSettings,
   onRetry,
+  sourcesTab,
+  onSourcesTabChange,
+  sourcesBadge,
+  sourcesContent,
+  language,
+  onToggleLanguage,
+  darkTheme,
+  onToggleTheme,
 }: ProductSidebarProps) {
   const sessionCreationAvailable = creationOffered && !chatMode;
+  const hasSourcesTab = Boolean(sourcesContent);
+  const activeRegionTab =
+    hasSourcesTab && sourcesTab === "sources" ? "sources" : "sessions";
   const t = useUiText();
   const [moreOpen, setMoreOpen] = useState(false);
   const accountLabel = historyProfile || t("Settings");
@@ -504,7 +538,11 @@ export function ProductSidebar({
     if (
       picked ||
       session.blank ||
-      (!onTogglePin && !canManageTags && !onSessionRename && !onSessionDelete)
+      (!onTogglePin &&
+        !canManageTags &&
+        !onSessionRename &&
+        !onSessionExport &&
+        !onSessionDelete)
     )
       return null;
     const status = session.opening ? "running" : session.status;
@@ -512,6 +550,7 @@ export function ProductSidebar({
       pin: onTogglePin ? (session.pinned ? "unpin" : "pin") : null,
       tags: canManageTags,
       rename: Boolean(onSessionRename),
+      export: Boolean(onSessionExport),
       delete: !onSessionDelete
         ? null
         : status === "running" || status === "waiting"
@@ -1050,7 +1089,7 @@ export function ProductSidebar({
   const globalSearch = onSearchEverything ? (
     <button
       type="button"
-      className={styles.iconButton}
+      className={`${styles.iconButton}${!collapsed ? ` ${styles.headerUtilityButton}` : ""}`}
       aria-label={t("Search everything")}
       aria-keyshortcuts="Control+K Meta+K"
       data-tip={t("Search everything")}
@@ -1105,10 +1144,46 @@ export function ProductSidebar({
             </div>
           )
         ) : null}
+        {!collapsed && onToggleLanguage ? (
+          <button
+            type="button"
+            className={`${styles.iconButton} ${styles.headerUtilityButton} ${styles.langButton}`}
+            aria-label={
+              language === "zh"
+                ? `EN · ${t("Switch to English")}`
+                : `中文 · ${t("Switch to Chinese")}`
+            }
+            data-tip={
+              language === "zh"
+                ? t("Switch to English")
+                : t("Switch to Chinese")
+            }
+            data-tip-side="bottom"
+            onClick={onToggleLanguage}
+          >
+            {language === "zh" ? "EN" : "中"}
+          </button>
+        ) : null}
+        {!collapsed && onToggleTheme ? (
+          <button
+            type="button"
+            className={`${styles.iconButton} ${styles.headerUtilityButton}`}
+            aria-label={
+              darkTheme ? t("Switch to light mode") : t("Switch to dark mode")
+            }
+            data-tip={
+              darkTheme ? t("Switch to light mode") : t("Switch to dark mode")
+            }
+            data-tip-side="bottom"
+            onClick={onToggleTheme}
+          >
+            {darkTheme ? <SunIcon size={15} /> : <MoonIcon size={15} />}
+          </button>
+        ) : null}
         {!collapsed && globalSearch}
         <button
           type="button"
-          className={`${styles.iconButton} ${styles.toggle}`}
+          className={`${styles.iconButton} ${styles.headerUtilityButton} ${styles.toggle}`}
           aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
           data-tip={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
           data-tip-side={collapsed ? "right" : "bottom"}
@@ -1144,8 +1219,9 @@ export function ProductSidebar({
       )}
       {modeSwitch && !collapsed ? modeSwitch : null}
 
-      <div className={styles.primaryNav}>
-        {collapsed && globalSearch}
+      <div
+        className={`${styles.primaryNav}${hasSourcesTab ? ` ${styles.primaryNavCompact}` : ""}`}
+      >
         {sessionCreationAvailable ? (
           <button
             type="button"
@@ -1227,6 +1303,43 @@ export function ProductSidebar({
                 data-tip-side="right"
                 aria-label={t("Running")}
               />
+            ) : null}
+          </button>
+        ) : null}
+        {voiceAvailable && onVoice ? (
+          <button
+            type="button"
+            className={`${styles.settings} ${voiceActive ? styles.settingsActive : ""}`}
+            aria-label={t("Voice Call")}
+            aria-current={voiceActive ? "page" : undefined}
+            data-tip={collapsed ? t("Voice Call") : undefined}
+            data-tip-side="right"
+            data-voice-call-nav="entry"
+            onClick={onVoice}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+            </svg>
+            {!collapsed && <span>{t("Voice")}</span>}
+            {voiceLive ? (
+              <span className={styles.navStatusGroup}>
+                <span className={styles.navPlayingEq} aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className={styles.navBusyDot} aria-hidden="true" />
+              </span>
             ) : null}
           </button>
         ) : null}
@@ -1407,6 +1520,65 @@ export function ProductSidebar({
       <div className={styles.regionArea}>
         {collapsed ? (
           <div className={styles.railActions}>
+            {onToggleLanguage ? (
+              <button
+                type="button"
+                className={`${styles.railButton} ${styles.langButton}`}
+                aria-label={
+                  language === "zh"
+                    ? `EN · ${t("Switch to English")}`
+                    : `中文 · ${t("Switch to Chinese")}`
+                }
+                data-tip={
+                  language === "zh"
+                    ? t("Switch to English")
+                    : t("Switch to Chinese")
+                }
+                data-tip-side="right"
+                onClick={onToggleLanguage}
+              >
+                {language === "zh" ? "EN" : "中"}
+              </button>
+            ) : null}
+            {onToggleTheme ? (
+              <button
+                type="button"
+                className={styles.railButton}
+                aria-label={
+                  darkTheme
+                    ? t("Switch to light mode")
+                    : t("Switch to dark mode")
+                }
+                data-tip={
+                  darkTheme
+                    ? t("Switch to light mode")
+                    : t("Switch to dark mode")
+                }
+                data-tip-side="right"
+                onClick={onToggleTheme}
+              >
+                {darkTheme ? <SunIcon size={17} /> : <MoonIcon size={17} />}
+              </button>
+            ) : null}
+            {hasSourcesTab ? (
+              <button
+                type="button"
+                className={`${styles.railButton}${activeRegionTab === "sources" ? ` ${styles.railButtonActive}` : ""}`}
+                aria-label={t("Sources")}
+                data-tip={
+                  sourcesBadge
+                    ? `${t("Sources")} (${sourcesBadge})`
+                    : t("Sources")
+                }
+                data-tip-side="right"
+                onClick={() => {
+                  onCollapsedChange(false);
+                  onSourcesTabChange?.("sources");
+                }}
+              >
+                <BookOpenIcon size={18} />
+              </button>
+            ) : null}
             {!onSearchEverything && (
               <button
                 type="button"
@@ -1434,703 +1606,784 @@ export function ProductSidebar({
           </div>
         ) : (
           <>
-            <div className={styles.sectionHeader}>
-              <span
-                className={`${styles.sectionLabel} ${searchOpen ? styles.sectionLabelHidden : ""}`}
-              >
-                {chatMode
-                  ? t("Chats")
-                  : viewMode === "flat"
-                    ? t("Sessions")
-                    : t("Workspaces")}
-              </span>
+            {hasSourcesTab ? (
               <div
-                className={`${styles.searchSlot} ${searchOpen ? styles.searchSlotExpanded : ""}`}
-              >
-                <div
-                  className={`${styles.search} ${searchOpen ? styles.searchExpanded : ""}`}
-                >
-                  <button
-                    ref={searchButton}
-                    type="button"
-                    className={styles.searchButton}
-                    aria-label={t("Search sessions")}
-                    data-tip={searchOpen ? undefined : t("Search sessions")}
-                    data-tip-side="bottom"
-                    onClick={openSearch}
-                  >
-                    <SearchIcon size={18} />
-                  </button>
-                  <input
-                    ref={searchInput}
-                    className={styles.searchInput}
-                    value={query}
-                    aria-label={t("Search sessions")}
-                    placeholder={t(
-                      historyClient
-                        ? "Titles, folders, messages"
-                        : "Titles, folders, recent prompts",
-                    )}
-                    tabIndex={searchOpen ? 0 : -1}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={onSearchKeyDown}
-                  />
-                  {searchOpen ? (
-                    <button
-                      type="button"
-                      className={styles.clearButton}
-                      aria-label={t("Close search")}
-                      data-tip={t("Close search")}
-                      data-tip-side="bottom"
-                      onClick={closeSearch}
-                    >
-                      <CloseIcon size={18} />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              <div
-                className={`${styles.headerActions} ${searchOpen ? styles.headerActionsHidden : ""}`}
-              >
-                {bulk ? (
-                  <button
-                    ref={selectButton}
-                    type="button"
-                    className={styles.iconButton}
-                    aria-label={t("Select sessions")}
-                    data-tip={t("Select sessions")}
-                    data-tip-side="bottom"
-                    aria-pressed={picked !== null}
-                    onPointerEnter={() => void loadBulkBar().catch(() => {})}
-                    onClick={() =>
-                      setPicked((current) => (current ? null : new Set()))
-                    }
-                  >
-                    <SelectIcon />
-                  </button>
-                ) : null}
-                {chatMode ? null : (
-                  <button
-                    ref={viewOptionsButton}
-                    type="button"
-                    className={styles.iconButton}
-                    aria-label={t("Session view options")}
-                    data-tip={t("Session view options")}
-                    data-tip-side="bottom"
-                    aria-haspopup="menu"
-                    aria-expanded={viewOptionsOpen}
-                    aria-controls={
-                      viewOptionsOpen ? viewOptionsMenuId : undefined
-                    }
-                    onClick={() => setViewOptionsOpen((open) => !open)}
-                  >
-                    <SlidersIcon size={18} />
-                  </button>
-                )}
-                {sessionCreationAvailable ? (
-                  <button
-                    type="button"
-                    className={styles.iconButton}
-                    aria-label={t("Add workspace")}
-                    data-tip={t("Add workspace")}
-                    data-tip-side="bottom"
-                    onClick={onAddWorkspace}
-                  >
-                    <AddWorkspaceIcon />
-                  </button>
-                ) : null}
-              </div>
-            </div>
-
-            {viewOptionsOpen ? (
-              <div
-                ref={viewOptionsMenu}
-                id={viewOptionsMenuId}
-                className={styles.viewOptionsMenu}
-                role="menu"
-                aria-label={t("Session view options")}
-                onKeyDown={onViewOptionsKeyDown}
-              >
-                <ProductSidebarViewOptionsMenu
-                  viewMode={viewMode}
-                  orderMode={orderMode}
-                  onViewModeChange={changeViewMode}
-                  onOrderModeChange={changeOrderMode}
-                  onSelectComplete={() => closeViewOptions(true)}
-                />
-              </div>
-            ) : null}
-
-            {picked && bulk && SessionBulkBar ? (
-              <SessionBulkBar
-                picked={pickedRows}
-                resultCount={resultRows.length}
-                actions={bulk}
-                onSelectAll={() =>
-                  setPicked(
-                    (current) =>
-                      new Set([
-                        ...(current ?? []),
-                        ...resultRows.map(({ session }) => session.id),
-                      ]),
-                  )
-                }
-                onClear={() => setPicked(new Set())}
-                onDone={() => {
-                  setPicked(null);
-                  selectButton.current?.focus();
-                }}
-                onUnpick={(ids) =>
-                  setPicked((current) => {
-                    if (!current) return current;
-                    const next = new Set(current);
-                    for (const id of ids) next.delete(id);
-                    return next;
-                  })
-                }
-              />
-            ) : null}
-
-            {hasPinned || availableTags.length > 0 || activeFilter !== null ? (
-              <div
-                className={styles.filterBar}
-                role="group"
-                aria-label={t("Filter sessions by tag")}
+                className={styles.regionTabs}
+                role="tablist"
+                aria-label={t("Sidebar sections")}
               >
                 <button
                   type="button"
-                  className={`${styles.filterChip} ${activeFilter === null ? styles.filterChipActive : ""}`}
-                  aria-pressed={activeFilter === null}
-                  onClick={() => setActiveFilter(null)}
+                  role="tab"
+                  aria-selected={activeRegionTab === "sessions"}
+                  className={`${styles.regionTab}${activeRegionTab === "sessions" ? ` ${styles.regionTabActive}` : ""}`}
+                  onClick={() => onSourcesTabChange?.("sessions")}
                 >
-                  {t("All")}
+                  <span>{t(chatMode ? "Chats" : "Sessions")}</span>
                 </button>
-                {hasPinned || activeFilter === PINNED_FILTER ? (
-                  <button
-                    type="button"
-                    className={`${styles.filterChip} ${activeFilter === PINNED_FILTER ? styles.filterChipActive : ""}`}
-                    aria-pressed={activeFilter === PINNED_FILTER}
-                    onClick={() =>
-                      setActiveFilter((current) =>
-                        current === PINNED_FILTER ? null : PINNED_FILTER,
-                      )
-                    }
-                  >
-                    {t("Pinned")}
-                  </button>
-                ) : null}
-                {availableTags.map((tag) => {
-                  const active =
-                    activeFilter !== null &&
-                    activeFilter !== PINNED_FILTER &&
-                    activeFilter.toLocaleLowerCase() ===
-                      tag.toLocaleLowerCase();
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      className={`${styles.filterChip} ${active ? styles.filterChipActive : ""}`}
-                      aria-pressed={active}
-                      onClick={() =>
-                        setActiveFilter((current) =>
-                          current !== null &&
-                          current !== PINNED_FILTER &&
-                          current.toLocaleLowerCase() ===
-                            tag.toLocaleLowerCase()
-                            ? null
-                            : tag,
-                        )
-                      }
-                    >
-                      {tag}
-                    </button>
-                  );
-                })}
-                {activeFilter !== null &&
-                activeFilter !== PINNED_FILTER &&
-                !availableTags.some(
-                  (tag) =>
-                    tag.toLocaleLowerCase() ===
-                    activeFilter.toLocaleLowerCase(),
-                ) ? (
-                  <button
-                    type="button"
-                    className={`${styles.filterChip} ${styles.filterChipActive}`}
-                    aria-pressed
-                    onClick={() => setActiveFilter(null)}
-                  >
-                    {activeFilter}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeRegionTab === "sources"}
+                  className={`${styles.regionTab}${activeRegionTab === "sources" ? ` ${styles.regionTabActive}` : ""}`}
+                  onClick={() => onSourcesTabChange?.("sources")}
+                >
+                  <BookOpenIcon size={13} />
+                  <span>{t("Sources")}</span>
+                  {sourcesBadge ? (
+                    <span className={styles.regionTabBadge}>
+                      {sourcesBadge}
+                    </span>
+                  ) : null}
+                </button>
               </div>
             ) : null}
-
-            <div
-              ref={treeBodyRef}
-              className={styles.treeBody}
-              aria-busy={loading || catalogProgress.pending > 0}
-            >
-              {/* Status, progress, and empty states stay outside the tree:
-                  interactive elements and bare content are not permitted as
-                  direct tree children, so the tree only contains its items. */}
-              {error ? (
-                <div className={styles.errorState} role="alert">
-                  <span>{error}</span>
-                  {onRetry ? (
-                    <button type="button" onClick={onRetry}>
-                      {t("Retry")}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {!error && loading && workspaces.length === 0 ? (
-                <LoadingRows />
-              ) : null}
-
-              <div
-                ref={treeRef}
-                className={styles.tree}
-                role="tree"
-                tabIndex={0}
-                aria-multiselectable={picked ? true : undefined}
-                aria-activedescendant={activeTreeItemId ?? undefined}
-                aria-label={
-                  normalizedQuery
-                    ? t("Session search results")
-                    : viewMode === "flat"
-                      ? t("Sessions")
-                      : t("Workspaces and sessions")
-                }
-                onKeyDown={onTreeKeyDown}
-                onClickCapture={syncTreeActiveFromClick}
-              >
-                {!error && !loading && normalizedQuery ? (
-                  searchResults.length > 0 ? (
-                    <div className={styles.searchResults}>
-                      {searchResults
-                        .slice(0, listRows)
-                        .map(({ session, workspace }) =>
-                          renderSessionRow(
-                            session,
-                            `tree-search-${session.id}`,
-                            matchLabel({ session, workspace }),
-                          ),
+            {activeRegionTab === "sources" ? (
+              <div className={styles.sourcesPane} role="tabpanel" tabIndex={0}>
+                {sourcesContent}
+              </div>
+            ) : (
+              <>
+                <div className={styles.sectionHeader}>
+                  <span
+                    className={`${styles.sectionLabel} ${searchOpen ? styles.sectionLabelHidden : ""}`}
+                  >
+                    {chatMode
+                      ? t("Chats")
+                      : viewMode === "flat"
+                        ? t("Sessions")
+                        : t("Workspaces")}
+                  </span>
+                  <div
+                    className={`${styles.searchSlot} ${searchOpen ? styles.searchSlotExpanded : ""}`}
+                  >
+                    <div
+                      className={`${styles.search} ${searchOpen ? styles.searchExpanded : ""}`}
+                    >
+                      <button
+                        ref={searchButton}
+                        type="button"
+                        className={styles.searchButton}
+                        aria-label={t("Search sessions")}
+                        data-tip={searchOpen ? undefined : t("Search sessions")}
+                        data-tip-side="bottom"
+                        onClick={openSearch}
+                      >
+                        <SearchIcon size={18} />
+                      </button>
+                      <input
+                        ref={searchInput}
+                        className={styles.searchInput}
+                        value={query}
+                        aria-label={t("Search sessions")}
+                        placeholder={t(
+                          historyClient
+                            ? "Titles, folders, messages"
+                            : "Titles, folders, recent prompts",
                         )}
-                      {searchResults[listRows] &&
-                        renderShowMoreRows(
-                          Math.min(searchResults.length - listRows, LIST_PAGE),
-                          `tree-search-${searchResults[listRows].session.id}`,
-                          () => showMoreRows(listRows),
-                        )}
-                    </div>
-                  ) : null
-                ) : null}
-
-                {!normalizedQuery &&
-                viewMode === "grouped" &&
-                workspaces.length > 0
-                  ? workspaces.map((workspace) => {
-                      const shared =
-                        sharedByRoot &&
-                        sharedWorkspaceFor(sharedByRoot, workspace.path);
-                      const label = shared?.label ?? workspace.label;
-                      const filteredSessions = activeFilter
-                        ? workspace.sessions.filter(matchesActiveFilter)
-                        : workspace.sessions;
-                      if (activeFilter && filteredSessions.length === 0)
-                        return null;
-                      const orderedSessions = orderSessions(
-                        filteredSessions,
-                        orderMode,
-                      );
-                      const pinnedCount = orderedSessions.reduce(
-                        (count, session) => count + (session.pinned ? 1 : 0),
-                        0,
-                      );
-                      const workspaceLimit = Math.min(
-                        LIST_PAGE,
-                        Math.max(visibleSessionLimit, pinnedCount),
-                      );
-                      const expanded =
-                        activeFilter !== null || workspace.expanded !== false;
-                      const selectedIndex = orderedSessions.findIndex(
-                        (session) => session.id === selectedSessionId,
-                      );
-                      const showAll =
-                        revealedWorkspaceIds.has(workspace.id) ||
-                        selectedIndex >= workspaceLimit;
-                      const visibleSessions = showAll
-                        ? orderedSessions
-                        : orderedSessions.slice(0, workspaceLimit);
-                      const hiddenCount =
-                        orderedSessions.length - visibleSessions.length;
-
-                      return (
-                        // The workspace row is the treeitem and owns its session
-                        // group through aria-owns rather than DOM nesting: a
-                        // treeitem that contained the rows would carry all of
-                        // their text, which its short name cannot match
-                        // (axe label-content-name-mismatch, WCAG 2.5.3).
-                        <div
-                          key={workspace.id}
-                          data-workspace-id={workspace.id}
-                          data-workspace-name={workspace.label}
-                          className={styles.workspaceGroup}
-                          role="group"
+                        tabIndex={searchOpen ? 0 : -1}
+                        onChange={(event) => setQuery(event.target.value)}
+                        onKeyDown={onSearchKeyDown}
+                      />
+                      {searchOpen ? (
+                        <button
+                          type="button"
+                          className={styles.clearButton}
+                          aria-label={t("Close search")}
+                          data-tip={t("Close search")}
+                          data-tip-side="bottom"
+                          onClick={closeSearch}
                         >
-                          <div
-                            id={`tree-workspace-${workspace.id}`}
-                            data-workspace-id={workspace.id}
-                            className={`${styles.workspaceRow} ${activeTreeItemId === `tree-workspace-${workspace.id}` ? styles.treeActive : ""}`}
-                            role="treeitem"
-                            tabIndex={-1}
-                            aria-label={label}
-                            aria-expanded={expanded}
-                            aria-owns={
-                              expanded
-                                ? `tree-group-${workspace.id}`
-                                : undefined
-                            }
-                          >
-                            <button
-                              type="button"
-                              className={styles.workspaceToggle}
-                              title={shared ? undefined : workspace.path}
-                              onClick={() =>
-                                onWorkspaceExpandedChange(
-                                  workspace.id,
-                                  !expanded,
-                                )
-                              }
-                            >
-                              <span
-                                className={styles.workspaceLeading}
-                                aria-hidden="true"
-                              >
-                                <FolderIcon open={expanded} />
-                                <ChevronIcon
-                                  className={expanded ? styles.chevronOpen : ""}
-                                />
-                              </span>
-                              <span className={styles.workspaceLabel}>
-                                {label}
-                              </span>
-                              {(() => {
-                                const seat = shared?.seat;
-                                return seat ? (
-                                  <span
-                                    className="sidebar-team-seat"
-                                    data-seat={seat}
-                                  >
-                                    {seat === "reviewer"
-                                      ? t("Reviewer seat")
-                                      : seat === "editor"
-                                        ? t("Editor seat")
-                                        : t("Owner")}
-                                  </span>
-                                ) : null;
-                              })()}
-                            </button>
-                            {sessionCreationAvailable &&
-                            shared?.seat !== "reviewer" ? (
-                              <button
-                                type="button"
-                                className={styles.workspaceNewSession}
-                                aria-label={t("New session in {value0}", {
-                                  value0: String(label),
-                                })}
-                                title={t("New session in {value0}", {
-                                  value0: String(label),
-                                })}
-                                onClick={() => onNewSession(workspace.id)}
-                              >
-                                <OctopusLogo size={16} />
-                              </button>
-                            ) : null}
-                          </div>
+                          <CloseIcon size={18} />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div
+                    className={`${styles.headerActions} ${searchOpen ? styles.headerActionsHidden : ""}`}
+                  >
+                    {bulk ? (
+                      <button
+                        ref={selectButton}
+                        type="button"
+                        className={styles.iconButton}
+                        aria-label={t("Select sessions")}
+                        data-tip={t("Select sessions")}
+                        data-tip-side="bottom"
+                        aria-pressed={picked !== null}
+                        onPointerEnter={() =>
+                          void loadBulkBar().catch(() => {})
+                        }
+                        onClick={() =>
+                          setPicked((current) => (current ? null : new Set()))
+                        }
+                      >
+                        <SelectIcon />
+                      </button>
+                    ) : null}
+                    {chatMode ? null : (
+                      <button
+                        ref={viewOptionsButton}
+                        type="button"
+                        className={styles.iconButton}
+                        aria-label={t("Session view options")}
+                        data-tip={t("Session view options")}
+                        data-tip-side="bottom"
+                        aria-haspopup="menu"
+                        aria-expanded={viewOptionsOpen}
+                        aria-controls={
+                          viewOptionsOpen ? viewOptionsMenuId : undefined
+                        }
+                        onClick={() => setViewOptionsOpen((open) => !open)}
+                      >
+                        <SlidersIcon size={18} />
+                      </button>
+                    )}
+                    {sessionCreationAvailable ? (
+                      <button
+                        type="button"
+                        className={styles.iconButton}
+                        aria-label={t("Add workspace")}
+                        data-tip={t("Add workspace")}
+                        data-tip-side="bottom"
+                        onClick={onAddWorkspace}
+                      >
+                        <AddWorkspaceIcon />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
 
-                          {expanded ? (
-                            <div
-                              id={`tree-group-${workspace.id}`}
-                              className={styles.sessionRun}
-                              role="group"
-                            >
-                              {visibleSessions.map((session) =>
-                                renderSessionRow(
-                                  session,
-                                  `tree-session-${session.id}`,
-                                ),
-                              )}
-                              {orderedSessions.length === 0 &&
-                              workspace.sessionCatalogStatus === "error" ? (
-                                <ErrorNotice
-                                  compact
-                                  className={styles.catalogError}
-                                  title={t(
-                                    "This workspace's sessions could not be read.",
-                                  )}
-                                  error={
-                                    workspace.sessionCatalogError ?? undefined
-                                  }
-                                  onRetry={onRetry}
-                                />
-                              ) : orderedSessions.length === 0 ? (
-                                <p className={styles.emptyWorkspace}>
-                                  {workspace.sessionCatalogStatus === "loading"
-                                    ? t("Loading sessions…")
-                                    : workspace.sessionCatalogStatus ===
-                                          "current-only" ||
-                                        workspace.sessionCatalogStatus ===
-                                          "known-only"
-                                      ? t(
-                                          "Start a session to open this workspace.",
-                                        )
-                                      : workspace.sessionCatalogStatus ===
-                                          "unknown"
-                                        ? t("Expand to load sessions.")
-                                        : t(
-                                            "Sessions you start in this folder will appear here.",
-                                          )}
-                                </p>
-                              ) : null}
-                              {orderedSessions.length > 0 &&
-                              workspace.sessionCatalogStatus ===
-                                "current-only" ? (
-                                <p className={styles.emptyWorkspace}>
-                                  {t("Only the open session is shown.")}
-                                </p>
-                              ) : null}
-                              {hiddenCount > 0 &&
-                                renderShowMoreRows(
-                                  hiddenCount,
-                                  `tree-session-${orderedSessions[visibleSessions.length]!.id}`,
-                                  () => revealWorkspace(workspace.id),
-                                )}
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })
-                  : null}
-
-                {!normalizedQuery &&
-                viewMode === "flat" &&
-                workspaces.length > 0 &&
-                flatSessions.length > 0 ? (
-                  <div className={styles.flatSessionList} role="group">
-                    {flatSessions
-                      .slice(0, flatRows)
-                      .map(({ session }) =>
-                        renderSessionRow(session, `tree-session-${session.id}`),
-                      )}
-                    {flatSessions[flatRows] &&
-                      renderShowMoreRows(
-                        Math.min(flatSessions.length - flatRows, LIST_PAGE),
-                        `tree-session-${flatSessions[flatRows].session.id}`,
-                        () => showMoreRows(flatRows),
-                      )}
+                {viewOptionsOpen ? (
+                  <div
+                    ref={viewOptionsMenu}
+                    id={viewOptionsMenuId}
+                    className={styles.viewOptionsMenu}
+                    role="menu"
+                    aria-label={t("Session view options")}
+                    onKeyDown={onViewOptionsKeyDown}
+                  >
+                    <ProductSidebarViewOptionsMenu
+                      viewMode={viewMode}
+                      orderMode={orderMode}
+                      onViewModeChange={changeViewMode}
+                      onOrderModeChange={changeOrderMode}
+                      onSelectComplete={() => closeViewOptions(true)}
+                    />
                   </div>
                 ) : null}
-              </div>
 
-              {!error && !loading && normalizedQuery ? (
-                <>
-                  {history.pending || history.incomplete ? (
-                    <p className={styles.emptyState} role="status">
-                      {t(
-                        history.pending
-                          ? "Searching conversation history…"
-                          : "Some conversation history could not be searched.",
-                      )}
-                    </p>
+                {picked && bulk && SessionBulkBar ? (
+                  <SessionBulkBar
+                    picked={pickedRows}
+                    resultCount={resultRows.length}
+                    actions={bulk}
+                    onSelectAll={() =>
+                      setPicked(
+                        (current) =>
+                          new Set([
+                            ...(current ?? []),
+                            ...resultRows.map(({ session }) => session.id),
+                          ]),
+                      )
+                    }
+                    onClear={() => setPicked(new Set())}
+                    onDone={() => {
+                      setPicked(null);
+                      selectButton.current?.focus();
+                    }}
+                    onUnpick={(ids) =>
+                      setPicked((current) => {
+                        if (!current) return current;
+                        const next = new Set(current);
+                        for (const id of ids) next.delete(id);
+                        return next;
+                      })
+                    }
+                  />
+                ) : null}
+
+                {hasPinned ||
+                availableTags.length > 0 ||
+                activeFilter !== null ? (
+                  <div
+                    className={styles.filterBar}
+                    role="group"
+                    aria-label={t("Filter sessions by tag")}
+                  >
+                    <button
+                      type="button"
+                      className={`${styles.filterChip} ${activeFilter === null ? styles.filterChipActive : ""}`}
+                      aria-pressed={activeFilter === null}
+                      onClick={() => setActiveFilter(null)}
+                    >
+                      {t("All")}
+                    </button>
+                    {hasPinned || activeFilter === PINNED_FILTER ? (
+                      <button
+                        type="button"
+                        className={`${styles.filterChip} ${activeFilter === PINNED_FILTER ? styles.filterChipActive : ""}`}
+                        aria-pressed={activeFilter === PINNED_FILTER}
+                        onClick={() =>
+                          setActiveFilter((current) =>
+                            current === PINNED_FILTER ? null : PINNED_FILTER,
+                          )
+                        }
+                      >
+                        {t("Pinned")}
+                      </button>
+                    ) : null}
+                    {availableTags.map((tag) => {
+                      const active =
+                        activeFilter !== null &&
+                        activeFilter !== PINNED_FILTER &&
+                        activeFilter.toLocaleLowerCase() ===
+                          tag.toLocaleLowerCase();
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          className={`${styles.filterChip} ${active ? styles.filterChipActive : ""}`}
+                          aria-pressed={active}
+                          onClick={() =>
+                            setActiveFilter((current) =>
+                              current !== null &&
+                              current !== PINNED_FILTER &&
+                              current.toLocaleLowerCase() ===
+                                tag.toLocaleLowerCase()
+                                ? null
+                                : tag,
+                            )
+                          }
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                    {activeFilter !== null &&
+                    activeFilter !== PINNED_FILTER &&
+                    !availableTags.some(
+                      (tag) =>
+                        tag.toLocaleLowerCase() ===
+                        activeFilter.toLocaleLowerCase(),
+                    ) ? (
+                      <button
+                        type="button"
+                        className={`${styles.filterChip} ${styles.filterChipActive}`}
+                        aria-pressed
+                        onClick={() => setActiveFilter(null)}
+                      >
+                        {activeFilter}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div
+                  ref={treeBodyRef}
+                  className={styles.treeBody}
+                  aria-busy={loading || catalogProgress.pending > 0}
+                >
+                  {/* Status, progress, and empty states stay outside the tree:
+                  interactive elements and bare content are not permitted as
+                  direct tree children, so the tree only contains its items. */}
+                  {error ? (
+                    <div className={styles.errorState} role="alert">
+                      <span>{error}</span>
+                      {onRetry ? (
+                        <button type="button" onClick={onRetry}>
+                          {t("Retry")}
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
-                  {searchResults.length === 0 &&
-                  !history.pending &&
-                  !history.incomplete ? (
+
+                  {!error && loading && workspaces.length === 0 ? (
+                    <LoadingRows />
+                  ) : null}
+
+                  <div
+                    ref={treeRef}
+                    className={styles.tree}
+                    role="tree"
+                    tabIndex={0}
+                    aria-multiselectable={picked ? true : undefined}
+                    aria-activedescendant={activeTreeItemId ?? undefined}
+                    aria-label={
+                      normalizedQuery
+                        ? t("Session search results")
+                        : viewMode === "flat"
+                          ? t("Sessions")
+                          : t("Workspaces and sessions")
+                    }
+                    onKeyDown={onTreeKeyDown}
+                    onClickCapture={syncTreeActiveFromClick}
+                  >
+                    {!error && !loading && normalizedQuery ? (
+                      searchResults.length > 0 ? (
+                        <div className={styles.searchResults}>
+                          {searchResults
+                            .slice(0, listRows)
+                            .map(({ session, workspace }) =>
+                              renderSessionRow(
+                                session,
+                                `tree-search-${session.id}`,
+                                matchLabel({ session, workspace }),
+                              ),
+                            )}
+                          {searchResults[listRows] &&
+                            renderShowMoreRows(
+                              Math.min(
+                                searchResults.length - listRows,
+                                LIST_PAGE,
+                              ),
+                              `tree-search-${searchResults[listRows].session.id}`,
+                              () => showMoreRows(listRows),
+                            )}
+                        </div>
+                      ) : null
+                    ) : null}
+
+                    {!normalizedQuery &&
+                    viewMode === "grouped" &&
+                    workspaces.length > 0
+                      ? workspaces.map((workspace) => {
+                          const shared =
+                            sharedByRoot &&
+                            sharedWorkspaceFor(sharedByRoot, workspace.path);
+                          const label = shared?.label ?? workspace.label;
+                          const filteredSessions = activeFilter
+                            ? workspace.sessions.filter(matchesActiveFilter)
+                            : workspace.sessions;
+                          if (activeFilter && filteredSessions.length === 0)
+                            return null;
+                          const orderedSessions = orderSessions(
+                            filteredSessions,
+                            orderMode,
+                          );
+                          const pinnedCount = orderedSessions.reduce(
+                            (count, session) =>
+                              count + (session.pinned ? 1 : 0),
+                            0,
+                          );
+                          const workspaceLimit = Math.min(
+                            LIST_PAGE,
+                            Math.max(visibleSessionLimit, pinnedCount),
+                          );
+                          const expanded =
+                            activeFilter !== null ||
+                            workspace.expanded !== false;
+                          const selectedIndex = orderedSessions.findIndex(
+                            (session) => session.id === selectedSessionId,
+                          );
+                          const showAll =
+                            revealedWorkspaceIds.has(workspace.id) ||
+                            selectedIndex >= workspaceLimit;
+                          const visibleSessions = showAll
+                            ? orderedSessions
+                            : orderedSessions.slice(0, workspaceLimit);
+                          const hiddenCount =
+                            orderedSessions.length - visibleSessions.length;
+
+                          return (
+                            // The workspace row is the treeitem and owns its session
+                            // group through aria-owns rather than DOM nesting: a
+                            // treeitem that contained the rows would carry all of
+                            // their text, which its short name cannot match
+                            // (axe label-content-name-mismatch, WCAG 2.5.3).
+                            <div
+                              key={workspace.id}
+                              data-workspace-id={workspace.id}
+                              data-workspace-name={workspace.label}
+                              className={styles.workspaceGroup}
+                              role="group"
+                            >
+                              <div
+                                id={`tree-workspace-${workspace.id}`}
+                                data-workspace-id={workspace.id}
+                                className={`${styles.workspaceRow} ${activeTreeItemId === `tree-workspace-${workspace.id}` ? styles.treeActive : ""}`}
+                                role="treeitem"
+                                tabIndex={-1}
+                                aria-label={label}
+                                aria-expanded={expanded}
+                                aria-owns={
+                                  expanded
+                                    ? `tree-group-${workspace.id}`
+                                    : undefined
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  className={styles.workspaceToggle}
+                                  title={shared ? undefined : workspace.path}
+                                  onClick={() =>
+                                    onWorkspaceExpandedChange(
+                                      workspace.id,
+                                      !expanded,
+                                    )
+                                  }
+                                >
+                                  <span
+                                    className={styles.workspaceLeading}
+                                    aria-hidden="true"
+                                  >
+                                    <FolderIcon open={expanded} />
+                                    <ChevronIcon
+                                      className={
+                                        expanded ? styles.chevronOpen : ""
+                                      }
+                                    />
+                                  </span>
+                                  <span className={styles.workspaceLabel}>
+                                    {label}
+                                  </span>
+                                  {(() => {
+                                    const seat = shared?.seat;
+                                    return seat ? (
+                                      <span
+                                        className="sidebar-team-seat"
+                                        data-seat={seat}
+                                      >
+                                        {seat === "reviewer"
+                                          ? t("Reviewer seat")
+                                          : seat === "editor"
+                                            ? t("Editor seat")
+                                            : t("Owner")}
+                                      </span>
+                                    ) : null;
+                                  })()}
+                                </button>
+                                {sessionCreationAvailable &&
+                                shared?.seat !== "reviewer" ? (
+                                  <button
+                                    type="button"
+                                    className={styles.workspaceNewSession}
+                                    aria-label={t("New session in {value0}", {
+                                      value0: String(label),
+                                    })}
+                                    title={t("New session in {value0}", {
+                                      value0: String(label),
+                                    })}
+                                    onClick={() => onNewSession(workspace.id)}
+                                  >
+                                    <OctopusLogo size={16} />
+                                  </button>
+                                ) : null}
+                              </div>
+
+                              {expanded ? (
+                                <div
+                                  id={`tree-group-${workspace.id}`}
+                                  className={styles.sessionRun}
+                                  role="group"
+                                >
+                                  {visibleSessions.map((session) =>
+                                    renderSessionRow(
+                                      session,
+                                      `tree-session-${session.id}`,
+                                    ),
+                                  )}
+                                  {orderedSessions.length === 0 &&
+                                  workspace.sessionCatalogStatus === "error" ? (
+                                    <ErrorNotice
+                                      compact
+                                      className={styles.catalogError}
+                                      title={t(
+                                        "This workspace's sessions could not be read.",
+                                      )}
+                                      error={
+                                        workspace.sessionCatalogError ??
+                                        undefined
+                                      }
+                                      onRetry={onRetry}
+                                    />
+                                  ) : orderedSessions.length === 0 ? (
+                                    <p className={styles.emptyWorkspace}>
+                                      {workspace.sessionCatalogStatus ===
+                                      "loading"
+                                        ? t("Loading sessions…")
+                                        : workspace.sessionCatalogStatus ===
+                                              "current-only" ||
+                                            workspace.sessionCatalogStatus ===
+                                              "known-only"
+                                          ? t(
+                                              "Start a session to open this workspace.",
+                                            )
+                                          : workspace.sessionCatalogStatus ===
+                                              "unknown"
+                                            ? t("Expand to load sessions.")
+                                            : t(
+                                                "Sessions you start in this folder will appear here.",
+                                              )}
+                                    </p>
+                                  ) : null}
+                                  {orderedSessions.length > 0 &&
+                                  workspace.sessionCatalogStatus ===
+                                    "current-only" ? (
+                                    <p className={styles.emptyWorkspace}>
+                                      {t("Only the open session is shown.")}
+                                    </p>
+                                  ) : null}
+                                  {hiddenCount > 0 &&
+                                    renderShowMoreRows(
+                                      hiddenCount,
+                                      `tree-session-${orderedSessions[visibleSessions.length]!.id}`,
+                                      () => revealWorkspace(workspace.id),
+                                    )}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })
+                      : null}
+
+                    {!normalizedQuery &&
+                    viewMode === "flat" &&
+                    workspaces.length > 0 &&
+                    flatSessions.length > 0 ? (
+                      <div className={styles.flatSessionList} role="group">
+                        {flatSessions
+                          .slice(0, flatRows)
+                          .map(({ session }) =>
+                            renderSessionRow(
+                              session,
+                              `tree-session-${session.id}`,
+                            ),
+                          )}
+                        {flatSessions[flatRows] &&
+                          renderShowMoreRows(
+                            Math.min(flatSessions.length - flatRows, LIST_PAGE),
+                            `tree-session-${flatSessions[flatRows].session.id}`,
+                            () => showMoreRows(flatRows),
+                          )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {!error && !loading && normalizedQuery ? (
+                    <>
+                      {history.pending || history.incomplete ? (
+                        <p className={styles.emptyState} role="status">
+                          {t(
+                            history.pending
+                              ? "Searching conversation history…"
+                              : "Some conversation history could not be searched.",
+                          )}
+                        </p>
+                      ) : null}
+                      {searchResults.length === 0 &&
+                      !history.pending &&
+                      !history.incomplete ? (
+                        <div className={styles.emptyState}>
+                          <p>
+                            {t("No sessions match “{query}”.", {
+                              query: query.trim(),
+                            })}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuery("");
+                              searchInput.current?.focus();
+                            }}
+                          >
+                            {t("Clear search")}
+                          </button>
+                        </div>
+                      ) : null}
+                      <CatalogProgress
+                        {...catalogProgress}
+                        hasResults={searchResults.length > 0}
+                        searching
+                        onRetry={onRetry}
+                      />
+                    </>
+                  ) : null}
+
+                  {!normalizedQuery &&
+                  viewMode === "flat" &&
+                  workspaces.length > 0 ? (
+                    flatSessions.length > 0 ? (
+                      <CatalogProgress
+                        {...catalogProgress}
+                        hasResults
+                        onRetry={onRetry}
+                      />
+                    ) : catalogsIncomplete ? (
+                      <CatalogProgress
+                        {...catalogProgress}
+                        hasResults={false}
+                        onRetry={onRetry}
+                      />
+                    ) : (
+                      <p className={styles.emptyState}>
+                        {chatMode
+                          ? t("Chats you start will appear here.")
+                          : t(
+                              "Sessions you start in your project folders will appear here.",
+                            )}
+                      </p>
+                    )
+                  ) : null}
+
+                  {!error &&
+                  !loading &&
+                  !normalizedQuery &&
+                  activeFilter !== null &&
+                  flatSessions.length === 0 ? (
                     <div className={styles.emptyState}>
                       <p>
-                        {t("No sessions match “{query}”.", {
-                          query: query.trim(),
-                        })}
+                        {activeFilter === PINNED_FILTER
+                          ? t("No pinned sessions.")
+                          : t("No sessions with tag “{tag}”.", {
+                              tag: activeFilter,
+                            })}
                       </p>
                       <button
                         type="button"
-                        onClick={() => {
-                          setQuery("");
-                          searchInput.current?.focus();
-                        }}
+                        onClick={() => setActiveFilter(null)}
                       >
-                        {t("Clear search")}
+                        {t("Clear filter")}
                       </button>
                     </div>
                   ) : null}
-                  <CatalogProgress
-                    {...catalogProgress}
-                    hasResults={searchResults.length > 0}
-                    searching
-                    onRetry={onRetry}
-                  />
-                </>
-              ) : null}
-
-              {!normalizedQuery &&
-              viewMode === "flat" &&
-              workspaces.length > 0 ? (
-                flatSessions.length > 0 ? (
-                  <CatalogProgress
-                    {...catalogProgress}
-                    hasResults
-                    onRetry={onRetry}
-                  />
-                ) : catalogsIncomplete ? (
-                  <CatalogProgress
-                    {...catalogProgress}
-                    hasResults={false}
-                    onRetry={onRetry}
-                  />
-                ) : (
-                  <p className={styles.emptyState}>
-                    {chatMode
-                      ? t("Chats you start will appear here.")
-                      : t(
-                          "Sessions you start in your project folders will appear here.",
+                  {!error &&
+                  !loading &&
+                  !normalizedQuery &&
+                  workspaces.length === 0 ? (
+                    <div className={styles.emptyState}>
+                      <p className={styles.emptyStateTitle}>
+                        {t("No workspaces yet.")}
+                      </p>
+                      <p className={styles.emptyStateHint}>
+                        {t(
+                          "Choose a project folder to load its existing sessions.",
                         )}
-                  </p>
-                )
-              ) : null}
-
-              {!error &&
-              !loading &&
-              !normalizedQuery &&
-              activeFilter !== null &&
-              flatSessions.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <p>
-                    {activeFilter === PINNED_FILTER
-                      ? t("No pinned sessions.")
-                      : t("No sessions with tag “{tag}”.", {
-                          tag: activeFilter,
-                        })}
-                  </p>
-                  <button type="button" onClick={() => setActiveFilter(null)}>
-                    {t("Clear filter")}
-                  </button>
-                </div>
-              ) : null}
-              {!error &&
-              !loading &&
-              !normalizedQuery &&
-              workspaces.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <p className={styles.emptyStateTitle}>
-                    {t("No workspaces yet.")}
-                  </p>
-                  <p className={styles.emptyStateHint}>
-                    {t(
-                      "Choose a project folder to load its existing sessions.",
-                    )}
-                  </p>
-                  <button type="button" onClick={onAddWorkspace}>
-                    {t("Add workspace")}
-                  </button>
-                </div>
-              ) : null}
-              {archivedCount > 0 && onOpenArchived && !normalizedQuery ? (
-                <button
-                  type="button"
-                  className={`${styles.showMore} ${styles.archivedEntry}`}
-                  onClick={onOpenArchived}
-                >
-                  {t("Archived sessions ({count})", { count: archivedCount })}
-                </button>
-              ) : null}
-              <div className={styles.fade} aria-hidden="true" />
-              {sessionMenu && treeBodyRef.current ? (
-                <SessionActionsMenu
-                  id={sessionMenuId}
-                  anchor={sessionMenu.anchor}
-                  container={treeBodyRef.current}
-                  actions={
-                    rowActions(
-                      sessionsById.get(sessionMenu.sessionId) ?? {
-                        id: sessionMenu.sessionId,
-                        title: "",
-                        blank: true,
-                      },
-                    ) ?? { rename: false, delete: null }
-                  }
-                  {...(onTogglePin
-                    ? {
-                        onTogglePin: () =>
-                          handleTogglePin(sessionMenu.sessionId),
+                      </p>
+                      <button type="button" onClick={onAddWorkspace}>
+                        {t("Add workspace")}
+                      </button>
+                    </div>
+                  ) : null}
+                  {archivedCount > 0 && onOpenArchived && !normalizedQuery ? (
+                    <button
+                      type="button"
+                      className={`${styles.showMore} ${styles.archivedEntry}`}
+                      onClick={onOpenArchived}
+                    >
+                      {t("Archived sessions ({count})", {
+                        count: archivedCount,
+                      })}
+                    </button>
+                  ) : null}
+                  <div className={styles.fade} aria-hidden="true" />
+                  {sessionMenu && treeBodyRef.current ? (
+                    <SessionActionsMenu
+                      id={sessionMenuId}
+                      anchor={sessionMenu.anchor}
+                      container={treeBodyRef.current}
+                      actions={
+                        rowActions(
+                          sessionsById.get(sessionMenu.sessionId) ?? {
+                            id: sessionMenu.sessionId,
+                            title: "",
+                            blank: true,
+                          },
+                        ) ?? { rename: false, delete: null }
                       }
-                    : {})}
-                  {...(canManageTags
-                    ? {
-                        onManageTags: () =>
-                          startTagging(
-                            sessionMenu.sessionId,
-                            sessionMenu.anchor.id,
-                          ),
+                      {...(onTogglePin
+                        ? {
+                            onTogglePin: () =>
+                              handleTogglePin(sessionMenu.sessionId),
+                          }
+                        : {})}
+                      {...(canManageTags
+                        ? {
+                            onManageTags: () =>
+                              startTagging(
+                                sessionMenu.sessionId,
+                                sessionMenu.anchor.id,
+                              ),
+                          }
+                        : {})}
+                      onRename={() =>
+                        startRename(
+                          sessionMenu.sessionId,
+                          sessionMenu.anchor.id,
+                        )
                       }
-                    : {})}
-                  onRename={() =>
-                    startRename(sessionMenu.sessionId, sessionMenu.anchor.id)
-                  }
-                  onDelete={() =>
-                    startDelete(sessionMenu.sessionId, sessionMenu.anchor.id)
-                  }
-                  onClose={closeSessionMenu}
-                />
-              ) : null}
-              {tagging &&
-              canManageTags &&
-              onAddTag &&
-              onRenameTag &&
-              onRemoveTag ? (
-                <SessionTagsDialog
-                  title={(() => {
-                    const session = sessionsById.get(tagging.sessionId);
-                    return session ? displayTitle(session) : "";
-                  })()}
-                  tags={sessionsById.get(tagging.sessionId)?.tags ?? []}
-                  availableTags={availableTags}
-                  onAddTag={(tag) => onAddTag(tagging.sessionId, tag)}
-                  onRenameTag={(oldTag, newTag) => {
-                    onRenameTag(tagging.sessionId, oldTag, newTag);
-                    if (
-                      activeFilter &&
-                      activeFilter !== PINNED_FILTER &&
-                      activeFilter.toLocaleLowerCase() ===
-                        oldTag.toLocaleLowerCase()
-                    ) {
-                      setActiveFilter(newTag);
-                    }
-                  }}
-                  onRemoveTag={(tag) => onRemoveTag(tagging.sessionId, tag)}
-                  onClose={closeTagging}
-                />
-              ) : null}
-              <span className={styles.visuallyHidden} role="status">
-                {pinAnnouncement}
-              </span>
-              {deleting ? (
-                <DeleteSessionDialog
-                  title={deleting.title}
-                  deleting={deleting.busy}
-                  error={deleting.error}
-                  onCancel={cancelDelete}
-                  onConfirm={() => void confirmDelete()}
-                />
-              ) : null}
-            </div>
-            {/* Dock live session activity below the scrolling workspace tree so
+                      {...(onSessionExport
+                        ? {
+                            onExport: () => {
+                              const session = sessionsById.get(
+                                sessionMenu.sessionId,
+                              );
+                              const title = session
+                                ? displayTitle(session)
+                                : "";
+                              setSessionMenu(null);
+                              onSessionExport(sessionMenu.sessionId, title);
+                            },
+                          }
+                        : {})}
+                      onDelete={() =>
+                        startDelete(
+                          sessionMenu.sessionId,
+                          sessionMenu.anchor.id,
+                        )
+                      }
+                      onClose={closeSessionMenu}
+                    />
+                  ) : null}
+                  {tagging &&
+                  canManageTags &&
+                  onAddTag &&
+                  onRenameTag &&
+                  onRemoveTag ? (
+                    <SessionTagsDialog
+                      title={(() => {
+                        const session = sessionsById.get(tagging.sessionId);
+                        return session ? displayTitle(session) : "";
+                      })()}
+                      tags={sessionsById.get(tagging.sessionId)?.tags ?? []}
+                      availableTags={availableTags}
+                      onAddTag={(tag) => onAddTag(tagging.sessionId, tag)}
+                      onRenameTag={(oldTag, newTag) => {
+                        onRenameTag(tagging.sessionId, oldTag, newTag);
+                        if (
+                          activeFilter &&
+                          activeFilter !== PINNED_FILTER &&
+                          activeFilter.toLocaleLowerCase() ===
+                            oldTag.toLocaleLowerCase()
+                        ) {
+                          setActiveFilter(newTag);
+                        }
+                      }}
+                      onRemoveTag={(tag) => onRemoveTag(tagging.sessionId, tag)}
+                      onClose={closeTagging}
+                    />
+                  ) : null}
+                  <span className={styles.visuallyHidden} role="status">
+                    {pinAnnouncement}
+                  </span>
+                  {deleting ? (
+                    <DeleteSessionDialog
+                      title={deleting.title}
+                      deleting={deleting.busy}
+                      error={deleting.error}
+                      onCancel={cancelDelete}
+                      onConfirm={() => void confirmDelete()}
+                    />
+                  ) : null}
+                </div>
+                {/* Dock live session activity below the scrolling workspace tree so
                 appearing/collapsing entries never shift workspace rows above or
                 the footer below (T-0864). */}
-            {!normalizedQuery && activity ? (
-              <div className={styles.activityDock}>{activity}</div>
-            ) : null}
+                {!normalizedQuery && activity ? (
+                  <div className={styles.activityDock}>{activity}</div>
+                ) : null}
+              </>
+            )}
           </>
         )}
       </div>

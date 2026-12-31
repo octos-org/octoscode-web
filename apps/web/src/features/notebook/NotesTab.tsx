@@ -91,13 +91,12 @@ export function NotesTab({
   const bodyId = useId();
 
   const [editing, setEditing] = useState<{
-    noteId?: string;
-    initialTitle: string;
-    initialContent: string;
+    original?: NotebookNoteRecord;
     title: string;
     content: string;
-    citations: readonly CitationRef[];
   } | null>(null);
+  const original = editing?.original;
+  const citations = original?.citations ?? [];
   const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
   const [discardConfirm, setDiscardConfirm] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
@@ -112,32 +111,23 @@ export function NotesTab({
   const startNew = () => {
     setEditorMode("write");
     setDiscardConfirm(false);
-    setEditing({
-      initialTitle: "",
-      initialContent: "",
-      title: "",
-      content: "",
-      citations: [],
-    });
+    setEditing({ title: "", content: "" });
   };
 
   const startEdit = (note: NotebookNoteRecord) => {
     setEditorMode("write");
     setDiscardConfirm(false);
     setEditing({
-      noteId: note.id,
-      initialTitle: note.title,
-      initialContent: note.content_markdown,
+      original: note,
       title: note.title,
       content: note.content_markdown,
-      citations: note.citations,
     });
   };
 
   const isDirty = Boolean(
     editing &&
-    (editing.title !== editing.initialTitle ||
-      editing.content !== editing.initialContent),
+    (editing.title !== (original?.title ?? "") ||
+      editing.content !== (original?.content_markdown ?? "")),
   );
 
   const requestCancel = () => {
@@ -149,13 +139,33 @@ export function NotesTab({
     setEditing(null);
   };
 
-  const submit = async () => {
-    if (!editing || !editing.content.trim()) return;
+  const canSave =
+    notebook.canWrite &&
+    !notebook.loading &&
+    !notebook.busy &&
+    editing?.content.trim();
+  // A live call may append while editing. A competing rewrite needs a choice.
+  const latest =
+    original && notebook.notes.find((note) => note.id === original.id);
+  const appended =
+    original &&
+    latest?.title === original.title &&
+    latest.content_markdown.startsWith(original.content_markdown)
+      ? latest.content_markdown.slice(original.content_markdown.length)
+      : "";
+  const conflict =
+    original &&
+    !notebook.loading &&
+    !appended &&
+    latest?.updated_at !== original.updated_at;
+  const submit = async (copy = false) => {
+    if (!editing || !canSave || (conflict && !copy)) return;
+    const base = copy ? undefined : latest;
     const saved = await notebook.saveNote({
-      ...(editing.noteId ? { noteId: editing.noteId } : {}),
+      ...(base ? { noteId: base.id, ifUpdatedAt: base.updated_at } : {}),
       title: editing.title,
-      contentMarkdown: editing.content,
-      citations: editing.citations,
+      contentMarkdown: copy ? editing.content : editing.content + appended,
+      citations: base?.citations ?? citations,
     });
     if (saved) {
       setStatusMessage(t("Saved note {title}", { title: saved.title }));
@@ -247,7 +257,7 @@ export function NotesTab({
             <button
               type="button"
               className={styles.primaryButton}
-              disabled={notebook.busy}
+              disabled={notebook.busy || Boolean(editing)}
               onClick={startNew}
             >
               <PlusIcon size={13} />
@@ -472,9 +482,8 @@ export function NotesTab({
             <div className={styles.previewPane}>
               <CitationContext.Provider
                 value={{
-                  citations: editing.citations,
-                  onSelectCitation: (cite) =>
-                    onSelectCitation(cite, editing.citations),
+                  citations,
+                  onSelectCitation: (cite) => onSelectCitation(cite, citations),
                 }}
               >
                 <Suspense
@@ -490,14 +499,19 @@ export function NotesTab({
             </div>
           )}
 
+          {conflict ? (
+            <div className={styles.errorBanner} role="alert">
+              {t("This note changed or was deleted. Your draft is still here.")}
+            </div>
+          ) : null}
           <div className={styles.editorActions}>
             <button
               type="button"
               className={styles.primaryButton}
-              disabled={notebook.busy || !editing.content.trim()}
-              onClick={() => void submit()}
+              disabled={!canSave}
+              onClick={() => void submit(Boolean(conflict))}
             >
-              {t("Save note")}
+              {conflict ? t("Save as new note") : t("Save note")}
             </button>
             <button
               type="button"
@@ -742,7 +756,7 @@ export function NotesTab({
                       <button
                         type="button"
                         className={styles.actionButton}
-                        disabled={notebook.busy}
+                        disabled={notebook.busy || Boolean(editing)}
                         onClick={() => startEdit(note)}
                       >
                         <PencilIcon size={13} />

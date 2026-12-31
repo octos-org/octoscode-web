@@ -24,6 +24,7 @@ import {
   isRecord,
   SESSION_HISTORY_SEARCH,
   supportsNotebook,
+  SESSION_TITLE_UPDATED,
   TURN_FOLLOWUP_SUGGESTED,
   supportsSnapshotShares,
 } from "@octos-org/octospace-client/protocol";
@@ -404,13 +405,7 @@ import {
 import { SkeletonRows } from "../ui/Skeleton.tsx";
 import { OctopusLogo } from "../ui/OctopusLogo.tsx";
 import { RefreshIcon, MenuIcon, HelpIcon } from "../ui/ShellIcons.tsx";
-import {
-  ArrowLeftIcon,
-  BookOpenIcon,
-  MoonIcon,
-  PanelRightIcon,
-  SunIcon,
-} from "../ui/Icon.tsx";
+import { ArrowLeftIcon, BookOpenIcon, PanelRightIcon } from "../ui/Icon.tsx";
 import { resolveEffectiveTheme } from "./use-theme.ts";
 import { CopySessionLinkButton } from "../features/session-links/CopySessionLinkButton.tsx";
 import { pickAutoPreviewDeliverable } from "../features/timeline/artifact-tools.ts";
@@ -525,10 +520,15 @@ let searchPaletteModule:
   typeof import("../features/commands/SearchPalette.tsx") | undefined;
 const openSearchPalette = (open: () => void) => {
   if (searchPaletteModule) return open();
-  void import("../features/commands/SearchPalette.tsx").then((module) => {
-    searchPaletteModule = module;
-    open();
-  });
+  void import("../features/commands/SearchPalette.tsx")
+    .then((module) => {
+      searchPaletteModule = module;
+      open();
+    })
+    .catch((err) => {
+      console.error("Failed to load SearchPalette chunk:", err);
+      window.location.reload();
+    });
 };
 const ContextDialog = lazyNamed(
   () => import("../features/context/ContextDialog.tsx"),
@@ -541,6 +541,9 @@ const ReasoningDialog = lazyNamed(
 const HistoryDialog = lazyNamed(
   () => import("../features/history/HistoryDialog.tsx"),
   (module) => module.HistoryDialog,
+);
+const ConversationExportDialog = lazy(
+  () => import("../features/transcript-export/ConversationExportDialog.tsx"),
 );
 const NativeReviewDialog = lazyNamed(
   () => import("../features/review/NativeReviewDialog.tsx"),
@@ -583,6 +586,10 @@ const VideoStudioView = lazyNamed(
 const PodcastStudioView = lazyNamed(
   () => import("../features/podcast/PodcastStudioView.tsx"),
   (module) => module.PodcastStudioView,
+);
+const VoiceCallView = lazyNamed(
+  () => import("../features/voice/VoiceCallView.tsx"),
+  (module) => module.VoiceCallView,
 );
 const REMOTE_REFRESH_MS = 15_000;
 /** Typing pauses this long before the composer re-estimates the draft. */
@@ -649,9 +656,9 @@ const NotebookGuide = lazyNamed(
   () => import("../features/notebook/NotebookGuide.tsx"),
   (module) => module.NotebookGuide,
 );
-const NotebookSourcesRail = lazyNamed(
-  () => import("../features/notebook/NotebookSourcesRail.tsx"),
-  (module) => module.NotebookSourcesRail,
+const SourcesTab = lazyNamed(
+  () => import("../features/notebook/SourcesTab.tsx"),
+  (module) => module.SourcesTab,
 );
 
 const COMMAND_PALETTE_ID = "composer-command-palette";
@@ -905,6 +912,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const composerBoxRef = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  const [exportTarget, setExportTarget] = useState<{
+    sessionId: string;
+    workspaceRoot: string;
+    title: string;
+  } | null>(null);
+  const exportPrintHostRef = useRef<HTMLDivElement>(null);
   // Boolean (not the object) so effect deps stay stable across hydrates.
   const sessionOpenForShortcuts = Boolean(session.opened);
   const compact = useCompactLayout();
@@ -986,7 +999,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setSettingsOpen(true);
   };
   const [productRoute, setProductRoute] = useState<
-    "discover" | "recent-outputs" | "goals" | "podcast" | "video" | null
+    | "discover"
+    | "recent-outputs"
+    | "goals"
+    | "podcast"
+    | "video"
+    | "voice"
+    | null
   >(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get("view") === "space" && !params.has("s")
@@ -1008,17 +1027,54 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const goalsRouteActive = productRoute === "goals";
   const podcastRouteActive = productRoute === "podcast";
   const videoRouteActive = productRoute === "video";
-  // Keep Podcast & Video Studios mounted once visited so switching to Notes/Chat
-  // or switching between Workspace sessions never unmounts or interrupts an
-  // ongoing Studio Deep Research, script draft, TTS synthesis, or Video render.
+  const voiceRouteActive = productRoute === "voice";
+  // Keep Podcast, Video, and Voice Call views mounted once visited so switching
+  // to Notes/Chat never interrupts an active call, draft, synthesis, or render.
   const [podcastMounted, setPodcastMounted] = useState(false);
   const [videoMounted, setVideoMounted] = useState(false);
+  const [voiceMounted, setVoiceMounted] = useState(false);
   const [podcastBusy, setPodcastBusy] = useState(false);
   const [podcastLiveStatus, setPodcastLiveStatus] =
     useState<PodcastLiveStatus | null>(null);
   const [podcastFocusStudioNonce, setPodcastFocusStudioNonce] = useState(0);
   const [podcastPlaying, setPodcastPlaying] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);
+  const [voiceCallActive, setVoiceCallActive] = useState(false);
+  const voicePopupInit = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") !== "voice") return null;
+    const rawLang = params.get("lang");
+    const speechLang: "zh" | "en" | "auto" | undefined =
+      rawLang === "zh" || rawLang === "en" || rawLang === "auto"
+        ? rawLang
+        : undefined;
+    const rawPersona = params.get("persona") ?? params.get("style");
+    const persona:
+      "nangong" | "hanli" | "ziling" | "yinyue" | "modern" | "orb" | undefined =
+      rawPersona === "nangong" ||
+      rawPersona === "hanli" ||
+      rawPersona === "ziling" ||
+      rawPersona === "yinyue" ||
+      rawPersona === "modern" ||
+      rawPersona === "orb"
+        ? rawPersona
+        : rawPersona === "portrait"
+          ? "nangong"
+          : undefined;
+    return {
+      voice: params.get("voice") || undefined,
+      speechLang,
+      webSearch: params.has("web") ? params.get("web") !== "0" : undefined,
+      persona,
+      sessionId: params.get("session") || undefined,
+      workspaceRoot: params.get("ws") || undefined,
+      autoStart: params.get("autostart") === "1",
+    };
+  }, []);
+  const [standaloneVoiceWindow, setStandaloneVoiceWindow] = useState(() =>
+    Boolean(voicePopupInit),
+  );
+  const pendingVoiceNotebookSessionRef = useRef<string | null>(null);
   const studioClientRef = useRef<typeof protocol.client>(null);
   const studioWorkspaceRootRef = useRef<string | undefined>(undefined);
   if (protocol.client) {
@@ -1035,14 +1091,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     if (videoRouteActive) setVideoMounted(true);
   }, [videoRouteActive]);
   useEffect(() => {
+    if (voiceRouteActive) setVoiceMounted(true);
+  }, [voiceRouteActive]);
+  useEffect(() => {
     if (!session.authenticated && session.status === "disconnected") {
       studioClientRef.current = null;
       setPodcastMounted(false);
       setVideoMounted(false);
+      setVoiceMounted(false);
       setPodcastBusy(false);
       setPodcastLiveStatus(null);
       setPodcastPlaying(false);
       setVideoBusy(false);
+      setVoiceCallActive(false);
     }
   }, [session.authenticated, session.status]);
   const [podcastStudioSeed, setPodcastStudioSeed] =
@@ -1481,10 +1542,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const notebook = useNotebook({
     client: protocol.client,
+    connected: session.connected,
     sessionId: session.opened?.session_id ?? null,
     capabilities: session.capabilities,
     sessionWorkMode: session.opened?.work_mode,
-    canWrite: !teamReviewer,
+    canWrite: session.connected && !teamReviewer,
     uploadFile: notebookUpload,
   });
   notebookTurnSelectionRef.current = {
@@ -3096,19 +3158,45 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   if (activeTurnId) {
     const lastEntry = conversation.timeline.at(-1);
     const sig = `${conversation.timeline.length}:${lastEntry?.id ?? ""}:${lastEntry?.body.length ?? 0}:${lastEntry?.status ?? ""}:${activityLabel ?? ""}`;
+    const turnStartedAtMs = conversation.timeline.find(
+      (entry) =>
+        entry.turnId === activeTurnId && entry.turnStartedAtMs !== undefined,
+    )?.turnStartedAtMs;
+    const hasObservedTurnActivity = conversation.timeline.some(
+      (entry) =>
+        entry.turnId === activeTurnId &&
+        (entry.kind === "tool" ||
+          entry.kind === "reasoning" ||
+          entry.kind === "assistant" ||
+          entry.turnHasModelActivity === true),
+    );
     if (activeTurnWaitRef.current?.turnId !== activeTurnId) {
       const now = Date.now();
       activeTurnWaitRef.current = {
         turnId: activeTurnId,
-        startedAtMs: now,
+        startedAtMs:
+          turnStartedAtMs !== undefined && turnStartedAtMs <= now
+            ? turnStartedAtMs
+            : now,
         lastActivityAtMs: now,
-        hasProgress: false,
+        hasProgress: hasObservedTurnActivity,
         lastSig: sig,
       };
-    } else if (activeTurnWaitRef.current.lastSig !== sig) {
-      activeTurnWaitRef.current.lastSig = sig;
-      activeTurnWaitRef.current.lastActivityAtMs = Date.now();
-      activeTurnWaitRef.current.hasProgress = true;
+    } else {
+      if (
+        turnStartedAtMs !== undefined &&
+        turnStartedAtMs < activeTurnWaitRef.current.startedAtMs
+      ) {
+        activeTurnWaitRef.current.startedAtMs = turnStartedAtMs;
+      }
+      if (hasObservedTurnActivity && !activeTurnWaitRef.current.hasProgress) {
+        activeTurnWaitRef.current.hasProgress = true;
+      }
+      if (activeTurnWaitRef.current.lastSig !== sig) {
+        activeTurnWaitRef.current.lastSig = sig;
+        activeTurnWaitRef.current.lastActivityAtMs = Date.now();
+        activeTurnWaitRef.current.hasProgress = true;
+      }
     }
   } else activeTurnWaitRef.current = null;
   useEffect(() => {
@@ -3615,30 +3703,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       supportsMethod(session.opened.capabilities, INSTRUCTIONS_READ),
     );
   const [chatPanelTab, setChatPanelTab] = useState<SessionPanelTab>("outputs");
-  const [sourcesRailCollapsed, setSourcesRailCollapsed] = useState(false);
-  const [wideDesktop, setWideDesktop] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 1180 : true,
-  );
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mql = window.matchMedia("(min-width: 1180px)");
-    const sync = () => setWideDesktop(mql.matches);
-    sync();
-    mql.addEventListener("change", sync);
-    return () => mql.removeEventListener("change", sync);
-  }, []);
+  const [sidebarRegionTab, setSidebarRegionTab] = useState<
+    "sessions" | "sources"
+  >("sessions");
 
-  const notebookSourcesRailOpen =
+  const notebookSourcesInSidebar =
     !compact &&
-    wideDesktop &&
     Boolean(session.opened) &&
-    notebook.active &&
-    !sourcesRailCollapsed &&
+    notebook.available &&
     !productRoute &&
     !modeHomeActive;
 
+  const openSidebarSources = () => {
+    setSidebarCollapsed(false);
+    setSidebarRegionTab("sources");
+  };
+
   const panelOnlyTabs =
-    notebookSourcesRailOpen && !compact
+    notebookSourcesInSidebar && !compact
       ? chatOnScreen
         ? DESKTOP_NOTEBOOK_RIGHT_TABS_CHAT
         : DESKTOP_NOTEBOOK_RIGHT_TABS_CODE
@@ -3671,9 +3753,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ? chatPanelOpen
       : panelLayout.open;
   const showPanel = (tab: SessionPanelTab, overlay = compact) => {
-    if (tab === "sources" && !overlay && wideDesktop && notebook.available) {
+    if (tab === "sources" && !overlay && notebook.available) {
       notebook.activateNotebook();
-      setSourcesRailCollapsed(false);
+      openSidebarSources();
       return;
     }
     if (chatOnScreen) {
@@ -3696,6 +3778,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }));
     if (overlay) setPanelDrawerOpen(true);
   };
+  useEffect(() => {
+    const pendingSid = pendingVoiceNotebookSessionRef.current;
+    if (!pendingSid || session.opened?.session_id !== pendingSid) return;
+    pendingVoiceNotebookSessionRef.current = null;
+    notebook.activateNotebook();
+    showPanel("notes");
+  }, [session.opened?.session_id, notebook, showPanel]);
   const closePanelColumn = () =>
     chatOnScreen
       ? setChatPanelOpen(false)
@@ -3757,11 +3846,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     Boolean(session.opened) &&
     !productRoute &&
     !modeHomeActive;
-  const notebookColumns = notebookSourcesRailOpen && panelColumn;
-  const [keepSidebarExpanded, setKeepSidebarExpanded] = useState(false);
-  useEffect(() => {
-    if (!notebookColumns) setKeepSidebarExpanded(false);
-  }, [notebookColumns]);
   // The column's width lives in CSS (AppProduct.module.css); only the
   // remembered value is handed over, as a custom property on the grid.
   const workspaceMainRef = useRef<HTMLElement>(null);
@@ -3774,12 +3858,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       "--session-panel-width",
       `${panelLayout.width}px`,
     );
-  }, [
-    panelLayout.width,
-    panelColumn,
-    notebookSourcesRailOpen,
-    session.opened?.session_id,
-  ]);
+  }, [panelLayout.width, panelColumn, session.opened?.session_id]);
   // T-0433: undo / redo of the latest turn, inside its summary. Offered only
   // to servers that advertise both snapshot methods; whether this turn has an
   // undo point is Core's answer, read by the control itself.
@@ -3836,11 +3915,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     conversation.timeline.findLast((entry) => entry.turnId !== undefined)
       ?.turnId ?? null;
   const turnUndone = useSessionTurnUndone(turnUndoScope, latestTurnId);
-  const [notebookGuideOpen, setNotebookGuideOpen] = useState(false);
-
-  useEffect(() => {
-    setNotebookGuideOpen(false);
-  }, [session.opened?.session_id]);
 
   const [followUpSuggestion, setFollowUpSuggestion] = useState<{
     sessionId: string;
@@ -3854,6 +3928,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   useEffect(() => {
     if (activeTurnId) setFollowUpSuggestion(null);
   }, [activeTurnId]);
+  useEffect(() => {
+    const client = protocol.client;
+    if (!client) return;
+    return client.subscribeNotifications((event) => {
+      if (event.method !== SESSION_TITLE_UPDATED) return;
+      setCatalogRefreshNonce((current) => current + 1);
+    });
+  }, [protocol.client]);
   useEffect(() => {
     const client = protocol.client;
     const currentSessionId = session.opened?.session_id ?? null;
@@ -3930,7 +4012,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
 
   const composeResearch = () => {
     notebook.setGroundingMode("research");
-    setNotebookGuideOpen(false);
     closePanelDrawer();
     requestAnimationFrame(() => composerRef.current?.focus());
   };
@@ -3993,7 +4074,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     if (!session.opened || activeTurnId) return;
     if (action.kind !== "grounded_question" && !notebook.canWrite) return;
     notebook.activateNotebook();
-    setNotebookGuideOpen(false);
     if (plan.kind === "compose_research") {
       composeResearch();
       return;
@@ -4112,7 +4192,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
 
   const sessionPanel = (presentation: "column" | "drawer") => (
     <SessionPanelHost
-      key={`${protocol.authorityKey}:${session.opened?.session_id ?? ""}`}
+      key={
+        activePanelTab === "notes" && protocol.sessionScopeKey
+          ? protocol.sessionScopeKey
+          : protocol.authorityKey
+      }
       presentation={presentation}
       className={productStyles.panelSlot}
       tab={activePanelTab}
@@ -4132,13 +4216,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }
       }
       width={panelLayout.width}
-      availableWidth={() => {
-        const mainWidth =
-          workspaceMainRef.current?.clientWidth ?? window.innerWidth;
-        return notebookSourcesRailOpen
-          ? Math.max(0, mainWidth - 260)
-          : mainWidth;
-      }}
+      availableWidth={() =>
+        workspaceMainRef.current?.clientWidth ?? window.innerWidth
+      }
       onTabChange={(tab) => {
         if (chatOnScreen) setChatPanelTab(tab);
         else setPanelLayout((current) => ({ ...current, tab }));
@@ -4232,7 +4312,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       editScope={JSON.stringify([protocol.authorityKey, editSession])}
       access={attachmentAccess}
       notebook={notebook}
-      sourcesRailOpen={notebookSourcesRailOpen}
+      sourcesRailOpen={notebookSourcesInSidebar}
       language={preferences.language}
       turnRunning={Boolean(activeTurnId)}
       onGenerateStudioPreset={handleGenerateStudioPreset}
@@ -4259,12 +4339,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       }
       onJumpToSource={(sourceId) => {
         notebook.inspectSource(sourceId);
-        if (!compact && wideDesktop) setSourcesRailCollapsed(false);
+        if (!compact) openSidebarSources();
         else showPanel("sources");
       }}
       onSelectCitation={(citation, list) => {
         notebook.openCitation(citation, list);
-        if (!compact && wideDesktop) setSourcesRailCollapsed(false);
+        if (!compact) openSidebarSources();
         else showPanel("sources");
       }}
       instructions={
@@ -4519,9 +4599,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
 
   useEffect(() => {
     if (!activeSessionKey || compact) return;
-    const frame = requestAnimationFrame(() => composerRef.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      const el = conversationScrollRef.current;
+      if (el && el.scrollHeight - el.scrollTop - el.clientHeight >= 48) {
+        return;
+      }
+      composerRef.current?.focus();
+    });
     return () => cancelAnimationFrame(frame);
-  }, [activeSessionKey, compact]);
+  }, [activeSessionKey, compact, conversationScrollRef]);
 
   // The approval card takes the composer's place, so closing it remounts the
   // composer with nothing focused. A phone composer does not take focus on
@@ -5019,6 +5105,40 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSessionKey, session.opened]);
   const [composerDropping, setComposerDropping] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
+  const composerWrapRef = useRef<HTMLDivElement>(null);
+  const releaseComposerFocus = useCallback(() => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      composerWrapRef.current?.contains(active) &&
+      !active.closest('[data-dock="true"]')
+    ) {
+      active.blur();
+    }
+    setComposerFocused(false);
+  }, []);
+  useEffect(() => {
+    if (showJumpLatest) releaseComposerFocus();
+  }, [showJumpLatest, releaseComposerFocus]);
+  const handleConversationScroll = useCallback(() => {
+    syncConversationFollow();
+    const el = conversationScrollRef.current;
+    if (
+      showJumpLatest &&
+      composerFocused &&
+      el &&
+      el.scrollHeight - el.scrollTop - el.clientHeight >= 48
+    ) {
+      releaseComposerFocus();
+    }
+  }, [
+    syncConversationFollow,
+    conversationScrollRef,
+    showJumpLatest,
+    composerFocused,
+    releaseComposerFocus,
+  ]);
   const [attachNotice, setAttachNotice] = useState<{
     sessionKey: string | null;
     text: string;
@@ -7051,6 +7171,106 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     );
   }
 
+  const openVoiceNotebookSession = (sid: string, wsRoot?: string) => {
+    const targetRoot =
+      wsRoot ??
+      session.opened?.workspace_root ??
+      studioWorkspaceRootRef.current ??
+      "";
+    const targetProfile =
+      session.opened?.active_profile_id ?? catalogProfileId ?? "";
+    const openNotes = () => {
+      setProductRoute(null);
+      setSettingsOpen(false);
+      revealRemoteSession();
+      notebook.activateNotebook();
+      showPanel("notes");
+    };
+    if (sid && sid !== session.opened?.session_id) {
+      pendingVoiceNotebookSessionRef.current = sid;
+      setProductRoute(null);
+      setSettingsOpen(false);
+      void workspaceProduct
+        .openSession({
+          sessionId: sid,
+          cwd: targetRoot,
+          ...(targetProfile
+            ? {
+                profileId: targetProfile,
+                resolveLaunch: false,
+              }
+            : {}),
+        })
+        .then((outcome) => {
+          if (outcome === "opened") {
+            setCatalogRefreshNonce((n) => n + 1);
+            revealRemoteSession();
+            notebook.activateNotebook();
+            showPanel("notes");
+          }
+        });
+    } else {
+      openNotes();
+    }
+  };
+
+  if (standaloneVoiceWindow) {
+    if (mediaCapabilities && !mediaCapabilities.voice_duplex) {
+      return (
+        <div className="app-shell">
+          <DeferredSurface
+            label={
+              preferences.language === "zh"
+                ? "当前服务器不支持实时语音通话"
+                : "Real-time voice is unavailable on this server"
+            }
+          />
+        </div>
+      );
+    }
+    return (
+      <div className="app-shell">
+        {stableStudioClient && mediaCapabilities?.voice_duplex ? (
+          <Suspense fallback={<DeferredSurface label="Loading Voice…" />}>
+            <VoiceCallView
+              client={stableStudioClient}
+              workspaceRoot={
+                voicePopupInit?.workspaceRoot ??
+                session.opened?.workspace_root ??
+                studioWorkspaceRootRef.current
+              }
+              activeSessionId={voicePopupInit?.sessionId}
+              initialVoice={voicePopupInit?.voice}
+              initialSpeechLang={voicePopupInit?.speechLang}
+              initialWebSearch={voicePopupInit?.webSearch}
+              initialPersona={voicePopupInit?.persona}
+              autoStart={voicePopupInit?.autoStart}
+              standalone
+              language={preferences.language}
+              onExitStandalone={() => {
+                setStandaloneVoiceWindow(false);
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.delete("view");
+                nextUrl.searchParams.delete("autostart");
+                window.history.replaceState(null, "", nextUrl.href);
+              }}
+              onOpenNotebookSession={(sid, wsRoot) => {
+                setStandaloneVoiceWindow(false);
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.delete("view");
+                nextUrl.searchParams.delete("autostart");
+                window.history.replaceState(null, "", nextUrl.href);
+                openVoiceNotebookSession(sid, wsRoot);
+              }}
+            />
+          </Suspense>
+        ) : (
+          <DeferredSurface label="Connecting to Octo Live Voice…" />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <DesktopLaunch
@@ -7123,8 +7343,52 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               historyProfile={catalogProfileId}
               historyAuthority={protocol.authorityKey}
               activity={activity}
-              collapsed={
-                sidebarCollapsed || (notebookColumns && !keepSidebarExpanded)
+              collapsed={sidebarCollapsed}
+              language={preferences.language}
+              onToggleLanguage={() =>
+                preferences.setLanguage(
+                  preferences.language === "zh" ? "en" : "zh",
+                )
+              }
+              darkTheme={resolveEffectiveTheme(theme) === "dark"}
+              onToggleTheme={() =>
+                setTheme(
+                  resolveEffectiveTheme(theme) === "dark" ? "light" : "dark",
+                )
+              }
+              sourcesTab={
+                notebookSourcesInSidebar ? sidebarRegionTab : undefined
+              }
+              onSourcesTabChange={
+                notebookSourcesInSidebar ? setSidebarRegionTab : undefined
+              }
+              sourcesBadge={
+                notebookSourcesInSidebar
+                  ? `${notebook.selectedSourceIds.length}/${notebook.sources.length}`
+                  : undefined
+              }
+              sourcesContent={
+                notebookSourcesInSidebar ? (
+                  <SurfaceBoundary
+                    key={`nb-sources:${activeSessionKey}`}
+                    name="Notebook sources"
+                    onDismiss={() => setSidebarRegionTab("sessions")}
+                    fallback={<DeferredSurface label="Loading sources…" />}
+                  >
+                    <Suspense
+                      fallback={<DeferredSurface label="Loading sources…" />}
+                    >
+                      <SourcesTab
+                        notebook={notebook}
+                        access={attachmentAccess}
+                        onOpenWorkspaceFile={(path) => {
+                          panelSelection.select(path);
+                          showPanel("outputs", false);
+                        }}
+                      />
+                    </Suspense>
+                  </SurfaceBoundary>
+                ) : undefined
               }
               recentWorkspaces={sidebarWorkspaces}
               knownSessions={sidebarKnownSessions}
@@ -7158,10 +7422,26 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       setProductRoute(null);
                       setSettingsOpen(false);
                       notebook.activateNotebook();
-                      setSourcesRailCollapsed(false);
+                      if (compact) {
+                        setSidebarCollapsed(true);
+                        showPanel("sources");
+                      } else {
+                        openSidebarSources();
+                      }
+                    }
+                  : undefined
+              }
+              voiceAvailable={Boolean(
+                protocol.client && mediaCapabilities?.voice_duplex,
+              )}
+              voiceActive={voiceRouteActive}
+              voiceLive={voiceCallActive}
+              onVoice={
+                protocol.client && mediaCapabilities?.voice_duplex
+                  ? () => {
+                      setProductRoute("voice");
+                      setSettingsOpen(false);
                       if (compact) setSidebarCollapsed(true);
-                      showPanel("sources");
-                      setPanelFocusRequest((count) => count + 1);
                     }
                   : undefined
               }
@@ -7276,7 +7556,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 ) : null
               }
               onCollapsedChange={(collapsed) => {
-                if (notebookColumns) setKeepSidebarExpanded(!collapsed);
                 setSidebarCollapsed(collapsed);
               }}
               searchRequest={sessionSearchRequest}
@@ -7346,6 +7625,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   ? (rowKey) => deleteSessionRow(rowKey)
                   : undefined
               }
+              onSessionExport={
+                protocol.client &&
+                supportsMethod(
+                  session.capabilities,
+                  CORE_UI_METHODS.SESSION_HYDRATE,
+                )
+                  ? (rowKey, title) => {
+                      const reference = parseSavedSessionReference(rowKey);
+                      if (!reference) return;
+                      setExportTarget({
+                        sessionId: reference.sessionId,
+                        workspaceRoot:
+                          reference.workspaceRoot || activeWorkspacePath,
+                        title: title.trim() || t("Conversation"),
+                      });
+                    }
+                  : undefined
+              }
               bulk={
                 remote
                   ? undefined
@@ -7397,36 +7694,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           id="workspace-main"
           ref={workspaceMainRef}
           className={`${productStyles.workspaceMain} ${
-            notebookSourcesRailOpen && panelColumn
-              ? productStyles.workspaceMainNotebook3Pane
-              : notebookSourcesRailOpen
-                ? productStyles.workspaceMainWithSourcesRail
-                : panelColumn
-                  ? productStyles.workspaceMainWithPanel
-                  : ""
+            panelColumn ? productStyles.workspaceMainWithPanel : ""
           }`}
           tabIndex={-1}
         >
-          {notebookSourcesRailOpen ? (
-            <SurfaceBoundary
-              key={`nb-sources:${activeSessionKey}`}
-              name="Notebook sources"
-              inlineErrorClassName={productStyles.sourcesRailSlot}
-              onDismiss={() => setSourcesRailCollapsed(true)}
-              fallback={<DeferredSurface label="Loading sources…" />}
-            >
-              <NotebookSourcesRail
-                className={productStyles.sourcesRailSlot}
-                notebook={notebook}
-                access={attachmentAccess}
-                onOpenWorkspaceFile={(path) => {
-                  panelSelection.select(path);
-                  showPanel("outputs", false);
-                }}
-                onCollapse={() => setSourcesRailCollapsed(true)}
-              />
-            </SurfaceBoundary>
-          ) : null}
           <section
             className="conversation"
             hidden={
@@ -7582,64 +7853,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               </div>
               <div className="header-actions">
                 <button
-                  className={
-                    compact
-                      ? (productStyles.compactReview ?? "")
-                      : (productStyles.headerAction ?? "")
-                  }
-                  type="button"
-                  aria-label={
-                    preferences.language === "zh"
-                      ? `EN · ${t("Switch to English")}`
-                      : `中文 · ${t("Switch to Chinese")}`
-                  }
-                  data-tip={
-                    preferences.language === "zh"
-                      ? t("Switch to English")
-                      : t("Switch to Chinese")
-                  }
-                  data-tip-side="bottom"
-                  onClick={() =>
-                    preferences.setLanguage(
-                      preferences.language === "zh" ? "en" : "zh",
-                    )
-                  }
-                >
-                  {preferences.language === "zh" ? "EN" : "中文"}
-                </button>
-                <button
-                  className={
-                    compact
-                      ? (productStyles.compactReview ?? "")
-                      : (productStyles.headerAction ?? "")
-                  }
-                  type="button"
-                  aria-label={
-                    resolveEffectiveTheme(theme) === "dark"
-                      ? t("Switch to light mode")
-                      : t("Switch to dark mode")
-                  }
-                  data-tip={
-                    resolveEffectiveTheme(theme) === "dark"
-                      ? t("Switch to light mode")
-                      : t("Switch to dark mode")
-                  }
-                  data-tip-side="bottom"
-                  onClick={() =>
-                    setTheme(
-                      resolveEffectiveTheme(theme) === "dark"
-                        ? "light"
-                        : "dark",
-                    )
-                  }
-                >
-                  {resolveEffectiveTheme(theme) === "dark" ? (
-                    <SunIcon size={compact ? 18 : 15} />
-                  ) : (
-                    <MoonIcon size={compact ? 18 : 15} />
-                  )}
-                </button>
-                <button
                   ref={helpButtonRef}
                   data-header-help
                   className={
@@ -7682,6 +7895,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       event.currentTarget.focus();
                       if (notebook.active) {
                         notebook.deactivateNotebook();
+                        setSidebarRegionTab("sessions");
                         if (
                           activePanelTab === "sources" ||
                           activePanelTab === "studio" ||
@@ -7692,10 +7906,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                       } else {
                         notebook.activateNotebook();
-                        setSourcesRailCollapsed(false);
-                        showPanel(
-                          !compact && wideDesktop ? "studio" : "sources",
-                        );
+                        if (!compact) openSidebarSources();
+                        showPanel(!compact ? "studio" : "sources");
                         setPanelFocusRequest((count) => count + 1);
                       }
                     }}
@@ -7786,38 +7998,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                       : undefined
                   }
-                  exportTitle={
-                    chatOnScreen
-                      ? chatTitle
-                      : activeWorkspacePath
-                        ? activeWorkspaceName
-                        : t("Conversation")
+                  // Keep Help in the overflow menu only on narrow layouts where
+                  // the header hides its standalone Help button.
+                  onOpenHelp={
+                    compact ? () => setShortcutHelpOpen(true) : undefined
                   }
-                  // The menu keeps Help accessible when the header is narrow.
-                  onForkConversation={
-                    forkHistoryAvailable ? () => openHistory("fork") : undefined
-                  }
-                  onOpenHelp={() => setShortcutHelpOpen(true)}
                   triggerClassName={
                     compact
                       ? (productStyles.compactReview ?? "")
                       : (productStyles.headerAction ?? "")
-                  }
-                  copySource={
-                    protocol.client &&
-                    session.opened &&
-                    supportsMethod(
-                      session.capabilities,
-                      CORE_UI_METHODS.SESSION_HYDRATE,
-                    )
-                      ? {
-                          client: protocol.client,
-                          sessionId: session.opened.session_id,
-                          workspaceRoot:
-                            session.opened.workspace_root ??
-                            activeWorkspacePath,
-                        }
-                      : undefined
                   }
                   phoneHandoff={
                     !compact && session.opened
@@ -7850,7 +8039,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               aria-label={t("Conversation")}
               aria-busy={Boolean(openingSession)}
               tabIndex={0}
-              onScroll={syncConversationFollow}
+              onScroll={handleConversationScroll}
             >
               <div
                 ref={conversationContentRef}
@@ -8103,9 +8292,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 notebook.available
                                   ? (citation, list) => {
                                       notebook.openCitation(citation, list);
-                                      if (!compact && wideDesktop) {
+                                      if (!compact) {
                                         notebook.activateNotebook();
-                                        setSourcesRailCollapsed(false);
+                                        openSidebarSources();
                                       } else {
                                         showPanel("sources");
                                       }
@@ -8113,6 +8302,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                   : undefined
                               }
                               pinnedEntryIds={notebook.pinnedEntryIds}
+                              onForkConversation={
+                                forkHistoryAvailable
+                                  ? () => openHistory("fork")
+                                  : undefined
+                              }
                               onPinToNote={
                                 notebook.available && notebook.canWrite
                                   ? (entry) => {
@@ -8231,8 +8425,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                               intent,
                                             );
                                           }
-                                          if (!compact && wideDesktop) {
-                                            setSourcesRailCollapsed(false);
+                                          if (!compact) {
+                                            openSidebarSources();
                                           } else {
                                             showPanel("sources");
                                           }
@@ -8316,7 +8510,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         />
                       </SurfaceBoundary>
                     ) : null}
-                    {activityLabel &&
+                    {session.connected &&
+                    activityLabel &&
                     !conversation.turnRecovery &&
                     !interactions.approval &&
                     !interactions.question &&
@@ -8371,10 +8566,41 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               </div>
             </div>
             <div
+              ref={composerWrapRef}
               className={`composer-wrap${revokedActiveSession || !session.opened || workspaceProduct.launch.decision ? " is-hidden" : ""}`}
+              data-tucked={
+                showJumpLatest &&
+                !composerFocused &&
+                !composerDropping &&
+                !interactions.approval &&
+                !interactions.question &&
+                !openingSession &&
+                !navigationPending
+                  ? "true"
+                  : undefined
+              }
+              onFocusCapture={(event) => {
+                if (!event.target.closest('[data-dock="true"]')) {
+                  setComposerFocused(true);
+                }
+              }}
+              onBlurCapture={(event) => {
+                const next = event.relatedTarget;
+                if (
+                  !(next instanceof Node) ||
+                  !event.currentTarget.contains(next) ||
+                  (next instanceof Element &&
+                    Boolean(next.closest('[data-dock="true"]')))
+                ) {
+                  setComposerFocused(false);
+                }
+              }}
             >
               {showJumpLatest || userNavState.total >= 2 ? (
-                <div className={productStyles.composerFloatingDock}>
+                <div
+                  className={productStyles.composerFloatingDock}
+                  data-dock="true"
+                >
                   <UserMessageNav
                     state={userNavState}
                     announcement={userJumpNotice}
@@ -8765,27 +8991,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     {conversation.inputError ? (
                       <p role="alert">{t(conversation.inputError)}</p>
                     ) : null}
-                    {notebook.active &&
-                    notebookGuideOpen &&
-                    conversation.timeline.length > 0 ? (
-                      <Suspense fallback={null}>
-                        <NotebookGuide
-                          notebook={notebook}
-                          language={preferences.language}
-                          onClose={() => setNotebookGuideOpen(false)}
-                          onAskQuestion={handleAskNotebookQuestion}
-                          onGeneratePreset={handleGenerateStudioPreset}
-                          onOpenSources={(intent) => {
-                            if (intent) notebook.requestSourceComposer(intent);
-                            if (!compact && wideDesktop) {
-                              setSourcesRailCollapsed(false);
-                            } else {
-                              showPanel("sources");
-                            }
-                          }}
-                        />
-                      </Suspense>
-                    ) : null}
                     {notebook.active ? (
                       <Suspense fallback={null}>
                         <GroundingBar
@@ -8819,19 +9024,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           }
                           onModeChange={notebook.setGroundingMode}
                           onOpenSources={() => {
-                            if (!compact && wideDesktop) {
-                              setSourcesRailCollapsed(false);
+                            if (!compact) {
+                              openSidebarSources();
                             } else {
                               showPanel("sources");
                             }
                           }}
                           onOpenStudio={() => showPanel("studio")}
-                          onToggleGuide={
-                            conversation.timeline.length > 0
-                              ? () => setNotebookGuideOpen((open) => !open)
-                              : undefined
-                          }
-                          guideOpen={notebookGuideOpen}
                           onOpenNotes={() => showPanel("notes")}
                           onDeselectSensitive={() =>
                             void notebook.deselectSensitiveSources()
@@ -9570,6 +9769,32 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               )}
             </div>
           ) : null}
+          {voiceMounted || voiceRouteActive ? (
+            <div
+              className="conversation recent-outputs-pane"
+              hidden={!voiceRouteActive}
+              aria-hidden={!voiceRouteActive || undefined}
+            >
+              {stableStudioClient && mediaCapabilities?.voice_duplex ? (
+                <Suspense fallback={<DeferredSurface label="Loading Voice…" />}>
+                  <VoiceCallView
+                    key={
+                      session.opened?.workspace_root ??
+                      studioWorkspaceRootRef.current
+                    }
+                    client={stableStudioClient}
+                    workspaceRoot={
+                      session.opened?.workspace_root ??
+                      studioWorkspaceRootRef.current
+                    }
+                    language={preferences.language}
+                    onCallActiveChange={setVoiceCallActive}
+                    onOpenNotebookSession={openVoiceNotebookSession}
+                  />
+                </Suspense>
+              ) : null}
+            </div>
+          ) : null}
           {podcastMounted || podcastRouteActive ? (
             <div
               className="conversation recent-outputs-pane"
@@ -9950,6 +10175,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           }}
           onClose={() => setPaletteOpen(false)}
         />
+      ) : null}
+      <div ref={exportPrintHostRef} hidden />
+      {exportTarget && protocol.client ? (
+        <Suspense fallback={null}>
+          <ConversationExportDialog
+            source={{
+              client: protocol.client,
+              sessionId: exportTarget.sessionId,
+              workspaceRoot: exportTarget.workspaceRoot,
+            }}
+            printHost={exportPrintHostRef}
+            title={exportTarget.title}
+            onClose={() => setExportTarget(null)}
+          />
+        </Suspense>
       ) : null}
       {shortcutHelpOpen ? (
         <ShortcutHelp

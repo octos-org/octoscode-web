@@ -184,9 +184,12 @@ const policies = [
   ...effectiveNginx.matchAll(/add_header Content-Security-Policy "([^"]+)"/g),
 ].map((match) => match[1]);
 const workerLocation = locationBlocks.find((block) =>
-  block.startsWith("location ~ ^/assets/(ocr|deck)-[0-9a-f]+/ {"),
+  block.startsWith("location ~ ^/assets/(ocr|deck|aec3)-[0-9a-f]+/ {"),
 );
-assert(workerLocation, "nginx needs the OCR and DeckCraft worker location");
+assert(
+  workerLocation,
+  "nginx needs the OCR, DeckCraft, and AEC3 worker location",
+);
 const pagePolicy = policies[0];
 assert(
   workerLocation.includes(
@@ -204,9 +207,10 @@ assert(
   "nginx must compress the workers' WebAssembly",
 );
 const staticDirectories = (await readdir(resolve(dist, "assets"))).filter(
-  (name) => /^(?:ocr|deck|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
+  (name) => /^(?:ocr|deck|aec3|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
 );
 for (const [group, files] of Object.entries({
+  aec3: ["aec3-worklet.js", "sonora_wasm.wasm.gz", "NOTICE.txt"],
   pdfjs: ["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"],
   cmaps: ["UniGB-UCS2-H.bcmap", "Adobe-GB1-UCS2.bcmap", "LICENSE"],
   deck: [
@@ -395,8 +399,10 @@ const deckDirectory = resolve(
   "assets",
   staticDirectories.find((name) => name.startsWith("deck-")),
 );
+const assetsDirectory = resolve(dist, "assets");
 let releaseBytes = 0;
 let deckBytes = 0;
+let mermaidBytes = 0;
 for (const entry of await readdir(dist, {
   recursive: true,
   withFileTypes: true,
@@ -405,20 +411,27 @@ for (const entry of await readdir(dist, {
   const bytes = (await stat(resolve(entry.parentPath, entry.name))).size;
   releaseBytes += bytes;
   if (entry.parentPath === deckDirectory) deckBytes += bytes;
+  if (
+    entry.parentPath === assetsDirectory &&
+    /^MermaidBlock-[A-Za-z0-9_-]{8}\.(?:js|css)$/.test(entry.name)
+  ) {
+    mermaidBytes += bytes;
+  }
 }
 
 // Fixed caps give each measured production size 5% headroom (docs/testing.md).
 assertSizeBudget("Initial JavaScript", initialJavaScriptBytes, 299_358);
 assertSizeBudget("Initial CSS", initialCssBytes, 27_348);
 assertSizeBudget(
-  "Web excluding DeckCraft",
-  releaseBytes - deckBytes,
+  "Web excluding DeckCraft and Mermaid",
+  releaseBytes - deckBytes - mermaidBytes,
   16_512_524,
 );
 assertSizeBudget("DeckCraft worker and fonts", deckBytes, 8_876_531);
+assertSizeBudget("Mermaid diagram renderer", mermaidBytes, 1_610_700);
 
 process.stdout.write(
-  `Verified deployment contract (${releaseBytes} B total, ${deckBytes} B DeckCraft, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
+  `Verified deployment contract (${releaseBytes} B total, ${deckBytes} B DeckCraft, ${mermaidBytes} B Mermaid, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
 );
 
 function assert(condition, message) {
