@@ -7,6 +7,7 @@ import {
   type ComponentProps,
 } from "react";
 import { hasMath } from "./math.ts";
+import { isMermaidCodeBlock } from "./mermaid-detect.ts";
 import { prepareStreamingMarkdown } from "./streaming-fence.ts";
 import ReactMarkdown, {
   type Components,
@@ -26,6 +27,12 @@ import { decorateCitationChildren } from "../notebook/citation-text.tsx";
 
 const CodeBlock = lazy(() =>
   import("./CodeBlock.tsx").then((module) => ({ default: module.CodeBlock })),
+);
+
+const MermaidBlock = lazy(() =>
+  import("./MermaidBlock.tsx").then((module) => ({
+    default: module.MermaidBlock,
+  })),
 );
 
 interface MarkdownBodyProps {
@@ -72,6 +79,19 @@ export const markdownComponents: Components = {
   code({ className, children }) {
     const language = /language-([^\s]+)/.exec(className ?? "")?.[1];
     const value = extractCodeText(children);
+    if (isMermaidCodeBlock(language, value)) {
+      return (
+        <Suspense
+          fallback={
+            <pre className="md-code-plain">
+              <code>{value}</code>
+            </pre>
+          }
+        >
+          <MermaidBlock code={value} />
+        </Suspense>
+      );
+    }
     if (language || value.includes("\n")) {
       return (
         <Suspense

@@ -3504,6 +3504,16 @@ const catalog: Readonly<Record<string, string>> = {
   "Model reasoning stalled. Continuing this turn with reasoning disabled.":
     "模型推理阶段停滞，已临时关闭深度思考并继续完成本轮回答。",
   "Sidebar sections": "侧栏切换",
+  Flowchart: "流程图",
+  "Sequence diagram": "时序图",
+  "State diagram": "状态图",
+  "Class diagram": "类图",
+  "ER diagram": "ER 图",
+  Chart: "图表",
+  Diagram: "图表",
+  "Showing source (diagram unavailable)": "无法渲染图表，已显示源码",
+  "Download SVG": "下载 SVG",
+  "Reset zoom": "重置缩放",
 };
 
 export default catalog;
