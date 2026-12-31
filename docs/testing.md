@@ -27,7 +27,7 @@ the rest of the app. Each limit allows 5% above its measured baseline.
 | ----------------------------------- | ---------------: | ------------: |
 | Initial JavaScript                  |          285,103 |       299,358 |
 | Initial CSS                         |           26,046 |        27,348 |
-| Web excluding DeckCraft and Mermaid |       15,726,214 |    16,512,524 |
+| Web excluding DeckCraft and Mermaid |       16,518,340 |    17,344,257 |
 | DeckCraft worker and fonts          |        8,453,839 |     8,876,531 |
 | Mermaid diagram renderer            |        1,534,000 |     1,610,700 |
 

@@ -5310,6 +5310,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     () => (goalsRouteActive ? protocol.client?.goalCommands() : undefined),
     [goalsRouteActive, protocol.client],
   );
+  const goalImCommands = useMemo(
+    () => (goalsRouteActive ? protocol.client?.imChannelCommands() : undefined),
+    [goalsRouteActive, protocol.client],
+  );
   const dismissSavedLink = () => {
     setSavedLink(null);
     setSavedLinkError(null);
@@ -9698,6 +9702,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   <GoalsPage
                     key={protocol.authorityKey}
                     commands={goalCommands}
+                    imCommands={goalImCommands ?? null}
                     workspaceRoot={activeWorkspacePath || null}
                     workspaceName={activeWorkspaceName}
                     onOpenSession={(goal) => void openGoalSession(goal)}

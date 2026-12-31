@@ -3517,6 +3517,11 @@ const catalog: Readonly<Record<string, string>> = {
   "Copy reply": "复制回复",
   "Saved to notes": "已存为笔记",
   "Export…": "导出…",
+  "Deliver results to IM": "完成后推送到 IM",
+  "Do not send to IM": "不推送到 IM",
+  "Target chat ID": "目标会话 ID",
+  "Latest active chat": "默认最近活跃会话",
+  "IM delivery: {target}": "IM 推送：{target}",
 };
 
 export default catalog;

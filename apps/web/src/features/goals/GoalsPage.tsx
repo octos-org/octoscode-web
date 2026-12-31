@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Goal, GoalCommands } from "@octos-org/octospace-client/goals";
+import type {
+  ImChannelCommands,
+  ImChannelView,
+} from "@octos-org/octospace-client/im-channels";
 import { errorMessage } from "../../shared/errors.ts";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import styles from "./GoalsPage.module.css";
@@ -39,12 +43,14 @@ function scheduleLabel(goal: Goal, t: UiText) {
  */
 export function GoalsPage({
   commands,
+  imCommands,
   workspaceRoot,
   workspaceName,
   onOpenSession,
   onCreated,
 }: {
   commands: Promise<GoalCommands>;
+  imCommands?: Promise<ImChannelCommands> | null;
   workspaceRoot: string | null;
   /** A team workspace shows its name; its folder on the server stays hidden. */
   workspaceName: string;
@@ -54,6 +60,7 @@ export function GoalsPage({
 }) {
   const t = useUiText();
   const [goals, setGoals] = useState<Goal[] | null>(null);
+  const [imChannels, setImChannels] = useState<ImChannelView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -63,6 +70,31 @@ export function GoalsPage({
   const [minutes, setMinutes] = useState("60");
   const [cron, setCron] = useState("0 9 * * 1-5");
   const [maxTurns, setMaxTurns] = useState("");
+  const [deliveryChannelId, setDeliveryChannelId] = useState("");
+  const [deliveryChatId, setDeliveryChatId] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (!imCommands) {
+      setImChannels([]);
+      return;
+    }
+    void imCommands
+      .then((cmd) => cmd.list())
+      .then((list) => {
+        if (active) setImChannels(list.filter((c) => c.enabled));
+      })
+      .catch(() => {
+        if (active) setImChannels([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [imCommands]);
+
+  const selectedDeliveryChannel = imChannels.find(
+    (ch) => ch.id === deliveryChannelId,
+  );
 
   const refresh = useCallback(async () => {
     try {
@@ -116,6 +148,10 @@ export function GoalsPage({
             ? everyMinutes * 60
             : undefined,
         cronExpr: schedule === "cron" ? cron.trim() : undefined,
+        deliveryChannelId: deliveryChannelId || undefined,
+        deliveryChatId: deliveryChannelId
+          ? deliveryChatId.trim() || undefined
+          : undefined,
       });
       setTitle("");
       setPrompt("");
@@ -216,6 +252,51 @@ export function GoalsPage({
               />
             </label>
           </div>
+          {imChannels.length > 0 ? (
+            <div className={styles.row}>
+              <label>
+                <span>{t("Deliver results to IM")}</span>
+                <select
+                  value={deliveryChannelId}
+                  onChange={(event) => {
+                    const nextId = event.target.value;
+                    setDeliveryChannelId(nextId);
+                    const ch = imChannels.find((c) => c.id === nextId);
+                    setDeliveryChatId(ch?.recent_chats?.[0]?.chat_id ?? "");
+                  }}
+                >
+                  <option value="">{t("Do not send to IM")}</option>
+                  {imChannels.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      {ch.name} ({ch.provider})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {deliveryChannelId ? (
+                <label>
+                  <span>{t("Target chat ID")}</span>
+                  <input
+                    value={deliveryChatId}
+                    list="goal-im-chats"
+                    placeholder={t("Latest active chat")}
+                    onChange={(event) => setDeliveryChatId(event.target.value)}
+                  />
+                  {selectedDeliveryChannel?.recent_chats?.length ? (
+                    <datalist id="goal-im-chats">
+                      {selectedDeliveryChannel.recent_chats.map((rc) => (
+                        <option
+                          key={rc.chat_id}
+                          value={rc.chat_id}
+                          label={rc.title || rc.last_sender_name || rc.chat_id}
+                        />
+                      ))}
+                    </datalist>
+                  ) : null}
+                </label>
+              ) : null}
+            </div>
+          ) : null}
           <div className={styles.formFooter}>
             <span>
               {workspaceRoot
@@ -256,7 +337,16 @@ export function GoalsPage({
                   {`${scheduleLabel(goal, t)} · ${t("{done} of {limit} turns", {
                     done: goal.turnsRun,
                     limit: goal.maxTurns,
-                  })}`}
+                  })}${
+                    goal.deliveryChannelId
+                      ? ` · ${t("IM delivery: {target}", {
+                          target:
+                            imChannels.find(
+                              (c) => c.id === goal.deliveryChannelId,
+                            )?.name ?? goal.deliveryChannelId,
+                        })}`
+                      : ""
+                  }`}
                 </p>
                 {goal.lastError ? (
                   <p className={styles.lastError}>{goal.lastError}</p>

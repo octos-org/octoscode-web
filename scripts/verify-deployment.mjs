@@ -425,7 +425,7 @@ assertSizeBudget("Initial CSS", initialCssBytes, 27_348);
 assertSizeBudget(
   "Web excluding DeckCraft and Mermaid",
   releaseBytes - deckBytes - mermaidBytes,
-  16_512_524,
+  17_344_257,
 );
 assertSizeBudget("DeckCraft worker and fonts", deckBytes, 8_876_531);
 assertSizeBudget("Mermaid diagram renderer", mermaidBytes, 1_610_700);

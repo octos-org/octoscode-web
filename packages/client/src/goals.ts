@@ -28,6 +28,8 @@ export interface Goal {
   turnsRun: number;
   intervalSecs: number | null;
   cronExpr: string | null;
+  deliveryChannelId: string | null;
+  deliveryChatId: string | null;
   lastSummary: string | null;
   lastError: string | null;
   updatedAt: string;
@@ -40,6 +42,8 @@ export interface GoalDraft {
   maxTurns?: number | undefined;
   intervalSecs?: number | undefined;
   cronExpr?: string | undefined;
+  deliveryChannelId?: string | undefined;
+  deliveryChatId?: string | undefined;
 }
 
 const STATUSES = new Set([
@@ -75,6 +79,8 @@ function parseGoal(value: unknown): Goal | null {
     turnsRun: count(value.turns_run) ?? 0,
     intervalSecs: count(value.interval_secs),
     cronExpr: text(value.cron_expr) || null,
+    deliveryChannelId: text(value.delivery_channel_id) || null,
+    deliveryChatId: text(value.delivery_chat_id) || null,
     lastSummary: text(value.last_summary) || null,
     lastError: text(value.last_error) || null,
     updatedAt: text(value.updated_at) ?? "",
@@ -112,6 +118,12 @@ export function createGoalCommands(client: {
           ...(draft.maxTurns ? { max_turns: draft.maxTurns } : {}),
           ...(draft.intervalSecs ? { interval_secs: draft.intervalSecs } : {}),
           ...(draft.cronExpr ? { cron_expr: draft.cronExpr } : {}),
+          ...(draft.deliveryChannelId
+            ? { delivery_channel_id: draft.deliveryChannelId }
+            : {}),
+          ...(draft.deliveryChatId
+            ? { delivery_chat_id: draft.deliveryChatId }
+            : {}),
         }),
       );
     },
