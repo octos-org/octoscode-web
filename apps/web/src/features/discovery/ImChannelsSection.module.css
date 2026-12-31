@@ -119,6 +119,15 @@
   color: var(--dsw-ansi-cyan);
 }
 
+.badgeWechat {
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-success-primary) 18%,
+    var(--dsw-alias-bg-base)
+  );
+  color: var(--dsw-alias-state-success-primary);
+}
+
 .providerMode {
   font-size: 0.6875rem;
   padding: 2px 7px;
@@ -203,6 +212,50 @@
   font-size: 0.72rem;
   color: var(--dsw-alias-label-tertiary);
   line-height: 1.4;
+}
+
+.fieldLabelText {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.regionToggle {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.regionBtn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.regionBtn:hover {
+  border-color: var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-primary);
+}
+
+.regionBtnActive {
+  border-color: var(--dsw-alias-label-primary);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-label-primary) 10%,
+    var(--dsw-alias-bg-base)
+  );
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
 }
 
 .toggleRow {
@@ -359,6 +412,103 @@
 .statusOff {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-tertiary);
+}
+
+.statusWarn {
+  background: color-mix(
+    in srgb,
+    var(--dsw-ansi-yellow) 18%,
+    var(--dsw-alias-bg-base)
+  );
+  color: var(--dsw-ansi-yellow);
+}
+
+.statusErr {
+  background: color-mix(
+    in srgb,
+    var(--dsw-ansi-red) 16%,
+    var(--dsw-alias-bg-base)
+  );
+  color: var(--dsw-ansi-red);
+}
+
+.qrPanel {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-border-l2);
+  flex-wrap: wrap;
+}
+
+.qrBox {
+  display: inline-flex;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--im-qr-bg);
+  border: 1px solid var(--dsw-alias-border-l2);
+  flex-shrink: 0;
+}
+
+.qrSvg {
+  width: 176px;
+  height: 176px;
+  display: block;
+  color: var(--im-qr-fg);
+}
+
+.qrMeta {
+  flex: 1;
+  min-width: 180px;
+  display: grid;
+  gap: 8px;
+}
+
+.qrMeta strong {
+  font-size: 0.9rem;
+  color: var(--dsw-alias-label-primary);
+}
+
+.qrMeta p {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  margin: 0;
+}
+
+.qrActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recentChatsRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recentChatBtn {
+  height: 26px !important;
+  padding: 0 9px !important;
+  font-size: 0.72rem !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--dsw-alias-border-l2) !important;
+  background: var(--dsw-alias-bg-base) !important;
+  color: var(--dsw-alias-label-secondary) !important;
+}
+
+.recentChatBtn:hover {
+  border-color: var(--dsw-alias-label-secondary) !important;
+  color: var(--dsw-alias-label-primary) !important;
+}
+
+.directSendStatus {
+  font-size: 0.78rem;
+  color: var(--dsw-alias-state-success-primary);
 }
 
 .metaLine {

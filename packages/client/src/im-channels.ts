@@ -1,6 +1,6 @@
 import { httpUrl, serverApiUrl, serverFetch } from "./server-url.ts";
 
-export type ImProvider = "feishu" | "wecom" | "slack" | "telegram";
+export type ImProvider = "feishu" | "wecom" | "slack" | "telegram" | "wechat";
 
 export type ImPermissionProfile = "read_only" | "sandbox" | "full";
 
@@ -26,12 +26,20 @@ export interface ImCredentialsSummary {
   has_encrypt_key: boolean;
 }
 
+export interface ImRecentChatView {
+  chat_id: string;
+  title?: string;
+  last_sender_name?: string;
+  last_active_at: number;
+}
+
 export interface ImChannelStats {
   messages_received: number;
   replies_sent: number;
   last_event_at?: number | null;
   last_error?: string | null;
   polling_active: boolean;
+  connection_state?: string;
 }
 
 export interface ImChannelView {
@@ -47,6 +55,7 @@ export interface ImChannelView {
   polling_enabled: boolean;
   allowed_senders: string[];
   credentials: ImCredentialsSummary;
+  recent_chats?: ImRecentChatView[];
   webhook_path: string;
   stats: ImChannelStats;
   created_at: number;
@@ -92,6 +101,28 @@ export interface TestImChannelResult {
   outbound_error?: string;
 }
 
+export interface QrSvgPayload {
+  view_box_size: number;
+  path_d: string;
+}
+
+export interface WechatQrStartResult {
+  session_key: string;
+  qrcode_url: string;
+  qr: QrSvgPayload;
+}
+
+export interface WechatQrPollResult {
+  status: string;
+  bot_id?: string;
+  channel?: ImChannelView;
+}
+
+export interface DirectSendImResult {
+  ok: boolean;
+  chat_id: string;
+}
+
 export interface ImChannelCommands {
   list: (signal?: AbortSignal) => Promise<ImChannelView[]>;
   create: (
@@ -109,6 +140,20 @@ export interface ImChannelCommands {
     input: TestImChannelInput,
     signal?: AbortSignal,
   ) => Promise<TestImChannelResult>;
+  sendDirect: (
+    id: string,
+    input: { message: string; chat_id?: string },
+    signal?: AbortSignal,
+  ) => Promise<DirectSendImResult>;
+  wechatQrStart: (
+    id: string,
+    signal?: AbortSignal,
+  ) => Promise<WechatQrStartResult>;
+  wechatQrPoll: (
+    id: string,
+    sessionKey: string,
+    signal?: AbortSignal,
+  ) => Promise<WechatQrPollResult>;
   resolveWebhookUrl: (webhookPath: string) => string;
 }
 
@@ -207,6 +252,40 @@ export function createImChannelCommands(options: {
         throw new Error("Server did not return an IM test turn result");
       }
       return data.result;
+    },
+
+    async sendDirect(id, input, signal) {
+      return await requestJson<DirectSendImResult>(
+        `im/channels/${encodeURIComponent(id)}/send`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+          ...(signal ? { signal } : {}),
+        },
+      );
+    },
+
+    async wechatQrStart(id, signal) {
+      return await requestJson<WechatQrStartResult>(
+        `im/channels/${encodeURIComponent(id)}/wechat/qr-start`,
+        {
+          method: "POST",
+          ...(signal ? { signal } : {}),
+        },
+      );
+    },
+
+    async wechatQrPoll(id, sessionKey, signal) {
+      return await requestJson<WechatQrPollResult>(
+        `im/channels/${encodeURIComponent(id)}/wechat/qr-poll`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_key: sessionKey }),
+          ...(signal ? { signal } : {}),
+        },
+      );
     },
 
     resolveWebhookUrl(webhookPath) {

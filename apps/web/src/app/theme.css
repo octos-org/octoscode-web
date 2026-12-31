@@ -35,6 +35,8 @@
   --dsw-chart-series-4: light-dark(#8863a6, #bd91de);
   --dsw-chart-series-5: light-dark(#a24466, #dd8ca0);
   --dsw-chart-series-6: light-dark(#477e82, #85bbb8);
+  --im-qr-bg: #ffffff;
+  --im-qr-fg: #000000;
   --dsw-font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Noto Sans CJK SC", "Source Han Sans SC", "Hiragino Sans GB",

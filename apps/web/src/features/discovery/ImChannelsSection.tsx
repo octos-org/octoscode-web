@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 import type {
   ImChannelCommands,
@@ -6,6 +6,7 @@ import type {
   ImCredentialsInput,
   ImPermissionProfile,
   ImProvider,
+  QrSvgPayload,
   TestImChannelResult,
 } from "@octos-org/octospace-client/im-channels";
 import { useUiLanguage } from "../preferences/ui-text.tsx";
@@ -32,17 +33,48 @@ interface ProviderMeta {
 
 const PROVIDERS: readonly ProviderMeta[] = [
   {
+    id: "wechat",
+    code: "WX",
+    badgeClass: styles.badgeWechat ?? "",
+    titleZh: "个人微信（扫码直连）",
+    titleEn: "WeChat (QR Login)",
+    modeZh: "扫码长轮询",
+    modeEn: "QR Long Poll",
+    descZh: "手机微信扫码即连，无需公网域名，支持语音文字消息与定时推送。",
+    descEn:
+      "Scan QR with WeChat to connect behind NAT; supports voice/text and scheduled delivery.",
+    defaultNameZh: "微信助手",
+    defaultNameEn: "WeChat Bot",
+  },
+  {
     id: "feishu",
     code: "FS",
     badgeClass: styles.badgeFeishu ?? "",
     titleZh: "飞书 / Lark",
     titleEn: "Feishu / Lark",
-    modeZh: "Webhook 签名",
-    modeEn: "Signed Webhook",
-    descZh: "企业自建应用事件订阅，支持单聊与群聊 @提及。",
-    descEn: "Custom app events for DMs and group @mentions.",
+    modeZh: "WS 长连接",
+    modeEn: "WS Long Conn",
+    descZh:
+      "默认使用免公网 WebSocket 长连接，支持图文语音附件双向收发与卡片回复。",
+    descEn:
+      "WebSocket long connection by default (no public URL), with media/voice & Markdown cards.",
     defaultNameZh: "飞书助手",
     defaultNameEn: "Feishu Bot",
+  },
+  {
+    id: "telegram",
+    code: "TG",
+    badgeClass: styles.badgeTelegram ?? "",
+    titleZh: "Telegram",
+    titleEn: "Telegram",
+    modeZh: "内网长轮询",
+    modeEn: "Long Polling",
+    descZh:
+      "默认免公网长轮询，支持语音 OASP ASR 转写、文件/图片双向收发与 HTML 排版。",
+    descEn:
+      "NAT-friendly long polling with voice ASR, photo/document transfers, and HTML formatting.",
+    defaultNameZh: "Telegram Bot",
+    defaultNameEn: "Telegram Bot",
   },
   {
     id: "wecom",
@@ -52,7 +84,7 @@ const PROVIDERS: readonly ProviderMeta[] = [
     titleEn: "WeCom",
     modeZh: "SHA-1 回调",
     modeEn: "SHA-1 Callback",
-    descZh: "接收消息回调与主动应用消息回复。",
+    descZh: "接收企业微信应用消息回调与主动应用消息回复。",
     descEn: "Callback URL verification and enterprise app replies.",
     defaultNameZh: "企业微信助手",
     defaultNameEn: "WeCom Bot",
@@ -70,23 +102,16 @@ const PROVIDERS: readonly ProviderMeta[] = [
     defaultNameZh: "Slack Bot",
     defaultNameEn: "Slack Bot",
   },
-  {
-    id: "telegram",
-    code: "TG",
-    badgeClass: styles.badgeTelegram ?? "",
-    titleZh: "Telegram",
-    titleEn: "Telegram",
-    modeZh: "内网长轮询",
-    modeEn: "Long Polling",
-    descZh: "默认支持无需公网域名的长轮询，也可切换 Webhook。",
-    descEn: "Works behind NAT via long polling, or via secret webhook.",
-    defaultNameZh: "Telegram Bot",
-    defaultNameEn: "Telegram Bot",
-  },
 ];
 
 function providerMeta(id: ImProvider): ProviderMeta {
   return PROVIDERS.find((p) => p.id === id) ?? PROVIDERS[0]!;
+}
+
+function supportsLongConnection(provider: ImProvider): boolean {
+  return (
+    provider === "feishu" || provider === "telegram" || provider === "wechat"
+  );
 }
 
 interface FormState {
@@ -108,6 +133,14 @@ interface FormState {
   apiBaseUrl: string;
 }
 
+interface QrLoginState {
+  channelId: string;
+  sessionKey: string;
+  qr: QrSvgPayload;
+  status: "loading" | "wait" | "scanned" | "confirmed" | "expired" | "error";
+  error?: string;
+}
+
 function createInitialForm(
   provider: ImProvider,
   zh: boolean,
@@ -121,7 +154,7 @@ function createInitialForm(
     workspaceRoot: defaultWorkspace,
     permissionProfile: "sandbox",
     requireMentionInGroups: true,
-    pollingEnabled: provider === "telegram",
+    pollingEnabled: supportsLongConnection(provider),
     allowedSenders: "",
     appId: "",
     appSecret: "",
@@ -155,6 +188,35 @@ function formFromChannel(ch: ImChannelView): FormState {
   };
 }
 
+function connectionStatusLabel(
+  ch: ImChannelView,
+  zh: boolean,
+): { label: string; tone: "on" | "off" | "warn" | "err" } {
+  if (!ch.enabled) {
+    return { label: zh ? "已停用" : "Paused", tone: "off" };
+  }
+  const state = ch.stats.connection_state ?? "";
+  if (ch.provider === "wechat" && !ch.credentials.has_bot_token) {
+    return { label: zh ? "待扫码登录" : "Awaiting QR scan", tone: "warn" };
+  }
+  if (state === "connected") {
+    return { label: zh ? "WS 已连接" : "WS connected", tone: "on" };
+  }
+  if (state === "polling" || ch.stats.polling_active) {
+    return { label: zh ? "长轮询在线" : "Polling active", tone: "on" };
+  }
+  if (state === "connecting") {
+    return { label: zh ? "连接中…" : "Connecting…", tone: "warn" };
+  }
+  if (state === "error") {
+    return { label: zh ? "连接异常" : "Connection error", tone: "err" };
+  }
+  if (ch.polling_enabled && supportsLongConnection(ch.provider)) {
+    return { label: zh ? "等待连接" : "Waiting", tone: "warn" };
+  }
+  return { label: zh ? "Webhook 就绪" : "Webhook ready", tone: "on" };
+}
+
 export function ImChannelsSection({
   client,
   workspaceRoot = "",
@@ -171,6 +233,7 @@ export function ImChannelsSection({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [testChatId, setTestChatId] = useState("");
   const [testMessage, setTestMessage] = useState(
     zh
       ? "请用一句话介绍你能帮团队处理哪些日常工作？"
@@ -178,9 +241,31 @@ export function ImChannelsSection({
   );
   const [testSendOutbound, setTestSendOutbound] = useState(false);
   const [testRunning, setTestRunning] = useState(false);
+  const [directSending, setDirectSending] = useState(false);
+  const [directSentNote, setDirectSentNote] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<
     Record<string, TestImChannelResult>
   >({});
+  const [qrLogin, setQrLogin] = useState<QrLoginState | null>(null);
+  const [settleUntil, setSettleUntil] = useState(0);
+  const qrPollTimerRef = useRef<number | null>(null);
+  const qrPollBusyRef = useRef(false);
+
+  const triggerStatusSettle = useCallback(() => {
+    setSettleUntil(Date.now() + 9000);
+  }, []);
+
+  const stopQrPolling = useCallback(() => {
+    if (qrPollTimerRef.current !== null) {
+      window.clearInterval(qrPollTimerRef.current);
+      qrPollTimerRef.current = null;
+    }
+    qrPollBusyRef.current = false;
+  }, []);
+
+  useEffect(() => {
+    return () => stopQrPolling();
+  }, [stopQrPolling]);
 
   useEffect(() => {
     let active = true;
@@ -214,6 +299,136 @@ export function ImChannelsSection({
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const hasPendingConnection = channels.some((ch) => {
+    if (!ch.enabled || !ch.polling_enabled) return false;
+    if (ch.provider === "wechat" && !ch.credentials.has_bot_token) return false;
+    const st = ch.stats.connection_state;
+    return st === "connecting" || st === "disconnected";
+  });
+
+  // Gently poll live connection status while a channel is handshaking or right
+  // after creating/updating/toggling a channel so users don't have to click Refresh.
+  useEffect(() => {
+    if (!commands) return;
+    const remaining = settleUntil - Date.now();
+    if (!hasPendingConnection && remaining <= 0) return;
+    let active = true;
+    const silentRefresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void commands
+        .list()
+        .then((list) => {
+          if (active) setChannels(list);
+        })
+        .catch(() => {
+          // Transient poll errors will retry on the next tick.
+        });
+    };
+    const intervalId = window.setInterval(silentRefresh, 2000);
+    const settleTimer =
+      remaining > 0
+        ? window.setTimeout(() => {
+            if (active) {
+              silentRefresh();
+              setSettleUntil(0);
+            }
+          }, remaining + 100)
+        : null;
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+    };
+  }, [commands, hasPendingConnection, settleUntil]);
+
+  const startWechatQr = useCallback(
+    async (channelId: string) => {
+      if (!commands) return;
+      stopQrPolling();
+      setError(null);
+      setQrLogin({
+        channelId,
+        sessionKey: "",
+        qr: { view_box_size: 29, path_d: "" },
+        status: "loading",
+      });
+      try {
+        const started = await commands.wechatQrStart(channelId);
+        setQrLogin({
+          channelId,
+          sessionKey: started.session_key,
+          qr: started.qr,
+          status: "wait",
+        });
+
+        const pollOnce = async () => {
+          if (qrPollBusyRef.current) return;
+          qrPollBusyRef.current = true;
+          try {
+            const res = await commands.wechatQrPoll(
+              channelId,
+              started.session_key,
+            );
+            if (res.status === "scanned") {
+              setQrLogin((prev) =>
+                prev && prev.channelId === channelId
+                  ? { ...prev, status: "scanned" }
+                  : prev,
+              );
+            } else if (res.status === "confirmed") {
+              stopQrPolling();
+              setQrLogin((prev) =>
+                prev && prev.channelId === channelId
+                  ? { ...prev, status: "confirmed" }
+                  : prev,
+              );
+              if (res.channel) {
+                const updated = res.channel;
+                setChannels((prev) =>
+                  prev.map((item) => (item.id === updated.id ? updated : item)),
+                );
+              } else {
+                void reload();
+              }
+            } else if (res.status === "expired") {
+              stopQrPolling();
+              setQrLogin((prev) =>
+                prev && prev.channelId === channelId
+                  ? { ...prev, status: "expired" }
+                  : prev,
+              );
+            }
+          } catch (pollErr) {
+            // Keep polling across transient timeouts unless channel was closed.
+            const msg =
+              pollErr instanceof Error ? pollErr.message : String(pollErr);
+            setQrLogin((prev) =>
+              prev && prev.channelId === channelId
+                ? { ...prev, error: msg }
+                : prev,
+            );
+          } finally {
+            qrPollBusyRef.current = false;
+          }
+        };
+
+        qrPollTimerRef.current = window.setInterval(() => {
+          void pollOnce();
+        }, 2000);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setQrLogin({
+          channelId,
+          sessionKey: "",
+          qr: { view_box_size: 29, path_d: "" },
+          status: "error",
+          error: msg,
+        });
+      }
+    },
+    [commands, reload, stopQrPolling],
+  );
 
   const openCreate = (provider: ImProvider) => {
     setError(null);
@@ -267,20 +482,24 @@ export function ImChannelsSection({
       assignIfPresent("encrypt_key", form.encryptKey, true);
 
       const ws = form.workspaceRoot.trim();
+      const pollingFlag = supportsLongConnection(form.provider)
+        ? form.pollingEnabled
+        : false;
       if (form.editingId) {
         const updated = await commands.update(form.editingId, {
           name: trimmedName,
           ...(ws ? { workspace_root: ws } : {}),
           permission_profile: form.permissionProfile,
           require_mention_in_groups: form.requireMentionInGroups,
-          polling_enabled:
-            form.provider === "telegram" ? form.pollingEnabled : false,
+          polling_enabled: pollingFlag,
           allowed_senders: allowedSenders,
           ...(Object.keys(credentials).length > 0 ? { credentials } : {}),
         });
         setChannels((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item)),
         );
+        setForm(null);
+        triggerStatusSettle();
       } else {
         const created = await commands.create({
           provider: form.provider,
@@ -289,14 +508,21 @@ export function ImChannelsSection({
           ...(ws ? { workspace_root: ws } : {}),
           permission_profile: form.permissionProfile,
           require_mention_in_groups: form.requireMentionInGroups,
-          polling_enabled:
-            form.provider === "telegram" ? form.pollingEnabled : false,
+          polling_enabled: pollingFlag,
           allowed_senders: allowedSenders,
           credentials,
         });
         setChannels((prev) => [created, ...prev]);
+        setForm(null);
+        triggerStatusSettle();
+        // Immediately kick off QR login for a newly created WeChat channel.
+        if (
+          created.provider === "wechat" &&
+          !created.credentials.has_bot_token
+        ) {
+          void startWechatQr(created.id);
+        }
       }
-      setForm(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -312,6 +538,7 @@ export function ImChannelsSection({
       setChannels((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item)),
       );
+      triggerStatusSettle();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -341,6 +568,10 @@ export function ImChannelsSection({
       setConfirmDeleteId(null);
       if (testingId === id) setTestingId(null);
       if (form?.editingId === id) setForm(null);
+      if (qrLogin?.channelId === id) {
+        stopQrPolling();
+        setQrLogin(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -365,10 +596,13 @@ export function ImChannelsSection({
   const runTestTurn = async (ch: ImChannelView) => {
     if (!commands || !testMessage.trim()) return;
     setTestRunning(true);
+    setDirectSentNote(null);
     setError(null);
     try {
+      const trimmedChat = testChatId.trim();
       const result = await commands.test(ch.id, {
         message: testMessage.trim(),
+        ...(trimmedChat ? { chat_id: trimmedChat } : {}),
         send_outbound: testSendOutbound,
       });
       setTestResults((prev) => ({ ...prev, [ch.id]: result }));
@@ -377,6 +611,30 @@ export function ImChannelsSection({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setTestRunning(false);
+    }
+  };
+
+  const runDirectSend = async (ch: ImChannelView) => {
+    if (!commands || !testMessage.trim()) return;
+    setDirectSending(true);
+    setDirectSentNote(null);
+    setError(null);
+    try {
+      const trimmedChat = testChatId.trim();
+      const res = await commands.sendDirect(ch.id, {
+        message: testMessage.trim(),
+        ...(trimmedChat ? { chat_id: trimmedChat } : {}),
+      });
+      setDirectSentNote(
+        zh
+          ? `已直接推送到会话 ${res.chat_id}`
+          : `Delivered directly to chat ${res.chat_id}`,
+      );
+      void reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDirectSending(false);
     }
   };
 
@@ -400,13 +658,13 @@ export function ImChannelsSection({
         <div className={styles.introText}>
           <strong>
             {zh
-              ? "原生 IM 通道桥接（无需额外中间件）"
+              ? "原生 IM 通道桥接（支持内网免公网长连接）"
               : "Native IM Channel Bridge"}
           </strong>
           <p>
             {zh
-              ? "直接将飞书、企业微信、Slack 与 Telegram 接入 OctoSpace。每个聊天自动绑定独立会话与工作区权限，所有密钥仅保存在服务端 0600 配置文件中且永不回显。"
-              : "Connect Feishu, WeCom, Slack, and Telegram directly into OctoSpace. Every chat maps to a workspace-scoped Octos session with cryptographic webhook verification and owner RBAC."}
+              ? "支持个人微信扫码、飞书 WebSocket 长连接、Telegram 长轮询以及企业微信/Slack。所有密钥仅保存在服务端 0600 文件中，永不回显；支持语音转写、附件双向收发与 Goals 定时推送。"
+              : "Connect WeChat (QR), Feishu (WebSocket), Telegram (long polling), WeCom, and Slack directly into OctoSpace with voice ASR, bidirectional files, and Goal auto-delivery."}
           </p>
         </div>
       </div>
@@ -524,8 +782,63 @@ export function ImChannelsSection({
               />
             </div>
 
+            {form.provider === "wechat" && (
+              <div className={`${styles.field} ${styles.fieldFull}`}>
+                <span className={styles.fieldHint}>
+                  {zh
+                    ? "点击下方“创建并扫码”后，页面将本地生成微信 iLink 登录二维码，使用手机微信（8.0.70+）扫码确认即可直连，无需填写密钥或公网域名。"
+                    : "Click Create & Scan QR below to generate a local WeChat iLink QR code. Scan with WeChat on your phone to connect with no public URL or manual token."}
+                </span>
+              </div>
+            )}
+
             {form.provider === "feishu" && (
               <>
+                <div className={`${styles.field} ${styles.fieldFull}`}>
+                  <span className={styles.fieldLabelText}>
+                    {zh ? "服务区域" : "Platform Region"}
+                  </span>
+                  <div className={styles.regionToggle}>
+                    <button
+                      type="button"
+                      className={`${styles.regionBtn} ${
+                        !form.apiBaseUrl.trim() ||
+                        form.apiBaseUrl
+                          .trim()
+                          .toLowerCase()
+                          .includes("feishu.cn")
+                          ? styles.regionBtnActive
+                          : ""
+                      }`}
+                      onClick={() => setForm({ ...form, apiBaseUrl: "" })}
+                    >
+                      {zh
+                        ? "飞书国内版 (open.feishu.cn)"
+                        : "Feishu China (open.feishu.cn)"}
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.regionBtn} ${
+                        form.apiBaseUrl
+                          .trim()
+                          .toLowerCase()
+                          .includes("larksuite.com")
+                          ? styles.regionBtnActive
+                          : ""
+                      }`}
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          apiBaseUrl: "https://open.larksuite.com",
+                        })
+                      }
+                    >
+                      {zh
+                        ? "Lark 海外版 (open.larksuite.com)"
+                        : "Lark Global (open.larksuite.com)"}
+                    </button>
+                  </div>
+                </div>
                 <div className={styles.field}>
                   <label htmlFor="im-app-id">App ID</label>
                   <input
@@ -555,49 +868,56 @@ export function ImChannelsSection({
                     }
                   />
                 </div>
-                <div className={styles.field}>
-                  <label htmlFor="im-verify-tok">
-                    Verification Token ({zh ? "事件校验" : "Event Token"})
-                  </label>
-                  <input
-                    id="im-verify-tok"
-                    type="password"
-                    value={form.verificationToken}
-                    onChange={(e) =>
-                      setForm({ ...form, verificationToken: e.target.value })
-                    }
-                    placeholder={
-                      editingExisting?.credentials.has_verification_token
-                        ? zh
-                          ? "已保存（留空保持不变）"
-                          : "Saved (leave blank to keep)"
-                        : "v_token_..."
-                    }
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label htmlFor="im-encrypt-key">
-                    Encrypt Key (
-                    {zh ? "可选，签名校验" : "Optional signature key"})
-                  </label>
-                  <input
-                    id="im-encrypt-key"
-                    type="password"
-                    value={form.encryptKey}
-                    onChange={(e) =>
-                      setForm({ ...form, encryptKey: e.target.value })
-                    }
-                    placeholder={
-                      editingExisting?.credentials.has_encrypt_key
-                        ? zh
-                          ? "已保存（留空保持不变）"
-                          : "Saved (leave blank to keep)"
-                        : zh
-                          ? "未开启加密可留空"
-                          : "Optional"
-                    }
-                  />
-                </div>
+                {!form.pollingEnabled && (
+                  <>
+                    <div className={styles.field}>
+                      <label htmlFor="im-verify-tok">
+                        Verification Token ({zh ? "Webhook 校验" : "Webhook"})
+                      </label>
+                      <input
+                        id="im-verify-tok"
+                        type="password"
+                        value={form.verificationToken}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            verificationToken: e.target.value,
+                          })
+                        }
+                        placeholder={
+                          editingExisting?.credentials.has_verification_token
+                            ? zh
+                              ? "已保存（留空保持不变）"
+                              : "Saved (leave blank to keep)"
+                            : "v_token_..."
+                        }
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="im-encrypt-key">
+                        Encrypt Key (
+                        {zh ? "可选，签名校验" : "Optional signature key"})
+                      </label>
+                      <input
+                        id="im-encrypt-key"
+                        type="password"
+                        value={form.encryptKey}
+                        onChange={(e) =>
+                          setForm({ ...form, encryptKey: e.target.value })
+                        }
+                        placeholder={
+                          editingExisting?.credentials.has_encrypt_key
+                            ? zh
+                              ? "已保存（留空保持不变）"
+                              : "Saved (leave blank to keep)"
+                            : zh
+                              ? "未开启加密可留空"
+                              : "Optional"
+                        }
+                      />
+                    </div>
+                  </>
+                )}
               </>
             )}
 
@@ -727,27 +1047,29 @@ export function ImChannelsSection({
                     }
                   />
                 </div>
-                <div className={styles.field}>
-                  <label htmlFor="im-tg-secret">
-                    Webhook Secret Token (
-                    {zh ? "仅 Webhook 模式可选" : "Optional"})
-                  </label>
-                  <input
-                    id="im-tg-secret"
-                    type="password"
-                    value={form.verificationToken}
-                    onChange={(e) =>
-                      setForm({ ...form, verificationToken: e.target.value })
-                    }
-                    placeholder={
-                      editingExisting?.credentials.has_verification_token
-                        ? zh
-                          ? "已保存（留空保持不变）"
-                          : "Saved (leave blank to keep)"
-                        : "X-Telegram-Bot-Api-Secret-Token"
-                    }
-                  />
-                </div>
+                {!form.pollingEnabled && (
+                  <div className={styles.field}>
+                    <label htmlFor="im-tg-secret">
+                      Webhook Secret Token (
+                      {zh ? "仅 Webhook 模式可选" : "Optional"})
+                    </label>
+                    <input
+                      id="im-tg-secret"
+                      type="password"
+                      value={form.verificationToken}
+                      onChange={(e) =>
+                        setForm({ ...form, verificationToken: e.target.value })
+                      }
+                      placeholder={
+                        editingExisting?.credentials.has_verification_token
+                          ? zh
+                            ? "已保存（留空保持不变）"
+                            : "Saved (leave blank to keep)"
+                          : "X-Telegram-Bot-Api-Secret-Token"
+                      }
+                    />
+                  </div>
+                )}
               </>
             )}
 
@@ -770,7 +1092,7 @@ export function ImChannelsSection({
             <div className={styles.field}>
               <label htmlFor="im-base-url">
                 {zh
-                  ? "私有化 API 地址（可选）"
+                  ? "自定义 / 私有化 API 地址（可选）"
                   : "Custom API Base URL (Optional)"}
               </label>
               <input
@@ -782,32 +1104,51 @@ export function ImChannelsSection({
                 placeholder={
                   form.provider === "feishu"
                     ? "https://open.feishu.cn"
-                    : form.provider === "wecom"
-                      ? "https://qyapi.weixin.qq.com"
-                      : form.provider === "slack"
-                        ? "https://slack.com/api"
-                        : "https://api.telegram.org"
+                    : form.provider === "wechat"
+                      ? "https://ilinkai.weixin.qq.com"
+                      : form.provider === "wecom"
+                        ? "https://qyapi.weixin.qq.com"
+                        : form.provider === "slack"
+                          ? "https://slack.com/api"
+                          : "https://api.telegram.org"
                 }
               />
             </div>
           </div>
 
           <div className={styles.toggleRow}>
-            <label className={styles.checkboxLabel}>
-              <input
-                type="checkbox"
-                checked={form.requireMentionInGroups}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    requireMentionInGroups: e.target.checked,
-                  })
-                }
-              />
-              {zh
-                ? "群聊中仅在 @机器人 时触发"
-                : "Require @mention in group chats"}
-            </label>
+            {form.provider !== "wechat" && (
+              <label className={styles.checkboxLabel}>
+                <input
+                  type="checkbox"
+                  checked={form.requireMentionInGroups}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      requireMentionInGroups: e.target.checked,
+                    })
+                  }
+                />
+                {zh
+                  ? "群聊中仅在 @机器人 时触发"
+                  : "Require @mention in group chats"}
+              </label>
+            )}
+
+            {form.provider === "feishu" && (
+              <label className={styles.checkboxLabel}>
+                <input
+                  type="checkbox"
+                  checked={form.pollingEnabled}
+                  onChange={(e) =>
+                    setForm({ ...form, pollingEnabled: e.target.checked })
+                  }
+                />
+                {zh
+                  ? "启用 WebSocket 长连接（免公网域名，推荐）"
+                  : "Use WebSocket long connection (no public URL, recommended)"}
+              </label>
+            )}
 
             {form.provider === "telegram" && (
               <label className={styles.checkboxLabel}>
@@ -846,9 +1187,13 @@ export function ImChannelsSection({
                   ? zh
                     ? "保存修改"
                     : "Save changes"
-                  : zh
-                    ? "创建通道"
-                    : "Create channel"}
+                  : form.provider === "wechat"
+                    ? zh
+                      ? "创建并扫码"
+                      : "Create & Scan QR"
+                    : zh
+                      ? "创建通道"
+                      : "Create channel"}
             </button>
           </div>
         </form>
@@ -880,20 +1225,40 @@ export function ImChannelsSection({
         {channels.length === 0 ? (
           <div className={styles.emptyState}>
             {zh
-              ? "还没有配置 IM 通道。点击上方飞书、企业微信、Slack 或 Telegram 卡片即可快速接入。"
-              : "No IM channels configured yet. Pick Feishu, WeCom, Slack, or Telegram above to get started."}
+              ? "还没有配置 IM 通道。点击上方个人微信、飞书或 Telegram 卡片即可免公网快速接入。"
+              : "No IM channels configured yet. Pick WeChat, Feishu, or Telegram above to get started behind NAT."}
           </div>
         ) : (
           <div className={styles.channelList}>
             {channels.map((ch) => {
               const meta = providerMeta(ch.provider);
+              const statusInfo = connectionStatusLabel(ch, zh);
+              const statusClass =
+                statusInfo.tone === "on"
+                  ? styles.statusOn
+                  : statusInfo.tone === "warn"
+                    ? styles.statusWarn
+                    : statusInfo.tone === "err"
+                      ? styles.statusErr
+                      : styles.statusOff;
               const webhookUrl = commands
                 ? commands.resolveWebhookUrl(ch.webhook_path)
                 : ch.webhook_path;
+              const showWebhookBar =
+                ch.provider !== "wechat" &&
+                !(ch.polling_enabled && supportsLongConnection(ch.provider));
               const testRes = testResults[ch.id];
+              const activeQr =
+                qrLogin && qrLogin.channelId === ch.id ? qrLogin : null;
+              const recentChats = ch.recent_chats ?? [];
               const secretBadges = [
                 ch.credentials.has_app_secret && "App Secret",
-                ch.credentials.has_bot_token && "Bot Token",
+                ch.credentials.has_bot_token &&
+                  (ch.provider === "wechat"
+                    ? zh
+                      ? "已扫码授权"
+                      : "QR Authorized"
+                    : "Bot Token"),
                 ch.credentials.has_signing_secret && "Signing Secret",
                 ch.credentials.has_verification_token && "Verify Token",
                 ch.credentials.has_encrypt_key && "Encrypt Key",
@@ -910,22 +1275,8 @@ export function ImChannelsSection({
                     <div className={styles.channelTitle}>
                       <div className={styles.channelTitleRow}>
                         <strong>{ch.name}</strong>
-                        <span
-                          className={`${styles.statusPill} ${
-                            ch.enabled ? styles.statusOn : styles.statusOff
-                          }`}
-                        >
-                          {!ch.enabled
-                            ? zh
-                              ? "已停用"
-                              : "Paused"
-                            : ch.stats.polling_active
-                              ? zh
-                                ? "长轮询在线"
-                                : "Polling active"
-                              : zh
-                                ? "运行中"
-                                : "Active"}
+                        <span className={`${styles.statusPill} ${statusClass}`}>
+                          {statusInfo.label}
                         </span>
                       </div>
                       <span
@@ -942,15 +1293,35 @@ export function ImChannelsSection({
                       {zh ? "权限：" : "Profile: "}
                       {ch.permission_profile}
                     </span>
-                    <span className={styles.chip}>
-                      {ch.require_mention_in_groups
-                        ? zh
-                          ? "群聊需 @提及"
-                          : "Group @mention"
-                        : zh
-                          ? "群聊全量响应"
-                          : "All group messages"}
-                    </span>
+                    {ch.provider === "feishu" && (
+                      <span className={styles.chip}>
+                        {ch.polling_enabled
+                          ? zh
+                            ? "WS 长连接"
+                            : "WebSocket"
+                          : "Webhook"}
+                      </span>
+                    )}
+                    {ch.provider === "telegram" && (
+                      <span className={styles.chip}>
+                        {ch.polling_enabled
+                          ? zh
+                            ? "长轮询"
+                            : "Long Poll"
+                          : "Webhook"}
+                      </span>
+                    )}
+                    {ch.provider !== "wechat" && (
+                      <span className={styles.chip}>
+                        {ch.require_mention_in_groups
+                          ? zh
+                            ? "群聊需 @提及"
+                            : "Group @mention"
+                          : zh
+                            ? "群聊全量响应"
+                            : "All group messages"}
+                      </span>
+                    )}
                     {ch.allowed_senders.length > 0 && (
                       <span className={styles.chip}>
                         {zh
@@ -965,29 +1336,138 @@ export function ImChannelsSection({
                     ))}
                   </div>
 
-                  <div className={styles.webhookRow}>
-                    <code title={webhookUrl}>{webhookUrl}</code>
-                    <button
-                      type="button"
-                      className={styles.compactBtn}
-                      onClick={() => void copyWebhook(ch)}
-                    >
-                      {copiedId === ch.id
-                        ? zh
-                          ? "已复制"
-                          : "Copied"
-                        : zh
-                          ? "复制 Webhook"
-                          : "Copy Webhook"}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.compactBtn}
-                      onClick={() => void rotateSecret(ch)}
-                    >
-                      {zh ? "轮换路径" : "Rotate"}
-                    </button>
-                  </div>
+                  {activeQr && (
+                    <div className={styles.qrPanel}>
+                      {activeQr.qr.path_d &&
+                        activeQr.status !== "confirmed" && (
+                          <div className={styles.qrBox}>
+                            <svg
+                              className={styles.qrSvg}
+                              viewBox={`0 0 ${activeQr.qr.view_box_size} ${activeQr.qr.view_box_size}`}
+                              shapeRendering="crispEdges"
+                              role="img"
+                              aria-label={
+                                zh ? "微信扫码登录二维码" : "WeChat login QR"
+                              }
+                            >
+                              <path
+                                d={activeQr.qr.path_d}
+                                fill="currentColor"
+                              />
+                            </svg>
+                          </div>
+                        )}
+                      <div className={styles.qrMeta}>
+                        <strong>
+                          {activeQr.status === "loading"
+                            ? zh
+                              ? "正在获取微信登录二维码…"
+                              : "Fetching WeChat QR code…"
+                            : activeQr.status === "wait"
+                              ? zh
+                                ? "请使用手机微信扫描二维码"
+                                : "Scan with WeChat on your phone"
+                              : activeQr.status === "scanned"
+                                ? zh
+                                  ? "已扫码，请在手机端点击确认登录…"
+                                  : "Scanned — confirm login on your phone…"
+                                : activeQr.status === "confirmed"
+                                  ? zh
+                                    ? "微信登录成功，长轮询已启动！"
+                                    : "WeChat connected and polling!"
+                                  : activeQr.status === "expired"
+                                    ? zh
+                                      ? "二维码已过期"
+                                      : "QR code expired"
+                                    : zh
+                                      ? "二维码获取失败"
+                                      : "QR login error"}
+                        </strong>
+                        <p>
+                          {activeQr.error
+                            ? activeQr.error
+                            : activeQr.status === "confirmed"
+                              ? zh
+                                ? "现在可以直接在微信里给机器人发消息，或前往「目标 / 定时任务」绑定微信推送。"
+                                : "Send a message in WeChat or bind this channel to a Goal for scheduled delivery."
+                              : zh
+                                ? "二维码完全由本地服务端矢量渲染，不经任何第三方接口。需要微信 8.0.70+。"
+                                : "Rendered locally as vector SVG with zero third-party requests."}
+                        </p>
+                        <div className={styles.qrActions}>
+                          {(activeQr.status === "expired" ||
+                            activeQr.status === "error") && (
+                            <button
+                              type="button"
+                              className={styles.primaryBtn}
+                              onClick={() => void startWechatQr(ch.id)}
+                            >
+                              {zh ? "重新获取二维码" : "Refresh QR"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={styles.ghostBtn}
+                            onClick={() => {
+                              stopQrPolling();
+                              setQrLogin(null);
+                            }}
+                          >
+                            {zh ? "关闭" : "Close"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {showWebhookBar && (
+                    <div className={styles.webhookRow}>
+                      <code title={webhookUrl}>{webhookUrl}</code>
+                      <button
+                        type="button"
+                        className={styles.compactBtn}
+                        onClick={() => void copyWebhook(ch)}
+                      >
+                        {copiedId === ch.id
+                          ? zh
+                            ? "已复制"
+                            : "Copied"
+                          : zh
+                            ? "复制 Webhook"
+                            : "Copy Webhook"}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.compactBtn}
+                        onClick={() => void rotateSecret(ch)}
+                      >
+                        {zh ? "轮换路径" : "Rotate"}
+                      </button>
+                    </div>
+                  )}
+
+                  {recentChats.length > 0 && (
+                    <div className={styles.recentChatsRow}>
+                      <span className={styles.statsText}>
+                        {zh ? "最近会话：" : "Recent chats:"}
+                      </span>
+                      {recentChats.slice(0, 5).map((rc) => (
+                        <button
+                          key={rc.chat_id}
+                          type="button"
+                          className={styles.recentChatBtn}
+                          title={rc.chat_id}
+                          onClick={() => {
+                            setTestingId(ch.id);
+                            setTestChatId(rc.chat_id);
+                            setTestSendOutbound(true);
+                          }}
+                        >
+                          {rc.title || rc.last_sender_name || rc.chat_id}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   {ch.stats.last_error && (
                     <div className={styles.errorBanner}>
@@ -1004,15 +1484,39 @@ export function ImChannelsSection({
                     </span>
 
                     <div className={styles.actionRow}>
+                      {ch.provider === "wechat" && (
+                        <button
+                          type="button"
+                          className={
+                            ch.credentials.has_bot_token
+                              ? styles.ghostBtn
+                              : styles.primaryBtn
+                          }
+                          onClick={() => void startWechatQr(ch.id)}
+                        >
+                          {ch.credentials.has_bot_token
+                            ? zh
+                              ? "重新扫码"
+                              : "Re-scan QR"
+                            : zh
+                              ? "扫码绑定"
+                              : "Scan QR"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={styles.ghostBtn}
-                        onClick={() =>
-                          setTestingId(testingId === ch.id ? null : ch.id)
-                        }
+                        onClick={() => {
+                          const next = testingId === ch.id ? null : ch.id;
+                          setTestingId(next);
+                          setDirectSentNote(null);
+                          if (next && recentChats[0]) {
+                            setTestChatId(recentChats[0].chat_id);
+                          }
+                        }}
                         disabled={!ch.enabled}
                       >
-                        {zh ? "测试对话" : "Test"}
+                        {zh ? "测试 / 推送" : "Test"}
                       </button>
                       <button
                         type="button"
@@ -1058,14 +1562,39 @@ export function ImChannelsSection({
                     <div className={styles.testPanel}>
                       <div className={styles.testRow}>
                         <input
+                          value={testChatId}
+                          onChange={(e) => setTestChatId(e.target.value)}
+                          placeholder={
+                            zh
+                              ? "目标 Chat ID（留空默认最近活跃会话）"
+                              : "Target chat_id (defaults to most recent chat)"
+                          }
+                        />
+                      </div>
+                      <div className={styles.testRow}>
+                        <input
                           value={testMessage}
                           onChange={(e) => setTestMessage(e.target.value)}
                           placeholder={
                             zh
-                              ? "输入模拟 IM 消息，调用真实 Octos 模型验证会话桥接"
-                              : "Enter a simulated IM message to run a real Octos turn"
+                              ? "输入消息内容，可运行真实模型测试或直接推送到 IM"
+                              : "Enter a message to run a real Octos turn or push directly"
                           }
                         />
+                        <button
+                          type="button"
+                          className={styles.ghostBtn}
+                          disabled={directSending || !testMessage.trim()}
+                          onClick={() => void runDirectSend(ch)}
+                        >
+                          {directSending
+                            ? zh
+                              ? "推送中…"
+                              : "Sending…"
+                            : zh
+                              ? "直接推送"
+                              : "Direct send"}
+                        </button>
                         <button
                           type="button"
                           className={styles.primaryBtn}
@@ -1077,8 +1606,8 @@ export function ImChannelsSection({
                               ? "对话中…"
                               : "Running…"
                             : zh
-                              ? "发送测试"
-                              : "Send test"}
+                              ? "模型对话测试"
+                              : "Test turn"}
                         </button>
                       </div>
                       <label className={styles.checkboxLabel}>
@@ -1090,9 +1619,14 @@ export function ImChannelsSection({
                           }
                         />
                         {zh
-                          ? "同时向外部 IM 平台发送真实出站回复（需先配置有效凭证）"
-                          : "Also deliver outbound reply to the IM platform (requires valid credentials)"}
+                          ? "模型对话完成后同步推送真实回复到外部 IM"
+                          : "Also deliver model reply to the external IM chat"}
                       </label>
+                      {directSentNote && (
+                        <div className={styles.directSendStatus}>
+                          {directSentNote}
+                        </div>
+                      )}
                       {testRes && (
                         <div className={styles.testReply}>
                           <div>{testRes.reply}</div>
