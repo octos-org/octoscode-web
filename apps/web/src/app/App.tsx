@@ -542,6 +542,9 @@ const HistoryDialog = lazyNamed(
   () => import("../features/history/HistoryDialog.tsx"),
   (module) => module.HistoryDialog,
 );
+const ConversationExportDialog = lazy(
+  () => import("../features/transcript-export/ConversationExportDialog.tsx"),
+);
 const NativeReviewDialog = lazyNamed(
   () => import("../features/review/NativeReviewDialog.tsx"),
   (module) => module.NativeReviewDialog,
@@ -909,6 +912,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const composerBoxRef = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  const [exportTarget, setExportTarget] = useState<{
+    sessionId: string;
+    workspaceRoot: string;
+    title: string;
+  } | null>(null);
+  const exportPrintHostRef = useRef<HTMLDivElement>(null);
   // Boolean (not the object) so effect deps stay stable across hydrates.
   const sessionOpenForShortcuts = Boolean(session.opened);
   const compact = useCompactLayout();
@@ -7616,6 +7625,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   ? (rowKey) => deleteSessionRow(rowKey)
                   : undefined
               }
+              onSessionExport={
+                protocol.client &&
+                supportsMethod(
+                  session.capabilities,
+                  CORE_UI_METHODS.SESSION_HYDRATE,
+                )
+                  ? (rowKey, title) => {
+                      const reference = parseSavedSessionReference(rowKey);
+                      if (!reference) return;
+                      setExportTarget({
+                        sessionId: reference.sessionId,
+                        workspaceRoot:
+                          reference.workspaceRoot || activeWorkspacePath,
+                        title: title.trim() || t("Conversation"),
+                      });
+                    }
+                  : undefined
+              }
               bulk={
                 remote
                   ? undefined
@@ -7971,13 +7998,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                       : undefined
                   }
-                  exportTitle={
-                    chatOnScreen
-                      ? chatTitle
-                      : activeWorkspacePath
-                        ? activeWorkspaceName
-                        : t("Conversation")
-                  }
                   // Keep Help in the overflow menu only on narrow layouts where
                   // the header hides its standalone Help button.
                   onOpenHelp={
@@ -7987,22 +8007,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     compact
                       ? (productStyles.compactReview ?? "")
                       : (productStyles.headerAction ?? "")
-                  }
-                  copySource={
-                    protocol.client &&
-                    session.opened &&
-                    supportsMethod(
-                      session.capabilities,
-                      CORE_UI_METHODS.SESSION_HYDRATE,
-                    )
-                      ? {
-                          client: protocol.client,
-                          sessionId: session.opened.session_id,
-                          workspaceRoot:
-                            session.opened.workspace_root ??
-                            activeWorkspacePath,
-                        }
-                      : undefined
                   }
                   phoneHandoff={
                     !compact && session.opened
@@ -10171,6 +10175,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           }}
           onClose={() => setPaletteOpen(false)}
         />
+      ) : null}
+      <div ref={exportPrintHostRef} hidden />
+      {exportTarget && protocol.client ? (
+        <Suspense fallback={null}>
+          <ConversationExportDialog
+            source={{
+              client: protocol.client,
+              sessionId: exportTarget.sessionId,
+              workspaceRoot: exportTarget.workspaceRoot,
+            }}
+            printHost={exportPrintHostRef}
+            title={exportTarget.title}
+            onClose={() => setExportTarget(null)}
+          />
+        </Suspense>
       ) : null}
       {shortcutHelpOpen ? (
         <ShortcutHelp

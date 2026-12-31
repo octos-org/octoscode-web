@@ -3516,6 +3516,7 @@ const catalog: Readonly<Record<string, string>> = {
   "Reset zoom": "重置缩放",
   "Copy reply": "复制回复",
   "Saved to notes": "已存为笔记",
+  "Export…": "导出…",
 };
 
 export default catalog;

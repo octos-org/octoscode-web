@@ -27,6 +27,7 @@ export interface SessionRowActions {
   pin?: "pin" | "unpin" | null;
   tags?: boolean;
   rename: boolean;
+  export?: boolean;
   delete: "available" | "open" | "running" | null;
 }
 
@@ -46,6 +47,7 @@ export function SessionActionsMenu({
   onTogglePin,
   onManageTags,
   onRename,
+  onExport,
   onDelete,
   onClose,
 }: {
@@ -56,6 +58,7 @@ export function SessionActionsMenu({
   onTogglePin?: () => void;
   onManageTags?: () => void;
   onRename: () => void;
+  onExport?: () => void;
   onDelete: () => void;
   /** `restoreFocus` is false when the pointer moved focus elsewhere. */
   onClose: (restoreFocus: boolean) => void;
@@ -197,6 +200,16 @@ export function SessionActionsMenu({
         >
           <span>{t("Rename")}</span>
           <kbd className={styles.shortcut}>F2</kbd>
+        </button>
+      ) : null}
+      {actions.export && onExport ? (
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          onClick={onExport}
+        >
+          <span>{t("Export…")}</span>
         </button>
       ) : null}
       {actions.delete ? (

@@ -187,6 +187,8 @@ export interface ProductSidebarProps {
    */
   onSessionDelete?:
     ((sessionId: string) => Promise<RowError | null>) | undefined;
+  /** Opens the full conversation export dialog (Copy / Markdown / PDF) for a row. */
+  onSessionExport?: ((sessionId: string, title: string) => void) | undefined;
   /** N91: browser-local pin and tag preference handlers. */
   onTogglePin?: ((sessionId: string) => void) | undefined;
   onAddTag?: ((sessionId: string, tag: string) => void) | undefined;
@@ -293,6 +295,7 @@ export function ProductSidebar({
   onSessionSelect,
   onSessionRename,
   onSessionDelete,
+  onSessionExport,
   onTogglePin,
   onAddTag,
   onRenameTag,
@@ -535,7 +538,11 @@ export function ProductSidebar({
     if (
       picked ||
       session.blank ||
-      (!onTogglePin && !canManageTags && !onSessionRename && !onSessionDelete)
+      (!onTogglePin &&
+        !canManageTags &&
+        !onSessionRename &&
+        !onSessionExport &&
+        !onSessionDelete)
     )
       return null;
     const status = session.opening ? "running" : session.status;
@@ -543,6 +550,7 @@ export function ProductSidebar({
       pin: onTogglePin ? (session.pinned ? "unpin" : "pin") : null,
       tags: canManageTags,
       rename: Boolean(onSessionRename),
+      export: Boolean(onSessionExport),
       delete: !onSessionDelete
         ? null
         : status === "running" || status === "waiting"
@@ -2304,6 +2312,20 @@ export function ProductSidebar({
                           sessionMenu.anchor.id,
                         )
                       }
+                      {...(onSessionExport
+                        ? {
+                            onExport: () => {
+                              const session = sessionsById.get(
+                                sessionMenu.sessionId,
+                              );
+                              const title = session
+                                ? displayTitle(session)
+                                : "";
+                              setSessionMenu(null);
+                              onSessionExport(sessionMenu.sessionId, title);
+                            },
+                          }
+                        : {})}
                       onDelete={() =>
                         startDelete(
                           sessionMenu.sessionId,
