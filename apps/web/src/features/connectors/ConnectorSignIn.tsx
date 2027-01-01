@@ -311,7 +311,11 @@ export function ConnectorSignIn({
             />
           </label>
           <label className={local.field}>
-            <span>{t("OAuth Client Secret (optional)")}</span>
+            <span>
+              {isGoogle
+                ? t("OAuth Client Secret (required for Web app)")
+                : t("OAuth Client Secret (optional)")}
+            </span>
             <div className={local.secretInputWrap}>
               <input
                 type={revealSecret ? "text" : "password"}
