@@ -1114,6 +1114,13 @@ const catalog: Readonly<Record<string, string>> = {
     "请先勾选上方的复选框，才能启用此按钮。",
   "Network allowed": "允许联网",
   "Network blocked": "禁止联网",
+  Web: "联网",
+  "Turn on network": "开启联网",
+  "Turn off network": "关闭联网",
+  Med: "中",
+  Max: "最高",
+  "Auto (Default)": "自动（默认）",
+  "Reset to auto": "恢复自动",
   "Read files without editing. No network access.":
     "仅可读取文件，无法编辑或联网。",
   "Read files without editing. Network allowed.":

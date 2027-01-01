@@ -5,12 +5,15 @@ import {
   type SkillActionsStateProps,
 } from "./SkillActionsChip.tsx";
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type WheelEvent as ReactWheelEvent,
 } from "react";
 import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import {
@@ -83,28 +86,95 @@ function usePopover() {
   return { open, setOpen, close, rootRef, triggerRef, onKeyDown };
 }
 
-const DIAL_NEEDLE = {
-  none: "M5 10h6",
-  low: "M8 10 4.5 9",
-  medium: "M8 10 6.5 6.5",
-  high: "M8 10 9.5 6.5",
-  max: "M8 10 11.5 9",
-} as const;
+/** Five monotonic intensity stops evenly spaced every 45° along the 180° arc:
+ *  0 = Off (180°), 1 = Low (135°), 2 = Medium (90° apex), 3 = High (45°), 4 = Max (0°).
+ *  Profile default (`value === undefined`) lives on a dedicated "Auto" reset pill below the readout. */
+const DIAL_CHOICES = REASONING_CHOICES.slice(1); // none, low, medium, high, max
+const DIAL_STOPS = DIAL_CHOICES.length; // 5 stops: 180°, 135°, 90°, 45°, 0°
+const DIAL_CX = 134;
+const DIAL_CY = 114;
+const DIAL_R = 70;
+const DIAL_LABEL_R = 100;
+const DIAL_VIEW_W = 268;
+const DIAL_VIEW_H = 132;
 
-function EffortDial({ value }: { value: ReasoningEffort | undefined }) {
+function stopIndexToRad(step: number): number {
+  const clamped = Math.max(0, Math.min(DIAL_STOPS - 1, step));
+  return Math.PI * (1 - clamped / (DIAL_STOPS - 1));
+}
+
+function polarPoint(cx: number, cy: number, r: number, rad: number) {
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy - r * Math.sin(rad),
+  };
+}
+
+/** Accent color for each monotonic stop (0 = Off .. 4 = Max). */
+const STOP_ACCENT: readonly string[] = [
+  "#64748b", // Off
+  "#0ea5e9", // Low
+  "#6366f1", // Medium
+  "#8b5cf6", // High
+  "#a855f7", // Max
+];
+
+/** Short radial rim labels so EN ("Med", "Max") and ZH ("中", "最高") fit generously. */
+const DIAL_SHORT_LABEL: Record<string, string> = {
+  none: "Off",
+  low: "Low",
+  medium: "Med",
+  high: "High",
+  max: "Max",
+};
+
+/** Small live semicircular gauge icon inside the composer trigger button. */
+function EffortDial({
+  step,
+  isDefault,
+}: {
+  step: number;
+  isDefault: boolean;
+}) {
+  // Neutral centered 12-o'clock rest for Auto/Default; monotonic -90deg..+90deg when explicit.
+  const deg = isDefault
+    ? 0
+    : -90 + (Math.max(0, Math.min(DIAL_STOPS - 1, step)) / (DIAL_STOPS - 1)) * 180;
+  const active = !isDefault && step > 0;
   return (
-    <svg {...svgProps(16, "0 0 16 16", styles.dial)}>
-      <path d="M2.6 12.5a6.3 6.3 0 1 1 10.8 0" />
-      {value ? (
-        <path d={DIAL_NEEDLE[value]} />
-      ) : (
-        <path d="m5.8 11.5 2.2-5 2.2 5M6.6 10h2.8" strokeWidth={1.2} />
-      )}
+    <svg {...svgProps(15, "0 0 16 16", styles.dial)}>
+      <path
+        d="M2.2 12a5.8 5.8 0 0 1 11.6 0"
+        strokeWidth={1.55}
+        opacity={active ? 0.3 : 0.7}
+      />
+      {active ? (
+        <path
+          d="M2.2 12a5.8 5.8 0 0 1 11.6 0"
+          strokeWidth={1.8}
+          strokeDasharray={18.22}
+          strokeDashoffset={18.22 * (1 - step / (DIAL_STOPS - 1))}
+          className={styles.dialMiniArc}
+        />
+      ) : null}
+      <g
+        className={styles.dialMiniNeedle}
+        style={{ transform: `rotate(${deg}deg)` }}
+      >
+        <path d="M8 11.6V6.6" strokeWidth={1.6} />
+      </g>
+      <circle cx="8" cy="11.6" r="1.25" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
-/** Each submission captures the selection on its owning session draft. */
+/**
+ * Hover-blooming semicircular rotary dial for Thinking effort.
+ * Features 5 monotonic stops every 45° (`Off · Low · Med · High · Max`) with a
+ * 90° apex center stop plus a dedicated Auto/Default reset pill at the base.
+ * Hover to bloom; click any stop, drag continuously around the arc, scroll
+ * with mouse wheel, or steer with arrow keys.
+ */
 export function EffortChip({
   value,
   onSelect,
@@ -113,98 +183,471 @@ export function EffortChip({
   onSelect: (value: ReasoningEffort | undefined) => void;
 }) {
   const t = useUiText();
-  const popover = usePopover();
+  const [open, setOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [dragRad, setDragRad] = useState<number | null>(null);
+  const [hoveredStop, setHoveredStop] = useState<number | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draggingRef = useRef(false);
+  const pinnedRef = useRef(false);
   const panelId = useId();
-  const sliderRef = useRef<HTMLInputElement>(null);
-  const idx = Math.max(
-    0,
-    REASONING_CHOICES.findIndex((item) => item.value === (value ?? "")),
-  );
-  const choice = REASONING_CHOICES[idx] ?? REASONING_CHOICES[0];
-  const level = value ? t(choice.label) : t("Default");
-  const title = t("Thinking effort · {level}", { level });
+  const gradId = useId();
 
-  useEffect(() => {
-    if (popover.open) sliderRef.current?.focus();
-  }, [popover.open]);
+  const isDefault = value === undefined;
+  const activeDialIdx = isDefault
+    ? -1
+    : Math.max(
+        0,
+        DIAL_CHOICES.findIndex((item) => item.value === value),
+      );
+  const defaultChoice = REASONING_CHOICES[0];
+  const activeChoice = isDefault
+    ? defaultChoice
+    : (DIAL_CHOICES[activeDialIdx] ?? defaultChoice);
+
+  // Preview follows hovered stop while hovering, active drag stop while dialing, else active selection.
+  const dragStep =
+    dragging && dragRad !== null
+      ? Math.round((1 - dragRad / Math.PI) * (DIAL_STOPS - 1))
+      : null;
+  const previewDialIdx =
+    dragStep !== null
+      ? dragStep
+      : hoveredStop !== null
+        ? hoveredStop
+        : activeDialIdx;
+  const previewIsDefault = previewDialIdx < 0;
+  const previewChoice = previewIsDefault
+    ? defaultChoice
+    : (DIAL_CHOICES[previewDialIdx] ?? defaultChoice);
+
+  const previewLevel = previewIsDefault
+    ? t("Default")
+    : t(previewChoice.label);
+  const activeTriggerLabel = isDefault
+    ? t("Default")
+    : t(DIAL_SHORT_LABEL[activeChoice.value] ?? activeChoice.label);
+  const activeFullLevel = isDefault ? t("Default") : t(activeChoice.label);
+  const title = t("Thinking effort · {level}", { level: activeFullLevel });
+
+  const clearTimers = useCallback(() => {
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const dismiss = useCallback(
+    (restoreFocus = false) => {
+      clearTimers();
+      draggingRef.current = false;
+      pinnedRef.current = false;
+      setOpen(false);
+      setDragging(false);
+      setDragRad(null);
+      setHoveredStop(null);
+      if (restoreFocus) queueMicrotask(() => triggerRef.current?.focus());
+    },
+    [clearTimers],
+  );
+
+  useOutsideDismiss(open, rootRef, () => dismiss(false));
+  useEffect(() => clearTimers, [clearTimers]);
+
+  const selectDialStop = useCallback(
+    (nextIdx: number) => {
+      const clamped = Math.max(0, Math.min(DIAL_STOPS - 1, nextIdx));
+      const picked = DIAL_CHOICES[clamped];
+      if (!picked) return;
+      const nextEffort = picked.value || undefined;
+      if (nextEffort !== value) onSelect(nextEffort);
+    },
+    [onSelect, value],
+  );
+
+  const handleMouseEnter = () => {
+    clearTimers();
+    if (open) return;
+    openTimerRef.current = setTimeout(() => setOpen(true), 120);
+  };
+
+  const handleMouseLeave = () => {
+    clearTimers();
+    if (draggingRef.current || pinnedRef.current) return;
+    closeTimerRef.current = setTimeout(() => {
+      if (draggingRef.current || pinnedRef.current) return;
+      setOpen(false);
+      setHoveredStop(null);
+    }, 220);
+  };
+
+  const pointerToDial = useCallback((clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const x = ((clientX - rect.left) / rect.width) * DIAL_VIEW_W;
+    const y = ((clientY - rect.top) / rect.height) * DIAL_VIEW_H;
+    const dx = x - DIAL_CX;
+    const dy = DIAL_CY - y;
+    let rad = Math.atan2(dy, dx);
+    if (rad < 0) rad = dx < 0 ? Math.PI : 0;
+    const progress = 1 - rad / Math.PI;
+    const snappedIdx = Math.round(progress * (DIAL_STOPS - 1));
+    return { rad, snappedIdx };
+  }, []);
+
+  const handleDialPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    clearTimers();
+    const mapped = pointerToDial(event.clientX, event.clientY);
+    if (!mapped) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    draggingRef.current = true;
+    setDragging(true);
+    setDragRad(mapped.rad);
+    setHoveredStop(null);
+    selectDialStop(mapped.snappedIdx);
+  };
+
+  const handleDialPointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!draggingRef.current) return;
+    clearTimers();
+    const mapped = pointerToDial(event.clientX, event.clientY);
+    if (!mapped) return;
+    setDragRad(mapped.rad);
+    selectDialStop(mapped.snappedIdx);
+  };
+
+  const handleDialPointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!draggingRef.current) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    draggingRef.current = false;
+    setDragging(false);
+    setDragRad(null);
+  };
+
+  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+    if (!open) return;
+    const delta =
+      Math.abs(event.deltaY) >= Math.abs(event.deltaX)
+        ? event.deltaY
+        : event.deltaX;
+    if (Math.abs(delta) < 4) return;
+    event.preventDefault();
+    const base = isDefault ? 2 : activeDialIdx;
+    selectDialStop(base + (delta < 0 ? 1 : -1));
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss(true);
+      return;
+    }
+    if (!open) return;
+    const base = isDefault ? 2 : activeDialIdx;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+      event.preventDefault();
+      selectDialStop(base + 1);
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+      event.preventDefault();
+      selectDialStop(base - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      selectDialStop(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      selectDialStop(DIAL_STOPS - 1);
+    }
+  };
+
+  // Monotonic angle: 0% (180° unlit) for Off, 50% (90° apex ghost) for Auto, or live drag angle.
+  const effectiveIdx = dragStep ?? (isDefault ? 2 : activeDialIdx);
+  const displayRad =
+    dragging && dragRad !== null ? dragRad : stopIndexToRad(effectiveIdx);
+  const startPt = polarPoint(DIAL_CX, DIAL_CY, DIAL_R, Math.PI);
+  const endPt = polarPoint(DIAL_CX, DIAL_CY, DIAL_R, 0);
+  const knobPt = polarPoint(DIAL_CX, DIAL_CY, DIAL_R, displayRad);
+  const trackPath = `M ${startPt.x} ${startPt.y} A ${DIAL_R} ${DIAL_R} 0 0 1 ${endPt.x} ${endPt.y}`;
+  // Only light the colorful gradient arc when explicit intensity > Off (or while dragging right of Off).
+  const showColorArc =
+    dragging
+      ? displayRad < Math.PI - 0.03
+      : !isDefault && activeDialIdx > 0;
+  const activeArcPath = `M ${startPt.x} ${startPt.y} A ${DIAL_R} ${DIAL_R} 0 0 1 ${knobPt.x.toFixed(2)} ${knobPt.y.toFixed(2)}`;
+  const knobAccent =
+    isDefault && !dragging
+      ? "#64748b"
+      : (STOP_ACCENT[effectiveIdx] ?? STOP_ACCENT[0]);
+  const previewAccent = previewIsDefault
+    ? undefined
+    : previewDialIdx > 0
+      ? STOP_ACCENT[previewDialIdx]
+      : undefined;
+
+  // 16 subtle watch-bezel degree ticks along the 180° inner rim (every 11.25°, major at every 45° stop!)
+  const minorTicks = Array.from({ length: 17 }, (_, i) => {
+    const rad = Math.PI * (1 - i / 16);
+    const isMajor = i % 4 === 0;
+    const inner = polarPoint(DIAL_CX, DIAL_CY, isMajor ? 54 : 57, rad);
+    const outer = polarPoint(DIAL_CX, DIAL_CY, 60, rad);
+    return {
+      i,
+      isMajor,
+      inner,
+      outer,
+      passed: showColorArc && rad >= displayRad - 0.01,
+    };
+  });
+
+  // Trigger tier key for symmetric Light & Dark CSS tinting
+  const tierKey = isDefault ? "auto" : value;
 
   return (
     <div
-      className={controlStyles.control}
-      ref={popover.rootRef}
-      onKeyDown={popover.onKeyDown}
+      className={`${controlStyles.control} ${styles.effortControl}`}
+      ref={rootRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      onKeyDown={handleKeyDown}
       onBlur={(event) => {
         if (
           event.relatedTarget &&
           !event.currentTarget.contains(event.relatedTarget)
-        )
-          popover.close();
+        ) {
+          dismiss(false);
+        }
       }}
     >
       <button
         type="button"
-        ref={popover.triggerRef}
-        className={`${controlStyles.trigger} ${styles.iconTrigger} ${styles.effortTrigger}`}
+        ref={triggerRef}
+        className={`${controlStyles.trigger} ${styles.effortTrigger}`}
+        data-effort-tier={tierKey}
         data-effort-set={value ? "true" : undefined}
         aria-label={title}
-        data-tip={title}
+        data-tip={open ? undefined : title}
         data-tip-side="top"
         aria-haspopup="dialog"
-        aria-expanded={popover.open}
-        aria-controls={popover.open ? panelId : undefined}
-        onClick={() => popover.setOpen((open) => !open)}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        onClick={() => {
+          clearTimers();
+          if (open && pinnedRef.current) {
+            dismiss(false);
+          } else {
+            pinnedRef.current = true;
+            setOpen(true);
+          }
+        }}
       >
-        <EffortDial value={value} />
+        <EffortDial step={Math.max(0, activeDialIdx)} isDefault={isDefault} />
+        <span className={styles.effortTriggerBadge}>{activeTriggerLabel}</span>
       </button>
-      {popover.open ? (
+
+      {open ? (
         <div
           id={panelId}
           role="dialog"
           aria-label={t("Thinking effort")}
           data-composer-popover="true"
-          className={`${controlStyles.menu} ${controlStyles.composerMenu} ${styles.effortPopover}`}
+          data-dial-dragging={dragging ? "true" : undefined}
+          className={styles.effortDialPopover}
+          onWheel={handleWheel}
         >
-          <div className={styles.effortHead}>
-            <span className={styles.effortTitle}>{t("Thinking effort")}</span>
-            <span className={styles.effortBadge}>{level}</span>
-          </div>
-          <div className={styles.effortSliderWrap} data-step={String(idx)}>
-            <span className={styles.effortRail} aria-hidden="true" />
-            <span className={styles.effortFill} aria-hidden="true" />
-            <input
-              ref={sliderRef}
-              type="range"
-              min={0}
-              max={REASONING_CHOICES.length - 1}
-              step={1}
-              value={idx}
-              className={styles.effortRange}
-              aria-label={t("Thinking effort")}
-              aria-valuetext={`${level} · ${t(choice.hint)}`}
-              onChange={(event) => {
-                const picked = REASONING_CHOICES[Number(event.target.value)];
-                if (picked) onSelect(picked.value || undefined);
-              }}
-            />
-          </div>
-          <div className={styles.effortStops}>
-            {REASONING_CHOICES.map((item, stopIdx) => {
-              const effort = item.value || undefined;
-              const active = stopIdx === idx;
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${DIAL_VIEW_W} ${DIAL_VIEW_H}`}
+            className={styles.effortDialSvg}
+            role="slider"
+            tabIndex={0}
+            aria-label={t("Thinking effort")}
+            aria-valuemin={0}
+            aria-valuemax={DIAL_STOPS - 1}
+            aria-valuenow={Math.max(0, activeDialIdx)}
+            aria-valuetext={`${activeFullLevel} · ${t(activeChoice.hint)}`}
+            onPointerDown={handleDialPointerDown}
+            onPointerMove={handleDialPointerMove}
+            onPointerUp={handleDialPointerUp}
+            onPointerCancel={handleDialPointerUp}
+          >
+            <defs>
+              <linearGradient
+                id={gradId}
+                x1="0%"
+                y1="100%"
+                x2="100%"
+                y2="0%"
+              >
+                <stop offset="0%" stopColor="#38bdf8" />
+                <stop offset="50%" stopColor="#6366f1" />
+                <stop offset="100%" stopColor="#a855f7" />
+              </linearGradient>
+            </defs>
+
+            {/* Subtle watch-bezel degree ticks aligned to every 45° stop */}
+            <g aria-hidden="true">
+              {minorTicks.map((tick) => (
+                <line
+                  key={tick.i}
+                  x1={tick.inner.x.toFixed(1)}
+                  y1={tick.inner.y.toFixed(1)}
+                  x2={tick.outer.x.toFixed(1)}
+                  y2={tick.outer.y.toFixed(1)}
+                  className={
+                    tick.passed
+                      ? styles.dialTickActive
+                      : tick.isMajor
+                        ? styles.dialTickMajor
+                        : styles.dialTick
+                  }
+                />
+              ))}
+            </g>
+
+            {/* Recessed semicircle track */}
+            <path d={trackPath} pointerEvents="none" className={styles.dialTrack} />
+
+            {/* Luminous active arc sweeping cleanly from 0% (Off) to current stop */}
+            {showColorArc ? (
+              <path
+                d={activeArcPath}
+                stroke={`url(#${gradId})`}
+                pointerEvents="none"
+                className={
+                  dragging ? styles.dialFillDragging : styles.dialFill
+                }
+              />
+            ) : null}
+
+            {/* 5 uniform monotonic stop dots + evenly spaced outer labels */}
+            {DIAL_CHOICES.map((item, stopIdx) => {
+              const rad = stopIndexToRad(stopIdx);
+              const dot = polarPoint(DIAL_CX, DIAL_CY, DIAL_R, rad);
+              const lbl = polarPoint(DIAL_CX, DIAL_CY, DIAL_LABEL_R, rad);
+              const isSelected = !isDefault && stopIdx === activeDialIdx;
+              const isHovered = hoveredStop === stopIdx && !dragging;
+              const isPassed = showColorArc && stopIdx <= effectiveIdx;
+              const rimLabel = t(DIAL_SHORT_LABEL[item.value] ?? item.label);
               return (
-                <button
-                  type="button"
+                <g
                   key={item.value}
-                  aria-pressed={active}
-                  className={styles.effortStop}
-                  onClick={() => onSelect(effort)}
+                  className={styles.dialStopGroup}
+                  onPointerEnter={() => setHoveredStop(stopIdx)}
+                  onPointerLeave={() =>
+                    setHoveredStop((cur) => (cur === stopIdx ? null : cur))
+                  }
                 >
-                  {effort ? t(item.label) : t("Default")}
-                </button>
+                  <circle cx={dot.x} cy={dot.y} r={15} fill="transparent" />
+                  {isHovered && !isSelected ? (
+                    <circle
+                      cx={dot.x}
+                      cy={dot.y}
+                      r={6.5}
+                      fill={STOP_ACCENT[stopIdx]}
+                      opacity={0.22}
+                      pointerEvents="none"
+                    />
+                  ) : null}
+                  {/* Uniform precision stop dot geometry across all 5 stops */}
+                  <circle
+                    cx={dot.x}
+                    cy={dot.y}
+                    r={isPassed ? 2.4 : 2.2}
+                    pointerEvents="none"
+                    className={
+                      isPassed ? styles.dialDotPassed : styles.dialDot
+                    }
+                  />
+                  <text
+                    x={lbl.x}
+                    y={lbl.y}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    className={
+                      isSelected
+                        ? styles.dialStopLabelActive
+                        : styles.dialStopLabel
+                    }
+                  >
+                    {rimLabel}
+                  </text>
+                </g>
               );
             })}
+
+            {/* Interactive glowing dial knob (clean, zero inward pointer stub collision) */}
+            <g className={styles.dialKnobGroup}>
+              <circle
+                cx={knobPt.x}
+                cy={knobPt.y}
+                r={dragging ? 12.5 : 10.5}
+                fill={knobAccent}
+                className={
+                  isDefault && !dragging
+                    ? styles.dialKnobHaloMuted
+                    : styles.dialKnobHalo
+                }
+              />
+              <circle
+                cx={knobPt.x}
+                cy={knobPt.y}
+                r={dragging ? 8.2 : 7.2}
+                stroke={knobAccent}
+                className={
+                  isDefault && !dragging
+                    ? styles.dialKnobAuto
+                    : styles.dialKnob
+                }
+              />
+            </g>
+
+            {/* Unobstructed center readout raised cleanly into dome belly */}
+            <text
+              x={DIAL_CX}
+              y={DIAL_CY - 30}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill={previewAccent}
+              className={styles.dialCenterValue}
+            >
+              {previewLevel}
+            </text>
+            <text
+              x={DIAL_CX}
+              y={DIAL_CY - 11}
+              textAnchor="middle"
+              dominantBaseline="central"
+              className={styles.dialCenterHint}
+            >
+              {t(previewChoice.hint)}
+            </text>
+          </svg>
+
+          {/* Clean Auto / Profile Default reset pill centered in the dome base */}
+          <div className={styles.dialBaseRow}>
+            <button
+              type="button"
+              aria-pressed={isDefault}
+              className={styles.dialAutoPill}
+              onClick={() => onSelect(undefined)}
+            >
+              {isDefault ? t("Auto (Default)") : t("Reset to auto")}
+            </button>
           </div>
-          <div className={styles.effortHint}>{t(choice.hint)}</div>
         </div>
       ) : null}
     </div>
