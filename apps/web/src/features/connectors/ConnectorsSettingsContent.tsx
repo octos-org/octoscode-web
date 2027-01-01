@@ -44,24 +44,11 @@ import {
 
 import { validConnectorUrl } from "./connector-url.ts";
 import type { DiscoveryTarget } from "../discovery/registry.ts";
+import {
+  OfficialExtensionsSection,
+  useOfficialExtensions,
+} from "../discovery/OfficialExtensionsSection.tsx";
 
-/** `octos ext list`: opt-in packages; all but channels register an MCP connector. */
-const OFFICIAL_EXTENSIONS = [
-  {
-    name: "web-tools",
-    description: "Browser automation, web fetch and web search.",
-  },
-  {
-    name: "office",
-    description: "Create and read Word, Excel and PowerPoint files.",
-  },
-  { name: "voice", description: "Text to speech and speech to text." },
-  {
-    name: "channels",
-    description:
-      "Talk to Octos from Telegram, Discord, Feishu, WeCom or Matrix. Runs as its own bridge, not as a connector.",
-  },
-] as const;
 interface ConnectorsSettingsContentProps {
   initialConnector?:
     | Extract<DiscoveryTarget, { kind: "connector" | "stdio" }>
@@ -198,7 +185,6 @@ export function ConnectorsSettingsContent({
   const generation = useRef(0);
   const entryDescriptionId = useId();
   const extensionsId = useId();
-  const [copied, setCopied] = useState<string | null>(null);
   const chatConsent = chatMode && supportsChatConnectorConsent(capabilities);
   const managementAvailable = supportsMcpConnectorManagement(capabilities);
   // A server with the T-0056 facts says up front whether this access may
@@ -271,6 +257,11 @@ export function ConnectorsSettingsContent({
     [client, profileId],
   );
 
+  const refreshRef = useRef<() => void>(() => {});
+  const officialExt = useOfficialExtensions(chatMode ? null : client, () => {
+    refreshRef.current();
+  });
+
   const refresh = useCallback(async () => {
     const ticket = ++generation.current;
     setRefreshing(true);
@@ -309,6 +300,9 @@ export function ConnectorsSettingsContent({
       }
     }
   }, [capabilities, client, profileId, sessionId, updateSaved]);
+  refreshRef.current = () => {
+    void refresh();
+  };
 
   useEffect(() => {
     setState(null);
@@ -1175,48 +1169,20 @@ export function ConnectorsSettingsContent({
       ) : null}
 
       {!chatMode ? (
-        <section className={local.extensions} aria-labelledby={extensionsId}>
-          <h3 id={extensionsId}>{t("Official extensions")}</h3>
-          <p className={styles.meta}>
-            {t(
-              "Install them on the machine that runs Octos, then refresh this page.",
-            )}
-          </p>
-          <div className={styles.rows}>
-            {OFFICIAL_EXTENSIONS.map((extension) => {
-              const command = `octos ext install ${extension.name}`;
-              const installed = state?.servers.some((server) =>
-                [extension.name, `octos-${extension.name}`].includes(
-                  connectorName(server),
-                ),
-              );
-              return (
-                <article key={extension.name} className={styles.row}>
-                  <div className={styles.rowHeading}>
-                    <strong>{extension.name}</strong>
-                    {installed ? (
-                      <span data-status="connected">{t("Installed")}</span>
-                    ) : null}
-                  </div>
-                  <p className={styles.meta}>{t(extension.description)}</p>
-                  <div className={local.command}>
-                    <code>{command}</code>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void navigator.clipboard
-                          .writeText(command)
-                          .then(() => setCopied(extension.name))
-                      }
-                    >
-                      {copied === extension.name ? t("Copied") : t("Copy")}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        <OfficialExtensionsSection
+          extensions={officialExt.extensions}
+          canManage={officialExt.canManage}
+          loading={officialExt.loading}
+          supported={officialExt.supported}
+          error={officialExt.error}
+          actionError={officialExt.actionError}
+          busyNames={officialExt.busyNames}
+          onInstall={officialExt.install}
+          onRemove={officialExt.remove}
+          onRetry={officialExt.retry}
+          compact
+          headingId={extensionsId}
+        />
       ) : null}
     </div>
   );

@@ -18,6 +18,7 @@
     "./media": "./src/media.ts",
     "./media-proxy": "./src/media-proxy.ts",
     "./im-channels": "./src/im-channels.ts",
+    "./extensions": "./src/extensions.ts",
     "./server-url": "./src/server-url.ts",
     "./goals": "./src/goals.ts",
     "./admin": "./src/admin.ts",

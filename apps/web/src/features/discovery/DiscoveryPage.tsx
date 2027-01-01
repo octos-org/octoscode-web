@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type {
-  OctosUiClient,
-  UiProtocolCapabilities,
+import {
+  APPUI_SKILL_METHODS,
+  supportsMethod,
+  type OctosUiClient,
+  type UiProtocolCapabilities,
 } from "@octos-org/octospace-client/protocol";
 import type { RuntimeMcpServer } from "@octos-org/octospace-client/inventory";
 import type { InstalledSkill } from "@octos-org/octospace-client/skills";
@@ -11,14 +13,18 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ConnectorsIcon,
+  DownloadIcon,
   FileIcon,
   GlobeIcon,
   LayersIcon,
+  LinkIcon,
   PlusIcon,
   SearchIcon,
   SlidersIcon,
   SparkIcon,
+  TrashIcon,
 } from "../../ui/Icon.tsx";
+import { errorMessage } from "../../shared/errors.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { useOutsideDismiss } from "../product-controls/SessionControlBar.tsx";
 import {
@@ -26,6 +32,10 @@ import {
   type DiscoveryEntry,
   type DiscoveryTarget,
 } from "./registry.ts";
+import {
+  OfficialExtensionsSection,
+  useOfficialExtensions,
+} from "./OfficialExtensionsSection.tsx";
 import styles from "./DiscoveryPage.module.css";
 
 const ImChannelsSection = lazy(() =>
@@ -113,15 +123,111 @@ export function DiscoveryPage({
   const [group, setGroup] = useState<Group>("connector");
   const [filter, setFilter] = useState<Filter>("all");
   const [popup, setPopup] = useState<"filter" | "add" | null>(null);
+  const [skillUrl, setSkillUrl] = useState("");
+  const [skillInstallingKey, setSkillInstallingKey] = useState<string | null>(
+    null,
+  );
+  const [skillInstallNotice, setSkillInstallNotice] = useState<string | null>(
+    null,
+  );
+  const [skillInstallError, setSkillInstallError] = useState<string | null>(
+    null,
+  );
+  const [confirmRemoveSkill, setConfirmRemoveSkill] = useState<string | null>(
+    null,
+  );
+  const [removingSkill, setRemovingSkill] = useState<string | null>(null);
   const addRoot = useRef<HTMLDivElement>(null);
   const filterRoot = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const skillUrlInput = useRef<HTMLInputElement>(null);
+  const confirmSkillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const officialExt = useOfficialExtensions(client, () =>
+    setAttempt((n) => n + 1),
+  );
   useOutsideDismiss(popup === "add", addRoot, () => setPopup(null));
   useOutsideDismiss(popup === "filter", filterRoot, () => setPopup(null));
 
+  const canDirectInstallSkill = Boolean(
+    client &&
+    capabilities &&
+    supportsMethod(capabilities, APPUI_SKILL_METHODS.SLIM_INSTALL),
+  );
+  const canDirectRemoveSkill = Boolean(
+    client &&
+    capabilities &&
+    profileId.trim() &&
+    (supportsMethod(capabilities, APPUI_SKILL_METHODS.SLIM_REMOVE) ||
+      supportsMethod(capabilities, APPUI_SKILL_METHODS.REMOVE)),
+  );
+
   useEffect(() => {
     heading.current?.focus();
+    return () => {
+      if (confirmSkillTimer.current) clearTimeout(confirmSkillTimer.current);
+    };
   }, []);
+
+  const installSkillFromUrl = async (
+    source: string,
+    rev?: string,
+    busyKey = "custom",
+  ) => {
+    if (!client || !capabilities || !source.trim()) return;
+    setSkillInstallingKey(busyKey);
+    setSkillInstallError(null);
+    setSkillInstallNotice(null);
+    try {
+      const commands = await client.skillCommands(profileId, capabilities);
+      const installedList = await commands.installFromSource({
+        source: source.trim(),
+        ...(rev ? { rev } : {}),
+      });
+      if (busyKey === "custom") setSkillUrl("");
+      const names = installedList.map((s) => s.name).join(", ");
+      setSkillInstallNotice(
+        t("Installed {count} skill(s): {names}", {
+          count: installedList.length,
+          names,
+        }),
+      );
+      setAttempt((n) => n + 1);
+    } catch (reason) {
+      setSkillInstallError(errorMessage(reason));
+    } finally {
+      setSkillInstallingKey(null);
+    }
+  };
+
+  const armRemoveSkill = (skillName: string) => {
+    if (!client || !capabilities) return;
+    if (confirmSkillTimer.current) clearTimeout(confirmSkillTimer.current);
+    if (confirmRemoveSkill === skillName) {
+      setConfirmRemoveSkill(null);
+      setRemovingSkill(skillName);
+      setSkillInstallError(null);
+      setSkillInstallNotice(null);
+      void client
+        .skillCommands(profileId, capabilities)
+        .then((commands) => commands.remove(skillName))
+        .then(() => {
+          setAttempt((n) => n + 1);
+        })
+        .catch((reason: unknown) => {
+          setSkillInstallError(errorMessage(reason));
+        })
+        .finally(() => {
+          setRemovingSkill(null);
+        });
+      return;
+    }
+    setConfirmRemoveSkill(skillName);
+    confirmSkillTimer.current = setTimeout(() => {
+      setConfirmRemoveSkill((current) =>
+        current === skillName ? null : current,
+      );
+    }, 4000);
+  };
 
   // A remote registry outage must not hide the active profile's installations.
   useEffect(() => {
@@ -210,6 +316,26 @@ export function DiscoveryPage({
           matches(server.displayName, server.id, ...server.tools),
         )
       : [];
+  const visibleOfficialExtensions =
+    group === "connector"
+      ? officialExt.extensions.filter((ext) => {
+          if (
+            !matches(
+              ext.name,
+              ext.package,
+              ext.description,
+              ext.repo,
+              ...ext.skills,
+            )
+          ) {
+            return false;
+          }
+          if (ext.job?.running) return true;
+          if (filter === "installed") return ext.installed;
+          if (filter === "available") return !ext.installed;
+          return true;
+        })
+      : [];
   const visibleSkills =
     installed && showSkills && canViewSkills
       ? skills.filter((skill) =>
@@ -273,46 +399,62 @@ export function DiscoveryPage({
               />
             </label>
           )}
-          {group !== "im" && (canReviewSkills || canAddConnectors) && (
-            <div ref={addRoot} className={styles.menuRoot}>
-              <button
-                type="button"
-                className={styles.add}
-                aria-expanded={popup === "add"}
-                onClick={() => setPopup(popup === "add" ? null : "add")}
-              >
-                {t("Add")} <ChevronDownIcon size={13} />
-              </button>
-              {popup === "add" && (
-                <div className={styles.menu}>
-                  {canAddConnectors && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPopup(null);
-                        onConnectorSource();
-                      }}
-                    >
-                      <ConnectorsIcon />
-                      {t("Add connector")}
-                    </button>
-                  )}
-                  {canReviewSkills && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPopup(null);
-                        onSkillSource();
-                      }}
-                    >
-                      <SparkIcon />
-                      {t("Review a skill source")}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+          {group !== "im" &&
+            (canReviewSkills || canAddConnectors || canDirectInstallSkill) && (
+              <div ref={addRoot} className={styles.menuRoot}>
+                <button
+                  type="button"
+                  className={styles.add}
+                  aria-expanded={popup === "add"}
+                  onClick={() => setPopup(popup === "add" ? null : "add")}
+                >
+                  {t("Add")} <ChevronDownIcon size={13} />
+                </button>
+                {popup === "add" && (
+                  <div className={styles.menu}>
+                    {canAddConnectors && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPopup(null);
+                          onConnectorSource();
+                        }}
+                      >
+                        <ConnectorsIcon />
+                        {t("Add connector")}
+                      </button>
+                    )}
+                    {canDirectInstallSkill && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPopup(null);
+                          switchGroup("skill");
+                          requestAnimationFrame(() =>
+                            skillUrlInput.current?.focus(),
+                          );
+                        }}
+                      >
+                        <LinkIcon />
+                        {t("Install skill from URL")}
+                      </button>
+                    )}
+                    {canReviewSkills && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPopup(null);
+                          onSkillSource();
+                        }}
+                      >
+                        <SparkIcon />
+                        {t("Review a skill source")}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
         </header>
         <div className={styles.toolbar}>
           {(["connector", "skill", "im"] as const).map((kind) => (
@@ -440,6 +582,74 @@ export function DiscoveryPage({
                 </div>
               </section>
             )}
+            {group === "connector" && (
+              <OfficialExtensionsSection
+                extensions={visibleOfficialExtensions}
+                canManage={officialExt.canManage}
+                loading={officialExt.loading}
+                supported={officialExt.supported}
+                error={officialExt.error}
+                actionError={officialExt.actionError}
+                busyNames={officialExt.busyNames}
+                onInstall={officialExt.install}
+                onRemove={officialExt.remove}
+                onRetry={officialExt.retry}
+              />
+            )}
+            {group === "skill" && canDirectInstallSkill && (
+              <section className={styles.group}>
+                <div className={styles.groupHead}>
+                  <h3>{t("Install skill from URL")}</h3>
+                  <p className={styles.groupSub}>
+                    {t(
+                      "Paste a GitHub repo (owner/repo or URL) or direct SKILL.md URL; multi-skill repos (skills/*/SKILL.md) are installed automatically.",
+                    )}
+                  </p>
+                </div>
+                <form
+                  className={styles.skillInstallBar}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void installSkillFromUrl(skillUrl);
+                  }}
+                >
+                  <label className={styles.skillUrlField}>
+                    <LinkIcon size={15} />
+                    <input
+                      ref={skillUrlInput}
+                      type="text"
+                      value={skillUrl}
+                      onChange={(e) => setSkillUrl(e.target.value)}
+                      placeholder={t("owner/repo, GitHub URL, or SKILL.md URL")}
+                      aria-label={t("Install skill from URL")}
+                      disabled={skillInstallingKey !== null}
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className={styles.skillInstallBtn}
+                    disabled={
+                      skillInstallingKey !== null || !skillUrl.trim().length
+                    }
+                  >
+                    <DownloadIcon size={14} />
+                    {skillInstallingKey === "custom"
+                      ? t("Installing…")
+                      : t("Install")}
+                  </button>
+                </form>
+                {skillInstallNotice ? (
+                  <p role="status" className={styles.skillNotice}>
+                    {skillInstallNotice}
+                  </p>
+                ) : null}
+                {skillInstallError ? (
+                  <p role="alert" className={styles.skillError}>
+                    {skillInstallError}
+                  </p>
+                ) : null}
+              </section>
+            )}
             {visibleSkills.length > 0 && (
               <section className={styles.group}>
                 <div className={styles.groupHead}>
@@ -498,14 +708,35 @@ export function DiscoveryPage({
                               ) : null}
                             </dl>
                           ) : null}
-                          {sessionId && (
-                            <button
-                              type="button"
-                              onClick={() => onManage("skill")}
-                            >
-                              {t("Manage skills")}
-                            </button>
-                          )}
+                          <div className={styles.detailActions}>
+                            {sessionId && (
+                              <button
+                                type="button"
+                                onClick={() => onManage("skill")}
+                              >
+                                {t("Manage skills")}
+                              </button>
+                            )}
+                            {canDirectRemoveSkill && (
+                              <button
+                                type="button"
+                                className={
+                                  confirmRemoveSkill === skill.name
+                                    ? styles.dangerBtn
+                                    : undefined
+                                }
+                                disabled={removingSkill === skill.name}
+                                onClick={() => armRemoveSkill(skill.name)}
+                              >
+                                <TrashIcon size={13} />
+                                {removingSkill === skill.name
+                                  ? t("Removing…")
+                                  : confirmRemoveSkill === skill.name
+                                    ? t("Confirm remove")
+                                    : t("Remove")}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </details>
                     );
@@ -519,15 +750,16 @@ export function DiscoveryPage({
                 <div className={styles.grid}>
                   {reviewed.map((entry) => {
                     const target = entry.target;
+                    const entryKey = entry.repo + "/" + entry.name;
+                    const directSkillInstall =
+                      target.kind === "skill" && canDirectInstallSkill;
                     const available =
                       target.kind === "skill"
-                        ? canReviewSkills
+                        ? canDirectInstallSkill || canReviewSkills
                         : canAddConnectors;
+                    const isEntryInstalling = skillInstallingKey === entryKey;
                     return (
-                      <details
-                        key={entry.repo + "/" + entry.name}
-                        className={styles.entry}
-                      >
+                      <details key={entryKey} className={styles.entry}>
                         <summary className={styles.row}>
                           <PluginIcon name={entry.name} kind={group} />
                           <span className={styles.info}>
@@ -585,11 +817,32 @@ export function DiscoveryPage({
                           {available ? (
                             <button
                               type="button"
-                              onClick={() => onSelect(target)}
+                              disabled={
+                                directSkillInstall &&
+                                skillInstallingKey !== null
+                              }
+                              onClick={() => {
+                                if (
+                                  directSkillInstall &&
+                                  target.kind === "skill"
+                                ) {
+                                  void installSkillFromUrl(
+                                    target.repo,
+                                    target.commit,
+                                    entryKey,
+                                  );
+                                } else {
+                                  onSelect(target);
+                                }
+                              }}
                             >
-                              {group === "skill"
-                                ? t("Review source")
-                                : t("Add connector")}
+                              {directSkillInstall
+                                ? isEntryInstalling
+                                  ? t("Installing…")
+                                  : t("Install")
+                                : group === "skill"
+                                  ? t("Review source")
+                                  : t("Add connector")}
                             </button>
                           ) : (
                             <p>
@@ -627,6 +880,7 @@ export function DiscoveryPage({
               )}
               {!(
                 visibleServers.length ||
+                visibleOfficialExtensions.length ||
                 visibleSkills.length ||
                 reviewed.length ||
                 loading

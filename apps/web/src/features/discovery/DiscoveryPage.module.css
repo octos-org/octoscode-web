@@ -295,6 +295,86 @@ summary.row > svg {
 .status button {
   border: 1px solid var(--dsw-alias-border-l3);
 }
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.details button.dangerBtn {
+  border-color: color-mix(
+    in srgb,
+    var(--dsw-alias-state-error-text) 45%,
+    transparent
+  );
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-error-text) 10%,
+    transparent
+  );
+  color: var(--dsw-alias-state-error-text);
+}
+.skillInstallBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.skillUrlField {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-tertiary);
+}
+.skillUrlField:focus-within {
+  border-color: var(--dsw-alias-label-secondary);
+}
+.skillUrlField input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+.skillUrlField input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+.page button.skillInstallBtn {
+  flex: none;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
+  font-weight: 550;
+}
+.page button.skillInstallBtn:hover:not(:disabled) {
+  opacity: 0.88;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
+}
+.page button.skillInstallBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.skillNotice {
+  margin-top: 10px;
+  font-size: 0.8125rem;
+  color: var(--dsw-ansi-green);
+}
+.skillError {
+  margin-top: 10px;
+  font-size: 0.8125rem;
+  color: var(--dsw-alias-state-error-text);
+}
 .status {
   color: var(--dsw-alias-label-tertiary);
   margin-top: 24px;

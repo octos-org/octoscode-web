@@ -949,6 +949,17 @@ export class OctosUiClient {
     });
   }
 
+  /** Official opt-in extension management (`octos ext list/install/remove`). */
+  async extensionCommands() {
+    const { createExtensionCommands } = await import("./extensions.ts");
+    return createExtensionCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
   /** Session-scoped OASP v0.3.0 semantic KV & anchor management (`oasp.semantic.v1`). */
   async oaspAnchorCommands() {
     const { createOaspAnchorCommands } = await import("./oasp-anchors.ts");

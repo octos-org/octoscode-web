@@ -3538,6 +3538,41 @@ const catalog: Readonly<Record<string, string>> = {
     "以下技能已在对话中自动生效，点击任意一项可展开查看完整说明。",
   "Available to install": "可安装扩展",
   "Manage skills": "管理技能",
+  "One-click install official Octos extension bundles (MCP tools + skills) directly from the server.":
+    "一键安装或卸载 Octos 官方扩展包（自动编译注册 MCP 工具并安装配套技能）。",
+  "Could not load official extensions.": "无法加载官方扩展列表。",
+  Bundled: "随包内置",
+  "Not installed": "未安装",
+  "Fetching fonts…": "正在获取字体包…",
+  "Building…": "正在编译安装…",
+  "Registering MCP…": "正在注册 MCP…",
+  "Installing skills…": "正在安装技能…",
+  "Removing…": "正在移除…",
+  Install: "安装",
+  Reinstall: "重装",
+  "Show logs": "查看日志",
+  "Hide logs": "隐藏日志",
+  "Admin only": "仅管理员可管理",
+  "Standalone bridge": "独立桥接",
+  "Metasearch (18 engines), deep research workflow, recursive crawl, web fetch & browser (MCP)":
+    "18 引擎元搜索、深度研究、递归抓取、网页读取与浏览器（MCP）",
+  "GridCraft XLSX, WordCraft DOCX, PdfCraft PDF, DeckCraft PPTX & DesignCraft Editorial (CLI + MCP)":
+    "GridCraft 表格、WordCraft 文档、PdfCraft PDF、DeckCraft 演示与排版引擎（CLI + MCP）",
+  "FilmCraft video NLE, SoundCraft audio DAW & EffectCraft motion graphics (CLI + MCP)":
+    "FilmCraft 视频剪辑、SoundCraft 音频工作站与 EffectCraft 动效引擎（CLI + MCP）",
+  "FigCraft UI/UX design, PhotoCraft raster/PSD & VectorCraft SVG authoring (CLI + MCP)":
+    "FigCraft 界面设计、PhotoCraft 图像/PSD 与 VectorCraft 矢量创作（CLI + MCP）",
+  "OpenAI-compatible & local TTS / STT voice server (MCP)":
+    "OpenAI 兼容及本地 TTS / STT 语音服务（MCP）",
+  "Standalone IM bridge (Telegram, Discord, Feishu, WeCom, Matrix) over OUP":
+    "独立 IM 桥接程序（Telegram、Discord、飞书、企微、Matrix）",
+  "Install skill from URL": "从 URL 安装技能",
+  "Paste a GitHub repo (owner/repo or URL) or direct SKILL.md URL; multi-skill repos (skills/*/SKILL.md) are installed automatically.":
+    "粘贴 GitHub 仓库（owner/repo 或链接）或 SKILL.md 直链；多技能仓库（skills/*/SKILL.md）会自动批量导入。",
+  "owner/repo, GitHub URL, or SKILL.md URL":
+    "owner/repo、GitHub 链接或 SKILL.md 直链",
+  "Installing…": "安装中…",
+  "Installed {count} skill(s): {names}": "已安装 {count} 个技能：{names}",
 };
 
 export default catalog;

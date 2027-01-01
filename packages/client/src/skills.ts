@@ -256,7 +256,11 @@ export function createSkillCommands(
   function available(method: string) {
     if (
       !name(profileId) &&
-      !(profileId === "" && method === APPUI_SKILL_METHODS.SLIM_LIST)
+      !(
+        profileId === "" &&
+        (method === APPUI_SKILL_METHODS.SLIM_LIST ||
+          method === APPUI_SKILL_METHODS.SLIM_INSTALL)
+      )
     )
       throw new Error("A confirmed profile is required");
     if (!supportsMethod(capabilities, method))
@@ -335,6 +339,46 @@ export function createSkillCommands(
         artifactSha256: value.artifact_sha256 ?? null,
         artifactBytes: value.artifact_bytes ?? null,
       };
+    },
+    async installFromSource(params: {
+      source: string;
+      name?: string;
+      rev?: string;
+    }): Promise<InstalledSkill[]> {
+      available(APPUI_SKILL_METHODS.SLIM_INSTALL);
+      const source = params.source.trim();
+      if (!source) throw new Error("A skill URL or repository is required");
+      const value = await client.request(APPUI_SKILL_METHODS.SLIM_INSTALL, {
+        source,
+        ...(params.name?.trim() ? { name: params.name.trim() } : {}),
+        ...(params.rev?.trim() ? { rev: params.rev.trim() } : {}),
+      });
+      if (!isRecord(value)) {
+        throw new Error("Invalid skill installation response");
+      }
+      const rawList = Array.isArray(value.skills)
+        ? value.skills
+        : isRecord(value.skill)
+          ? [value.skill]
+          : [];
+      const installed: InstalledSkill[] = [];
+      for (const row of rawList) {
+        if (!isRecord(row) || !name(row.name)) continue;
+        installed.push({
+          name: row.name,
+          description: installedDescription(row.description),
+          version: null,
+          toolCount: 0,
+          sourceRepo: source,
+          sourceCommit: params.rev?.trim() || null,
+          reviewedAt: null,
+          artifactSha256: null,
+        });
+      }
+      if (installed.length === 0) {
+        throw new Error("Server did not report any installed skills");
+      }
+      return installed;
     },
     async remove(skillName: string): Promise<void> {
       const method = supportsMethod(capabilities, APPUI_SKILL_METHODS.REMOVE)
