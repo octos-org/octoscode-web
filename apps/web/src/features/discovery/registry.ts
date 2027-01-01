@@ -18,6 +18,7 @@ export interface DiscoveryEntry {
   reviewedAt: string;
   permissions: string | null;
   summary: string | null;
+  skills: string[];
   target: DiscoveryTarget;
 }
 
@@ -66,6 +67,9 @@ function readEntries(rows: unknown): DiscoveryEntry[] {
         target = { kind, template: text(row.template) };
       } else continue;
     }
+    const skills = Array.isArray(row.skills)
+      ? row.skills.map((item) => text(item)).filter((item) => item.length > 0)
+      : [];
     entries.push({
       kind,
       name,
@@ -75,6 +79,7 @@ function readEntries(rows: unknown): DiscoveryEntry[] {
       description,
       permissions,
       summary,
+      skills,
       target,
     });
   }

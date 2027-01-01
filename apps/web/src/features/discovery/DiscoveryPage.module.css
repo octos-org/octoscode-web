@@ -375,6 +375,19 @@ summary.row > svg {
   font-size: 0.8125rem;
   color: var(--dsw-alias-state-error-text);
 }
+.partialBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
 .status {
   color: var(--dsw-alias-label-tertiary);
   margin-top: 24px;
