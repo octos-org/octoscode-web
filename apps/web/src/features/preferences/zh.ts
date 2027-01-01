@@ -3531,6 +3531,13 @@ const catalog: Readonly<Record<string, string>> = {
   "Page view": "页面视图",
   "Text view": "文本视图",
   "Word document page {page}": "Word 文档第 {page} 页",
+  "Connected tools (MCP)": "已连接工具插件（MCP）",
+  "Tool servers connected to Octos; click any row to inspect its tools.":
+    "已接入 Octos 的 MCP 工具服务，点击任意一项可展开查看包含的工具。",
+  "All skills below are active automatically in chat; click any row to view full details.":
+    "以下技能已在对话中自动生效，点击任意一项可展开查看完整说明。",
+  "Available to install": "可安装扩展",
+  "Manage skills": "管理技能",
 };
 
 export default catalog;

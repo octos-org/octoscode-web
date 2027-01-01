@@ -9641,12 +9641,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     );
                     setSettingsOpen(true);
                   }}
-                  skillSelected={skillSelected}
-                  onUseSkill={(name) => {
-                    setProductRoute(null);
-                    askForSkill(name);
-                    requestAnimationFrame(() => composerRef.current?.focus());
-                  }}
                   canReviewSkills={
                     skillsSettingsAvailable &&
                     supportsMethod(
