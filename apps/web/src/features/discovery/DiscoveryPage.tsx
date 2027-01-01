@@ -62,8 +62,6 @@ interface DiscoveryProps {
   onSkillSource: () => void;
   onConnectorSource: () => void;
   onManage: (group: ManageGroup) => void;
-  onUseSkill: (name: string) => void;
-  skillSelected: (name: string) => boolean;
   onBack: () => void;
   refresh: boolean;
 }
@@ -100,8 +98,6 @@ export function DiscoveryPage({
   onSkillSource,
   onConnectorSource,
   onManage,
-  onUseSkill,
-  skillSelected,
   onBack,
   refresh,
 }: DiscoveryProps) {
@@ -391,7 +387,14 @@ export function DiscoveryPage({
           <>
             {visibleServers.length > 0 && (
               <section className={styles.group}>
-                <h3>{t("Installed")}</h3>
+                <div className={styles.groupHead}>
+                  <h3>{t("Connected tools (MCP)")}</h3>
+                  <p className={styles.groupSub}>
+                    {t(
+                      "Tool servers connected to Octos; click any row to inspect its tools.",
+                    )}
+                  </p>
+                </div>
                 <div className={styles.grid}>
                   {visibleServers.map((server) => {
                     const name = server.displayName?.trim() || server.id;
@@ -439,57 +442,72 @@ export function DiscoveryPage({
             )}
             {visibleSkills.length > 0 && (
               <section className={styles.group}>
-                <h3>
-                  {group === "connector" ? (
-                    <button type="button" onClick={() => switchGroup("skill")}>
-                      {t("Skills")}{" "}
-                      <ChevronDownIcon className={styles.right} size={16} />
-                    </button>
-                  ) : (
-                    t("Installed skills")
-                  )}
-                </h3>
-                {!sessionId && (
-                  <p className={styles.hint}>
-                    {t("Open a session to use a skill.")}
+                <div className={styles.groupHead}>
+                  <h3>
+                    {group === "connector" ? (
+                      <button
+                        type="button"
+                        onClick={() => switchGroup("skill")}
+                      >
+                        {t("Installed skills")}{" "}
+                        <ChevronDownIcon className={styles.right} size={16} />
+                      </button>
+                    ) : (
+                      t("Installed skills")
+                    )}
+                  </h3>
+                  <p className={styles.groupSub}>
+                    {t(
+                      "All skills below are active automatically in chat; click any row to view full details.",
+                    )}
                   </p>
-                )}
+                </div>
                 <div className={styles.grid}>
                   {visibleSkills.map((skill) => {
-                    const selected = skillSelected(skill.name);
-                    const label = selected
-                      ? t("Remove {name} from the composer", {
-                          name: skill.name,
-                        })
-                      : t("Use {name} in the composer", { name: skill.name });
+                    const summary =
+                      skill.description ||
+                      skill.sourceRepo ||
+                      t("Installed skill");
                     return (
-                      <div className={styles.row} key={skill.name}>
-                        <PluginIcon name={skill.name} kind="skill" />
-                        <span className={styles.info}>
-                          <strong>{skill.name}</strong>
-                          <span title={skill.description ?? undefined}>
-                            {skill.description ||
-                              skill.sourceRepo ||
-                              t("Installed skill")}
+                      <details key={skill.name} className={styles.entry}>
+                        <summary className={styles.row}>
+                          <PluginIcon name={skill.name} kind="skill" />
+                          <span className={styles.info}>
+                            <strong>{skill.name}</strong>
+                            <span title={summary}>{summary}</span>
                           </span>
-                        </span>
-                        {sessionId && (
-                          <button
-                            type="button"
-                            className={styles.use}
-                            aria-pressed={selected}
-                            title={label}
-                            aria-label={label}
-                            onClick={() => onUseSkill(skill.name)}
-                          >
-                            {selected ? (
-                              <CheckIcon size={18} />
-                            ) : (
-                              <PlusIcon size={18} />
-                            )}
-                          </button>
-                        )}
-                      </div>
+                          <ChevronDownIcon size={15} />
+                        </summary>
+                        <div className={styles.details}>
+                          {skill.description ? (
+                            <p>{skill.description}</p>
+                          ) : null}
+                          {skill.sourceRepo || skill.version ? (
+                            <dl>
+                              {skill.version ? (
+                                <>
+                                  <dt>{t("Version")}</dt>
+                                  <dd>{skill.version}</dd>
+                                </>
+                              ) : null}
+                              {skill.sourceRepo ? (
+                                <>
+                                  <dt>{t("Source")}</dt>
+                                  <dd>{skill.sourceRepo}</dd>
+                                </>
+                              ) : null}
+                            </dl>
+                          ) : null}
+                          {sessionId && (
+                            <button
+                              type="button"
+                              onClick={() => onManage("skill")}
+                            >
+                              {t("Manage skills")}
+                            </button>
+                          )}
+                        </div>
+                      </details>
                     );
                   })}
                 </div>
@@ -497,7 +515,7 @@ export function DiscoveryPage({
             )}
             {reviewed.length > 0 && (
               <section className={styles.group}>
-                <h3>{t("Available")}</h3>
+                <h3>{t("Available to install")}</h3>
                 <div className={styles.grid}>
                   {reviewed.map((entry) => {
                     const target = entry.target;
