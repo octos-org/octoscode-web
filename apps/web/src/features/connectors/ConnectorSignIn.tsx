@@ -9,6 +9,7 @@ import local from "./ConnectorsSettingsContent.module.css";
 import {
   cancelConnectorOAuth,
   completeConnectorOAuthManually,
+  OAUTH_CALLBACK_PATH,
   revokeConnectorOAuth,
   startConnectorOAuth,
   type ConnectorOAuthState,
@@ -47,6 +48,10 @@ function failureText(
       return t("Only connectors with an https address can sign in.");
     case "no_oauth":
       return t("This connector's service doesn't offer sign-in (OAuth).");
+    case "client_id_required":
+      return t(
+        "This provider requires an OAuth Client ID (it does not support automatic registration). Enter your Client ID below and sign in.",
+      );
     case "denied":
       return t("Sign-in didn't finish: the service answered “{reason}”.", {
         reason: detail ?? "",
@@ -130,6 +135,13 @@ export function ConnectorSignIn({
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [showCustomClient, setShowCustomClient] = useState(false);
+  const [copiedCallback, setCopiedCallback] = useState(false);
+  const callbackUrl = `${window.location.origin}${OAUTH_CALLBACK_PATH}`;
+  const needsClientIdPrompt =
+    state?.kind === "failed" && state.reason === "client_id_required";
   const busy =
     state?.kind === "starting" ||
     state?.kind === "completing" ||
@@ -149,6 +161,8 @@ export function ConnectorSignIn({
       commands,
       origin: window.location.origin,
       callbackServed: CALLBACK_SERVED,
+      ...(clientId.trim() ? { clientId: clientId.trim() } : {}),
+      ...(clientSecret.trim() ? { clientSecret: clientSecret.trim() } : {}),
       window: openSignInWindow(t("Opening the sign-in page…")),
       serverNow: async () => {
         // The web origin IS the server here; its Date header is the only
@@ -272,6 +286,57 @@ export function ConnectorSignIn({
             </button>
           </div>
         </form>
+      ) : null}
+      {!waiting && state?.kind !== "authorized" ? (
+        <details
+          open={showCustomClient || needsClientIdPrompt}
+          onToggle={(event) =>
+            setShowCustomClient((event.target as HTMLDetailsElement).open)
+          }
+          className={local.oauthClientBox}
+        >
+          <summary>{t("OAuth Client ID (optional, for Google / GitHub)")}</summary>
+          <div className={local.oauthClientFields}>
+            <p className={styles.meta}>
+              {t("Redirect URI / Callback URL:")}{" "}
+              <code>{callbackUrl}</code>{" "}
+              <button
+                type="button"
+                className={local.inlineMiniBtn}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(callbackUrl).then(() => {
+                    setCopiedCallback(true);
+                    setTimeout(() => setCopiedCallback(false), 1800);
+                  });
+                }}
+              >
+                {copiedCallback ? t("Copied") : t("Copy")}
+              </button>
+            </p>
+            <label className={local.field}>
+              <span>{t("OAuth Client ID")}</span>
+              <input
+                type="text"
+                value={clientId}
+                disabled={locked || busy}
+                placeholder="123456-abc.apps.googleusercontent.com"
+                autoComplete="off"
+                onChange={(event) => setClientId(event.target.value)}
+              />
+            </label>
+            <label className={local.field}>
+              <span>{t("OAuth Client Secret (optional)")}</span>
+              <input
+                type="password"
+                value={clientSecret}
+                disabled={locked || busy}
+                placeholder="GOCSPX-…"
+                autoComplete="new-password"
+                onChange={(event) => setClientSecret(event.target.value)}
+              />
+            </label>
+          </div>
+        </details>
       ) : null}
       <div className={local.actions}>
         {waiting ? (

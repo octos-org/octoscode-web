@@ -2428,6 +2428,13 @@ const catalog: Readonly<Record<string, string>> = {
   "Endpoint reachable, OAuth sign-in required · {ms} ms":
     "端点可达，需要 OAuth 授权 · {ms} ms",
   "Connection test failed · {ms} ms": "测试失败 · {ms} ms",
+  "This provider requires an OAuth Client ID (it does not support automatic registration). Enter your Client ID below and sign in.":
+    "该服务不支持自动动态注册（如 Google / GitHub）。请在下方填写 OAuth Client ID（并在对应后台配置回调地址）后再点击「授权」。",
+  "OAuth Client ID (optional, for Google / GitHub)":
+    "OAuth Client ID（可选，用于 Google / GitHub 等服务）",
+  "Redirect URI / Callback URL:": "回调地址（Redirect URI）：",
+  "OAuth Client ID": "OAuth Client ID",
+  "OAuth Client Secret (optional)": "OAuth Client Secret（可选）",
   "Discovered tools ({count})": "发现的工具（{count}）",
   "… and {count} more": "… 以及其余 {count} 个工具",
   "Enable the connector before reconnecting.": "请先启用连接器，再重新连接。",

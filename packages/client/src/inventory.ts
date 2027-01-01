@@ -940,6 +940,7 @@ export function createInventoryCommands(
     async startOAuth(
       connectorId: string,
       redirectUri?: string,
+      credentials?: { clientId?: string; clientSecret?: string },
     ): Promise<McpOAuthStart> {
       if (
         !nonempty(connectorId) ||
@@ -947,11 +948,15 @@ export function createInventoryCommands(
       )
         throw new Error("A connector id is required");
       managementAvailable(MCP_OAUTH_METHODS.START);
+      const clientId = credentials?.clientId?.trim();
+      const clientSecret = credentials?.clientSecret?.trim();
       const result = parseMcpOAuthStart(
         await client.request(MCP_OAUTH_METHODS.START, {
           session_id: sessionId,
           connector_id: connectorId,
           ...(redirectUri === undefined ? {} : { redirect_uri: redirectUri }),
+          ...(clientId ? { client_id: clientId } : {}),
+          ...(clientSecret ? { client_secret: clientSecret } : {}),
         }),
       );
       if (!result) throw new Error("Invalid OAuth start result");

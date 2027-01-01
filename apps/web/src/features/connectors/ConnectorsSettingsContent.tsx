@@ -277,6 +277,7 @@ export function ConnectorsSettingsContent({
   );
   const [restartNotice, setRestartNotice] = useState<string | null>(null);
   const generation = useRef(0);
+  const addEditorRef = useRef<HTMLFormElement>(null);
   const entryDescriptionId = useId();
   const extensionsId = useId();
   const chatConsent = chatMode && supportsChatConnectorConsent(capabilities);
@@ -759,6 +760,7 @@ export function ConnectorsSettingsContent({
     connectorId: string,
     name: string,
     transport: string | undefined,
+    currentUrl?: string,
   ) {
     setError(null);
     setErrorDetail(null);
@@ -769,7 +771,7 @@ export function ConnectorsSettingsContent({
       transport: transport === "http" ? "http" : "stdio",
       connectorId,
       name,
-      url: "",
+      url: currentUrl ?? "",
       authMode: "none",
       bearerToken: "",
       headerName: "X-API-Key",
@@ -785,6 +787,250 @@ export function ConnectorsSettingsContent({
     busy === "test:editor" ||
     busy?.startsWith("edit:") === true;
   const managementLocked = managementDisabled || Boolean(busy) || refreshing;
+
+  function renderEditorForm(isInline: boolean) {
+    if (!editor) return null;
+    return (
+      <form
+        ref={isInline ? undefined : addEditorRef}
+        className={isInline ? local.inlineEditor : local.editor}
+        aria-label={editorTitle(editor, t)}
+        data-connector-editor={editor.mode}
+        onSubmit={(event) => {
+          event.preventDefault();
+          saveEditor();
+        }}
+      >
+        <h3>{editorTitle(editor, t)}</h3>
+        {editor.mode === "add" && editor.transport === "stdio" ? (
+          <label className={local.field}>
+            <span>{t("Allowlist entry")}</span>
+            <select
+              value={editor.entryId}
+              disabled={formBusy || managementDisabled || refreshing}
+              aria-describedby={
+                allowlistEntry(editor.entryId)?.description
+                  ? entryDescriptionId
+                  : undefined
+              }
+              onChange={(event) => {
+                const entry = allowlistEntry(event.target.value);
+                setEditor((current) =>
+                  current
+                    ? {
+                        ...current,
+                        entryId: event.target.value,
+                        name:
+                          current.nameTouched || !entry
+                            ? current.name
+                            : entry.displayName,
+                      }
+                    : current,
+                );
+              }}
+            >
+              {(allowlist ?? []).map((entry) => (
+                <option key={entry.entryId} value={entry.entryId}>
+                  {entry.displayName}
+                </option>
+              ))}
+            </select>
+            {allowlistEntry(editor.entryId)?.description ? (
+              <small id={entryDescriptionId}>
+                {allowlistEntry(editor.entryId)?.description}
+              </small>
+            ) : null}
+          </label>
+        ) : null}
+        <label className={local.field}>
+          <span>{t("Connector name")}</span>
+          <input
+            value={editor.name}
+            disabled={formBusy || managementDisabled || refreshing}
+            maxLength={200}
+            autoComplete="off"
+            onChange={(event) =>
+              setEditor((current) =>
+                current
+                  ? {
+                      ...current,
+                      name: event.target.value,
+                      nameTouched: true,
+                    }
+                  : current,
+              )
+            }
+          />
+        </label>
+        {editor.transport === "http" ? (
+          <>
+            <label className={local.field}>
+              <span>{t("HTTP URL")}</span>
+              <input
+                type="url"
+                value={editor.url}
+                disabled={formBusy || managementDisabled || refreshing}
+                placeholder="https://example.com/mcp"
+                autoComplete="off"
+                onChange={(event) => {
+                  setEditorTest(null);
+                  setEditor((current) =>
+                    current ? { ...current, url: event.target.value } : current,
+                  );
+                }}
+              />
+              {editor.mode === "edit" ? (
+                <small>{t("Leave blank to keep the current URL.")}</small>
+              ) : null}
+            </label>
+            <label className={local.field}>
+              <span>{t("Authentication")}</span>
+              <select
+                value={editor.authMode}
+                disabled={formBusy || managementDisabled || refreshing}
+                onChange={(event) => {
+                  const nextMode = event.target.value as HttpAuthMode;
+                  setEditorTest(null);
+                  setEditor((current) =>
+                    current
+                      ? { ...current, authMode: nextMode, clearAuth: false }
+                      : current,
+                  );
+                }}
+              >
+                <option value="none">{t("None / OAuth sign-in")}</option>
+                <option value="bearer">{t("Bearer token / PAT")}</option>
+                <option value="header">{t("Custom header")}</option>
+              </select>
+              <small>
+                {editor.authMode === "none"
+                  ? t(
+                      "Use for public endpoints or services that sign in with OAuth after saving.",
+                    )
+                  : editor.mode === "edit"
+                    ? t("Leave blank to keep existing credentials.")
+                    : t("Stored encrypted on the Octos server.")}
+              </small>
+            </label>
+            {editor.authMode === "bearer" ? (
+              <label className={local.field}>
+                <span>{t("Bearer token")}</span>
+                <input
+                  type="password"
+                  value={editor.bearerToken}
+                  disabled={formBusy || managementDisabled || refreshing}
+                  placeholder="ghp_… / Bearer token"
+                  autoComplete="new-password"
+                  onChange={(event) => {
+                    setEditorTest(null);
+                    setEditor((current) =>
+                      current
+                        ? { ...current, bearerToken: event.target.value }
+                        : current,
+                    );
+                  }}
+                />
+              </label>
+            ) : null}
+            {editor.authMode === "header" ? (
+              <div className={local.headerPair}>
+                <label className={local.field}>
+                  <span>{t("Header name")}</span>
+                  <input
+                    type="text"
+                    value={editor.headerName}
+                    disabled={formBusy || managementDisabled || refreshing}
+                    placeholder="X-API-Key"
+                    autoComplete="off"
+                    onChange={(event) => {
+                      setEditorTest(null);
+                      setEditor((current) =>
+                        current
+                          ? { ...current, headerName: event.target.value }
+                          : current,
+                      );
+                    }}
+                  />
+                </label>
+                <label className={local.field}>
+                  <span>{t("Header value")}</span>
+                  <input
+                    type="password"
+                    value={editor.headerValue}
+                    disabled={formBusy || managementDisabled || refreshing}
+                    placeholder="••••••"
+                    autoComplete="new-password"
+                    onChange={(event) => {
+                      setEditorTest(null);
+                      setEditor((current) =>
+                        current
+                          ? { ...current, headerValue: event.target.value }
+                          : current,
+                      );
+                    }}
+                  />
+                </label>
+              </div>
+            ) : null}
+            {editor.mode === "edit" && editor.authMode === "none" ? (
+              <label className={local.checkboxField}>
+                <input
+                  type="checkbox"
+                  checked={editor.clearAuth}
+                  disabled={formBusy || managementDisabled || refreshing}
+                  onChange={(event) =>
+                    setEditor((current) =>
+                      current
+                        ? { ...current, clearAuth: event.target.checked }
+                        : current,
+                    )
+                  }
+                />
+                <span>{t("Clear saved credentials")}</span>
+              </label>
+            ) : null}
+          </>
+        ) : null}
+        {editorTest ? (
+          <ConnectorTestBanner
+            result={editorTest}
+            unsaved={editor.mode === "add"}
+            onDismiss={() => setEditorTest(null)}
+          />
+        ) : null}
+        <div className={local.actions}>
+          {editor.transport === "http" && draftTestAvailable ? (
+            <button
+              type="button"
+              disabled={formBusy || managementDisabled || refreshing}
+              onClick={() => void testEditorConnection()}
+            >
+              {busy === "test:editor" ? t("Testing…") : t("Test connection")}
+            </button>
+          ) : null}
+          <button
+            type="submit"
+            className={local.primary}
+            disabled={formBusy || managementDisabled || refreshing}
+          >
+            {busy === "add" || busy?.startsWith("edit:")
+              ? t("Saving…")
+              : t("Save connector")}
+          </button>
+          <button
+            type="button"
+            disabled={formBusy}
+            onClick={() => {
+              setEditor(null);
+              setEditorTest(null);
+            }}
+          >
+            {t("Cancel")}
+          </button>
+        </div>
+      </form>
+    );
+  }
   return (
     <div
       className={styles.page}
@@ -850,8 +1096,15 @@ export function ConnectorsSettingsContent({
               onClick={() => {
                 setError(null);
                 setErrorDetail(null);
+                setEditorTest(null);
                 setConfirmDelete(null);
                 setEditor(addEditor("http", []));
+                requestAnimationFrame(() =>
+                  addEditorRef.current?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "nearest",
+                  }),
+                );
               }}
             >
               {t("Add HTTP connector")}
@@ -919,248 +1172,7 @@ export function ConnectorsSettingsContent({
       ) : null}
       {loading ? <p role="status">{t("Waiting for the server…")}</p> : null}
 
-      {editor ? (
-        <form
-          className={local.editor}
-          aria-label={editorTitle(editor, t)}
-          onSubmit={(event) => {
-            event.preventDefault();
-            saveEditor();
-          }}
-        >
-          <h3>{editorTitle(editor, t)}</h3>
-          {editor.mode === "add" && editor.transport === "stdio" ? (
-            <label className={local.field}>
-              <span>{t("Allowlist entry")}</span>
-              <select
-                value={editor.entryId}
-                disabled={formBusy || managementDisabled || refreshing}
-                aria-describedby={
-                  allowlistEntry(editor.entryId)?.description
-                    ? entryDescriptionId
-                    : undefined
-                }
-                onChange={(event) => {
-                  const entry = allowlistEntry(event.target.value);
-                  setEditor((current) =>
-                    current
-                      ? {
-                          ...current,
-                          entryId: event.target.value,
-                          name:
-                            current.nameTouched || !entry
-                              ? current.name
-                              : entry.displayName,
-                        }
-                      : current,
-                  );
-                }}
-              >
-                {(allowlist ?? []).map((entry) => (
-                  <option key={entry.entryId} value={entry.entryId}>
-                    {entry.displayName}
-                  </option>
-                ))}
-              </select>
-              {allowlistEntry(editor.entryId)?.description ? (
-                <small id={entryDescriptionId}>
-                  {allowlistEntry(editor.entryId)?.description}
-                </small>
-              ) : null}
-            </label>
-          ) : null}
-          <label className={local.field}>
-            <span>{t("Connector name")}</span>
-            <input
-              value={editor.name}
-              disabled={formBusy || managementDisabled || refreshing}
-              maxLength={200}
-              autoComplete="off"
-              onChange={(event) =>
-                setEditor((current) =>
-                  current
-                    ? {
-                        ...current,
-                        name: event.target.value,
-                        nameTouched: true,
-                      }
-                    : current,
-                )
-              }
-            />
-          </label>
-          {editor.transport === "http" ? (
-            <>
-              <label className={local.field}>
-                <span>{t("HTTP URL")}</span>
-                <input
-                  type="url"
-                  value={editor.url}
-                  disabled={formBusy || managementDisabled || refreshing}
-                  placeholder="https://example.com/mcp"
-                  autoComplete="off"
-                  onChange={(event) => {
-                    setEditorTest(null);
-                    setEditor((current) =>
-                      current
-                        ? { ...current, url: event.target.value }
-                        : current,
-                    );
-                  }}
-                />
-                {editor.mode === "edit" ? (
-                  <small>{t("Leave blank to keep the current URL.")}</small>
-                ) : null}
-              </label>
-              <label className={local.field}>
-                <span>{t("Authentication")}</span>
-                <select
-                  value={editor.authMode}
-                  disabled={formBusy || managementDisabled || refreshing}
-                  onChange={(event) => {
-                    const nextMode = event.target.value as HttpAuthMode;
-                    setEditorTest(null);
-                    setEditor((current) =>
-                      current
-                        ? { ...current, authMode: nextMode, clearAuth: false }
-                        : current,
-                    );
-                  }}
-                >
-                  <option value="none">{t("None / OAuth sign-in")}</option>
-                  <option value="bearer">{t("Bearer token / PAT")}</option>
-                  <option value="header">{t("Custom header")}</option>
-                </select>
-                <small>
-                  {editor.authMode === "none"
-                    ? t(
-                        "Use for public endpoints or services that sign in with OAuth after saving.",
-                      )
-                    : editor.mode === "edit"
-                      ? t("Leave blank to keep existing credentials.")
-                      : t("Stored encrypted on the Octos server.")}
-                </small>
-              </label>
-              {editor.authMode === "bearer" ? (
-                <label className={local.field}>
-                  <span>{t("Bearer token")}</span>
-                  <input
-                    type="password"
-                    value={editor.bearerToken}
-                    disabled={formBusy || managementDisabled || refreshing}
-                    placeholder="ghp_… / Bearer token"
-                    autoComplete="new-password"
-                    onChange={(event) => {
-                      setEditorTest(null);
-                      setEditor((current) =>
-                        current
-                          ? { ...current, bearerToken: event.target.value }
-                          : current,
-                      );
-                    }}
-                  />
-                </label>
-              ) : null}
-              {editor.authMode === "header" ? (
-                <div className={local.headerPair}>
-                  <label className={local.field}>
-                    <span>{t("Header name")}</span>
-                    <input
-                      type="text"
-                      value={editor.headerName}
-                      disabled={formBusy || managementDisabled || refreshing}
-                      placeholder="X-API-Key"
-                      autoComplete="off"
-                      onChange={(event) => {
-                        setEditorTest(null);
-                        setEditor((current) =>
-                          current
-                            ? { ...current, headerName: event.target.value }
-                            : current,
-                        );
-                      }}
-                    />
-                  </label>
-                  <label className={local.field}>
-                    <span>{t("Header value")}</span>
-                    <input
-                      type="password"
-                      value={editor.headerValue}
-                      disabled={formBusy || managementDisabled || refreshing}
-                      placeholder="••••••"
-                      autoComplete="new-password"
-                      onChange={(event) => {
-                        setEditorTest(null);
-                        setEditor((current) =>
-                          current
-                            ? { ...current, headerValue: event.target.value }
-                            : current,
-                        );
-                      }}
-                    />
-                  </label>
-                </div>
-              ) : null}
-              {editor.mode === "edit" && editor.authMode === "none" ? (
-                <label className={local.checkboxField}>
-                  <input
-                    type="checkbox"
-                    checked={editor.clearAuth}
-                    disabled={formBusy || managementDisabled || refreshing}
-                    onChange={(event) =>
-                      setEditor((current) =>
-                        current
-                          ? { ...current, clearAuth: event.target.checked }
-                          : current,
-                      )
-                    }
-                  />
-                  <span>{t("Clear saved credentials")}</span>
-                </label>
-              ) : null}
-            </>
-          ) : null}
-          {editorTest ? (
-            <ConnectorTestBanner
-              result={editorTest}
-              unsaved={editor.mode === "add"}
-              onDismiss={() => setEditorTest(null)}
-            />
-          ) : null}
-          <div className={local.actions}>
-            {editor.transport === "http" && draftTestAvailable ? (
-              <button
-                type="button"
-                disabled={formBusy || managementDisabled || refreshing}
-                onClick={() => void testEditorConnection()}
-              >
-                {busy === "test:editor"
-                  ? t("Testing…")
-                  : t("Test connection")}
-              </button>
-            ) : null}
-            <button
-              type="submit"
-              className={local.primary}
-              disabled={formBusy || managementDisabled || refreshing}
-            >
-              {busy === "add" || busy?.startsWith("edit:")
-                ? t("Saving…")
-                : t("Save connector")}
-            </button>
-            <button
-              type="button"
-              disabled={formBusy}
-              onClick={() => {
-                setEditor(null);
-                setEditorTest(null);
-              }}
-            >
-              {t("Cancel")}
-            </button>
-          </div>
-        </form>
-      ) : null}
+      {editor && editor.mode === "add" ? renderEditorForm(false) : null}
 
       {state || saved.length ? (
         <>
@@ -1206,7 +1218,12 @@ export function ConnectorsSettingsContent({
               const showSignIn =
                 signInAvailable &&
                 server.transport === "http" &&
-                (signInNeeded || usesOAuth || Boolean(signIn));
+                (signInNeeded ||
+                  Boolean(needsAuthorization) ||
+                  usesOAuth ||
+                  Boolean(signIn));
+              const isEditingRow =
+                editor?.mode === "edit" && editor.connectorId === server.id;
               return (
                 <article
                   key={server.id}
@@ -1230,6 +1247,7 @@ export function ConnectorsSettingsContent({
                     {server.transport === "http"
                       ? t("HTTP")
                       : (server.transport ?? server.id)}
+                    {server.url ? ` · ${server.url}` : ""}
                     {" · "}
                     {t("{count} tools", { count: server.toolCount })}
                   </p>
@@ -1282,7 +1300,7 @@ export function ConnectorsSettingsContent({
                       connectorId={server.id}
                       connectorName={name}
                       state={signIn}
-                      needsSignIn={signInNeeded}
+                      needsSignIn={Boolean(needsAuthorization)}
                       serverError={signInNeeded ? server.error : undefined}
                       usesOAuth={usesOAuth}
                       locked={managementLocked}
@@ -1334,7 +1352,12 @@ export function ConnectorsSettingsContent({
                           managementDisabled || Boolean(busy) || refreshing
                         }
                         onClick={() =>
-                          openEditor(server.id, name, server.transport)
+                          openEditor(
+                            server.id,
+                            name,
+                            server.transport,
+                            server.url,
+                          )
                         }
                       >
                         {t("Edit")}
@@ -1403,6 +1426,7 @@ export function ConnectorsSettingsContent({
                       </button>
                     </div>
                   ) : null}
+                  {isEditingRow ? renderEditorForm(true) : null}
                   {confirmDelete === server.id ? (
                     <div className={local.confirm} role="alert">
                       <p>
@@ -1497,7 +1521,9 @@ export function ConnectorsSettingsContent({
                   <button
                     type="button"
                     disabled={managementLocked}
-                    onClick={() => openEditor(row.id, row.name, row.transport)}
+                    onClick={() =>
+                      openEditor(row.id, row.name, row.transport, row.url)
+                    }
                   >
                     {t("Edit")}
                   </button>
@@ -1531,6 +1557,9 @@ export function ConnectorsSettingsContent({
                     {t("Delete")}
                   </button>
                 </div>
+                {editor?.mode === "edit" && editor.connectorId === row.id
+                  ? renderEditorForm(true)
+                  : null}
                 {confirmDelete === row.id ? (
                   <div className={local.confirm} role="alert">
                     <p>

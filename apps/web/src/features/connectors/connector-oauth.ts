@@ -36,6 +36,7 @@ type OAuthTakesEffect = "now" | "restart" | "unknown";
 export type OAuthFailure =
   | "https_required"
   | "no_oauth"
+  | "client_id_required"
   | "denied"
   | "exchange_failed"
   | "lost"
@@ -62,7 +63,11 @@ export type ConnectorOAuthState =
   | { kind: "failed"; reason: OAuthFailure; detail?: string };
 
 export interface OAuthCommands {
-  startOAuth(connectorId: string, redirectUri?: string): Promise<McpOAuthStart>;
+  startOAuth(
+    connectorId: string,
+    redirectUri?: string,
+    credentials?: { clientId?: string; clientSecret?: string },
+  ): Promise<McpOAuthStart>;
   completeOAuth(
     flowId: string,
     callbackUrl: string,
@@ -110,6 +115,12 @@ export function needsSignIn(error: string | undefined): boolean {
 function oauthFailure(message: string): OAuthFailure {
   if (/must use https|requires an HTTP connector/i.test(message))
     return "https_required";
+  if (
+    /Dynamic Client Registration|registration_endpoint|OCTOS_MCP_OAUTH_CLIENT_ID/i.test(
+      message,
+    )
+  )
+    return "client_id_required";
   if (/No authorization support detected|metadata discovery/i.test(message))
     return "no_oauth";
   if (/oauth_flow_expired|flow expired/i.test(message)) return "expired";
@@ -395,6 +406,8 @@ export interface StartConnectorOAuth {
   callbackServed: boolean;
   /** Opened in the click, before any await, so a popup blocker allows it. */
   window: SignInWindow | null;
+  clientId?: string;
+  clientSecret?: string;
   now?: () => number;
   /**
    * Server wall time in ms when it can be read (T-0371): the browser clock
@@ -419,15 +432,26 @@ export async function startConnectorOAuth(
   let commands: OAuthCommands;
   try {
     commands = await options.commands();
+    const creds =
+      options.clientId?.trim() || options.clientSecret?.trim()
+        ? {
+            ...(options.clientId?.trim()
+              ? { clientId: options.clientId.trim() }
+              : {}),
+            ...(options.clientSecret?.trim()
+              ? { clientSecret: options.clientSecret.trim() }
+              : {}),
+          }
+        : undefined;
     started = options.callbackServed
       ? await commands
-          .startOAuth(connectorId, `${origin}${OAUTH_CALLBACK_PATH}`)
+          .startOAuth(connectorId, `${origin}${OAUTH_CALLBACK_PATH}`, creds)
           .catch((reason: unknown) => {
             if (!REDIRECT_REFUSED.test(String((reason as Error)?.message)))
               throw reason;
-            return commands.startOAuth(connectorId);
+            return commands.startOAuth(connectorId, undefined, creds);
           })
-      : await commands.startOAuth(connectorId);
+      : await commands.startOAuth(connectorId, undefined, creds);
   } catch (reason) {
     options.window?.close();
     const message = String((reason as Error)?.message ?? reason).slice(0, 512);
