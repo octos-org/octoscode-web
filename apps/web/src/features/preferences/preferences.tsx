@@ -24,7 +24,7 @@ function createBrowserStore() {
   }
   return new DisplayPreferencesStore(
     storage,
-    typeof navigator === "undefined" ? "en" : navigator.language,
+    typeof navigator === "undefined" ? "zh" : navigator.language,
   );
 }
 

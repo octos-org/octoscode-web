@@ -182,7 +182,7 @@ export class DisplayPreferencesStore {
   #saved: DisplayPreferences;
   #snapshot: PreferencesSnapshot;
 
-  constructor(storage: DisplayStorage | null = null, browserLanguage = "en") {
+  constructor(storage: DisplayStorage | null = null, _browserLanguage = "zh") {
     this.#storage = storage;
     let saved: DisplayPreferences | null = null;
     let templates = NO_SHORTCUTS;
@@ -195,7 +195,7 @@ export class DisplayPreferencesStore {
     }
     this.#saved = saved ?? {
       theme: "terminal",
-      language: /^zh(?:-|_|$)/i.test(browserLanguage) ? "zh" : "en",
+      language: "zh",
       vimMode: false,
       textSize: "medium",
       density: "comfortable",
