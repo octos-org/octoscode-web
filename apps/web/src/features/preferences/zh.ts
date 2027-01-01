@@ -3573,6 +3573,22 @@ const catalog: Readonly<Record<string, string>> = {
     "owner/repo、GitHub 链接或 SKILL.md 直链",
   "Installing…": "安装中…",
   "Installed {count} skill(s): {names}": "已安装 {count} 个技能：{names}",
+  "None / OAuth sign-in": "无 / OAuth 弹窗登录",
+  "Bearer token / PAT": "Bearer Token / 访问令牌（PAT）",
+  "Custom header": "自定义请求头",
+  "Use for public endpoints or services that sign in with OAuth after saving.":
+    "适用于公开服务，或保存后通过 OAuth 弹窗授权登录的服务。",
+  "Leave blank to keep existing credentials.": "留空则保留当前已保存凭证。",
+  "Stored encrypted on the Octos server.": "将以加密形式存储在 Octos 服务端。",
+  "Bearer token": "Bearer Token",
+  "Header name": "请求头名称",
+  "Header value": "请求头值",
+  "Clear saved credentials": "清除已保存的认证凭证",
+  "Enter a Bearer token or switch authentication to None.":
+    "请输入 Bearer Token，或将身份认证切换为「无 / OAuth 弹窗登录」。",
+  "Enter a valid HTTP header name (letters, digits, hyphens).":
+    "请输入合法的 HTTP 请求头名称（仅限字母、数字和连字符）。",
+  "Enter a value for the custom header.": "请输入自定义请求头的值。",
 };
 
 export default catalog;
