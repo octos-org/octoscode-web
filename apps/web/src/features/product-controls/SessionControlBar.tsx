@@ -32,6 +32,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   EyeIcon,
+  GlobeIcon,
   PencilIcon,
   ShieldIcon,
 } from "../../ui/Icon.tsx";
@@ -312,9 +313,14 @@ function PermissionRiskDialog({
 export function PermissionControl(props: PermissionControlProps) {
   const { state, options, selectedId, locked, labels, riskCopy, onSelect } =
     props;
+  const t = useUiText();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<SessionPermissionOption | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [optimisticNetwork, setOptimisticNetwork] = useState<
+    "allow" | "deny" | null
+  >(null);
+  const lastDenyOptionRef = useRef<SessionPermissionOption | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -326,9 +332,41 @@ export function PermissionControl(props: PermissionControlProps) {
   const canRetry = state.status === "error" && props.onRetry !== undefined;
   const triggerDisabled =
     (locked && !canRetry) || unavailable || (loading && current === undefined);
+
+  // Remember the last offline preset so toggling Network ON -> OFF restores
+  // the user's exact previous file access mode (e.g. Read-only vs Write).
+  useEffect(() => {
+    if (current && current.network === "deny") {
+      lastDenyOptionRef.current = current;
+    }
+    setOptimisticNetwork(null);
+  }, [current?.id, state.status]);
+
+  const allowOption =
+    options.find(
+      (o) => o.mode === current?.mode && o.network === "allow",
+    ) ?? options.find((o) => o.network === "allow");
+  const denyOption =
+    options.find((o) => o.mode === current?.mode && o.network === "deny") ??
+    (lastDenyOptionRef.current &&
+    options.some((o) => o.id === lastDenyOptionRef.current?.id)
+      ? lastDenyOptionRef.current
+      : undefined) ??
+    options.find((o) => o.mode === "workspace_write" && o.network === "deny") ??
+    options.find((o) => o.network === "deny");
+  const hasNetworkSwitch = Boolean(allowOption && denyOption);
+  const effectiveNetwork =
+    optimisticNetwork ?? current?.network ?? "deny";
+  const networkOn = effectiveNetwork === "allow";
+
+  // When the dedicated Network switch is visible beside the mode pill, keep the
+  // mode trigger crisp ("Write" / "Read only" / "Full access") without repeating
+  // "· Network blocked".
   const label =
     current !== undefined
-      ? permissionName(current)
+      ? hasNetworkSwitch
+        ? current.modeLabel
+        : permissionName(current)
       : loading
         ? labels.loading
         : unavailable
@@ -379,12 +417,17 @@ export function PermissionControl(props: PermissionControlProps) {
     triggerRef.current?.focus();
     refocusRef.current = true;
     closeMenu();
-    if (intent.kind === "confirm") {
-      setAcknowledged(false);
-      setPending(intent.option);
-    } else if (intent.kind === "select") {
+    if (intent.kind === "confirm" || intent.kind === "select") {
       onSelect(intent.option);
     }
+  };
+
+  const toggleNetwork = () => {
+    if (locked || unavailable || loading) return;
+    const target = networkOn ? denyOption : allowOption;
+    if (!target || target.id === selectedId) return;
+    setOptimisticNetwork(target.network);
+    onSelect(target);
   };
 
   const closeConfirmation = () => {
@@ -394,56 +437,88 @@ export function PermissionControl(props: PermissionControlProps) {
 
   return (
     <>
-      <div
-        ref={rootRef}
-        className={styles.control}
-        tabIndex={-1}
-        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-          if (event.key !== "Escape" || !open) return;
-          event.preventDefault();
-          closeMenu(true);
-        }}
-      >
-        <button
-          ref={triggerRef}
-          type="button"
-          className={`${styles.trigger} ${styles.permissionTrigger}`}
-          aria-label={`${labels.menu}: ${label}`}
-          data-tip={`${labels.menu}: ${label}`}
-          data-tip-side="top"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-controls={open ? menuId : undefined}
-          disabled={triggerDisabled}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <span
-            className={
-              current?.risk === "dangerous"
-                ? `${styles.triggerIcon} ${styles.danger}`
-                : styles.triggerIcon
+      <div className={styles.permissionCluster}>
+        <span className={styles.clusterDivider} aria-hidden="true" />
+        {hasNetworkSwitch ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={networkOn}
+            aria-label={networkOn ? t("Turn off network") : t("Turn on network")}
+            data-tip={
+              networkOn
+                ? `${t("Network allowed")} · ${t("Turn off network")}`
+                : `${t("Network blocked")} · ${t("Turn on network")}`
             }
+            data-tip-side="top"
+            data-network-on={networkOn ? "true" : "false"}
+            className={styles.networkToggle}
+            disabled={locked || unavailable || (loading && !current)}
+            onClick={toggleNetwork}
           >
-            <ShieldIcon dangerous={current?.risk === "dangerous"} />
-          </span>
-          <span className={styles.triggerLabel}>{label}</span>
-          {state.status === "error" ? (
-            <span className={styles.errorDot} aria-hidden />
-          ) : null}
-          <ChevronIcon open={open} />
-        </button>
-        {open ? (
-          <PermissionMenu
-            state={state}
-            options={options}
-            selectedId={selectedId}
-            locked={locked}
-            labels={labels}
-            menuId={menuId}
-            onChoose={choose}
-            {...(props.onRetry ? { onRetry: props.onRetry } : {})}
-          />
+            <GlobeIcon size={13} className={styles.networkGlobe} />
+            <span className={styles.networkLabel}>{t("Web")}</span>
+            <span className={styles.networkTrack} aria-hidden="true">
+              <span className={styles.networkThumb} />
+            </span>
+          </button>
         ) : null}
+
+        <div
+          ref={rootRef}
+          className={styles.control}
+          tabIndex={-1}
+          onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+            if (event.key !== "Escape" || !open) return;
+            event.preventDefault();
+            closeMenu(true);
+          }}
+        >
+          <button
+            ref={triggerRef}
+            type="button"
+            className={`${styles.trigger} ${styles.permissionTrigger}`}
+            aria-label={`${labels.menu}: ${label}`}
+            data-tip={
+              current
+                ? `${labels.menu}: ${permissionName(current)}`
+                : `${labels.menu}: ${label}`
+            }
+            data-tip-side="top"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-controls={open ? menuId : undefined}
+            disabled={triggerDisabled}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <span
+              className={
+                current?.risk === "dangerous"
+                  ? `${styles.triggerIcon} ${styles.shieldWarn}`
+                  : styles.triggerIcon
+              }
+            >
+              <ShieldIcon dangerous={current?.risk === "dangerous"} />
+            </span>
+            <span className={styles.triggerLabel}>{label}</span>
+            {state.status === "error" ? (
+              <span className={styles.errorDot} aria-hidden />
+            ) : null}
+            <ChevronIcon open={open} />
+          </button>
+          {open ? (
+            <PermissionMenu
+              state={state}
+              options={options}
+              selectedId={selectedId}
+              locked={locked}
+              labels={labels}
+              menuId={menuId}
+              onChoose={choose}
+              {...(props.onRetry ? { onRetry: props.onRetry } : {})}
+            />
+          ) : null}
+        </div>
       </div>
       {pending ? (
         <PermissionRiskDialog

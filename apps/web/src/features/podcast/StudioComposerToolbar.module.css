@@ -33,6 +33,7 @@
   top: var(--studio-menu-top, 12px);
   right: auto;
   bottom: auto;
+  transform: none;
   max-width: min(380px, calc(100vw - 24px));
   max-height: var(--studio-menu-max-h, 360px);
   z-index: 1200;
