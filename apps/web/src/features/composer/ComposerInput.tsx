@@ -6,8 +6,14 @@ import {
   useState,
   type RefObject,
 } from "react";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
+import { SparkIcon } from "../../ui/Icon.tsx";
 import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
+import {
+  extractMentionedSkills,
+  removeMentionedSkill,
+} from "../skills/draft.ts";
 import { clearVimPending, reduceVimEdit, resetVimMode } from "./vim-edit.ts";
 import { isDotWindow } from "../connection/dot.ts";
 import { PhoneDictation } from "./PhoneDictation.tsx";
@@ -26,6 +32,7 @@ interface ComposerInputProps {
   recordKey: string;
   phoneDictation?: boolean;
   fileTree?: MentionTree | null;
+  skills?: readonly InstalledSkill[] | undefined;
   attachmentNotice?: { text: string; officeName?: string | undefined } | null;
   /**
    * The captured parent keeps a handle on the textarea so it can return the
@@ -89,13 +96,13 @@ export function ComposerInput(props: ComposerInputProps) {
     end: number;
     direction: "forward" | "backward" | "none";
   } | null>(null);
-  const mentionTree =
+  const mentionsBlocked =
     props.disabled ||
-    props.sendBlockedReason ||
+    Boolean(props.sendBlockedReason) ||
     commandMode ||
-    (vimMode && mode.current.mode !== "insert")
-      ? null
-      : (props.fileTree ?? null);
+    (vimMode && mode.current.mode !== "insert");
+  const mentionTree = mentionsBlocked ? null : (props.fileTree ?? null);
+  const mentionSkills = mentionsBlocked ? null : (props.skills ?? null);
   const replace = (text: string, caret: number) => {
     selection.current = {
       recordKey: props.recordKey,
@@ -107,7 +114,19 @@ export function ComposerInput(props: ComposerInputProps) {
     textarea.current?.focus();
     props.onChange(text);
   };
-  const mentions = useFileMentions(mentionTree, props.value, replace);
+  const mentions = useFileMentions(
+    mentionTree,
+    mentionSkills,
+    props.value,
+    replace,
+  );
+  const installedSkillNames = new Set(
+    (props.skills ?? []).map((s) => s.name),
+  );
+  const mentionedSkills = extractMentionedSkills(
+    props.value,
+    installedSkillNames,
+  );
   // Reconcile before rendering/handling keys, not in a delayed effect after a
   // newly selected record could inherit the previous record's operator.
   if (mode.current.enabled !== vimMode) {
@@ -189,6 +208,41 @@ export function ComposerInput(props: ComposerInputProps) {
           />
         )}
       {mentions.menu}
+      {mentionedSkills.length > 0 ? (
+        <div
+          className={styles.mentionedSkillsBar}
+          aria-label={t("Mentioned skills")}
+        >
+          <span className={styles.mentionedSkillsLabel}>
+            {t("Active skills")}
+          </span>
+          {mentionedSkills.map((skillName) => {
+            const desc = (props.skills ?? []).find(
+              (s) => s.name === skillName,
+            )?.description;
+            return (
+              <span
+                key={skillName}
+                className={styles.mentionedSkillPill}
+                title={desc ?? skillName}
+              >
+                <SparkIcon size={12} />
+                <span>{skillName}</span>
+                <button
+                  type="button"
+                  aria-label={t("Remove {name}", { name: skillName })}
+                  onClick={() => {
+                    const next = removeMentionedSkill(props.value, skillName);
+                    replace(next, next.length);
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
       <div className={styles.editor}>
         <textarea
           ref={(node) => {

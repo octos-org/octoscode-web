@@ -443,17 +443,13 @@ export function OfficialExtensionsSection({
                   <div className={styles.titleBlock}>
                     <div className={styles.titleLine}>
                       <strong>{ext.name}</strong>
-                      <a
-                        className={styles.rev}
-                        href={`${ext.repo}/tree/${ext.rev}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={`${ext.package} @ ${ext.rev}`}
-                      >
-                        {shortRev}
-                      </a>
                     </div>
-                    <span className={styles.pkg}>{ext.package}</span>
+                    <span
+                      className={styles.pkg}
+                      title={`${ext.package} @ ${shortRev}`}
+                    >
+                      {ext.package}
+                    </span>
                   </div>
                   {job?.running ? (
                     <span className={`${styles.pill} ${styles.pillRunning}`}>
