@@ -157,6 +157,21 @@
   line-height: 1.125rem;
 }
 
+.headerPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--dsw-space-2);
+}
+
+.checkboxField {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
 .confirm {
   display: grid;
   gap: var(--dsw-space-3);

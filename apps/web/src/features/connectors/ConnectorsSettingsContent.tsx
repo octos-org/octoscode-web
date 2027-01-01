@@ -62,12 +62,20 @@ interface ConnectorsSettingsContentProps {
   /** The connected Core's version: undefined until known, null when unreported. */
 }
 
+type HttpAuthMode = "none" | "bearer" | "header";
+
 type Editor = {
   mode: "add" | "edit";
   transport: "http" | "stdio";
   connectorId?: string;
   name: string;
   url: string;
+  /** HTTP auth configuration (encrypted on server; never echoed back). */
+  authMode: HttpAuthMode;
+  bearerToken: string;
+  headerName: string;
+  headerValue: string;
+  clearAuth: boolean;
   /** stdio add: the chosen allowlist entry. */
   entryId: string;
   /** stdio add: the name follows the entry until the user edits it. */
@@ -114,6 +122,11 @@ function addEditor(
     transport,
     name: first?.displayName ?? "",
     url: "",
+    authMode: "none",
+    bearerToken: "",
+    headerName: "X-API-Key",
+    headerValue: "",
+    clearAuth: false,
     entryId: first?.entryId ?? "",
     nameTouched: false,
   };
@@ -494,8 +507,14 @@ export function ConnectorsSettingsContent({
       return;
     }
     if (editor.mode === "add") {
+      const headers = buildEditorHeaders(editor, t);
+      if ("error" in headers) {
+        setError(headers.error);
+        setErrorDetail(null);
+        return;
+      }
       void runMutation("add", (commands) =>
-        commands.createHttpConnector(name, url),
+        commands.createHttpConnector(name, url, headers.headers),
       );
       return;
     }
@@ -504,10 +523,37 @@ export function ConnectorsSettingsContent({
     const server = state?.servers.find((row) => row.id === connectorId);
     const savedRow = saved.find((row) => row.id === connectorId);
     const currentName = savedRow?.name ?? (server && connectorName(server));
-    const patch: { name?: string; url?: string } = {};
+    const isHttp = (savedRow ?? server)?.transport === "http";
+    const patch: {
+      name?: string;
+      url?: string;
+      headers?: Record<string, string>;
+      clearHeaders?: boolean;
+    } = {};
     if (name !== currentName) patch.name = name;
-    if ((savedRow ?? server)?.transport === "http" && url) patch.url = url;
-    if (!patch.name && !patch.url) {
+    if (isHttp && url) patch.url = url;
+    if (isHttp) {
+      if (editor.authMode === "none" && editor.clearAuth) {
+        patch.clearHeaders = true;
+        if (!patch.url && (server?.url || savedRow?.url)) {
+          patch.url = server?.url ?? savedRow?.url ?? "";
+        }
+      } else if (editor.authMode !== "none") {
+        const headers = buildEditorHeaders(editor, t);
+        if ("error" in headers) {
+          setError(headers.error);
+          setErrorDetail(null);
+          return;
+        }
+        if (headers.headers) {
+          patch.headers = headers.headers;
+          if (!patch.url && (server?.url || savedRow?.url)) {
+            patch.url = server?.url ?? savedRow?.url ?? "";
+          }
+        }
+      }
+    }
+    if (!patch.name && !patch.url && !patch.headers && !patch.clearHeaders) {
       setEditor(null);
       return;
     }
@@ -532,6 +578,11 @@ export function ConnectorsSettingsContent({
       connectorId,
       name,
       url: "",
+      authMode: "none",
+      bearerToken: "",
+      headerName: "X-API-Key",
+      headerValue: "",
+      clearAuth: false,
       entryId: "",
       nameTouched: true,
     });
@@ -744,24 +795,130 @@ export function ConnectorsSettingsContent({
             />
           </label>
           {editor.transport === "http" ? (
-            <label className={local.field}>
-              <span>{t("HTTP URL")}</span>
-              <input
-                type="url"
-                value={editor.url}
-                disabled={formBusy || managementDisabled || refreshing}
-                placeholder="https://example.com/mcp"
-                autoComplete="off"
-                onChange={(event) =>
-                  setEditor((current) =>
-                    current ? { ...current, url: event.target.value } : current,
-                  )
-                }
-              />
-              {editor.mode === "edit" ? (
-                <small>{t("Leave blank to keep the current URL.")}</small>
+            <>
+              <label className={local.field}>
+                <span>{t("HTTP URL")}</span>
+                <input
+                  type="url"
+                  value={editor.url}
+                  disabled={formBusy || managementDisabled || refreshing}
+                  placeholder="https://example.com/mcp"
+                  autoComplete="off"
+                  onChange={(event) =>
+                    setEditor((current) =>
+                      current
+                        ? { ...current, url: event.target.value }
+                        : current,
+                    )
+                  }
+                />
+                {editor.mode === "edit" ? (
+                  <small>{t("Leave blank to keep the current URL.")}</small>
+                ) : null}
+              </label>
+              <label className={local.field}>
+                <span>{t("Authentication")}</span>
+                <select
+                  value={editor.authMode}
+                  disabled={formBusy || managementDisabled || refreshing}
+                  onChange={(event) => {
+                    const nextMode = event.target.value as HttpAuthMode;
+                    setEditor((current) =>
+                      current
+                        ? { ...current, authMode: nextMode, clearAuth: false }
+                        : current,
+                    );
+                  }}
+                >
+                  <option value="none">{t("None / OAuth sign-in")}</option>
+                  <option value="bearer">{t("Bearer token / PAT")}</option>
+                  <option value="header">{t("Custom header")}</option>
+                </select>
+                <small>
+                  {editor.authMode === "none"
+                    ? t(
+                        "Use for public endpoints or services that sign in with OAuth after saving.",
+                      )
+                    : editor.mode === "edit"
+                      ? t("Leave blank to keep existing credentials.")
+                      : t("Stored encrypted on the Octos server.")}
+                </small>
+              </label>
+              {editor.authMode === "bearer" ? (
+                <label className={local.field}>
+                  <span>{t("Bearer token")}</span>
+                  <input
+                    type="password"
+                    value={editor.bearerToken}
+                    disabled={formBusy || managementDisabled || refreshing}
+                    placeholder="ghp_… / Bearer token"
+                    autoComplete="new-password"
+                    onChange={(event) =>
+                      setEditor((current) =>
+                        current
+                          ? { ...current, bearerToken: event.target.value }
+                          : current,
+                      )
+                    }
+                  />
+                </label>
               ) : null}
-            </label>
+              {editor.authMode === "header" ? (
+                <div className={local.headerPair}>
+                  <label className={local.field}>
+                    <span>{t("Header name")}</span>
+                    <input
+                      type="text"
+                      value={editor.headerName}
+                      disabled={formBusy || managementDisabled || refreshing}
+                      placeholder="X-API-Key"
+                      autoComplete="off"
+                      onChange={(event) =>
+                        setEditor((current) =>
+                          current
+                            ? { ...current, headerName: event.target.value }
+                            : current,
+                        )
+                      }
+                    />
+                  </label>
+                  <label className={local.field}>
+                    <span>{t("Header value")}</span>
+                    <input
+                      type="password"
+                      value={editor.headerValue}
+                      disabled={formBusy || managementDisabled || refreshing}
+                      placeholder="••••••"
+                      autoComplete="new-password"
+                      onChange={(event) =>
+                        setEditor((current) =>
+                          current
+                            ? { ...current, headerValue: event.target.value }
+                            : current,
+                        )
+                      }
+                    />
+                  </label>
+                </div>
+              ) : null}
+              {editor.mode === "edit" && editor.authMode === "none" ? (
+                <label className={local.checkboxField}>
+                  <input
+                    type="checkbox"
+                    checked={editor.clearAuth}
+                    disabled={formBusy || managementDisabled || refreshing}
+                    onChange={(event) =>
+                      setEditor((current) =>
+                        current
+                          ? { ...current, clearAuth: event.target.checked }
+                          : current,
+                      )
+                    }
+                  />
+                  <span>{t("Clear saved credentials")}</span>
+                </label>
+              ) : null}
+            </>
           ) : null}
           <div className={local.actions}>
             <button
@@ -1186,6 +1343,42 @@ export function ConnectorsSettingsContent({
       ) : null}
     </div>
   );
+}
+
+function buildEditorHeaders(
+  editor: Editor,
+  t: ReturnType<typeof useUiText>,
+): { headers?: Record<string, string> } | { error: string } {
+  if (editor.authMode === "none") return {};
+  if (editor.authMode === "bearer") {
+    const raw = editor.bearerToken.trim();
+    if (!raw) {
+      return editor.mode === "edit"
+        ? {}
+        : {
+            error: t("Enter a Bearer token or switch authentication to None."),
+          };
+    }
+    const token = raw.replace(/^Bearer\s+/i, "").trim();
+    if (!token) {
+      return {
+        error: t("Enter a Bearer token or switch authentication to None."),
+      };
+    }
+    return { headers: { Authorization: `Bearer ${token}` } };
+  }
+  const key = editor.headerName.trim();
+  const value = editor.headerValue.trim();
+  if (!key && !value && editor.mode === "edit") return {};
+  if (!/^[A-Za-z0-9-]+$/.test(key)) {
+    return {
+      error: t("Enter a valid HTTP header name (letters, digits, hyphens)."),
+    };
+  }
+  if (!value) {
+    return { error: t("Enter a value for the custom header.") };
+  }
+  return { headers: { [key]: value } };
 }
 
 function editorTitle(editor: Editor, t: ReturnType<typeof useUiText>): string {

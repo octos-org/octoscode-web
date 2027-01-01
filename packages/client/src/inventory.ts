@@ -42,6 +42,7 @@ export interface RuntimeMcpServer {
   id: string;
   displayName?: string;
   transport?: string;
+  url?: string;
   status: string;
   enabled: boolean;
   authorization?: string;
@@ -93,6 +94,8 @@ export interface RuntimeMcp {
 export interface McpConnectorPatch {
   name?: string;
   url?: string;
+  headers?: Record<string, string>;
+  clearHeaders?: boolean;
 }
 /** A connector as the server saved it, which may not be what it is running. */
 export interface McpConnectorSaved {
@@ -150,6 +153,22 @@ const count = (value: unknown): value is number =>
 const nullableText = (value: unknown) => value == null || text(value);
 const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length <= 10000 && value.every(text);
+
+function sanitizeHeaders(
+  headers: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!headers) return undefined;
+  const out: Record<string, string> = {};
+  let hasAny = false;
+  for (const [rawKey, rawVal] of Object.entries(headers)) {
+    const key = rawKey.trim();
+    const val = rawVal.trim();
+    if (!key || !val) continue;
+    out[key] = val;
+    hasAny = true;
+  }
+  return hasAny ? out : undefined;
+}
 
 /** Only projected status fields enter the UI; arbitrary config/secret fields are discarded. */
 export function parseRuntimeTools(
@@ -303,10 +322,19 @@ export function parseRuntimeMcp(
           : text(c.transport)
             ? c.transport
             : undefined;
+      const url =
+        isRecord(c.transport) && text(c.transport.url)
+          ? c.transport.url
+          : undefined;
       servers.push({
         id: c.id,
         ...(nonempty(c.name) ? { displayName: c.name } : {}),
         ...(transport ? { transport } : {}),
+        ...(url ? { url } : {}),
+        ...(typeof row.oauth === "boolean" ? { oauth: row.oauth } : {}),
+        ...(text(row.authorization)
+          ? { authorization: row.authorization }
+          : {}),
         status,
         enabled,
         toolCount: toolNames.length,
@@ -664,16 +692,31 @@ export function createInventoryCommands(
     async createHttpConnector(
       name: string,
       url: string,
+      headers?: Record<string, string>,
     ): Promise<McpConnectorMutation> {
       if (!nonempty(name) || !nonempty(url))
         throw new Error("A connector name and URL are required");
+      const cleanHeaders = sanitizeHeaders(headers);
       return manage(
         MCP_CONNECTOR_METHODS.CREATE,
         slim
-          ? { profile_id: profileId, name, transport: { type: "http", url } }
+          ? {
+              profile_id: profileId,
+              name,
+              transport: {
+                type: "http",
+                url,
+                ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+              },
+            }
           : {
               session_id: sessionId,
-              connector: { transport: "http", name, url },
+              connector: {
+                transport: "http",
+                name,
+                url,
+                ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+              },
             },
       );
     },
@@ -697,6 +740,7 @@ export function createInventoryCommands(
       connectorId: string,
       patch: McpConnectorPatch,
     ): Promise<McpConnectorMutation> {
+      const cleanHeaders = sanitizeHeaders(patch.headers);
       if (
         !nonempty(connectorId) ||
         !isRecord(patch) ||
@@ -705,17 +749,26 @@ export function createInventoryCommands(
       )
         throw new Error("A valid connector id and patch are required");
       const name = patch.name === undefined ? {} : { name: patch.name };
+      const hasTransportUpdate =
+        patch.url !== undefined ||
+        cleanHeaders !== undefined ||
+        patch.clearHeaders === true;
       return manage(
         MCP_CONNECTOR_METHODS.UPDATE,
         slim
           ? {
               id: connectorId,
               ...name,
-              // Never echo redacted headers from `mcp/status/list`; the server
-              // preserves decrypted headers on same-origin URL updates.
-              ...(patch.url === undefined
-                ? {}
-                : { transport: { type: "http", url: patch.url } }),
+              ...(hasTransportUpdate && patch.url !== undefined
+                ? {
+                    transport: {
+                      type: "http",
+                      url: patch.url,
+                      ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+                    },
+                  }
+                : {}),
+              ...(patch.clearHeaders ? { clear_headers: true } : {}),
             }
           : {
               session_id: sessionId,
@@ -723,6 +776,8 @@ export function createInventoryCommands(
               patch: {
                 ...name,
                 ...(patch.url === undefined ? {} : { url: patch.url }),
+                ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+                ...(patch.clearHeaders ? { clear_headers: true } : {}),
               },
             },
       );
