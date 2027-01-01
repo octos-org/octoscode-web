@@ -623,4 +623,80 @@ export const H3_PROMPT_CATALOG: readonly H3PromptTemplate[] = [
       "https://static.atlascloud.ai/prompt/minimax-h3/x_2132726424390062576.mp4",
     tags: ["商业口播", "企业汇报", "自然打光"],
   },
+  {
+    id: "octos_starter_starship",
+    category: "scifi",
+    titleZh: "黎明星舰发射 · 35mm 震撼仰拍",
+    titleEn: "Starship Launch at Dawn",
+    summaryZh:
+      "巨型不锈钢星舰点燃全部猛禽发动机，橘红尾焰冲上深蓝黎明夜空，低频火箭轰鸣实拍质感",
+    summaryEn:
+      "Giant stainless-steel Starship igniting 33 Raptor engines on a coastal launchpad at dawn with thunderous roar.",
+    promptZh:
+      "黎明时分海岸发射台上，巨型不锈钢星舰点燃全部猛禽发动机，炽热橘红尾焰与翻涌白烟冲上深蓝天空，镜头仰拍缓慢推进，伴随震撼的低频火箭轰鸣与气流呼啸声，电影级 35mm 实拍质感。",
+    promptEn:
+      "A giant stainless-steel Starship rocket ignites 33 Raptor engines on a coastal launchpad at dawn, billowing orange flames and glowing steam clouds rising into a deep blue sky, thunderous low-frequency rocket roar and crackling shockwaves, cinematic 35mm tracking shot.",
+    seconds: 8,
+    pacing: "single_take",
+    audioMode: "ambient_only",
+    author: "OctoSpace",
+    tags: ["经典示例", "星舰", "实拍质感"],
+  },
+  {
+    id: "octos_starter_ocean_sunset",
+    category: "cinema",
+    titleZh: "落日海岸 · 火山岩沙滩金色海浪",
+    titleEn: "Ocean Sunset on Volcanic Beach",
+    summaryZh:
+      "金色夕阳与薄雾海风轻拂黑色火山岩沙滩，宁静电影广角与柔和海浪海鸥声",
+    summaryEn:
+      "Golden sunset light over rolling ocean waves along a dark volcanic beach with soft surf and sea mist.",
+    promptZh:
+      "金色夕阳洒在缓慢涌动的海浪与黑色火山岩沙滩上，轻柔海风卷起薄雾，柔和海浪拍岸声与远处海鸥鸣叫，宁静电影广角镜头。",
+    promptEn:
+      "Golden sunset light reflecting across slow rolling ocean waves along a dark volcanic beach, gentle wind sweeping sea mist through the warm air, soft ambient surf and distant seagulls, serene cinematic wide shot.",
+    seconds: 8,
+    pacing: "single_take",
+    audioMode: "ambient_only",
+    author: "OctoSpace",
+    tags: ["经典示例", "自然风光", "黄金时刻"],
+  },
+  {
+    id: "octos_starter_cyberpunk_rain",
+    category: "scifi",
+    titleZh: "雨夜赛博街景 · 霓虹全息小巷",
+    titleEn: "Cyberpunk Rain Neon Alleyway",
+    summaryZh:
+      "未来东亚都市雨夜全息招牌倒映积水，手持变形宽银幕穿行路边摊与细雨环境音",
+    summaryEn:
+      "Rain-slicked neon alleyway in a futuristic East Asian city with shimmering holographic reflections and handheld anamorphic lens.",
+    promptZh:
+      "未来东亚都市的雨夜霓虹小巷，全息招牌倒映在积水中，行人撑伞走过热气腾腾的路边摊，细密雨声与低沉城市环境音交织，变形宽银幕手持镜头。",
+    promptEn:
+      "Rain-slicked neon alleyway in a futuristic East Asian metropolis at night, holographic kanji reflections shimmering in puddles as a lone figure walks past steaming street stalls, steady rain and distant synth hum, handheld anamorphic lens.",
+    seconds: 8,
+    pacing: "single_take",
+    audioMode: "ambient_only",
+    author: "OctoSpace",
+    tags: ["经典示例", "赛博朋克", "雨夜霓虹"],
+  },
+  {
+    id: "octos_starter_bamboo_rain",
+    category: "drama",
+    titleZh: "竹林细雨 · 晨雾慢动作自然纪录",
+    titleEn: "Bamboo Forest Morning Rain",
+    summaryZh:
+      "春雨初歇翠绿竹林晨雾缭绕，晶莹水珠从竹叶慢动作滑落，清脆鸟鸣与微风沙沙声",
+    summaryEn:
+      "Morning mist drifting through an emerald bamboo forest after rain with slow-motion droplets and birdsong.",
+    promptZh:
+      "春雨初歇的翠绿竹林间晨雾缭绕，晶莹水珠从竹叶缓缓滑落，清脆鸟鸣与微风拂过竹林的沙沙声，自然纪录片慢动作镜头。",
+    promptEn:
+      "Morning mist drifting through a lush emerald bamboo forest after gentle spring rain, glistening water droplets falling from leaves in slow motion, crisp birdsong and soft rustling bamboo leaves, natural documentary cinematography.",
+    seconds: 8,
+    pacing: "single_take",
+    audioMode: "ambient_only",
+    author: "OctoSpace",
+    tags: ["经典示例", "东方美学", "自然纪录"],
+  },
 ];

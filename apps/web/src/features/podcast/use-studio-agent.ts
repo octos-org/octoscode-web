@@ -5,6 +5,7 @@ import {
   type ApprovalRequested,
   type OctosUiClient,
   type PermissionProfileSelection,
+  type TurnMedia,
 } from "@octos-org/octospace-client/protocol";
 import { randomUUID } from "../../shared/uuid.ts";
 import type { TurnRecoveryState } from "../composer/use-turn-controller.ts";
@@ -145,6 +146,59 @@ export function extractVideoScenePrompt(raw: string): string | null {
     }
   }
   return cleaned || null;
+}
+
+export interface VideoPromptUpdate {
+  prompt: string;
+  commentary: string;
+}
+
+const H3_STORYBOARD_HEADING_RE =
+  /(?:^|\n)\s*(?:【(?:核心创意|画面过程|声音与约束)】|\[(?:Core Concept|Shot Progression|Visual Progression|Audio & Constraints)\])/;
+
+/**
+ * Extracts a structured MiniMax-H3 prompt update from a Video Copilot turn:
+ * 1. Explicit `<video_prompt>...</video_prompt>` tags (also handles partial
+ *    opening tag during streaming when `allowPartial` is true).
+ * 2. Fallback: replies containing canonical H3 storyboard headings.
+ * Returns `null` for pure conversational answers / fact research so the
+ * existing scene prompt box is NOT overwritten.
+ */
+export function extractVideoPromptUpdate(
+  raw: string,
+  opts?: { allowPartial?: boolean },
+): VideoPromptUpdate | null {
+  const text = raw.trim();
+  if (!text) return null;
+
+  const tagged = /<video_prompt>\s*([\s\S]*?)\s*<\/video_prompt>/i.exec(text);
+  if (tagged?.[1]) {
+    const prompt = extractVideoScenePrompt(tagged[1]);
+    if (!prompt) return null;
+    const commentary =
+      `${text.slice(0, tagged.index)}\n${text.slice(tagged.index + tagged[0].length)}`
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    return { prompt, commentary };
+  }
+
+  if (opts?.allowPartial) {
+    const open = /<video_prompt>\s*([\s\S]*)$/i.exec(text);
+    if (open?.[1]) {
+      const partial = extractVideoScenePrompt(open[1]);
+      if (partial) {
+        const commentary = text.slice(0, open.index).trim();
+        return { prompt: partial, commentary };
+      }
+    }
+  }
+
+  if (H3_STORYBOARD_HEADING_RE.test(text)) {
+    const prompt = extractVideoScenePrompt(text);
+    if (prompt) return { prompt, commentary: "" };
+  }
+
+  return null;
 }
 
 function summarizeToolProgress(body: string): string | undefined {
@@ -326,7 +380,7 @@ export function projectStudioTimeline(
   }
 
   return {
-    messages: messages.slice(-12),
+    messages: messages.slice(-24),
     streamingText,
     reasoningActive,
     activeTools,
@@ -902,10 +956,32 @@ export function useStudioAgent({
     [sessionHost, zh],
   );
 
+  const uploadMedia = useCallback(
+    async (file: File, signal?: AbortSignal): Promise<TurnMedia> => {
+      const record = await ensureRecord();
+      const authority = record.runtime.currentAuthority();
+      if (!authority || !authority.capabilities) {
+        throw new Error(
+          zh
+            ? "当前会话未连接，无法上传附件。"
+            : "Studio session is not connected.",
+        );
+      }
+      const mediaApi = await authority.client.mediaCommands(
+        record.scope.sessionId,
+        record.scope.profileId,
+        authority.capabilities,
+      );
+      return await mediaApi.upload(file, signal);
+    },
+    [ensureRecord, zh],
+  );
+
   const sendTurn = useCallback(
     async (opts: {
       displayLabel: string;
       promptText: string;
+      media?: readonly TurnMedia[] | undefined;
       onStreamDelta?: (accumulated: string) => void;
       onResultSummary?: (finalText: string) => string | undefined;
     }): Promise<StudioTurnResult> => {
@@ -973,6 +1049,9 @@ export function useStudioAgent({
           turnId,
           text: opts.promptText,
           ...(effort ? { reasoningEffort: effort } : {}),
+          ...(opts.media && opts.media.length > 0
+            ? { media: [...opts.media] }
+            : {}),
         });
         if (!accepted) {
           const message =
@@ -1022,6 +1101,7 @@ export function useStudioAgent({
     error,
     clearError: () => setError(null),
     sendTurn,
+    uploadMedia,
     stop,
     retryTurnRecovery,
     continueWithoutTurn,

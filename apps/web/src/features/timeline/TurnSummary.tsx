@@ -79,11 +79,10 @@ export function TurnSummary({
       : "";
 
   const hasChangedFiles = recorded > 0 || summary.changesUnknown;
+  const showFailedSteps = outcome !== "complete" && summary.failedSteps > 0;
+  const showReceipt = outcome !== "complete" || recorded > 0;
   const hasActionableSummary =
-    outcome !== "complete" ||
-    hasChangedFiles ||
-    summary.failedSteps > 0 ||
-    Boolean(recovery);
+    outcome !== "complete" || recorded > 0 || Boolean(recovery);
   if (!hasActionableSummary) {
     return null;
   }
@@ -96,7 +95,7 @@ export function TurnSummary({
       data-failed-steps={summary.failedSteps}
       data-retried-steps={summary.retriedSteps}
     >
-      {hasChangedFiles || summary.failedSteps > 0 || outcome !== "complete" ? (
+      {showReceipt ? (
         <details className={styles.receipt}>
           <summary>
             {outcome !== "complete" ? (
@@ -116,7 +115,7 @@ export function TurnSummary({
                 )}
               </span>
             ) : null}
-            {summary.failedSteps ? (
+            {showFailedSteps ? (
               <span className={styles.failure}>
                 {t(
                   summary.failedSteps === 1

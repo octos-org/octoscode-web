@@ -4,6 +4,7 @@ import { row, stage } from "../../test-fixtures/timeline.ts";
 import * as sessions from "../session/session-record-test-fixture.ts";
 import {
   extractPodcastDialogue as dialogue,
+  extractVideoPromptUpdate,
   extractVideoScenePrompt,
   isStudioAgentSessionId as isStudio,
   projectStudioTimeline as project,
@@ -30,6 +31,34 @@ it("strips labels and fences from MiniMax-H3 prompts", () => {
   expect(extractVideoScenePrompt("```text\n" + storyboard + "\n```")).toBe(
     storyboard,
   );
+});
+
+it("distinguishes conversational video research replies from prompt updates", () => {
+  expect(
+    extractVideoPromptUpdate(
+      "2026 年的标志性事件包括：1. 全球 AI 智能体大规模落地；2. 新一轮登月任务推进。你想聚焦哪个切面？",
+    ),
+  ).toBeNull();
+
+  const tagged = extractVideoPromptUpdate(
+    "我查了 2026 年的几个关键瞬间，并据此改写了 10 秒分镜：\n\n<video_prompt>\n【核心创意】16:9 纪实快切回顾 2026。\n【画面过程】0–5 秒：火箭点火。\n【声音与约束】引擎轰鸣。\n</video_prompt>",
+  );
+  expect(tagged).toEqual({
+    commentary: "我查了 2026 年的几个关键瞬间，并据此改写了 10 秒分镜：",
+    prompt:
+      "【核心创意】16:9 纪实快切回顾 2026。\n【画面过程】0–5 秒：火箭点火。\n【声音与约束】引擎轰鸣。",
+  });
+
+  const partial = extractVideoPromptUpdate(
+    "先说明思路：\n<video_prompt>\n【核心创意】测试流式",
+    { allowPartial: true },
+  );
+  expect(partial?.prompt).toBe("【核心创意】测试流式");
+
+  const bareH3 = extractVideoPromptUpdate(
+    "【核心创意】16:9 海岸日落。\n【画面过程】0–5 秒：慢推镜头。",
+  );
+  expect(bareH3?.prompt).toContain("【核心创意】16:9 海岸日落。");
 });
 
 const script = sample.podcast.content;

@@ -33,12 +33,15 @@ export interface H3PromptTemplate {
   tags: readonly string[];
 }
 
+export type H3DirectorInteractionMode = "storyboard" | "copilot";
+
 export interface H3DirectorPromptInput {
   targetLang: "chinese" | "english";
   seconds: number;
   pacing: H3ShotPacing;
   audioMode: H3AudioMode;
   networkPolicyInstruction: string;
+  interactionMode?: H3DirectorInteractionMode | undefined;
   title?: string | undefined;
   currentPrompt?: string | undefined;
   instruction?: string | undefined;
@@ -123,17 +126,32 @@ export function buildH3DirectorPrompt(input: H3DirectorPromptInput): string {
         )
       : null;
 
-  const formatGuide =
+  const interactionMode: H3DirectorInteractionMode =
+    input.interactionMode ?? "storyboard";
+
+  const storyboardFormatGuide =
     input.targetLang === "chinese"
       ? input.pacing === "single_take"
-        ? "Output ONLY the final MiniMax-H3 prompt directly (no Markdown code fences, no preamble, no explanations). Use clean H3 structure:\n【核心创意】一句话锁定主体、地点、事件、画幅（16:9）与影调风格，明确一镜到底。\n【画面过程】按时间推进写清具体可观察的画面、景别变化、运镜轨迹与声画细节。\n【声音与约束】写明环境音/音效层次与关键禁止项（需要无配乐时末行写“非叙事性音乐：N/A”）。"
-        : "Output ONLY the final MiniMax-H3 prompt directly (no Markdown code fences, no preamble, no explanations). Use clean H3 structure:\n【核心创意】一句话锁定主体、地点、事件、画幅（16:9）、视觉风格与剪辑节奏。\n【画面过程】按时间戳分段（如 0–3 秒：... / 3–6 秒：...），每段写清景别 + 具体可观察动作 + 精确运镜 + 切镜方式 + 台词原文（如有）+ 音效。\n【声音与约束】写明声音氛围与关键画面禁止项（需要无配乐时末行写“非叙事性音乐：N/A”）。"
+        ? "Use clean H3 structure:\n【核心创意】一句话锁定主体、地点、事件、画幅（16:9）与影调风格，明确一镜到底。\n【画面过程】按时间推进写清具体可观察的画面、景别变化、运镜轨迹与声画细节。\n【声音与约束】写明环境音/音效层次与关键禁止项（需要无配乐时末行写“非叙事性音乐：N/A”）。"
+        : "Use clean H3 structure:\n【核心创意】一句话锁定主体、地点、事件、画幅（16:9）、视觉风格与剪辑节奏。\n【画面过程】按时间戳分段（如 0–3 秒：... / 3–6 秒：...），每段写清景别 + 具体可观察动作 + 精确运镜 + 切镜方式 + 台词原文（如有）+ 音效。\n【声音与约束】写明声音氛围与关键画面禁止项（需要无配乐时末行写“非叙事性音乐：N/A”）。"
       : input.pacing === "single_take"
-        ? 'Output ONLY the final MiniMax-H3 prompt directly (no Markdown code fences, no preamble, no explanations). Use clean H3 structure:\n[Core Concept] One sentence locking subject, location, action, 16:9 framing, visual style, and continuous single-take camera.\n[Visual Progression] Concrete chronological camera movement, observable actions, lighting/material changes, and synced audio.\n[Audio & Constraints] Specific soundscape layers and key visual constraints (if no BGM requested, end with "non_diegetic_music": N/A).'
-        : 'Output ONLY the final MiniMax-H3 prompt directly (no Markdown code fences, no preamble, no explanations). Use clean H3 structure:\n[Core Concept] One sentence locking subject, location, action, 16:9 framing, visual style, and editing rhythm.\n[Shot Progression] Timestamped shots (e.g. 0–3s: ... / 3–6s: ...), specifying shot size + observable action + exact camera move + cut type + exact quoted dialogue/on-screen text (if any) + synced sound effects.\n[Audio & Constraints] Soundscape layers and key visual constraints (if no BGM requested, end with "non_diegetic_music": N/A).';
+        ? 'Use clean H3 structure:\n[Core Concept] One sentence locking subject, location, action, 16:9 framing, visual style, and continuous single-take camera.\n[Visual Progression] Concrete chronological camera movement, observable actions, lighting/material changes, and synced audio.\n[Audio & Constraints] Specific soundscape layers and key visual constraints (if no BGM requested, end with "non_diegetic_music": N/A).'
+        : 'Use clean H3 structure:\n[Core Concept] One sentence locking subject, location, action, 16:9 framing, visual style, and editing rhythm.\n[Shot Progression] Timestamped shots (e.g. 0–3s: ... / 3–6s: ...), specifying shot size + observable action + exact camera move + cut type + exact quoted dialogue/on-screen text (if any) + synced sound effects.\n[Audio & Constraints] Soundscape layers and key visual constraints (if no BGM requested, end with "non_diegetic_music": N/A).';
+
+  const formatGuide =
+    interactionMode === "copilot"
+      ? [
+          "Response behavior (collaborative Video Director mode):",
+          "- If the user is asking a factual question, asking what happened in a year/event, critiquing, brainstorming ideas, or asking for advice without requesting a rewritten prompt yet: answer conversationally and thoroughly in the chat (using web/workspace tools first when facts are needed). Do NOT emit `<video_prompt>` in that case.",
+          "- If the user asks you to write, draft, rewrite, expand, or refine the video script/prompt (or asks you to research real events and turn them into a video script): you may include a brief note explaining key choices, and wrap the complete render-ready MiniMax-H3 prompt inside exact tags:\n<video_prompt>\n...complete MiniMax-H3 prompt...\n</video_prompt>",
+          `- Inside <video_prompt>, follow the MiniMax-H3 format strictly:\n${storyboardFormatGuide}`,
+        ].join("\n")
+      : `Output ONLY the final MiniMax-H3 prompt directly (no Markdown code fences, no preamble, no explanations). ${storyboardFormatGuide}`;
 
   const sections: string[] = [
-    `You are the Octos MiniMax-H3 Video Director writing a production-ready text-to-video + synchronized 32 kHz stereo audio prompt strictly in ${targetLangName}.`,
+    interactionMode === "copilot"
+      ? `You are the Octos Video Studio Director & Creative Copilot collaborating with the user strictly in ${targetLangName} to research topics, discuss creative direction, and craft production-ready MiniMax-H3 text-to-video + synchronized 32 kHz stereo audio prompts.`
+      : `You are the Octos MiniMax-H3 Video Director writing a production-ready text-to-video + synchronized 32 kHz stereo audio prompt strictly in ${targetLangName}.`,
     input.networkPolicyInstruction,
     "MiniMax-H3 craft rules:\n- Prefer concrete, directly observable actions, physical reactions, textures, and lighting shifts over abstract metaphors.\n- Use precise camera language (wide/medium/close-up, dolly-in, push-in, whip pan, handheld micro-shake; for orbital camera moves write `truck left + pan right` or `truck right + pan left` instead of vague orbiting).\n- Put any exact on-screen text/titles/logos in quotation marks.\n- Keep the entire prompt tight, vivid, and directly renderable (no reference-image anchors like @图片1 or Image 1 since this is pure text-to-video).",
     shotTimelineGuidance(input.seconds, input.pacing),

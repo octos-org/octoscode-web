@@ -157,8 +157,22 @@
     var(--dsw-alias-bg-layer-1)
   );
   color: var(--dsw-alias-state-business-primary);
+  font: inherit;
   font-size: var(--dsw-font-size-xs);
   font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.modelPill:hover {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 16%,
+    var(--dsw-alias-bg-layer-1)
+  );
 }
 
 .layoutPresets {
@@ -295,31 +309,70 @@
 }
 
 .composer {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   background: var(--dsw-alias-bg-layer-1);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .composerScroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 18px 16px;
+  padding: 12px 18px 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .composerFooter {
+  position: relative;
   flex: none;
   display: grid;
   gap: 8px;
   padding: 12px 18px;
   border-top: 1px solid var(--dsw-alias-border-l1);
   background: var(--dsw-alias-bg-layer-1);
+}
+
+.titleRow {
+  flex: none;
+}
+
+.titleInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 600;
+  transition: border-color 120ms ease;
+}
+
+.titleInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 450;
+}
+
+.titleInput:focus {
+  outline: none;
+  border-bottom-color: var(--dsw-alias-state-business-primary);
+}
+
+.promptField {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
 }
 
 @media (max-width: 960px) {
@@ -343,6 +396,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.promptHeadLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .label {
@@ -371,9 +432,13 @@
 }
 
 .textarea {
-  line-height: 1.55;
+  flex: 1 1 200px;
+  min-height: 176px;
+  line-height: 1.6;
+  padding: 11px 13px;
+  border-radius: var(--dsw-radius-md);
   resize: vertical;
-  min-height: 136px;
+  font-size: 0.875rem;
 }
 
 .input:focus,
@@ -739,8 +804,405 @@
 
 .submitRow {
   display: flex;
+  align-items: center;
   gap: 8px;
-  padding-top: 4px;
+  padding-top: 2px;
+}
+
+.dialTriggerBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 550;
+  white-space: nowrap;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.dialTriggerBtn:hover,
+.dialTriggerBtnOpen {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 10%,
+    var(--dsw-alias-bg-base)
+  );
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.dialTriggerText {
+  font-family: var(--dsw-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--dsw-font-size-xs);
+}
+
+.dialPopover {
+  position: absolute;
+  left: 18px;
+  bottom: calc(100% + 10px);
+  z-index: 40;
+  width: min(352px, calc(100% - 36px));
+  max-height: min(560px, calc(100vh - 140px));
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-shadow-lv3);
+  display: grid;
+  gap: 12px;
+  animation: dialPopIn var(--dsw-motion-enter) var(--dsw-ease-out);
+}
+
+@keyframes dialPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dialPopoverHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.engineSegment {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-specific-selector);
+  flex: 1;
+}
+
+.engineSegBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.engineSegBtn:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+}
+
+.engineSegBtnActive {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-shadow-lv1);
+  font-weight: 600;
+}
+
+.engineDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-label-tertiary);
+  opacity: 0.45;
+}
+
+.engineDotOnline {
+  background: var(--dsw-alias-state-success-primary);
+  opacity: 1;
+}
+
+.dialCloseBtn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.dialCloseBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dialStage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 4px 4px 6px;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+  outline: none;
+}
+
+.dialStage:focus-visible {
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, transparent);
+}
+
+.dialSvg {
+  width: 280px;
+  height: 148px;
+  display: block;
+  overflow: visible;
+  user-select: none;
+}
+
+.dialTick {
+  stroke: var(--dsw-alias-border-l3);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  transition: stroke 160ms ease;
+}
+
+.dialTickMajor {
+  stroke-width: 1.8;
+}
+
+.dialTickLit {
+  stroke: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 72%,
+    var(--dsw-alias-border-l3)
+  );
+}
+
+.dialTrack {
+  fill: none;
+  stroke: var(--dsw-alias-border-l2);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+.dialProgress {
+  fill: none;
+  stroke: var(--dsw-alias-state-business-primary);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: all 200ms var(--dsw-ease-out);
+}
+
+.dialNodeGroup {
+  cursor: pointer;
+}
+
+.dialDetent {
+  fill: var(--dsw-alias-bg-layer-1);
+  stroke: var(--dsw-alias-border-l3);
+  stroke-width: 2;
+  transition:
+    r 140ms ease,
+    stroke 140ms ease;
+}
+
+.dialNodeGroup:hover .dialDetent {
+  stroke: var(--dsw-alias-state-business-primary);
+}
+
+.dialKnobHalo {
+  fill: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 22%,
+    transparent
+  );
+}
+
+.dialKnob {
+  fill: var(--dsw-alias-state-business-primary);
+  stroke: var(--dsw-alias-bg-layer-1);
+  stroke-width: 2.2;
+}
+
+.dialReadout {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 158px;
+  text-align: center;
+  display: grid;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.dialTitle {
+  font-size: 0.9rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dialRes {
+  font-family: var(--dsw-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.69rem;
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 550;
+}
+
+.dialDetail {
+  font-size: 0.69rem;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dialDetentRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 6px 4px;
+}
+
+.dialDetentBtn {
+  height: 27px;
+  padding: 0 4px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 0.71rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.dialDetentBtn:hover:not(:disabled) {
+  border-color: var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dialDetentBtnActive {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 13%,
+    var(--dsw-alias-bg-base)
+  );
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 600;
+}
+
+.dialDurationBlock {
+  display: grid;
+  gap: 6px;
+}
+
+.dialSubHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dialDurationVal {
+  font-family: var(--dsw-font-numeric);
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary);
+}
+
+.durationRuler {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-specific-selector);
+}
+
+.rulerBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--dsw-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.rulerBtn:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+}
+
+.rulerBtnActive {
+  background: var(--dsw-alias-bg-layer-1);
+  border-color: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 42%,
+    var(--dsw-alias-border-l2)
+  );
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 650;
+  box-shadow: var(--dsw-shadow-lv1);
+}
+
+.rulerTick {
+  width: 2px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.4;
+}
+
+.rulerBtnActive .rulerTick {
+  height: 6px;
+  opacity: 1;
 }
 
 .generateBtn {
@@ -1278,4 +1740,316 @@
   background: var(--dsw-alias-state-warn-tertiary);
   color: var(--dsw-alias-state-warn-text);
   font-size: var(--dsw-font-size-xs);
+}
+
+/* Full Octos Video Copilot Composer Card */
+.copilotCard {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--dsw-alias-state-business-primary) 24%,
+      var(--dsw-alias-border-l2)
+    );
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 3.5%,
+    var(--dsw-alias-bg-base)
+  );
+}
+
+.copilotHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.copilotTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 620;
+  color: var(--dsw-alias-label-primary);
+}
+
+.copilotCount {
+  font-family: var(--dsw-font-numeric);
+  font-size: var(--dsw-font-size-micro);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--dsw-specific-selector);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.copilotHeadActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.copilotGhostBtn {
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: var(--dsw-font-size-micro);
+  cursor: pointer;
+}
+
+.copilotGhostBtn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.copilotGhostBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.agentThread {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 9px 10px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.agentMsgUser,
+.agentMsgAssistant {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  font-size: var(--dsw-font-size-xs);
+}
+
+.agentMsgRole {
+  font-size: var(--dsw-font-size-micro);
+  font-weight: 650;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.agentMsgAssistant .agentMsgRole {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.agentMsgBody {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.agentMsgText {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agentMsgActionRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.appliedTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-success-primary) 14%,
+    transparent
+  );
+  color: var(--dsw-alias-state-success-text);
+  font-size: var(--dsw-font-size-micro);
+  font-weight: 560;
+}
+
+.agentMiniAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: var(--dsw-font-size-micro);
+  font-weight: 540;
+  cursor: pointer;
+}
+
+.agentMiniAction:hover:not(:disabled) {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.agentMiniAction:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.copilotLiveHint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsw-font-size-micro);
+}
+
+.attachmentRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.attachmentChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsw-font-size-micro);
+}
+
+.attachmentChipErr {
+  border-color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-state-error-text);
+}
+
+.attachmentName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachmentRemove {
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+
+.attachmentRemove:hover {
+  color: var(--dsw-alias-state-error-text);
+}
+
+.copilotInputWrap {
+  display: grid;
+  gap: 7px;
+  padding: 8px 10px 7px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  transition: border-color 120ms ease;
+}
+
+.copilotInputWrap:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.copilotTextarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  resize: vertical;
+  min-height: 40px;
+  max-height: 140px;
+}
+
+.copilotTextarea:focus {
+  outline: none;
+}
+
+.copilotTextarea::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.copilotBottomRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.copilotToolbarWrap {
+  min-width: 0;
+}
+
+.copilotSendGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.hiddenFileInput {
+  display: none;
+}
+
+.attachBtn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.attachBtn:hover:not(:disabled) {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.attachBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.copilotStopBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 11px;
+  min-height: 30px;
+  border: 1px solid var(--dsw-alias-state-error-primary);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-text);
+  font: inherit;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
 }

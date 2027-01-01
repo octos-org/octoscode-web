@@ -11,7 +11,10 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
+import type {
+  OctosUiClient,
+  TurnMedia,
+} from "@octos-org/octospace-client/protocol";
 import type {
   MagiResolution,
   VideoJobRecord,
@@ -34,6 +37,7 @@ import { type NoteContextInput } from "../notebook/note-context.ts";
 import {
   buildH3DirectorPrompt,
   type H3AudioMode,
+  type H3DirectorInteractionMode,
   type H3PromptTemplate,
   type H3ShotPacing,
 } from "./h3-director.ts";
@@ -41,6 +45,7 @@ import type { MediaStudioSeed } from "../notebook/notebook-generation.ts";
 import type { ManagedBackgroundSessionHost } from "../session/use-octos-session.ts";
 import { setDraftSkill } from "../skills/draft.ts";
 import {
+  extractVideoPromptUpdate,
   extractVideoScenePrompt,
   useStudioAgent,
   type StudioComposerConfig,
@@ -197,40 +202,109 @@ function writeStoredVideoModel(model: VideoModel): void {
 
 const TIER_OPTIONS: readonly {
   id: VideoTier;
+  shortLabel: string;
+  shortLabelZh: string;
   label: string;
+  resolution: string;
+  detail: string;
   meta: string;
   labelZh: string;
+  detailZh: string;
   metaZh: string;
 }[] = [
   {
     id: "realtime_hd",
+    shortLabel: "Fast HD",
+    shortLabelZh: "实时高清",
     label: "Realtime HD",
+    resolution: "768×448 → 1536×896",
+    detail: "Fastest · ~16s",
     meta: "768×448 → 1536×896 · Fastest (~16s)",
     labelZh: "实时高清",
+    detailZh: "极速出片 · 约 16 秒",
     metaZh: "768×448 → 1536×896 · 约 16 秒",
   },
   {
     id: "hd_1080p",
+    shortLabel: "1080p",
+    shortLabelZh: "1080p",
     label: "HD 1080p",
+    resolution: "896×512 → 1792×1024",
+    detail: "Dual-ANE 2x SR",
     meta: "896×512 → 1792×1024 · ANE 2x SR",
     labelZh: "1080p 高清",
+    detailZh: "双 ANE 神经超分",
     metaZh: "896×512 → 1792×1024 · 双 ANE 超分",
   },
   {
     id: "cinema_768p",
+    shortLabel: "768p",
+    shortLabelZh: "电影 768p",
     label: "Cinema 768p",
+    resolution: "1344×768",
+    detail: "Native · Dense detail",
     meta: "Native 1344×768 · Dense detail",
     labelZh: "电影原生 768p",
+    detailZh: "原生高细节",
     metaZh: "原生 1344×768 · 高细节",
   },
   {
     id: "uhd_2k",
+    shortLabel: "2K UHD",
+    shortLabelZh: "2K 超清",
     label: "UHD 2K",
+    resolution: "1344×768 → 2688×1536",
+    detail: "Maximum fidelity",
     meta: "1344×768 → 2688×1536 · Maximum",
     labelZh: "2K 超清",
+    detailZh: "最高画质 · 双 ANE 超分",
     metaZh: "1344×768 → 2688×1536 · 最高画质",
   },
 ];
+
+const DIAL_CX = 140;
+const DIAL_CY = 122;
+const DIAL_R = 86;
+const DIAL_START_DEG = -102;
+const DIAL_END_DEG = 102;
+
+function dialPolar(
+  degFromTop: number,
+  radius: number,
+): { x: number; y: number } {
+  const rad = ((degFromTop - 90) * Math.PI) / 180;
+  return {
+    x: DIAL_CX + radius * Math.cos(rad),
+    y: DIAL_CY + radius * Math.sin(rad),
+  };
+}
+
+function dialArcPath(startDeg: number, endDeg: number, radius: number): string {
+  const start = dialPolar(startDeg, radius);
+  const end = dialPolar(endDeg, radius);
+  const largeArc = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
+
+function DialGlyph() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3.2 11.8a5.8 5.8 0 1 1 9.6 0" />
+      <circle cx="8" cy="8.5" r="1.4" />
+      <path d="m9 7.5 2.4-2.4" />
+    </svg>
+  );
+}
 
 const DURATIONS = [5, 8, 10, 15] as const;
 
@@ -359,41 +433,6 @@ function writeStoredComposerPct(pct: number): void {
   }
 }
 
-const PROMPT_PRESETS = [
-  {
-    labelEn: "Starship Launch",
-    labelZh: "星舰发射",
-    promptEn:
-      "A giant stainless-steel Starship rocket ignites 33 Raptor engines on a coastal launchpad at dawn, billowing orange flames and glowing steam clouds rising into a deep blue sky, thunderous low-frequency rocket roar and crackling shockwaves, cinematic 35mm tracking shot.",
-    promptZh:
-      "黎明时分海岸发射台上，巨型不锈钢星舰点燃全部猛禽发动机，炽热橘红尾焰与翻涌白烟冲上深蓝天空，镜头仰拍缓慢推进，伴随震撼的低频火箭轰鸣与气流呼啸声，电影级 35mm 实拍质感。",
-  },
-  {
-    labelEn: "Ocean Sunset",
-    labelZh: "落日海岸",
-    promptEn:
-      "Golden sunset light reflecting across slow rolling ocean waves along a dark volcanic beach, gentle wind sweeping sea mist through the warm air, soft ambient surf and distant seagulls, serene cinematic wide shot.",
-    promptZh:
-      "金色夕阳洒在缓慢涌动的海浪与黑色火山岩沙滩上，轻柔海风卷起薄雾，柔和海浪拍岸声与远处海鸥鸣叫，宁静电影广角镜头。",
-  },
-  {
-    labelEn: "Cyberpunk Rain",
-    labelZh: "雨夜赛博街景",
-    promptEn:
-      "Rain-slicked neon alleyway in a futuristic East Asian metropolis at night, holographic kanji reflections shimmering in puddles as a lone figure walks past steaming street stalls, steady rain and distant synth hum, handheld anamorphic lens.",
-    promptZh:
-      "未来东亚都市的雨夜霓虹小巷，全息招牌倒映在积水中，行人撑伞走过热气腾腾的路边摊，细密雨声与低沉城市环境音交织，变形宽银幕手持镜头。",
-  },
-  {
-    labelEn: "Bamboo Rain",
-    labelZh: "竹林细雨",
-    promptEn:
-      "Morning mist drifting through a lush emerald bamboo forest after gentle spring rain, glistening water droplets falling from leaves in slow motion, crisp birdsong and soft rustling bamboo leaves, natural documentary cinematography.",
-    promptZh:
-      "春雨初歇的翠绿竹林间晨雾缭绕，晶莹水珠从竹叶缓缓滑落，清脆鸟鸣与微风拂过竹林的沙沙声，自然纪录片慢动作镜头。",
-  },
-] as const;
-
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -504,11 +543,15 @@ export function VideoStudioView({
     () => Math.floor(Math.random() * 900_000) + 1000,
   );
   const [advancedParamsOpen, setAdvancedParamsOpen] = useState(false);
+  const [settingsDialOpen, setSettingsDialOpen] = useState(false);
   const [composerPct, setComposerPct] = useState<number>(readStoredComposerPct);
   const [resizingSplit, setResizingSplit] = useState(false);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const composerScrollRef = useRef<HTMLDivElement | null>(null);
   const advancedPanelRef = useRef<HTMLDivElement | null>(null);
+  const dialPopoverRef = useRef<HTMLDivElement | null>(null);
+  const dialTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const headerModelPillRef = useRef<HTMLButtonElement | null>(null);
   const splitDragRef = useRef<{
     pointerId: number;
     left: number;
@@ -757,10 +800,89 @@ export function VideoStudioView({
   const [copied, setCopied] = useState(false);
   const [refineInput, setRefineInput] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [copilotHistoryOpen, setCopilotHistoryOpen] = useState(true);
+  const [copilotAttachments, setCopilotAttachments] = useState<
+    Array<{
+      id: string;
+      name: string;
+      size: number;
+      status: "uploading" | "ready" | "error";
+      media?: TurnMedia;
+      error?: string;
+    }>
+  >([]);
+  const copilotFileInputRef = useRef<HTMLInputElement | null>(null);
+  const copilotThreadRef = useRef<HTMLDivElement | null>(null);
   const txCounterRef = useRef(0);
 
   const abortRef = useRef<AbortController | null>(null);
   const urlsRef = useRef<Record<string, string>>({});
+
+  // Auto-scroll Octos Copilot conversation history as messages or tools arrive
+  useEffect(() => {
+    const el = copilotThreadRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [
+    studioAgent.messages.length,
+    studioAgent.streamingText,
+    studioAgent.activeTools.length,
+    copilotHistoryOpen,
+  ]);
+
+  const handleAddCopilotFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      const files = Array.from(fileList);
+      if (files.length === 0) return;
+      for (const file of files) {
+        const id = `vid_att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        setCopilotAttachments((prev) => [
+          ...prev,
+          { id, name: file.name, size: file.size, status: "uploading" },
+        ]);
+        try {
+          const uploaded = await studioAgent.uploadMedia(file);
+          setCopilotAttachments((prev) =>
+            prev.map((item) =>
+              item.id === id
+                ? { ...item, status: "ready", media: uploaded }
+                : item,
+            ),
+          );
+        } catch (err) {
+          setCopilotAttachments((prev) =>
+            prev.map((item) =>
+              item.id === id
+                ? {
+                    ...item,
+                    status: "error",
+                    error:
+                      err instanceof Error
+                        ? err.message
+                        : zh
+                          ? "上传失败"
+                          : "Upload failed",
+                  }
+                : item,
+            ),
+          );
+        }
+      }
+    },
+    [studioAgent, zh],
+  );
+
+  const applyAssistantTextToPrompt = useCallback((rawText: string) => {
+    const update = extractVideoPromptUpdate(rawText);
+    const nextContent = update?.prompt ?? extractVideoScenePrompt(rawText);
+    if (!nextContent) return;
+    setDraftTx((cur) =>
+      updateCommittedDraft(
+        cur,
+        { content: nextContent },
+        { cancelPending: true },
+      ),
+    );
+  }, []);
 
   const runVideoPromptDraft = useCallback(
     async (
@@ -777,8 +899,14 @@ export function VideoStudioView({
         audioModeOverride?: H3AudioMode;
         styleBlueprint?: { title: string; prompt: string };
         userTypedInstruction?: boolean;
+        interactionMode?: H3DirectorInteractionMode;
+        media?: readonly TurnMedia[];
+        displayLabel?: string;
       },
     ) => {
+      const mode: H3DirectorInteractionMode =
+        refineOpts?.interactionMode ??
+        (refineOpts?.userTypedInstruction ? "copilot" : "storyboard");
       const txId = `vid_tx_${++txCounterRef.current}`;
       setError(null);
       studioAgent.clearError();
@@ -791,7 +919,7 @@ export function VideoStudioView({
           ...(refineOpts?.stagedNoteContext !== undefined
             ? { nextNoteContext: refineOpts.stagedNoteContext }
             : {}),
-          clearBefore: !refineOpts?.currentScript,
+          clearBefore: mode === "storyboard" && !refineOpts?.currentScript,
         }),
       );
       const prev = refineOpts?.currentScript?.trim() || "";
@@ -816,14 +944,15 @@ export function VideoStudioView({
         studioAgent.permission.network === "deny"
           ? "Network access is BLOCKED by the user's permission mode. Do NOT call workflow_run, web_search, web_fetch, or external network tools; work strictly from the provided notes, prompt, and local workspace files."
           : useDeepResearch
-            ? 'Deep Research mode is ENABLED: follow the `deep-research` skill and make `workflow_run` (`driver: "web-tools"`, `workflow: "deep_research"`, `next: "continue"`) your FIRST web action to verify real-world visual/technical facts, then immediately write the structured MiniMax-H3 director prompt from those findings in this same turn.'
-            : "You have full Octos tools (workspace files, memory, deep-research workflow, web search). Only invoke tools when the user explicitly references workspace files/notes or asks to research real-world details; otherwise draft or refine the visual-and-audio prompt directly without calling tools.";
+            ? 'Deep Research mode is ENABLED: follow the `deep-research` skill and make `workflow_run` (`driver: "web-tools"`, `workflow: "deep_research"`, `next: "continue"`) your FIRST web action to verify real-world visual/technical facts before responding or writing the storyboard.'
+            : "You have full Octos tools (web_search, web_fetch, workflow_run deep-research, workspace read_file, memory). Whenever the user asks about real-world events, news, dates/years (e.g. what happened in 2026), factual details, or workspace files, PROACTIVELY call web_search / web_fetch / read_file first to ground your answer in real facts instead of guessing. Only skip tools for pure creative wording or camera adjustments that need no lookup.";
       const rawPrompt = buildH3DirectorPrompt({
         targetLang: resolvedLang,
         seconds: refineOpts?.secondsOverride ?? seconds,
         pacing: refineOpts?.pacingOverride ?? shotPacing,
         audioMode: refineOpts?.audioModeOverride ?? audioMode,
         networkPolicyInstruction,
+        interactionMode: mode,
         title: vidTitle,
         ...(prev ? { currentPrompt: prev } : {}),
         ...(sourceNotes.length > 0 ? { sourceNotes } : {}),
@@ -844,6 +973,7 @@ export function VideoStudioView({
         : rawPrompt;
       const outcome = await studioAgent.sendTurn({
         displayLabel:
+          refineOpts?.displayLabel ||
           refineOpts?.instruction?.trim() ||
           (refineOpts?.styleBlueprint
             ? zh
@@ -853,15 +983,60 @@ export function VideoStudioView({
               ? `生成「${vidTitle}」H3 分镜提示词`
               : `Draft H3 storyboard for "${vidTitle}"`),
         promptText: finalPromptText,
+        ...(refineOpts?.media && refineOpts.media.length > 0
+          ? { media: refineOpts.media }
+          : {}),
         onStreamDelta: (accumulated) => {
-          const live = extractVideoScenePrompt(accumulated);
-          if (live) {
-            setDraftTx((cur) => updateDraftTransactionPreview(cur, txId, live));
+          if (mode === "copilot") {
+            const partial = extractVideoPromptUpdate(accumulated, {
+              allowPartial: true,
+            });
+            if (partial?.prompt) {
+              setDraftTx((cur) =>
+                updateDraftTransactionPreview(cur, txId, partial.prompt),
+              );
+            }
+          } else {
+            const live = extractVideoScenePrompt(accumulated);
+            if (live) {
+              setDraftTx((cur) =>
+                updateDraftTransactionPreview(cur, txId, live),
+              );
+            }
           }
+        },
+        onResultSummary: (finalText) => {
+          const updated =
+            mode === "copilot"
+              ? (extractVideoPromptUpdate(finalText)?.prompt ?? null)
+              : extractVideoScenePrompt(finalText);
+          if (updated) {
+            return zh
+              ? `已更新分镜提示词（${updated.length} 字）`
+              : `Updated scene prompt (${updated.length} chars)`;
+          }
+          return undefined;
         },
       });
       if (outcome.status !== "completed" || !outcome.text) {
         setDraftTx((cur) => rollbackDraftTransaction(cur, txId));
+        return;
+      }
+      if (mode === "copilot") {
+        const parsed = extractVideoPromptUpdate(outcome.text);
+        if (parsed?.prompt) {
+          setDraftTx((cur) =>
+            commitDraftTransaction(cur, txId, {
+              content: parsed.prompt,
+              ...(refineOpts?.stagedTitle !== undefined
+                ? { title: refineOpts.stagedTitle }
+                : {}),
+            }),
+          );
+        } else {
+          // Pure conversational reply / research answer — keep the scene prompt box intact
+          setDraftTx((cur) => rollbackDraftTransaction(cur, txId));
+        }
         return;
       }
       const cleaned = extractVideoScenePrompt(outcome.text);
@@ -874,13 +1049,65 @@ export function VideoStudioView({
               : {}),
           }),
         );
-        if (refineOpts?.instruction) setRefineInput("");
       } else {
         setDraftTx((cur) => rollbackDraftTransaction(cur, txId));
       }
     },
     [audioMode, language, seconds, shotPacing, studioAgent, zh],
   );
+
+  const handleSubmitCopilot = useCallback(() => {
+    const text = refineInput.trim();
+    const readyMedia = copilotAttachments
+      .filter((a) => a.status === "ready" && a.media)
+      .map((a) => a.media!);
+    const stillUploading = copilotAttachments.some(
+      (a) => a.status === "uploading",
+    );
+    if (generating || drafting || stillUploading) return;
+    if (!text && readyMedia.length === 0) return;
+
+    const attachmentNames = copilotAttachments
+      .filter((a) => a.status === "ready")
+      .map((a) => a.name);
+    const instructionText =
+      text ||
+      (zh
+        ? `请结合附带文件（${attachmentNames.join("、")}）分析并帮我设计分镜思路。`
+        : `Analyze the attached file(s) (${attachmentNames.join(", ")}) and help design a storyboard.`);
+    const displayLabel =
+      attachmentNames.length > 0
+        ? `${instructionText} [${attachmentNames.join(", ")}]`
+        : instructionText;
+
+    setRefineInput("");
+    setCopilotAttachments([]);
+    setCopilotHistoryOpen(true);
+
+    void runVideoPromptDraft(
+      noteContext?.notes ?? [],
+      title.trim() || (zh ? "定制视频" : "Custom Video"),
+      "auto",
+      {
+        ...(prompt.trim() ? { currentScript: prompt } : {}),
+        instruction: instructionText,
+        displayLabel,
+        userTypedInstruction: true,
+        interactionMode: "copilot",
+        ...(readyMedia.length > 0 ? { media: readyMedia } : {}),
+      },
+    );
+  }, [
+    copilotAttachments,
+    drafting,
+    generating,
+    noteContext?.notes,
+    prompt,
+    refineInput,
+    runVideoPromptDraft,
+    title,
+    zh,
+  ]);
 
   const handleApplyLibraryDirect = useCallback(
     (template: H3PromptTemplate) => {
@@ -1290,19 +1517,90 @@ export function VideoStudioView({
     if (!advancedParamsOpen) return;
     const raf = window.requestAnimationFrame(() => {
       const panel = advancedPanelRef.current;
-      const scroller = composerScrollRef.current;
       if (panel) {
         panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-      if (scroller) {
-        scroller.scrollTo({
-          top: scroller.scrollHeight,
-          behavior: "smooth",
-        });
       }
     });
     return () => window.cancelAnimationFrame(raf);
   }, [advancedParamsOpen]);
+
+  useEffect(() => {
+    if (!settingsDialOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (
+        dialPopoverRef.current?.contains(target) ||
+        dialTriggerRef.current?.contains(target) ||
+        headerModelPillRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setSettingsDialOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setSettingsDialOpen(false);
+        dialTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [settingsDialOpen]);
+
+  const dialItems = useMemo(
+    () =>
+      isMagi
+        ? MAGI_PRESETS.map((opt) => ({
+            id: opt.id,
+            shortLabel: zh ? opt.labelZh : opt.labelEn,
+            title: zh ? opt.labelZh : opt.labelEn,
+            resolution: opt.upscaleAne
+              ? `${opt.resolution} → ANE 2x`
+              : `${opt.resolution} Native`,
+            detail: zh ? opt.metaZh : opt.metaEn,
+            active:
+              magiResolution === opt.resolution &&
+              magiUpscaleAne === opt.upscaleAne,
+            onSelect: () => {
+              setMagiResolution(opt.resolution);
+              setMagiUpscaleAne(opt.upscaleAne);
+            },
+          }))
+        : TIER_OPTIONS.map((opt) => ({
+            id: opt.id,
+            shortLabel: zh ? opt.shortLabelZh : opt.shortLabel,
+            title: zh ? opt.labelZh : opt.label,
+            resolution: opt.resolution,
+            detail: zh ? opt.detailZh : opt.detail,
+            active: tier === opt.id,
+            onSelect: () => setTier(opt.id),
+          })),
+    [isMagi, magiResolution, magiUpscaleAne, tier, zh],
+  );
+  const activeDialIndex = Math.max(
+    0,
+    dialItems.findIndex((item) => item.active),
+  );
+  const activeDialItem = dialItems[activeDialIndex] ?? dialItems[0]!;
+  const activeDialAngle =
+    DIAL_START_DEG +
+    (activeDialIndex / Math.max(1, dialItems.length - 1)) *
+      (DIAL_END_DEG - DIAL_START_DEG);
+  const dialTickAngles = useMemo(
+    () =>
+      Array.from({ length: 19 }, (_, idx) => {
+        const ratio = idx / 18;
+        return DIAL_START_DEG + ratio * (DIAL_END_DEG - DIAL_START_DEG);
+      }),
+    [],
+  );
+  const dialSummaryBadge = `${activeDialItem.shortLabel} · ${seconds}s`;
 
   return (
     <div className={styles.root} data-video-studio="root">
@@ -1347,13 +1645,22 @@ export function VideoStudioView({
               </button>
             ))}
           </div>
-          <span
+          <button
+            ref={headerModelPillRef}
+            type="button"
             className={styles.modelPill}
             data-video-active-model={videoModel}
+            data-tip={
+              zh
+                ? "点击调整视频引擎、画质拨盘与时长"
+                : "Click to adjust engine, quality dial & duration"
+            }
+            data-tip-side="bottom"
+            onClick={() => setSettingsDialOpen((open) => !open)}
           >
             <span className={styles.liveDot} aria-hidden="true" />
-            {isMagi ? "Magi-2" : "MiniMax-H3"} · OASP
-          </span>
+            {isMagi ? "Magi-2" : "MiniMax-H3"} · {dialSummaryBadge}
+          </button>
         </div>
       </header>
 
@@ -1372,61 +1679,16 @@ export function VideoStudioView({
           aria-label={zh ? "视频参数设置" : "Video generator controls"}
         >
           <div ref={composerScrollRef} className={styles.composerScroll}>
-            <div className={styles.field}>
-              <span className={styles.label}>
-                {zh
-                  ? "生成模型（OASP 统一网关）"
-                  : "Video Engine (OASP Gateway)"}
-              </span>
-              <div
-                className={styles.modelGrid}
-                role="radiogroup"
-                data-video-model-selector="true"
-              >
-                {VIDEO_MODELS.map((m) => {
-                  const online = availableModels.includes(m.id);
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={videoModel === m.id}
-                      data-video-model-option={m.id}
-                      className={`${styles.tierCard} ${videoModel === m.id ? styles.tierCardActive : ""}`}
-                      disabled={generating}
-                      onClick={() => selectVideoModel(m.id)}
-                    >
-                      <span className={styles.modelCardHead}>
-                        <span className={styles.tierTitle}>{m.label}</span>
-                        <span className={styles.modelBadge}>
-                          {online
-                            ? zh
-                              ? m.badgeZh
-                              : m.badgeEn
-                            : zh
-                              ? "未探测"
-                              : "Offline"}
-                        </span>
-                      </span>
-                      <span className={styles.tierMeta}>
-                        {zh ? m.metaZh : m.metaEn}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor={titleId} className={styles.label}>
-                {zh ? "标题（可选）" : "Title (optional)"}
-              </label>
+            <div className={styles.titleRow}>
               <input
                 id={titleId}
                 type="text"
-                className={styles.input}
+                aria-label={zh ? "标题（可选）" : "Title (optional)"}
+                className={styles.titleInput}
                 placeholder={
-                  zh ? "例如：黎明星舰发射" : "e.g. Starship Launch at Dawn"
+                  zh
+                    ? "视频标题（可选，例如：黎明星舰发射）"
+                    : "Video title (optional, e.g. Starship Launch at Dawn)"
                 }
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -1434,11 +1696,60 @@ export function VideoStudioView({
               />
             </div>
 
-            <div className={styles.field}>
+            <div className={`${styles.field} ${styles.promptField}`}>
               <div className={styles.fieldHead}>
-                <label htmlFor={promptId} className={styles.label}>
-                  {zh ? "画面与声音描述" : "Scene & audio prompt"}
-                </label>
+                <div className={styles.promptHeadLeft}>
+                  <label htmlFor={promptId} className={styles.label}>
+                    {zh ? "画面与声音描述" : "Scene & audio prompt"}
+                  </label>
+                  <button
+                    type="button"
+                    className={styles.libraryChip}
+                    data-h3-library-open="true"
+                    data-tip={
+                      zh
+                        ? "浏览 34 条精选风格与分镜模板，支持一键填入或套用风格改写"
+                        : "Browse 34 curated style & storyboard templates — insert or adapt with Octos"
+                    }
+                    data-tip-side="top"
+                    disabled={generating || drafting}
+                    onClick={() => setLibraryOpen(true)}
+                  >
+                    <BookOpenIcon size={11} />
+                    {zh ? "灵感库 (34)" : "Library (34)"}
+                  </button>
+                  {prompt.trim() ? (
+                    <button
+                      type="button"
+                      className={styles.directorExpandChip}
+                      data-video-h3-expand="true"
+                      data-tip={
+                        zh
+                          ? "按 MiniMax-H3 官方三段式（核心创意+分镜时间轴+声画约束）由 Octos 扩写当前提示词"
+                          : "Expand current prompt into an official MiniMax-H3 timestamped storyboard"
+                      }
+                      data-tip-side="top"
+                      disabled={generating || drafting}
+                      onClick={() =>
+                        void runVideoPromptDraft(
+                          noteContext?.notes ?? [],
+                          title.trim() ||
+                            (zh ? "H3 分镜短片" : "H3 Storyboard"),
+                          "auto",
+                          {
+                            currentScript: prompt,
+                            instruction: zh
+                              ? `请严格按 MiniMax-H3 官方分镜规范，将这段创意扩写为可直接生成的 ${seconds} 秒完整音画分镜提示词。`
+                              : `Expand this concept into a production-ready ${seconds}s MiniMax-H3 storyboard prompt following the official H3 spec.`,
+                          },
+                        )
+                      }
+                    >
+                      <SparkIcon size={11} />
+                      {zh ? "按 H3 规范扩写" : "H3 Rewrite"}
+                    </button>
+                  ) : null}
+                </div>
                 <span className={styles.charCount}>
                   {promptHistory.length > 0 ? (
                     <button
@@ -1598,112 +1909,40 @@ export function VideoStudioView({
                 onChange={(e) => setPrompt(e.target.value)}
                 disabled={generating || drafting}
               />
-              <div className={styles.presetRow}>
-                <button
-                  type="button"
-                  className={styles.libraryChip}
-                  data-h3-library-open="true"
-                  data-tip={
-                    zh
-                      ? "浏览 30 条精选 MiniMax-H3 官方与社区分镜模板，支持一键填入或套用风格改写"
-                      : "Browse 30 curated MiniMax-H3 templates — insert directly or adapt style with Octos"
-                  }
-                  data-tip-side="top"
-                  disabled={generating || drafting}
-                  onClick={() => setLibraryOpen(true)}
-                >
-                  <BookOpenIcon size={11} />
-                  {zh ? "H3 灵感库 (30)" : "H3 Library (30)"}
-                </button>
-                {prompt.trim() ? (
+              {noteContext ? (
+                <div className={styles.presetRow}>
                   <button
                     type="button"
-                    className={styles.directorExpandChip}
-                    data-video-h3-expand="true"
-                    data-tip={
-                      zh
-                        ? "按 MiniMax-H3 官方三段式（核心创意+分镜时间轴+声画约束）由 Octos 扩写当前提示词"
-                        : "Expand current prompt into an official MiniMax-H3 timestamped storyboard"
-                    }
-                    data-tip-side="top"
+                    className={styles.presetChip}
                     disabled={generating || drafting}
                     onClick={() =>
                       void runVideoPromptDraft(
-                        noteContext?.notes ?? [],
-                        title.trim() || (zh ? "H3 分镜短片" : "H3 Storyboard"),
-                        "auto",
-                        {
-                          currentScript: prompt,
-                          instruction: zh
-                            ? `请严格按 MiniMax-H3 官方分镜规范，将这段创意扩写为可直接生成的 ${seconds} 秒完整音画分镜提示词。`
-                            : `Expand this concept into a production-ready ${seconds}s MiniMax-H3 storyboard prompt following the official H3 spec.`,
-                        },
+                        noteContext.notes,
+                        title.trim() || noteContext.title,
+                        "chinese",
                       )
                     }
                   >
                     <SparkIcon size={11} />
-                    {zh ? "按 H3 规范扩写" : "H3 Rewrite"}
+                    {zh ? "中文分镜提示" : "Draft in Chinese"}
                   </button>
-                ) : null}
-                {noteContext ? (
-                  <>
-                    <button
-                      type="button"
-                      className={styles.presetChip}
-                      disabled={generating || drafting}
-                      onClick={() =>
-                        void runVideoPromptDraft(
-                          noteContext.notes,
-                          title.trim() || noteContext.title,
-                          "chinese",
-                        )
-                      }
-                    >
-                      <SparkIcon size={11} />
-                      {zh ? "中文分镜提示" : "Draft in Chinese"}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.presetChip}
-                      disabled={generating || drafting}
-                      onClick={() =>
-                        void runVideoPromptDraft(
-                          noteContext.notes,
-                          title.trim() || noteContext.title,
-                          "english",
-                        )
-                      }
-                    >
-                      <SparkIcon size={11} />
-                      {zh ? "英文分镜提示" : "Draft in English"}
-                    </button>
-                  </>
-                ) : null}
-                {PROMPT_PRESETS.map((preset) => (
                   <button
-                    key={preset.labelEn}
                     type="button"
                     className={styles.presetChip}
                     disabled={generating || drafting}
-                    onClick={() => {
-                      setDraftTx((cur) =>
-                        updateCommittedDraft(
-                          cur,
-                          {
-                            title: zh ? preset.labelZh : preset.labelEn,
-                            content: zh ? preset.promptZh : preset.promptEn,
-                            noteContext: null,
-                          },
-                          { cancelPending: true },
-                        ),
-                      );
-                    }}
+                    onClick={() =>
+                      void runVideoPromptDraft(
+                        noteContext.notes,
+                        title.trim() || noteContext.title,
+                        "english",
+                      )
+                    }
                   >
                     <SparkIcon size={11} />
-                    {zh ? preset.labelZh : preset.labelEn}
+                    {zh ? "英文分镜提示" : "Draft in English"}
                   </button>
-                ))}
-              </div>
+                </div>
+              ) : null}
               <div
                 className={styles.directorStrip}
                 data-video-director-controls="true"
@@ -1755,354 +1994,387 @@ export function VideoStudioView({
                   </div>
                 </div>
               </div>
-              <div className={styles.refineRow} data-video-finetune="root">
-                <input
-                  type="text"
-                  className={styles.refineInput}
-                  data-video-finetune-input="true"
-                  placeholder={
-                    prompt.trim()
-                      ? zh
-                        ? "告诉 Octos 微调分镜（支持读工作区报告/查资料，如：改为黄金时刻低角度慢推，增强风声和海浪声）"
-                        : 'Ask Octos to refine prompt (e.g. "Golden hour low-angle dolly-in, richer ocean surf")'
-                      : zh
-                        ? "输入简短想法或引用工作区文件，让 Octos 扩写为电影级音画分镜提示词…"
-                        : "Enter an idea or workspace reference for Octos to expand into a cinematic video+audio prompt…"
-                  }
-                  value={refineInput}
-                  disabled={generating || drafting}
-                  onChange={(e) => setRefineInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === "Enter" &&
-                      !e.nativeEvent.isComposing &&
-                      refineInput.trim()
-                    ) {
-                      e.preventDefault();
-                      void runVideoPromptDraft(
-                        noteContext?.notes ?? [],
-                        title.trim() || (zh ? "定制视频" : "Custom Video"),
-                        "auto",
-                        {
-                          ...(prompt.trim() ? { currentScript: prompt } : {}),
-                          instruction: refineInput.trim(),
-                          userTypedInstruction: true,
-                        },
-                      );
-                    }
-                  }}
-                />
-                {drafting ? (
-                  <button
-                    type="button"
-                    className={styles.refineBtn}
-                    disabled={studioAgent.interrupting}
-                    onClick={studioAgent.stop}
-                  >
-                    {studioAgent.interrupting
-                      ? zh
-                        ? "正在停止…"
-                        : "Stopping…"
-                      : zh
-                        ? `停止 (${draftElapsedSec}s)`
-                        : `Stop (${draftElapsedSec}s)`}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.refineBtn}
-                    data-video-finetune-send="true"
-                    disabled={generating || !refineInput.trim()}
-                    onClick={() =>
-                      void runVideoPromptDraft(
-                        noteContext?.notes ?? [],
-                        title.trim() || (zh ? "定制视频" : "Custom Video"),
-                        "auto",
-                        {
-                          ...(prompt.trim() ? { currentScript: prompt } : {}),
-                          instruction: refineInput.trim(),
-                          userTypedInstruction: true,
-                        },
-                      )
-                    }
-                  >
-                    <SparkIcon size={11} />
-                    {zh ? "Octos 优化" : "Refine"}
-                  </button>
-                )}
-              </div>
-              <StudioComposerToolbar
-                compact
-                language={language}
-                composerConfig={composerConfig}
-                effort={studioAgent.effort}
-                onEffortChange={studioAgent.setEffort}
-                permission={studioAgent.permission}
-                permissionBusy={studioAgent.permissionBusy}
-                permissionError={studioAgent.permissionError}
-                onPermissionSelect={(next) =>
-                  void studioAgent.selectPermission(next)
+              {/* Full Octos Video Copilot Composer with Conversation History, Tool Calls & File Attachments */}
+              <section
+                className={styles.copilotCard}
+                data-video-finetune="root"
+                aria-label={
+                  zh ? "Octos 视频导演助手对话" : "Octos Video Director Copilot"
                 }
-                deepResearch={studioAgent.deepResearch}
-                onDeepResearchChange={studioAgent.setDeepResearch}
-                disabled={generating || drafting}
-              />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.label}>
-                {isMagi
-                  ? zh
-                    ? "Magi-2 画质与超分"
-                    : "Magi-2 resolution & SR"
-                  : zh
-                    ? "画质档位"
-                    : "Resolution tier"}
-              </span>
-              {isMagi ? (
-                <div className={styles.tierGrid} role="radiogroup">
-                  {MAGI_PRESETS.map((opt) => {
-                    const activePreset =
-                      magiResolution === opt.resolution &&
-                      magiUpscaleAne === opt.upscaleAne;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={activePreset}
-                        data-magi-preset={opt.id}
-                        className={`${styles.tierCard} ${activePreset ? styles.tierCardActive : ""}`}
-                        disabled={generating}
-                        onClick={() => {
-                          setMagiResolution(opt.resolution);
-                          setMagiUpscaleAne(opt.upscaleAne);
-                        }}
-                      >
-                        <span className={styles.tierTitle}>
-                          {zh ? opt.labelZh : opt.labelEn}
-                        </span>
-                        <span className={styles.tierMeta}>
-                          {zh ? opt.metaZh : opt.metaEn}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className={styles.tierGrid} role="radiogroup">
-                  {TIER_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={tier === opt.id}
-                      className={`${styles.tierCard} ${tier === opt.id ? styles.tierCardActive : ""}`}
-                      disabled={generating}
-                      onClick={() => setTier(opt.id)}
-                    >
-                      <span className={styles.tierTitle}>
-                        {zh ? opt.labelZh : opt.label}
-                      </span>
-                      <span className={styles.tierMeta}>
-                        {zh ? opt.metaZh : opt.meta}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.label}>
-                {zh ? "视频时长" : "Duration"}
-              </span>
-              <div className={styles.pillGroup} role="radiogroup">
-                {(isMagi ? ([5, 8, 10] as const) : DURATIONS).map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    role="radio"
-                    aria-checked={seconds === sec}
-                    className={`${styles.pillBtn} ${seconds === sec ? styles.pillBtnActive : ""}`}
-                    disabled={generating}
-                    onClick={() => setSeconds(sec)}
-                  >
-                    {sec}s
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className={styles.advancedSection}>
-              <button
-                type="button"
-                className={`${styles.advancedToggle} ${advancedParamsOpen ? styles.advancedToggleOpen : ""}`}
-                data-video-advanced-toggle="true"
-                aria-expanded={advancedParamsOpen}
-                onClick={() => setAdvancedParamsOpen((open) => !open)}
               >
-                <span className={styles.advancedSummary}>
-                  {isMagi
-                    ? zh
-                      ? `高级参数 · ${srSummaryLabel} · #${seed}`
-                      : `Advanced · ${srSummaryLabel} · #${seed}`
-                    : zh
-                      ? `高级参数 · ${steps} 步 · ${srSummaryLabel} · #${seed}`
-                      : `Advanced · ${steps} steps · ${srSummaryLabel} · #${seed}`}
-                </span>
-                <span
-                  className={`${styles.advancedChevron} ${advancedParamsOpen ? styles.advancedChevronOpen : ""}`}
-                  aria-hidden="true"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                <div className={styles.copilotHead}>
+                  <span className={styles.copilotTitle}>
+                    <SparkIcon size={12} />
+                    <span>
+                      {zh
+                        ? "Octos 导演助手（多轮对话 · 联网与工具）"
+                        : "Octos Director Copilot (Chat · Web & Tools)"}
+                    </span>
+                    {studioAgent.messages.length > 0 ? (
+                      <span className={styles.copilotCount}>
+                        {studioAgent.messages.length}
+                      </span>
+                    ) : null}
+                  </span>
+                  <div className={styles.copilotHeadActions}>
+                    {studioAgent.messages.length > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          className={styles.copilotGhostBtn}
+                          onClick={() => setCopilotHistoryOpen((v) => !v)}
+                        >
+                          {copilotHistoryOpen
+                            ? zh
+                              ? "收起历史"
+                              : "Hide history"
+                            : zh
+                              ? `展开历史 (${studioAgent.messages.length})`
+                              : `Show history (${studioAgent.messages.length})`}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.copilotGhostBtn}
+                          disabled={drafting}
+                          onClick={() => {
+                            studioAgent.resetConversation();
+                            setCopilotAttachments([]);
+                          }}
+                        >
+                          {zh ? "新对话" : "New chat"}
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+
+                {copilotHistoryOpen &&
+                (studioAgent.messages.length > 0 ||
+                  drafting ||
+                  studioAgent.activeTools.length > 0) ? (
+                  <div
+                    ref={copilotThreadRef}
+                    className={styles.agentThread}
+                    data-video-agent-thread="true"
                   >
-                    <path d="M4 6l4 4 4-4" />
-                  </svg>
-                </span>
-              </button>
+                    {studioAgent.messages.map((msg) => {
+                      const parsed =
+                        msg.role === "assistant"
+                          ? extractVideoPromptUpdate(msg.text)
+                          : null;
+                      return (
+                        <div
+                          key={msg.id}
+                          className={
+                            msg.role === "user"
+                              ? styles.agentMsgUser
+                              : styles.agentMsgAssistant
+                          }
+                        >
+                          <span className={styles.agentMsgRole}>
+                            {msg.role === "user"
+                              ? zh
+                                ? "你"
+                                : "You"
+                              : "Octos"}
+                          </span>
+                          <div className={styles.agentMsgBody}>
+                            {msg.tools && msg.tools.length > 0 ? (
+                              <div className={styles.toolPills}>
+                                {msg.tools.map((tl) => (
+                                  <span key={tl.id} className={styles.toolPill}>
+                                    {tl.ok ? "✓" : "!"} {tl.name}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                            {msg.role === "assistant" && parsed ? (
+                              <>
+                                {parsed.commentary ? (
+                                  <p className={styles.agentMsgText}>
+                                    {parsed.commentary}
+                                  </p>
+                                ) : null}
+                                <div className={styles.agentMsgActionRow}>
+                                  <span className={styles.appliedTag}>
+                                    ✓{" "}
+                                    {msg.appliedSummary ||
+                                      (zh
+                                        ? "已生成分镜提示词"
+                                        : "Storyboard prompt ready")}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={styles.agentMiniAction}
+                                    disabled={generating || drafting}
+                                    onClick={() =>
+                                      applyAssistantTextToPrompt(msg.text)
+                                    }
+                                  >
+                                    {zh ? "填入分镜框" : "Apply to prompt"}
+                                  </button>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <p className={styles.agentMsgText}>
+                                  {msg.text}
+                                </p>
+                                {msg.role === "assistant" ? (
+                                  <div className={styles.agentMsgActionRow}>
+                                    <button
+                                      type="button"
+                                      className={styles.agentMiniAction}
+                                      disabled={generating || drafting}
+                                      onClick={() =>
+                                        void runVideoPromptDraft(
+                                          noteContext?.notes ?? [],
+                                          title.trim() ||
+                                            (zh ? "定制视频" : "Custom Video"),
+                                          "auto",
+                                          {
+                                            ...(prompt.trim()
+                                              ? { currentScript: prompt }
+                                              : {}),
+                                            instruction: zh
+                                              ? `请结合你刚才的回答与事实要点，直接写出完整的 ${seconds} 秒 MiniMax-H3 音画分镜提示词。`
+                                              : `Using your previous answer and verified facts, write the complete ${seconds}s MiniMax-H3 storyboard prompt.`,
+                                            interactionMode: "storyboard",
+                                          },
+                                        )
+                                      }
+                                    >
+                                      <SparkIcon size={10} />
+                                      {zh
+                                        ? "按此重写分镜"
+                                        : "Turn into storyboard"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={styles.agentMiniAction}
+                                      disabled={generating || drafting}
+                                      onClick={() =>
+                                        applyAssistantTextToPrompt(msg.text)
+                                      }
+                                    >
+                                      {zh ? "直接填入" : "Use directly"}
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
 
-              {advancedParamsOpen ? (
-                <div
-                  ref={advancedPanelRef}
-                  className={styles.advancedBody}
-                  data-video-advanced-panel="open"
-                >
-                  {isMagi ? (
-                    <div className={styles.paramGrid}>
-                      <div className={styles.field}>
-                        <label htmlFor={stepsId} className={styles.label}>
-                          {zh ? "插帧倍率 (interp_fps)" : "Frame Interpolation"}
-                        </label>
-                        <select
-                          id={stepsId}
-                          className={styles.select}
-                          value={magiInterpFps}
-                          disabled={generating}
-                          onChange={(e) =>
-                            setMagiInterpFps(Number(e.target.value))
-                          }
-                        >
-                          <option value={2}>
-                            {zh
-                              ? "2x 流畅插帧 (推荐)"
-                              : "2x Smooth (Recommended)"}
-                          </option>
-                          <option value={1}>
-                            {zh ? "1x 原生帧率" : "1x Native FPS"}
-                          </option>
-                        </select>
+                    {drafting ? (
+                      <div className={styles.agentMsgAssistant}>
+                        <span className={styles.agentMsgRole}>Octos</span>
+                        <div className={styles.agentMsgBody}>
+                          {studioAgent.activeTools.length > 0 ? (
+                            <div className={styles.toolPills}>
+                              {studioAgent.activeTools.map((tl) => (
+                                <span key={tl.id} className={styles.toolPill}>
+                                  {tl.done ? (tl.ok ? "✓" : "!") : "⋯"}{" "}
+                                  {tl.name}
+                                  {tl.progress ? ` · ${tl.progress}` : ""}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                          {studioAgent.streamingText ? (
+                            <p className={styles.agentMsgText}>
+                              {studioAgent.streamingText}
+                            </p>
+                          ) : (
+                            <span className={styles.copilotLiveHint}>
+                              {studioAgent.reasoningActive
+                                ? zh
+                                  ? `正在思考… ${draftElapsedSec}s`
+                                  : `Thinking… ${draftElapsedSec}s`
+                                : zh
+                                  ? `正在处理… ${draftElapsedSec}s`
+                                  : `Working… ${draftElapsedSec}s`}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className={styles.field}>
-                        <label htmlFor={srId} className={styles.label}>
-                          {zh ? "ANE 神经超分" : "ANE Upscale"}
-                        </label>
-                        <select
-                          id={srId}
-                          className={styles.select}
-                          value={magiUpscaleAne ? "on" : "off"}
-                          disabled={generating}
-                          onChange={(e) =>
-                            setMagiUpscaleAne(e.target.value === "on")
-                          }
-                        >
-                          <option value="on">
-                            {zh ? "开启 ANE 超分" : "Enabled"}
-                          </option>
-                          <option value="off">
-                            {zh ? "关闭（原生分辨率）" : "Off (Native)"}
-                          </option>
-                        </select>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className={styles.paramGrid}>
-                      <div className={styles.field}>
-                        <label htmlFor={stepsId} className={styles.label}>
-                          {zh ? "采样步数" : "Steps"}
-                        </label>
-                        <select
-                          id={stepsId}
-                          className={styles.select}
-                          value={steps}
-                          disabled={generating}
-                          onChange={(e) => setSteps(Number(e.target.value))}
-                        >
-                          <option value={2}>
-                            {zh ? "2 步 · 极速推荐" : "2 · Fastest"}
-                          </option>
-                          <option value={4}>
-                            {zh ? "4 步 · 精细纹理" : "4 · Crisp detail"}
-                          </option>
-                          <option value={8}>
-                            {zh ? "8 步 · 影院品质" : "8 · Cinema"}
-                          </option>
-                        </select>
-                      </div>
-                      <div className={styles.field}>
-                        <label htmlFor={srId} className={styles.label}>
-                          {zh ? "超分模式" : "Super-Resolution"}
-                        </label>
-                        <select
-                          id={srId}
-                          className={styles.select}
-                          value={srMode}
-                          disabled={generating}
-                          onChange={(e) =>
-                            setSrMode(e.target.value as VideoSrMode)
-                          }
-                        >
-                          <option value="ane">
-                            {zh ? "ANE 2x 神经超分" : "Dual-ANE 2x SR"}
-                          </option>
-                          <option value="metal">
-                            {zh ? "Metal 锐化超分" : "Metal Lanczos+CAS"}
-                          </option>
-                          <option value="none">
-                            {zh ? "关闭（原生输出）" : "Off (Native)"}
-                          </option>
-                        </select>
-                      </div>
-                    </div>
-                  )}
+                    ) : null}
+                  </div>
+                ) : null}
 
-                  <div className={styles.field}>
-                    <label htmlFor={seedId} className={styles.label}>
-                      {zh ? "随机种子" : "Seed"}
-                    </label>
-                    <div className={styles.seedRow}>
-                      <input
-                        id={seedId}
-                        type="number"
-                        className={styles.input}
-                        value={seed}
-                        disabled={generating}
-                        onChange={(e) =>
-                          setSeed(Math.max(0, Number(e.target.value)))
+                {copilotAttachments.length > 0 ? (
+                  <div className={styles.attachmentRow}>
+                    {copilotAttachments.map((att) => (
+                      <span
+                        key={att.id}
+                        className={`${styles.attachmentChip} ${
+                          att.status === "error" ? styles.attachmentChipErr : ""
+                        }`}
+                        title={att.error || att.name}
+                      >
+                        <span className={styles.attachmentName}>
+                          {att.status === "uploading"
+                            ? "⋯ "
+                            : att.status === "error"
+                              ? "! "
+                              : ""}
+                          {att.name}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.attachmentRemove}
+                          aria-label={
+                            zh ? `移除附件 ${att.name}` : `Remove ${att.name}`
+                          }
+                          onClick={() =>
+                            setCopilotAttachments((prev) =>
+                              prev.filter((item) => item.id !== att.id),
+                            )
+                          }
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className={styles.copilotInputWrap}>
+                  <textarea
+                    className={styles.copilotTextarea}
+                    data-video-finetune-input="true"
+                    rows={2}
+                    placeholder={
+                      zh
+                        ? "向 Octos 提问查资料、聊创意，或下达分镜修改指令（支持粘贴图片/附带文档 · Enter 发送，Shift+Enter 换行）"
+                        : "Ask Octos to research facts, brainstorm ideas, or refine shots (paste images or attach files · Enter to send)"
+                    }
+                    value={refineInput}
+                    disabled={generating || drafting}
+                    onChange={(e) => setRefineInput(e.target.value)}
+                    onPaste={(e) => {
+                      const items = e.clipboardData?.files;
+                      if (items && items.length > 0) {
+                        e.preventDefault();
+                        void handleAddCopilotFiles(items);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing
+                      ) {
+                        e.preventDefault();
+                        handleSubmitCopilot();
+                      }
+                    }}
+                  />
+                  <div className={styles.copilotBottomRow}>
+                    <div className={styles.copilotToolbarWrap}>
+                      <StudioComposerToolbar
+                        compact
+                        language={language}
+                        composerConfig={composerConfig}
+                        effort={studioAgent.effort}
+                        onEffortChange={studioAgent.setEffort}
+                        permission={studioAgent.permission}
+                        permissionBusy={studioAgent.permissionBusy}
+                        permissionError={studioAgent.permissionError}
+                        onPermissionSelect={(next) =>
+                          void studioAgent.selectPermission(next)
                         }
+                        deepResearch={studioAgent.deepResearch}
+                        onDeepResearchChange={studioAgent.setDeepResearch}
+                        disabled={generating || drafting}
+                      />
+                    </div>
+                    <div className={styles.copilotSendGroup}>
+                      <input
+                        ref={copilotFileInputRef}
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.md,.txt,.csv,.tsv,.json,.yaml,.yml,.html,.xml"
+                        className={styles.hiddenFileInput}
+                        onChange={(e) => {
+                          if (e.target.files && e.target.files.length > 0) {
+                            void handleAddCopilotFiles(e.target.files);
+                            e.target.value = "";
+                          }
+                        }}
                       />
                       <button
                         type="button"
-                        className={styles.seedBtn}
-                        disabled={generating}
-                        onClick={() =>
-                          setSeed(Math.floor(Math.random() * 900_000) + 1000)
+                        className={styles.attachBtn}
+                        data-video-attach-btn="true"
+                        disabled={generating || drafting}
+                        aria-label={
+                          zh
+                            ? "添加参考图片或文档"
+                            : "Attach images or documents"
                         }
+                        data-tip={
+                          zh
+                            ? "添加参考图、PDF 或 Markdown 文档给 Octos 分析"
+                            : "Attach reference images, PDF, or Markdown files"
+                        }
+                        data-tip-side="top"
+                        onClick={() => copilotFileInputRef.current?.click()}
                       >
-                        {zh ? "随机" : "Random"}
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                        >
+                          <path d="M8 3.2v9.6M3.2 8h9.6" />
+                        </svg>
                       </button>
+                      {drafting ? (
+                        <button
+                          type="button"
+                          className={styles.copilotStopBtn}
+                          disabled={studioAgent.interrupting}
+                          onClick={studioAgent.stop}
+                        >
+                          {studioAgent.interrupting
+                            ? zh
+                              ? "停止中…"
+                              : "Stopping…"
+                            : zh
+                              ? `停止 (${draftElapsedSec}s)`
+                              : `Stop (${draftElapsedSec}s)`}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className={styles.refineBtn}
+                          data-video-finetune-send="true"
+                          disabled={
+                            generating ||
+                            copilotAttachments.some(
+                              (a) => a.status === "uploading",
+                            ) ||
+                            (!refineInput.trim() &&
+                              !copilotAttachments.some(
+                                (a) => a.status === "ready",
+                              ))
+                          }
+                          onClick={handleSubmitCopilot}
+                        >
+                          <SparkIcon size={11} />
+                          {zh ? "发送给 Octos" : "Send"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
-              ) : null}
+              </section>
             </div>
           </div>
 
@@ -2110,7 +2382,455 @@ export function VideoStudioView({
             className={styles.composerFooter}
             data-video-studio-footer="true"
           >
+            {settingsDialOpen ? (
+              <div
+                ref={dialPopoverRef}
+                className={styles.dialPopover}
+                role="dialog"
+                aria-label={
+                  zh
+                    ? "画质、分辨率与时长拨盘"
+                    : "Quality, resolution & duration dial"
+                }
+                data-video-dial-popover="open"
+              >
+                <div className={styles.dialPopoverHeader}>
+                  <div
+                    className={styles.engineSegment}
+                    role="radiogroup"
+                    aria-label={zh ? "视频模型" : "Video engine"}
+                    data-video-model-selector="true"
+                  >
+                    {VIDEO_MODELS.map((m) => {
+                      const online = availableModels.includes(m.id);
+                      const activeModel = videoModel === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={activeModel}
+                          data-video-model-option={m.id}
+                          className={`${styles.engineSegBtn} ${activeModel ? styles.engineSegBtnActive : ""}`}
+                          disabled={generating}
+                          onClick={() => selectVideoModel(m.id)}
+                        >
+                          <span
+                            className={`${styles.engineDot} ${online ? styles.engineDotOnline : ""}`}
+                            aria-hidden="true"
+                          />
+                          <span>{m.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.dialCloseBtn}
+                    aria-label={zh ? "关闭参数拨盘" : "Close settings dial"}
+                    onClick={() => setSettingsDialOpen(false)}
+                  >
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                    >
+                      <path d="m4 4 8 8M12 4l-8 8" />
+                    </svg>
+                  </button>
+                </div>
+
+                {/* Precision Rotary Quality & Resolution Dial */}
+                <div
+                  className={styles.dialStage}
+                  role="radiogroup"
+                  aria-label={
+                    isMagi
+                      ? zh
+                        ? "Magi-2 画质与超分拨盘"
+                        : "Magi-2 quality dial"
+                      : zh
+                        ? "画质与分辨率拨盘"
+                        : "Resolution & quality dial"
+                  }
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (generating) return;
+                    if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      const next =
+                        dialItems[(activeDialIndex + 1) % dialItems.length];
+                      next?.onSelect();
+                    } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+                      e.preventDefault();
+                      const prev =
+                        dialItems[
+                          (activeDialIndex - 1 + dialItems.length) %
+                            dialItems.length
+                        ];
+                      prev?.onSelect();
+                    }
+                  }}
+                  onWheel={(e) => {
+                    if (generating) return;
+                    if (Math.abs(e.deltaY) < 4 && Math.abs(e.deltaX) < 4)
+                      return;
+                    e.preventDefault();
+                    const dir = e.deltaY + e.deltaX > 0 ? 1 : -1;
+                    const nextIdx = Math.min(
+                      dialItems.length - 1,
+                      Math.max(0, activeDialIndex + dir),
+                    );
+                    dialItems[nextIdx]?.onSelect();
+                  }}
+                >
+                  <svg
+                    className={styles.dialSvg}
+                    viewBox="0 0 280 156"
+                    aria-hidden="true"
+                  >
+                    {/* Outer calibrated ticks */}
+                    {dialTickAngles.map((ang, idx) => {
+                      const isMajor = idx % 6 === 0;
+                      const p1 = dialPolar(ang, DIAL_R + (isMajor ? 10 : 7));
+                      const p2 = dialPolar(ang, DIAL_R + 14);
+                      const isLit = ang <= activeDialAngle + 0.5;
+                      return (
+                        <line
+                          key={ang}
+                          x1={p1.x}
+                          y1={p1.y}
+                          x2={p2.x}
+                          y2={p2.y}
+                          className={`${styles.dialTick} ${isMajor ? styles.dialTickMajor : ""} ${isLit ? styles.dialTickLit : ""}`}
+                        />
+                      );
+                    })}
+
+                    {/* Base track arc */}
+                    <path
+                      d={dialArcPath(DIAL_START_DEG, DIAL_END_DEG, DIAL_R)}
+                      className={styles.dialTrack}
+                    />
+
+                    {/* Active illuminated arc */}
+                    {activeDialIndex > 0 ? (
+                      <path
+                        d={dialArcPath(DIAL_START_DEG, activeDialAngle, DIAL_R)}
+                        className={styles.dialProgress}
+                      />
+                    ) : null}
+
+                    {/* Detent markers & indicator needle */}
+                    {dialItems.map((item, idx) => {
+                      const angle =
+                        DIAL_START_DEG +
+                        (idx / Math.max(1, dialItems.length - 1)) *
+                          (DIAL_END_DEG - DIAL_START_DEG);
+                      const pt = dialPolar(angle, DIAL_R);
+                      const isSel = idx === activeDialIndex;
+                      return (
+                        <g
+                          key={item.id}
+                          className={styles.dialNodeGroup}
+                          onClick={() => !generating && item.onSelect()}
+                        >
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={16}
+                            fill="transparent"
+                          />
+                          {isSel ? (
+                            <circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={10}
+                              className={styles.dialKnobHalo}
+                            />
+                          ) : null}
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isSel ? 5.5 : 3.5}
+                            className={
+                              isSel ? styles.dialKnob : styles.dialDetent
+                            }
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  {/* Center HUD readout */}
+                  <div className={styles.dialReadout}>
+                    <span className={styles.dialTitle}>
+                      {activeDialItem.title}
+                    </span>
+                    <span className={styles.dialRes}>
+                      {activeDialItem.resolution}
+                    </span>
+                    <span className={styles.dialDetail}>
+                      {activeDialItem.detail}
+                    </span>
+                  </div>
+
+                  {/* Clickable detent pills aligned cleanly below arc */}
+                  <div className={styles.dialDetentRow}>
+                    {dialItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={item.active}
+                        data-magi-preset={isMagi ? item.id : undefined}
+                        data-video-tier-option={!isMagi ? item.id : undefined}
+                        className={`${styles.dialDetentBtn} ${item.active ? styles.dialDetentBtnActive : ""}`}
+                        disabled={generating}
+                        onClick={item.onSelect}
+                      >
+                        {item.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Duration tactile ruler */}
+                <div className={styles.dialDurationBlock}>
+                  <div className={styles.dialSubHead}>
+                    <span>{zh ? "视频时长" : "Duration"}</span>
+                    <span className={styles.dialDurationVal}>{seconds}s</span>
+                  </div>
+                  <div
+                    className={styles.durationRuler}
+                    role="radiogroup"
+                    aria-label={zh ? "视频时长" : "Duration"}
+                  >
+                    {(isMagi ? ([5, 8, 10] as const) : DURATIONS).map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        role="radio"
+                        aria-checked={seconds === sec}
+                        className={`${styles.rulerBtn} ${seconds === sec ? styles.rulerBtnActive : ""}`}
+                        disabled={generating}
+                        onClick={() => setSeconds(sec)}
+                      >
+                        <span className={styles.rulerTick} aria-hidden="true" />
+                        <span>{sec}s</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Compact collapsible advanced parameters inside popover */}
+                <div className={styles.advancedSection}>
+                  <button
+                    type="button"
+                    className={`${styles.advancedToggle} ${advancedParamsOpen ? styles.advancedToggleOpen : ""}`}
+                    data-video-advanced-toggle="true"
+                    aria-expanded={advancedParamsOpen}
+                    onClick={() => setAdvancedParamsOpen((open) => !open)}
+                  >
+                    <span className={styles.advancedSummary}>
+                      {isMagi
+                        ? zh
+                          ? `高级参数 · ${srSummaryLabel} · #${seed}`
+                          : `Advanced · ${srSummaryLabel} · #${seed}`
+                        : zh
+                          ? `高级参数 · ${steps} 步 · ${srSummaryLabel} · #${seed}`
+                          : `Advanced · ${steps} steps · ${srSummaryLabel} · #${seed}`}
+                    </span>
+                    <span
+                      className={`${styles.advancedChevron} ${advancedParamsOpen ? styles.advancedChevronOpen : ""}`}
+                      aria-hidden="true"
+                    >
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M4 6l4 4 4-4" />
+                      </svg>
+                    </span>
+                  </button>
+
+                  {advancedParamsOpen ? (
+                    <div
+                      ref={advancedPanelRef}
+                      className={styles.advancedBody}
+                      data-video-advanced-panel="open"
+                    >
+                      {isMagi ? (
+                        <div className={styles.paramGrid}>
+                          <div className={styles.field}>
+                            <label htmlFor={stepsId} className={styles.label}>
+                              {zh
+                                ? "插帧倍率 (interp_fps)"
+                                : "Frame Interpolation"}
+                            </label>
+                            <select
+                              id={stepsId}
+                              className={styles.select}
+                              value={magiInterpFps}
+                              disabled={generating}
+                              onChange={(e) =>
+                                setMagiInterpFps(Number(e.target.value))
+                              }
+                            >
+                              <option value={2}>
+                                {zh
+                                  ? "2x 流畅插帧 (推荐)"
+                                  : "2x Smooth (Recommended)"}
+                              </option>
+                              <option value={1}>
+                                {zh ? "1x 原生帧率" : "1x Native FPS"}
+                              </option>
+                            </select>
+                          </div>
+                          <div className={styles.field}>
+                            <label htmlFor={srId} className={styles.label}>
+                              {zh ? "ANE 神经超分" : "ANE Upscale"}
+                            </label>
+                            <select
+                              id={srId}
+                              className={styles.select}
+                              value={magiUpscaleAne ? "on" : "off"}
+                              disabled={generating}
+                              onChange={(e) =>
+                                setMagiUpscaleAne(e.target.value === "on")
+                              }
+                            >
+                              <option value="on">
+                                {zh ? "开启 ANE 超分" : "Enabled"}
+                              </option>
+                              <option value="off">
+                                {zh ? "关闭（原生分辨率）" : "Off (Native)"}
+                              </option>
+                            </select>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className={styles.paramGrid}>
+                          <div className={styles.field}>
+                            <label htmlFor={stepsId} className={styles.label}>
+                              {zh ? "采样步数" : "Steps"}
+                            </label>
+                            <select
+                              id={stepsId}
+                              className={styles.select}
+                              value={steps}
+                              disabled={generating}
+                              onChange={(e) => setSteps(Number(e.target.value))}
+                            >
+                              <option value={2}>
+                                {zh ? "2 步 · 极速推荐" : "2 · Fastest"}
+                              </option>
+                              <option value={4}>
+                                {zh ? "4 步 · 精细纹理" : "4 · Crisp detail"}
+                              </option>
+                              <option value={8}>
+                                {zh ? "8 步 · 影院品质" : "8 · Cinema"}
+                              </option>
+                            </select>
+                          </div>
+                          <div className={styles.field}>
+                            <label htmlFor={srId} className={styles.label}>
+                              {zh ? "超分模式" : "Super-Resolution"}
+                            </label>
+                            <select
+                              id={srId}
+                              className={styles.select}
+                              value={srMode}
+                              disabled={generating}
+                              onChange={(e) =>
+                                setSrMode(e.target.value as VideoSrMode)
+                              }
+                            >
+                              <option value="ane">
+                                {zh ? "ANE 2x 神经超分" : "Dual-ANE 2x SR"}
+                              </option>
+                              <option value="metal">
+                                {zh ? "Metal 锐化超分" : "Metal Lanczos+CAS"}
+                              </option>
+                              <option value="none">
+                                {zh ? "关闭（原生输出）" : "Off (Native)"}
+                              </option>
+                            </select>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className={styles.field}>
+                        <label htmlFor={seedId} className={styles.label}>
+                          {zh ? "随机种子" : "Seed"}
+                        </label>
+                        <div className={styles.seedRow}>
+                          <input
+                            id={seedId}
+                            type="number"
+                            className={styles.input}
+                            value={seed}
+                            disabled={generating}
+                            onChange={(e) =>
+                              setSeed(Math.max(0, Number(e.target.value)))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className={styles.seedBtn}
+                            disabled={generating}
+                            onClick={() =>
+                              setSeed(
+                                Math.floor(Math.random() * 900_000) + 1000,
+                              )
+                            }
+                          >
+                            {zh ? "随机" : "Random"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
             <div className={styles.submitRow}>
+              <button
+                ref={dialTriggerRef}
+                type="button"
+                className={`${styles.dialTriggerBtn} ${settingsDialOpen ? styles.dialTriggerBtnOpen : ""}`}
+                data-video-dial-trigger="true"
+                aria-expanded={settingsDialOpen}
+                aria-haspopup="dialog"
+                aria-label={
+                  zh
+                    ? `视频画质与时长设置（当前：${dialSummaryBadge}）`
+                    : `Video quality & duration settings (${dialSummaryBadge})`
+                }
+                data-tip={
+                  zh
+                    ? "点击展开画质分辨率拨盘、时长与模型设置"
+                    : "Open resolution dial, duration & model settings"
+                }
+                data-tip-side="top"
+                onClick={() => setSettingsDialOpen((open) => !open)}
+              >
+                <DialGlyph />
+                <span className={styles.dialTriggerText}>
+                  {dialSummaryBadge}
+                </span>
+              </button>
               <button
                 type="button"
                 className={styles.generateBtn}
