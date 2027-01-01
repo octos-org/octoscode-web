@@ -114,7 +114,8 @@ export function DiscoveryPage({
   const t = useUiText();
   const [entries, setEntries] = useState<DiscoveryEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [inventoryAttempt, setInventoryAttempt] = useState(0);
+  const [registryAttempt, setRegistryAttempt] = useState(0);
   const [skills, setSkills] = useState<InstalledSkill[]>([]);
   const [servers, setServers] = useState<RuntimeMcpServer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -127,12 +128,14 @@ export function DiscoveryPage({
   const [skillInstallingKey, setSkillInstallingKey] = useState<string | null>(
     null,
   );
-  const [skillInstallNotice, setSkillInstallNotice] = useState<string | null>(
-    null,
-  );
-  const [skillInstallError, setSkillInstallError] = useState<string | null>(
-    null,
-  );
+  const [skillInstallNotice, setSkillInstallNotice] = useState<{
+    key: string;
+    text: string;
+  } | null>(null);
+  const [skillInstallError, setSkillInstallError] = useState<{
+    key: string;
+    text: string;
+  } | null>(null);
   const [confirmRemoveSkill, setConfirmRemoveSkill] = useState<string | null>(
     null,
   );
@@ -143,7 +146,7 @@ export function DiscoveryPage({
   const skillUrlInput = useRef<HTMLInputElement>(null);
   const confirmSkillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const officialExt = useOfficialExtensions(client, () =>
-    setAttempt((n) => n + 1),
+    setInventoryAttempt((n) => n + 1),
   );
   useOutsideDismiss(popup === "add", addRoot, () => setPopup(null));
   useOutsideDismiss(popup === "filter", filterRoot, () => setPopup(null));
@@ -185,15 +188,16 @@ export function DiscoveryPage({
       });
       if (busyKey === "custom") setSkillUrl("");
       const names = installedList.map((s) => s.name).join(", ");
-      setSkillInstallNotice(
-        t("Installed {count} skill(s): {names}", {
+      setSkillInstallNotice({
+        key: busyKey,
+        text: t("Installed {count} skill(s): {names}", {
           count: installedList.length,
           names,
         }),
-      );
-      setAttempt((n) => n + 1);
+      });
+      setInventoryAttempt((n) => n + 1);
     } catch (reason) {
-      setSkillInstallError(errorMessage(reason));
+      setSkillInstallError({ key: busyKey, text: errorMessage(reason) });
     } finally {
       setSkillInstallingKey(null);
     }
@@ -211,10 +215,10 @@ export function DiscoveryPage({
         .skillCommands(profileId, capabilities)
         .then((commands) => commands.remove(skillName))
         .then(() => {
-          setAttempt((n) => n + 1);
+          setInventoryAttempt((n) => n + 1);
         })
         .catch((reason: unknown) => {
-          setSkillInstallError(errorMessage(reason));
+          setSkillInstallError({ key: "custom", text: errorMessage(reason) });
         })
         .finally(() => {
           setRemovingSkill(null);
@@ -287,7 +291,7 @@ export function DiscoveryPage({
     canViewConnectors,
     canViewSkills,
     refresh,
-    attempt,
+    inventoryAttempt,
   ]);
 
   useEffect(() => {
@@ -303,7 +307,7 @@ export function DiscoveryPage({
       },
     );
     return () => request.abort();
-  }, [attempt]);
+  }, [registryAttempt]);
 
   const term = query.trim().toLocaleLowerCase();
   const matches = (...values: (string | null | undefined)[]) =>
@@ -342,13 +346,43 @@ export function DiscoveryPage({
           matches(skill.name, skill.description, skill.sourceRepo),
         )
       : [];
+  const installedSkillNames = new Set(skills.map((skill) => skill.name));
+  const installedServerNames = new Set(
+    servers.flatMap((server) =>
+      [server.id, server.displayName ?? ""]
+        .map((v) => v.trim().toLocaleLowerCase())
+        .filter(Boolean),
+    ),
+  );
+  const entryInstallStatus = (entry: DiscoveryEntry) => {
+    if (entry.kind === "skill") {
+      if (entry.skills.length > 0) {
+        const count = entry.skills.filter((s) =>
+          installedSkillNames.has(s),
+        ).length;
+        return {
+          installed: count === entry.skills.length,
+          installedCount: count,
+          totalCount: entry.skills.length,
+        };
+      }
+      const has = installedSkillNames.has(entry.name);
+      return { installed: has, installedCount: has ? 1 : 0, totalCount: 1 };
+    }
+    if (entry.kind === "connector") {
+      const has = installedServerNames.has(entry.name.toLocaleLowerCase());
+      return { installed: has, installedCount: has ? 1 : 0, totalCount: 1 };
+    }
+    return { installed: false, installedCount: 0, totalCount: 0 };
+  };
   const reviewed =
     filter === "installed"
       ? []
       : (entries?.filter(
           (entry) =>
             entry.kind === group &&
-            matches(entry.name, entry.repo, entry.description),
+            !entryInstallStatus(entry).installed &&
+            matches(entry.name, entry.repo, entry.description, ...entry.skills),
         ) ?? []);
   const searchLabel =
     group === "skill" ? t("Search skills") : t("Search plugins");
@@ -640,12 +674,12 @@ export function DiscoveryPage({
                 </form>
                 {skillInstallNotice ? (
                   <p role="status" className={styles.skillNotice}>
-                    {skillInstallNotice}
+                    {skillInstallNotice.text}
                   </p>
                 ) : null}
-                {skillInstallError ? (
+                {skillInstallError?.key === "custom" ? (
                   <p role="alert" className={styles.skillError}>
-                    {skillInstallError}
+                    {skillInstallError.text}
                   </p>
                 ) : null}
               </section>
@@ -751,6 +785,7 @@ export function DiscoveryPage({
                   {reviewed.map((entry) => {
                     const target = entry.target;
                     const entryKey = entry.repo + "/" + entry.name;
+                    const entryStatus = entryInstallStatus(entry);
                     const directSkillInstall =
                       target.kind === "skill" && canDirectInstallSkill;
                     const available =
@@ -766,11 +801,25 @@ export function DiscoveryPage({
                             <strong>{entry.name}</strong>
                             <span>{entry.description}</span>
                           </span>
-                          <PlusIcon size={18} />
+                          {entryStatus.installedCount > 0 &&
+                          entryStatus.totalCount > 1 ? (
+                            <span className={styles.partialBadge}>
+                              {entryStatus.installedCount}/
+                              {entryStatus.totalCount}
+                            </span>
+                          ) : (
+                            <PlusIcon size={18} />
+                          )}
                         </summary>
                         <div className={styles.details}>
                           <p>{entry.description}</p>{" "}
                           <dl>
+                            {entry.skills.length > 0 ? (
+                              <>
+                                <dt>{t("Skills included")}</dt>
+                                <dd>{entry.skills.join(", ")}</dd>
+                              </>
+                            ) : null}
                             <dt>{t("Source")}</dt>
                             <dd>
                               {/^[\w.-]+\/[\w.-]+$/.test(entry.repo) ? (
@@ -851,6 +900,11 @@ export function DiscoveryPage({
                               )}
                             </p>
                           )}
+                          {skillInstallError?.key === entryKey ? (
+                            <p role="alert" className={styles.skillError}>
+                              {skillInstallError.text}
+                            </p>
+                          ) : null}
                         </div>
                       </details>
                     );
@@ -874,7 +928,13 @@ export function DiscoveryPage({
               )}
               {((failed && filter !== "installed") ||
                 (inventoryErrors.length > 0 && installed)) && (
-                <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInventoryAttempt((n) => n + 1);
+                    setRegistryAttempt((n) => n + 1);
+                  }}
+                >
                   {t("Try again")}
                 </button>
               )}
