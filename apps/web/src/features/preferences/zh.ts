@@ -2435,6 +2435,8 @@ const catalog: Readonly<Record<string, string>> = {
   "Redirect URI / Callback URL:": "回调地址（Redirect URI）：",
   "OAuth Client ID": "OAuth Client ID",
   "OAuth Client Secret (optional)": "OAuth Client Secret（可选）",
+  "OAuth Client Secret (required for Web app)":
+    "OAuth Client Secret（Google Web 应用必填）",
   "This provider requires an OAuth Client ID (e.g. Google / GitHub).":
     "该服务需要填写 OAuth Client ID（如 Google / GitHub）。",
   "Sign in to authorize tool calls for this connector.":
