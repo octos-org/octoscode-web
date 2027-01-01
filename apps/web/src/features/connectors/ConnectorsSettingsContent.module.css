@@ -111,6 +111,64 @@
   background: var(--dsw-alias-bg-layer-1);
 }
 
+.inlineEditor {
+  display: grid;
+  gap: var(--dsw-space-3);
+  margin-top: var(--dsw-space-3);
+  padding: var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.inlineEditor h3,
+.inlineEditor p {
+  margin: 0;
+}
+
+.inlineEditor h3 {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.oauthClientBox {
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  padding: var(--dsw-space-2) var(--dsw-space-3);
+  background: var(--dsw-alias-bg-layer-1);
+  font-size: 0.78rem;
+}
+
+.oauthClientBox summary {
+  cursor: pointer;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+}
+
+.oauthClientFields {
+  display: grid;
+  gap: var(--dsw-space-2);
+  margin-top: var(--dsw-space-2);
+}
+
+.inlineMiniBtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+}
+
+.inlineMiniBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 .editor h3,
 .editor p,
 .confirm p {
