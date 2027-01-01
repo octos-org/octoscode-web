@@ -12,9 +12,11 @@ import type {
 } from "@octos-org/octospace-client/protocol";
 import {
   supportsMcpConnectorManagement,
+  supportsMcpConnectorTest,
   supportsChatConnectorConsent,
   supportsMcpOAuth,
   type McpConnectorMutation,
+  type McpConnectorTestResult,
   type McpStdioAllowlistEntry,
   type RuntimeMcp,
   type RuntimeMcpServer,
@@ -158,6 +160,79 @@ function ConnectorError({
   );
 }
 
+function ConnectorTestBanner({
+  result,
+  unsaved,
+  onDismiss,
+}: {
+  result: McpConnectorTestResult;
+  unsaved?: boolean;
+  onDismiss: () => void;
+}) {
+  const t = useUiText();
+  const toneClass =
+    result.state === "connected"
+      ? local.testOk
+      : result.state === "auth_required"
+        ? local.testWarn
+        : local.testError;
+  const headline =
+    result.state === "connected"
+      ? t("Connection OK · {count} tools · {ms} ms", {
+          count: result.toolCount,
+          ms: result.latencyMs,
+        })
+      : result.state === "auth_required"
+        ? unsaved
+          ? t(
+              "Endpoint reachable, OAuth sign-in required (save then click Sign in) · {ms} ms",
+              { ms: result.latencyMs },
+            )
+          : t("Endpoint reachable, OAuth sign-in required · {ms} ms", {
+              ms: result.latencyMs,
+            })
+        : t("Connection test failed · {ms} ms", { ms: result.latencyMs });
+  return (
+    <div
+      className={`${local.testResult} ${toneClass}`}
+      role={result.state === "error" ? "alert" : "status"}
+      data-test-state={result.state}
+    >
+      <div className={local.testHeader}>
+        <strong>{headline}</strong>
+        <button
+          type="button"
+          className={local.testDismiss}
+          aria-label={t("Dismiss")}
+          onClick={onDismiss}
+        >
+          ×
+        </button>
+      </div>
+      {result.error && result.state !== "connected" ? (
+        <p className={local.testMeta}>{result.error.slice(0, 400)}</p>
+      ) : null}
+      {result.tools.length > 0 ? (
+        <details>
+          <summary>
+            {t("Discovered tools ({count})", { count: result.tools.length })}
+          </summary>
+          <ul className={local.testTools}>
+            {result.tools.slice(0, 20).map((tool) => (
+              <li key={tool}>{tool}</li>
+            ))}
+            {result.tools.length > 20 ? (
+              <li>
+                {t("… and {count} more", { count: result.tools.length - 20 })}
+              </li>
+            ) : null}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
 function savedConnectorText(
   row: SavedConnector,
   t: ReturnType<typeof useUiText>,
@@ -191,6 +266,12 @@ export function ConnectorsSettingsContent({
   const [editor, setEditor] = useState<Editor | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [editorTest, setEditorTest] = useState<McpConnectorTestResult | null>(
+    null,
+  );
+  const [rowTests, setRowTests] = useState<
+    Record<string, McpConnectorTestResult>
+  >({});
   const [saved, setSaved] = useState(() =>
     readSavedConnectors(client, profileId),
   );
@@ -200,6 +281,8 @@ export function ConnectorsSettingsContent({
   const extensionsId = useId();
   const chatConsent = chatMode && supportsChatConnectorConsent(capabilities);
   const managementAvailable = supportsMcpConnectorManagement(capabilities);
+  const draftTestAvailable =
+    managementAvailable && supportsMcpConnectorTest(capabilities);
   // A server with the T-0056 facts says up front whether this access may
   // manage; an older one is only learned from a refused mutation.
   const serverDenied = state?.management?.canManage === false;
@@ -322,6 +405,8 @@ export function ConnectorsSettingsContent({
     setLoading(true);
     setManageDenied(false);
     setEditor(null);
+    setEditorTest(null);
+    setRowTests({});
     setConfirmDelete(null);
     setBusy(null);
     setRestartNotice(null);
@@ -476,6 +561,112 @@ export function ConnectorsSettingsContent({
     }
   }
 
+  async function testEditorConnection() {
+    if (!editor || editor.transport !== "http" || busy || refreshing) return;
+    const url = editor.url.trim();
+    if (editor.mode === "add" && !validConnectorUrl(url)) {
+      setError(t("Enter a valid HTTP(S) URL without embedded credentials."));
+      setErrorDetail(null);
+      return;
+    }
+    if (url && !validConnectorUrl(url)) {
+      setError(t("Enter a valid HTTP(S) URL without embedded credentials."));
+      setErrorDetail(null);
+      return;
+    }
+    const headers = buildEditorHeaders(editor, t);
+    if ("error" in headers) {
+      setError(headers.error);
+      setErrorDetail(null);
+      return;
+    }
+    const connectorId =
+      editor.mode === "edit" ? editor.connectorId : undefined;
+    const server = connectorId
+      ? state?.servers.find((row) => row.id === connectorId)
+      : undefined;
+    const savedRow = connectorId
+      ? saved.find((row) => row.id === connectorId)
+      : undefined;
+    const effectiveUrl =
+      url ||
+      (editor.mode === "edit" && (headers.headers || editor.clearAuth)
+        ? (server?.url ?? savedRow?.url ?? "")
+        : "");
+    const ticket = ++generation.current;
+    setBusy("test:editor");
+    setError(null);
+    setErrorDetail(null);
+    setEditorTest(null);
+    try {
+      const commands = await client.inventoryCommands(
+        sessionId,
+        profileId,
+        capabilities,
+      );
+      const result = await commands.testConnector({
+        ...(connectorId ? { connectorId } : {}),
+        ...(effectiveUrl ? { url: effectiveUrl } : {}),
+        ...(headers.headers ? { headers: headers.headers } : {}),
+        ...(editor.clearAuth ? { clearHeaders: true } : {}),
+      });
+      if (ticket !== generation.current) return;
+      setEditorTest(result);
+    } catch (reason) {
+      if (ticket !== generation.current) return;
+      setEditorTest({
+        ok: false,
+        state: "error",
+        latencyMs: 0,
+        toolCount: 0,
+        tools: [],
+        error: errorMessage(reason).slice(0, 512),
+      });
+    } finally {
+      if (ticket === generation.current) setBusy(null);
+    }
+  }
+
+  async function testSavedRow(server: RuntimeMcpServer) {
+    if (busy || refreshing || managementDisabled) return;
+    const ticket = ++generation.current;
+    setBusy(`test:${server.id}`);
+    setError(null);
+    setErrorDetail(null);
+    try {
+      const commands = await client.inventoryCommands(
+        sessionId,
+        profileId,
+        capabilities,
+      );
+      const result = await commands.testConnector({ connectorId: server.id });
+      if (ticket !== generation.current) return;
+      setRowTests((prev) => ({ ...prev, [server.id]: result }));
+      if (server.enabled) {
+        const refreshed = await commands.mcp();
+        if (ticket === generation.current) {
+          setState(refreshed);
+          updateSaved((rows) => withoutListed(rows, refreshed.servers), true);
+        }
+      }
+    } catch (reason) {
+      if (ticket !== generation.current) return;
+      setRowTests((prev) => ({
+        ...prev,
+        [server.id]: {
+          ok: false,
+          state: "error",
+          latencyMs: 0,
+          toolCount: 0,
+          tools: [],
+          error: errorMessage(reason).slice(0, 512),
+        },
+      }));
+    } finally {
+      if (ticket === generation.current) setBusy(null);
+    }
+  }
+
   function saveEditor() {
     if (!editor || busy || refreshing) return;
     const name = editor.name.trim();
@@ -571,6 +762,7 @@ export function ConnectorsSettingsContent({
   ) {
     setError(null);
     setErrorDetail(null);
+    setEditorTest(null);
     setConfirmDelete(null);
     setEditor({
       mode: "edit",
@@ -588,7 +780,10 @@ export function ConnectorsSettingsContent({
     });
   }
 
-  const formBusy = busy === "add" || busy?.startsWith("edit:") === true;
+  const formBusy =
+    busy === "add" ||
+    busy === "test:editor" ||
+    busy?.startsWith("edit:") === true;
   const managementLocked = managementDisabled || Boolean(busy) || refreshing;
   return (
     <div
@@ -804,13 +999,14 @@ export function ConnectorsSettingsContent({
                   disabled={formBusy || managementDisabled || refreshing}
                   placeholder="https://example.com/mcp"
                   autoComplete="off"
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setEditorTest(null);
                     setEditor((current) =>
                       current
                         ? { ...current, url: event.target.value }
                         : current,
-                    )
-                  }
+                    );
+                  }}
                 />
                 {editor.mode === "edit" ? (
                   <small>{t("Leave blank to keep the current URL.")}</small>
@@ -823,6 +1019,7 @@ export function ConnectorsSettingsContent({
                   disabled={formBusy || managementDisabled || refreshing}
                   onChange={(event) => {
                     const nextMode = event.target.value as HttpAuthMode;
+                    setEditorTest(null);
                     setEditor((current) =>
                       current
                         ? { ...current, authMode: nextMode, clearAuth: false }
@@ -853,13 +1050,14 @@ export function ConnectorsSettingsContent({
                     disabled={formBusy || managementDisabled || refreshing}
                     placeholder="ghp_… / Bearer token"
                     autoComplete="new-password"
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      setEditorTest(null);
                       setEditor((current) =>
                         current
                           ? { ...current, bearerToken: event.target.value }
                           : current,
-                      )
-                    }
+                      );
+                    }}
                   />
                 </label>
               ) : null}
@@ -873,13 +1071,14 @@ export function ConnectorsSettingsContent({
                       disabled={formBusy || managementDisabled || refreshing}
                       placeholder="X-API-Key"
                       autoComplete="off"
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        setEditorTest(null);
                         setEditor((current) =>
                           current
                             ? { ...current, headerName: event.target.value }
                             : current,
-                        )
-                      }
+                        );
+                      }}
                     />
                   </label>
                   <label className={local.field}>
@@ -890,13 +1089,14 @@ export function ConnectorsSettingsContent({
                       disabled={formBusy || managementDisabled || refreshing}
                       placeholder="••••••"
                       autoComplete="new-password"
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        setEditorTest(null);
                         setEditor((current) =>
                           current
                             ? { ...current, headerValue: event.target.value }
                             : current,
-                        )
-                      }
+                        );
+                      }}
                     />
                   </label>
                 </div>
@@ -920,18 +1120,41 @@ export function ConnectorsSettingsContent({
               ) : null}
             </>
           ) : null}
+          {editorTest ? (
+            <ConnectorTestBanner
+              result={editorTest}
+              unsaved={editor.mode === "add"}
+              onDismiss={() => setEditorTest(null)}
+            />
+          ) : null}
           <div className={local.actions}>
+            {editor.transport === "http" && draftTestAvailable ? (
+              <button
+                type="button"
+                disabled={formBusy || managementDisabled || refreshing}
+                onClick={() => void testEditorConnection()}
+              >
+                {busy === "test:editor"
+                  ? t("Testing…")
+                  : t("Test connection")}
+              </button>
+            ) : null}
             <button
               type="submit"
               className={local.primary}
               disabled={formBusy || managementDisabled || refreshing}
             >
-              {formBusy ? t("Saving…") : t("Save connector")}
+              {busy === "add" || busy?.startsWith("edit:")
+                ? t("Saving…")
+                : t("Save connector")}
             </button>
             <button
               type="button"
               disabled={formBusy}
-              onClick={() => setEditor(null)}
+              onClick={() => {
+                setEditor(null);
+                setEditorTest(null);
+              }}
             >
               {t("Cancel")}
             </button>
@@ -1080,8 +1303,31 @@ export function ConnectorsSettingsContent({
                       </ul>
                     </details>
                   ) : null}
+                  {rowTests[server.id] ? (
+                    <ConnectorTestBanner
+                      result={rowTests[server.id]!}
+                      onDismiss={() =>
+                        setRowTests((prev) => {
+                          const next = { ...prev };
+                          delete next[server.id];
+                          return next;
+                        })
+                      }
+                    />
+                  ) : null}
                   {managementAvailable ? (
                     <div className={local.actions}>
+                      <button
+                        type="button"
+                        disabled={
+                          managementDisabled || Boolean(busy) || refreshing
+                        }
+                        onClick={() => void testSavedRow(server)}
+                      >
+                        {busy === `test:${server.id}`
+                          ? t("Testing…")
+                          : t("Test connection")}
+                      </button>
                       <button
                         type="button"
                         disabled={

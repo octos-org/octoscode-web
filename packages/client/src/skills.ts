@@ -13,6 +13,8 @@ export interface InstalledSkill {
   sourceCommit: string | null;
   reviewedAt: string | null;
   artifactSha256: string | null;
+  /** Local file path when returned by v3-slim `skill/list`. */
+  path?: string | null;
 }
 export interface SkillBinaryProof {
   url: string;
@@ -124,6 +126,7 @@ export function parseInstalledSkills(
         sourceCommit: null,
         reviewedAt: null,
         artifactSha256: null,
+        path: text(row.path) ? row.path : null,
       });
     }
     return result;
@@ -259,6 +262,7 @@ export function createSkillCommands(
       !(
         profileId === "" &&
         (method === APPUI_SKILL_METHODS.SLIM_LIST ||
+          method === APPUI_SKILL_METHODS.SLIM_READ ||
           method === APPUI_SKILL_METHODS.SLIM_INSTALL)
       )
     )
@@ -281,6 +285,18 @@ export function createSkillCommands(
       const parsed = parseInstalledSkills(value, profileId);
       if (!parsed) throw new Error("Invalid or wrong-profile installed skills");
       return parsed;
+    },
+    async readContent(path: string): Promise<string> {
+      available(APPUI_SKILL_METHODS.SLIM_READ);
+      const trimmed = path.trim();
+      if (!trimmed) throw new Error("A skill path is required");
+      const value = await client.request(APPUI_SKILL_METHODS.SLIM_READ, {
+        path: trimmed,
+      });
+      if (!isRecord(value) || typeof value.content !== "string") {
+        throw new Error("Invalid skill content response");
+      }
+      return value.content;
     },
     async search(query: string): Promise<SkillRegistrySearch> {
       available(APPUI_SKILL_METHODS.SEARCH);

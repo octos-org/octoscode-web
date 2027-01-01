@@ -36,6 +36,12 @@ import {
   OfficialExtensionsSection,
   useOfficialExtensions,
 } from "./OfficialExtensionsSection.tsx";
+import {
+  classifySkillFeature,
+  groupSkillsByFeature,
+  SKILL_FEATURES,
+  type SkillFeatureId,
+} from "./skill-categories.ts";
 import styles from "./DiscoveryPage.module.css";
 
 const ImChannelsSection = lazy(() =>
@@ -140,11 +146,27 @@ export function DiscoveryPage({
     null,
   );
   const [removingSkill, setRemovingSkill] = useState<string | null>(null);
+  const [skillFeatureFilter, setSkillFeatureFilter] = useState<
+    SkillFeatureId | "all"
+  >("all");
+  const [skillViewMode, setSkillViewMode] = useState<"grouped" | "flat">(
+    "grouped",
+  );
+  const [confirmRemoveGroup, setConfirmRemoveGroup] =
+    useState<SkillFeatureId | null>(null);
+  const [removingGroup, setRemovingGroup] = useState<SkillFeatureId | null>(
+    null,
+  );
+  const [skillContentMap, setSkillContentMap] = useState<
+    Record<string, { open: boolean; loading: boolean; content?: string; error?: string }>
+  >({});
+  const [copiedSkill, setCopiedSkill] = useState<string | null>(null);
   const addRoot = useRef<HTMLDivElement>(null);
   const filterRoot = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const skillUrlInput = useRef<HTMLInputElement>(null);
   const confirmSkillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const confirmGroupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const officialExt = useOfficialExtensions(client, () =>
     setInventoryAttempt((n) => n + 1),
   );
@@ -155,6 +177,11 @@ export function DiscoveryPage({
     client &&
     capabilities &&
     supportsMethod(capabilities, APPUI_SKILL_METHODS.SLIM_INSTALL),
+  );
+  const canReadSkillContent = Boolean(
+    client &&
+    capabilities &&
+    supportsMethod(capabilities, APPUI_SKILL_METHODS.SLIM_READ),
   );
   const canDirectRemoveSkill = Boolean(
     client &&
@@ -168,6 +195,7 @@ export function DiscoveryPage({
     heading.current?.focus();
     return () => {
       if (confirmSkillTimer.current) clearTimeout(confirmSkillTimer.current);
+      if (confirmGroupTimer.current) clearTimeout(confirmGroupTimer.current);
     };
   }, []);
 
@@ -231,6 +259,111 @@ export function DiscoveryPage({
         current === skillName ? null : current,
       );
     }, 4000);
+  };
+
+  const armRemoveGroup = (
+    featureId: SkillFeatureId,
+    groupSkills: readonly InstalledSkill[],
+  ) => {
+    if (!client || !capabilities || groupSkills.length === 0) return;
+    if (confirmGroupTimer.current) clearTimeout(confirmGroupTimer.current);
+    if (confirmRemoveGroup === featureId) {
+      setConfirmRemoveGroup(null);
+      setRemovingGroup(featureId);
+      setSkillInstallError(null);
+      setSkillInstallNotice(null);
+      void client
+        .skillCommands(profileId, capabilities)
+        .then(async (commands) => {
+          const removed: string[] = [];
+          const errors: string[] = [];
+          for (const s of groupSkills) {
+            try {
+              await commands.remove(s.name);
+              removed.push(s.name);
+            } catch (reason: unknown) {
+              errors.push(`${s.name}: ${errorMessage(reason)}`);
+            }
+          }
+          if (removed.length > 0) {
+            setSkillInstallNotice({
+              key: "custom",
+              text: t("Removed {count} skill(s)", { count: removed.length }),
+            });
+            setInventoryAttempt((n) => n + 1);
+          }
+          if (errors.length > 0) {
+            setSkillInstallError({
+              key: "custom",
+              text: errors.slice(0, 3).join("; "),
+            });
+          }
+        })
+        .catch((reason: unknown) => {
+          setSkillInstallError({ key: "custom", text: errorMessage(reason) });
+        })
+        .finally(() => {
+          setRemovingGroup(null);
+        });
+      return;
+    }
+    setConfirmRemoveGroup(featureId);
+    confirmGroupTimer.current = setTimeout(() => {
+      setConfirmRemoveGroup((current) =>
+        current === featureId ? null : current,
+      );
+    }, 4500);
+  };
+
+  const toggleSkillContent = (skill: InstalledSkill) => {
+    if (!client || !capabilities || !skill.path) return;
+    const existing = skillContentMap[skill.name];
+    if (existing?.open) {
+      setSkillContentMap((prev) => ({
+        ...prev,
+        [skill.name]: { ...existing, open: false },
+      }));
+      return;
+    }
+    if (existing?.content !== undefined) {
+      setSkillContentMap((prev) => ({
+        ...prev,
+        [skill.name]: { ...existing, open: true },
+      }));
+      return;
+    }
+    setSkillContentMap((prev) => ({
+      ...prev,
+      [skill.name]: { open: true, loading: true },
+    }));
+    void client
+      .skillCommands(profileId, capabilities)
+      .then((commands) => commands.readContent(skill.path!))
+      .then((content) => {
+        setSkillContentMap((prev) => ({
+          ...prev,
+          [skill.name]: { open: true, loading: false, content },
+        }));
+      })
+      .catch((reason: unknown) => {
+        setSkillContentMap((prev) => ({
+          ...prev,
+          [skill.name]: {
+            open: true,
+            loading: false,
+            error: errorMessage(reason),
+          },
+        }));
+      });
+  };
+
+  const copySkillContent = (skillName: string, content: string) => {
+    void navigator.clipboard?.writeText(content).then(() => {
+      setCopiedSkill(skillName);
+      setTimeout(() => {
+        setCopiedSkill((cur) => (cur === skillName ? null : cur));
+      }, 1800);
+    });
   };
 
   // A remote registry outage must not hide the active profile's installations.
@@ -340,12 +473,38 @@ export function DiscoveryPage({
           return true;
         })
       : [];
+  const skillCategoryCtx = {
+    extensions: officialExt.extensions,
+    registryEntries: entries,
+  };
   const visibleSkills =
     installed && showSkills && canViewSkills
-      ? skills.filter((skill) =>
-          matches(skill.name, skill.description, skill.sourceRepo),
-        )
+      ? skills.filter((skill) => {
+          const featureId = classifySkillFeature(skill, skillCategoryCtx);
+          const featureMeta = SKILL_FEATURES.find((f) => f.id === featureId);
+          return matches(
+            skill.name,
+            skill.description,
+            skill.sourceRepo,
+            featureMeta?.label,
+            featureMeta ? t(featureMeta.label) : undefined,
+          );
+        })
       : [];
+  const groupedVisibleSkills = groupSkillsByFeature(
+    visibleSkills,
+    skillCategoryCtx,
+  );
+  const activeFeatureFilter =
+    skillFeatureFilter !== "all" &&
+    !groupedVisibleSkills.some((g) => g.feature.id === skillFeatureFilter)
+      ? "all"
+      : skillFeatureFilter;
+  const displayedSkills =
+    activeFeatureFilter === "all"
+      ? visibleSkills
+      : (groupedVisibleSkills.find((g) => g.feature.id === activeFeatureFilter)
+          ?.skills ?? []);
   const installedSkillNames = new Set(skills.map((skill) => skill.name));
   const installedServerNames = new Set(
     servers.flatMap((server) =>
@@ -391,7 +550,120 @@ export function DiscoveryPage({
     setGroup(next);
     setQuery("");
     setFilter("all");
+    setSkillFeatureFilter("all");
     setPopup(null);
+  };
+
+  const renderSkillCard = (skill: InstalledSkill, showCategoryTag: boolean) => {
+    const summary =
+      skill.description || skill.sourceRepo || t("Installed skill");
+    const featureId = classifySkillFeature(skill, skillCategoryCtx);
+    const featureMeta = SKILL_FEATURES.find((f) => f.id === featureId);
+    const contentState = skillContentMap[skill.name];
+    return (
+      <details key={skill.name} className={styles.entry}>
+        <summary className={styles.row}>
+          <PluginIcon name={skill.name} kind="skill" />
+          <span className={styles.info}>
+            <strong>
+              {skill.name}
+              {showCategoryTag && featureMeta ? (
+                <span className={styles.skillTag}>{t(featureMeta.label)}</span>
+              ) : null}
+            </strong>
+            <span title={summary}>{summary}</span>
+          </span>
+          <ChevronDownIcon size={15} />
+        </summary>
+        <div className={styles.details}>
+          {skill.description ? <p>{skill.description}</p> : null}
+          {skill.sourceRepo || skill.version ? (
+            <dl>
+              {skill.version ? (
+                <>
+                  <dt>{t("Version")}</dt>
+                  <dd>{skill.version}</dd>
+                </>
+              ) : null}
+              {skill.sourceRepo ? (
+                <>
+                  <dt>{t("Source")}</dt>
+                  <dd>{skill.sourceRepo}</dd>
+                </>
+              ) : null}
+            </dl>
+          ) : null}
+          <div className={styles.detailActions}>
+            {canReadSkillContent && skill.path ? (
+              <button
+                type="button"
+                onClick={() => toggleSkillContent(skill)}
+              >
+                <FileIcon size={13} />
+                {contentState?.open
+                  ? t("Hide SKILL.md")
+                  : t("View SKILL.md")}
+              </button>
+            ) : null}
+            {sessionId && (
+              <button type="button" onClick={() => onManage("skill")}>
+                {t("Manage skills")}
+              </button>
+            )}
+            {canDirectRemoveSkill && (
+              <button
+                type="button"
+                className={
+                  confirmRemoveSkill === skill.name
+                    ? styles.dangerBtn
+                    : undefined
+                }
+                disabled={
+                  removingSkill === skill.name || removingGroup !== null
+                }
+                onClick={() => armRemoveSkill(skill.name)}
+              >
+                <TrashIcon size={13} />
+                {removingSkill === skill.name
+                  ? t("Removing…")
+                  : confirmRemoveSkill === skill.name
+                    ? t("Confirm remove")
+                    : t("Remove")}
+              </button>
+            )}
+          </div>
+          {contentState?.open ? (
+            <div className={styles.skillSourceBox}>
+              <div className={styles.skillSourceHead}>
+                <code title={skill.path ?? ""}>{skill.path}</code>
+                {contentState.content ? (
+                  <button
+                    type="button"
+                    className={styles.skillCopyBtn}
+                    onClick={() =>
+                      copySkillContent(skill.name, contentState.content!)
+                    }
+                  >
+                    {copiedSkill === skill.name
+                      ? t("Copied")
+                      : t("Copy content")}
+                  </button>
+                ) : null}
+              </div>
+              {contentState.loading ? (
+                <p className={styles.skillSourcePre}>{t("Loading…")}</p>
+              ) : contentState.error ? (
+                <p className={styles.skillError}>{contentState.error}</p>
+              ) : (
+                <pre className={styles.skillSourcePre}>
+                  {contentState.content}
+                </pre>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </details>
+    );
   };
 
   return (
@@ -702,80 +974,133 @@ export function DiscoveryPage({
                   </h3>
                   <p className={styles.groupSub}>
                     {t(
-                      "All skills below are active automatically in chat; click any row to view full details.",
+                      "All skills below are active automatically in chat; click any row to inspect SKILL.md content or manage.",
                     )}
                   </p>
                 </div>
-                <div className={styles.grid}>
-                  {visibleSkills.map((skill) => {
-                    const summary =
-                      skill.description ||
-                      skill.sourceRepo ||
-                      t("Installed skill");
-                    return (
-                      <details key={skill.name} className={styles.entry}>
-                        <summary className={styles.row}>
-                          <PluginIcon name={skill.name} kind="skill" />
-                          <span className={styles.info}>
-                            <strong>{skill.name}</strong>
-                            <span title={summary}>{summary}</span>
+                {group === "skill" && groupedVisibleSkills.length > 1 ? (
+                  <div className={styles.skillControls}>
+                    <div
+                      className={styles.featureChips}
+                      role="group"
+                      aria-label={t("Filter skills by feature")}
+                    >
+                      <button
+                        type="button"
+                        className={styles.featureChip}
+                        aria-pressed={activeFeatureFilter === "all"}
+                        onClick={() => setSkillFeatureFilter("all")}
+                      >
+                        {t("All")}
+                        <span className={styles.featureChipCount}>
+                          {visibleSkills.length}
+                        </span>
+                      </button>
+                      {groupedVisibleSkills.map(({ feature, skills: list }) => (
+                        <button
+                          key={feature.id}
+                          type="button"
+                          className={styles.featureChip}
+                          aria-pressed={activeFeatureFilter === feature.id}
+                          onClick={() => setSkillFeatureFilter(feature.id)}
+                        >
+                          {t(feature.label)}
+                          <span className={styles.featureChipCount}>
+                            {list.length}
                           </span>
+                        </button>
+                      ))}
+                    </div>
+                    {activeFeatureFilter === "all" ? (
+                      <div
+                        className={styles.viewSwitch}
+                        role="group"
+                        aria-label={t("Skill layout")}
+                      >
+                        <button
+                          type="button"
+                          className={styles.viewSwitchBtn}
+                          aria-pressed={skillViewMode === "grouped"}
+                          onClick={() => setSkillViewMode("grouped")}
+                        >
+                          {t("Grouped")}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.viewSwitchBtn}
+                          aria-pressed={skillViewMode === "flat"}
+                          onClick={() => setSkillViewMode("flat")}
+                        >
+                          {t("Flat")}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+                {group === "skill" &&
+                activeFeatureFilter === "all" &&
+                skillViewMode === "grouped" &&
+                groupedVisibleSkills.length > 1 ? (
+                  <div className={styles.featureGroups}>
+                    {groupedVisibleSkills.map(({ feature, skills: list }) => (
+                      <details
+                        key={feature.id}
+                        open
+                        className={styles.featureSection}
+                        data-feature-group={feature.id}
+                      >
+                        <summary className={styles.featureSummary}>
                           <ChevronDownIcon size={15} />
+                          <span className={styles.featureSummaryTitle}>
+                            {t(feature.label)}
+                          </span>
+                          <span className={styles.partialBadge}>
+                            {list.length}
+                          </span>
+                          <span className={styles.featureSummaryDesc}>
+                            {t(feature.description)}
+                          </span>
+                          {canDirectRemoveSkill && list.length > 1 ? (
+                            <button
+                              type="button"
+                              className={`${styles.groupRemoveBtn} ${
+                                confirmRemoveGroup === feature.id
+                                  ? styles.dangerBtn
+                                  : ""
+                              }`}
+                              disabled={removingGroup !== null}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                armRemoveGroup(feature.id, list);
+                              }}
+                            >
+                              <TrashIcon size={12} />
+                              {removingGroup === feature.id
+                                ? t("Removing group…")
+                                : confirmRemoveGroup === feature.id
+                                  ? t("Confirm remove ({count})", {
+                                      count: list.length,
+                                    })
+                                  : t("Remove group")}
+                            </button>
+                          ) : null}
                         </summary>
-                        <div className={styles.details}>
-                          {skill.description ? (
-                            <p>{skill.description}</p>
-                          ) : null}
-                          {skill.sourceRepo || skill.version ? (
-                            <dl>
-                              {skill.version ? (
-                                <>
-                                  <dt>{t("Version")}</dt>
-                                  <dd>{skill.version}</dd>
-                                </>
-                              ) : null}
-                              {skill.sourceRepo ? (
-                                <>
-                                  <dt>{t("Source")}</dt>
-                                  <dd>{skill.sourceRepo}</dd>
-                                </>
-                              ) : null}
-                            </dl>
-                          ) : null}
-                          <div className={styles.detailActions}>
-                            {sessionId && (
-                              <button
-                                type="button"
-                                onClick={() => onManage("skill")}
-                              >
-                                {t("Manage skills")}
-                              </button>
-                            )}
-                            {canDirectRemoveSkill && (
-                              <button
-                                type="button"
-                                className={
-                                  confirmRemoveSkill === skill.name
-                                    ? styles.dangerBtn
-                                    : undefined
-                                }
-                                disabled={removingSkill === skill.name}
-                                onClick={() => armRemoveSkill(skill.name)}
-                              >
-                                <TrashIcon size={13} />
-                                {removingSkill === skill.name
-                                  ? t("Removing…")
-                                  : confirmRemoveSkill === skill.name
-                                    ? t("Confirm remove")
-                                    : t("Remove")}
-                              </button>
-                            )}
+                        <div className={styles.featureSectionBody}>
+                          <div className={styles.grid}>
+                            {list.map((skill) => renderSkillCard(skill, false))}
                           </div>
                         </div>
                       </details>
-                    );
-                  })}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className={styles.grid}>
+                    {displayedSkills.map((skill) =>
+                      renderSkillCard(skill, activeFeatureFilter === "all"),
+                    )}
+                  </div>
+                )}
               </section>
             )}
             {reviewed.length > 0 && (

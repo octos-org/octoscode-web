@@ -2421,6 +2421,15 @@ const catalog: Readonly<Record<string, string>> = {
   Disable: "停用",
   Reconnect: "重新连接",
   "Reconnecting…": "正在重新连接…",
+  "Connection OK · {count} tools · {ms} ms":
+    "连接正常 · 发现 {count} 个工具 · {ms} ms",
+  "Endpoint reachable, OAuth sign-in required (save then click Sign in) · {ms} ms":
+    "端点可达，需要 OAuth 授权（保存后点击「授权」完成登录）· {ms} ms",
+  "Endpoint reachable, OAuth sign-in required · {ms} ms":
+    "端点可达，需要 OAuth 授权 · {ms} ms",
+  "Connection test failed · {ms} ms": "测试失败 · {ms} ms",
+  "Discovered tools ({count})": "发现的工具（{count}）",
+  "… and {count} more": "… 以及其余 {count} 个工具",
   "Enable the connector before reconnecting.": "请先启用连接器，再重新连接。",
   "Authorization required": "需要授权",
   "{count} tools": "{count} 个工具",
@@ -3536,6 +3545,38 @@ const catalog: Readonly<Record<string, string>> = {
     "已接入 Octos 的 MCP 工具服务，点击任意一项可展开查看包含的工具。",
   "All skills below are active automatically in chat; click any row to view full details.":
     "以下技能已在对话中自动生效，点击任意一项可展开查看完整说明。",
+  "All skills below are active automatically in chat; click any row to inspect SKILL.md content or manage.":
+    "以下技能已在对话中自动生效，支持按功能分组/筛选，点击任意一项可查看 SKILL.md 原文或移除。",
+  Robotics: "机器人",
+  "Dora, ROS 2, ARP SDK, mobile bases & robot arms":
+    "Dora、ROS 2、ARP SDK、移动底盘与机械臂控制",
+  "Office & Docs": "办公文档",
+  "Documents, spreadsheets, PDFs, slides & editorial layout":
+    "Word 文档、表格、PDF、PPT 演示与杂志排版",
+  "Media & Creative": "影音与视觉",
+  "Video, audio, motion graphics, UI/raster/vector design":
+    "视频剪辑、音频制作、动效渲染与 UI/图像/矢量设计",
+  "Apps & Services": "协作与服务",
+  "Feishu/Lark, WeCom, WeChat MP, Google Workspace & SaaS":
+    "飞书/Lark、企业微信、微信公众号、Google Workspace 与外部服务",
+  "Web & Research": "搜索与研究",
+  "Deep research, web crawling & search workflows":
+    "深度研究、网页递归抓取与多引擎检索",
+  "Dev & Frontend": "研发与前端",
+  "GitHub, React/Vercel, CI/CD & engineering playbooks":
+    "GitHub 协作、React/Vercel 前端与工程交付工作流",
+  "Custom and general-purpose skills": "自定义与通用技能",
+  "Filter skills by feature": "按功能筛选已安装技能",
+  "Skill layout": "技能展示方式",
+  Grouped: "按功能分组",
+  Flat: "平铺",
+  "View SKILL.md": "查看 SKILL.md",
+  "Hide SKILL.md": "收起 SKILL.md",
+  "Copy content": "复制内容",
+  "Remove group": "移除整组",
+  "Removing group…": "正在移除整组…",
+  "Confirm remove ({count})": "确认移除全部（{count}）",
+  "Removed {count} skill(s)": "已移除 {count} 个技能",
   "Available to install": "可安装扩展",
   "Manage skills": "管理技能",
   "One-click install official Octos extension bundles (MCP tools + skills) directly from the server.":

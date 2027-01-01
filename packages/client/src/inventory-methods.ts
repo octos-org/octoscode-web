@@ -12,6 +12,8 @@ export const MCP_CONNECTOR_METHODS = {
   RECONNECT: "mcp/connector/reconnect",
 } as const;
 
+export const MCP_CONNECTOR_TEST_METHOD = "mcp/connector/test";
+
 export const MCP_CHAT_CONSENT_FEATURE = "mcp.chat_consent.v1";
 export const MCP_CHAT_ACCESS = "mcp/chat/set_access";
 export const MCP_CHAT_FORGET = "mcp/chat/forget_tool";

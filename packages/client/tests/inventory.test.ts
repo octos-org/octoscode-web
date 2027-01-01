@@ -272,3 +272,63 @@ it("rejects unsafe sign-in links and unadvertised sign-in commands", async () =>
   await expect(commands.revokeOAuth(id)).rejects.toThrow(unadvertised);
   expect(request).not.toHaveBeenCalled();
 });
+
+it("probes draft HTTP connectors and saved connectors via mcp/connector/test", async () => {
+  const withTest = makeCaps({
+    methods: [...methods, "mcp/connector/test"],
+  });
+  const { commands, request } = inventory(withTest);
+  request
+    .mockResolvedValueOnce({
+      ok: true,
+      state: "connected",
+      latency_ms: 142,
+      tool_count: 2,
+      tools: [{ name: "search" }, { name: "read" }],
+    })
+    .mockResolvedValueOnce({
+      ok: false,
+      state: "auth_required",
+      latency_ms: 88,
+      tool_count: 0,
+      tools: [],
+      oauth: true,
+      authorization: "required",
+      error: "Auth required: MCP server returned HTTP 401 Unauthorized",
+    });
+
+  const ok = await commands.testConnector({
+    url,
+    headers: { Authorization: "Bearer tok" },
+  });
+  expect(ok).toEqual({
+    ok: true,
+    state: "connected",
+    latencyMs: 142,
+    toolCount: 2,
+    tools: ["search", "read"],
+  });
+
+  const auth = await commands.testConnector({ connectorId: id });
+  expect(auth).toMatchObject({
+    ok: false,
+    state: "auth_required",
+    latencyMs: 88,
+    oauth: true,
+    authorization: "required",
+  });
+
+  expect(request.mock.calls).toEqual([
+    [
+      "mcp/connector/test",
+      {
+        transport: {
+          type: "http",
+          url,
+          headers: { Authorization: "Bearer tok" },
+        },
+      },
+    ],
+    ["mcp/connector/test", { id }],
+  ]);
+});

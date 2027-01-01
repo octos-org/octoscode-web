@@ -8,6 +8,7 @@ import type { UiProtocolCapabilities } from "./types.ts";
 import {
   APPUI_INVENTORY_METHODS,
   MCP_CONNECTOR_METHODS,
+  MCP_CONNECTOR_TEST_METHOD,
   MCP_CHAT_ACCESS,
   MCP_CHAT_FORGET,
   MCP_CHAT_CONSENT_FEATURE,
@@ -96,6 +97,22 @@ export interface McpConnectorPatch {
   url?: string;
   headers?: Record<string, string>;
   clearHeaders?: boolean;
+}
+export interface McpConnectorTestRequest {
+  connectorId?: string;
+  url?: string;
+  headers?: Record<string, string>;
+  clearHeaders?: boolean;
+}
+export interface McpConnectorTestResult {
+  ok: boolean;
+  state: "connected" | "auth_required" | "error";
+  latencyMs: number;
+  toolCount: number;
+  tools: string[];
+  oauth?: boolean;
+  authorization?: string;
+  error?: string;
 }
 /** A connector as the server saved it, which may not be what it is running. */
 export interface McpConnectorSaved {
@@ -595,6 +612,56 @@ export function supportsMcpConnectorManagement(
   );
 }
 
+export function supportsMcpConnectorTest(
+  capabilities: UiProtocolCapabilities | undefined,
+): boolean {
+  return supportsMethod(capabilities, MCP_CONNECTOR_TEST_METHOD);
+}
+
+function parseMcpConnectorTestResult(
+  value: unknown,
+): McpConnectorTestResult | null {
+  if (!isRecord(value) || typeof value.ok !== "boolean") return null;
+  const rawState = value.state;
+  const state: McpConnectorTestResult["state"] =
+    rawState === "connected" ||
+    rawState === "auth_required" ||
+    rawState === "error"
+      ? rawState
+      : value.ok
+        ? "connected"
+        : "error";
+  const rawTools = Array.isArray(value.tools) ? value.tools : [];
+  const tools: string[] = [];
+  for (const item of rawTools) {
+    if (typeof item === "string" && item.trim()) {
+      tools.push(item.trim());
+    } else if (isRecord(item) && typeof item.name === "string" && item.name.trim()) {
+      tools.push(item.name.trim());
+    }
+  }
+  const latencyMs =
+    typeof value.latency_ms === "number" && Number.isFinite(value.latency_ms)
+      ? Math.max(0, Math.round(value.latency_ms))
+      : 0;
+  const toolCount =
+    typeof value.tool_count === "number" && Number.isSafeInteger(value.tool_count)
+      ? Math.max(0, value.tool_count)
+      : tools.length;
+  return {
+    ok: value.ok,
+    state,
+    latencyMs,
+    toolCount,
+    tools,
+    ...(typeof value.oauth === "boolean" ? { oauth: value.oauth } : {}),
+    ...(nonempty(value.authorization)
+      ? { authorization: value.authorization }
+      : {}),
+    ...(nonempty(value.error) ? { error: value.error } : {}),
+  };
+}
+
 export function createInventoryCommands(
   client: { request(method: string, params: unknown): Promise<unknown> },
   sessionId: string,
@@ -802,6 +869,72 @@ export function createInventoryCommands(
     ): Promise<McpConnectorMutation> {
       if (!nonempty(connectorId)) throw new Error("A connector id is required");
       return manage(MCP_CONNECTOR_METHODS.RECONNECT, target(connectorId));
+    },
+    async testConnector(
+      request: McpConnectorTestRequest,
+    ): Promise<McpConnectorTestResult> {
+      const id = nonempty(request.connectorId) ? request.connectorId : undefined;
+      const url = nonempty(request.url) ? request.url : undefined;
+      const cleanHeaders = sanitizeHeaders(request.headers);
+      if (!id && !url)
+        throw new Error("A connector id or HTTP URL is required to test");
+      if (supportsMethod(capabilities, MCP_CONNECTOR_TEST_METHOD)) {
+        managementAvailable(MCP_CONNECTOR_TEST_METHOD);
+        const raw = await client.request(MCP_CONNECTOR_TEST_METHOD, {
+          ...(id ? { id } : {}),
+          ...(url
+            ? {
+                transport: {
+                  type: "http",
+                  url,
+                  ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+                },
+              }
+            : {}),
+          ...(request.clearHeaders ? { clear_headers: true } : {}),
+        });
+        const parsed = parseMcpConnectorTestResult(raw);
+        if (!parsed) throw new Error("Invalid connector test result");
+        return parsed;
+      }
+      if (!id)
+        throw new Error(
+          `${MCP_CONNECTOR_TEST_METHOD} is not advertised by this server`,
+        );
+      // Graceful fallback for older servers without mcp/connector/test: time a reconnect probe.
+      const started = Date.now();
+      await manage(MCP_CONNECTOR_METHODS.RECONNECT, target(id));
+      const latencyMs = Math.max(0, Date.now() - started);
+      const status = await mcp();
+      const row = status.servers.find((s) => s.id === id);
+      if (!row) {
+        return {
+          ok: false,
+          state: "error",
+          latencyMs,
+          toolCount: 0,
+          tools: [],
+          error: "Connector not found after reconnect",
+        };
+      }
+      const authRequired =
+        row.authorization === "required" ||
+        (row.oauth === true && row.status !== "connected");
+      return {
+        ok: row.status === "connected",
+        state:
+          row.status === "connected"
+            ? "connected"
+            : authRequired
+              ? "auth_required"
+              : "error",
+        latencyMs,
+        toolCount: row.toolCount,
+        tools: row.tools,
+        ...(row.oauth !== undefined ? { oauth: row.oauth } : {}),
+        ...(row.authorization ? { authorization: row.authorization } : {}),
+        ...(row.error ? { error: row.error } : {}),
+      };
     },
     /** Without a return address the server falls back to a pasted callback. */
     async startOAuth(
