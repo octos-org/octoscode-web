@@ -9688,27 +9688,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           )}
           {goalsRouteActive ? (
             <div className="conversation recent-outputs-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
               {goalCommands ? (
                 <Suspense fallback={<DeferredSurface label="Loading goals…" />}>
                   <GoalsPage
                     key={protocol.authorityKey}
                     commands={goalCommands}
                     imCommands={goalImCommands ?? null}
+                    client={protocol.client}
+                    language={preferences.language}
                     workspaceRoot={activeWorkspacePath || null}
                     workspaceName={activeWorkspaceName}
                     onOpenSession={(goal) => void openGoalSession(goal)}
                     onCreated={() =>
                       setCatalogRefreshNonce((nonce) => nonce + 1)
                     }
+                    onBack={onBackFromProductRoute}
+                    onOpenImSettings={() => setProductRoute("discover")}
                   />
                 </Suspense>
               ) : (
