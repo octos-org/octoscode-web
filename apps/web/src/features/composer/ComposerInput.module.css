@@ -188,6 +188,257 @@
   flex-shrink: 0;
 }
 
+.mentionList {
+  padding: 4px 0 8px;
+}
+
+.mentionListScroll {
+  max-height: 292px;
+  overflow-y: auto;
+  padding-bottom: 18px;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+}
+
+.mentionSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  color: var(--dsw-alias-label-tertiary);
+  user-select: none;
+}
+
+.mentionHints {
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+  opacity: 0.78;
+}
+
+.mentionSectionHead:not(:first-child) {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.filePicker button.skillOption {
+  align-items: center;
+  width: calc(100% - 12px);
+  margin: 1px 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  min-height: 44px;
+}
+
+.filePicker button.skillOptionActive {
+  background: color-mix(in srgb, #8b5cf6 11%, transparent);
+}
+
+:global([data-theme="dark"]) .filePicker button.skillOptionActive,
+:global(.dark) .filePicker button.skillOptionActive {
+  background: rgba(139, 92, 246, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .filePicker button.skillOptionActive {
+    background: rgba(139, 92, 246, 0.18);
+  }
+}
+
+.skillOptionIcon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, #9333ea 12%, transparent);
+  color: #9333ea;
+}
+
+:global([data-theme="dark"]) .skillOptionIcon,
+:global(.dark) .skillOptionIcon {
+  background: rgba(168, 85, 247, 0.2);
+  color: #d8b4fe;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .skillOptionIcon {
+    background: rgba(168, 85, 247, 0.2);
+    color: #d8b4fe;
+  }
+}
+
+.skillOptionBody {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+
+.skillOptionTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skillOptionTop strong {
+  font-size: 0.8125rem;
+  font-weight: 560;
+  color: var(--dsw-alias-label-primary);
+}
+
+.matchMark {
+  background: color-mix(in srgb, #9333ea 18%, transparent);
+  color: #7e22ce;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+:global([data-theme="dark"]) .matchMark,
+:global(.dark) .matchMark {
+  background: rgba(168, 85, 247, 0.3);
+  color: #f3e8ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .matchMark {
+    background: rgba(168, 85, 247, 0.3);
+    color: #f3e8ff;
+  }
+}
+
+.skillOptionTag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.67rem;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.skillOptionTagMatched {
+  color: #7e22ce;
+  background: color-mix(in srgb, #9333ea 14%, transparent);
+}
+
+:global([data-theme="dark"]) .skillOptionTagMatched,
+:global(.dark) .skillOptionTagMatched {
+  color: #e9d5ff;
+  background: rgba(168, 85, 247, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .skillOptionTagMatched {
+    color: #e9d5ff;
+    background: rgba(168, 85, 247, 0.28);
+  }
+}
+
+.skillOptionDesc {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--dsw-alias-label-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enterHint {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-tertiary);
+  font-family: inherit;
+  font-size: 0.7rem;
+}
+
+.mentionedSkillsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px 3px;
+}
+
+.mentionedSkillsLabel {
+  font-size: 0.71rem;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+  margin-inline-end: 2px;
+}
+
+.mentionedSkillPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding: 0 4px 0 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, #9333ea 28%, transparent);
+  background: color-mix(in srgb, #9333ea 9%, transparent);
+  color: #6b21a8;
+  font-size: 0.73rem;
+  font-weight: 500;
+}
+
+:global([data-theme="dark"]) .mentionedSkillPill,
+:global(.dark) .mentionedSkillPill {
+  border-color: rgba(192, 132, 252, 0.3);
+  background: rgba(168, 85, 247, 0.16);
+  color: #e9d5ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .mentionedSkillPill {
+    border-color: rgba(192, 132, 252, 0.3);
+    background: rgba(168, 85, 247, 0.16);
+    color: #e9d5ff;
+  }
+}
+
+.mentionedSkillPill svg {
+  color: currentColor;
+  opacity: 0.85;
+}
+
+.mentionedSkillPill button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: currentColor;
+  opacity: 0.65;
+  cursor: pointer;
+  padding: 0;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.mentionedSkillPill button:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
 @media (pointer: coarse) {
   .filePicker button[role="option"] {
     min-height: 44px;

@@ -3,6 +3,13 @@ import type {
   OctosUiClient,
   UiProtocolCapabilities,
 } from "@octos-org/octospace-client/protocol";
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  CopyIcon,
+  EyeIcon,
+  LockIcon,
+} from "../../ui/Icon.tsx";
 import { useUiText, type UiText } from "../preferences/ui-text.tsx";
 import styles from "../settings-lists/SettingsLists.module.css";
 import local from "./ConnectorsSettingsContent.module.css";
@@ -24,19 +31,17 @@ interface ConnectorSignInProps {
   capabilities: UiProtocolCapabilities;
   connectorId: string;
   connectorName: string;
+  connectorUrl?: string | undefined;
   state: ConnectorOAuthState | undefined;
-  /** The server's error says this connector needs signing in. */
   needsSignIn: boolean;
-  /** That error as the server wrote it, kept under the details. */
+  isAuthorized: boolean;
+  onUseBearerToken?: (() => void) | undefined;
   serverError?: string | undefined;
-  /** A server reply said it signs in with OAuth, so there may be a sign-in to revoke. */
-  usesOAuth: boolean;
-  /** Management is off, or the page is busy with another change. */
   locked: boolean;
 }
 
-/** The app must sit at the origin's root for Core's fixed return path to reach it. */
 const CALLBACK_SERVED = import.meta.env.BASE_URL === "/";
+const NON_DCR_HOST_RE = /(?:googleapis\.com|githubcopilot\.com|slack\.com)/i;
 
 function failureText(
   reason: OAuthFailure,
@@ -50,7 +55,7 @@ function failureText(
       return t("This connector's service doesn't offer sign-in (OAuth).");
     case "client_id_required":
       return t(
-        "This provider requires an OAuth Client ID (it does not support automatic registration). Enter your Client ID below and sign in.",
+        "This provider requires an OAuth Client ID (e.g. Google / GitHub).",
       );
     case "denied":
       return t("Sign-in didn't finish: the service answered “{reason}”.", {
@@ -102,17 +107,15 @@ function stateText(state: ConnectorOAuthState | undefined, t: UiText) {
   }
 }
 
-/** Opened in the click itself: a window opened after an await is blocked. */
 function openSignInWindow(placeholder: string): SignInWindow | null {
   const opened = window.open("", "_blank", "popup,width=520,height=720");
   if (!opened) return null;
-  // The provider's page must not reach back into this one.
   opened.opener = null;
   try {
     opened.document.title = placeholder;
     opened.document.body.textContent = placeholder;
   } catch {
-    // Not writable: the window still works, it is only blank for a moment.
+    // Blank window is still usable.
   }
   return opened;
 }
@@ -124,29 +127,36 @@ export function ConnectorSignIn({
   capabilities,
   connectorId,
   connectorName,
+  connectorUrl,
   state,
   needsSignIn,
+  isAuthorized,
+  onUseBearerToken,
   serverError,
-  usesOAuth,
   locked,
 }: ConnectorSignInProps) {
   const t = useUiText();
   const addressId = useId();
+  const knownNonDcr = Boolean(connectorUrl && NON_DCR_HOST_RE.test(connectorUrl));
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
-  const [showCustomClient, setShowCustomClient] = useState(false);
+  const [showCustomClient, setShowCustomClient] = useState(knownNonDcr);
   const [copiedCallback, setCopiedCallback] = useState(false);
-  const callbackUrl = `${window.location.origin}${OAUTH_CALLBACK_PATH}`;
-  const needsClientIdPrompt =
-    state?.kind === "failed" && state.reason === "client_id_required";
+  const [revealSecret, setRevealSecret] = useState(false);
+
   const busy =
     state?.kind === "starting" ||
     state?.kind === "completing" ||
     state?.kind === "revoking";
   const waiting = state?.kind === "waiting" ? state : null;
+  const callbackUrl = `${window.location.origin}${OAUTH_CALLBACK_PATH}`;
+  const needsClientIdPrompt =
+    state?.kind === "failed" && state.reason === "client_id_required";
+  const authorized = isAuthorized || state?.kind === "authorized";
+
   const commands = () =>
     client.inventoryCommands(sessionId, profileId, capabilities);
 
@@ -165,8 +175,6 @@ export function ConnectorSignIn({
       ...(clientSecret.trim() ? { clientSecret: clientSecret.trim() } : {}),
       window: openSignInWindow(t("Opening the sign-in page…")),
       serverNow: async () => {
-        // The web origin IS the server here; its Date header is the only
-        // wall clock we should compare the server's expiry with (T-0371).
         try {
           const response = await fetch(window.location.origin, {
             method: "HEAD",
@@ -186,58 +194,150 @@ export function ConnectorSignIn({
     void revokeConnectorOAuth(client, profileId, connectorId, commands);
   }
 
-  const text =
+  const message =
     state?.kind === "failed"
       ? failureText(state.reason, state.detail, t)
       : waiting
         ? waiting.manual
           ? t(
-              "This server takes the sign-in back by hand: after you allow access, the window stops on a page that doesn't load. Copy that page's full address here.",
+              "After allowing access, copy the full callback address from the popup and paste it below.",
             )
           : waiting.windowBlocked
             ? t(
                 "The browser blocked the sign-in window. Open it with the link below.",
               )
             : t(
-                "Finish signing in in the window that opened. This page updates by itself when you're done.",
+                "Finish signing in in the window that opened. This page updates automatically.",
               )
         : (stateText(state, t) ??
-          (needsSignIn ? t("This connector needs you to sign in.") : null));
-  // A connector set up for OAuth may hold a sign-in to revoke. Whether it was
-  // ever signed in is only known from what happened on this page: the server
-  // keeps no sign-in history, and oauth: true says nothing about one.
-  const revocable = usesOAuth || state?.kind === "authorized";
+          (authorized
+            ? t("Authorized via OAuth")
+            : knownNonDcr
+              ? t(
+                  "Copy the callback URL to your provider console, enter Client ID, then authorize.",
+                )
+              : needsSignIn
+                ? t("Sign in to authorize tool calls for this connector.")
+                : null));
+
   const triedBefore =
     state?.kind === "authorized" ||
     state?.kind === "failed" ||
     state?.kind === "revoked";
-  // One place for what the server said: the sign-in's own error, then the connector's.
-  const details = [
+
+  const rawDetail =
     state?.kind === "failed" &&
     state.reason !== "denied" &&
-    state.reason !== "expired"
+    state.reason !== "expired" &&
+    state.reason !== "client_id_required"
       ? state.detail
-      : undefined,
-    serverError?.slice(0, 512),
-  ].filter((detail): detail is string => Boolean(detail));
+      : undefined;
+
+  const showClientFields =
+    !waiting && !authorized && (showCustomClient || needsClientIdPrompt);
+  const isGoogle = Boolean(connectorUrl && /googleapis\.com/i.test(connectorUrl));
+
   return (
     <div className={local.signIn} data-sign-in={state?.kind ?? "idle"}>
-      {text ? (
-        <p
-          className={state?.kind === "failed" ? styles.error : local.savedState}
+      {/* 1. Top status header + subtle escape hatch (NO premature blue CTA above inputs!) */}
+      <div className={local.signInHead}>
+        <span
+          className={`${local.signInLabel} ${
+            state?.kind === "failed"
+              ? local.signInLabelError
+              : authorized
+                ? local.signInLabelOk
+                : ""
+          }`}
           role="status"
         >
-          {text}
+          {state?.kind === "failed" ? (
+            <AlertTriangleIcon size={14} />
+          ) : authorized ? (
+            <CheckIcon size={14} />
+          ) : (
+            <LockIcon size={14} />
+          )}
+          <span>{message}</span>
+        </span>
+      </div>
+
+      {rawDetail ||
+      (serverError && state?.kind === "failed" && !needsClientIdPrompt) ? (
+        <p className={local.diagDetail}>
+          {rawDetail ?? serverError?.slice(0, 400)}
         </p>
       ) : null}
-      {details.length ? (
-        <details>
-          <summary>{t("Technical details")}</summary>
-          {details.map((detail) => (
-            <code key={detail}>{detail}</code>
-          ))}
-        </details>
+
+      {/* 2. Full-width OAuth credentials (above the Sign in button that consumes them!) */}
+      {showClientFields ? (
+        <div className={local.oauthClientBox}>
+          <div className={local.callbackRow}>
+            <span>{t("Callback URL")}</span>
+            <code title={callbackUrl}>{callbackUrl}</code>
+            <button
+              type="button"
+              className={`${local.btn} ${local.btnSm} ${local.btnSecondary}`}
+              onClick={() => {
+                void navigator.clipboard?.writeText(callbackUrl).then(() => {
+                  setCopiedCallback(true);
+                  setTimeout(() => setCopiedCallback(false), 1800);
+                });
+              }}
+            >
+              <CopyIcon size={12} />
+              {copiedCallback ? t("Copied") : t("Copy")}
+            </button>
+          </div>
+          <label className={local.field}>
+            <span>
+              {knownNonDcr
+                ? t("OAuth Client ID (required)")
+                : t("OAuth Client ID")}
+            </span>
+            <input
+              type="text"
+              value={clientId}
+              disabled={locked || busy}
+              placeholder={
+                isGoogle
+                  ? t("e.g. {example}", {
+                      example: "123456789-abcdef.apps.googleusercontent.com",
+                    })
+                  : t("Paste OAuth Client ID")
+              }
+              autoComplete="off"
+              onChange={(event) => setClientId(event.target.value)}
+            />
+          </label>
+          <label className={local.field}>
+            <span>{t("OAuth Client Secret (optional)")}</span>
+            <div className={local.secretInputWrap}>
+              <input
+                type={revealSecret ? "text" : "password"}
+                value={clientSecret}
+                disabled={locked || busy}
+                placeholder={
+                  isGoogle
+                    ? t("e.g. {example}", { example: "GOCSPX-…" })
+                    : t("Paste OAuth Client Secret (if required)")
+                }
+                autoComplete="new-password"
+                onChange={(event) => setClientSecret(event.target.value)}
+              />
+              <button
+                type="button"
+                className={local.secretRevealBtn}
+                aria-label={revealSecret ? t("Hide secret") : t("Show secret")}
+                onClick={() => setRevealSecret((v) => !v)}
+              >
+                <EyeIcon size={14} />
+              </button>
+            </div>
+          </label>
+        </div>
       ) : null}
+
       {waiting?.manual ? (
         <form
           className={local.signInPaste}
@@ -276,139 +376,138 @@ export function ConnectorSignIn({
               )}
             </p>
           ) : null}
-          <div className={local.actions}>
-            <button
-              type="submit"
-              className={local.primary}
-              disabled={!address.trim()}
-            >
-              {t("Finish signing in")}
-            </button>
+          <div className={local.signInFooter}>
+            <div className={local.signInFooterRight}>
+              <button
+                type="submit"
+                className={`${local.btn} ${local.btnSm} ${local.btnPrimary}`}
+                disabled={!address.trim()}
+              >
+                {t("Finish signing in")}
+              </button>
+            </div>
           </div>
         </form>
       ) : null}
-      {!waiting && state?.kind !== "authorized" ? (
-        <details
-          open={showCustomClient || needsClientIdPrompt}
-          onToggle={(event) =>
-            setShowCustomClient((event.target as HTMLDetailsElement).open)
-          }
-          className={local.oauthClientBox}
-        >
-          <summary>{t("OAuth Client ID (optional, for Google / GitHub)")}</summary>
-          <div className={local.oauthClientFields}>
-            <p className={styles.meta}>
-              {t("Redirect URI / Callback URL:")}{" "}
-              <code>{callbackUrl}</code>{" "}
-              <button
-                type="button"
-                className={local.inlineMiniBtn}
-                onClick={() => {
-                  void navigator.clipboard?.writeText(callbackUrl).then(() => {
-                    setCopiedCallback(true);
-                    setTimeout(() => setCopiedCallback(false), 1800);
-                  });
-                }}
-              >
-                {copiedCallback ? t("Copied") : t("Copy")}
-              </button>
-            </p>
-            <label className={local.field}>
-              <span>{t("OAuth Client ID")}</span>
-              <input
-                type="text"
-                value={clientId}
-                disabled={locked || busy}
-                placeholder="123456-abc.apps.googleusercontent.com"
-                autoComplete="off"
-                onChange={(event) => setClientId(event.target.value)}
-              />
-            </label>
-            <label className={local.field}>
-              <span>{t("OAuth Client Secret (optional)")}</span>
-              <input
-                type="password"
-                value={clientSecret}
-                disabled={locked || busy}
-                placeholder="GOCSPX-…"
-                autoComplete="new-password"
-                onChange={(event) => setClientSecret(event.target.value)}
-              />
-            </label>
-          </div>
-        </details>
-      ) : null}
-      <div className={local.actions}>
-        {waiting ? (
-          <>
-            <a
-              className={local.linkButton}
-              href={waiting.authorizationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {waiting.windowBlocked && !waiting.manual
-                ? t("Open the sign-in page")
-                : t("Open the sign-in page again")}
-            </a>
+
+      {/* 3. Bottom CTA row — anchored cleanly BELOW the inputs */}
+      <div className={local.signInFooter}>
+        <div className={local.signInActions}>
+          {!authorized && !waiting && !showClientFields ? (
             <button
               type="button"
-              onClick={() =>
-                void cancelConnectorOAuth(client, profileId, connectorId)
-              }
+              className={`${local.btn} ${local.btnSm} ${local.btnGhost}`}
+              disabled={locked || busy}
+              onClick={() => setShowCustomClient(true)}
             >
-              {t("Cancel sign-in")}
+              {t("Custom OAuth Client ID")}
             </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className={
-              needsSignIn && state?.kind !== "authorized"
-                ? local.primary
-                : undefined
-            }
-            disabled={locked || busy}
-            onClick={signIn}
-          >
-            {state?.kind === "starting"
-              ? t("Getting the sign-in page…")
-              : triedBefore
-                ? t("Sign in again")
-                : t("Sign in")}
-          </button>
-        )}
-        {revocable && !waiting ? (
-          <button
-            type="button"
-            className={local.danger}
-            disabled={locked || busy}
-            onClick={() => setConfirmRevoke(true)}
-          >
-            {state?.kind === "revoking"
-              ? t("Revoking sign-in…")
-              : t("Revoke sign-in")}
-          </button>
-        ) : null}
+          ) : null}
+          {!authorized && !waiting && onUseBearerToken ? (
+            <button
+              type="button"
+              className={`${local.btn} ${local.btnSm} ${local.btnGhost}`}
+              disabled={locked || busy}
+              onClick={onUseBearerToken}
+            >
+              {t("Use Bearer token")} →
+            </button>
+          ) : null}
+        </div>
+
+        <div className={local.signInFooterRight}>
+          {waiting ? (
+            <>
+              <a
+                className={local.linkBtn}
+                href={waiting.authorizationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {waiting.windowBlocked && !waiting.manual
+                  ? t("Open the sign-in page")
+                  : t("Open the sign-in page again")}
+              </a>
+              <button
+                type="button"
+                className={`${local.btn} ${local.btnSm} ${local.btnSecondary}`}
+                onClick={() =>
+                  void cancelConnectorOAuth(client, profileId, connectorId)
+                }
+              >
+                {t("Cancel sign-in")}
+              </button>
+            </>
+          ) : (
+            <>
+              {authorized ? (
+                <button
+                  type="button"
+                  className={`${local.btn} ${local.btnSm} ${local.btnDanger}`}
+                  disabled={locked || busy}
+                  onClick={() => setConfirmRevoke(true)}
+                >
+                  {state?.kind === "revoking"
+                    ? t("Revoking sign-in…")
+                    : t("Revoke sign-in")}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={`${local.btn} ${local.btnSm} ${
+                  needsSignIn && !authorized ? local.btnPrimary : local.btnSecondary
+                }`}
+                disabled={
+                  locked ||
+                  busy ||
+                  (!authorized &&
+                    (knownNonDcr || needsClientIdPrompt) &&
+                    !clientId.trim())
+                }
+                title={
+                  !authorized &&
+                  (knownNonDcr || needsClientIdPrompt) &&
+                  !clientId.trim()
+                    ? t("Enter an OAuth Client ID first")
+                    : undefined
+                }
+                onClick={signIn}
+              >
+                {state?.kind === "starting"
+                  ? t("Getting the sign-in page…")
+                  : triedBefore
+                    ? t("Sign in again")
+                    : clientId.trim()
+                      ? t("Save & sign in")
+                      : t("Sign in")}
+              </button>
+            </>
+          )}
+        </div>
       </div>
+
       {confirmRevoke ? (
         <div className={local.confirm} role="alert">
-          <p>
+          <span>
             {t(
               "Revoke the sign-in for {name}? It stops working until you sign in again.",
               { name: connectorName },
             )}
-          </p>
-          <div className={local.actions}>
+          </span>
+          <div className={local.signInActions}>
             <button
               type="button"
-              className={local.danger}
+              className={`${local.btn} ${local.btnSm} ${local.btnDangerSolid}`}
               disabled={locked || busy}
               onClick={revoke}
             >
               {t("Confirm revoke")}
             </button>
-            <button type="button" onClick={() => setConfirmRevoke(false)}>
+            <button
+              type="button"
+              className={`${local.btn} ${local.btnSm} ${local.btnSecondary}`}
+              onClick={() => setConfirmRevoke(false)}
+            >
               {t("Cancel")}
             </button>
           </div>

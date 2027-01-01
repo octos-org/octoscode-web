@@ -1,6 +1,7 @@
 import { isDotWindow } from "../features/connection/dot.ts";
 import { ConnectorFieldPrompt } from "../features/connectors/ConnectorFieldPrompt.tsx";
 import type { MediaCapabilities } from "@octos-org/octospace-client/media-proxy";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import type { PodcastLiveStatus } from "../features/podcast/PodcastStudioView.tsx";
 import {
   DEEP_RESEARCH_PRESET,
@@ -6706,6 +6707,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ))
       ? { client: protocol.client, capabilities: session.opened.capabilities }
       : null;
+  const [installedSkills, setInstalledSkills] = useState<InstalledSkill[]>([]);
   const loadSkills = async () => {
     if (!skillsCapabilities) return [];
     const commands = await skillsCapabilities.client.skillCommands(
@@ -6714,6 +6716,42 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     );
     return commands.list();
   };
+  const canListComposerSkills = Boolean(
+    protocol.client &&
+      session.capabilities &&
+      (supportsMethod(session.capabilities, APPUI_SKILL_METHODS.LIST) ||
+        supportsMethod(session.capabilities, APPUI_SKILL_METHODS.SLIM_LIST)),
+  );
+  useEffect(() => {
+    if (!canListComposerSkills || !protocol.client || !session.capabilities) {
+      setInstalledSkills([]);
+      return;
+    }
+    if (discoverRouteActive || settingsOpen || profileExtensionsMode === "skills") {
+      return;
+    }
+    let active = true;
+    void protocol.client
+      .skillCommands(skillsProfileId, session.capabilities)
+      .then((commands) => commands.list())
+      .then((list) => {
+        if (active) setInstalledSkills(list);
+      })
+      .catch(() => {
+        // Keep previously loaded skills if a transient error occurs.
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    canListComposerSkills,
+    protocol.client,
+    session.capabilities,
+    skillsProfileId,
+    discoverRouteActive,
+    settingsOpen,
+    profileExtensionsMode,
+  ]);
   const researchRequest = (text: string) =>
     buildDeepResearchPrompt(text, preferences.language);
   const skillSelected = (name: string) =>
@@ -9129,6 +9167,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             ? workspaceTree
                             : null
                         }
+                        skills={installedSkills}
                         inputRef={composerRef}
                         focusOnMount={
                           !compact && !settingsOpen && !workspacePicker.open
