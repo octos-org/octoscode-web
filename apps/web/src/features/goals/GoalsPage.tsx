@@ -3214,10 +3214,16 @@ export function GoalsPage({
                                 gmail?.id ?? "google-gmail-mcp",
                               triggerToolName:
                                 gmail?.tools.find((t) =>
-                                  /list|search/i.test(t),
-                                ) ?? "list_messages",
+                                  /^(?:search_threads|list_messages|search_messages)$/i.test(
+                                    t,
+                                  ),
+                                ) ?? "search_threads",
                               triggerArgsJson: JSON.stringify(
-                                { q: "is:unread -category:promotions" },
+                                {
+                                  query: "is:unread -category:promotions",
+                                  pageSize: 15,
+                                  view: "THREAD_VIEW_MINIMAL",
+                                },
                                 null,
                                 2,
                               ),
@@ -3246,9 +3252,22 @@ export function GoalsPage({
                               triggerConnectorId: gh?.id ?? "github-mcp",
                               triggerToolName:
                                 gh?.tools.find((t) =>
-                                  /notification|pull|issue/i.test(t),
-                                ) ?? "list_notifications",
-                              triggerArgsJson: "{}",
+                                  /^(?:list_pull_requests|list_issues|list_notifications)$/i.test(
+                                    t,
+                                  ),
+                                ) ?? "list_pull_requests",
+                              triggerArgsJson: JSON.stringify(
+                                {
+                                  owner: "octos-org",
+                                  repo: "octospace",
+                                  state: "open",
+                                  sort: "created",
+                                  direction: "desc",
+                                  perPage: 10,
+                                },
+                                null,
+                                2,
+                              ),
                               triggerPollMins: 5,
                             };
                           },

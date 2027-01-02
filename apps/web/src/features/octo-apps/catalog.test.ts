@@ -117,5 +117,33 @@ describe("octo-apps catalog", () => {
       provider: "github",
       event_filter: ["pull_request.opened", "workflow_run.failure"],
     });
+
+    const gmail = OCTO_APPS.find((a) => a.id === "gmail-vip-radar")!;
+    const gmailDraft = gmail.compile({
+      values: { vipFilter: "invoice", pollMins: "5" },
+      connector: {
+        id: "mcp_gm",
+        name: "google-gmail-mcp",
+        status: "connected",
+        enabled: true,
+        tools: ["list_drafts", "search_threads", "get_thread"],
+      },
+      deliveryChannelId: "im_1",
+      deliveryChatId: null,
+      workspaceRoot: null,
+      timezone: "UTC",
+      zh: true,
+    });
+    expect(gmailDraft.trigger).toEqual({
+      kind: "mcp_poll",
+      connector_id: "mcp_gm",
+      tool_name: "search_threads",
+      arguments: {
+        query: "is:unread -category:promotions -category:social",
+        pageSize: 15,
+        view: "THREAD_VIEW_MINIMAL",
+      },
+      match_contains: "invoice",
+    });
   });
 });

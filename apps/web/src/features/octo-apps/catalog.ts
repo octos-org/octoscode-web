@@ -394,15 +394,28 @@ export const OCTO_APPS: readonly OctoAppRecipe[] = [
     }) {
       const vipFilter = String(values.vipFilter ?? "").trim();
       const pollMins = Math.max(1, Number.parseInt(String(values.pollMins ?? "5"), 10) || 5);
-      const listTool =
-        connector?.tools.find((t) => /^(?:list|search)_messages$/i.test(t)) ??
-        connector?.tools.find((t) => /list|search/i.test(t)) ??
-        "list_messages";
+      const hasSearchThreads = Boolean(
+        connector?.tools.some((t) => t === "search_threads"),
+      );
+      const listTool = hasSearchThreads
+        ? "search_threads"
+        : (connector?.tools.find((t) =>
+            /^(?:search_threads|list_messages|search_messages)$/i.test(t),
+          ) ?? "search_threads");
+      const queryText = "is:unread -category:promotions -category:social";
+      const argumentsObj: Record<string, unknown> =
+        listTool === "search_threads"
+          ? {
+              query: queryText,
+              pageSize: 15,
+              view: "THREAD_VIEW_MINIMAL",
+            }
+          : { q: queryText };
       const trigger: GoalTrigger = {
         kind: "mcp_poll",
         connector_id: connector?.id ?? "google-gmail-mcp",
         tool_name: listTool,
-        arguments: { q: "is:unread -category:promotions -category:social" },
+        arguments: argumentsObj,
         ...(vipFilter ? { match_contains: vipFilter } : {}),
       };
       return {
