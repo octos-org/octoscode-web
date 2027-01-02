@@ -231,9 +231,9 @@ export function StudioComposerToolbar({
                 permission.mode,
                 permission.network,
               )}
+              busy={permissionBusy}
               locked={
                 disabled ||
-                permissionBusy ||
                 composerConfig?.permissionEditable === false
               }
               labels={permissionLabels}

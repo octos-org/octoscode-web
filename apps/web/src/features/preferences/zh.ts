@@ -1121,6 +1121,14 @@ const catalog: Readonly<Record<string, string>> = {
   Max: "最高",
   "Auto (Default)": "自动（默认）",
   "Reset to auto": "恢复自动",
+  "Read only · Offline": "仅查看文件 · 离线",
+  "Read files · Web enabled": "仅查看文件 · 允许联网",
+  "Read only · Web": "只读 · 联网",
+  "Edit workspace · Offline": "编辑工作区 · 离线",
+  "Workspace · Web enabled": "编辑工作区 · 开放网络",
+  "Write + Web": "写入+联网",
+  "Full access · Online": "完全访问 · 开放网络",
+  "Full access · Offline": "完全访问 · 离线",
   "Read files without editing. No network access.":
     "仅可读取文件，无法编辑或联网。",
   "Read files without editing. Network allowed.":

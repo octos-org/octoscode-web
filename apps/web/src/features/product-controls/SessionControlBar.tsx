@@ -13,11 +13,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ModalSurface } from "../../ui/ModalSurface.tsx";
-import {
-  modelSelectionIntent,
-  permissionSelectionIntent,
-} from "./selection-policy.ts";
+import { modelSelectionIntent } from "./selection-policy.ts";
 import type {
   ControlState,
   ModelControlLabels,
@@ -33,9 +29,10 @@ import {
   ChevronDownIcon,
   EyeIcon,
   GlobeIcon,
-  PencilIcon,
   ShieldIcon,
 } from "../../ui/Icon.tsx";
+import { RotaryArcDial, type RotaryDialStop } from "../../ui/RotaryArcDial.tsx";
+import dialStyles from "../../ui/RotaryArcDial.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 
@@ -52,6 +49,8 @@ export interface PermissionControlProps {
   /** Resolve a failed session default by explicitly accepting the current preset. */
   allowReselect?: boolean;
   locked: boolean;
+  /** True while a user-initiated switch is confirming with the server (keeps dial open). */
+  busy?: boolean | undefined;
   labels: PermissionControlLabels;
   riskCopy: PermissionRiskCopy;
   onSelect: (option: SessionPermissionOption) => void;
@@ -121,422 +120,230 @@ function permissionName(option: SessionPermissionOption): string {
   return `${option.modeLabel} · ${option.networkLabel}`;
 }
 
-interface PermissionMenuProps extends Omit<
-  PermissionControlProps,
-  "riskCopy" | "onSelect"
-> {
-  menuId: string;
-  onChoose: (option: SessionPermissionOption) => void;
+const ACCESS_MODE_RANK: Record<SessionPermissionOption["mode"], number> = {
+  read_only: 0,
+  workspace_write: 1,
+  danger_full_access: 2,
+};
+
+function sortPermissionDialOptions(
+  options: readonly SessionPermissionOption[],
+): SessionPermissionOption[] {
+  return [...options].sort((a, b) => {
+    const modeDiff = ACCESS_MODE_RANK[a.mode] - ACCESS_MODE_RANK[b.mode];
+    if (modeDiff !== 0) return modeDiff;
+    return (a.network === "allow" ? 1 : 0) - (b.network === "allow" ? 1 : 0);
+  });
 }
 
-/** Exported for isolated rendering and accessibility tests. */
-function PermissionMenu({
-  menuId,
-  state,
-  options,
-  selectedId,
-  locked,
-  labels,
-  onChoose,
-  onRetry,
-}: PermissionMenuProps) {
-  const t = useUiText();
-  return (
-    <div
-      id={menuId}
-      className={`${styles.menu} ${styles.composerMenu}`}
-      role="menu"
-      aria-label={labels.menu}
-      aria-busy={state.status === "loading"}
-    >
-      {state.status === "loading" ? (
-        <div className={styles.status}>{labels.loading}</div>
-      ) : null}
-      {state.status === "unavailable" ? (
-        <div className={styles.status}>{labels.unavailable}</div>
-      ) : null}
-      {state.status === "error" ? (
-        <ControlError
-          title={t("Permissions could not be read or changed.")}
-          message={state.message}
-          retryLabel={labels.retry}
-          {...(onRetry ? { onRetry } : {})}
-        />
-      ) : null}
-      <div className={styles.options}>
-        {options.map((option) => {
-          const selected = option.id === selectedId;
-          const name = permissionName(option);
-          return (
-            <button
-              key={option.id}
-              type="button"
-              className={styles.option}
-              role="menuitemradio"
-              aria-checked={selected}
-              data-mode={option.mode}
-              data-network={option.network}
-              disabled={
-                locked ||
-                state.status === "unavailable" ||
-                state.status === "loading"
-              }
-              onClick={() => onChoose(option)}
-            >
-              <span
-                className={
-                  option.risk === "dangerous"
-                    ? `${styles.optionIcon} ${styles.danger}`
-                    : styles.optionIcon
-                }
-              >
-                {option.risk === "dangerous" ? (
-                  <ShieldIcon dangerous />
-                ) : option.mode === "read_only" ? (
-                  <EyeIcon />
-                ) : (
-                  <PencilIcon />
-                )}
-              </span>
-              <span className={styles.optionCopy}>
-                <span className={styles.optionNameRow}>
-                  <span className={styles.optionName}>{name}</span>
-                  {option.isDefault ? (
-                    <span className={styles.optionDefault}>{t("Default")}</span>
-                  ) : null}
-                </span>
-                {option.description ? (
-                  <span className={styles.optionDescription}>
-                    {t(option.description)}
-                  </span>
-                ) : null}
-              </span>
-              <span className={styles.optionCheck}>
-                {selected ? <CheckIcon /> : null}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {state.status === "ready" && options.length === 0 ? (
-        <div className={styles.status}>{labels.empty}</div>
-      ) : null}
-    </div>
-  );
+function permissionDialStopMeta(
+  option: SessionPermissionOption,
+  hasBothWriteWeb: boolean,
+  t: (key: string) => string,
+): Omit<RotaryDialStop, "id"> {
+  if (option.mode === "read_only") {
+    return option.network === "allow"
+      ? {
+          rimLabel: t("Web"),
+          title: t("Read only · Web"),
+          hint: t("Read files · Web enabled"),
+          accent: "#10b981",
+          lit: true,
+        }
+      : {
+          rimLabel: t("Read only"),
+          title: t("Read only"),
+          hint: t("Read only · Offline"),
+          accent: "#64748b",
+          lit: false,
+        };
+  }
+  if (option.mode === "workspace_write") {
+    return option.network === "allow"
+      ? {
+          rimLabel: hasBothWriteWeb ? t("Write + Web") : t("Web"),
+          title: t("Web"),
+          hint: t("Workspace · Web enabled"),
+          accent: "#10b981",
+          lit: true,
+        }
+      : {
+          rimLabel: t("Write"),
+          title: t("Write"),
+          hint: t("Edit workspace · Offline"),
+          accent: "#3b82f6",
+          lit: true,
+        };
+  }
+  return option.network === "allow"
+    ? {
+        rimLabel: t("Web"),
+        title: t("Web"),
+        hint: t("Full access · Online"),
+        accent: "#10b981",
+        lit: true,
+      }
+    : {
+        rimLabel: t("Full access"),
+        title: t("Full access"),
+        hint: t("Full access · Offline"),
+        accent: "#d97706",
+        lit: true,
+      };
 }
 
-interface RiskDialogProps {
-  option: SessionPermissionOption;
-  copy: PermissionRiskCopy;
-  acknowledged: boolean;
-  locked: boolean;
-  onAcknowledgedChange: (value: boolean) => void;
-  onCancel: () => void;
-  onConfirm: () => void;
-}
-
-/** Confirmation is a separate blocking surface, never a menu-row side effect. */
-function PermissionRiskDialog({
-  option,
-  copy,
-  acknowledged,
-  locked,
-  onAcknowledgedChange,
-  onCancel,
-  onConfirm,
-}: RiskDialogProps) {
-  const titleId = useId();
-  const descriptionId = useId();
-  return (
-    <ModalSurface
-      backdropClassName={styles.dialogBackdrop ?? ""}
-      dialogClassName={styles.dialog ?? ""}
-      labelledBy={titleId}
-      describedBy={descriptionId}
-      closeOnBackdrop
-      onEscape={onCancel}
-    >
-      <div className={styles.dialogHeader}>
-        <span className={styles.dialogWarning}>
-          <ShieldIcon dangerous />
-        </span>
-        <h2 id={titleId}>{copy.title}</h2>
-      </div>
-      <p id={descriptionId} className={styles.dialogDescription}>
-        {copy.description}
-      </p>
-      <dl className={styles.riskSummary}>
-        <div>
-          <dt>{copy.accessLabel}</dt>
-          <dd>{option.modeLabel}</dd>
-        </div>
-        <div>
-          <dt>{copy.networkLabel}</dt>
-          <dd>{option.networkLabel}</dd>
-        </div>
-      </dl>
-      <label className={styles.acknowledgement}>
-        <input
-          type="checkbox"
-          checked={acknowledged}
-          disabled={locked}
-          onChange={(event) =>
-            onAcknowledgedChange(event.currentTarget.checked)
-          }
-        />
-        <span>{copy.acknowledgement}</span>
-      </label>
-      {!acknowledged && copy.hint ? (
-        <p className={styles.dialogHint}>{copy.hint}</p>
-      ) : null}
-      <div className={styles.dialogActions}>
-        <button
-          type="button"
-          className={styles.secondaryAction}
-          onClick={onCancel}
-        >
-          {copy.cancel}
-        </button>
-        <button
-          type="button"
-          className={styles.dangerAction}
-          disabled={locked || !acknowledged}
-          onClick={onConfirm}
-        >
-          {copy.confirm}
-        </button>
-      </div>
-    </ModalSurface>
-  );
-}
-
+/**
+ * Unified Web & Access control using the exact same hover-blooming 180°
+ * semicircular `RotaryArcDial` as Thinking effort:
+ * - Hover to bloom the semicircle dial (`只读 180° → 写入 90° apex → 联网 0°`)
+ *   and drag/click/scroll directly with zero confirmation modal.
+ * - Click the trigger directly for an instant 1-tap toggle between Web ON/OFF.
+ * - Fixed compact trigger width guarantees zero composer horizontal/vertical shift.
+ */
 export function PermissionControl(props: PermissionControlProps) {
-  const { state, options, selectedId, locked, labels, riskCopy, onSelect } =
+  const { state, options, selectedId, locked, busy = false, labels, onSelect } =
     props;
   const t = useUiText();
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState<SessionPermissionOption | null>(null);
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [optimisticNetwork, setOptimisticNetwork] = useState<
-    "allow" | "deny" | null
-  >(null);
-  const lastDenyOptionRef = useRef<SessionPermissionOption | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuId = useId();
-  const current = options.find((option) => option.id === selectedId);
+  const [optimisticId, setOptimisticId] = useState<string | null>(null);
+  const lastOfflineIdRef = useRef<string | null>(null);
+
+  const ordered = sortPermissionDialOptions(options);
+  const effectiveId = optimisticId ?? selectedId;
+  const activeIdx = ordered.findIndex((o) => o.id === effectiveId);
+  const current =
+    (activeIdx >= 0 ? ordered[activeIdx] : undefined) ??
+    ordered.find((o) => o.id === selectedId);
   const unavailable = state.status === "unavailable";
   const loading = state.status === "loading";
-  // A failed change locks further writes, but its error and re-read action
-  // must remain reachable from the same menu.
   const canRetry = state.status === "error" && props.onRetry !== undefined;
+  const isBusy = busy || optimisticId !== null;
+  // Keep dial open & crisp while an optimistic switch confirms with the server.
   const triggerDisabled =
-    (locked && !canRetry) || unavailable || (loading && current === undefined);
+    (locked && !canRetry && optimisticId === null) ||
+    unavailable ||
+    (loading && current === undefined);
 
-  // Remember the last offline preset so toggling Network ON -> OFF restores
-  // the user's exact previous file access mode (e.g. Read-only vs Write).
   useEffect(() => {
-    if (current && current.network === "deny") {
-      lastDenyOptionRef.current = current;
+    const confirmed = options.find((o) => o.id === selectedId);
+    if (confirmed && confirmed.network === "deny") {
+      lastOfflineIdRef.current = confirmed.id;
     }
-    setOptimisticNetwork(null);
-  }, [current?.id, state.status]);
+    if (!busy) setOptimisticId(null);
+  }, [selectedId, state.status, options, busy]);
+
+  const applyOption = (target: SessionPermissionOption | undefined) => {
+    if (!target || locked || busy || unavailable || loading) return;
+    if (target.id === effectiveId && !props.allowReselect) return;
+    setOptimisticId(target.id);
+    onSelect(target);
+  };
 
   const allowOption =
-    options.find(
-      (o) => o.mode === current?.mode && o.network === "allow",
-    ) ?? options.find((o) => o.network === "allow");
+    ordered.find((o) => o.mode === current?.mode && o.network === "allow") ??
+    ordered.find((o) => o.network === "allow");
   const denyOption =
-    options.find((o) => o.mode === current?.mode && o.network === "deny") ??
-    (lastDenyOptionRef.current &&
-    options.some((o) => o.id === lastDenyOptionRef.current?.id)
-      ? lastDenyOptionRef.current
-      : undefined) ??
-    options.find((o) => o.mode === "workspace_write" && o.network === "deny") ??
-    options.find((o) => o.network === "deny");
-  const hasNetworkSwitch = Boolean(allowOption && denyOption);
-  const effectiveNetwork =
-    optimisticNetwork ?? current?.network ?? "deny";
-  const networkOn = effectiveNetwork === "allow";
+    ordered.find((o) => o.mode === current?.mode && o.network === "deny") ??
+    ordered.find((o) => o.id === lastOfflineIdRef.current) ??
+    ordered.find(
+      (o) => o.mode === "workspace_write" && o.network === "deny",
+    ) ??
+    ordered.find((o) => o.network === "deny");
 
-  // When the dedicated Network switch is visible beside the mode pill, keep the
-  // mode trigger crisp ("Write" / "Read only" / "Full access") without repeating
-  // "· Network blocked".
-  const label =
+  const hasBothWriteWeb =
+    ordered.some((o) => o.mode === "workspace_write" && o.network === "allow") &&
+    ordered.some((o) => o.mode === "danger_full_access" && o.network === "allow");
+
+  const stops: RotaryDialStop[] = ordered.map((opt) => ({
+    id: opt.id,
+    ...permissionDialStopMeta(opt, hasBothWriteWeb, t),
+  }));
+
+  const isOnline = current?.network === "allow";
+  const triggerText =
     current !== undefined
-      ? hasNetworkSwitch
-        ? current.modeLabel
-        : permissionName(current)
+      ? isOnline
+        ? t("Web")
+        : current.mode === "read_only"
+          ? t("Read only")
+          : current.mode === "workspace_write"
+            ? t("Write")
+            : t("Full access")
       : loading
         ? labels.loading
         : unavailable
           ? labels.unavailable
           : labels.select;
 
-  const closeMenu = (restoreFocus = false) => {
-    setOpen(false);
-    if (restoreFocus) queueMicrotask(() => triggerRef.current?.focus());
-  };
-  useOutsideDismiss(open, rootRef, closeMenu);
+  const triggerTier = isOnline
+    ? "online"
+    : current?.mode === "read_only"
+      ? "readonly"
+      : current?.mode === "danger_full_access"
+        ? "full"
+        : "write";
 
-  useEffect(() => {
-    if (!locked && !unavailable) return;
-    setOpen(false);
-    setPending(null);
-    setAcknowledged(false);
-  }, [locked, unavailable]);
+  const tipCopy = current
+    ? `${labels.menu}: ${permissionName(current)}`
+    : `${labels.menu}: ${triggerText}`;
 
-  // A choice unmounts the menu, and saving it disables the trigger for a
-  // moment. Keep focus in this control meanwhile and hand it back to the
-  // trigger once it is usable again, unless the user has moved on.
-  const refocusRef = useRef(false);
-  useEffect(() => {
-    if (!refocusRef.current || open || pending) return;
-    const active = document.activeElement;
-    if (
-      active &&
-      active !== document.body &&
-      !rootRef.current?.contains(active)
-    ) {
-      refocusRef.current = false;
-    } else if (triggerDisabled) {
-      rootRef.current?.focus();
-    } else {
-      refocusRef.current = false;
-      triggerRef.current?.focus();
-    }
-  }, [open, pending, triggerDisabled]);
-
-  const choose = (option: SessionPermissionOption) => {
-    const intent = permissionSelectionIntent(
-      option,
-      props.allowReselect ? null : selectedId,
-      locked,
-    );
-    // Before the item unmounts, so the risk dialog also returns focus here.
-    triggerRef.current?.focus();
-    refocusRef.current = true;
-    closeMenu();
-    if (intent.kind === "confirm" || intent.kind === "select") {
-      onSelect(intent.option);
-    }
-  };
-
-  const toggleNetwork = () => {
-    if (locked || unavailable || loading) return;
-    const target = networkOn ? denyOption : allowOption;
-    if (!target || target.id === selectedId) return;
-    setOptimisticNetwork(target.network);
-    onSelect(target);
-  };
-
-  const closeConfirmation = () => {
-    setAcknowledged(false);
-    setPending(null);
-  };
+  const directToggle =
+    allowOption && denyOption
+      ? () => applyOption(isOnline ? denyOption : allowOption)
+      : undefined;
 
   return (
-    <>
-      <div className={styles.permissionCluster}>
-        <span className={styles.clusterDivider} aria-hidden="true" />
-        {hasNetworkSwitch ? (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={networkOn}
-            aria-label={networkOn ? t("Turn off network") : t("Turn on network")}
-            data-tip={
-              networkOn
-                ? `${t("Network allowed")} · ${t("Turn off network")}`
-                : `${t("Network blocked")} · ${t("Turn on network")}`
-            }
-            data-tip-side="top"
-            data-network-on={networkOn ? "true" : "false"}
-            className={styles.networkToggle}
-            disabled={locked || unavailable || (loading && !current)}
-            onClick={toggleNetwork}
-          >
-            <GlobeIcon size={13} className={styles.networkGlobe} />
-            <span className={styles.networkLabel}>{t("Web")}</span>
-            <span className={styles.networkTrack} aria-hidden="true">
-              <span className={styles.networkThumb} />
+    <div className={styles.permissionCluster}>
+      <RotaryArcDial
+        ariaLabel={labels.menu}
+        stops={stops}
+        activeIndex={activeIdx}
+        gradient={["#38bdf8", "#3b82f6", "#10b981"]}
+        disabled={triggerDisabled}
+        busy={isBusy}
+        commitOnRelease
+        triggerClassName={styles.accessDialTrigger ?? ""}
+        triggerAriaLabel={tipCopy}
+        triggerDataTip={tipCopy}
+        triggerDataAttrs={{
+          "data-access-tier": triggerTier,
+          "data-network-on": isOnline ? "true" : "false",
+          "data-dial-tinted":
+            isOnline || current?.mode === "danger_full_access"
+              ? "true"
+              : undefined,
+        }}
+        onTriggerClick={directToggle}
+        triggerContent={
+          <>
+            <span className={styles.accessDialIcon}>
+              {isOnline ? (
+                <GlobeIcon size={14} />
+              ) : current?.mode === "read_only" ? (
+                <EyeIcon size={14} />
+              ) : (
+                <ShieldIcon dangerous={current?.risk === "dangerous"} />
+              )}
             </span>
-          </button>
-        ) : null}
-
-        <div
-          ref={rootRef}
-          className={styles.control}
-          tabIndex={-1}
-          onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-            if (event.key !== "Escape" || !open) return;
-            event.preventDefault();
-            closeMenu(true);
-          }}
-        >
-          <button
-            ref={triggerRef}
-            type="button"
-            className={`${styles.trigger} ${styles.permissionTrigger}`}
-            aria-label={`${labels.menu}: ${label}`}
-            data-tip={
-              current
-                ? `${labels.menu}: ${permissionName(current)}`
-                : `${labels.menu}: ${label}`
-            }
-            data-tip-side="top"
-            aria-haspopup="menu"
-            aria-expanded={open}
-            aria-controls={open ? menuId : undefined}
-            disabled={triggerDisabled}
-            onClick={() => setOpen((value) => !value)}
-          >
-            <span
-              className={
-                current?.risk === "dangerous"
-                  ? `${styles.triggerIcon} ${styles.shieldWarn}`
-                  : styles.triggerIcon
-              }
-            >
-              <ShieldIcon dangerous={current?.risk === "dangerous"} />
-            </span>
-            <span className={styles.triggerLabel}>{label}</span>
+            <span className={styles.accessDialLabel}>{triggerText}</span>
             {state.status === "error" ? (
               <span className={styles.errorDot} aria-hidden />
             ) : null}
-            <ChevronIcon open={open} />
-          </button>
-          {open ? (
-            <PermissionMenu
-              state={state}
-              options={options}
-              selectedId={selectedId}
-              locked={locked}
-              labels={labels}
-              menuId={menuId}
-              onChoose={choose}
-              {...(props.onRetry ? { onRetry: props.onRetry } : {})}
-            />
-          ) : null}
-        </div>
-      </div>
-      {pending ? (
-        <PermissionRiskDialog
-          option={pending}
-          copy={riskCopy}
-          acknowledged={acknowledged}
-          locked={locked}
-          onAcknowledgedChange={setAcknowledged}
-          onCancel={closeConfirmation}
-          onConfirm={() => {
-            if (!acknowledged || locked) return;
-            const option = pending;
-            closeConfirmation();
-            onSelect(option);
-          }}
-        />
-      ) : null}
-    </>
+          </>
+        }
+        onSelectIndex={(idx) => applyOption(ordered[idx])}
+        baseFooter={
+          state.status === "error" && props.onRetry ? (
+            <button
+              type="button"
+              className={dialStyles.basePill}
+              onClick={props.onRetry}
+            >
+              {labels.retry}
+            </button>
+          ) : undefined
+        }
+      />
+    </div>
   );
 }
 

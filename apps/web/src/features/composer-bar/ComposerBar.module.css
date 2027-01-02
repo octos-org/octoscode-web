@@ -32,118 +32,111 @@
   transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.effortControl {
-  position: relative;
-  flex: none;
-}
-
 /* Fixed compact min-width so scrubbing tiers never shifts neighboring controls or the dome anchor! */
 .effortTrigger {
   min-width: 60px;
-  height: 28px;
-  padding: 0 9px 0 8px;
-  gap: 5px;
-  justify-content: center;
-  border-radius: 999px;
-  color: var(--dsw-alias-label-secondary);
-  transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    box-shadow 160ms ease;
-}
-
-.effortTrigger[data-effort-tier="auto"]:hover:not(:disabled),
-.effortTrigger[data-effort-tier="auto"][aria-expanded="true"],
-.effortTrigger[data-effort-tier="none"]:hover:not(:disabled),
-.effortTrigger[data-effort-tier="none"][aria-expanded="true"] {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
 }
 
 .effortTrigger[data-effort-tier="none"] {
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* Symmetric tier tinting across BOTH Light & Dark modes (preserved cleanly while dial is expanded!) */
+/* Symmetric tier tinting + matching subtle border across BOTH Light & Dark modes */
 .effortTrigger[data-effort-tier="low"] {
   background: rgba(14, 165, 233, 0.11);
+  border-color: rgba(14, 165, 233, 0.24);
   color: #0369a1;
 }
 .effortTrigger[data-effort-tier="low"]:hover:not(:disabled),
 .effortTrigger[data-effort-tier="low"][aria-expanded="true"] {
   background: rgba(14, 165, 233, 0.17);
+  border-color: rgba(14, 165, 233, 0.34);
   color: #0369a1;
 }
 
 .effortTrigger[data-effort-tier="medium"] {
   background: rgba(99, 102, 241, 0.11);
+  border-color: rgba(99, 102, 241, 0.24);
   color: #4338ca;
 }
 .effortTrigger[data-effort-tier="medium"]:hover:not(:disabled),
 .effortTrigger[data-effort-tier="medium"][aria-expanded="true"] {
   background: rgba(99, 102, 241, 0.17);
+  border-color: rgba(99, 102, 241, 0.34);
   color: #4338ca;
 }
 
 .effortTrigger[data-effort-tier="high"] {
   background: rgba(124, 58, 237, 0.11);
+  border-color: rgba(124, 58, 237, 0.24);
   color: #6d28d9;
 }
 .effortTrigger[data-effort-tier="high"]:hover:not(:disabled),
 .effortTrigger[data-effort-tier="high"][aria-expanded="true"] {
   background: rgba(124, 58, 237, 0.17);
+  border-color: rgba(124, 58, 237, 0.34);
   color: #6d28d9;
 }
 
 .effortTrigger[data-effort-tier="max"] {
   background: rgba(147, 51, 234, 0.13);
+  border-color: rgba(147, 51, 234, 0.26);
   color: #7e22ce;
 }
 .effortTrigger[data-effort-tier="max"]:hover:not(:disabled),
 .effortTrigger[data-effort-tier="max"][aria-expanded="true"] {
   background: rgba(147, 51, 234, 0.19);
+  border-color: rgba(147, 51, 234, 0.38);
   color: #7e22ce;
 }
 
 :global([data-theme="dark"]) .effortTrigger[data-effort-tier="low"],
 :global(.dark) .effortTrigger[data-effort-tier="low"] {
   background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.28);
   color: #7dd3fc;
 }
 
 :global([data-theme="dark"]) .effortTrigger[data-effort-tier="medium"],
 :global(.dark) .effortTrigger[data-effort-tier="medium"] {
   background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(129, 140, 248, 0.3);
   color: #a5b4fc;
 }
 
 :global([data-theme="dark"]) .effortTrigger[data-effort-tier="high"],
 :global(.dark) .effortTrigger[data-effort-tier="high"] {
-  background: rgba(139, 92, 246, 0.2);
+  background: rgba(139, 92, 246, 0.18);
+  border-color: rgba(167, 139, 250, 0.3);
   color: #c4b5fd;
 }
 
 :global([data-theme="dark"]) .effortTrigger[data-effort-tier="max"],
 :global(.dark) .effortTrigger[data-effort-tier="max"] {
-  background: rgba(168, 85, 247, 0.22);
+  background: rgba(168, 85, 247, 0.2);
+  border-color: rgba(192, 132, 252, 0.34);
   color: #e9d5ff;
 }
 
 @media (prefers-color-scheme: dark) {
   :global(:root:not([data-theme="light"])) .effortTrigger[data-effort-tier="low"] {
     background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.28);
     color: #7dd3fc;
   }
   :global(:root:not([data-theme="light"])) .effortTrigger[data-effort-tier="medium"] {
     background: rgba(99, 102, 241, 0.18);
+    border-color: rgba(129, 140, 248, 0.3);
     color: #a5b4fc;
   }
   :global(:root:not([data-theme="light"])) .effortTrigger[data-effort-tier="high"] {
-    background: rgba(139, 92, 246, 0.2);
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(167, 139, 250, 0.3);
     color: #c4b5fd;
   }
   :global(:root:not([data-theme="light"])) .effortTrigger[data-effort-tier="max"] {
-    background: rgba(168, 85, 247, 0.22);
+    background: rgba(168, 85, 247, 0.2);
+    border-color: rgba(192, 132, 252, 0.34);
     color: #e9d5ff;
   }
 }
@@ -153,299 +146,6 @@
   font-weight: 560;
   line-height: 1;
   letter-spacing: -0.01em;
-}
-
-/* Floating semicircular dome directly above the Thinking trigger */
-@keyframes dialBloom {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(10px) scale(0.88);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
-  }
-}
-
-.effortDialPopover {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  transform-origin: 50% 100%;
-  z-index: 60;
-  width: 268px;
-  padding-bottom: 10px;
-  border-radius: 134px 134px 22px 22px;
-  /* Crisp sculpted rim in Light mode so the arch stands out cleanly against pure #fff */
-  border: 1px solid rgba(15, 23, 42, 0.13);
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  box-shadow:
-    0 14px 32px -6px rgba(15, 23, 42, 0.14),
-    0 3px 10px -2px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.98);
-  user-select: none;
-  animation: dialBloom 200ms cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
-}
-
-/* Wide safe-corridor hover bridge covering the gap between trigger and dome */
-.effortDialPopover::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 16px;
-}
-
-:global([data-theme="dark"]) .effortDialPopover,
-:global(.dark) .effortDialPopover {
-  border-color: rgba(255, 255, 255, 0.13);
-  background: rgba(26, 26, 30, 0.94);
-  box-shadow:
-    0 18px 42px -8px rgba(0, 0, 0, 0.68),
-    0 2px 10px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.11);
-}
-
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .effortDialPopover {
-    border-color: rgba(255, 255, 255, 0.13);
-    background: rgba(26, 26, 30, 0.94);
-    box-shadow:
-      0 18px 42px -8px rgba(0, 0, 0, 0.68),
-      0 2px 10px rgba(0, 0, 0, 0.35),
-      inset 0 1px 0 rgba(255, 255, 255, 0.11);
-  }
-}
-
-.effortDialSvg {
-  display: block;
-  width: 268px;
-  height: 132px;
-  cursor: grab;
-  touch-action: none;
-  outline: none;
-}
-
-.effortDialPopover[data-dial-dragging="true"] .effortDialSvg {
-  cursor: grabbing;
-}
-
-.effortDialSvg:focus-visible {
-  border-radius: 134px 134px 0 0;
-  box-shadow: inset 0 0 0 2px #6366f1;
-}
-
-.dialTick {
-  stroke: var(--dsw-alias-border-l2);
-  stroke-width: 1.1;
-  stroke-linecap: round;
-  opacity: 0.55;
-}
-
-.dialTickMajor {
-  stroke: var(--dsw-alias-label-tertiary);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  opacity: 0.55;
-}
-
-.dialTickActive {
-  stroke: #818cf8;
-  stroke-width: 1.45;
-  stroke-linecap: round;
-  opacity: 0.85;
-}
-
-.dialTrack {
-  fill: none;
-  stroke: rgba(15, 23, 42, 0.09);
-  stroke-width: 8;
-  stroke-linecap: round;
-}
-
-:global([data-theme="dark"]) .dialTrack,
-:global(.dark) .dialTrack {
-  stroke: rgba(255, 255, 255, 0.1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .dialTrack {
-    stroke: rgba(255, 255, 255, 0.1);
-  }
-}
-
-.dialFill,
-.dialFillDragging {
-  fill: none;
-  stroke-width: 8;
-  stroke-linecap: round;
-}
-
-.dialStopGroup {
-  cursor: pointer;
-}
-
-/* Uniform milled stop dots (identical geometry for endpoints and interior stops) */
-.dialDot {
-  fill: rgba(15, 23, 42, 0.28);
-  stroke: none;
-}
-
-:global([data-theme="dark"]) .dialDot,
-:global(.dark) .dialDot {
-  fill: rgba(255, 255, 255, 0.3);
-}
-
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .dialDot {
-    fill: rgba(255, 255, 255, 0.3);
-  }
-}
-
-.dialDotPassed {
-  fill: #ffffff;
-  stroke: none;
-  opacity: 0.94;
-}
-
-.dialStopLabel {
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  fill: var(--dsw-alias-label-tertiary);
-  transition: fill 140ms ease;
-}
-
-.dialStopGroup:hover .dialStopLabel {
-  fill: var(--dsw-alias-label-primary);
-}
-
-.dialStopLabelActive {
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 650;
-  fill: var(--dsw-alias-label-primary);
-}
-
-.dialKnobGroup {
-  pointer-events: none;
-}
-
-.dialKnobHalo {
-  opacity: 0.17;
-  transition: r 150ms ease, opacity 150ms ease;
-}
-
-.dialKnobHaloMuted {
-  opacity: 0.08;
-}
-
-.dialKnob {
-  fill: #ffffff;
-  stroke-width: 2.5;
-  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.22));
-  transition: r 150ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.dialKnobAuto {
-  fill: var(--dsw-alias-bg-base);
-  stroke-width: 2;
-  stroke-dasharray: 2.5 2;
-  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.14));
-}
-
-:global([data-theme="dark"]) .dialKnob,
-:global(.dark) .dialKnob {
-  fill: #f8fafc;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
-}
-
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .dialKnob {
-    fill: #f8fafc;
-    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
-  }
-}
-
-.dialCenterValue {
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  fill: var(--dsw-alias-label-primary);
-  pointer-events: none;
-}
-
-.dialCenterHint {
-  font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 450;
-  fill: var(--dsw-alias-label-tertiary);
-  pointer-events: none;
-}
-
-.dialBaseRow {
-  display: flex;
-  justify-content: center;
-  margin-top: -4px;
-}
-
-.dialAutoPill {
-  height: 22px;
-  padding: 0 10px;
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.035);
-  color: var(--dsw-alias-label-secondary);
-  font-family: inherit;
-  font-size: 0.69rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease;
-}
-
-.dialAutoPill:hover {
-  background: rgba(15, 23, 42, 0.075);
-  color: var(--dsw-alias-label-primary);
-}
-
-.dialAutoPill[aria-pressed="true"] {
-  border-color: rgba(99, 102, 241, 0.28);
-  background: rgba(99, 102, 241, 0.1);
-  color: #4f46e5;
-  font-weight: 600;
-}
-
-:global([data-theme="dark"]) .dialAutoPill,
-:global(.dark) .dialAutoPill {
-  border-color: rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-:global([data-theme="dark"]) .dialAutoPill[aria-pressed="true"],
-:global(.dark) .dialAutoPill[aria-pressed="true"] {
-  border-color: rgba(129, 140, 248, 0.34);
-  background: rgba(99, 102, 241, 0.2);
-  color: #c7d2fe;
-}
-
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme="light"])) .dialAutoPill {
-    border-color: rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.05);
-  }
-  :global(:root:not([data-theme="light"])) .dialAutoPill[aria-pressed="true"] {
-    border-color: rgba(129, 140, 248, 0.34);
-    background: rgba(99, 102, 241, 0.2);
-    color: #c7d2fe;
-  }
 }
 
 .menuFooter {

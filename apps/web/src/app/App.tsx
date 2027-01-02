@@ -6369,10 +6369,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               currentPermission.network,
             )
           : null,
+        busy: safety.permission.busy || permissionTransition === "applying",
         locked:
           runtimeMutationBlocked ||
-          safety.permission.busy ||
-          Boolean(permissionTransition) ||
+          (Boolean(permissionTransition) &&
+            permissionTransition !== "applying") ||
           (templatePermission?.sessionKey === activeSessionKey &&
             templatePermission.busy) ||
           !safety.permission.editable,
@@ -8928,13 +8929,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             "Applying your new-session permission default. Sending waits until the server confirms it.",
                           )}
                     </p>
-                  ) : permissionTransition === "applying" ? (
-                    <p className="field-note" role="status">
-                      {t(
-                        "Changing the permission. Sending waits until the server confirms it.",
-                      )}
-                    </p>
-                  ) : permissionTransition ? (
+                  ) : permissionTransition &&
+                    permissionTransition !== "applying" ? (
                     <p className="field-note" role="status">
                       {permissionTransition === "elsewhere"
                         ? t(
