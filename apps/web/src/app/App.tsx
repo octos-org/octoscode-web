@@ -7392,11 +7392,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               activity={activity}
               collapsed={sidebarCollapsed}
               language={preferences.language}
-              onToggleLanguage={() =>
-                preferences.setLanguage(
-                  preferences.language === "zh" ? "en" : "zh",
-                )
-              }
+              onToggleLanguage={() => preferences.toggleLanguage()}
               darkTheme={resolveEffectiveTheme(theme) === "dark"}
               onToggleTheme={() =>
                 setTheme(
