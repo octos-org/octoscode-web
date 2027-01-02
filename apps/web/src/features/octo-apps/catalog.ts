@@ -240,6 +240,18 @@ export const OCTO_APPS: readonly OctoAppRecipe[] = [
           sort: "created",
           direction: "desc",
           perPage: 10,
+          fields: [
+            "number",
+            "title",
+            "state",
+            "draft",
+            "html_url",
+            "user",
+            "created_at",
+            "updated_at",
+            "head",
+            "base",
+          ],
         },
       };
       return {
