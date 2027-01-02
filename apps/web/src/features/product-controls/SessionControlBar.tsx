@@ -67,6 +67,36 @@ export interface ModelControlProps {
   onRetry?: () => void;
 }
 
+/** Qualifier for models sharing a display name across routes/providers. */
+function modelRouteQualifier(
+  groups: readonly ModelProviderGroup[],
+  group: ModelProviderGroup,
+  model: ModelProviderGroup["models"][number],
+): string | null {
+  const sameNameCount = groups.reduce(
+    (total, item) =>
+      total + item.models.filter((entry) => entry.name === model.name).length,
+    0,
+  );
+  if (sameNameCount < 2) return null;
+  const detail = model.description?.trim();
+  if (detail && detail !== model.name) return detail;
+  if (group.name !== model.name) return group.name;
+  return group.id !== model.name ? group.id : null;
+}
+
+/** Trigger label for the selected model, qualified when names collide. */
+export function modelTriggerDisplayLabel(
+  groups: readonly ModelProviderGroup[],
+  selected: ModelSelection | null,
+): string | null {
+  const group = groups.find((item) => item.id === selected?.providerId);
+  const model = group?.models.find((entry) => entry.id === selected?.modelId);
+  if (!group || !model) return null;
+  const qualifier = modelRouteQualifier(groups, group, model);
+  return qualifier ? `${model.name} · ${qualifier}` : model.name;
+}
+
 interface RuntimeModelControlProps {
   label: string | null;
   pendingProfileDefault?: string | undefined;
@@ -415,9 +445,12 @@ export function ModelMenu({
                 const selectedModel =
                   selected?.providerId === group.id &&
                   selected.modelId === model.id;
-                const unavailableCopy = model.available
-                  ? null
-                  : model.unavailableReason;
+                const qualifier = modelRouteQualifier(groups, group, model);
+                const secondaryCopy =
+                  (model.available ? null : model.unavailableReason) ??
+                  (model.description && model.description !== qualifier
+                    ? model.description
+                    : undefined);
                 return (
                   <button
                     key={model.id}
@@ -433,10 +466,14 @@ export function ModelMenu({
                     onClick={() => onChoose(group.id, model)}
                   >
                     <span className={styles.optionCopy}>
-                      <span className={styles.optionName}>{model.name}</span>
-                      {model.description || unavailableCopy ? (
+                      <span className={styles.optionName}>
+                        {qualifier
+                          ? `${model.name} · ${qualifier}`
+                          : model.name}
+                      </span>
+                      {secondaryCopy ? (
                         <span className={styles.optionDescription}>
-                          {unavailableCopy ?? model.description}
+                          {secondaryCopy}
                         </span>
                       ) : null}
                       {model.facts?.length ? (
@@ -471,12 +508,9 @@ export function ModelControl(props: ModelControlProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
-  const current = groups
-    .find((group) => group.id === selected?.providerId)
-    ?.models.find((model) => model.id === selected?.modelId);
   const unavailable = state.status === "unavailable";
   const triggerLabel =
-    current?.name ??
+    modelTriggerDisplayLabel(groups, selected) ??
     (state.status === "loading"
       ? labels.loading
       : unavailable
