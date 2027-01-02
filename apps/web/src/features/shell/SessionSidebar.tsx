@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { workspaceSessionKey } from "../../app/active-session-key.ts";
 import { sessionTitleFromPrompt } from "../session/session-title.ts";
-import type { SessionOpened, WorkMode } from "@octos-org/octoscode-client";
+import type { SessionOpened, WorkMode } from "@octos-org/octospace-client";
 import type { KnownSessionRef } from "../session/known-session-registry.ts";
 import {
   mergeWorkspaceSessionRows,
@@ -337,6 +337,9 @@ export function projectSessionWorkspaces(
               title:
                 row.title ??
                 (selected ? activePromptTitle : null) ??
+                (row.lastPrompt
+                  ? sessionTitleFromPrompt(row.lastPrompt)
+                  : null) ??
                 t("New chat"),
             },
             row.updatedAt,
@@ -390,6 +393,9 @@ export function projectSessionWorkspaces(
               : backgroundPrompt
                 ? sessionTitleFromPrompt(backgroundPrompt)
                 : null) ??
+            (item.lastPrompt
+              ? sessionTitleFromPrompt(item.lastPrompt)
+              : null) ??
             (selected && sessionError ? item.sessionId : null) ??
             t("New session"),
           lastPrompt: item.lastPrompt ?? null,

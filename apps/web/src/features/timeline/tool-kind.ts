@@ -11,14 +11,15 @@ export type ToolKind = "shell" | "read" | "edit" | "search" | "web" | "generic";
 const PATTERNS: readonly (readonly [ToolKind, RegExp])[] = [
   ["shell", /\b(shell|bash|sh|zsh|exec|run|command|terminal)\b/i],
   ["edit", /\b(edit|write|patch|apply|create|delete|move|rename|format)\b/i],
+  ["web", /\b(web|http|fetch|curl|browse|browser|url|download|crawl)\b/i],
+  ["search", /\b(search|retrieve|grep|find|glob|ripgrep|rg|lookup|query)\b/i],
   ["read", /\b(read|cat|open|view|show|list|ls|stat|tree)\b/i],
-  ["search", /\b(search|grep|find|glob|ripgrep|rg|lookup|query)\b/i],
-  ["web", /\b(web|http|fetch|curl|browse|browser|url|download)\b/i],
 ];
 
-/** Split camelCase and separators so `readFile` and `web_fetch` both match. */
+/** Split camelCase and separators so `readFile` and `mcp__web-tools__web_fetch` both match. */
 function words(name: string): string {
   return name
+    .replace(/^mcp__[^_]+(?:_[^_]+)*__/i, "")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[._\-/:]+/g, " ")
     .trim();

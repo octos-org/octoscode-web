@@ -1,4 +1,4 @@
-import type { SessionOpened } from "@octos-org/octoscode-client/protocol";
+import type { SessionOpened } from "@octos-org/octospace-client/protocol";
 import { isRecord } from "../../shared/guards.ts";
 
 const MAX_KNOWN_SESSIONS = 100;

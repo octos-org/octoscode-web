@@ -7,7 +7,7 @@ import {
   APPUI_SKILL_METHODS,
   supportsMethod,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 type CommandCategory = "Runtime" | "Session" | "Settings" | "Help";
 export type CommandIntent =

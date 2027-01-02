@@ -27,7 +27,7 @@ export type SessionStripState =
   | { kind: "retry-needed" };
 
 export interface SessionStatusStripProps {
-  /** Effective model label, or null when not reported. */
+  /** Runtime model or explicitly labelled profile selection, when available. */
   model: string | null;
   /** Effective permission mode label, or null when unknown. */
   permissionMode: string | null;
@@ -122,7 +122,8 @@ export function SessionStatusStrip({
         data-state={state.kind}
         aria-label={`${t("Session settings")}: ${text}`}
         aria-describedby={`${tooltipId} ${descriptionId}`}
-        title={`${t("Session settings")}: ${segments[2]}`}
+        data-tip={`${t("Session settings")}: ${segments[2]}`}
+        data-tip-side="top"
         onClick={onOpenPane}
       >
         <span id={tooltipId} hidden>

@@ -5,11 +5,18 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { isDotWindow } from "../connection/dot.ts";
 import { flushSync } from "react-dom";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { TemplateShortcuts, UiLanguage } from "../preferences/model.ts";
 import type { MyTemplate } from "./my-templates.ts";
-import { EyeIcon, PencilIcon, SearchIcon, StarIcon } from "../../ui/Icon.tsx";
+import {
+  ChevronDownIcon,
+  EyeIcon,
+  PencilIcon,
+  SearchIcon,
+  StarIcon,
+} from "../../ui/Icon.tsx";
 import {
   TASK_TEMPLATES,
   TASK_TEMPLATE_CATEGORIES,
@@ -21,6 +28,7 @@ import {
 import styles from "./TaskTemplateHome.module.css";
 
 interface HomeCopy {
+  browseAll: string;
   heading: string;
   sessionLead: string;
   chatLead: string;
@@ -76,7 +84,8 @@ interface HomeCopy {
 
 const COPY: Record<UiLanguage, HomeCopy> = {
   en: {
-    heading: "What can Octos help with?",
+    heading: "What can {assistant} help with?",
+    browseAll: "All templates",
     sessionLead:
       "Working in {workspace}. Start from a template, or describe the task below.",
     chatLead:
@@ -148,7 +157,8 @@ const COPY: Record<UiLanguage, HomeCopy> = {
     clearFilters: "Show all templates",
   },
   zh: {
-    heading: "想让 Octos 帮你做什么？",
+    heading: "想让 {assistant} 帮你做什么？",
+    browseAll: "全部模板",
     sessionLead:
       "在 {workspace} 里工作。挑一个模板改改，或者直接在下面写需求。",
     chatLead: "挑一个模板，或者直接在下面提问。回答和草稿都写在对话里。",
@@ -220,6 +230,8 @@ export interface TemplateNotice {
   kind: "applied" | "pending";
   templateId: string;
   sampleFile?: string | undefined;
+  /** True once the user explicitly kept or selected a different permission. */
+  permissionOverridden?: boolean | undefined;
   /** Applied only, and only while the message box still holds the template. */
   onUndo?: (() => void) | undefined;
   /** Pending only: drop the selection before a folder is chosen. */
@@ -441,6 +453,7 @@ export function TaskTemplateHome({
   const copy = COPY[language];
   const headingId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
+  const [browsing, setBrowsing] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const preview = catalog.find((template) => template.id === previewId);
   const [scene, setScene] = useState<SceneFilter>("all");
@@ -491,15 +504,24 @@ export function TaskTemplateHome({
     : undefined;
   const noticeTitle = noticeTemplate?.copy[language].title ?? "";
   const session = variant === "session";
+  const suggestions = scenes.flatMap((category) => {
+    const match = catalog.find((template) => template.category === category);
+    return match ? [match] : [];
+  });
   return (
     <section
       ref={homeRef}
       className={styles.home}
       data-variant={variant}
+      data-expanded={browsing || undefined}
       aria-labelledby={headingId}
     >
       <header className={styles.intro}>
-        <h2 id={headingId}>{session ? copy.heading : copy.chooserHeading}</h2>
+        <h2 id={headingId}>
+          {session
+            ? fill(copy.heading, { assistant: isDotWindow ? "Octo" : "Octos" })
+            : copy.chooserHeading}
+        </h2>
         <p>
           {chat
             ? session
@@ -527,7 +549,9 @@ export function TaskTemplateHome({
                     : copy.pending
                   : notice.sampleFile
                     ? copy.sampleApplied
-                    : noticeTemplate.access === "read" && !readAccess?.error
+                    : noticeTemplate.access === "read" &&
+                        !notice.permissionOverridden &&
+                        !readAccess?.error
                       ? copy.appliedReadOnly
                       : copy.applied,
                 { title: noticeTitle, file: notice.sampleFile ?? "" },
@@ -610,125 +634,183 @@ export function TaskTemplateHome({
           </ul>
         </section>
       ) : null}
-      {catalog.length > 0 && !chat ? (
-        <div className={styles.browse}>
-          <div className={styles.searchField}>
-            <SearchIcon size={14} />
-            <input
-              ref={searchRef}
-              type="search"
-              className={styles.search}
-              aria-label={copy.search}
-              placeholder={copy.searchPlaceholder}
-              autoComplete="off"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
-          <div
-            className={styles.scenes}
-            role="radiogroup"
-            aria-label={copy.scene}
-          >
-            {(["all", ...scenes] as const).map((value) => (
-              <label key={value} className={styles.scene}>
-                <input
-                  type="radio"
-                  name={`${headingId}-scene`}
-                  value={value}
-                  checked={scene === value}
-                  onChange={() => setScene(value)}
-                />
-                <span>
-                  {value === "all" ? copy.all : copy.categories[value]}
-                </span>
-              </label>
+      {catalog.length > 0 && (
+        <div className={styles.starters}>
+          {!browsing &&
+            suggestions.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                aria-haspopup="dialog"
+                disabled={templatesDisabled}
+                onClick={() => setPreviewId(template.id)}
+                title={template.copy[language].summary}
+              >
+                {template.copy[language].title}
+              </button>
             ))}
-          </div>
-        </div>
-      ) : null}
-      {/* Announced as it changes; the home's one status region keeps its notices. */}
-      <p className={styles.count} aria-live="polite" aria-atomic="true">
-        {filtering
-          ? fill(copy.showing, {
-              shown: String(shown.length),
-              total: String(catalog.length),
-            })
-          : ""}
-      </p>
-      {filtering && shown.length === 0 ? (
-        <div className={styles.empty}>
-          <p>
-            {fill(scene === "all" ? copy.noMatch : copy.noMatchIn, {
-              query: query.trim(),
-              scene: scene === "all" ? "" : copy.categories[scene],
-            })}
-          </p>
-          <button type="button" onClick={clearFilters}>
-            {copy.clearFilters}
+          <button
+            type="button"
+            aria-expanded={browsing}
+            onClick={() => setBrowsing(!browsing)}
+          >
+            {copy.browseAll} <ChevronDownIcon size={14} />
           </button>
         </div>
-      ) : null}
-      {scenes.map((category) => (
-        <TemplateGroup
-          key={category}
-          category={category}
-          expandable={chat && category === "office"}
-          templates={shown.filter((template) => template.category === category)}
-          language={language}
-          selectedId={notice?.templateId}
-          disabled={templatesDisabled}
-          favorite={favorite}
-          onPreview={setPreviewId}
-        />
-      ))}
-      {preview && (
-        <ModalSurface
-          backdropClassName={styles.previewBackdrop!}
-          dialogClassName={styles.previewDialog!}
-          labelledBy={headingId + "-preview"}
-          closeOnBackdrop
-          onEscape={() => setPreviewId(null)}
-        >
-          <header>
-            <h2 id={headingId + "-preview"}>{preview.copy[language].title}</h2>
-            <AccessLabel access={preview.access} language={language} />
-          </header>
-          <dl>
-            <dt>{copy.folder}</dt>
-            <dd>
-              {preview.access === "draft"
-                ? copy.chatFolder
-                : workspaceName || copy.chooseFolder}
-            </dd>
-            <dt>{copy.materials}</dt>
-            <dd>{preview.copy[language].materials}</dd>
-            <dt>{copy.webAccess}</dt>
-            <dd>{copy.network[preview.network]}</dd>
-          </dl>
-          <figure className={styles.example}>
-            <figcaption>{copy.example}</figcaption>
-            <p>{preview.copy[language].example}</p>
-          </figure>
-          <footer>
-            <button type="button" onClick={() => setPreviewId(null)}>
-              {copy.cancel}
-            </button>
-            <button
-              type="button"
+      )}
+      {browsing && (
+        <>
+          {catalog.length > 0 && !chat ? (
+            <div className={styles.browse}>
+              <div className={styles.searchField}>
+                <SearchIcon size={14} />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  className={styles.search}
+                  aria-label={copy.search}
+                  placeholder={copy.searchPlaceholder}
+                  autoComplete="off"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              <div
+                className={styles.scenes}
+                role="radiogroup"
+                aria-label={copy.scene}
+              >
+                {(["all", ...scenes] as const).map((value) => (
+                  <label key={value} className={styles.scene}>
+                    <input
+                      type="radio"
+                      name={`${headingId}-scene`}
+                      value={value}
+                      checked={scene === value}
+                      onChange={() => setScene(value)}
+                    />
+                    <span>
+                      {value === "all" ? copy.all : copy.categories[value]}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {/* Announced as it changes; the home's one status region keeps its notices. */}
+          <p className={styles.count} aria-live="polite" aria-atomic="true">
+            {filtering
+              ? fill(copy.showing, {
+                  shown: String(shown.length),
+                  total: String(catalog.length),
+                })
+              : ""}
+          </p>
+          {filtering && shown.length === 0 ? (
+            <div className={styles.empty}>
+              <p>
+                {fill(scene === "all" ? copy.noMatch : copy.noMatchIn, {
+                  query: query.trim(),
+                  scene: scene === "all" ? "" : copy.categories[scene],
+                })}
+              </p>
+              <button type="button" onClick={clearFilters}>
+                {copy.clearFilters}
+              </button>
+            </div>
+          ) : null}
+          {scenes.map((category) => (
+            <TemplateGroup
+              key={category}
+              category={category}
+              expandable={chat && category === "office"}
+              templates={shown.filter(
+                (template) => template.category === category,
+              )}
+              language={language}
+              selectedId={notice?.templateId}
               disabled={templatesDisabled}
-              onClick={(event) => {
-                // Release the modal focus trap before the chooser focuses a folder or draft.
-                flushSync(() => setPreviewId(null));
-                onUse(preview, event.detail === 0 ? "keyboard" : "pointer");
-              }}
-            >
-              {copy.use}
-            </button>
-          </footer>
-        </ModalSurface>
+              favorite={favorite}
+              onPreview={setPreviewId}
+            />
+          ))}
+        </>
+      )}
+      {preview && (
+        <TemplatePreview
+          preview={preview}
+          language={language}
+          workspaceName={workspaceName}
+          templatesDisabled={templatesDisabled}
+          onClose={() => setPreviewId(null)}
+          onUse={onUse}
+        />
       )}
     </section>
+  );
+}
+
+export function TemplatePreview({
+  preview,
+  language,
+  workspaceName,
+  templatesDisabled,
+  onClose,
+  onUse,
+}: Pick<
+  TaskTemplateHomeProps,
+  "language" | "workspaceName" | "templatesDisabled" | "onUse"
+> & {
+  preview: TaskTemplate;
+  onClose: () => void;
+}) {
+  const headingId = useId();
+  const copy = COPY[language];
+  return (
+    <ModalSurface
+      backdropClassName={styles.previewBackdrop!}
+      dialogClassName={styles.previewDialog!}
+      labelledBy={headingId + "-preview"}
+      closeOnBackdrop
+      onEscape={onClose}
+    >
+      <header>
+        <h2 id={headingId + "-preview"}>{preview.copy[language].title}</h2>
+        <AccessLabel access={preview.access} language={language} />
+      </header>
+      <dl>
+        <dt>{copy.folder}</dt>
+        <dd>
+          {preview.access === "draft"
+            ? copy.chatFolder
+            : workspaceName || copy.chooseFolder}
+        </dd>
+        <dt>{copy.materials}</dt>
+        <dd>{preview.copy[language].materials}</dd>
+        <dt>{copy.webAccess}</dt>
+        <dd>{copy.network[preview.network]}</dd>
+      </dl>
+      <figure className={styles.example}>
+        <figcaption>{copy.example}</figcaption>
+        <p>{preview.copy[language].example}</p>
+      </figure>
+      <footer>
+        <button type="button" onClick={onClose}>
+          {copy.cancel}
+        </button>
+        <button
+          type="button"
+          disabled={templatesDisabled}
+          onClick={(event) => {
+            // Release the modal focus trap before the chooser focuses a folder or draft.
+            flushSync(onClose);
+            onUse(preview, event.detail === 0 ? "keyboard" : "pointer");
+          }}
+        >
+          {copy.use}
+        </button>
+      </footer>
+    </ModalSurface>
   );
 }
 
@@ -901,10 +983,6 @@ function TemplateGroup({
               ) : null}
             </div>
             <p className={styles.summary}>{text.summary}</p>
-            <figure className={styles.example}>
-              <figcaption>{copy.example}</figcaption>
-              <p>{text.example}</p>
-            </figure>
             <div className={styles.footer}>
               <AccessLabel access={template.access} language={language} />
               <button

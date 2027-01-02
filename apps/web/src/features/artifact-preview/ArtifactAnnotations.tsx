@@ -4,7 +4,7 @@ import {
   isRecord,
   type DeliveredTextCommands,
   type DeliveredTextSnapshot,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { attachmentName } from "../timeline/attachments.ts";
 import { csvCells, markdownSource } from "./editable-text.ts";

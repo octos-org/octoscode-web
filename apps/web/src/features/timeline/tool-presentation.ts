@@ -1,5 +1,12 @@
 import { toolTarget } from "./folds.ts";
 
+/** Strip MCP server prefixes (`mcp__web-tools__web_search` → `web_search`). */
+export function normalizeToolName(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  const match = /^mcp__[^_]+(?:_[^_]+)*__(.+)$/.exec(trimmed);
+  return match?.[1] ?? trimmed;
+}
+
 export function isCommandTool(name: string): boolean {
   return [
     "bash",
@@ -7,7 +14,7 @@ export function isCommandTool(name: string): boolean {
     "run_command",
     "exec_command",
     "write_stdin",
-  ].includes(name.trim().toLowerCase());
+  ].includes(normalizeToolName(name));
 }
 
 export interface ToolTitle {
@@ -16,7 +23,7 @@ export interface ToolTitle {
 }
 
 export function toolTitle(toolName: string, argumentsJson: string): ToolTitle {
-  const name = toolName.trim().toLowerCase();
+  const name = normalizeToolName(toolName);
   const target = toolTarget(argumentsJson);
   if (name !== "write_stdin" && isCommandTool(name)) {
     return titled("Run a command", "Run command {target}", target);
@@ -39,10 +46,24 @@ export function toolTitle(toolName: string, argumentsJson: string): ToolTitle {
   if (name === "grep") {
     return titled("Search in files", "Search files for {target}", target);
   }
-  if (name === "web_fetch") {
+  if (name === "notebook_retrieve") {
+    return titled(
+      "Search notebook sources",
+      "Search sources for {target}",
+      target,
+    );
+  }
+  if (name === "workflow_run") {
+    return titled("Run workflow", "Run workflow {target}", target);
+  }
+  if (
+    name === "web_fetch" ||
+    name === "browser_open" ||
+    name === "deep_crawl"
+  ) {
     return titled("Fetch a web page", "Fetch {target}", target);
   }
-  if (name === "web_search") {
+  if (name === "web_search" || name === "deep_search") {
     return titled("Search the web", "Search the web for {target}", target);
   }
   if (name === "send_file") {

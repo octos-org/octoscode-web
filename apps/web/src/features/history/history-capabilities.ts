@@ -2,8 +2,8 @@ import {
   CORE_UI_METHODS,
   supportsMethod,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
-import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octoscode-client/history";
+} from "@octos-org/octospace-client/protocol";
+import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octospace-client/history";
 
 export type HistoryMode = "undo" | "rewind" | "fork";
 

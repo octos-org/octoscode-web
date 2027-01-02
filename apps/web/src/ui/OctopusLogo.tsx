@@ -6,7 +6,7 @@ export interface OctopusLogoProps {
 }
 
 /**
- * The single product mark used across Octoscode Web surfaces.
+ * The single product mark used across OctoSpace surfaces.
  *
  * The surrounding control or nearby product name owns the accessible label;
  * the mark itself is consistently decorative.

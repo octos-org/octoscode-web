@@ -8,7 +8,10 @@
  */
 import type { ReactNode } from "react";
 import { useUiText } from "../preferences/ui-text.tsx";
-import type { SessionDefaults } from "./session-defaults.ts";
+import {
+  defaultNetworkForPermissionMode,
+  type SessionDefaults,
+} from "./session-defaults.ts";
 import styles from "./SessionConfig.module.css";
 
 interface DefaultsModelListState {
@@ -46,6 +49,9 @@ export function SettingsDefaultsSection({
     network: "deny",
     sandbox: { enabled: false, networkAccess: false, readAllowPaths: [] },
   };
+  // Never silently grant network access when migrating a stored offline choice.
+  const matchesPreset =
+    current.network === defaultNetworkForPermissionMode(current.permissionMode);
   const next = (patch: Partial<SessionDefaults>) =>
     onDefaultsChange?.({ ...current, ...patch });
 
@@ -84,17 +90,28 @@ export function SettingsDefaultsSection({
           <select
             className={styles["session-config-select"]}
             data-setting="permission"
-            value={current.permissionMode}
-            onChange={(event) =>
+            value={matchesPreset ? current.permissionMode : ""}
+            onChange={(event) => {
+              const permissionMode = event.target
+                .value as SessionDefaults["permissionMode"];
               next({
-                permissionMode: event.target
-                  .value as SessionDefaults["permissionMode"],
-              })
-            }
+                permissionMode,
+                network: defaultNetworkForPermissionMode(permissionMode),
+              });
+            }}
           >
+            {!matchesPreset && (
+              <option value="" disabled>
+                {t("Choose a permission and network preset")}
+              </option>
+            )}
             {MODE_OPTIONS.map((option) => (
               <option key={option.id} value={option.id}>
-                {t(option.label)}
+                {`${t(option.label)} · ${t(
+                  defaultNetworkForPermissionMode(option.id) === "allow"
+                    ? "Network allowed"
+                    : "Network blocked",
+                )}`}
               </option>
             ))}
           </select>

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import type { OctosUiClient } from "@octos-org/octoscode-client/protocol";
+import type { OctosUiClient } from "@octos-org/octospace-client/protocol";
 import type {
   AdminAccess,
   AdminCommands,
-} from "@octos-org/octoscode-client/admin";
+} from "@octos-org/octospace-client/admin";
 
 export type AdminState =
   | { readonly status: "none" | "pending" }

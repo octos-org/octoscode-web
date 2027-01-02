@@ -1,7 +1,7 @@
 import type {
   FileMutationNotice,
   HydratedFileMutation,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 /**
  * The files this Session's tools touched, folded from Core's `file_mutation`

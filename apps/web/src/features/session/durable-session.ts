@@ -6,7 +6,7 @@ import {
   type RpcNotification,
   type SessionHydrateResult,
   type UiCursor,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   matchesSessionScope,
   notificationMatchesSessionScope,

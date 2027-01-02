@@ -174,12 +174,17 @@ label > span {
 }
 
 .conversation {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 52px minmax(0, 1fr) auto;
+  grid-template-rows: 52px minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   background: var(--dsw-alias-bg-base);
+}
+
+.conversation:has(> .composer-wrap:not(.is-hidden)) .conversation-scroll {
+  --conversation-scroll-end: 256px;
 }
 
 /* 4200c: `display: grid` above OUTRANKS the UA's [hidden] { display: none },
@@ -197,6 +202,10 @@ label > span {
 .scheduled-pane,
 .usage-pane,
 .recent-outputs-pane,
+.discovery-pane {
+  grid-template-rows: minmax(0, 1fr);
+}
+
 .experts-pane {
   grid-template-rows: 52px minmax(0, 1fr);
 }
@@ -239,13 +248,14 @@ label > span {
 }
 
 .conversation-header {
+  container-name: chat-header;
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(auto, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 20px;
+  gap: 10px;
   min-width: 0;
-  padding: 0 24px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  padding: 0 18px;
 }
 
 .workspace-title {
@@ -328,13 +338,13 @@ label > span {
 }
 
 .workspace-title span {
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 0.9375rem;
+  font-weight: 550;
 }
 
 .workspace-title small {
   color: var(--dsw-alias-label-tertiary);
-  font-family: var(--dsw-font-family-code);
+  font-family: inherit;
   font-size: var(--dsw-font-size-micro);
 }
 
@@ -349,7 +359,22 @@ label > span {
   flex: none;
   align-items: center;
   justify-self: end;
-  gap: var(--dsw-space-2);
+  gap: 3px;
+}
+
+@container chat-header (max-width: 620px) {
+  .header-actions > [data-header-help] {
+    display: none;
+  }
+}
+
+@container chat-header (max-width: 460px) {
+  .header-actions > button:nth-child(-n + 2) {
+    display: none;
+  }
+  .workspace-title span {
+    font-size: 0.875rem;
+  }
 }
 
 .conversation-scroll {
@@ -508,7 +533,7 @@ label > span {
   width: 100%;
   max-width: var(--dsw-layout-chat);
   margin: 0 auto;
-  gap: 22px;
+  gap: 26px;
 }
 
 .timeline-entry {
@@ -533,7 +558,7 @@ label > span {
   width: fit-content;
   max-width: min(680px, 82%);
   margin-left: auto;
-  padding: 10px 16px;
+  padding: 12px 18px;
   border-radius: 22px;
   background: var(--dsw-specific-bubble);
 }
@@ -593,11 +618,45 @@ label > span {
 
 .composer-wrap {
   min-width: 0;
-  position: sticky;
+  position: absolute;
+  right: 0;
   bottom: 0;
+  left: 0;
   z-index: 7;
   padding: 8px max(24px, calc((100% - var(--dsw-layout-chat-wide)) / 2)) 12px;
   background: linear-gradient(transparent, var(--dsw-alias-bg-base) 34%);
+  pointer-events: none;
+}
+
+.composer-wrap > * {
+  pointer-events: auto;
+}
+
+.composer-wrap > :not([data-dock]) {
+  transition:
+    opacity 190ms ease,
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.composer-wrap[data-tucked="true"] {
+  padding-top: 0;
+  background: none;
+}
+
+.composer-wrap[data-tucked="true"] > :not([data-dock]) {
+  max-height: 0;
+  margin: 0;
+  border-width: 0;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  transform: translateY(20px);
+  pointer-events: none;
+}
+
+.composer-wrap[data-tucked="true"] > [data-dock] {
+  top: auto;
+  bottom: 14px;
 }
 
 .composer-wrap.is-hidden {
@@ -745,11 +804,15 @@ label > span {
 
 .composer textarea {
   width: 100%;
-  min-height: 60px;
+  min-height: 58px;
+  max-height: min(28dvh, 260px);
+  box-sizing: border-box;
+  field-sizing: content;
+  display: block;
   resize: none;
   border: 0;
   outline: 0;
-  padding: 16px 20px 4px;
+  padding: 14px 18px 8px;
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-size: 0.9375rem;
@@ -763,17 +826,10 @@ label > span {
 .composer:has(textarea:focus-visible) {
   border-color: color-mix(
     in srgb,
-    var(--dsw-alias-state-business-primary) 45%,
+    var(--dsw-alias-label-tertiary) 50%,
     var(--dsw-alias-border-l2)
   );
-  box-shadow:
-    0 0 0 4px
-      color-mix(
-        in srgb,
-        var(--dsw-alias-state-business-primary) 14%,
-        transparent
-      ),
-    var(--dsw-shadow-composer-lift);
+  box-shadow: var(--dsw-shadow-composer-lift);
 }
 
 .composer textarea::placeholder {
@@ -791,7 +847,7 @@ label > span {
   line-height: 1.125rem;
 }
 
-.composer > .field-note ~ textarea {
+.composer > .field-note ~ div textarea {
   padding-top: var(--dsw-space-2);
 }
 
@@ -801,8 +857,9 @@ label > span {
   min-height: 44px;
   align-items: center;
   justify-content: space-between;
-  gap: var(--dsw-space-3);
-  padding: 2px 10px 10px 12px;
+  gap: 6px;
+  padding: 2px 10px 10px;
+  container-type: inline-size;
 }
 
 .composer-footer > span {
@@ -836,17 +893,6 @@ label > span {
   max-width: 100%;
 }
 
-/* 美-9: phones give the actions their own full line, "+" at its start. */
-.composer-add {
-  margin-right: auto;
-}
-
-@media (max-width: 760px) {
-  .composer-actions:has(.composer-add) {
-    flex: 1 1 100%;
-  }
-}
-
 .send-button {
   display: grid;
   width: 32px;
@@ -855,8 +901,8 @@ label > span {
   flex: none;
   border: 0;
   border-radius: 999px;
-  background: var(--dsw-alias-button-info-fill);
-  color: var(--dsw-alias-label-on-accent);
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
   cursor: pointer;
   font-size: 1.125rem;
   transition:
@@ -867,12 +913,19 @@ label > span {
 }
 
 .send-button:hover:not(:disabled) {
-  background: var(--dsw-alias-button-info-hover);
+  background: var(--dsw-alias-label-secondary);
 }
 
 .send-button:disabled {
   cursor: not-allowed;
   opacity: 0.4;
+}
+
+@media (pointer: coarse) and (max-width: 466px) {
+  .composer-footer {
+    column-gap: 0;
+    padding: 2px 4px 6px;
+  }
 }
 
 @media (pointer: coarse) {
@@ -942,8 +995,8 @@ label > span {
 .takeover-wrap {
   position: fixed;
   inset: 0;
+  inset-inline-start: var(--workspace-nav-width, 0);
   display: flex;
-  width: 100%;
   align-items: flex-end;
   justify-content: center;
   padding: var(--dsw-space-4) var(--dsw-space-5)
@@ -1057,6 +1110,42 @@ label > span {
 .approval-tool {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsw-font-size-micro);
+}
+
+.approval-followup {
+  padding: 10px 16px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  overflow-y: auto;
+}
+
+.approval-followup:empty {
+  display: none;
+}
+
+.approval-followup > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.approval-followup textarea {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  max-height: 6lh;
+  resize: vertical;
+  padding: 8px 10px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-control);
+  font: inherit;
+}
+
+.approval-followup > p {
+  margin: 6px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.75rem;
 }
 
 .approval-actions {
@@ -1810,6 +1899,8 @@ kbd {
 
 @media (max-width: 760px) {
   .composer textarea {
+    min-height: 48px;
+    padding-block: 12px 8px;
     font-size: max(16px, 1rem);
   }
 

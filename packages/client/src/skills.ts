@@ -13,6 +13,8 @@ export interface InstalledSkill {
   sourceCommit: string | null;
   reviewedAt: string | null;
   artifactSha256: string | null;
+  /** Local file path when returned by v3-slim `skill/list`. */
+  path?: string | null;
 }
 export interface SkillBinaryProof {
   url: string;
@@ -124,6 +126,7 @@ export function parseInstalledSkills(
         sourceCommit: null,
         reviewedAt: null,
         artifactSha256: null,
+        path: text(row.path) ? row.path : null,
       });
     }
     return result;
@@ -254,22 +257,46 @@ export function createSkillCommands(
   capabilities: UiProtocolCapabilities,
 ) {
   function available(method: string) {
-    if (!name(profileId)) throw new Error("A confirmed profile is required");
+    if (
+      !name(profileId) &&
+      !(
+        profileId === "" &&
+        (method === APPUI_SKILL_METHODS.SLIM_LIST ||
+          method === APPUI_SKILL_METHODS.SLIM_READ ||
+          method === APPUI_SKILL_METHODS.SLIM_INSTALL)
+      )
+    )
+      throw new Error("A confirmed profile is required");
     if (!supportsMethod(capabilities, method))
       throw new Error(`${method} is not advertised by this server`);
   }
   return {
     async list(): Promise<InstalledSkill[]> {
-      const method = supportsMethod(capabilities, APPUI_SKILL_METHODS.LIST)
-        ? APPUI_SKILL_METHODS.LIST
-        : APPUI_SKILL_METHODS.SLIM_LIST;
+      const method =
+        profileId && supportsMethod(capabilities, APPUI_SKILL_METHODS.LIST)
+          ? APPUI_SKILL_METHODS.LIST
+          : APPUI_SKILL_METHODS.SLIM_LIST;
+      // The slim server resolves the signed-in user's profile before session/open.
       available(method);
-      const value = await client.request(method, {
-        profile_id: profileId,
-      });
+      const value = await client.request(
+        method,
+        profileId ? { profile_id: profileId } : {},
+      );
       const parsed = parseInstalledSkills(value, profileId);
       if (!parsed) throw new Error("Invalid or wrong-profile installed skills");
       return parsed;
+    },
+    async readContent(path: string): Promise<string> {
+      available(APPUI_SKILL_METHODS.SLIM_READ);
+      const trimmed = path.trim();
+      if (!trimmed) throw new Error("A skill path is required");
+      const value = await client.request(APPUI_SKILL_METHODS.SLIM_READ, {
+        path: trimmed,
+      });
+      if (!isRecord(value) || typeof value.content !== "string") {
+        throw new Error("Invalid skill content response");
+      }
+      return value.content;
     },
     async search(query: string): Promise<SkillRegistrySearch> {
       available(APPUI_SKILL_METHODS.SEARCH);
@@ -328,6 +355,46 @@ export function createSkillCommands(
         artifactSha256: value.artifact_sha256 ?? null,
         artifactBytes: value.artifact_bytes ?? null,
       };
+    },
+    async installFromSource(params: {
+      source: string;
+      name?: string;
+      rev?: string;
+    }): Promise<InstalledSkill[]> {
+      available(APPUI_SKILL_METHODS.SLIM_INSTALL);
+      const source = params.source.trim();
+      if (!source) throw new Error("A skill URL or repository is required");
+      const value = await client.request(APPUI_SKILL_METHODS.SLIM_INSTALL, {
+        source,
+        ...(params.name?.trim() ? { name: params.name.trim() } : {}),
+        ...(params.rev?.trim() ? { rev: params.rev.trim() } : {}),
+      });
+      if (!isRecord(value)) {
+        throw new Error("Invalid skill installation response");
+      }
+      const rawList = Array.isArray(value.skills)
+        ? value.skills
+        : isRecord(value.skill)
+          ? [value.skill]
+          : [];
+      const installed: InstalledSkill[] = [];
+      for (const row of rawList) {
+        if (!isRecord(row) || !name(row.name)) continue;
+        installed.push({
+          name: row.name,
+          description: installedDescription(row.description),
+          version: null,
+          toolCount: 0,
+          sourceRepo: source,
+          sourceCommit: params.rev?.trim() || null,
+          reviewedAt: null,
+          artifactSha256: null,
+        });
+      }
+      if (installed.length === 0) {
+        throw new Error("Server did not report any installed skills");
+      }
+      return installed;
     },
     async remove(skillName: string): Promise<void> {
       const method = supportsMethod(capabilities, APPUI_SKILL_METHODS.REMOVE)

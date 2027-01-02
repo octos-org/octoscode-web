@@ -1,8 +1,9 @@
+import { completeMessageCount } from "@octos-org/octospace-client/protocol";
 import type { UiText } from "../preferences/ui-text.tsx";
 import { attachmentName } from "../timeline/attachments.ts";
 import { conversationSections } from "./conversation-markdown.ts";
 import {
-  readConversationMessages,
+  readConversationHistory,
   type ConversationCopySource,
 } from "./copy-conversation.ts";
 
@@ -16,9 +17,12 @@ export interface Transcript {
 export async function loadTranscript(
   source: Pick<ConversationCopySource, "client" | "sessionId">,
 ): Promise<Transcript> {
-  const full = await readConversationMessages(source, "complete_messages");
-  const messages = full ?? (await readConversationMessages(source, "messages"));
-  if (!messages || messages.some((row, index) => row.seq !== index)) {
+  const full = await readConversationHistory(source, "complete_messages");
+  const history = full.messages
+    ? full
+    : await readConversationHistory(source, "messages");
+  const { messages } = history;
+  if (!messages || completeMessageCount(history) === null) {
     throw new Error(
       "Core returned an incomplete history. Reopen the conversation and try again.",
     );
@@ -31,7 +35,7 @@ export async function loadTranscript(
   return {
     sections: conversationSections(messages),
     files: Array.from(delivered, attachmentName),
-    complete: full !== undefined,
+    complete: full.messages !== undefined,
   };
 }
 

@@ -1,6 +1,6 @@
 # Deployment contract
 
-`octoscode-web` is a static browser client. The release archive contains the
+`OctoSpace` is a static browser client. The release archive contains the
 contents of `apps/web/dist`, the Apache-2.0 license, adapted-source notices,
 generated production dependency licenses, and this deployment contract. It does
 not contain or start an Octos runtime.
@@ -31,7 +31,7 @@ Core clients can keep reading that registry.
 
 ## Build and release identity
 
-Every build emits `/octoscode-web-build.json` with:
+Every build emits `/octospace-build.json` with:
 
 - the Web release and source-revision fields (local builds intentionally use
   `dev` / `unknown`; the release workflow injects the exact tag and commit);
@@ -50,16 +50,16 @@ repeats all checks, Chromium product tests, and the checksummed pinned-Core
 runtime smoke, builds with the tag and commit, then passes the exact archive to
 a separate publish job. The publish job produces GitHub build-provenance
 attestations and refuses to replace an existing release. It publishes
-`octoscode-web-<tag>.tar.gz` and its SHA-256 file. A tag is the release
-identity; moving release tags is unsupported.
+`octospace-<tag>.tar.gz` and its SHA-256 file. A tag is the release identity;
+moving release tags is unsupported.
 
 An automatic main-branch deployment must also identify its build. Pass the
 checked-out commit into the build process, including through a container's
 environment when applicable:
 
 ```sh
-OCTOSCODE_WEB_RELEASE=main \
-OCTOSCODE_WEB_REVISION="$(git rev-parse HEAD)" pnpm build
+OCTOSPACE_RELEASE=main \
+OCTOSPACE_REVISION="$(git rev-parse HEAD)" pnpm build
 ```
 
 After activation, compare the served manifest's `source_revision` with that
@@ -69,17 +69,30 @@ a commit does not establish the identity reported by its contents.
 To build for an absolute subpath, set a slash-terminated base path:
 
 ```sh
-OCTOSCODE_WEB_BASE_PATH=/octoscode/ pnpm build
+OCTOSPACE_BASE_PATH=/octospace/ pnpm build
 ```
 
 Root deployments use the default `/`. A malformed base path fails the build.
+
+The PPTX player ships prebuilt, so normal Web builds only need the JavaScript
+toolchain. To rebuild the renderer after changing its Rust source, use the
+`wasm32-unknown-unknown` target and `wasm-bindgen-cli` 0.2.129 matching
+`apps/web/deckcraft/Cargo.lock`.
+
+```sh
+cd apps/web/deckcraft
+RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/source" \
+  cargo build --target-dir target --locked --release --target wasm32-unknown-unknown
+wasm-bindgen --target web --no-typescript --remove-name-section \
+  --out-dir pkg --out-name deck target/wasm32-unknown-unknown/release/octoscode_deck.wasm
+```
 
 ## Hosting requirements
 
 Serve the extracted directory over HTTPS and route unknown application paths to
 `index.html`. Use these cache policies:
 
-- `index.html` and `octoscode-web-build.json`: `no-cache`;
+- `index.html` and `octospace-build.json`: `no-cache`;
 - stable favicon, launcher-icon, and Web app manifest filenames: `no-cache`;
 - hashed files under `assets/`: `public, max-age=31536000, immutable`;
 - `LICENSE`, `THIRD_PARTY_NOTICES.md`, `THIRD_PARTY_LICENSES.md`, and
@@ -125,18 +138,17 @@ classes. Remote transcript images are blocked, so `img-src` does not grant
 arbitrary HTTPS origins. CI runs both the semantic deployment verifier (against
 comment-stripped configuration) and `nginx -t`.
 
-Scanned PDFs are read locally in the browser on request: Tesseract.js runs in a
-worker from `assets/ocr-<hash>/`, whose WebAssembly needs `'wasm-unsafe-eval'`.
-The reference grants it only in `location ^~ /assets/ocr-`. A dedicated worker
-runs under its own script's policy, so pages and every other asset keep
-`script-src 'self'`. Custom ingress must carry that location over; without it
-the app reports that text recognition is unavailable on this server. The
-reference also compresses `application/wasm`. pdf.js's decoders for
-black-and-white (CCITT, JBIG2) and JPEG 2000 scans are plain JavaScript in
-`assets/pdfjs-<hash>/` and need no policy change. Its predefined Adobe CMaps,
-which Chinese, Japanese and Korean PDF text often needs, are binary files in
-`assets/cmaps-<hash>/` (about 1.2 MB; a page fetches only the ones it names) and
-also need no policy change.
+The OCR worker in `assets/ocr-<hash>/` and the PPTX player in
+`assets/deck-<hash>/` compile WebAssembly on demand. The reference allows
+`'wasm-unsafe-eval'` only for those two directories. Each dedicated worker runs
+under its own script's policy, so pages and other assets keep
+`script-src 'self'`. Custom ingress must preserve these worker policies and the
+`application/wasm` media type. The reference also compresses WebAssembly and
+TrueType fonts. pdf.js's decoders for black-and-white (CCITT, JBIG2) and JPEG
+2000 scans are plain JavaScript in `assets/pdfjs-<hash>/` and need no policy
+change. Its predefined Adobe CMaps, which Chinese, Japanese and Korean PDF text
+often needs, are binary files in `assets/cmaps-<hash>/` (about 1.2 MB; a page
+fetches only the ones it names) and also need no policy change.
 
 Authenticated file transfer retains Core's blob REST routes. Uploads use a
 Bearer header and confirmed Profile header; downloads also bind the confirmed
@@ -171,7 +183,7 @@ a separately exposed Core origin continues to serve its own routes.
 
 ### Conversation bookmarks
 
-Open Octoscode Web at the [Web ingress URL](#hosting-requirements) and open the
+Open OctoSpace at the [Web ingress URL](#hosting-requirements) and open the
 conversation under its Workspace and Profile. In **Settings** → **General**,
 choose **Copy conversation link** under **Conversation link**. Save the copied
 URL as the bookmark. To verify it, open the link in a fresh browser tab, sign in
@@ -196,9 +208,9 @@ A Workspace/Profile-attested `session/list({cwd})` response supplies that
 Workspace's Session history to the sidebar. Older or unscoped responses fall
 back to tab-confirmed references only. Core rc.9 can lose the target Profile on
 an unscoped/admin known-path list and scan `_main` instead, without reporting
-the effective scope; octoscode-web rejects those rows rather than placing them
-under the wrong Workspace. This is not a server-wide Workspace catalog. The
-remaining contract work is tracked in
+the effective scope; OctoSpace rejects those rows rather than placing them under
+the wrong Workspace. This is not a server-wide Workspace catalog. The remaining
+contract work is tracked in
 [octos#2146](https://github.com/octos-org/octos/issues/2146).
 
 Connection storage writes only the server endpoint to `localStorage`. Display
@@ -276,9 +288,9 @@ in the static deployment and are therefore unaffected. Rolling back from 1.0 to
 v0.22 removes Chat mode from the page; chats and their files stay on the server.
 To keep 1.0 and hide Chat in one browser only, that browser can opt out instead
 ([Turn Chat mode off](getting-started.md#turn-chat-mode-off)). A deployment is
-healthy when `index.html`, one hashed asset, and `octoscode-web-build.json`
-return successfully and a browser can complete capability negotiation with its
-target Octos server.
+healthy when `index.html`, one hashed asset, and `octospace-build.json` return
+successfully and a browser can complete capability negotiation with its target
+Octos server.
 
 ### Swarm workspace
 

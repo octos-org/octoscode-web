@@ -1,4 +1,4 @@
-import type { TurnMedia } from "@octos-org/octoscode-client/protocol";
+import type { TurnMedia } from "@octos-org/octospace-client/protocol";
 
 /**
  * N79: a message the user sent while Octos could not be reached, or one whose

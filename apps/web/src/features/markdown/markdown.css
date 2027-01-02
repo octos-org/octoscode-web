@@ -9,8 +9,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--dsw-alias-label-primary);
-  font-size: 0.9375rem;
-  line-height: 1.5625rem;
+  font-size: 1rem;
+  line-height: 1.7;
 }
 
 .markdown-body > :first-child,

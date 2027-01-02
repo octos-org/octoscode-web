@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { SkillPackage } from "@octos-org/octoscode-client/skills";
+import {
+  parseSkillRegistry,
+  type SkillPackage,
+} from "@octos-org/octospace-client/skills";
+import {
+  identity,
+  registry,
+  artifact,
+  binary,
+  otherCommit,
+  receipt,
+} from "../../../../../test-fixtures/skills.ts";
 import {
   receiptMatchesPlan,
   reviewInstallDecision,
@@ -7,141 +18,67 @@ import {
   type InstallReview,
 } from "./install-review.ts";
 
-const COMMIT = "a".repeat(40);
-const DIGEST = "b".repeat(64);
-
-function pkg(over: Partial<SkillPackage> = {}): SkillPackage {
-  return {
-    name: "sample",
-    description: "Sample",
-    repo: "org/sample",
-    version: "1.0.0",
-    author: null,
-    license: null,
-    skills: ["sample"],
-    requires: [],
-    providesTools: true,
-    tags: [],
-    installed: false,
-    installedSkills: [],
-    sourceCommit: COMMIT,
-    reviewedAt: "2026-11-11T00:00:00Z",
-    binaries: {
-      "linux-x86_64": {
-        url: "https://hub.example/linux.tar.gz",
-        sha256: DIGEST,
-        signature: "sig",
-      },
-    },
-    ...over,
-  };
-}
-
-function review(over: Partial<InstallReview> = {}): InstallReview {
-  return {
-    source: { repo: "org/sample", branch: "" },
-    standing: "listed",
-    package: pkg(),
-    serverPlatform: "linux-x86_64",
-    ...over,
-  };
-}
-
+const { packages, serverPlatform } = parseSkillRegistry(registry, "main")!;
+const item = packages[0]!;
+const plan = { ...identity, artifact };
+const source = { repo: identity.repo, branch: "" };
+const listed: InstallReview = {
+  source,
+  standing: "listed",
+  package: item,
+  serverPlatform,
+};
 const gate = { methodOffered: true, featureNegotiated: true };
+const review = (changes: Partial<InstallReview>) =>
+  reviewInstallDecision({ ...listed, ...changes }, gate);
+const modify = (changes: Partial<SkillPackage>) =>
+  review({ package: { ...item, ...changes } });
 
 describe("reviewed install decision", () => {
-  it("offers an install only for a negotiated capability and a fully pinned review", () => {
-    for (const key of ["featureNegotiated", "methodOffered"]) {
-      const available = { ...gate, [key]: false };
-      const result = reviewInstallDecision(review(), available);
+  it("requires the capability and the exact review identity", () => {
+    expect(parseSkillRegistry(registry, "foreign")).toBeNull();
+    for (const key of Object.keys(gate)) {
+      const result = reviewInstallDecision(listed, { ...gate, [key]: false });
       expect(result).toEqual({ ok: false, reason: "no-capability" });
     }
-
     // Listed, pinned, and covered: the plan carries the exact review identity.
-    const decision = reviewInstallDecision(review(), gate);
-    expect(decision).toEqual({
+    expect(review({})).toEqual({ ok: true, plan });
+    // Source-only packages carry no artifact expectation.
+    const sourceOnly = modify({ binaries: {}, providesTools: false });
+    expect(sourceOnly).toEqual({
       ok: true,
-      plan: {
-        package: "sample",
-        repo: "org/sample",
-        sourceCommit: COMMIT,
-        reviewedAt: "2026-11-11T00:00:00Z",
-        platform: "linux-x86_64",
-        artifact: { sha256: DIGEST, signature: "sig" },
-      },
+      plan: { ...identity, artifact: null },
     });
 
-    // Source-only packages carry no artifact expectation.
-    const sourceOnly = reviewInstallDecision(
-      review({ package: pkg({ binaries: {}, providesTools: false }) }),
-      gate,
-    );
-    expect(sourceOnly.ok && sourceOnly.plan.artifact).toBeNull();
-
-    const source = { ...review().source, expectedCommit: "c".repeat(40) };
-    for (const [candidate, reason] of [
-      [review({ source }), "different-commit"],
+    const incomplete = { [identity.platform]: { ...binary, sha256: null } };
+    for (const [result, reason] of [
+      [
+        review({ source: { ...source, expectedCommit: otherCommit } }),
+        "different-commit",
+      ],
       [review({ standing: "unlisted", package: null }), "not-listed"],
-      [review({ package: pkg({ sourceCommit: null }) }), "no-commit"],
-      [review({ package: pkg({ reviewedAt: null }) }), "no-review-time"],
+      [modify({ sourceCommit: null }), "no-commit"],
+      [modify({ reviewedAt: null }), "no-review-time"],
       [review({ serverPlatform: null }), "no-platform"],
       [review({ serverPlatform: "darwin-aarch64" }), "artifact-missing"],
-      [
-        review({
-          package: pkg({
-            binaries: {
-              "linux-x86_64": { url: "u", sha256: null, signature: "sig" },
-            },
-          }),
-        }),
-        "artifact-incomplete",
-      ],
-    ] as const) {
-      expect(reviewInstallDecision(candidate, gate)).toEqual({
-        ok: false,
-        reason,
-      });
-    }
+      [modify({ binaries: incomplete }), "artifact-incomplete"],
+    ] as const)
+      expect(result).toEqual({ ok: false, reason });
   });
-
   it("accepts only a receipt that echoes the reviewed object", () => {
-    const decision = reviewInstallDecision(review(), gate);
-    if (!decision.ok) throw new Error("fixture must be installable");
-    const receipt = {
-      profileId: "main",
-      installed: ["sample"],
-      package: "sample",
-      repo: "org/sample",
-      sourceCommit: COMMIT,
-      reviewedAt: "2026-11-11T00:00:00Z",
-      platform: "linux-x86_64",
-      artifactSha256: DIGEST,
-      artifactBytes: 100,
-    };
-    expect(receiptMatchesPlan(decision.plan, receipt)).toBe(true);
-    expect(
-      receiptMatchesPlan(decision.plan, {
-        ...receipt,
-        sourceCommit: "c".repeat(40),
-      }),
-    ).toBe(false);
-    expect(
-      receiptMatchesPlan(decision.plan, { ...receipt, artifactSha256: null }),
-    ).toBe(false);
+    expect(receiptMatchesPlan(plan, receipt)).toBe(true);
+    for (const change of [
+      { sourceCommit: otherCommit },
+      { artifactSha256: null },
+    ])
+      expect(receiptMatchesPlan(plan, { ...receipt, ...change })).toBe(false);
   });
-
   it("maps only Core's typed refusal kinds, never a guessed one", () => {
-    const error = Object.assign(new Error("nope"), {
-      data: { kind: "reviewed_install_registry_mismatch" },
-    });
-    expect(reviewedInstallErrorKind(error)).toBe(
-      "reviewed_install_registry_mismatch",
-    );
-    expect(
-      reviewedInstallErrorKind(
-        Object.assign(new Error("x"), { data: { kind: "unknown_kind" } }),
-      ),
-    ).toBeNull();
+    const error = (kind: string) =>
+      Object.assign(new Error("refused"), { data: { kind } });
+    const mismatch = "reviewed_install_registry_mismatch";
+    expect(reviewedInstallErrorKind(error(mismatch))).toBe(mismatch);
+    expect(reviewedInstallErrorKind(error("unknown_kind"))).toBeNull();
     expect(reviewedInstallErrorKind(new Error("plain"))).toBeNull();
   });
 });

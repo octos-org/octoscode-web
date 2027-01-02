@@ -1,4 +1,8 @@
 export type ArtifactKind =
+  | "pptx"
+  | "xlsx"
+  | "docx"
+  | "designcraft"
   | "pdf"
   | "audio"
   | "video"
@@ -99,6 +103,24 @@ export function artifactKind(reference: string): ArtifactKind {
   if (extension === "yaml" || extension === "yml") return "yaml";
   const mime = mediaMime(extension);
   if (mime) return mime.startsWith("audio/") ? "audio" : "video";
+  if (extension === "pptx" || extension === "ppsx") return "pptx";
+  if (
+    extension === "xlsx" ||
+    extension === "xlsm" ||
+    extension === "xls" ||
+    extension === "xlsb" ||
+    extension === "ods"
+  )
+    return "xlsx";
+  if (
+    extension === "docx" ||
+    extension === "docm" ||
+    extension === "doc" ||
+    extension === "odt" ||
+    extension === "rtf"
+  )
+    return "docx";
+  if (extension === "designcraft") return "designcraft";
   if (extension === "pdf") return "pdf";
   if (extension === "csv") return "csv";
   if (IMAGE_EXTENSIONS.has(extension)) return "image";

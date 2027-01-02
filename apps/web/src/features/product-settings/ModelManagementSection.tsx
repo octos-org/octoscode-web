@@ -5,8 +5,15 @@
  * b150a551b8d465e31e418e1b2eaf5e79bbb7d28e.
  * Copyright (c) 2026 DeepSeek. MIT License; see THIRD_PARTY_NOTICES.md.
  */
-import { useId, useMemo, useRef, useState, type FormEvent } from "react";
-import type { LlmInferenceOverrides } from "@octos-org/octoscode-client/onboarding";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import type { LlmInferenceOverrides } from "@octos-org/octospace-client/onboarding";
 import styles from "./ModelManagementSection.module.css";
 import { PlusIcon } from "../../ui/Icon.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
@@ -95,6 +102,8 @@ export interface ModelProviderSaveRequest {
 }
 
 export interface ModelManagementSectionProps {
+  /** Octos 3.0 assigns route IDs and stores credentials on the server. */
+  managedRoutes?: boolean;
   state: ModelManagementState;
   providers: readonly ConfiguredModelProvider[];
   families: readonly ModelProviderFamilyOption[];
@@ -140,6 +149,7 @@ interface OpenEditor {
   providerId?: string;
   credentialConfigured: boolean;
   configuredApiKeyEnv?: string;
+  configuredBaseUrl?: string;
   draft: ModelProviderDraft;
   fetchedModels: readonly ModelCatalogSuggestion[];
 }
@@ -220,6 +230,13 @@ function configuredProviderDraft(
   };
 }
 
+function isOaspDraft(draft: ModelProviderDraft): boolean {
+  return (
+    draft.familyId.trim().toLowerCase() === "oasp" ||
+    draft.route.apiProtocol.trim().toLowerCase() === "oasp"
+  );
+}
+
 function validateModelProviderDraft(
   draft: ModelProviderDraft,
   options: {
@@ -227,6 +244,7 @@ function validateModelProviderDraft(
     credentialRequirement: ModelCredentialRequirement;
     requiresBaseUrl: boolean;
     identityAvailable?: boolean;
+    managedRoutes: boolean;
   },
 ): readonly ModelProviderDraftIssue[] {
   const issues: ModelProviderDraftIssue[] = [];
@@ -248,9 +266,7 @@ function validateModelProviderDraft(
     issues.push({ field: "routeLabel", message: "Enter a route label." });
   }
   const baseUrl = draft.route.baseUrl.trim();
-  const allowsWs =
-    draft.familyId.trim().toLowerCase() === "oasp" ||
-    draft.route.apiProtocol.trim().toLowerCase() === "oasp";
+  const allowsWs = isOaspDraft(draft);
   const allowsMultilineSecret =
     draft.familyId.trim().toLowerCase().startsWith("vertex") ||
     draft.route.apiProtocol.trim().toLowerCase().startsWith("vertex");
@@ -259,7 +275,9 @@ function validateModelProviderDraft(
   } else if (baseUrl && !isEndpointUrl(baseUrl, allowsWs)) {
     issues.push({
       field: "baseUrl",
-      message: "Base URL must use http or https.",
+      message: allowsWs
+        ? "Base URL must use http, https, ws, wss, or unix."
+        : "Base URL must use http or https.",
     });
   }
   if (!draft.route.apiProtocol.trim()) {
@@ -269,7 +287,9 @@ function validateModelProviderDraft(
     });
   }
   if (
+    !options.managedRoutes &&
     options.credentialRequirement !== "none" &&
+    (!allowsWs || draft.apiKey.trim().length > 0) &&
     !draft.route.apiKeyEnv.trim()
   ) {
     issues.push({
@@ -302,6 +322,13 @@ function probeIssues(
 }
 
 function isEndpointUrl(value: string, allowWs: boolean): boolean {
+  if (
+    allowWs &&
+    value.startsWith("unix://") &&
+    value.length > "unix://".length
+  ) {
+    return true;
+  }
   try {
     const url = new URL(value);
     if (url.protocol === "http:" || url.protocol === "https:") return true;
@@ -318,6 +345,7 @@ function providerName(provider: ConfiguredModelProvider): string {
 function configuredIdentityExists(
   providers: readonly ConfiguredModelProvider[],
   editor: OpenEditor,
+  managedRoutes: boolean,
 ): boolean {
   const familyId = editor.draft.familyId.trim();
   const modelId = editor.draft.modelId.trim();
@@ -327,7 +355,12 @@ function configuredIdentityExists(
       provider.id !== editor.providerId &&
       provider.familyId === familyId &&
       provider.modelId === modelId &&
-      (!provider.route.id || provider.route.id === routeId),
+      (!provider.route.id ||
+        provider.route.id === routeId ||
+        (managedRoutes &&
+          provider.route.label === editor.draft.route.label.trim() &&
+          provider.route.baseUrl.replace(/\/+$/, "") ===
+            editor.draft.route.baseUrl.trim().replace(/\/+$/, ""))),
   );
 }
 
@@ -338,6 +371,9 @@ function copyDraft(draft: ModelProviderDraft): ModelProviderDraft {
 function draftCredentialConfigured(editor: OpenEditor): boolean {
   return (
     editor.credentialConfigured &&
+    (editor.configuredBaseUrl === undefined ||
+      editor.configuredBaseUrl.trim().replace(/\/+$/, "") ===
+        editor.draft.route.baseUrl.trim().replace(/\/+$/, "")) &&
     editor.configuredApiKeyEnv === editor.draft.route.apiKeyEnv
   );
 }
@@ -357,7 +393,13 @@ function uniqueSuggestions(
   return result;
 }
 
-function CredentialIndicator({ configured }: { configured: boolean }) {
+function CredentialIndicator({
+  configured,
+  optional,
+}: {
+  configured: boolean;
+  optional?: boolean;
+}) {
   const t = useUiText();
   return (
     <span className={styles.credentialStatus}>
@@ -369,7 +411,11 @@ function CredentialIndicator({ configured }: { configured: boolean }) {
         }
         aria-hidden="true"
       />
-      {configured ? t("Credential configured") : t("Credential not configured")}
+      {configured
+        ? t("Credential configured")
+        : optional
+          ? t("No key saved")
+          : t("Credential not configured")}
     </span>
   );
 }
@@ -461,7 +507,40 @@ function GlmFlashGuidance() {
   );
 }
 
+function OaspGuidance() {
+  const t = useUiText();
+  const facts = [
+    ["Transports", "ws:// · wss:// · unix:// · http(s)://"],
+    ["Session reuse", "Stateful KV-context continuation (ctx_id)"],
+    ["Authentication", "Optional bearer token (keyless local or TLS gateway)"],
+    [
+      "Notebook privacy",
+      "Recommended local route for Confidential / Restricted sources",
+    ],
+  ] as const;
+  return (
+    <aside className={styles.guidance} aria-label={t("OASP endpoint guidance")}>
+      <div className={styles.guidanceHeading}>
+        <div>
+          <strong>{t("OASP stateful serving guidance")}</strong>
+          <span>{t("Open Agent Serving Protocol")}</span>
+        </div>
+      </div>
+      <dl className={styles.guidanceGrid}>
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt>{t(name)}</dt>
+            <dd>{t(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </aside>
+  );
+}
+
 function ModelProviderEditor({
+  managedRoutes,
+  savedRoutes,
   editor,
   families,
   apiProtocols,
@@ -475,6 +554,8 @@ function ModelProviderEditor({
   onSave,
   identityAvailable,
 }: {
+  managedRoutes: boolean;
+  savedRoutes: readonly ConfiguredModelProvider[];
   editor: OpenEditor;
   families: readonly ModelProviderFamilyOption[];
   apiProtocols: readonly ModelApiProtocolOption[];
@@ -490,20 +571,32 @@ function ModelProviderEditor({
 }) {
   const t = useUiText();
   const formId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    formRef.current?.scrollIntoView({ block: "start" });
+  }, []);
   const selectedFamily = families.find(
     (family) => family.id === editor.draft.familyId,
   );
-  const credentialRequirement =
-    selectedFamily?.credentialRequirement ?? "optional";
+  const reuseRoute =
+    editor.mode === "add" &&
+    savedRoutes.some((item) => item.route.id === editor.draft.route.id);
+  const isOasp = isOaspDraft(editor.draft);
+  const credentialRequirement = isOasp
+    ? "optional"
+    : (selectedFamily?.credentialRequirement ?? "optional");
   const requiresBaseUrl = selectedFamily?.requiresBaseUrl ?? !selectedFamily;
   const credentialConfigured = draftCredentialConfigured(editor);
   const issues = validateModelProviderDraft(editor.draft, {
+    managedRoutes,
     credentialConfigured,
     credentialRequirement,
     requiresBaseUrl,
     identityAvailable,
   });
   const issueFor = (field: ModelProviderDraftIssue["field"]) => {
+    if (managedRoutes && field === "modelId" && !editor.draft.modelId.trim())
+      return undefined;
     const message = issues.find((issue) => issue.field === field)?.message;
     return message ? t(message) : undefined;
   };
@@ -537,6 +630,13 @@ function ModelProviderEditor({
     update({ route: { ...editor.draft.route, ...patch } });
   };
   const chooseFamily = (familyId: string) => {
+    const saved = savedRoutes.find(
+      (item) => "route:" + item.route.id === familyId,
+    );
+    if (saved) {
+      onChange({ ...configuredProviderDraft(saved), modelId: "" });
+      return;
+    }
     const family = families.find((candidate) => candidate.id === familyId);
     const suggestion = family?.models[0];
     const catalogRoute = suggestion?.route ?? family?.defaultRoute;
@@ -555,6 +655,10 @@ function ModelProviderEditor({
     });
   };
   const chooseSuggestion = (suggestion: ModelCatalogSuggestion) => {
+    if (managedRoutes) {
+      update({ modelId: suggestion.id });
+      return;
+    }
     const credentialChanged =
       suggestion.route !== undefined &&
       suggestion.route.apiKeyEnv !== editor.draft.route.apiKeyEnv;
@@ -571,6 +675,7 @@ function ModelProviderEditor({
 
   return (
     <form
+      ref={formRef}
       className={styles.editor}
       aria-label={
         editor.mode === "add"
@@ -586,35 +691,84 @@ function ModelProviderEditor({
             {editor.mode === "add" ? t("Add provider") : t("Provider settings")}
           </h3>
           <p className={styles.editorIntro}>
-            {t(
-              "Configure one Octos model identity, endpoint route, and write-only credential.",
-            )}
+            {managedRoutes
+              ? t(
+                  "Enter a model ID or fetch the models offered by this endpoint.",
+                )
+              : t(
+                  "Configure one Octos model identity, endpoint route, and write-only credential.",
+                )}
           </p>
         </div>
         {editor.mode === "edit" ? (
-          <CredentialIndicator configured={credentialConfigured} />
+          <CredentialIndicator
+            configured={credentialConfigured}
+            optional={managedRoutes && credentialRequirement === "optional"}
+          />
         ) : null}
       </div>
 
       <div className={styles.fieldGrid}>
         <label className={styles.field}>
-          <span className={styles.fieldLabel}>{t("Provider / family ID")}</span>
-          <input
-            className={styles.input}
-            type="text"
-            list={formId + "-families"}
-            value={editor.draft.familyId}
-            disabled={disabled || editor.mode === "edit"}
-            aria-invalid={Boolean(issueFor("familyId")) || undefined}
-            onChange={(event) => chooseFamily(event.target.value)}
-          />
-          <datalist id={formId + "-families"}>
-            {families.map((family) => (
-              <option key={family.id} value={family.id}>
-                {family.label}
-              </option>
-            ))}
-          </datalist>
+          <span className={styles.fieldLabel}>
+            {t(managedRoutes ? "Provider" : "Provider / family ID")}
+          </span>
+          {managedRoutes && families.length ? (
+            <select
+              className={styles.input + " " + styles.selectInput}
+              value={
+                reuseRoute
+                  ? "route:" + editor.draft.route.id
+                  : editor.draft.familyId
+              }
+              disabled={disabled || editor.mode === "edit"}
+              onChange={(event) => chooseFamily(event.target.value)}
+            >
+              {!selectedFamily && (
+                <option value={editor.draft.familyId}>
+                  {editor.draft.familyId || t("Choose a provider")}
+                </option>
+              )}
+              {editor.mode === "add" && savedRoutes.length ? (
+                <optgroup label={t("Saved routes")}>
+                  {savedRoutes.map((item) => (
+                    <option
+                      key={item.route.id}
+                      value={"route:" + item.route.id}
+                    >
+                      {item.familyLabel} · {item.route.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              <optgroup label={t("New route")}>
+                {families.map((family) => (
+                  <option key={family.id} value={family.id}>
+                    {family.label}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          ) : (
+            <>
+              <input
+                className={styles.input}
+                type="text"
+                list={formId + "-families"}
+                value={editor.draft.familyId}
+                disabled={disabled || editor.mode === "edit"}
+                aria-invalid={Boolean(issueFor("familyId")) || undefined}
+                onChange={(event) => chooseFamily(event.target.value)}
+              />
+              <datalist id={formId + "-families"}>
+                {families.map((family) => (
+                  <option key={family.id} value={family.id}>
+                    {family.label}
+                  </option>
+                ))}
+              </datalist>
+            </>
+          )}
           {editor.mode === "edit" ? (
             <span className={styles.fieldHint}>
               {t(
@@ -634,6 +788,9 @@ function ModelProviderEditor({
             type="text"
             list={formId + "-models"}
             value={editor.draft.modelId}
+            placeholder={
+              managedRoutes ? t("Enter ID or fetch models") : undefined
+            }
             disabled={disabled || editor.mode === "edit"}
             autoCapitalize="none"
             autoCorrect="off"
@@ -660,28 +817,30 @@ function ModelProviderEditor({
           ) : null}
         </label>
 
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>{t("Route ID")}</span>
-          <input
-            className={styles.input + " " + styles.codeInput}
-            type="text"
-            value={editor.draft.route.id}
-            disabled={disabled || editor.mode === "edit"}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-invalid={Boolean(issueFor("routeId")) || undefined}
-            onChange={(event) => updateRoute({ id: event.target.value })}
-          />
-          {editor.mode === "edit" ? (
-            <span className={styles.fieldHint}>
-              {t("Route identity is fixed for existing configurations.")}
-            </span>
-          ) : null}
-          {issueFor("routeId") ? (
-            <span className={styles.fieldError}>{issueFor("routeId")}</span>
-          ) : null}
-        </label>
+        {!managedRoutes && (
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>{t("Route ID")}</span>
+            <input
+              className={styles.input + " " + styles.codeInput}
+              type="text"
+              value={editor.draft.route.id}
+              disabled={disabled || editor.mode === "edit"}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-invalid={Boolean(issueFor("routeId")) || undefined}
+              onChange={(event) => updateRoute({ id: event.target.value })}
+            />
+            {editor.mode === "edit" ? (
+              <span className={styles.fieldHint}>
+                {t("Route identity is fixed for existing configurations.")}
+              </span>
+            ) : null}
+            {issueFor("routeId") ? (
+              <span className={styles.fieldError}>{issueFor("routeId")}</span>
+            ) : null}
+          </label>
+        )}
 
         <label className={styles.field}>
           <span className={styles.fieldLabel}>{t("Route label")}</span>
@@ -689,7 +848,7 @@ function ModelProviderEditor({
             className={styles.input}
             type="text"
             value={editor.draft.route.label}
-            disabled={disabled}
+            disabled={disabled || reuseRoute}
             aria-invalid={Boolean(issueFor("routeLabel")) || undefined}
             onChange={(event) => updateRoute({ label: event.target.value })}
           />
@@ -698,32 +857,36 @@ function ModelProviderEditor({
           ) : null}
         </label>
 
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>{t("API protocol")}</span>
-          <select
-            className={styles.input + " " + styles.selectInput}
-            value={editor.draft.route.apiProtocol}
-            disabled={disabled}
-            aria-invalid={Boolean(issueFor("apiProtocol")) || undefined}
-            onChange={(event) =>
-              updateRoute({ apiProtocol: event.target.value })
-            }
-          >
-            {!editor.draft.route.apiProtocol ? (
-              <option value="">{t("Choose a protocol")}</option>
+        {!managedRoutes && (
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>{t("API protocol")}</span>
+            <select
+              className={styles.input + " " + styles.selectInput}
+              value={editor.draft.route.apiProtocol}
+              disabled={disabled}
+              aria-invalid={Boolean(issueFor("apiProtocol")) || undefined}
+              onChange={(event) =>
+                updateRoute({ apiProtocol: event.target.value })
+              }
+            >
+              {!editor.draft.route.apiProtocol ? (
+                <option value="">{t("Choose a protocol")}</option>
+              ) : null}
+              {protocolOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            {issueFor("apiProtocol") ? (
+              <span className={styles.fieldError}>
+                {issueFor("apiProtocol")}
+              </span>
             ) : null}
-            {protocolOptions.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {issueFor("apiProtocol") ? (
-            <span className={styles.fieldError}>{issueFor("apiProtocol")}</span>
-          ) : null}
-        </label>
+          </label>
+        )}
 
-        {credentialRequirement !== "none" ? (
+        {!managedRoutes && credentialRequirement !== "none" ? (
           <label className={styles.field + " " + styles.wideField}>
             <span className={styles.fieldLabel}>
               {t("Credential environment")}
@@ -733,7 +896,7 @@ function ModelProviderEditor({
               type="text"
               value={editor.draft.route.apiKeyEnv}
               disabled={disabled}
-              placeholder={t("ZAI_API_KEY")}
+              placeholder={isOasp ? "OASP_API_KEY" : t("ZAI_API_KEY")}
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
@@ -746,9 +909,13 @@ function ModelProviderEditor({
               <span className={styles.fieldError}>{issueFor("apiKeyEnv")}</span>
             ) : (
               <span className={styles.fieldHint}>
-                {t(
-                  "Octos stores the write-only key under this environment-name reference; the value itself is never read back.",
-                )}
+                {isOasp
+                  ? t(
+                      "Optional for OASP. Leave blank for local or trusted cluster endpoints.",
+                    )
+                  : t(
+                      "Octos stores the write-only key under this environment-name reference; the value itself is never read back.",
+                    )}
               </span>
             )}
           </label>
@@ -758,13 +925,22 @@ function ModelProviderEditor({
           <span className={styles.fieldLabel}>{t("Base URL")}</span>
           <input
             className={styles.input + " " + styles.codeInput}
-            type="url"
+            type={
+              editor.draft.familyId.trim().toLowerCase() === "oasp" ||
+              editor.draft.route.apiProtocol.trim().toLowerCase() === "oasp"
+                ? "text"
+                : "url"
+            }
+            inputMode="url"
             value={editor.draft.route.baseUrl}
-            disabled={disabled}
+            disabled={disabled || reuseRoute}
             placeholder={
-              requiresBaseUrl
-                ? "https://provider.example/v1"
-                : t("Provider default")
+              editor.draft.familyId.trim().toLowerCase() === "oasp" ||
+              editor.draft.route.apiProtocol.trim().toLowerCase() === "oasp"
+                ? "ws://127.0.0.1:8000/v1/oasp/ws"
+                : requiresBaseUrl
+                  ? "https://provider.example/v1"
+                  : t("Provider default")
             }
             autoCapitalize="none"
             autoCorrect="off"
@@ -772,16 +948,76 @@ function ModelProviderEditor({
             aria-invalid={Boolean(issueFor("baseUrl")) || undefined}
             onChange={(event) => updateRoute({ baseUrl: event.target.value })}
           />
+          {isOasp && !managedRoutes ? (
+            <div
+              className={styles.oaspPresetRow}
+              role="group"
+              aria-label={t("OASP transport presets")}
+            >
+              <button
+                type="button"
+                className={styles.oaspPresetChip}
+                aria-pressed={editor.draft.route.baseUrl
+                  .trim()
+                  .startsWith("ws://")}
+                disabled={disabled}
+                onClick={() =>
+                  updateRoute({ baseUrl: "ws://127.0.0.1:8000/v1/oasp/ws" })
+                }
+              >
+                {t("Local WS")}
+              </button>
+              <button
+                type="button"
+                className={styles.oaspPresetChip}
+                aria-pressed={editor.draft.route.baseUrl
+                  .trim()
+                  .startsWith("wss://")}
+                disabled={disabled}
+                onClick={() =>
+                  updateRoute({ baseUrl: "wss://oasp.example.com/v1/oasp/ws" })
+                }
+              >
+                {t("TLS WSS")}
+              </button>
+              <button
+                type="button"
+                className={styles.oaspPresetChip}
+                aria-pressed={editor.draft.route.baseUrl
+                  .trim()
+                  .startsWith("unix://")}
+                disabled={disabled}
+                onClick={() =>
+                  updateRoute({ baseUrl: "unix:///var/run/oasp.sock" })
+                }
+              >
+                {t("Unix Socket")}
+              </button>
+            </div>
+          ) : null}
           {issueFor("baseUrl") ? (
             <span className={styles.fieldError}>{issueFor("baseUrl")}</span>
           ) : (
             <span className={styles.fieldHint}>
-              {t("Model discovery tests the unsaved endpoint shown here.")}
+              {editor.draft.familyId.trim().toLowerCase() === "oasp" ||
+              editor.draft.route.apiProtocol.trim().toLowerCase() === "oasp"
+                ? t(
+                    "Supports ws://, wss://, unix:///path/to/oasp.sock, or http(s):// endpoints.",
+                  )
+                : t("Model discovery tests the unsaved endpoint shown here.")}
             </span>
           )}
         </label>
 
-        {credentialRequirement === "none" ? (
+        {reuseRoute ? (
+          <div className={styles.field + " " + styles.wideField}>
+            <span className={styles.fieldHint}>
+              {t(
+                "Uses the saved endpoint and credentials. Edit the route to change them.",
+              )}
+            </span>
+          </div>
+        ) : credentialRequirement === "none" ? (
           <div className={styles.field + " " + styles.wideField}>
             <span className={styles.fieldLabel}>{t("API key")}</span>
             <div className={styles.credentialNone}>
@@ -790,7 +1026,13 @@ function ModelProviderEditor({
           </div>
         ) : (
           <label className={styles.field + " " + styles.wideField}>
-            <span className={styles.fieldLabel}>{t("API key")}</span>
+            <span className={styles.fieldLabel}>
+              {t(
+                credentialRequirement === "optional"
+                  ? "API key (optional)"
+                  : "API key",
+              )}
+            </span>
             {editor.draft.familyId.trim().toLowerCase().startsWith("vertex") ||
             editor.draft.route.apiProtocol
               .trim()
@@ -857,7 +1099,7 @@ function ModelProviderEditor({
               title={t("Provider catalog")}
               suggestions={catalogModels}
               selectedId={editor.draft.modelId}
-              disabled={disabled}
+              disabled={disabled || editor.mode === "edit"}
               onChoose={chooseSuggestion}
             />
           ) : null}
@@ -866,24 +1108,32 @@ function ModelProviderEditor({
               title={t("Available from endpoint")}
               suggestions={editor.fetchedModels}
               selectedId={editor.draft.modelId}
-              disabled={disabled}
+              disabled={disabled || editor.mode === "edit"}
               onChoose={chooseSuggestion}
             />
           ) : null}
         </div>
       ) : null}
 
-      <div className={styles.parameterBoundary}>
-        <strong>{t("Model request parameters")}</strong>
-        <p>
-          {t(
-            "Octos currently stores model identity, route, and credential only. Request parameters are read-only guidance here until Octos advertises a writable parameter schema.",
-          )}
-        </p>
-      </div>
+      {!managedRoutes && (
+        <div className={styles.parameterBoundary}>
+          <strong>{t("Model request parameters")}</strong>
+          <p>
+            {t(
+              "Octos currently stores model identity, route, and credential only. Request parameters are read-only guidance here until Octos advertises a writable parameter schema.",
+            )}
+          </p>
+        </div>
+      )}
 
       {editor.draft.modelId.trim().toLowerCase() === "glm-5.3-flash" ? (
         <GlmFlashGuidance />
+      ) : null}
+      {isOasp ? (
+        <details className={styles.protocolDetails}>
+          <summary>{t("OASP endpoint guidance")}</summary>
+          <OaspGuidance />
+        </details>
       ) : null}
 
       {feedback ? (
@@ -986,12 +1236,15 @@ function DeleteProviderDialog({
       <h3 id={titleId}>{t("Delete model provider?")}</h3>
       <p id={descriptionId}>
         {t("This removes the configured route for")}{" "}
-        <strong>{providerName(confirmation.provider)}</strong>
+        <strong>
+          {providerName(confirmation.provider)} ·{" "}
+          {confirmation.provider.route.label}
+        </strong>
         {t(". Existing sessions may still refer to it.")}
       </p>
       <label className={styles.deleteField}>
         <span>
-          {t("Type") + " "}
+          {t("Enter the text") + " "}
           <code>{phrase}</code>
           {" " + t("to confirm")}
         </span>
@@ -1038,6 +1291,7 @@ function DeleteProviderDialog({
 }
 
 export function ModelManagementSection({
+  managedRoutes = false,
   state,
   providers,
   families,
@@ -1058,8 +1312,39 @@ export function ModelManagementSection({
   const [deleteConfirmation, setDeleteConfirmation] =
     useState<DeleteConfirmation | null>(null);
 
+  const savedRoutes = managedRoutes
+    ? Array.from(
+        new Map(
+          providers
+            .filter((item) => item.editable !== false)
+            .map((item) => [item.route.id, item]),
+        ).values(),
+      )
+    : [];
   const setDraft = (draft: ModelProviderDraft) => {
-    setEditor((current) => (current ? { ...current, draft } : current));
+    setEditor((current) => {
+      if (!current) return null;
+      const previous = current.draft;
+      const saved = savedRoutes.find(
+        (item) => item.route.id === draft.route.id,
+      );
+      const sameEndpoint =
+        previous.familyId === draft.familyId &&
+        previous.route.id === draft.route.id &&
+        previous.route.baseUrl === draft.route.baseUrl &&
+        previous.apiKey === draft.apiKey;
+      return {
+        ...current,
+        draft,
+        ...(managedRoutes && current.mode === "add"
+          ? {
+              credentialConfigured: saved?.apiKeyConfigured ?? false,
+              configuredApiKeyEnv: draft.route.apiKeyEnv,
+            }
+          : {}),
+        fetchedModels: sameEndpoint ? current.fetchedModels : [],
+      };
+    });
     setEditorFeedback(null);
   };
 
@@ -1080,6 +1365,7 @@ export function ModelManagementSection({
       providerId: provider.id,
       credentialConfigured: provider.apiKeyConfigured,
       configuredApiKeyEnv: provider.route.apiKeyEnv,
+      ...(managedRoutes ? { configuredBaseUrl: provider.route.baseUrl } : {}),
       draft: configuredProviderDraft(provider),
       fetchedModels: [],
     });
@@ -1093,11 +1379,15 @@ export function ModelManagementSection({
       (candidate) => candidate.id === editor.draft.familyId,
     );
     const requirements = {
+      managedRoutes,
       credentialConfigured: draftCredentialConfigured(editor),
-      credentialRequirement: family?.credentialRequirement ?? "optional",
+      credentialRequirement: isOaspDraft(editor.draft)
+        ? "optional"
+        : (family?.credentialRequirement ?? "optional"),
       requiresBaseUrl: family?.requiresBaseUrl ?? !family,
       identityAvailable:
-        editor.mode === "edit" || !configuredIdentityExists(providers, editor),
+        editor.mode === "edit" ||
+        !configuredIdentityExists(providers, editor, managedRoutes),
     } satisfies Parameters<typeof validateModelProviderDraft>[1];
     return validateModelProviderDraft(editor.draft, requirements).length
       ? null
@@ -1110,8 +1400,11 @@ export function ModelManagementSection({
       (candidate) => candidate.id === editor.draft.familyId,
     );
     const requirements = {
+      managedRoutes,
       credentialConfigured: draftCredentialConfigured(editor),
-      credentialRequirement: family?.credentialRequirement ?? "optional",
+      credentialRequirement: isOaspDraft(editor.draft)
+        ? "optional"
+        : (family?.credentialRequirement ?? "optional"),
       requiresBaseUrl: family?.requiresBaseUrl ?? !family,
     } satisfies Parameters<typeof validateModelProviderDraft>[1];
     return probeIssues(validateModelProviderDraft(editor.draft, requirements))
@@ -1189,9 +1482,10 @@ export function ModelManagementSection({
       setEditor(null);
       setSectionFeedback({
         tone: "success",
-        message: replacesConfiguredRoute
-          ? "Provider saved. Restart Octos before relying on this route or credential change."
-          : "Provider saved.",
+        message:
+          replacesConfiguredRoute && !managedRoutes
+            ? "Provider saved. Restart Octos before relying on this route or credential change."
+            : "Provider saved.",
       });
     } catch (error) {
       setEditorFeedback({
@@ -1223,8 +1517,9 @@ export function ModelManagementSection({
       setDeleteConfirmation(null);
       setSectionFeedback({
         tone: "success",
-        message:
-          "Provider deleted. Restart Octos before relying on the updated runtime policy.",
+        message: managedRoutes
+          ? "Provider deleted."
+          : "Provider deleted. Restart Octos before relying on the updated runtime policy.",
       });
     } catch {
       setDeleteConfirmation((current) =>
@@ -1270,6 +1565,8 @@ export function ModelManagementSection({
 
   const editorProps = editor
     ? {
+        managedRoutes,
+        savedRoutes,
         editor,
         families,
         apiProtocols,
@@ -1278,7 +1575,7 @@ export function ModelManagementSection({
         feedback: editorFeedback,
         identityAvailable:
           editor.mode === "edit" ||
-          !configuredIdentityExists(providers, editor),
+          !configuredIdentityExists(providers, editor, managedRoutes),
         onChange: setDraft,
         onCancel: () => {
           setEditor(null);
@@ -1305,9 +1602,13 @@ export function ModelManagementSection({
             {t("Model providers")}
           </h2>
           <p>
-            {t(
-              "Manage the active profile’s provider routes and credentials. Model selection and the current Session runtime remain separate.",
-            )}
+            {managedRoutes
+              ? t(
+                  "The first model becomes the default. Octos saves the key with the endpoint.",
+                )
+              : t(
+                  "Manage the active profile’s provider routes and credentials. Model selection and the current Session runtime remain separate.",
+                )}
           </p>
         </div>
         {state.status === "ready" && onSave ? (
@@ -1329,7 +1630,7 @@ export function ModelManagementSection({
         </div>
       ) : null}
 
-      {state.status === "ready" && (onSave || onDelete) ? (
+      {!managedRoutes && state.status === "ready" && (onSave || onDelete) ? (
         <div className={styles.runtimeWarning} role="note">
           {t(
             "Provider changes update the saved Profile configuration. Restart Octos before relying on route or credential changes in an already bootstrapped runtime.",
@@ -1355,6 +1656,9 @@ export function ModelManagementSection({
 
       {state.status === "ready" ? (
         <>
+          {editor?.mode === "add" && editorProps ? (
+            <ModelProviderEditor {...editorProps} />
+          ) : null}
           {providers.length ? (
             <ul
               className={styles.providerRows}
@@ -1368,7 +1672,11 @@ export function ModelManagementSection({
                     <div className={styles.providerRow}>
                       <div className={styles.providerIdentity}>
                         <div className={styles.providerTitleLine}>
-                          <strong>{providerName(provider)}</strong>
+                          <strong>
+                            {managedRoutes
+                              ? provider.modelId
+                              : providerName(provider)}
+                          </strong>
                           {provider.primary ? (
                             <span className={styles.primaryTag}>
                               {t("Primary")}
@@ -1378,21 +1686,27 @@ export function ModelManagementSection({
                         <span className={styles.providerMeta}>
                           {provider.familyLabel} · {provider.route.label}
                         </span>
-                        <span className={styles.providerEndpoint}>
-                          <code>{provider.modelId}</code>
-                          {provider.route.apiProtocol ? (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <code>{provider.route.apiProtocol}</code>
-                            </>
-                          ) : null}
-                          {provider.route.baseUrl ? (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>{provider.route.baseUrl}</span>
-                            </>
-                          ) : null}
-                        </span>
+                        {managedRoutes && provider.route.baseUrl ? (
+                          <span className={styles.managedEndpoint}>
+                            {provider.route.baseUrl}
+                          </span>
+                        ) : (
+                          <span className={styles.providerEndpoint}>
+                            <code>{provider.modelId}</code>
+                            {provider.route.apiProtocol ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <code>{provider.route.apiProtocol}</code>
+                              </>
+                            ) : null}
+                            {provider.route.baseUrl ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{provider.route.baseUrl}</span>
+                              </>
+                            ) : null}
+                          </span>
+                        )}
                         {provider.mutationUnavailableReason ? (
                           <span className={styles.providerMutationWarning}>
                             {provider.mutationUnavailableReason}
@@ -1401,6 +1715,12 @@ export function ModelManagementSection({
                       </div>
                       <CredentialIndicator
                         configured={provider.apiKeyConfigured}
+                        optional={
+                          managedRoutes &&
+                          families.find(
+                            (family) => family.id === provider.familyId,
+                          )?.credentialRequirement === "optional"
+                        }
                       />
                       <div className={styles.rowActions}>
                         {onSave && provider.editable !== false ? (
@@ -1409,7 +1729,10 @@ export function ModelManagementSection({
                             className={styles.secondaryButton}
                             disabled={locked || Boolean(editor)}
                             aria-label={t("Edit {name}", {
-                              name: providerName(provider),
+                              name: [
+                                providerName(provider),
+                                provider.route.label,
+                              ].join(" · "),
                             })}
                             onClick={() => openEdit(provider)}
                           >
@@ -1422,7 +1745,10 @@ export function ModelManagementSection({
                             className={styles.dangerButton}
                             disabled={locked || Boolean(editor)}
                             aria-label={t("Delete {name}", {
-                              name: providerName(provider),
+                              name: [
+                                providerName(provider),
+                                provider.route.label,
+                              ].join(" · "),
                             })}
                             onClick={() => {
                               setDeleteConfirmation({
@@ -1446,17 +1772,13 @@ export function ModelManagementSection({
                 );
               })}
             </ul>
-          ) : (
+          ) : !editor ? (
             <div className={styles.emptyState}>
               <strong>{t("No model providers configured")}</strong>
               <span>
                 {t("Add a provider route to make a model available to Octos.")}
               </span>
             </div>
-          )}
-
-          {editor?.mode === "add" && editorProps ? (
-            <ModelProviderEditor {...editorProps} />
           ) : null}
         </>
       ) : null}

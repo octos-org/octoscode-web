@@ -9,15 +9,15 @@ import {
   supportsMethod,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
-import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+} from "@octos-org/octospace-client/protocol";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import {
   parseSkillActionJobUpdated,
   skillActionKey,
   type SkillAction,
   type SkillActionInvocation,
   type SkillActionJob,
-} from "@octos-org/octoscode-client/skill-actions";
+} from "@octos-org/octospace-client/skill-actions";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {

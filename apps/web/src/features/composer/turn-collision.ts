@@ -1,7 +1,7 @@
 import {
   isProtocolUuid,
   OctosUiProtocolError,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { isRecord } from "../../shared/guards.ts";
 
 /**

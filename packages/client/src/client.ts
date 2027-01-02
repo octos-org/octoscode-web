@@ -37,11 +37,15 @@ import {
   SKILLS_REVIEWED_INSTALL_FEATURE,
 } from "./skill-methods.ts";
 import { MCP_CONNECTOR_MANAGE_V1 } from "./inventory-methods.ts";
+import { NOTEBOOK_METHODS, NOTEBOOK_UI_FEATURE } from "./notebook.ts";
 import { createRequest, isRecord, parseIncomingFrame } from "./rpc.ts";
 import { UI_PROTOCOL_V2 } from "./contract.ts";
+import { slimPermissionProfileId } from "./permission-profiles.ts";
 import {
   normalizeSlimApprovalPayload,
   normalizeSlimUserQuestionPayload,
+  supportsFeature,
+  TURN_STEER_ACTIVE_ONLY,
 } from "./interaction.ts";
 import {
   CORE_UI_FEATURES,
@@ -137,6 +141,9 @@ const loadWorkspaceResponses = () => import("./workspace.ts");
 const loadWorkspaceBrowseResponses = () => import("./workspace-browse.ts");
 const loadWorkspaceResults = () => import("./workspace-results.ts");
 const loadInteractionResponses = () => import("./interaction-responses.ts");
+const TURN_EFFORT_DEFAULT = "turn.effort_default.v1";
+// octos_ui_protocol::MAX_TEXT_FRAME_BYTES. Exceeding it closes the socket.
+const MAX_V2_TEXT_FRAME_BYTES = 1024 * 1024;
 
 /**
  * Core feature that OPTS a connection into the whole external-driver family
@@ -168,6 +175,8 @@ export const DEFAULT_UI_FEATURES = [
   CORE_UI_FEATURES.SESSION_HYDRATE_V1,
   CORE_UI_FEATURES.THREAD_GRAPH_V1,
   CORE_UI_FEATURES.TURN_STATE_GET_V1,
+  TURN_EFFORT_DEFAULT,
+  TURN_STEER_ACTIVE_ONLY,
   CORE_UI_FEATURES.TURN_STEER_DROPPED_V1,
   CORE_UI_FEATURES.USER_QUESTION_V1,
   CORE_UI_FEATURES.PLAN_TODOS_V1,
@@ -182,6 +191,7 @@ export const DEFAULT_UI_FEATURES = [
   SKILLS_REVIEWED_INSTALL_FEATURE,
   MCP_CONNECTOR_MANAGE_V1,
   SESSION_EXECUTION_ENVIRONMENT_FEATURE,
+  NOTEBOOK_UI_FEATURE,
   "workspace.session_refs.v1",
 ] as const;
 
@@ -207,6 +217,7 @@ interface PendingRequest {
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
   timeout: ReturnType<typeof setTimeout>;
+  turnStart?: { sessionId: string; clientTurnId: string };
 }
 
 /**
@@ -266,6 +277,10 @@ export class OctosUiClient {
   private readonly sessionTokens = new Map<string, Record<string, number>>();
   private readonly clientToServerTurnId = new Map<string, string>();
   private readonly pendingTurnAliases = new Map<string, string>();
+  private readonly timedOutTurnStarts = new Map<
+    string,
+    { sessionId: string; clientTurnId: string }
+  >();
 
   /**
    * Shared command adapter. Command factories receive this ONE adapter instead
@@ -337,7 +352,12 @@ export class OctosUiClient {
 
   async steerCommands(sessionId: string, capabilities: UiProtocolCapabilities) {
     const { createSteerCommands } = await import("./steer.ts");
-    return createSteerCommands(this.invoke, sessionId, capabilities);
+    return createSteerCommands(
+      this.invoke,
+      sessionId,
+      capabilities,
+      this.clientToServerTurnId,
+    );
   }
 
   async skillCommands(profileId: string, capabilities: UiProtocolCapabilities) {
@@ -376,6 +396,23 @@ export class OctosUiClient {
   async goalCommands() {
     const { createGoalCommands } = await import("./goals.ts");
     return createGoalCommands(this.invoke);
+  }
+
+  async collabCommands() {
+    const { createCollabCommands } = await import("./collab.ts");
+    return createCollabCommands(
+      {
+        request: <T = unknown>(
+          method: string,
+          params?: Record<string, unknown>,
+        ) => this.request(method, params) as Promise<T>,
+      },
+      this.clientToServerTurnId,
+    );
+  }
+
+  getCapabilities(): UiProtocolCapabilities | undefined {
+    return this.lastCapabilities ?? undefined;
   }
 
   async inventoryCommands(
@@ -528,6 +565,7 @@ export class OctosUiClient {
     method: string,
     params: unknown,
     timeoutMs = this.options.requestTimeoutMs,
+    turnStart?: { sessionId: string; clientTurnId: string },
   ): Promise<unknown> {
     const socket = this.socket;
     if (
@@ -544,6 +582,7 @@ export class OctosUiClient {
     return new Promise<unknown>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.pending.delete(id);
+        if (turnStart) this.timedOutTurnStarts.set(id, turnStart);
         this.markRequestSettled(id);
         reject(new OctosUiRequestTimeoutError(method));
       }, timeoutMs);
@@ -553,16 +592,39 @@ export class OctosUiClient {
         resolve,
         reject,
         timeout,
+        ...(turnStart ? { turnStart } : {}),
       });
 
       try {
-        socket.send(JSON.stringify(createRequest(id, method, params)));
+        const frame = JSON.stringify(createRequest(id, method, params));
+        if (
+          this.isSlimServer &&
+          method === NOTEBOOK_METHODS.SOURCE_ADD &&
+          new TextEncoder().encode(frame).byteLength > MAX_V2_TEXT_FRAME_BYTES
+        ) {
+          throw new Error(
+            "The extracted source exceeds the server’s 1 MiB message limit. Split the document and import each part separately.",
+          );
+        }
+        socket.send(frame);
       } catch (reason) {
         clearTimeout(timeout);
         this.pending.delete(id);
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }
     });
+  }
+
+  private recordTurnIdAlias(
+    sessionId: string,
+    clientTurnId: string,
+    serverTurnId: string,
+  ): void {
+    this.turnIdAliases.set(serverTurnId, clientTurnId);
+    this.clientToServerTurnId.set(clientTurnId, serverTurnId);
+    if (this.pendingTurnAliases.get(sessionId) === clientTurnId) {
+      this.pendingTurnAliases.delete(sessionId);
+    }
   }
 
   openSession(params: SessionOpenParams): Promise<SessionOpenResult> {
@@ -707,24 +769,50 @@ export class OctosUiClient {
         ...(sizeBytes !== undefined ? { size_bytes: sizeBytes } : {}),
       };
     });
+    // An omitted composer selection means profile default. On v2 the wire
+    // must reset explicitly or a previous session override stays in force.
+    const effort =
+      params.reasoning_effort ??
+      (supportsFeature(this.lastCapabilities ?? undefined, TURN_EFFORT_DEFAULT)
+        ? "default"
+        : undefined);
     this.pendingTurnAliases.set(params.session_id, params.turn_id);
     try {
-      const result = await this.request(CORE_UI_METHODS.TURN_START, {
-        session_id: params.session_id,
-        input: text,
-        ...(params.reasoning_effort ? { effort: params.reasoning_effort } : {}),
-        ...(media.length ? { media } : {}),
-      });
+      const result = await this.request(
+        CORE_UI_METHODS.TURN_START,
+        {
+          session_id: params.session_id,
+          input: text,
+          ...(effort ? { effort } : {}),
+          ...(media.length ? { media } : {}),
+          ...(params.grounding_mode
+            ? { grounding_mode: params.grounding_mode }
+            : {}),
+          ...(params.source_ids ? { source_ids: [...params.source_ids] } : {}),
+        },
+        this.options.requestTimeoutMs,
+        { sessionId: params.session_id, clientTurnId: params.turn_id },
+      );
       if (isRecord(result) && typeof result.turn_id === "string") {
-        this.turnIdAliases.set(result.turn_id, params.turn_id);
-        this.clientToServerTurnId.set(params.turn_id, result.turn_id);
-      }
-      if (this.pendingTurnAliases.get(params.session_id) === params.turn_id) {
+        this.recordTurnIdAlias(
+          params.session_id,
+          params.turn_id,
+          result.turn_id,
+        );
+      } else if (
+        this.pendingTurnAliases.get(params.session_id) === params.turn_id
+      ) {
         this.pendingTurnAliases.delete(params.session_id);
       }
       return result;
     } catch (error) {
-      if (this.pendingTurnAliases.get(params.session_id) === params.turn_id) {
+      // A local timeout does not prove rejection: the server may still emit
+      // notifications or a late turn/start reply for this turn, so keep the
+      // pending alias until the server binds or rejects it, or the socket closes.
+      if (
+        !(error instanceof OctosUiRequestTimeoutError) &&
+        this.pendingTurnAliases.get(params.session_id) === params.turn_id
+      ) {
         this.pendingTurnAliases.delete(params.session_id);
       }
       throw error;
@@ -732,20 +820,52 @@ export class OctosUiClient {
   }
 
   getTurnState(params: TurnStateGetParams): Promise<TurnStateGetResult> {
-    const serverTurnId =
-      this.clientToServerTurnId.get(params.turn_id) ?? params.turn_id;
+    const slim = this.isSlimServer;
+    const waitingForStart =
+      slim && this.pendingTurnAliases.get(params.session_id) === params.turn_id;
     return this.validatedRequest(
       CORE_UI_METHODS.TURN_STATE_GET,
-      this.isSlimServer ? { session_id: params.session_id } : params,
+      slim ? { session_id: params.session_id } : params,
       async (value) => {
-        const result = (
-          await import("./turn-state.ts")
-        ).parseTurnStateGetResult(
+        const { parseTurnStateGetResult } = await import("./turn-state.ts");
+        let serverTurnId = this.clientToServerTurnId.get(params.turn_id);
+        if (
+          waitingForStart &&
+          isRecord(value) &&
+          value.state === undefined &&
+          typeof value.running === "boolean"
+        ) {
+          if (value.session_id !== params.session_id) return null;
+          const active =
+            value.running && typeof value.active_turn_id === "string"
+              ? value.active_turn_id
+              : undefined;
+          // A start reply or event can arrive while this snapshot is in flight.
+          // A stale snapshot cannot replace that binding or declare it complete.
+          if (
+            !serverTurnId &&
+            active &&
+            this.pendingTurnAliases.get(params.session_id) === params.turn_id &&
+            !this.turnIdAliases.has(active)
+          ) {
+            this.recordTurnIdAlias(params.session_id, params.turn_id, active);
+            serverTurnId = active;
+          }
+          if (!serverTurnId || serverTurnId !== active) {
+            return {
+              session_id: params.session_id,
+              turn_id: params.turn_id,
+              state: "unknown",
+              committed_seqs: [],
+            };
+          }
+        }
+        const result = parseTurnStateGetResult(
           value,
-          this.isSlimServer ? serverTurnId : undefined,
+          slim ? (serverTurnId ?? params.turn_id) : undefined,
         );
         if (!result || result.session_id !== params.session_id) return null;
-        if (this.isSlimServer) {
+        if (slim) {
           const normalizedTurnId =
             result.turn_id === serverTurnId ? params.turn_id : result.turn_id;
           return normalizedTurnId === params.turn_id
@@ -807,6 +927,56 @@ export class OctosUiClient {
     };
   }
 
+  /** Authenticated multimodal proxy (ASR, TTS, voice cloning, podcast, image gen). */
+  async mediaProxyCommands() {
+    const { createMediaProxyCommands } = await import("./media-proxy.ts");
+    return createMediaProxyCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
+  /** Native IM channel bridge management (Feishu, WeCom, Slack, Telegram). */
+  async imChannelCommands() {
+    const { createImChannelCommands } = await import("./im-channels.ts");
+    return createImChannelCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
+  /** Official opt-in extension management (`octos ext list/install/remove`). */
+  async extensionCommands() {
+    const { createExtensionCommands } = await import("./extensions.ts");
+    return createExtensionCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
+  /** Session-scoped OASP v0.3.0 semantic KV & anchor management (`oasp.semantic.v1`). */
+  async oaspAnchorCommands() {
+    const { createOaspAnchorCommands } = await import("./oasp-anchors.ts");
+    return createOaspAnchorCommands({
+      endpoint: this.options.endpoint,
+      ...(this.options.token === undefined
+        ? {}
+        : { token: this.options.token }),
+    });
+  }
+
+  /** Session-scoped Notebook sources, retrieval, and notes (`notebook.v1`). */
+  async notebookCommands(sessionId: string) {
+    const { createNotebookCommands } = await import("./notebook.ts");
+    return createNotebookCommands(this.invoke, sessionId);
+  }
+
   /** Core's administration routes, beside the RPC wire (RFC octos#3456). */
   async adminCommands() {
     const { createAdminCommands } = await import("./admin.ts");
@@ -842,6 +1012,7 @@ export class OctosUiClient {
           session_id: params.session_id,
           request_id: params.approval_id,
           decision,
+          ...(params.scope ? { scope: params.scope } : {}),
         },
         (value) =>
           isRecord(value) && value.ok === true
@@ -924,12 +1095,7 @@ export class OctosUiClient {
     const wireParams = this.isSlimServer
       ? {
           session_id: params.session_id,
-          profile:
-            params.update.mode === "read_only"
-              ? "read_only"
-              : params.update.mode === "danger_full_access"
-                ? "full"
-                : "sandbox",
+          profile: slimPermissionProfileId(params.update),
         }
       : params;
     return this.validatedRequest(
@@ -1252,7 +1418,7 @@ export class OctosUiClient {
   ): Promise<ProfileLlmConfigResult> {
     return this.validatedRequest(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_LIST,
-      params,
+      params.profile_id ? { profile_id: params.profile_id } : {},
       async (value) =>
         (await loadNextLlm()).configFromNext(value, params.profile_id ?? ""),
     );
@@ -1302,6 +1468,7 @@ export class OctosUiClient {
     else
       await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_DELETE, {
         id: route.id,
+        ...(params.profile_id ? { profile_id: params.profile_id } : {}),
       });
     const config = await this.readProfileLlmConfig(
       params.profile_id ? { profile_id: params.profile_id } : {},
@@ -1347,6 +1514,9 @@ export class OctosUiClient {
       params.selection.route.route_id,
       {
         provider: params.selection.route.api_type || params.selection.family_id,
+        ...(params.selection.route.label
+          ? { label: params.selection.route.label }
+          : {}),
         ...(params.selection.route.base_url
           ? { baseUrl: params.selection.route.base_url }
           : {}),
@@ -1356,14 +1526,23 @@ export class OctosUiClient {
     const models = saved?.models.includes(model)
       ? saved.models
       : [...(saved?.models ?? []), model];
-    await this.request(
+    const result = await this.request(
       APPUI_ONBOARDING_METHODS.PROFILE_LLM_UPSERT,
       next.upsertParams(params, saved, models),
     );
+    if (
+      !isRecord(result) ||
+      !isRecord(result.route) ||
+      typeof result.route.id !== "string" ||
+      !result.route.id
+    ) {
+      throw new Error("Octos did not return the saved model route.");
+    }
     if (params.set_primary !== false)
       await this.request(APPUI_ONBOARDING_METHODS.PROFILE_LLM_SELECT, {
         ...(params.profile_id ? { profile_id: params.profile_id } : {}),
         model,
+        route_id: result.route.id,
       });
     return { profile_id: params.profile_id ?? "", applied: true };
   }
@@ -1532,6 +1711,27 @@ export class OctosUiClient {
     }
     const pending = this.pending.get(id);
     if (!pending) {
+      const timedOutStart = this.timedOutTurnStarts.get(id);
+      if (timedOutStart) {
+        this.timedOutTurnStarts.delete(id);
+        if (
+          frame.kind === "success" &&
+          isRecord(frame.value.result) &&
+          typeof frame.value.result.turn_id === "string"
+        ) {
+          this.recordTurnIdAlias(
+            timedOutStart.sessionId,
+            timedOutStart.clientTurnId,
+            frame.value.result.turn_id,
+          );
+        } else if (
+          frame.kind === "failure" &&
+          this.pendingTurnAliases.get(timedOutStart.sessionId) ===
+            timedOutStart.clientTurnId
+        ) {
+          this.pendingTurnAliases.delete(timedOutStart.sessionId);
+        }
+      }
       if (this.settledRequestIds.delete(id)) return;
       this.emitError(new Error(`Received response for unknown request ${id}`));
       return;
@@ -1574,8 +1774,7 @@ export class OctosUiClient {
       } else {
         const pending = this.pendingTurnAliases.get(sessionId);
         if (pending) {
-          this.turnIdAliases.set(rawTurnId, pending);
-          this.clientToServerTurnId.set(pending, rawTurnId);
+          this.recordTurnIdAlias(sessionId, pending, rawTurnId);
           turnId = pending;
         }
       }
@@ -1643,6 +1842,10 @@ export class OctosUiClient {
           ...notification,
           params: {
             ...base,
+            ...(Array.isArray(payload.citations)
+              ? { citations: payload.citations }
+              : {}),
+            ...(Array.isArray(payload.media) ? { media: payload.media } : {}),
             ...(usage
               ? {
                   // Cached prompt tokens are part of the input here, as in 2.x.
@@ -1651,6 +1854,10 @@ export class OctosUiClient {
                   tokens_in: totalIn,
                   tokens_out: usage.output_tokens,
                   cache_read_tokens: usage.cache_read_tokens,
+                  // Preserve raw OUP v2 usage (uncached input + semantic KV telemetry)
+                  // so live TurnSummary matches hydrated session telemetry without
+                  // double-counting cache_read_tokens.
+                  usage,
                 }
               : {}),
           },
@@ -1748,6 +1955,8 @@ export class OctosUiClient {
       pending.reject(error);
     }
     this.pending.clear();
+    this.pendingTurnAliases.clear();
+    this.timedOutTurnStarts.clear();
   }
 
   private markRequestSettled(id: string): void {
@@ -1755,7 +1964,10 @@ export class OctosUiClient {
     this.settledRequestOrder.push(id);
     while (this.settledRequestOrder.length > 128) {
       const expired = this.settledRequestOrder.shift();
-      if (expired) this.settledRequestIds.delete(expired);
+      if (expired) {
+        this.settledRequestIds.delete(expired);
+        this.timedOutTurnStarts.delete(expired);
+      }
     }
   }
 

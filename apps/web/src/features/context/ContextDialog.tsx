@@ -3,14 +3,17 @@ import {
   applyContextNotification,
   CORE_UI_METHODS,
   supportsMethod,
+  supportsNotebook,
   type ContextSnapshot,
   type OctosUiClient,
   type TokenCostUpdate,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
+import type { OaspAnchorForkSession } from "@octos-org/octospace-client/oasp-anchors";
 import { boundedErrorMessage } from "../../shared/errors.ts";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ContextPanel } from "./ContextPanel.tsx";
+import { OaspAnchorsCard } from "./OaspAnchorsCard.tsx";
 import styles from "./ContextPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
 
@@ -21,6 +24,8 @@ interface Props {
   initialSnapshot: ContextSnapshot | null;
   usage: TokenCostUpdate | null;
   turnBusy: boolean;
+  canWrite?: boolean;
+  onOpenForkedSession?: ((session: OaspAnchorForkSession) => void) | undefined;
   onClose: () => void;
 }
 
@@ -32,6 +37,8 @@ export function ContextDialog({
   initialSnapshot,
   usage,
   turnBusy,
+  canWrite = true,
+  onOpenForkedSession,
   onClose,
 }: Props) {
   const t = useUiText();
@@ -150,6 +157,18 @@ export function ContextDialog({
         onCompact={() => setConfirming(true)}
         onModeChange={(next) => void mutate(next)}
       />
+      {supportsNotebook(capabilities) ? (
+        <OaspAnchorsCard
+          client={client}
+          sessionId={sessionId}
+          canWrite={canWrite}
+          turnBusy={busy || turnBusy}
+          onOpenForkedSession={(forked) => {
+            onOpenForkedSession?.(forked);
+            onClose();
+          }}
+        />
+      ) : null}
       {turnBusy ? (
         <p role="status">
           {t("Context changes are available when this session is idle.")}

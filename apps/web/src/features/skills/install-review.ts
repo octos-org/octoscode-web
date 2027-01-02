@@ -2,7 +2,7 @@ import type {
   SkillPackage,
   SkillRegistrySearch,
   SkillReviewedInstallResult,
-} from "@octos-org/octoscode-client/skills";
+} from "@octos-org/octospace-client/skills";
 import { errorMessage } from "../../shared/errors.ts";
 
 /** A source as `profile/skills/install` would take it. */

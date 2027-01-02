@@ -1,4 +1,4 @@
-import type { SessionHydrateResult } from "@octos-org/octoscode-client/protocol";
+import type { SessionHydrateResult } from "@octos-org/octospace-client/protocol";
 import type {
   HydratedTimelineIdentityOptions,
   TimelineEntry,

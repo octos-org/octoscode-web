@@ -1,4 +1,6 @@
-import type { TurnMedia } from "@octos-org/octoscode-client/protocol";
+import type { TurnMedia } from "@octos-org/octospace-client/protocol";
+import type { NotebookTurnSelection } from "../notebook/use-notebook.ts";
+import type { TimelineEntry } from "../timeline/model.ts";
 
 export interface PromptTurn {
   turnId: string;
@@ -25,6 +27,10 @@ export interface PromptTurn {
    * selected when the FIFO eventually drains.
    */
   reasoningEffort?: string;
+  /** A background turn must keep the source selection it was submitted with. */
+  grounding?: NotebookTurnSelection;
+  /** Runs once on this prompt's successful terminal, including in a background session. */
+  onCompleted?: (turnId: string, timeline: readonly TimelineEntry[]) => void;
   /** Uploaded handles owned by this turn, captured when admitted locally. */
   media?: TurnMedia[];
 }
@@ -32,6 +38,22 @@ export interface PromptTurn {
 export interface PromptTurnQueueSnapshot {
   active: PromptTurn | null;
   pending: readonly PromptTurn[];
+}
+
+/** Native mid-turn input carries only text. It inherits these settings. */
+export function sameTurnSettings(
+  active: PromptTurn,
+  effort: PromptTurn["reasoningEffort"],
+  grounding: PromptTurn["grounding"] | null,
+) {
+  return (
+    effort === active.reasoningEffort &&
+    active.grounding?.groundingMode === grounding?.groundingMode &&
+    active.grounding?.sourceIds.length === grounding?.sourceIds.length &&
+    !active.grounding?.sourceIds.some(
+      (id) => !grounding?.sourceIds.includes(id),
+    )
+  );
 }
 
 export interface QueueTransition {
@@ -166,6 +188,14 @@ export class PromptTurnQueue {
 function copyTurn(turn: PromptTurn): PromptTurn {
   return {
     ...turn,
+    ...(turn.grounding
+      ? {
+          grounding: {
+            ...turn.grounding,
+            sourceIds: [...turn.grounding.sourceIds],
+          },
+        }
+      : {}),
     ...(turn.media ? { media: turn.media.map((media) => ({ ...media })) } : {}),
   };
 }

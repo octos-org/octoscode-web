@@ -1,4 +1,4 @@
-import type { ProfileLlmConfiguredModel } from "@octos-org/octoscode-client/protocol";
+import type { ProfileLlmConfiguredModel } from "@octos-org/octospace-client/protocol";
 import type {
   ModelSettingsDraft,
   ModelSettingsState,
@@ -37,6 +37,9 @@ export function projectModelManagement(
 
   const protocols = new Set<string>(["openai"]);
   for (const family of families) {
+    if (family.defaultRoute?.apiProtocol) {
+      protocols.add(family.defaultRoute.apiProtocol);
+    }
     for (const model of family.models) {
       if (model.route?.apiProtocol) protocols.add(model.route.apiProtocol);
     }
@@ -145,7 +148,12 @@ function projectFamily(
     label: familyLabel(family.id),
     models: suggestions,
     ...(defaultRoute ? { defaultRoute } : {}),
-    credentialRequirement: family.env ? "required" : "none",
+    credentialRequirement:
+      family.id === "oasp" || family.id === "openai_compatible"
+        ? "optional"
+        : family.env
+          ? "required"
+          : "none",
     requiresBaseUrl: false,
   };
 }
@@ -217,7 +225,13 @@ function familyLabel(id: string): string {
     deepseek: "DeepSeek",
     ollama: "Ollama",
     openai: "OpenAI",
+    "openai-responses": "OpenAI Responses",
+    openai_compatible: "OpenAI compatible",
+    gemini: "Gemini",
+    vertex: "Vertex AI · Gemini",
+    "vertex-anthropic": "Vertex AI · Anthropic",
     anthropic: "Anthropic",
+    oasp: "OASP",
   };
   return known[id] ?? titleCase(id);
 }
@@ -241,6 +255,7 @@ function routeLabel(id: string): string {
 function protocolLabel(id: string): string {
   if (id === "openai") return "OpenAI-compatible";
   if (id === "anthropic") return "Anthropic-compatible";
+  if (id === "oasp") return "OASP (WebSocket / Unix socket)";
   return titleCase(id);
 }
 

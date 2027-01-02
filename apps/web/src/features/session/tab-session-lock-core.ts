@@ -51,14 +51,15 @@ export function createTabLockController(
       ? { steal: true }
       : { ifAvailable: true };
     request(tabLockName(key), options, (lock): Promise<void> => {
+      if (mine !== generation) return Promise.resolve();
       if (lock === null) {
-        if (mine === generation) setState({ kind: "held-elsewhere" });
+        setState({ kind: "held-elsewhere" });
         // The outer .then() must stay quiet: the unavailability was
         // already reported directly.
         voluntary = true;
         return Promise.resolve();
       }
-      if (mine === generation) setState({ kind: "owner" });
+      setState({ kind: "owner" });
       // Hold the lock until dispose() marks a voluntary release. A steal
       // from another tab resolves the OUTER request promise (per spec),
       // leaving this held promise pending — which is how we tell the
@@ -71,11 +72,12 @@ export function createTabLockController(
       });
     })
       .then(() => {
+        if (mine !== generation) return;
         release = null;
         // Settles on voluntary release (voluntary=true) or on a steal by
         // another tab (voluntary=false). A stale generation means we
         // already switched sessions — stay quiet.
-        if (!voluntary && mine === generation) {
+        if (!voluntary) {
           setState({ kind: "held-elsewhere" });
         }
       })

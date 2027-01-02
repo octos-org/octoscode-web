@@ -1,3 +1,6 @@
+export const TURN_FOLLOWUP_SUGGESTED = "turn/followup_suggested";
+export const SESSION_TITLE_UPDATED = "session/title_updated";
+
 export {
   SESSION_HISTORY_SEARCH,
   type HistoryHit,
@@ -97,14 +100,18 @@ export type {
 export { parseProjectionEnvelope } from "./projection.ts";
 export { parseSessionOpenResult } from "./session.ts";
 export { parseReplayLossyEvent } from "./replay-events.ts";
-export { parseImGroupSender, parseSessionHydrateResult } from "./hydrate.ts";
+export {
+  completeMessageCount,
+  parseImGroupSender,
+  parseSessionHydrateResult,
+} from "./hydrate.ts";
 export {
   isPreviewId,
   parseDiffPreviewGetResult,
   parsePermissionProfileListResult,
   parsePermissionProfileSetResult,
 } from "./coding.ts";
-export { isProtocolUuid } from "./protocol-id.ts";
+export { isProtocolUuid, isSteerTurnId } from "./protocol-id.ts";
 export { parseSessionStatusReadResult } from "./session-status-result.ts";
 export {
   parseTaskArtifactListResult,
@@ -160,6 +167,7 @@ export {
   parseUserQuestionRequested,
   supportsFeature,
   supportsMethod,
+  TURN_STEER_ACTIVE_ONLY,
   userQuestionResolutionId,
 } from "./interaction.ts";
 export {
@@ -239,6 +247,7 @@ export type {
   SessionOpenParams,
   SessionOpenResult,
   TurnStartParams,
+  TurnUsageMetrics,
   UiCursor,
   UiProtocolCapabilities,
   UiProtocolVersion,
@@ -291,3 +300,88 @@ export {
   parseConnectorField,
   type ConnectorRequestScope,
 } from "./connector-elicitation.ts";
+export {
+  NOTEBOOK_UI_FEATURE,
+  NOTEBOOK_METHODS,
+  NOTEBOOK_EVENTS,
+  supportsNotebook,
+  parseCitationRef,
+  parseCitationList,
+  parseNotebookSourceRecord,
+  parseNotebookChunkHit,
+  parseNotebookNoteRecord,
+} from "./notebook.ts";
+export type {
+  GroundingMode,
+  NotebookSourceKind,
+  NotebookSourceStatus,
+  NotebookPageInput,
+  NotebookSourceRecord,
+  NotebookSourceChunksResult,
+  NotebookChunkHit,
+  CitationRef,
+  NotebookNoteRecord,
+  NotebookSourceAddInput,
+  NotebookSourceUpdateInput,
+  NotebookNoteUpsertInput,
+  NotebookCommands,
+} from "./notebook.ts";
+export {
+  PEERS_UI_FEATURE,
+  PEERS_APP_BINDING_UI_FEATURE,
+  BOARD_UI_FEATURE,
+  OASP_CONTROL_UI_FEATURE,
+  CODEMODE_UI_FEATURE,
+  TURN_FOLLOW_UP_UI_FEATURE,
+  SESSION_TREE_UI_FEATURE,
+  SESSION_CHECKPOINTS_UI_FEATURE,
+  EXTENSIONS_UI_FEATURE,
+  COMMANDS_UI_FEATURE,
+  PEER_METHODS,
+  BOARD_METHODS,
+  OASP_CONTROL_METHODS,
+  TURN_QUEUE_METHODS,
+  SESSION_TREE_METHODS,
+  SESSION_CHECKPOINT_METHODS,
+  EXTENSION_METHODS,
+  COMMAND_METHODS,
+  COLLAB_EVENTS,
+  supportsPeers,
+  supportsBoard,
+  supportsOaspControl,
+  supportsCodeMode,
+  supportsTurnFollowUp,
+  supportsSessionTree,
+  supportsSessionCheckpoints,
+  supportsExtensions,
+  supportsCommands,
+  createCollabCommands,
+} from "./collab.ts";
+export type {
+  PeerKind,
+  PeerStatus,
+  TurnOriginKind,
+  TurnOrigin,
+  PeerSummary,
+  PeerContextSummary,
+  BoardTaskStatus,
+  BoardPost,
+  BoardTask,
+  BoardScopeOverlap,
+  OaspEngineLoad,
+  OaspStatusResult,
+  TurnFollowUpResult,
+  SessionTreeNode,
+  SessionTreeGetResult,
+  SessionTreeSwitchResult,
+  WorkspaceCheckpointInfo,
+  SessionCheckpointsListResult,
+  SessionCheckpointRestoreResult,
+  ExtensionSummary,
+  ExtensionListResult,
+  CommandSummary,
+  CommandListResult,
+  CommandExpandResult,
+  CollabCommands,
+  RpcInvoker,
+} from "./collab.ts";

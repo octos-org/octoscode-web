@@ -8,7 +8,7 @@ import {
 import {
   validForkChatId,
   type WorkspaceSnapshot,
-} from "@octos-org/octoscode-client/history";
+} from "@octos-org/octospace-client/history";
 import { CloseButton } from "../../ui/CloseButton.tsx";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import type { ConversationCheckpoint, EditMessage } from "./checkpoints.ts";

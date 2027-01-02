@@ -12,21 +12,33 @@ import {
   type SyntheticEvent,
 } from "react";
 import { fileMentionParts } from "../composer/file-mentions.ts";
-import type { ApprovalRequested } from "@octos-org/octoscode-client/protocol";
+import type {
+  ApprovalRequested,
+  CitationRef,
+} from "@octos-org/octospace-client/protocol";
+import { CitationContext } from "../notebook/citation-context.ts";
+import { CitationStrip } from "../notebook/CitationStrip.tsx";
 import { ReplyCodeMode } from "../markdown/reply-code-mode.ts";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
-import { CheckIcon, ChevronDownIcon, FileIcon } from "../../ui/Icon.tsx";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  FileIcon,
+  GitForkIcon,
+  PencilIcon,
+  StarIcon,
+  StickyNoteIcon,
+} from "../../ui/Icon.tsx";
 import styles from "./Timeline.module.css";
 import type { RecoveryPrompt, TimelineEntry } from "./entry-model.ts";
 import { toolKind, type ToolKind } from "./tool-kind.ts";
 import { useUiText } from "../preferences/ui-text.tsx";
-import {
-  COLLAPSED_ALL,
-  thinkingSummaryParts,
-  type FoldState,
-} from "./folds.ts";
+import { COLLAPSED_ALL, type FoldState } from "./folds.ts";
+import { KineticThinkingBlock } from "./KineticThinkingBlock.tsx";
 import { toolPreviewPrefix } from "./tool-preview.ts";
 import { isCommandTool, toolTitle } from "./tool-presentation.ts";
+import { isDeliverableArtifactPath } from "./artifact-tools.ts";
 import type { TurnReceiptSource } from "./turn-receipt-source.ts";
 import { TurnSummary } from "./TurnSummary.tsx";
 import { recoveredFailuresByTurn } from "./turn-summary.ts";
@@ -34,16 +46,15 @@ import {
   terminalEntriesByTurn,
   renderItemId,
   withHydratedReceipts,
-  summarizeSteps,
   timelineRenderItems,
 } from "./step-groups.ts";
+import { LiveTurnStage } from "./LiveTurnStage.tsx";
 import { parseTextPlan, type TextPlan } from "./text-plan.ts";
 import { TurnActivityIndicator } from "./TurnActivityIndicator.tsx";
 import type { TurnActivity } from "./turn-activity.ts";
 import { AttachmentList } from "./AttachmentList.tsx";
 import { CommandOutput } from "../tool-output/CommandOutput.tsx";
 import { workspaceRelativeArtifactPath } from "./session-file-read.ts";
-import foldStyles from "./TimelineFolds.module.css";
 import type { ConversationViewState } from "./use-conversation-scroll.ts";
 import { FailureDetails } from "../error/ErrorNotice.tsx";
 import type { FailureFacts } from "../error/diagnostics.tsx";
@@ -109,6 +120,12 @@ interface TimelineProps {
   revealEntryId?: string | null | undefined;
   /** Currently landed user-message entry id for subtle visual highlight. */
   highlightedEntryId?: string | null | undefined;
+  onSelectCitation?:
+    | ((citation: CitationRef, allCitations?: readonly CitationRef[]) => void)
+    | undefined;
+  onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
+  pinnedEntryIds?: ReadonlySet<string> | undefined;
+  onForkConversation?: (() => void) | undefined;
 }
 
 export interface TurnUndoSlot {
@@ -126,8 +143,6 @@ export const Timeline = memo(function Timeline({
   folds,
   onToggleFold,
   onSetFold,
-  onExpandAll,
-  onCollapseAll,
   activity = null,
   workspaceFileReadAvailable = false,
   workspaceRoot = "",
@@ -148,6 +163,10 @@ export const Timeline = memo(function Timeline({
   approval,
   revealEntryId = null,
   highlightedEntryId = null,
+  onSelectCitation,
+  onPinToNote,
+  pinnedEntryIds,
+  onForkConversation,
 }: TimelineProps) {
   const t = useUiText();
   // An assistant row with no text still renders when it delivers files (a
@@ -172,10 +191,6 @@ export const Timeline = memo(function Timeline({
       ),
     [renderableEntries, showThinking, workspaceRoot],
   );
-  const hasFoldable = visibleEntries.some(
-    (entry) => entry.kind === "reasoning" || entry.kind === "tool",
-  );
-  const showFoldBar = hasFoldable && Boolean(onExpandAll || onCollapseAll);
   // Entry rows keep a stable toggle identity so their memo boundary holds
   // while the parent re-creates its handler on every render.
   const toggleRef = useRef(onToggleFold);
@@ -323,6 +338,37 @@ export const Timeline = memo(function Timeline({
     );
   }
 
+  const renderedItems = withHydratedReceipts(
+    items.slice(startIndex),
+    terminals,
+  );
+  const turnHasAssistantProse = (turnId: string): boolean =>
+    turnEntries
+      .get(turnId)
+      ?.some(
+        (entry) =>
+          entry.kind === "assistant" &&
+          entry.title !== "Background agent" &&
+          entry.body.trim().length > 0,
+      ) ?? false;
+  const turnHasEnded = (turnId: string): boolean =>
+    terminals.has(turnId) ||
+    (turnEntries
+      .get(turnId)
+      ?.some(
+        (entry) => entry.turnSettled || entry.textTerminal !== undefined,
+      ) ??
+      false);
+  const liveStageVisible = renderedItems.some(
+    (item) =>
+      (item.type === "steps" &&
+        !turnHasEnded(item.turnId) &&
+        !turnHasAssistantProse(item.turnId)) ||
+      (item.type === "entry" &&
+        item.entry.kind === "reasoning" &&
+        item.entry.status === "running"),
+  );
+
   return (
     <div
       ref={timelineRef}
@@ -330,35 +376,13 @@ export const Timeline = memo(function Timeline({
       role="log"
       aria-label={t("Conversation timeline")}
     >
-      {showFoldBar ? (
-        <div className={foldStyles.timelineFoldsBar}>
-          {onExpandAll ? (
-            <button
-              type="button"
-              className={foldStyles.timelineFoldsButton}
-              onClick={onExpandAll}
-            >
-              {t("Expand all")}
-            </button>
-          ) : null}
-          {onCollapseAll ? (
-            <button
-              type="button"
-              className={foldStyles.timelineFoldsButton}
-              onClick={onCollapseAll}
-            >
-              {t("Collapse all")}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       {startIndex > 0 ? (
         <button
           type="button"
           className={styles.earlierButton}
           onClick={() => {
-            // Skip the fold bar and this button: anchor the first entry row.
-            const first = timelineRef.current?.children[showFoldBar ? 2 : 1];
+            // Skip this button: anchor the first entry row.
+            const first = timelineRef.current?.children[1];
             if (first)
               revealAnchor.current = {
                 element: first,
@@ -374,7 +398,7 @@ export const Timeline = memo(function Timeline({
           })}
         </button>
       ) : null}
-      {withHydratedReceipts(items.slice(startIndex), terminals).map((item) =>
+      {renderedItems.map((item) =>
         item.type === "summary" ? (
           <TurnSummary
             key={item.entry.id}
@@ -402,14 +426,19 @@ export const Timeline = memo(function Timeline({
           <StepGroup
             key={item.id}
             id={item.id}
+            turnId={item.turnId}
             entries={item.entries}
             all={item.all}
             failedTurn={failedTurns.has(item.turnId)}
             recovered={recovered}
+            turnEnded={turnHasEnded(item.turnId)}
+            hasAssistantProse={turnHasAssistantProse(item.turnId)}
+            showThinking={showThinking}
             folds={folds}
             onToggleFold={toggleFold}
             onSetFold={setFold}
             workspaceFileReadAvailable={workspaceFileReadAvailable}
+            workspaceRoot={workspaceRoot}
             label={chat ? t("Activity") : undefined}
           />
         ) : item.attention ? (
@@ -421,6 +450,7 @@ export const Timeline = memo(function Timeline({
             expanded={true}
             onToggleFold={toggleFold}
             workspaceFileReadAvailable={workspaceFileReadAvailable}
+            workspaceRoot={workspaceRoot}
           />
         ) : (
           <ReplyCodeMode key={item.entry.id} value={chat ? "chat" : "code"}>
@@ -431,6 +461,10 @@ export const Timeline = memo(function Timeline({
                 item.entry.kind === "user" ? onEditMessage : undefined
               }
               onSaveTemplate={onSaveTemplate}
+              onSelectCitation={onSelectCitation}
+              onPinToNote={onPinToNote}
+              pinnedToNote={Boolean(pinnedEntryIds?.has(item.entry.id))}
+              onForkConversation={onForkConversation}
               compareVersions={compareVersions}
               expanded={entryExpanded(folds, item.entry.id)}
               onToggleFold={toggleFold}
@@ -451,7 +485,7 @@ export const Timeline = memo(function Timeline({
       ) : null}
       {collaboratorResults}
       {fileOutputRecovery}
-      <TurnActivityIndicator activity={activity} />
+      {liveStageVisible ? null : <TurnActivityIndicator activity={activity} />}
     </div>
   );
 });
@@ -464,6 +498,10 @@ export const Timeline = memo(function Timeline({
 const TimelineEntryView = memo(function TimelineEntryView({
   onEditMessage,
   onSaveTemplate,
+  onSelectCitation,
+  onPinToNote,
+  pinnedToNote = false,
+  onForkConversation,
   compareVersions,
   entry,
   highlighted = false,
@@ -476,6 +514,12 @@ const TimelineEntryView = memo(function TimelineEntryView({
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
+  onSelectCitation?:
+    | ((citation: CitationRef, allCitations?: readonly CitationRef[]) => void)
+    | undefined;
+  onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
+  pinnedToNote?: boolean;
+  onForkConversation?: (() => void) | undefined;
   compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
@@ -509,6 +553,10 @@ const TimelineEntryView = memo(function TimelineEntryView({
         <DefaultEntry
           onEditMessage={onEditMessage}
           onSaveTemplate={onSaveTemplate}
+          onSelectCitation={onSelectCitation}
+          onPinToNote={onPinToNote}
+          pinnedToNote={pinnedToNote}
+          onForkConversation={onForkConversation}
           compareVersions={compareVersions}
           entry={entry}
           highlighted={highlighted}
@@ -547,47 +595,12 @@ function toggleOnActivation(expanded: boolean | undefined, toggle: () => void) {
 
 /** Disclosure state belongs to the reader, so completion never closes it. */
 function ReasoningBlock(props: FoldableBlockProps) {
-  const { entry } = props;
-  const t = useUiText();
-  const running = entry.status === "running";
-  const { seconds, words, unit } = thinkingSummaryParts({
-    body: entry.body,
-    startedAtMs: entry.startedAtMs,
-    endedAtMs: entry.endedAtMs,
-  });
-  const countLabel = t(`{words} ${unit}`, { words });
   return (
-    <details
-      data-timeline-entry={entry.id}
-      className={`${styles.reasoningBlock}${running ? ` ${styles.reasoningBlockLive}` : ""}`}
-      data-live={running}
-      open={props.expanded}
-    >
-      <summary
-        className={styles.reasoningHeader}
-        onClick={toggleOnActivation(props.expanded, () =>
-          props.onToggleFold(entry.id),
-        )}
-      >
-        <ActivityGlyph status={entry.status} />
-        <strong>{running ? t("Thinking…") : t("Thought process")}</strong>
-        {words > 0 ? (
-          <span className={styles.toolStatusLabel}>
-            {seconds
-              ? `${t("{seconds} s", { seconds })} · ${countLabel}`
-              : countLabel}
-          </span>
-        ) : null}
-        <ChevronDownIcon className={styles.chevron} />
-      </summary>
-      <div className={styles.reasoningBody}>
-        {entry.body ? (
-          <pre className={styles.thinkingText}>{entry.body}</pre>
-        ) : (
-          <span className="muted">…</span>
-        )}
-      </div>
-    </details>
+    <KineticThinkingBlock
+      entry={props.entry}
+      expanded={props.expanded}
+      onToggleFold={props.onToggleFold}
+    />
   );
 }
 
@@ -595,6 +608,7 @@ function ReasoningBlock(props: FoldableBlockProps) {
 function ToolBlock(
   props: FoldableBlockProps & {
     workspaceFileReadAvailable: boolean;
+    workspaceRoot?: string | undefined;
     /** Inside a step group, which renders the files itself. */
     grouped?: boolean;
     pinned?: boolean;
@@ -695,6 +709,7 @@ function ToolBlock(
         <StepFollowUps
           entries={[entry]}
           workspaceFileReadAvailable={props.workspaceFileReadAvailable}
+          workspaceRoot={props.workspaceRoot}
         />
       )}
     </>
@@ -704,9 +719,8 @@ function ToolBlock(
 const stepsWithoutFile = new WeakMap<TimelineEntry, TimelineEntry>();
 
 /**
- * A file a step wrote and its turn then sent with `send_file` is one file: it
- * shows once, where it was sent, not also under the step that wrote it. The
- * stripped copy is cached so the step's row keeps its memo identity.
+ * Show one file card per turn and workspace path. During the turn the first
+ * successful write owns the card. The final reply takes it over on delivery.
  */
 function withoutDeliveredStepFiles(
   entries: readonly TimelineEntry[],
@@ -717,40 +731,58 @@ function withoutDeliveredStepFiles(
     const relative = workspaceRelativeArtifactPath(path, workspaceRoot);
     return relative ? `${turnId}\0${relative}` : "";
   };
-  const delivered = new Set(
+  const shown = new Set(
     entries.flatMap((entry) =>
       entry.kind === "assistant" && entry.turnId
         ? (entry.media ?? []).map((path) => key(entry.turnId!, path))
         : [],
     ),
   );
-  delivered.delete("");
-  return entries.map((entry) => {
-    if (entry.kind !== "tool" || !entry.turnId || !entry.artifactPath)
-      return entry;
-    if (!delivered.has(key(entry.turnId, entry.artifactPath))) return entry;
-    let stripped = stepsWithoutFile.get(entry);
-    if (!stripped) {
-      const { artifactPath: _sent, ...rest } = entry;
-      stripped = rest;
-      stepsWithoutFile.set(entry, stripped);
-    }
-    return stripped;
-  });
+  shown.delete("");
+  // The attachment event can arrive after the reply. Keep it in the
+  // transcript for downloads, but let the reply's card represent it here.
+  return entries
+    .filter(
+      (entry) =>
+        entry.kind !== "system" ||
+        !entry.turnId ||
+        !entry.deliveredPath ||
+        !shown.has(key(entry.turnId, entry.deliveredPath)),
+    )
+    .map((entry) => {
+      if (entry.kind !== "tool" || !entry.turnId || !entry.artifactPath)
+        return entry;
+      const fileKey = key(entry.turnId, entry.artifactPath);
+      if (!fileKey) return entry;
+      if (!shown.has(fileKey)) {
+        if (entry.status === "complete") shown.add(fileKey);
+        return entry;
+      }
+      let stripped = stepsWithoutFile.get(entry);
+      if (!stripped) {
+        const { artifactPath: _sent, ...rest } = entry;
+        stripped = rest;
+        stepsWithoutFile.set(entry, stripped);
+      }
+      return stripped;
+    });
 }
 
 /** The files a step wrote, still reachable when the step itself is folded. */
 function StepFollowUps({
   entries,
   workspaceFileReadAvailable,
+  workspaceRoot = "",
 }: {
   entries: readonly TimelineEntry[];
   workspaceFileReadAvailable: boolean;
+  workspaceRoot?: string | undefined;
 }) {
   const files = entries.flatMap((entry) =>
     entry.kind === "tool" &&
     entry.status === "complete" &&
     entry.artifactPath &&
+    isDeliverableArtifactPath(entry.artifactPath, workspaceRoot) &&
     workspaceFileReadAvailable
       ? [entry.artifactPath]
       : [],
@@ -767,130 +799,93 @@ function StepFollowUps({
 /** Ordinary steps share a disclosure while the turn runs and after it ends. */
 function StepGroup({
   id,
+  turnId,
   entries,
   all,
   failedTurn,
   recovered,
+  turnEnded,
+  hasAssistantProse,
+  showThinking,
   folds,
   onToggleFold,
   onSetFold,
   workspaceFileReadAvailable,
+  workspaceRoot = "",
   label,
 }: {
   id: string;
+  turnId: string;
   entries: readonly TimelineEntry[];
   all: readonly TimelineEntry[];
   failedTurn: boolean;
   recovered: ReadonlySet<string>;
+  turnEnded: boolean;
+  hasAssistantProse: boolean;
+  showThinking: boolean;
   folds: FoldState | undefined;
   onToggleFold: (id: string) => void;
   onSetFold: (id: string, open: boolean) => void;
   workspaceFileReadAvailable: boolean;
+  workspaceRoot?: string | undefined;
   /** Chat names this group Activity, alongside its step count. */
   label?: string | undefined;
 }) {
-  const t = useUiText();
-  const summary = summarizeSteps(all, recovered);
-  const countLabel =
-    summary.steps === 1
-      ? t("Ran 1 step")
-      : t("Ran {count} steps", { count: summary.steps });
   // A block the reader opened before the turn ended keeps its group open, so
   // ending a turn never hides what someone is reading.
   const expanded = folds
-    ? (folds[id] ??
-      (folds[COLLAPSED_ALL] === false
-        ? false
-        : entries.some((entry) => folds[entry.id] === true)))
-    : undefined;
+    ? Boolean(
+        folds[id] ??
+        (folds[COLLAPSED_ALL] === false
+          ? false
+          : entries.some((entry) => folds[entry.id] === true)),
+      )
+    : false;
   return (
     <>
-      <details
-        className={styles.stepGroup}
-        data-step-group={id}
-        data-timeline-entry={id}
-        data-turn-id={entries[0]?.turnId}
-        open={expanded}
+      <LiveTurnStage
+        id={id}
+        turnId={turnId}
+        all={all}
+        failedTurn={failedTurn}
+        recovered={recovered}
+        turnEnded={turnEnded}
+        hasAssistantProse={hasAssistantProse}
+        showThinking={showThinking}
+        detailsOpen={expanded}
+        onToggleDetails={(open) => onSetFold(id, open)}
+        onInspectEntry={(entryId) => {
+          onSetFold(id, true);
+          onSetFold(entryId, true);
+        }}
+        workspaceRoot={workspaceRoot}
+        label={label}
       >
-        <summary
-          className={styles.stepGroupHeader}
-          onClick={toggleOnActivation(expanded, () => onSetFold(id, !expanded))}
-        >
-          <strong>{label ?? countLabel}</strong>
-          {label && summary.steps > 0 && <span>{countLabel}</span>}
-          {summary.seconds ? (
-            <span className={styles.toolStatusLabel}>
-              {t("{seconds} s", { seconds: summary.seconds })}
-            </span>
-          ) : null}
-          {failedTurn ? (
-            summary.failed + summary.retried ? (
-              <span className={styles.stepGroupNote} data-tone="error">
-                {t(
-                  summary.failed + summary.retried === 1
-                    ? "1 step failed"
-                    : "{count} steps failed",
-                  {
-                    count: summary.failed + summary.retried,
-                  },
-                )}
-              </span>
-            ) : null
+        {entries.map((entry) =>
+          entry.kind === "tool" ? (
+            <ToolBlock
+              key={entry.id}
+              entry={entry}
+              expanded={entryExpanded(folds, entry.id)}
+              onToggleFold={onToggleFold}
+              workspaceFileReadAvailable={workspaceFileReadAvailable}
+              workspaceRoot={workspaceRoot}
+              grouped
+            />
           ) : (
-            <>
-              {summary.retried ? (
-                <span className={styles.stepGroupNote}>
-                  {t(
-                    summary.retried === 1
-                      ? "1 failed step repeated successfully"
-                      : "{count} failed steps repeated successfully",
-                    {
-                      count: summary.retried,
-                    },
-                  )}
-                </span>
-              ) : null}
-              {summary.failed ? (
-                <span className={styles.stepGroupNote} data-tone="error">
-                  {t(
-                    summary.failed === 1
-                      ? "1 step failed"
-                      : "{count} steps failed",
-                    { count: summary.failed },
-                  )}
-                </span>
-              ) : null}
-            </>
-          )}
-          <ChevronDownIcon className={styles.chevron} />
-        </summary>
-        {expanded !== false && (
-          <div className={styles.stepGroupBody}>
-            {entries.map((entry) =>
-              entry.kind === "tool" ? (
-                <ToolBlock
-                  key={entry.id}
-                  entry={entry}
-                  expanded={entryExpanded(folds, entry.id)}
-                  onToggleFold={onToggleFold}
-                  workspaceFileReadAvailable={workspaceFileReadAvailable}
-                  grouped
-                />
-              ) : (
-                <ReasoningBlock
-                  key={entry.id}
-                  entry={entry}
-                  expanded={entryExpanded(folds, entry.id)}
-                  onToggleFold={onToggleFold}
-                />
-              ),
-            )}
-          </div>
+            <ReasoningBlock
+              key={entry.id}
+              entry={entry}
+              expanded={entryExpanded(folds, entry.id)}
+              onToggleFold={onToggleFold}
+            />
+          ),
         )}
-      </details>
+      </LiveTurnStage>
       <StepFollowUps
         entries={entries}
         workspaceFileReadAvailable={workspaceFileReadAvailable}
+        workspaceRoot={workspaceRoot}
       />
     </>
   );
@@ -926,6 +921,10 @@ function ActivityGlyph({
 function DefaultEntry({
   onEditMessage,
   onSaveTemplate,
+  onSelectCitation,
+  onPinToNote,
+  pinnedToNote = false,
+  onForkConversation,
   compareVersions,
   entry,
   highlighted = false,
@@ -935,6 +934,12 @@ function DefaultEntry({
 }: {
   onEditMessage?: ((entry: TimelineEntry) => void) | undefined;
   onSaveTemplate?: ((entry: TimelineEntry) => void) | undefined;
+  onSelectCitation?:
+    | ((citation: CitationRef, allCitations?: readonly CitationRef[]) => void)
+    | undefined;
+  onPinToNote?: ((entry: TimelineEntry) => void) | undefined;
+  pinnedToNote?: boolean;
+  onForkConversation?: (() => void) | undefined;
   compareVersions?: VersionCompareResolver | undefined;
   entry: TimelineEntry;
   highlighted?: boolean;
@@ -943,9 +948,25 @@ function DefaultEntry({
   onSetFold: (id: string, open: boolean) => void;
 }) {
   const t = useUiText();
+  const [copiedReply, setCopiedReply] = useState(false);
   const running = entry.status === "running";
   const plan = entry.kind === "assistant" ? parseTextPlan(entry.body) : null;
   const markdown = plan ? streamingSafe(plan.rest, running) : entry.body;
+  const canCopyReply =
+    entry.kind === "assistant" && !running && markdown.trim().length > 0;
+  const showUserActions =
+    entry.kind === "user" && Boolean(onEditMessage || onSaveTemplate);
+  const showAssistantActions =
+    entry.kind === "assistant" &&
+    !running &&
+    Boolean(canCopyReply || onPinToNote || onForkConversation);
+  const copyReply = () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(markdown).then(() => {
+      setCopiedReply(true);
+      window.setTimeout(() => setCopiedReply(false), 1600);
+    });
+  };
   const terminalNotice =
     entry.kind === "system" &&
     (entry.latestTurnOutcome === "interrupted" ||
@@ -1016,14 +1037,23 @@ function DefaultEntry({
         ) : null}
         {markdown ? (
           entry.kind === "assistant" ? (
-            <Suspense fallback={<pre>{markdown}</pre>}>
-              <MarkdownBody
-                text={markdown}
-                streaming={running}
-                workspaceLinks
-                tocScopeId={entry.id}
-              />
-            </Suspense>
+            <CitationContext.Provider
+              value={{
+                citations: entry.citations ?? [],
+                onSelectCitation: onSelectCitation
+                  ? (citation) => onSelectCitation(citation, entry.citations)
+                  : undefined,
+              }}
+            >
+              <Suspense fallback={<pre>{markdown}</pre>}>
+                <MarkdownBody
+                  text={markdown}
+                  streaming={running}
+                  workspaceLinks
+                  tocScopeId={entry.id}
+                />
+              </Suspense>
+            </CitationContext.Provider>
           ) : (
             <>
               <pre>
@@ -1057,24 +1087,83 @@ function DefaultEntry({
             compareVersions={compareVersions}
           />
         ) : null}
-        {onEditMessage || (onSaveTemplate && entry.kind === "user") ? (
-          <div className={styles.messageActions}>
-            {onEditMessage && (
+        {entry.kind === "assistant" && entry.citations?.length ? (
+          <CitationStrip
+            citations={entry.citations}
+            onSelect={onSelectCitation}
+          />
+        ) : null}
+        {showUserActions || showAssistantActions ? (
+          <div
+            className={`${styles.messageActions}${showAssistantActions ? ` ${styles.messageActionsAssistant}` : ""}`}
+          >
+            {onEditMessage && entry.kind === "user" ? (
               <button
                 type="button"
-                className={styles.editMessage}
+                className={styles.messageIconAction}
+                aria-label={t("Edit and resend")}
+                data-tip={t("Edit and resend")}
+                data-tip-side="top"
                 onClick={() => onEditMessage(entry)}
               >
-                {t("Edit and resend")}
+                <PencilIcon size={14} />
               </button>
-            )}
+            ) : null}
             {onSaveTemplate && entry.kind === "user" ? (
               <button
                 type="button"
-                className={styles.editMessage}
+                className={styles.messageIconAction}
+                aria-label={t("Save as my template")}
+                data-tip={t("Save as my template")}
+                data-tip-side="top"
                 onClick={() => onSaveTemplate(entry)}
               >
-                {t("Save as my template")}
+                <StarIcon size={14} />
+              </button>
+            ) : null}
+            {canCopyReply ? (
+              <button
+                type="button"
+                className={`${styles.messageIconAction}${copiedReply ? ` ${styles.messageIconActionDone}` : ""}`}
+                aria-label={copiedReply ? t("Copied") : t("Copy reply")}
+                data-tip={copiedReply ? t("Copied") : t("Copy reply")}
+                data-tip-side="top"
+                onClick={copyReply}
+              >
+                {copiedReply ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+              </button>
+            ) : null}
+            {onPinToNote && entry.kind === "assistant" && !running ? (
+              <button
+                type="button"
+                className={`${styles.messageIconAction}${pinnedToNote ? ` ${styles.messageIconActionDone}` : ""}`}
+                aria-label={
+                  pinnedToNote ? t("Saved to notes") : t("Save to notes")
+                }
+                data-tip={
+                  pinnedToNote ? t("Saved to notes") : t("Save to notes")
+                }
+                data-tip-side="top"
+                disabled={pinnedToNote}
+                onClick={() => onPinToNote(entry)}
+              >
+                {pinnedToNote ? (
+                  <CheckIcon size={14} />
+                ) : (
+                  <StickyNoteIcon size={14} />
+                )}
+              </button>
+            ) : null}
+            {onForkConversation && entry.kind === "assistant" && !running ? (
+              <button
+                type="button"
+                className={styles.messageIconAction}
+                aria-label={t("Fork conversation")}
+                data-tip={t("Fork conversation")}
+                data-tip-side="top"
+                onClick={onForkConversation}
+              >
+                <GitForkIcon size={14} />
               </button>
             ) : null}
           </div>

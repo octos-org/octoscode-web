@@ -1,6 +1,6 @@
 # Contributing
 
-octoscode-web is the focused browser sibling of Octoscode. Start with the
+OctoSpace is the focused browser sibling of Octoscode. Start with the
 [`documentation index`](docs/README.md). Before changing a flow, read
 [`AGENTS.md`](AGENTS.md), [`docs/architecture.md`](docs/architecture.md),
 [`docs/protocol.md`](docs/protocol.md), and the relevant ADR. Octoscode is the

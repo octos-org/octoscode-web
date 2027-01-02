@@ -8,7 +8,10 @@
  */
 import type { ConnectionDraft } from "./ConnectionPanel.tsx";
 
+import { isDotWindow } from "./dot.ts";
+
 function defaultEndpoint(): string {
+  if (isDotWindow) return "";
   const configured = import.meta.env.VITE_OCTOS_DEFAULT_ENDPOINT?.trim();
   if (configured) return configured;
   return window.location.origin;

@@ -1,91 +1,58 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { DurableSessionProjection } from "./durable-session.ts";
+import { delta, lossy } from "./session-record-test-fixture.ts";
 
-function envelope(
-  seq: number,
-  cursorSeq: number,
-  overrides: Record<string, unknown> = {},
-) {
-  return {
-    jsonrpc: "2.0" as const,
-    method: "projection/envelope",
-    params: {
-      session_id: "coding:local:main",
+const session_id = "coding:local:main";
+function track(scope = session_id) {
+  const projection = new DurableSessionProjection();
+  projection.reset(scope);
+  function observe(seq: number, cursor: number, topic?: string) {
+    const frame = delta(session_id, "turn-1", seq, "hello");
+    const params = {
+      ...frame.params,
       thread_id: "thread-1",
-      seq,
-      cursor: { stream: "coding:local:main", seq: cursorSeq },
-      turn_id: "turn-1",
-      payload: { type: "assistant_delta", data: { text: "hello" } },
-      ...overrides,
-    },
-  };
+      cursor: { stream: session_id, seq: cursor },
+      ...(topic ? { topic } : {}),
+    };
+    return projection.observe({ ...frame, params });
+  }
+  return { projection, observe };
 }
 
-describe("DurableSessionProjection", () => {
-  it("accepts monotonic envelopes and rejects a replayed duplicate", () => {
-    const projection = new DurableSessionProjection();
-    projection.reset("coding:local:main");
-
-    expect(projection.observe(envelope(4, 10)).kind).toBe("apply");
-    expect(projection.observe(envelope(4, 10))).toMatchObject({
-      kind: "ignore",
-      reason: "duplicate",
-    });
-    expect(projection.observe(envelope(5, 11)).kind).toBe("apply");
-    expect(projection.snapshot()).toMatchObject({
-      phase: "healthy",
-      cursor: { seq: 11 },
-    });
+it("accepts monotonic envelopes and rejects a replayed duplicate", () => {
+  const { projection, observe } = track();
+  expect(observe(4, 10).kind).toBe("apply");
+  expect(observe(4, 10)).toMatchObject({ kind: "ignore", reason: "duplicate" });
+  expect(observe(5, 11).kind).toBe("apply");
+  expect(projection.snapshot()).toMatchObject({
+    phase: "healthy",
+    cursor: { seq: 11 },
   });
+});
 
-  it("fails closed on a per-thread sequence gap", () => {
-    const projection = new DurableSessionProjection();
-    projection.reset("coding:local:main");
-    projection.observe(envelope(1, 7));
-
-    expect(projection.observe(envelope(3, 9))).toMatchObject({
-      kind: "recover",
-      reason: expect.stringContaining("expected 2"),
-    });
-    expect(projection.snapshot().phase).toBe("gap");
+it("requires recovery after a thread gap", () => {
+  const { projection, observe } = track();
+  observe(1, 7);
+  expect(observe(3, 9)).toMatchObject({
+    kind: "recover",
+    reason: expect.stringContaining("expected 2"),
   });
+  expect(projection.snapshot().phase).toBe("gap");
+});
 
-  it("rejects cross-session and cross-topic contamination", () => {
-    const projection = new DurableSessionProjection();
-    projection.reset("coding:local:main#review");
-
-    expect(
-      projection.observe(
-        envelope(1, 1, {
-          session_id: "coding:local:main",
-          topic: "coding",
-        }),
-      ),
-    ).toMatchObject({ kind: "ignore", reason: "wrong_session" });
-    expect(
-      projection.observe(
-        envelope(1, 1, {
-          session_id: "coding:local:main",
-          topic: "review",
-        }),
-      ).kind,
-    ).toBe("apply");
+it("keeps topic and session ownership", () => {
+  const { observe } = track(session_id + "#review");
+  expect(observe(1, 1, "coding")).toMatchObject({
+    kind: "ignore",
+    reason: "wrong_session",
   });
-
-  it("turns replay_lossy into an explicit recovery request", () => {
-    const projection = new DurableSessionProjection();
-    projection.reset("coding:local:main");
-
-    expect(
-      projection.observe({
-        jsonrpc: "2.0",
-        method: "protocol/replay_lossy",
-        params: { session_id: "coding:local:main", dropped_count: 3 },
-      }),
-    ).toMatchObject({ kind: "recover" });
-    expect(projection.snapshot()).toMatchObject({
-      phase: "lossy",
-      detail: expect.stringContaining("3 durable events"),
-    });
+  expect(observe(1, 1, "review").kind).toBe("apply");
+});
+it("turns replay_lossy into an explicit recovery request", () => {
+  const { projection } = track();
+  expect(projection.observe(lossy(session_id, 3)).kind).toBe("recover");
+  expect(projection.snapshot()).toMatchObject({
+    phase: "lossy",
+    detail: expect.stringContaining("3 durable events"),
   });
 });

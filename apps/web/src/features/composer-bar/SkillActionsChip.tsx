@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   APPUI_SKILL_ACTION_METHODS,
   SKILL_ACTIONS_UI_FEATURE,
@@ -7,15 +7,14 @@ import {
   supportsMethod,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   parseSkillActionJobUpdated,
   skillActionKey,
   type SkillAction,
   type SkillActionJob,
-} from "@octos-org/octoscode-client/skill-actions";
+} from "@octos-org/octospace-client/skill-actions";
 import { errorMessage } from "../../shared/errors.ts";
-import { useOutsideDismiss } from "../product-controls/SessionControlBar.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import {
   actionArgumentFields,
@@ -49,9 +48,7 @@ export interface SkillActionsStateProps {
 }
 
 /**
- * Shared state for both entries to skill actions (T-0394 desktop chip,
- * T-0422 phone "+" section): capability gates, the action list, background
- * jobs, and the single-flight invoke. `listening` gates every read, so an
+ * The composer's action list, job status, and single-flight invoke. `listening` gates every read, so an
  * idle composer pays no RPC for having the entry.
  */
 export function useSkillActionsState({
@@ -214,7 +211,7 @@ export function useSkillActionsState({
 
 type SkillActionsState = ReturnType<typeof useSkillActionsState>;
 
-/** The action list, run form, and jobs — shared by both entries (T-0422). */
+/** The action list, run form and job status in the add menu. */
 export function SkillActionsContent({ state }: { state: SkillActionsState }) {
   const t = useUiText();
   const {
@@ -392,64 +389,5 @@ export function SkillActionsContent({ state }: { state: SkillActionsState }) {
         </section>
       ) : null}
     </>
-  );
-}
-
-/**
- * The composer's door to a Profile skill's actions (T-0394): a chip whose
- * popover carries SkillActionsContent. Phones get the same content inline in
- * the "+" menu instead (ComposerAddMenu, T-0422).
- */
-export function SkillActionsChip(props: SkillActionsStateProps) {
-  const t = useUiText();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const state = useSkillActionsState({ ...props, listening: open });
-  const close = (restoreFocus = false) => {
-    setOpen(false);
-    state.dismissRun();
-    if (restoreFocus) queueMicrotask(() => triggerRef.current?.focus());
-  };
-  useOutsideDismiss(open, rootRef, () => close());
-  const menuId = useId();
-
-  if (!state.actionsAvailable) return null;
-  const active = state.jobs.filter(
-    (job) => job.status === "queued" || job.status === "running",
-  ).length;
-  return (
-    <div ref={rootRef} className={controlStyles.control} data-skill-actions>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={controlStyles.trigger}
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span className={controlStyles.triggerLabel}>
-          {active > 0
-            ? t("Actions · {count} running", { count: active })
-            : t("Actions")}
-        </span>
-      </button>
-      {open ? (
-        <div
-          id={menuId}
-          className={controlStyles.menu}
-          role="dialog"
-          aria-label={t("Skill actions")}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            event.stopPropagation();
-            close(true);
-          }}
-        >
-          <SkillActionsContent state={state} />
-        </div>
-      ) : null}
-    </div>
   );
 }

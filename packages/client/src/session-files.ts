@@ -11,6 +11,9 @@ export interface WorkspaceTreeEntry {
   /** Workspace-relative path, safe for `session/files.read`. */
   path: string;
   kind: "file" | "dir";
+  symlink?: true;
+  sizeBytes?: number;
+  modifiedAt?: number;
 }
 
 export interface WorkspaceTreePage {
@@ -96,7 +99,21 @@ export async function listWorkspaceTree(
       throw new Error(
         "session/files.list returned an entry outside the workspace",
       );
-    entries.push({ name, path, kind });
+    const size = entry.size_bytes;
+    const modified =
+      typeof entry.modified_at === "string"
+        ? Date.parse(entry.modified_at)
+        : NaN;
+    entries.push({
+      name,
+      path,
+      kind,
+      ...(entry.kind === "symlink" ? { symlink: true as const } : {}),
+      ...(typeof size === "number" && Number.isSafeInteger(size) && size >= 0
+        ? { sizeBytes: size }
+        : {}),
+      ...(Number.isFinite(modified) ? { modifiedAt: modified } : {}),
+    });
   }
   return {
     entries,

@@ -147,6 +147,68 @@ export function mergeRecentWorkspaces(
     .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt);
 }
 
+export interface ServerSessionWorkspaceSource {
+  readonly workspace_root?: string | undefined;
+  readonly profile_id?: string | undefined;
+  readonly message_count: number;
+  readonly updated_at?: string | undefined;
+  readonly work_mode?: string | undefined;
+}
+
+/**
+ * Derive recent workspaces from a slim Octos 3.0 server's unscoped
+ * `session/list` response so fresh browsers, restarts, and new origins show
+ * existing conversations without requiring the user to re-pick every folder.
+ */
+export function recentWorkspacesFromSessions(
+  entries: readonly ServerSessionWorkspaceSource[],
+  options: { readonly excludeChat?: boolean; readonly now?: number } = {},
+): RecentWorkspace[] {
+  const fallbackNow = options.now ?? Date.now();
+  const byPath = new Map<
+    string,
+    { path: string; updatedAt: number; profileId?: string }
+  >();
+  for (const entry of entries) {
+    if (entry.message_count === 0) continue;
+    if (options.excludeChat && entry.work_mode === "chat") continue;
+    const path = entry.workspace_root?.trim();
+    if (!path) continue;
+    const parsed = entry.updated_at ? Date.parse(entry.updated_at) : NaN;
+    const updatedAt = Number.isFinite(parsed) ? parsed : fallbackNow;
+    const profileId = entry.profile_id?.trim() || undefined;
+    const existing = byPath.get(path);
+    if (!existing) {
+      byPath.set(path, {
+        path,
+        updatedAt,
+        ...(profileId ? { profileId } : {}),
+      });
+    } else if (updatedAt > existing.updatedAt) {
+      byPath.set(path, {
+        path,
+        updatedAt,
+        ...(profileId || existing.profileId
+          ? { profileId: profileId ?? existing.profileId }
+          : {}),
+      });
+    } else if (!existing.profileId && profileId) {
+      byPath.set(path, { ...existing, profileId });
+    }
+  }
+  return [...byPath.values()]
+    .sort((left, right) => right.updatedAt - left.updatedAt)
+    .slice(0, MAX_WORKSPACES)
+    .map(({ path, updatedAt, profileId }) => ({
+      id: path,
+      name: workspaceName(path),
+      path,
+      lastOpenedAt: updatedAt,
+      usedAt: updatedAt,
+      ...(profileId ? { profileId } : {}),
+    }));
+}
+
 function lastUse(workspace: RecentWorkspace): number {
   return workspace.usedAt ?? workspace.lastOpenedAt;
 }

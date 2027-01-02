@@ -13,9 +13,10 @@ import {
   CORE_UI_METHODS,
   isRecord,
   parseProjectionEnvelope,
+  type CitationRef,
   type RpcNotification,
   type TurnMedia,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 export type TimelineKind =
   "user" | "assistant" | "reasoning" | "tool" | "system";
@@ -24,6 +25,17 @@ export type TimelineStatus = "running" | "complete" | "error" | "info";
 export interface RecoveryPrompt {
   text: string;
   media: readonly TurnMedia[];
+}
+
+export interface TimelineTurnUsage {
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  semanticBoundaryId?: string;
+  semanticRestoredTokens?: number;
+  semanticAnchorCount?: number;
+  tokPerS?: number;
 }
 
 export interface TimelineEntry {
@@ -56,7 +68,7 @@ export interface TimelineEntry {
   failedBeforeWork?: true;
   /** The original upload references, before Core replaces them with landed paths. */
   submittedMedia?: readonly TurnMedia[];
-  turnUsage?: { input: number; output: number } | undefined;
+  turnUsage?: TimelineTurnUsage | undefined;
   toolArguments?: string | undefined;
   /** Explicit terminal state from this owner's hydrate/live lifecycle. */
   textTerminal?: "completed" | "errored" | "interrupted";
@@ -67,6 +79,8 @@ export interface TimelineEntry {
    */
   media?: readonly string[];
   unavailableMedia?: readonly string[];
+  /** Verified inline `[N]` citations returned on notebook-grounded replies. */
+  citations?: readonly CitationRef[];
   /** Server path from an output file_attached envelope, even without a byte count. */
   deliveredPath?: string;
   /** Authoritative delivered sizes from file_attached envelopes, keyed by path. */
@@ -76,6 +90,8 @@ export interface TimelineEntry {
   /** Durable turn timing from session/hydrate, independent of tool card time. */
   turnStartedAtMs?: number;
   turnEndedAtMs?: number;
+  /** Server reported live model/tool activity on this running turn before hydrate. */
+  turnHasModelActivity?: boolean;
   /** First-seen wall-clock for a streamed block (duration in fold headers). */
   startedAtMs?: number;
   /** Latest stream time while running; final time once settled. */

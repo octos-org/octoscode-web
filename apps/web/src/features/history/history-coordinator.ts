@@ -2,12 +2,13 @@ import { boundedErrorMessage } from "../../shared/errors.ts";
 import { randomUUID } from "../../shared/uuid.ts";
 import {
   OctosUiProtocolError,
+  completeMessageCount,
   type SessionHydrateResult,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   validForkChatId,
   type SnapshotList,
-} from "@octos-org/octoscode-client/history";
+} from "@octos-org/octospace-client/history";
 import {
   conversationCheckpoints,
   editableCheckpoint,
@@ -215,7 +216,8 @@ export class HistoryCoordinator {
           const blocked = this.#binding.blockedReason("fork");
           if (blocked) throw new Error(blocked);
           const name = `edit-${selection.checkpoint.checkpoint}-${randomUUID().slice(0, 12)}`;
-          if (!fresh.messages?.length || fresh.messages[0]?.seq !== 0)
+          const count = completeMessageCount(fresh);
+          if (!count)
             throw new Error(
               "The full conversation is unavailable to save as a branch.",
             );
@@ -240,7 +242,7 @@ export class HistoryCoordinator {
           this.#assertLease(lease);
           if (
             copy.session_id !== fork.new_session_id ||
-            fork.copied_messages !== fresh.messages.length ||
+            fork.copied_messages !== count ||
             !sameTranscript(fresh, copy)
           )
             throw new Error(

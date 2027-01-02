@@ -9,7 +9,7 @@ const nginx = await readFile(resolve(root, "deploy/nginx.conf"), "utf8");
 const effectiveNginx = nginx.replaceAll(/#[^\n]*/g, "");
 const html = await readFile(resolve(dist, "index.html"), "utf8");
 const manifest = JSON.parse(
-  await readFile(resolve(dist, "octoscode-web-build.json"), "utf8"),
+  await readFile(resolve(dist, "octospace-build.json"), "utf8"),
 );
 const runtime = JSON.parse(
   await readFile(resolve(root, "packages/client/core-runtime.json"), "utf8"),
@@ -23,7 +23,7 @@ for (const required of [
   'Referrer-Policy "no-referrer"',
   'X-Content-Type-Options "nosniff"',
   "Permissions-Policy",
-  "log_format octoscode_privacy",
+  "log_format octospace_privacy",
   '"$request_method $uri"',
   'Cache-Control "public, max-age=31536000, immutable"',
   'Cache-Control "no-cache"',
@@ -70,6 +70,27 @@ for (const required of [
     `upload proxy is missing ${required}`,
   );
 }
+for (const [route, limit] of [
+  ["/api/audio/transcriptions", "26m"],
+  ["/api/audio/voices/register", "16m"],
+]) {
+  const escaped = route.replaceAll("/", "\\/");
+  const block = effectiveNginx.match(
+    new RegExp(`location\\s*=\\s*${escaped}\\s*\\{([^}]+)\\}`),
+  )?.[1];
+  assert(block, `audio upload route ${route} needs an exact proxy location`);
+  for (const required of [
+    `client_max_body_size ${limit};`,
+    "proxy_pass http://octos_appui;",
+    "proxy_request_buffering off;",
+    "proxy_buffering off;",
+  ]) {
+    assert(
+      block.includes(required),
+      `audio proxy ${route} is missing ${required}`,
+    );
+  }
+}
 const viewerListener = "listen 127.0.0.1:8081;";
 const [application, viewer] = effectiveNginx.split(viewerListener);
 assert(viewer, "public shares require a dedicated viewer listener");
@@ -94,8 +115,8 @@ const bodyLimits = [
   ...application.matchAll(/client_max_body_size\s+([^;]+);/g),
 ].map((match) => match[1].trim());
 assert(
-  JSON.stringify(bodyLimits) === JSON.stringify(["1m", "51m"]),
-  "only the exact upload route may override the general 1 MiB body limit",
+  JSON.stringify(bodyLimits) === JSON.stringify(["1m", "51m", "26m", "16m"]),
+  "only the exact upload routes may override the general 1 MiB body limit",
 );
 assert(
   effectiveNginx.includes("img-src 'self' data: blob:"),
@@ -103,7 +124,7 @@ assert(
 );
 
 const logFormat = effectiveNginx.match(
-  /log_format octoscode_privacy ([\s\S]*?);/,
+  /log_format octospace_privacy ([\s\S]*?);/,
 )?.[0];
 assert(logFormat, "nginx privacy log format is missing");
 for (const forbidden of [
@@ -140,15 +161,14 @@ for (const header of securityHeaderNames) {
     `nginx deployment contract is missing ${header}`,
   );
 }
-const locationBlocks =
-  effectiveNginx.match(/location\s[^\{]+\{[^\{\}]*\}/g) ?? [];
+const locationBlocks = effectiveNginx.match(/location\s[^{]+\{[^{}]*\}/g) ?? [];
 assert(
   locationBlocks.length > 0,
   "nginx reference configuration declares no location blocks",
 );
 for (const block of locationBlocks) {
   if (!block.includes("add_header")) continue;
-  const label = block.match(/location\s+([^\{]+?)\s*\{/)?.[1] ?? "unnamed";
+  const label = block.match(/location\s+([^{]+?)\s*\{/)?.[1] ?? "unnamed";
   for (const header of securityHeaderNames) {
     assert(
       block.includes(`add_header ${header} `),
@@ -158,37 +178,53 @@ for (const block of locationBlocks) {
   }
 }
 
-// T-0568: WebAssembly may compile only in the OCR worker's directory. Every
+// WebAssembly may compile only in the OCR and DeckCraft worker directories. Every
 // other policy (documents, assets, the pdf.js worker) keeps script-src 'self'.
 const policies = [
   ...effectiveNginx.matchAll(/add_header Content-Security-Policy "([^"]+)"/g),
 ].map((match) => match[1]);
-const ocrLocation = locationBlocks.find((block) =>
-  /^location\s+\^~\s+\/assets\/ocr-\s*\{/.test(block),
+const workerLocation = locationBlocks.find((block) =>
+  block.startsWith(
+    "location ~ ^/assets/(ocr|deck|grid|word|aec3)-[0-9a-f]+/ {",
+  ),
 );
-assert(ocrLocation, "nginx needs the OCR worker location /assets/ocr-");
+assert(
+  workerLocation,
+  "nginx needs the OCR, DeckCraft, GridCraft, WordCraft, and AEC3 worker location",
+);
 const pagePolicy = policies[0];
 assert(
-  ocrLocation.includes(
+  workerLocation.includes(
     `"${pagePolicy.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';")}"`,
   ),
-  "the OCR location's policy must be the page policy plus 'wasm-unsafe-eval'",
+  "the worker location's policy must be the page policy plus 'wasm-unsafe-eval'",
 );
 assert(
   policies.filter((policy) => policy.includes("wasm-unsafe-eval")).length ===
     1 && !policies.some((policy) => policy.includes("'unsafe-eval'")),
-  "only the OCR location may allow WebAssembly, and no policy may allow eval",
+  "only the worker location may allow WebAssembly, and no policy may allow eval",
 );
 assert(
   /gzip_types[^;]*application\/wasm;/.test(effectiveNginx),
-  "nginx must compress the OCR engine's WebAssembly",
+  "nginx must compress the workers' WebAssembly",
 );
 const staticDirectories = (await readdir(resolve(dist, "assets"))).filter(
-  (name) => /^(?:ocr|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
+  (name) => /^(?:ocr|deck|grid|word|aec3|pdfjs|cmaps)-[0-9a-f]{8}$/.test(name),
 );
 for (const [group, files] of Object.entries({
+  aec3: ["aec3-worklet.js", "sonora_wasm.wasm.gz", "NOTICE.txt"],
   pdfjs: ["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"],
   cmaps: ["UniGB-UCS2-H.bcmap", "Adobe-GB1-UCS2.bcmap", "LICENSE"],
+  deck: [
+    "worker.js",
+    "deck.js",
+    "deck_bg.wasm",
+    "Inter-400.ttf",
+    "NotoSansSC-Regular.ttf",
+    "NOTICE.txt",
+  ],
+  grid: ["worker.js", "grid.js", "grid_bg.wasm", "NOTICE.txt"],
+  word: ["worker.js", "word.js", "word_bg.wasm", "NOTICE.txt"],
   ocr: [
     "worker.min.js",
     "probe.js",
@@ -244,10 +280,13 @@ for (const key of [
 const linkedResources = [
   ...html.matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]+)"/g),
 ].map((match) => match[1]);
-const expectedBase = process.env.OCTOSCODE_WEB_BASE_PATH?.trim() || "/";
+const expectedBase =
+  process.env.OCTOSPACE_BASE_PATH?.trim() ||
+  process.env.OCTOSCODE_WEB_BASE_PATH?.trim() ||
+  "/";
 assert(
   expectedBase.startsWith("/") && expectedBase.endsWith("/"),
-  "OCTOSCODE_WEB_BASE_PATH must be an absolute slash-terminated path",
+  "OCTOSPACE_BASE_PATH must be an absolute slash-terminated path",
 );
 const brandedResources = [
   "favicon.svg",
@@ -288,8 +327,8 @@ const webManifest = JSON.parse(
   await readFile(resolve(dist, "site.webmanifest"), "utf8"),
 );
 assert(
-  webManifest.name === "Octoscode Web" &&
-    webManifest.short_name === "Octoscode" &&
+  webManifest.name === "OctoSpace" &&
+    webManifest.short_name === "OctoSpace" &&
     webManifest.id === "." &&
     webManifest.start_url === "." &&
     webManifest.scope === "." &&
@@ -359,22 +398,60 @@ assert(
 );
 
 // Count the whole install, including lazy workers, OCR data and fonts.
+const deckDirectory = resolve(
+  dist,
+  "assets",
+  staticDirectories.find((name) => name.startsWith("deck-")),
+);
+const gridDirectory = resolve(
+  dist,
+  "assets",
+  staticDirectories.find((name) => name.startsWith("grid-")),
+);
+const wordDirectory = resolve(
+  dist,
+  "assets",
+  staticDirectories.find((name) => name.startsWith("word-")),
+);
+const assetsDirectory = resolve(dist, "assets");
 let releaseBytes = 0;
+let deckBytes = 0;
+let gridBytes = 0;
+let wordBytes = 0;
+let mermaidBytes = 0;
 for (const entry of await readdir(dist, {
   recursive: true,
   withFileTypes: true,
 })) {
-  if (entry.isFile())
-    releaseBytes += (await stat(resolve(entry.parentPath, entry.name))).size;
+  if (!entry.isFile()) continue;
+  const bytes = (await stat(resolve(entry.parentPath, entry.name))).size;
+  releaseBytes += bytes;
+  if (entry.parentPath === deckDirectory) deckBytes += bytes;
+  if (entry.parentPath === gridDirectory) gridBytes += bytes;
+  if (entry.parentPath === wordDirectory) wordBytes += bytes;
+  if (
+    entry.parentPath === assetsDirectory &&
+    /^MermaidBlock-[A-Za-z0-9_-]{8}\.(?:js|css)$/.test(entry.name)
+  ) {
+    mermaidBytes += bytes;
+  }
 }
 
 // Fixed caps give each measured production size 5% headroom (docs/testing.md).
 assertSizeBudget("Initial JavaScript", initialJavaScriptBytes, 299_358);
 assertSizeBudget("Initial CSS", initialCssBytes, 27_348);
-assertSizeBudget("Web distribution", releaseBytes, 16_512_524);
+assertSizeBudget(
+  "Web excluding Craft workers and Mermaid",
+  releaseBytes - deckBytes - gridBytes - wordBytes - mermaidBytes,
+  17_344_257,
+);
+assertSizeBudget("DeckCraft worker and fonts", deckBytes, 8_876_531);
+assertSizeBudget("GridCraft worker", gridBytes, 4_827_915);
+assertSizeBudget("WordCraft worker", wordBytes, 22_023_585);
+assertSizeBudget("Mermaid diagram renderer", mermaidBytes, 1_610_700);
 
 process.stdout.write(
-  `Verified deployment contract (${releaseBytes} B total, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
+  `Verified deployment contract (${releaseBytes} B total, ${deckBytes} B DeckCraft, ${gridBytes} B GridCraft, ${wordBytes} B WordCraft, ${mermaidBytes} B Mermaid, ${initialJavaScriptBytes} B initial JS, ${initialCssBytes} B initial CSS).\n`,
 );
 
 function assert(condition, message) {

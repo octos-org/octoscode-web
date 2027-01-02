@@ -1,0 +1,237 @@
+.wrap {
+  container-type: inline-size;
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 0;
+}
+
+.bar,
+.modes,
+.meta,
+.sensitivity {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.bar {
+  justify-content: space-between;
+}
+.meta {
+  gap: 1px;
+}
+.modePicker {
+  position: relative;
+}
+.modeButton,
+.linkButton {
+  display: inline-flex;
+  gap: 5px;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+.modeIconButton {
+  gap: 3px;
+  padding: 3px 8px;
+}
+.iconOnlyButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.countTag {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.modeButton:hover,
+.linkButton:hover,
+.linkButton[aria-pressed="true"],
+.modeButton[aria-expanded="true"],
+.modePicker > .modeButton {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.modeButton[aria-pressed="true"] {
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.modeMenu {
+  display: grid;
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(302px, 100cqw);
+  max-height: 48dvh;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 6px;
+  background: var(--dsw-specific-menu);
+  border: 1px solid var(--dsw-alias-border-l2);
+  box-shadow: var(--dsw-shadow-lv3);
+}
+.modeMenu button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.modeMenu button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.modeMenu small {
+  display: block;
+  margin-top: 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.modeButton:focus-visible,
+.linkButton:focus-visible,
+.warnBtn:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.localityLocal,
+.localityCloud {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 500;
+}
+
+.localityLocal {
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 12%,
+    transparent
+  );
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.localityCloud {
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-text);
+}
+
+.warnBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dsw-space-2);
+  padding: 6px var(--dsw-space-3);
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--dsw-alias-state-warn-text) 45%,
+      var(--dsw-alias-border-l2)
+    );
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-text);
+  font-size: var(--dsw-font-size-xs);
+}
+
+.warnCopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.warnActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.warnBtn {
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--dsw-alias-state-warn-text) 55%,
+      var(--dsw-alias-border-l2)
+    );
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 500;
+}
+
+.warnBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@container (max-width: 594px) {
+  .linkButton span {
+    display: none;
+  }
+  .linkButton {
+    padding-inline: 6px;
+  }
+}
+
+@container (max-width: 445px) {
+  .modeButton {
+    font-size: 0.75rem;
+    padding-inline: 6px;
+  }
+  .modePicker .modeButton span {
+    display: none;
+  }
+  .linkButton {
+    min-width: 32px;
+    justify-content: center;
+  }
+}
+
+@container (max-width: 327px) {
+  .modeButton span {
+    display: none;
+  }
+  .modeButton {
+    min-width: 32px;
+    justify-content: center;
+  }
+}
+
+@media (pointer: coarse) {
+  .modeButton,
+  .linkButton,
+  .warnBtn {
+    min-height: 38px;
+  }
+}

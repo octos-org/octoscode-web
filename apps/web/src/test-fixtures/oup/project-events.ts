@@ -1,8 +1,8 @@
-import { CORE_UI_METHODS } from "@octos-org/octoscode-client/protocol";
+import { CORE_UI_METHODS } from "@octos-org/octospace-client/protocol";
 import type {
   ProjectionEnvelopeV2,
   RpcNotification,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import type { SseEvent } from "./lib/fixture-types.ts";
 
 // Core's historical fixtures describe actions, including the browser going

@@ -1,7 +1,7 @@
 import type {
   ExecutionEnvironmentResult,
   OctosUiClient,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { useEffect, useState } from "react";
 
 export type ExecutionEnvironmentState =

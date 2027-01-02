@@ -1,11 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   APPUI_ONBOARDING_METHODS,
   supportsMethod,
   type OctosUiClient,
   type ProfileLlmModel,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { RequestAuthorityGate } from "../async/request-authority.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
@@ -117,7 +117,7 @@ export function useModelSelection(dependencies: ModelSelectionDependencies) {
     const profileId = current.profileId();
     if (
       !client ||
-      !sessionId ||
+      (!sessionId && !client.isSlim) ||
       busyRef.current ||
       !supportsMethod(
         current.capabilities(),
@@ -169,13 +169,28 @@ export function useModelSelection(dependencies: ModelSelectionDependencies) {
 
     function refreshRequestIsCurrent(authority: typeof request): boolean {
       const latest = dependenciesRef.current;
-      return refreshRequestsRef.current.isCurrent(
-        authority,
-        latest.client(),
-        latest.sessionId(),
+      return (
+        latest.profileId() === profileId &&
+        refreshRequestsRef.current.isCurrent(
+          authority,
+          latest.client(),
+          latest.sessionId(),
+        )
       );
     }
   };
+
+  // Another tab can change this profile even when this one has no open session.
+  const refreshOnFocus = useEffectEvent(() => {
+    const client = dependenciesRef.current.client();
+    if (client?.isSlim && !state.loading) void refresh(client);
+  });
+  useEffect(() => {
+    if (!state.available) return;
+    const onFocus = () => refreshOnFocus();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [state.available]);
 
   /** Case 23: a refreshed list proving another actor changed the selection. */
   const observeListResult = (
@@ -267,7 +282,7 @@ export function useModelSelection(dependencies: ModelSelectionDependencies) {
     const profileId = current.profileId();
     if (
       !client ||
-      !sessionId ||
+      (!sessionId && !client.isSlim) ||
       !state.editable ||
       !target.available ||
       busyRef.current ||
@@ -360,10 +375,13 @@ export function useModelSelection(dependencies: ModelSelectionDependencies) {
 
     function selectionRequestIsCurrent(authority: typeof request): boolean {
       const latest = dependenciesRef.current;
-      return selectionRequestsRef.current.isCurrent(
-        authority,
-        latest.client(),
-        latest.sessionId(),
+      return (
+        latest.profileId() === profileId &&
+        selectionRequestsRef.current.isCurrent(
+          authority,
+          latest.client(),
+          latest.sessionId(),
+        )
       );
     }
   };

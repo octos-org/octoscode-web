@@ -1,11 +1,16 @@
-import type { DeliveredTextCommands } from "@octos-org/octoscode-client/protocol";
+import type { DeliveredTextCommands } from "@octos-org/octospace-client/protocol";
 import { lazy, Suspense, useState } from "react";
-import type { WorkspaceTreeEntry } from "@octos-org/octoscode-client/session-files";
+import type { WorkspaceTreeEntry } from "@octos-org/octospace-client/session-files";
 import { ArrowLeftIcon, FileIcon } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import type { AttachmentAccess } from "../timeline/attachment-access.ts";
 import { attachmentName, isWorkspaceUpload } from "../timeline/attachments.ts";
 import { outputFileKey } from "../timeline/session-file-read.ts";
+import {
+  filterVisibleAttachments,
+  isDeliverableArtifactPath,
+  isInternalScratchPath,
+} from "../timeline/artifact-tools.ts";
 import { SentFilePreview } from "./SentFilePreview.tsx";
 import type { SessionFileChange } from "./session-changes.ts";
 import type { resolvePanelFile } from "./panel-selection.ts";
@@ -37,6 +42,8 @@ export interface OutputsTabProps {
   folderEntries?: readonly WorkspaceTreeEntry[] | null | undefined;
   onSelectPath: (path: string | null) => void;
   onOpenDelivered: (reference: string) => void;
+  onSaveOutputToNote?:
+    ((title: string, markdown: string) => void | Promise<void>) | undefined;
   /** Chat's file-outputs permission entry (T-E); absent in Code. */
   headerNote?: React.ReactNode | undefined;
   onCompose: (() => void) | null;
@@ -52,11 +59,19 @@ export interface OutputsTabProps {
 export function OutputsTab(props: OutputsTabProps) {
   const t = useUiText();
   const [revision, setRevision] = useState(0);
+  const [savingNote, setSavingNote] = useState(false);
 
-  const written = props.changes.filter(
-    (change) => change.operation !== "delete",
-  );
   const root = props.workspaceRoot ?? "";
+  const written = props.changes.filter(
+    (change) =>
+      change.operation !== "delete" &&
+      isDeliverableArtifactPath(change.path, root),
+  );
+  const delivered = filterVisibleAttachments(
+    props.delivered.filter(
+      (reference) => !isInternalScratchPath(reference, root),
+    ),
+  );
   const writtenHere = new Set(
     written.map((change) => outputFileKey(change.path, root)),
   );
@@ -67,7 +82,7 @@ export function OutputsTab(props: OutputsTabProps) {
       entry.kind === "file" &&
       !entry.name.startsWith(".") &&
       !writtenHere.has(outputFileKey(entry.path, root)) &&
-      !props.delivered.some(
+      !delivered.some(
         (reference) =>
           outputFileKey(reference, root) === outputFileKey(entry.path, root),
       ),
@@ -126,7 +141,7 @@ export function OutputsTab(props: OutputsTabProps) {
         </p>
       ) : null;
     return (
-      <div className={styles.stack}>
+      <div className={styles.previewPane}>
         <div className={styles.selectionActions}>
           <button
             type="button"
@@ -143,6 +158,39 @@ export function OutputsTab(props: OutputsTabProps) {
               onClick={() => setRevision((value) => value + 1)}
             >
               {t("Refresh")}
+            </button>
+          ) : null}
+          {preview &&
+          access &&
+          props.onSaveOutputToNote &&
+          /\.(md|markdown|txt|csv|json|html?)$/i.test(
+            attachmentName(preview.reference),
+          ) ? (
+            <button
+              type="button"
+              className={styles.action}
+              data-output-save-to-note="entry"
+              disabled={savingNote}
+              onClick={() => {
+                setSavingNote(true);
+                const readBlob =
+                  preview.workspaceFile && access.downloadWorkspaceFile
+                    ? access.downloadWorkspaceFile(preview.reference)
+                    : access.download(preview.reference);
+                void readBlob
+                  .then((blob) => blob.text())
+                  .then((text) => {
+                    if (!text.trim()) return;
+                    const name = attachmentName(preview.reference).replace(
+                      /\.[^.]+$/,
+                      "",
+                    );
+                    return props.onSaveOutputToNote?.(name, text);
+                  })
+                  .finally(() => setSavingNote(false));
+              }}
+            >
+              {savingNote ? t("Saving…") : t("Save to notes")}
             </button>
           ) : null}
         </div>
@@ -184,7 +232,7 @@ export function OutputsTab(props: OutputsTabProps) {
     );
   }
 
-  if (!written.length && !props.delivered.length && !folderInputs.length) {
+  if (!written.length && !delivered.length && !folderInputs.length) {
     return (
       <div className={styles.stack}>
         {props.headerNote}
@@ -244,14 +292,14 @@ export function OutputsTab(props: OutputsTabProps) {
         </section>
       ) : null}
 
-      {props.delivered.length ? (
+      {delivered.length ? (
         <section className={styles.section} aria-labelledby="outputs-delivered">
           <div className={styles.sectionTitle}>
             <h3 id="outputs-delivered">{t("Sent to you")}</h3>
-            <span>{props.delivered.length}</span>
+            <span>{delivered.length}</span>
           </div>
           <ul className={styles.rows}>
-            {props.delivered.map((reference) => (
+            {delivered.map((reference) => (
               <li key={reference}>
                 <button
                   type="button"

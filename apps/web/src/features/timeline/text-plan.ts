@@ -1,7 +1,7 @@
 import type {
   PlanItemStatus,
   PlanUpdated,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { TimelineEntry } from "./entry-model.ts";
 
 /**

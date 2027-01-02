@@ -1,8 +1,19 @@
 .stack {
   display: grid;
+  flex: none;
   min-width: 0;
   align-content: start;
   gap: var(--dsw-space-4);
+}
+
+.previewPane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  gap: var(--dsw-space-2);
 }
 
 .section {
@@ -389,9 +400,10 @@
 
 .selection {
   display: grid;
+  flex: none;
   gap: var(--dsw-space-2);
-  margin-bottom: var(--dsw-space-4);
-  padding-bottom: var(--dsw-space-3);
+  margin-bottom: var(--dsw-space-2);
+  padding-bottom: var(--dsw-space-2);
   border-bottom: 1px solid var(--dsw-alias-border-l2);
   font-size: 0.8125rem;
 }
@@ -457,4 +469,43 @@
 .backgroundRun code {
   color: var(--dsw-alias-label-secondary);
   font-size: 0.75rem;
+}
+
+.treeFileWrap {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.treeFileWrap > .treeRow {
+  flex: 1;
+  min-width: 0;
+}
+
+.treeNotebookBtn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  font-size: var(--dsw-font-size-xs);
+  font-weight: 600;
+}
+
+.treeNotebookBtn:hover {
+  border-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.treeNotebookBtn:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
 }

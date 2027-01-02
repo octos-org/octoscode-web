@@ -59,9 +59,12 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: `${buildCommand}pnpm --filter @octos-org/octoscode-web exec vite preview --host 127.0.0.1 --port ${webPort}`,
+      command: `${buildCommand}pnpm --filter @octos-org/octospace-web exec vite preview --host 127.0.0.1 --port ${webPort}`,
       url: webOrigin,
-      env: { VITE_OCTOS_DEFAULT_ENDPOINT: fixtureOrigin },
+      env: {
+        VITE_OCTOS_DEFAULT_ENDPOINT: fixtureOrigin,
+        VITE_OCTOS_DEFAULT_LANGUAGE: "en",
+      },
       reuseExistingServer: false,
       timeout: 120_000,
     },

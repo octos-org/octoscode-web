@@ -3,7 +3,7 @@ import {
   MAX_UPLOAD_BYTES,
   uploadedHandleForProfile,
   type TurnMedia,
-} from "@octos-org/octoscode-client/media";
+} from "@octos-org/octospace-client/media";
 
 const MAX_TURN_FILES = 10;
 const MAX_TURN_IMAGES = 4;

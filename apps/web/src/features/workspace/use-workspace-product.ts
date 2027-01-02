@@ -6,7 +6,7 @@ import {
   type SessionListEntry,
   type TokenCostUpdate,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   EMPTY_WORKSPACE_PRODUCT,
   mergeTokenCost,

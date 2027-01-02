@@ -241,11 +241,17 @@
 }
 
 .providerMeta,
+.managedEndpoint,
 .providerEndpoint,
 .credentialStatus {
   color: var(--dsw-alias-label-tertiary);
   font-size: 0.75rem;
   line-height: 1.125rem;
+}
+
+.managedEndpoint {
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .providerEndpoint {
@@ -304,7 +310,18 @@
   gap: 8px;
 }
 
+.protocolDetails summary {
+  cursor: pointer;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.8125rem;
+}
+
+.protocolDetails[open] summary {
+  margin-bottom: 8px;
+}
+
 .editor {
+  scroll-margin-top: 12px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -698,4 +715,40 @@
   .wideField {
     grid-column: auto;
   }
+}
+
+.oaspPresetRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.oaspPresetChip {
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font-size: var(--dsw-font-size-xs);
+}
+
+.oaspPresetChip:hover:not(:disabled) {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.oaspPresetChip:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.oaspPresetChip[aria-pressed="true"] {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-specific-bubble);
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 500;
 }

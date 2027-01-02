@@ -143,6 +143,12 @@
   cursor: pointer;
 }
 
+.actionWithIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .download:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }

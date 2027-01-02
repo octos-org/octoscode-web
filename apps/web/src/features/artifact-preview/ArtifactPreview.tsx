@@ -8,6 +8,7 @@ import {
 } from "react";
 import { downloadBlob } from "../../shared/download-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { ExpandIcon } from "../../ui/Icon.tsx";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { formatAttachmentSize } from "../timeline/attachments.ts";
@@ -18,6 +19,10 @@ import {
   mediaMime,
   type ArtifactKind,
 } from "./artifact-kind.ts";
+import {
+  DocumentFullscreenModal,
+  type FullscreenDocumentKind,
+} from "./DocumentFullscreenModal.tsx";
 import { TextPreview } from "./TextPreview.tsx";
 import { sanitizedSvgBlob } from "./image-lightbox-view.ts";
 import styles from "./ArtifactPreview.module.css";
@@ -40,6 +45,10 @@ const CodeBlock = lazy(() =>
 );
 const StructuredPreview = lazy(() => import("./StructuredPreview.tsx"));
 
+const PptxPreview = lazy(() => import("./PptxPreview.tsx"));
+const XlsxPreview = lazy(() => import("./XlsxPreview.tsx"));
+const DocxPreview = lazy(() => import("./DocxPreview.tsx"));
+const DesignCraftPreview = lazy(() => import("./DesignCraftPreview.tsx"));
 const PdfPreview = lazy(() =>
   import("./PdfPreview.tsx").then((module) => ({
     default: module.PdfPreview,
@@ -56,7 +65,8 @@ const SandboxPreview = lazy(() =>
   })),
 );
 
-const TEXT_PAGE_CHARACTERS = 48_000;
+const MARKDOWN_PAGE_CHARACTERS = 500_000;
+const CODE_PAGE_CHARACTERS = 120_000;
 /** Shared with the transcript thumbnail, which drops itself on the same failure. */
 export const BROKEN_IMAGE =
   "This image can't be shown. The file may be damaged; download it to check.";
@@ -98,6 +108,10 @@ export interface ArtifactPreviewProps {
   downloadAvailable?: boolean | undefined;
   /** Optional host integration; hidden until the server offers a real reveal action. */
   onReveal?: (path: string) => void;
+  /** Increment to open full-screen view automatically once preview data is ready. */
+  fullscreenRequest?: number | undefined;
+  /** Suppress the secondary embedded action bar when the host card renders its own actions. */
+  hideEmbeddedActions?: boolean | undefined;
 }
 
 export function ArtifactPreview(props: ArtifactPreviewProps) {
@@ -141,6 +155,11 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
   const [downloading, setDownloading] = useState(false);
   const [copyState, setCopyState] = useState<"copied" | "failed" | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [documentFullscreenOpen, setDocumentFullscreenOpen] = useState(false);
+  const [pdfPage, setPdfPage] = useState(1);
+  const [docxPage, setDocxPage] = useState(1);
+  const [xlsxSheet, setXlsxSheet] = useState(0);
+  const [htmlInteractive, setHtmlInteractive] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [lightboxPreparing, setLightboxPreparing] = useState(false);
   const [lightboxError, setLightboxError] = useState<string | null>(null);
@@ -151,6 +170,11 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
 
   useEffect(() => {
     setLightboxOpen(false);
+    setDocumentFullscreenOpen(false);
+    setPdfPage(1);
+    setDocxPage(1);
+    setXlsxSheet(0);
+    setHtmlInteractive(false);
     setImageBroken(false);
   }, [reference]);
 
@@ -291,8 +315,16 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
 
   const oversized =
     error !== null && errorMessage(error).includes("workspace_file_too_large");
-  const canFullScreen =
-    (kind === "image" || kind === "svg") &&
+  const resolvedText = props.text ?? loadedText;
+  const isImageLightboxKind = kind === "image" || kind === "svg";
+  const isDocumentFullscreenKind =
+    kind === "markdown" ||
+    kind === "pdf" ||
+    kind === "html" ||
+    kind === "xlsx" ||
+    kind === "docx";
+  const canImageLightbox =
+    isImageLightboxKind &&
     Boolean(blob) &&
     !loading &&
     !oversizedByMetadata &&
@@ -300,6 +332,34 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
     !sizeUnknown &&
     !imageBroken &&
     (!blob || blob.size <= previewLimit(kind));
+  const canDocumentFullscreen =
+    isDocumentFullscreenKind &&
+    !loading &&
+    !oversizedByMetadata &&
+    !oversized &&
+    !sizeUnknown &&
+    !badEncoding &&
+    error === null &&
+    (kind === "markdown"
+      ? resolvedText !== undefined
+      : Boolean(blob) && (!blob || blob.size <= previewLimit(kind)));
+  const canFullScreen = canImageLightbox || canDocumentFullscreen;
+  const handledFullscreenRequestRef = useRef(0);
+  useEffect(() => {
+    const req = props.fullscreenRequest ?? 0;
+    if (req <= 0 || req === handledFullscreenRequestRef.current) return;
+    if (canImageLightbox) {
+      handledFullscreenRequestRef.current = req;
+      setLightboxOpen(true);
+    } else if (canDocumentFullscreen) {
+      handledFullscreenRequestRef.current = req;
+      setDocumentFullscreenOpen(true);
+    }
+  }, [props.fullscreenRequest, canImageLightbox, canDocumentFullscreen]);
+  const openFullScreen = () => {
+    if (canImageLightbox) setLightboxOpen(true);
+    else if (canDocumentFullscreen) setDocumentFullscreenOpen(true);
+  };
   const canDownload =
     props.downloadAvailable !== false &&
     (props.downloadBlob
@@ -375,10 +435,23 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           kind={kind}
           name={props.name}
           extension={artifactExtension(reference)}
-          text={props.text ?? loadedText}
+          text={resolvedText}
           blob={blob}
           hasMore={props.hasMore}
           onLoadMore={props.onLoadMore}
+          pdfPage={pdfPage}
+          onPdfPageChange={setPdfPage}
+          docxPage={docxPage}
+          onDocxPageChange={setDocxPage}
+          xlsxSheet={xlsxSheet}
+          onXlsxSheetChange={setXlsxSheet}
+          onExpandDocument={
+            canDocumentFullscreen
+              ? () => setDocumentFullscreenOpen(true)
+              : undefined
+          }
+          htmlInteractive={htmlInteractive}
+          onHtmlInteractiveChange={setHtmlInteractive}
           onOpenLightbox={() => setLightboxOpen(true)}
           onImageBroken={setImageBroken}
         />
@@ -408,10 +481,15 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
             {canFullScreen ? (
               <button
                 type="button"
+                className="button button-sm"
                 aria-haspopup="dialog"
                 aria-label={t("View {name} full screen", { name: props.name })}
-                onClick={() => setLightboxOpen(true)}
+                data-tip={t("Full screen")}
+                data-tip-side="bottom"
+                data-artifact-fullscreen-trigger=""
+                onClick={openFullScreen}
               >
+                <ExpandIcon size={13} />
                 {t("Full screen")}
               </button>
             ) : null}
@@ -485,26 +563,37 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           onRetry={() => void download()}
         />
       ) : null}
-      <div className={styles.body}>{content}</div>
-      {props.embedded && (props.path || canFullScreen) ? (
+      {props.embedded &&
+      !props.hideEmbeddedActions &&
+      (props.path || canFullScreen) ? (
         <div className={`${styles.actions} ${styles.embeddedActions}`}>
           {canFullScreen ? (
             <button
               type="button"
+              className="button button-sm"
               aria-haspopup="dialog"
               aria-label={t("View {name} full screen", { name: props.name })}
-              onClick={() => setLightboxOpen(true)}
+              data-tip={t("Full screen")}
+              data-tip-side="bottom"
+              data-artifact-fullscreen-trigger=""
+              onClick={openFullScreen}
             >
+              <ExpandIcon size={13} />
               {t("Full screen")}
             </button>
           ) : null}
           {props.path ? (
-            <button type="button" onClick={() => void copyPath()}>
+            <button
+              type="button"
+              className="button button-sm"
+              onClick={() => void copyPath()}
+            >
               {copyState === "copied" ? t("Path copied") : t("Copy path")}
             </button>
           ) : null}
         </div>
       ) : null}
+      <div className={styles.body}>{content}</div>
       {lightboxOpen ? (
         <Suspense fallback={null}>
           <ImageLightbox
@@ -523,6 +612,78 @@ export function ArtifactPreview(props: ArtifactPreviewProps) {
           />
         </Suspense>
       ) : null}
+      {documentFullscreenOpen && canDocumentFullscreen ? (
+        <DocumentFullscreenModal
+          name={props.name}
+          badge={
+            artifactExtension(reference).toUpperCase() ||
+            (kind === "markdown" ? "MD" : kind.toUpperCase())
+          }
+          path={props.path}
+          kind={kind as FullscreenDocumentKind}
+          copyState={copyState}
+          onCopyPath={props.path ? () => void copyPath() : undefined}
+          canDownload={canDownload}
+          downloading={downloading}
+          onDownload={() => void download()}
+          onClose={() => setDocumentFullscreenOpen(false)}
+        >
+          <Suspense
+            fallback={
+              <div className={styles.message} role="status">
+                {t("Loading preview…")}
+              </div>
+            }
+          >
+            {kind === "markdown" ? (
+              <PaginatedText
+                key={`fs:${reference}`}
+                kind="markdown"
+                extension={artifactExtension(reference)}
+                text={resolvedText ?? ""}
+                hasMore={Boolean(props.hasMore)}
+                {...(props.onLoadMore ? { onLoadMore: props.onLoadMore } : {})}
+                emptyLabel={t("No text content.")}
+                tocScopeId={`fs-${reference}`}
+                fullScreen
+              />
+            ) : kind === "pdf" && blob ? (
+              <PdfPreview
+                blob={blob}
+                name={props.name}
+                targetPage={pdfPage}
+                onPageChange={setPdfPage}
+                fullScreen
+              />
+            ) : kind === "html" && blob ? (
+              <SandboxPreview
+                blob={blob}
+                name={props.name}
+                svg={false}
+                interactive={htmlInteractive}
+                onInteractiveChange={setHtmlInteractive}
+                fullScreen
+              />
+            ) : kind === "xlsx" && blob ? (
+              <XlsxPreview
+                blob={blob}
+                name={props.name}
+                activeSheet={xlsxSheet}
+                onSheetChange={setXlsxSheet}
+                fullScreen
+              />
+            ) : kind === "docx" && blob ? (
+              <DocxPreview
+                blob={blob}
+                name={props.name}
+                targetPage={docxPage}
+                onPageChange={setDocxPage}
+                fullScreen
+              />
+            ) : null}
+          </Suspense>
+        </DocumentFullscreenModal>
+      ) : null}
     </section>
   );
 }
@@ -535,6 +696,15 @@ function ArtifactBody({
   blob,
   hasMore = false,
   onLoadMore,
+  pdfPage,
+  onPdfPageChange,
+  docxPage,
+  onDocxPageChange,
+  xlsxSheet,
+  onXlsxSheetChange,
+  onExpandDocument,
+  htmlInteractive,
+  onHtmlInteractiveChange,
   onOpenLightbox,
   onImageBroken,
 }: {
@@ -545,6 +715,15 @@ function ArtifactBody({
   blob?: Blob | undefined;
   hasMore?: boolean | undefined;
   onLoadMore?: (() => void) | undefined;
+  pdfPage: number;
+  onPdfPageChange: (page: number) => void;
+  docxPage: number;
+  onDocxPageChange: (page: number) => void;
+  xlsxSheet: number;
+  onXlsxSheetChange: (sheet: number) => void;
+  onExpandDocument?: (() => void) | undefined;
+  htmlInteractive: boolean;
+  onHtmlInteractiveChange: (interactive: boolean) => void;
   onOpenLightbox: () => void;
   onImageBroken: (broken: boolean) => void;
 }) {
@@ -594,7 +773,42 @@ function ArtifactBody({
       </>
     );
   }
-  if (kind === "pdf" && blob) return <PdfPreview blob={blob} name={name} />;
+  if (kind === "pptx" && blob) return <PptxPreview blob={blob} />;
+  if (kind === "xlsx" && blob) {
+    return (
+      <XlsxPreview
+        blob={blob}
+        name={name}
+        activeSheet={xlsxSheet}
+        onSheetChange={onXlsxSheetChange}
+        onExpand={onExpandDocument}
+      />
+    );
+  }
+  if (kind === "docx" && blob) {
+    return (
+      <DocxPreview
+        blob={blob}
+        name={name}
+        targetPage={docxPage}
+        onPageChange={onDocxPageChange}
+        onExpand={onExpandDocument}
+      />
+    );
+  }
+  if (kind === "designcraft" && blob)
+    return <DesignCraftPreview blob={blob} name={name} />;
+  if (kind === "pdf" && blob) {
+    return (
+      <PdfPreview
+        blob={blob}
+        name={name}
+        targetPage={pdfPage}
+        onPageChange={onPdfPageChange}
+        onExpand={onExpandDocument}
+      />
+    );
+  }
   if (kind === "csv" && blob) return <CsvPreview blob={blob} />;
   if (kind === "image" && blob)
     return (
@@ -606,7 +820,17 @@ function ArtifactBody({
       />
     );
   if ((kind === "html" || kind === "svg") && blob) {
-    return <SandboxPreview blob={blob} name={name} svg={kind === "svg"} />;
+    return (
+      <SandboxPreview
+        blob={blob}
+        name={name}
+        svg={kind === "svg"}
+        interactive={kind === "html" ? htmlInteractive : undefined}
+        onInteractiveChange={
+          kind === "html" ? onHtmlInteractiveChange : undefined
+        }
+      />
+    );
   }
   return (
     <PaginatedText
@@ -627,6 +851,8 @@ function PaginatedText({
   hasMore,
   onLoadMore,
   emptyLabel,
+  tocScopeId,
+  fullScreen = false,
 }: {
   kind: ArtifactKind;
   extension: string;
@@ -634,18 +860,28 @@ function PaginatedText({
   hasMore: boolean;
   onLoadMore?: () => void;
   emptyLabel: string;
+  tocScopeId?: string | undefined;
+  fullScreen?: boolean | undefined;
 }) {
   const t = useUiText();
-  const [limit, setLimit] = useState(TEXT_PAGE_CHARACTERS);
+  const pageCharacters =
+    kind === "markdown" ? MARKDOWN_PAGE_CHARACTERS : CODE_PAGE_CHARACTERS;
+  const [limit, setLimit] = useState(pageCharacters);
   const visible = text.slice(0, limit);
   const localMore = text.length > visible.length;
   if (!text && !hasMore) {
     return <div className={styles.message}>{emptyLabel}</div>;
   }
   return (
-    <div className={styles.textPage}>
+    <div
+      className={
+        kind === "markdown" && !fullScreen
+          ? `${styles.textPage} ${styles.markdownPage}`
+          : styles.textPage
+      }
+    >
       {kind === "markdown" ? (
-        <MarkdownBody text={visible} />
+        <MarkdownBody text={visible} tocScopeId={tocScopeId} />
       ) : (
         <CodeBlock
           code={visible}
@@ -653,16 +889,27 @@ function PaginatedText({
         />
       )}
       {localMore || (hasMore && onLoadMore) ? (
-        <button
-          className={styles.loadMore}
-          type="button"
-          onClick={() => {
-            if (localMore) setLimit((value) => value + TEXT_PAGE_CHARACTERS);
-            else onLoadMore?.();
-          }}
-        >
-          {localMore ? t("Show more") : t("Load more artifact")}
-        </button>
+        <div className={styles.loadMoreRow}>
+          <button
+            className={styles.loadMore}
+            type="button"
+            onClick={() => {
+              if (localMore) setLimit((value) => value + pageCharacters);
+              else onLoadMore?.();
+            }}
+          >
+            {localMore ? t("Show more") : t("Load more artifact")}
+          </button>
+          {localMore ? (
+            <button
+              className={styles.loadMore}
+              type="button"
+              onClick={() => setLimit(text.length)}
+            >
+              {t("Show all")}
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

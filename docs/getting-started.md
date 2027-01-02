@@ -1,6 +1,6 @@
 # Getting started
 
-octoscode-web is a static browser client. For normal use it connects to an
+OctoSpace is a static browser client. For normal use it connects to an
 already-running `octos serve`; for product development it can connect to the
 repository's narrow fixture server.
 
@@ -59,18 +59,18 @@ the bundle if it is older than you need.
 Check out a release and install its dependencies exactly from the lockfile:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/octos-org/octoscode-web.git
-cd octoscode-web
+git clone --branch v1.0.0 https://github.com/octos-org/octospace.git
+cd octospace
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
 `--branch` picks a release from
-[Releases](https://github.com/octos-org/octoscode-web/releases); `main` is
+[Releases](https://github.com/octos-org/octospace/releases); `main` is
 unreleased work. Until 1.0 is published, use `--branch v0.22.0`, which has Code
-mode only. Each release also has an archive, `octoscode-web-<tag>.tar.gz`, with
-the same app already built. It is for hosting behind a web server, over HTTPS;
-see the [deployment contract](deployment.md). On your own computer, use the
+mode only. Each release also has an archive, `octospace-<tag>.tar.gz`, with the
+same app already built. It is for hosting behind a web server, over HTTPS; see
+the [deployment contract](deployment.md). On your own computer, use the
 checkout.
 
 With Corepack, run `corepack install` in the checkout before `pnpm install`. It
@@ -107,9 +107,9 @@ same versions, and later releases keep that setting in `pnpm-workspace.yaml`.
 2. In the checkout, serve the built app with the server behind it:
 
    ```sh
-   OCTOSCODE_DEV_PROXY_TARGET=http://127.0.0.1:50080 \
-   OCTOSCODE_DEV_PROXY_ORIGIN=http://127.0.0.1:50080 \
-   pnpm --filter @octos-org/octoscode-web exec vite preview --host 127.0.0.1
+   OCTOSPACE_DEV_PROXY_TARGET=http://127.0.0.1:50080 \
+   OCTOSPACE_DEV_PROXY_ORIGIN=http://127.0.0.1:50080 \
+   pnpm --filter @octos-org/octospace-web exec vite preview --host 127.0.0.1
    ```
 
    Keep both variables. They make the browser talk only to this app's address,
@@ -409,7 +409,7 @@ off. The two kinds of key are not interchangeable: the Moonshot endpoint rejects
 Coding Plan keys, so with the wrong entry the key test fails. In the setup
 wizard, select **Back**, pick the other entry, and try again. Use a key from
 your own Kimi account, and check that your plan's terms allow its use with
-Octos. From octoscode-web 1.0, **Kimi Coding Plan** is in the first row of the
+Octos. From OctoSpace 1.0, **Kimi Coding Plan** is in the first row of the
 wizard; in v0.22 it is under **More providers**.
 
 An empty solo server offers profile and provider onboarding after a Workspace is
@@ -455,7 +455,7 @@ artifacts, and session state.
 Chat mode is for everyday work that needs no folder, such as a weekly report, a
 summary of a PDF, or a cleaned-up table. Each chat works in a folder that the
 server assigns to it alone; the page never asks for or shows a path. It needs
-octoscode-web 1.0 or newer and Octos v2.1.0 or newer.
+OctoSpace 1.0 or newer and Octos v2.1.0 or newer.
 [Before 1.0](#before-10-the-chat-preview) covers earlier builds.
 
 1. Under **Work mode** at the top of the sidebar (in the drawer on a phone),
@@ -524,10 +524,10 @@ turning the flag on in a designated test environment before the release.
 
 ## Upgrade or roll back
 
-Code mode needs Octos v2.0.3 or newer; Chat mode needs octoscode-web 1.0 and
-Octos v2.1.0 or newer. Sessions, chats, and their files live on the server, so
+Code mode needs Octos v2.0.3 or newer; Chat mode needs OctoSpace 1.0 and Octos
+v2.1.0 or newer. Sessions, chats, and their files live on the server, so
 changing the app's version never moves or deletes them.
-[Upgrade to octoscode-web 1.0](upgrading.md) covers the move from v0.22 in full:
+[Upgrade to OctoSpace 1.0](upgrading.md) covers the move from v0.22 in full:
 what is kept in the browser, sessions in your home folder, and what each
 rollback shows.
 
@@ -546,8 +546,8 @@ v0.22 removes **Work mode**; your chats stay on the server and reappear when you
 upgrade again.
 
 **This app, hosted from a release archive.** Download the new
-`octoscode-web-<tag>.tar.gz` and its `.sha256` from
-[Releases](https://github.com/octos-org/octoscode-web/releases), verify them,
+`octospace-<tag>.tar.gz` and its `.sha256` from
+[Releases](https://github.com/octos-org/octospace/releases), verify them,
 extract next to the current directory, and switch the web server to it. Keep the
 previous directory: rolling back means serving it again. The
 [deployment contract](deployment.md#rollback-and-health) lists the checks.

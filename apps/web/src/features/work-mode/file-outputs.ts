@@ -1,4 +1,4 @@
-import type { PermissionProfileSelection } from "@octos-org/octoscode-client/protocol";
+import type { PermissionProfileSelection } from "@octos-org/octospace-client/protocol";
 import type { TimelineEntry } from "../timeline/entry-model.ts";
 import type { PermissionTransition } from "../review/permission-transitions.ts";
 

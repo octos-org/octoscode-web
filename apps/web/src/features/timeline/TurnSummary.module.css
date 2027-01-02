@@ -94,3 +94,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.kvBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 26%, transparent);
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 10%,
+    transparent
+  );
+  color: var(--dsw-alias-state-business-primary);
+  font-size: var(--dsw-font-size-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}

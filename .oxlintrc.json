@@ -4,6 +4,9 @@
   },
   "ignorePatterns": [
     "dist/**",
+    "apps/web/deckcraft/pkg/deck.js",
+    "apps/web/gridcraft/pkg/grid.js",
+    "apps/web/wordcraft/pkg/word.js",
     "coverage/**",
     "e2e/**",
     "e2e-live/**",

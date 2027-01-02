@@ -230,7 +230,8 @@ export function createHistoryCommands(
             session_id: sessionId,
           }),
         );
-        if (!before) throw new Error("Invalid or wrong-session history result");
+        if (!before || before.session_id !== sessionId)
+          throw new Error("Invalid or wrong-session history result");
         const userSeqs = (before.messages ?? [])
           .filter((m) => m.role === "user")
           .map((m) => m.seq);
@@ -276,6 +277,7 @@ export function createHistoryCommands(
       if (slim) {
         const raw = await client.request(CORE_UI_METHODS.SESSION_FORK, {
           session_id: sessionId,
+          title: newChatId,
           ...(copyMessages === undefined ? {} : { up_to_seq: copyMessages }),
         });
         const forked =
@@ -283,13 +285,14 @@ export function createHistoryCommands(
         if (
           !forked ||
           !text(forked.session_id) ||
+          !uint(forked.message_count) ||
           forked.session_id === sessionId
         )
           throw new Error("Invalid or wrong-session history result");
         return {
           parent_session_id: sessionId,
           new_session_id: forked.session_id,
-          copied_messages: copyMessages ?? 0,
+          copied_messages: forked.message_count,
         };
       }
       return validate(

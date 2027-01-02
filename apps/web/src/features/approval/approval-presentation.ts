@@ -1,7 +1,7 @@
 import {
   isRecord,
   type ApprovalRequested,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 export interface ApprovalImpactDetails {
   directory?: string | undefined;

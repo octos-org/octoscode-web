@@ -3,8 +3,8 @@ import type {
   SharedFile,
   SharedWorkspace,
   TeamCommands,
-} from "@octos-org/octoscode-client/team";
-import { httpUrl, serverFetch } from "@octos-org/octoscode-client/server-url";
+} from "@octos-org/octospace-client/team";
+import { httpUrl, serverFetch } from "@octos-org/octospace-client/server-url";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { ArtifactPreview } from "../artifact-preview/ArtifactPreview.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";

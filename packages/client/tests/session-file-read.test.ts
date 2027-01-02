@@ -1,23 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { parseSessionFileReadResult } from "../src/session.ts";
+import { reportChunk } from "../../../test-fixtures/workspace.ts";
+import { it, expect } from "vitest";
+import { parseSessionFileReadResult as parse } from "../src/session.ts";
 
-const VALID = {
-  session_id: "s1",
-  path: "report.md",
-  size_bytes: 3,
-  offset: 0,
-  eof: true,
-  mime_type: "text/markdown",
-  encoding: "base64",
-  content_base64: "YWJj",
-};
-
-describe("session/files/read result", () => {
-  it("round-trips a valid base64 chunk and rejects wrong encoding or offsets", () => {
-    expect(parseSessionFileReadResult({ ...VALID })).toEqual(VALID);
-    expect(
-      parseSessionFileReadResult({ ...VALID, encoding: "utf8" }),
-    ).toBeNull();
-    expect(parseSessionFileReadResult({ ...VALID, offset: -1 })).toBeNull();
-  });
+it("round-trips a valid base64 chunk and rejects wrong encoding or offsets", () => {
+  expect(parse({ ...reportChunk })).toEqual(reportChunk);
+  for (const change of [{ encoding: "utf8" }, { offset: -1 }])
+    expect(parse({ ...reportChunk, ...change })).toBeNull();
 });

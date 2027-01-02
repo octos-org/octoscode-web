@@ -3,7 +3,7 @@ import { TurnCommit } from "./TurnCommit.tsx";
 import type {
   TurnCommitCommands,
   DiffPreviewLine,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { DiffReviewRuntimeState } from "./use-coding-safety.ts";
 import {
   grammarLoadCount,

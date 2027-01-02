@@ -6,6 +6,19 @@
  * otherwise a genuine accepted turn id would be dropped as malformed.
  */
 const UUID_SIMPLE = /^[0-9a-fA-F]{32}$/u;
+
+/** A slim server issues its own id. It survives a tab reload without a local UUID alias. */
+export function isSteerTurnId(
+  value: unknown,
+  activeOnly: boolean,
+): value is string {
+  return (
+    isProtocolUuid(value) ||
+    (activeOnly &&
+      typeof value === "string" &&
+      /^trn_[0-9a-f]{32}$/u.test(value))
+  );
+}
 const UUID_HYPHENATED =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/u;
 

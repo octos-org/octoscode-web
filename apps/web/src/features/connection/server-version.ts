@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { OctosUiClient } from "@octos-org/octoscode-client";
+import type { OctosUiClient } from "@octos-org/octospace-client";
 import {
   CORE_UI_METHODS,
   supportsMethod,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 /** Reads the Core's version once per connection, only where it is offered. */
 export function useServerVersion(

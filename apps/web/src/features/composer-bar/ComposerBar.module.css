@@ -2,21 +2,150 @@
 .row {
   display: flex;
   min-width: 0;
-  /* A full line on phones, so the actions wrap below it. Not a size
-     container: the shared trigger hides labels in narrow containers, and
-     here the labels are the point. */
-  flex: 1 1 18rem;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }
 
-.leftMenu {
-  left: 0;
+@media (min-width: 561px) {
+  .leftMenu {
+    left: 0;
+  }
+
+  .rightMenu {
+    right: 0;
+  }
 }
 
-.rightMenu {
-  right: 0;
+.dial {
+  flex: none;
+  overflow: visible;
+}
+
+.dialMiniArc {
+  transition: stroke-dashoffset 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dialMiniNeedle {
+  transform-origin: 8px 11.6px;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Fixed compact min-width so scrubbing tiers never shifts neighboring controls or the dome anchor! */
+.effortTrigger {
+  min-width: 60px;
+}
+
+.effortTrigger[data-effort-tier="none"] {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Symmetric tier tinting + matching subtle border across BOTH Light & Dark modes */
+.effortTrigger[data-effort-tier="low"] {
+  background: rgba(14, 165, 233, 0.11);
+  border-color: rgba(14, 165, 233, 0.24);
+  color: #0369a1;
+}
+.effortTrigger[data-effort-tier="low"]:hover:not(:disabled),
+.effortTrigger[data-effort-tier="low"][aria-expanded="true"] {
+  background: rgba(14, 165, 233, 0.17);
+  border-color: rgba(14, 165, 233, 0.34);
+  color: #0369a1;
+}
+
+.effortTrigger[data-effort-tier="medium"] {
+  background: rgba(99, 102, 241, 0.11);
+  border-color: rgba(99, 102, 241, 0.24);
+  color: #4338ca;
+}
+.effortTrigger[data-effort-tier="medium"]:hover:not(:disabled),
+.effortTrigger[data-effort-tier="medium"][aria-expanded="true"] {
+  background: rgba(99, 102, 241, 0.17);
+  border-color: rgba(99, 102, 241, 0.34);
+  color: #4338ca;
+}
+
+.effortTrigger[data-effort-tier="high"] {
+  background: rgba(124, 58, 237, 0.11);
+  border-color: rgba(124, 58, 237, 0.24);
+  color: #6d28d9;
+}
+.effortTrigger[data-effort-tier="high"]:hover:not(:disabled),
+.effortTrigger[data-effort-tier="high"][aria-expanded="true"] {
+  background: rgba(124, 58, 237, 0.17);
+  border-color: rgba(124, 58, 237, 0.34);
+  color: #6d28d9;
+}
+
+.effortTrigger[data-effort-tier="max"] {
+  background: rgba(147, 51, 234, 0.13);
+  border-color: rgba(147, 51, 234, 0.26);
+  color: #7e22ce;
+}
+.effortTrigger[data-effort-tier="max"]:hover:not(:disabled),
+.effortTrigger[data-effort-tier="max"][aria-expanded="true"] {
+  background: rgba(147, 51, 234, 0.19);
+  border-color: rgba(147, 51, 234, 0.38);
+  color: #7e22ce;
+}
+
+:global([data-theme="dark"]) .effortTrigger[data-effort-tier="low"],
+:global(.dark) .effortTrigger[data-effort-tier="low"] {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.28);
+  color: #7dd3fc;
+}
+
+:global([data-theme="dark"]) .effortTrigger[data-effort-tier="medium"],
+:global(.dark) .effortTrigger[data-effort-tier="medium"] {
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(129, 140, 248, 0.3);
+  color: #a5b4fc;
+}
+
+:global([data-theme="dark"]) .effortTrigger[data-effort-tier="high"],
+:global(.dark) .effortTrigger[data-effort-tier="high"] {
+  background: rgba(139, 92, 246, 0.18);
+  border-color: rgba(167, 139, 250, 0.3);
+  color: #c4b5fd;
+}
+
+:global([data-theme="dark"]) .effortTrigger[data-effort-tier="max"],
+:global(.dark) .effortTrigger[data-effort-tier="max"] {
+  background: rgba(168, 85, 247, 0.2);
+  border-color: rgba(192, 132, 252, 0.34);
+  color: #e9d5ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .effortTrigger[data-effort-tier="low"] {
+    background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.28);
+    color: #7dd3fc;
+  }
+  :global(:root:not([data-theme="light"])) .effortTrigger[data-effort-tier="medium"] {
+    background: rgba(99, 102, 241, 0.18);
+    border-color: rgba(129, 140, 248, 0.3);
+    color: #a5b4fc;
+  }
+  :global(:root:not([data-theme="light"])) .effortTrigger[data-effort-tier="high"] {
+    background: rgba(139, 92, 246, 0.18);
+    border-color: rgba(167, 139, 250, 0.3);
+    color: #c4b5fd;
+  }
+  :global(:root:not([data-theme="light"])) .effortTrigger[data-effort-tier="max"] {
+    background: rgba(168, 85, 247, 0.2);
+    border-color: rgba(192, 132, 252, 0.34);
+    color: #e9d5ff;
+  }
+}
+
+.effortTriggerBadge {
+  font-size: 0.76rem;
+  font-weight: 560;
+  line-height: 1;
+  letter-spacing: -0.01em;
 }
 
 .menuFooter {
@@ -43,8 +172,20 @@
 }
 
 .usagePanel {
+  overflow-y: auto;
+  gap: 16px;
+  overscroll-behavior: contain;
   width: min(300px, calc(100vw - 32px));
   padding: 12px;
+}
+
+.usagePanel section {
+  flex: none;
+}
+.usagePanel strong {
+  display: block;
+  font-size: 0.875rem;
+  margin-bottom: 8px;
 }
 
 .usagePanel dl {
@@ -79,19 +220,94 @@
   line-height: 1.125rem;
 }
 
-/* 美-9: icon-only chips on phones (the folder, the "+" that folds Skills and
-   Images). */
 .iconTrigger {
   justify-content: center;
-  width: var(--dsw-control-h-sm);
+  width: 32px;
+  height: 32px;
   padding: 0;
+  color: var(--dsw-alias-label-primary);
 }
 
-.attachWithLimits {
-  display: flex;
+.usageCompact {
+  display: none;
   align-items: center;
   gap: 4px;
-  max-width: 100%;
+}
+
+.usageLabel {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.addMenu {
+  overflow-y: auto;
+  max-height: min(460px, 63dvh);
+  width: min(336px, calc(100vw - 36px));
+  border-radius: 18px;
+  padding: 7px;
+}
+
+@media (max-width: 560px) {
+  .addMenu,
+  .usagePanel {
+    width: auto;
+    left: 16px;
+    right: 16px;
+  }
+}
+
+.addMenu > * {
+  flex: none;
+}
+
+.addMenu .fileLimits {
+  padding: 6px 10px;
+}
+
+@container (max-width: 700px) {
+  .usageLabel {
+    display: none;
+  }
+  .usageCompact {
+    display: inline-flex;
+  }
+}
+
+@container (max-width: 640px) {
+  .usageCompact span {
+    display: none;
+  }
+  .row .modelTrigger {
+    max-width: clamp(84px, calc(100cqw - 326px), 180px);
+  }
+}
+
+@container (max-width: 420px) {
+  .row {
+    gap: 1px;
+  }
+  .row .modelTrigger {
+    max-width: clamp(64px, calc(100cqw - 218px), 135px);
+  }
+  .effortTrigger span {
+    display: none;
+  }
+  :global(.composer-actions) {
+    gap: 3px;
+  }
+}
+
+.addMenu .addOption {
+  gap: 10px;
+  align-items: center;
+  border-radius: 11px;
+  font-size: 0.875rem;
+}
+
+.submenuIcon {
+  margin-left: auto;
+  transform: rotate(-90deg);
 }
 
 .fileLimits {
@@ -172,6 +388,22 @@
 @media (pointer: coarse) {
   .iconTrigger {
     width: var(--dsw-control-h-lg);
+    height: var(--dsw-control-h-lg);
+  }
+
+  @container (min-width: 421px) and (max-width: 640px) {
+    .row .modelTrigger {
+      max-width: clamp(72px, calc(100cqw - 356px), 180px);
+    }
+  }
+
+  @container (max-width: 420px) {
+    .row .modelTrigger {
+      max-width: clamp(54px, calc(100cqw - 236px), 160px);
+    }
+    :global(.composer-actions) {
+      gap: 0;
+    }
   }
 
   .menuFooter {

@@ -1,37 +1,13 @@
 import { describe, expect, it } from "vitest";
-import {
-  PermissionTransitions,
-  type PermissionChannel,
-  type PermissionChannelMessage,
-} from "./permission-transitions.ts";
+import { PermissionTransitions } from "./permission-transitions.ts";
 import {
   enqueue,
   flush,
   harness,
   open,
-  starts,
+  expectStarts,
   terminal,
 } from "../session/session-record-test-fixture.ts";
-
-/** Tabs' channels, delivered like BroadcastChannel: to the others only. */
-function channels(count: number): PermissionChannel[] {
-  const all: PermissionChannel[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const channel: PermissionChannel = {
-      onmessage: null,
-      postMessage: (message: PermissionChannelMessage) => {
-        for (const other of all)
-          if (other !== channel)
-            other.onmessage?.({
-              data: structuredClone(message),
-            } as MessageEvent);
-      },
-      close: () => undefined,
-    };
-    all.push(channel);
-  }
-  return all;
-}
 
 /** A permission read that lands at once. */
 const read = (
@@ -78,34 +54,37 @@ describe("permission change dispatch gate", () => {
     expect(gate.blocked("A")).toBe(false);
   });
 
-  it("holds the Session in another tab until the sender settles and that tab reads", () => {
-    const [one, two] = channels(2);
+  it("holds the Session in another tab until the sender settles and that tab reads", async ({
+    onTestFinished,
+  }) => {
+    const name = crypto.randomUUID();
     const sender = new PermissionTransitions();
     const other = new PermissionTransitions();
-    sender.connect(one!);
-    other.connect(two!);
+    onTestFinished(sender.connect(new BroadcastChannel(name)));
+    onTestFinished(other.connect(new BroadcastChannel(name)));
+    const waitForState = (id: string) => expect.poll(() => other.state(id));
     const rereads: string[] = [];
     other.onSettledElsewhere((sessionId) => {
       rereads.push(sessionId);
       read(other, sessionId);
     });
     const ticket = sender.begin("A");
+    await waitForState("A").toBe("elsewhere");
     read(other, "A");
     expect(other.state("A")).toBe("elsewhere");
     sender.verified(ticket);
     read(sender, "A");
-    expect([sender.blocked("A"), other.blocked("A"), rereads]).toEqual([
-      false,
-      false,
-      ["A"],
-    ]);
+    await expect.poll(() => rereads).toEqual(["A"]);
+    expect(sender.blocked("A") || other.blocked("A")).toBe(false);
     // An unknown outcome there needs the user's re-read here too.
     sender.settle(sender.begin("B"));
+    await waitForState("B").toBe("unconfirmed");
     read(other, "B");
     expect(other.state("B")).toBe("unconfirmed");
     read(other, "B", true);
     // So does a tab that went away mid-change.
     sender.begin("C");
+    await waitForState("C").toBe("elsewhere");
     read(other, "C", true);
     expect([other.blocked("B"), other.blocked("C")]).toEqual([false, false]);
   });
@@ -130,17 +109,10 @@ describe("permission change dispatch gate", () => {
     h.client.emit(terminal("A", "A1", 1));
     enqueue(b, "B1");
     await flush();
-    expect(starts(h.client)).toEqual([
-      ["A", "A1"],
-      ["B", "B1"],
-    ]);
+    expectStarts(h.client, "A/A1", "B/B1");
     gate.verified(ticket);
     read(gate, "A");
     await flush();
-    expect(starts(h.client)).toEqual([
-      ["A", "A1"],
-      ["B", "B1"],
-      ["A", "A2"],
-    ]);
+    expectStarts(h.client, "A/A1", "B/B1", "A/A2");
   });
 });

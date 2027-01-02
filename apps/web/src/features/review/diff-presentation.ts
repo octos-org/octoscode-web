@@ -1,7 +1,7 @@
 import type {
   DiffPreviewFile,
   DiffPreviewLine,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 import {
   highlightToTokens,
   type HighlightToken,

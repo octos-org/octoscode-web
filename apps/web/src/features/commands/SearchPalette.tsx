@@ -281,14 +281,11 @@ export function SearchPalette({
     <ModalSurface
       backdropClassName={styles.backdrop!}
       dialogClassName={styles.dialog!}
-      labelledBy={`${id}-title`}
+      label={t("Search and commands")}
       initialFocusRef={input}
       closeOnBackdrop
       onEscape={onClose}
     >
-      <h2 id={`${id}-title`} className="sr-only">
-        {t("Search and commands")}
-      </h2>
       <input
         ref={input}
         className={styles.input}

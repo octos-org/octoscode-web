@@ -24,10 +24,14 @@ export function parseSessionOpenResult(
       ...(typeof s.workspace_root === "string"
         ? { workspace_root: s.workspace_root }
         : {}),
+      ...(isNonEmptyString(s.model) ? { model: s.model } : {}),
       ...(typeof s.effort === "string" ? { reasoning_effort: s.effort } : {}),
       ...(s.seat === "editor" || s.seat === "reviewer" ? { seat: s.seat } : {}),
       ...(fallbackCapabilities ? { capabilities: fallbackCapabilities } : {}),
-      work_mode: "code",
+      work_mode:
+        s.work_mode === "chat" || s.work_mode === "notebook"
+          ? s.work_mode
+          : "code",
     };
     return { opened };
   }
@@ -84,7 +88,9 @@ function parseSessionOpened(value: unknown): SessionOpened | null {
     ...(value.reasoning_effort === undefined
       ? {}
       : { reasoning_effort: value.reasoning_effort }),
-    ...(value.work_mode === "chat" || value.work_mode === "code"
+    ...(value.work_mode === "chat" ||
+    value.work_mode === "code" ||
+    value.work_mode === "notebook"
       ? { work_mode: value.work_mode }
       : {}),
     ...(value.seat === "editor" || value.seat === "reviewer"

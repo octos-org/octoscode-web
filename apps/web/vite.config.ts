@@ -22,8 +22,14 @@ const VERIFIED_CORE_RUNTIME = {
   forward_compatible_methods: coreRuntime.forward_compatible_methods,
 };
 
-function releaseValue(name: string, fallback: string): string {
-  const value = process.env[name]?.trim();
+function releaseValue(
+  name: string,
+  fallback: string,
+  legacyName?: string,
+): string {
+  const value =
+    process.env[name]?.trim() ||
+    (legacyName ? process.env[legacyName]?.trim() : undefined);
   return value || fallback;
 }
 
@@ -41,9 +47,42 @@ const packageFile = (name: string, file: string) =>
 // uses a standard CJK encoding (UniGB-UCS2-H and the like) loads the ones it
 // names, and without them that text neither draws nor reads (T-0786).
 // ocr: Tesseract.js for local text recognition (T-0568). The core finds its
-// .wasm beside worker.min.js, and deploy/nginx.conf lets only this directory
-// compile WebAssembly. probe.js tells the page whether that policy is there.
+// .wasm beside worker.min.js. probe.js tests the worker's WebAssembly policy.
+// deck: DeckCraft and its fonts load together on Play, in a dedicated worker.
+const deckAsset = (file: string) =>
+  join(import.meta.dirname, "deckcraft", file);
+const gridAsset = (file: string) =>
+  join(import.meta.dirname, "gridcraft", file);
+const wordAsset = (file: string) =>
+  join(import.meta.dirname, "wordcraft", file);
+const aec3Asset = (file: string) => join(import.meta.dirname, "aec3", file);
+
 const STATIC_ASSET_GROUPS = {
+  aec3: {
+    "aec3-worklet.js": aec3Asset("aec3-worklet.js"),
+    "sonora_wasm.wasm.gz": aec3Asset("sonora_wasm.wasm.gz"),
+    "NOTICE.txt": aec3Asset("NOTICE.txt"),
+  },
+  deck: {
+    "worker.js": deckAsset("worker.js"),
+    "NOTICE.txt": deckAsset("NOTICE.txt"),
+    "deck.js": deckAsset("pkg/deck.js"),
+    "deck_bg.wasm": deckAsset("pkg/deck_bg.wasm"),
+    "Inter-400.ttf": deckAsset("fonts/Inter-400.ttf"),
+    "NotoSansSC-Regular.ttf": deckAsset("fonts/NotoSansSC-Regular.ttf"),
+  },
+  grid: {
+    "worker.js": gridAsset("worker.js"),
+    "NOTICE.txt": gridAsset("NOTICE.txt"),
+    "grid.js": gridAsset("pkg/grid.js"),
+    "grid_bg.wasm": gridAsset("pkg/grid_bg.wasm"),
+  },
+  word: {
+    "worker.js": wordAsset("worker.js"),
+    "NOTICE.txt": wordAsset("NOTICE.txt"),
+    "word.js": wordAsset("pkg/word.js"),
+    "word_bg.wasm": wordAsset("pkg/word_bg.wasm"),
+  },
   pdfjs: {
     "jbig2_nowasm_fallback.js": packageFile(
       "pdfjs-dist",
@@ -107,9 +146,9 @@ function staticAssets(): Plugin {
     wasm: "application/wasm",
   };
   return {
-    name: "octoscode-web-static-assets",
+    name: "octospace-static-assets",
     config: () => ({
-      define: { __OCTOSCODE_STATIC_ASSETS__: JSON.stringify(directories) },
+      define: { __OCTOSPACE_STATIC_ASSETS__: JSON.stringify(directories) },
     }),
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
@@ -131,10 +170,14 @@ function staticAssets(): Plugin {
 }
 
 function basePath(): string {
-  const value = releaseValue("OCTOSCODE_WEB_BASE_PATH", "/");
+  const value = releaseValue(
+    "OCTOSPACE_BASE_PATH",
+    "/",
+    "OCTOSCODE_WEB_BASE_PATH",
+  );
   if (!value.startsWith("/") || !value.endsWith("/")) {
     throw new Error(
-      "OCTOSCODE_WEB_BASE_PATH must be an absolute path ending in '/', for example /octoscode/",
+      "OCTOSPACE_BASE_PATH must be an absolute path ending in '/', for example /octospace/",
     );
   }
   return value;
@@ -216,18 +259,23 @@ export default defineConfig({
     react(),
     staticAssets(),
     {
-      name: "octoscode-web-build-manifest",
+      name: "octospace-build-manifest",
       generateBundle() {
         this.emitFile({
           type: "asset",
-          fileName: "octoscode-web-build.json",
+          fileName: "octospace-build.json",
           source: `${JSON.stringify(
             {
               schema_version: 2,
-              release: releaseValue("OCTOSCODE_WEB_RELEASE", "dev"),
+              release: releaseValue(
+                "OCTOSPACE_RELEASE",
+                "dev",
+                "OCTOSCODE_WEB_RELEASE",
+              ),
               source_revision: releaseValue(
-                "OCTOSCODE_WEB_REVISION",
+                "OCTOSPACE_REVISION",
                 "unknown",
+                "OCTOSCODE_WEB_REVISION",
               ),
               supported_octos_contract: SUPPORTED_OCTOS_CONTRACT,
               supported_octos_protocols: SUPPORTED_UI_PROTOCOLS,
@@ -248,15 +296,21 @@ export default defineConfig({
 });
 
 function developmentProxy(): { proxy: Record<string, ProxyOptions> } | object {
-  const target = process.env.OCTOSCODE_DEV_PROXY_TARGET?.trim();
+  const target =
+    process.env.OCTOSPACE_DEV_PROXY_TARGET?.trim() ||
+    process.env.OCTOSCODE_DEV_PROXY_TARGET?.trim();
   if (!target) return {};
-  const trustedOrigin = process.env.OCTOSCODE_DEV_PROXY_ORIGIN?.trim();
+  const trustedOrigin =
+    process.env.OCTOSPACE_DEV_PROXY_ORIGIN?.trim() ||
+    process.env.OCTOSCODE_DEV_PROXY_ORIGIN?.trim();
   return {
     proxy: {
       "/api": {
         target,
         changeOrigin: true,
         ws: true,
+        timeout: 600_000,
+        proxyTimeout: 600_000,
         configure(proxy) {
           if (!trustedOrigin) return;
           proxy.on("proxyReqWs", (request) => {

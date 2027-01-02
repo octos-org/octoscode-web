@@ -15,7 +15,7 @@ import {
   type SessionHydrateResult,
   type SessionOpened,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { PromptTurnQueue } from "../composer/turn-queue.ts";
 import {
   createQueueBackedTurnController,
@@ -132,7 +132,7 @@ export interface SessionRecordManagerOptions<
   onRecordNotification?(
     record: SessionRecord<Client>,
     authority: import("./active-session-runtime.ts").ActiveSessionAuthority<Client>,
-    notification: import("@octos-org/octoscode-client/protocol").RpcNotification,
+    notification: import("@octos-org/octospace-client/protocol").RpcNotification,
   ): void;
   /** Session-scoped dependencies for a record's turn controller. */
   controllerDependencies(
@@ -142,7 +142,7 @@ export interface SessionRecordManagerOptions<
   /** The durable cursor for a record's projection (resume marker). */
   cursorFor(
     scope: SessionRuntimeScope,
-  ): import("@octos-org/octoscode-client/protocol").UiCursor | undefined;
+  ): import("@octos-org/octospace-client/protocol").UiCursor | undefined;
   validateServerCapabilities(
     capabilities: UiProtocolCapabilities | undefined,
   ): void;
@@ -921,8 +921,12 @@ export class SessionRecordManager<Client extends ActiveSessionClient> {
     const terminal = terminalTurnId(notification);
     if (terminal) {
       const outcome = terminalTurnOutcome(notification) ?? "failed";
+      const { active } = record.controller.queueSnapshot();
       record.interactions.settleTurn(record.scope, terminal);
       record.controller.settleTurn(terminal, outcome);
+      if (outcome === "completed" && active?.turnId === terminal) {
+        active.onCompleted?.(terminal, record.timeline);
+      }
     }
     this.#recordChanged(record);
   }

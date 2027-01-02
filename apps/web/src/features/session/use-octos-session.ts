@@ -1,13 +1,14 @@
-import { MCP_CHAT_CONSENT_FEATURE } from "@octos-org/octoscode-client/inventory";
+import { MCP_CHAT_CONSENT_FEATURE } from "@octos-org/octospace-client/inventory";
 import {
   browserStorage,
   rememberTabTurn,
   wasTurnSentFromTab,
 } from "../connection/preferences.ts";
-import { OctosUiProtocolError } from "@octos-org/octoscode-client";
-import { isRecord } from "@octos-org/octoscode-client/protocol";
+import { OctosUiProtocolError } from "@octos-org/octospace-client";
+import { isRecord } from "@octos-org/octospace-client/protocol";
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -42,6 +43,7 @@ import type {
   SessionRecordManager,
   SessionRecord,
 } from "./session-record-manager.ts";
+import { isStudioAgentSessionId } from "../podcast/studio-session-id.ts";
 import { LazySessionRecordManager } from "./lazy-session-record-manager.ts";
 import {
   backgroundSessionState,
@@ -74,6 +76,9 @@ import {
   parseTokenCostUpdate,
   supportsFeature,
   supportsMethod,
+  supportsTurnFollowUp,
+  TURN_QUEUE_METHODS,
+  TURN_STEER_ACTIVE_ONLY,
   type ApprovalDecision,
   type ApprovalRequested,
   type ApprovalScope,
@@ -90,7 +95,7 @@ import {
   type UserQuestionRequested,
   type TurnMedia,
   WORK_MODE_UI_FEATURES,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   useCodingSafety,
   type DiffReviewRuntimeState,
@@ -101,7 +106,11 @@ import {
   PermissionTransitions,
 } from "../review/permission-transitions.ts";
 import type { TurnRecoveryState } from "../composer/use-turn-controller.ts";
-import type { PromptTurnQueueSnapshot } from "../composer/turn-queue.ts";
+import type {
+  PromptTurn,
+  PromptTurnQueueSnapshot,
+} from "../composer/turn-queue.ts";
+import type { NotebookTurnSelection } from "../notebook/use-notebook.ts";
 import type { TimelineEntry } from "../timeline/model.ts";
 import type { SessionRecoverySnapshot } from "./durable-session.ts";
 import type { SessionRecordRecoveryResult } from "./session-record-manager.ts";
@@ -181,6 +190,40 @@ export interface WatchedSessionRef {
   workspaceRoot: string;
 }
 
+export interface ManagedBackgroundSessionHost {
+  /**
+   * Open or reuse a non-selected SessionRecord on the shared pooled transport
+   * via the exact same `recordManager.openOnRecord` binding, hydrate, and
+   * reconnect-recovery pipeline used by main conversations.
+   */
+  openSession(input: {
+    sessionId: string;
+    cwd: string;
+    profileId?: string | undefined;
+    signal?: AbortSignal | undefined;
+  }): Promise<SessionRecord<OctosUiClient>>;
+  /** Look up an already-retained SessionRecord by sessionId under the current authority. */
+  getRecord(sessionId: string): SessionRecord<OctosUiClient> | null;
+  /** Subscribe to SessionRecordManager and pooled-transport updates. */
+  subscribe(listener: () => void): () => void;
+  /** Evict one background SessionRecord cleanly without touching the pooled socket or selected Session. */
+  evictSession(record: SessionRecord<OctosUiClient>): void;
+  /** Current pooled transport status (`connected`, `reconnecting`, `disconnected`, etc.). */
+  connectionStatus(): ConnectionStatus;
+  /** Current authenticated scope tuple for isolating persisted Studio drafts. */
+  scopeIdentity(): {
+    endpoint: string;
+    profileId: string;
+    authorityEpoch: number;
+  };
+}
+
+export interface PromptSubmissionOptions {
+  queueOnly?: boolean;
+  expectedSteerTurn?: string;
+  onCompleted?: PromptTurn["onCompleted"];
+}
+
 export interface OctosSessionRuntime {
   connection: {
     status: ConnectionStatus;
@@ -229,15 +272,15 @@ export interface OctosSessionRuntime {
     continueWithoutTurn: () => void;
     interruptible: boolean;
     interruptingTurnId: string | null;
-    enqueuePrompt: (
-      text: string,
-      queueOnly?: boolean,
-      expectedSteerTurn?: string,
-    ) => boolean;
+    enqueuePrompt: (text: string, options?: PromptSubmissionOptions) => boolean;
     redoRequest: (text: string, media: readonly TurnMedia[]) => boolean;
     canSendPendingNow: boolean;
     sendPendingNow: () => Promise<void>;
     cancelQueuedPrompt: (turnId: string) => boolean;
+    canSteerQueued: (turn: PromptTurn) => boolean;
+    steerQueued: (turnId: string, expectedTurnId: string) => boolean;
+    canFollowUpQueued: (turn: PromptTurn) => boolean;
+    followUpQueued: (turnId: string, expectedTurnId: string) => boolean;
     steeringEnabled: boolean;
     steerUnknown: boolean;
     retrySteerDelivery: () => void;
@@ -265,6 +308,7 @@ export interface OctosSessionRuntime {
     respondApproval: (
       decision: ApprovalDecision,
       scope: ApprovalScope,
+      scopeOverride?: string,
     ) => Promise<void>;
     respondQuestion: (answers: UserQuestionAnswer[]) => Promise<void>;
   };
@@ -367,6 +411,8 @@ export interface OctosSessionRuntime {
    */
   protocol: {
     client: OctosUiClient | null;
+    /** Local editor state follows the selected session across transport reconnects. */
+    sessionScopeKey: string | undefined;
     authorityKey: string;
     sessionId: string;
     profileId: string;
@@ -374,6 +420,7 @@ export interface OctosSessionRuntime {
     currentTurnId(): string | null;
     claimConnectorRequest(turnId: string, id: string): boolean;
     refreshCapabilities(): Promise<void>;
+    rehydrateActiveSession(): Promise<void>;
     historyBinding(
       applyPrefill?: HistoryBindingOptions["applyPrefill"],
       onForkOpened?: HistoryBindingOptions["onForkOpened"],
@@ -381,6 +428,8 @@ export interface OctosSessionRuntime {
     reviewBinding(): Promise<NativeReviewBinding>;
     resumeBinding(): Promise<ResumeBinding>;
     selectResumed(record: SessionRecord<OctosUiClient>): boolean;
+    /** Shared SessionRecordManager host for non-selected Studio Agent sessions. */
+    backgroundSessions: ManagedBackgroundSessionHost;
   };
 }
 
@@ -429,14 +478,20 @@ function noopCancelPendingNavigation(): void {}
 
 export function useOctosSession({
   twoModes = false,
-}: { twoModes?: boolean } = {}): OctosSessionRuntime {
+  getNotebookGrounding,
+}: {
+  twoModes?: boolean;
+  getNotebookGrounding?: (sessionId: string) => NotebookTurnSelection | null;
+} = {}): OctosSessionRuntime {
+  const notebookGroundingRef = useRef(getNotebookGrounding);
+  notebookGroundingRef.current = getNotebookGrounding;
   const runtimeEventSinkRef = useRef<
     (event: ActiveSessionRuntimeEvent<OctosUiClient>) => void
   >(() => undefined);
   const serverConnection = useServerConnection({
     loadClientFactory: async () => {
       const { DEFAULT_UI_FEATURES, OctosUiClient } =
-        await import("@octos-org/octoscode-client/transport");
+        await import("@octos-org/octospace-client/transport");
       // Core reports only the features a connection asks for, so the
       // two-modes flag also asks for the work mode and a folder per chat.
       // Without the flag the request list stays the client default.
@@ -575,6 +630,8 @@ export function useOctosSession({
       isSessionRetired: (sessionId) =>
         deletionFenceRef.current.isRetired(sessionId),
       controllerDependencies: (scope, recordClient) => ({
+        notebookGrounding: () =>
+          notebookGroundingRef.current?.(scope.sessionId) ?? null,
         onTurnSent: (turnId) => {
           const record = recordManagerRef.current?.get(scope);
           const identity = tabIdentity(scope.authorityEpoch);
@@ -615,6 +672,52 @@ export function useOctosSession({
               CORE_UI_FEATURES.TURN_STEER_DROPPED_V1,
             )
           );
+        },
+        canSteerActiveOnly: () =>
+          supportsFeature(
+            recordManagerRef.current?.get(scope)?.runtime.currentAuthority()
+              ?.capabilities,
+            TURN_STEER_ACTIVE_ONLY,
+          ),
+        canFollowUp: () => {
+          const caps = recordManagerRef.current
+            ?.get(scope)
+            ?.runtime.currentAuthority()?.capabilities;
+          return (
+            supportsTurnFollowUp(caps) &&
+            supportsMethod(caps, TURN_QUEUE_METHODS.FOLLOW_UP) &&
+            supportsFeature(caps, CORE_UI_FEATURES.TURN_STEER_DROPPED_V1)
+          );
+        },
+        followUp: async (request) => {
+          const record = recordManagerRef.current?.get(scope);
+          const authority = record?.runtime.currentAuthority();
+          if (
+            !record ||
+            !authority ||
+            record.closed ||
+            !record.runtime.isCurrent(authority) ||
+            authority.client !== request.client ||
+            !request.isCurrent()
+          ) {
+            throw new Error("Follow-up authority changed before dispatch.");
+          }
+          const commands = await authority.client.collabCommands();
+          if (
+            recordManagerRef.current?.get(scope) !== record ||
+            !record.runtime.isCurrent(authority) ||
+            activeRuntime.currentAuthority()?.client !== request.client ||
+            !request.isCurrent()
+          ) {
+            throw new Error("Follow-up authority changed before dispatch.");
+          }
+          request.markSent();
+          return commands.turnFollowUp({
+            session_id: scope.sessionId,
+            expected_turn_id: request.expectedTurnId,
+            require_active: true,
+            text: request.text,
+          });
         },
         steer: async (request) => {
           const record = recordManagerRef.current?.get(scope);
@@ -792,6 +895,8 @@ export function useOctosSession({
   // Capture the rendered owner. Interaction callbacks and draft edits must not
   // look up a newly selected Session after the user's original click.
   const viewRecord = recordManager.selected();
+  const sessionScopeKey =
+    viewRecord && sessionRuntimeScopeKey(viewRecord.scope);
   const viewAuthority = viewRecord?.runtime.currentAuthority();
   const viewEpoch = authEpochRef.current;
   const viewDraft = viewRecord ? composerDrafts.get(viewRecord) : null;
@@ -811,6 +916,11 @@ export function useOctosSession({
     viewRecord.payload &&
     viewRecord.runtime.isSuspended(),
   );
+  // A detached record keeps its own cursor, but it cannot see a failed
+  // handshake or schedule retries. Those belong to the shared transport.
+  const transport = viewSuspended
+    ? serverConnection.snapshot
+    : connectionSnapshot;
   const interactionLedger = viewRecord?.interactions ?? null;
   const interactionSnapshot = useSyncExternalStore(
     interactionLedger?.subscribe ?? subscribeNone,
@@ -875,8 +985,11 @@ export function useOctosSession({
     ),
     enqueuePrompt: (
       text: string,
-      queueOnly = false,
-      expectedSteerTurn?: string,
+      {
+        queueOnly,
+        expectedSteerTurn,
+        onCompleted,
+      }: PromptSubmissionOptions = {},
     ) => {
       // A confirmation can outlive the turn shown on the composer button.
       if (
@@ -887,7 +1000,7 @@ export function useOctosSession({
       )
         return false;
       return viewRecord
-        ? composerDrafts.enqueue(viewRecord, text, queueOnly)
+        ? composerDrafts.enqueue(viewRecord, text, queueOnly, onCompleted)
         : false;
     },
     redoRequest: (text: string, media: readonly TurnMedia[]) =>
@@ -1065,11 +1178,18 @@ export function useOctosSession({
 
   // Publish the persistent background records (every non-selected Session)
   // with their own live queue state — a terminal event advances a background
-  // FIFO while another Session is selected.
+  // FIFO while another Session is selected. Internal Studio agent records
+  // stay managed by `recordManager` (for reconnect recovery, binding, and
+  // cancellation) while remaining hidden from the main chat sidebar.
   function publishBackgroundTurns(): void {
     const background = recordManager
       .records()
-      .filter((record) => !record.selected && record.payload !== null);
+      .filter(
+        (record) =>
+          !record.selected &&
+          record.payload !== null &&
+          !isStudioAgentSessionId(record.scope.sessionId),
+      );
     const attention: BackgroundTurnSnapshot[] = [];
     const snapshots: BackgroundSessionSnapshot[] = background.map((record) => {
       const queue = record.controller.queueSnapshot();
@@ -1248,6 +1368,10 @@ export function useOctosSession({
     }
     if (event.type === "authenticated") {
       configureCodingSurfaces(event.authority.capabilities);
+      // The slim profile is accessible as soon as the user signs in.
+      if (event.authority.client.isSlim && !currentSessionId()) {
+        void modelController.refresh(event.authority.client);
+      }
       setLaunch(EMPTY_LAUNCH_RUNTIME);
       markTransitioning(false);
       // The pool reconnected its one socket. Freeze every persistent record and
@@ -1667,7 +1791,13 @@ export function useOctosSession({
     codingSafetyController.configureCapabilities(capabilities);
     setPlanState((current) => ({
       ...current,
-      available: supportsMethod(capabilities, CORE_UI_METHODS.PLAN_UPDATED),
+      available:
+        supportsMethod(capabilities, CORE_UI_METHODS.PLAN_UPDATED) ||
+        Boolean(
+          capabilities?.supported_notifications.includes(
+            CORE_UI_METHODS.PLAN_UPDATED,
+          ),
+        ),
     }));
     workspaceController.configureCapabilities(capabilities);
     modelController.configureCapabilities(capabilities);
@@ -1921,7 +2051,10 @@ export function useOctosSession({
       resetPlan();
       modelController.reset();
       const capabilities = activeRuntime.currentAuthority()?.capabilities;
-      if (capabilities) configureCodingSurfaces(capabilities);
+      if (capabilities) {
+        configureCodingSurfaces(capabilities);
+        if (currentClient()?.isSlim) void modelController.refresh();
+      }
     }
     publishBackgroundTurns();
   };
@@ -2009,6 +2142,102 @@ export function useOctosSession({
     );
   }
 
+  const activeProfileIdRef = useRef(activeProfileId);
+  activeProfileIdRef.current = activeProfileId;
+  const backgroundSessions = useMemo<ManagedBackgroundSessionHost>(
+    () => ({
+      openSession: async ({ sessionId, cwd, profileId, signal }) => {
+        const authority = activeRuntime.currentAuthority();
+        const client = authority?.client ?? null;
+        if (!authority || !client || client.status !== "connected") {
+          throw new Error("The server connection is not ready.");
+        }
+        const resolvedProfileId =
+          profileId?.trim() ||
+          activeProfileIdRef.current().trim() ||
+          authority.config.profileId.trim();
+        const resolvedCwd = cwd.trim() || authority.config.cwd.trim();
+        const existing = recordManager
+          .records()
+          .find(
+            (record) =>
+              !record.closed &&
+              record.scope.sessionId === sessionId &&
+              record.scope.endpoint === authority.config.endpoint &&
+              record.scope.authorityEpoch === authEpochRef.current &&
+              (!resolvedCwd || record.scope.workspaceRoot === resolvedCwd) &&
+              (!resolvedProfileId ||
+                record.scope.profileId === resolvedProfileId),
+          );
+        if (
+          existing &&
+          existing.runtime.currentAuthority()?.client === client &&
+          existing.runtime.getSnapshot().phase === "ready"
+        ) {
+          return existing;
+        }
+        const abort = new AbortController();
+        const onAbort = () => abort.abort();
+        signal?.addEventListener("abort", onAbort, { once: true });
+        try {
+          return await recordManager.openOnRecord(
+            {
+              ...authority.config,
+              sessionId,
+              profileId: resolvedProfileId,
+              cwd: resolvedCwd,
+            },
+            client,
+            signal ?? abort.signal,
+          );
+        } finally {
+          signal?.removeEventListener("abort", onAbort);
+        }
+      },
+      getRecord: (sessionId) => {
+        const authority = activeRuntime.currentAuthority();
+        if (!authority) return null;
+        return (
+          recordManager
+            .records()
+            .find(
+              (record) =>
+                !record.closed &&
+                record.scope.sessionId === sessionId &&
+                record.scope.endpoint === authority.config.endpoint &&
+                record.scope.authorityEpoch === authEpochRef.current,
+            ) ?? null
+        );
+      },
+      subscribe: (listener) => {
+        const unsubRecords = recordManager.subscribe(listener);
+        const unsubRuntime = activeRuntime.subscribe(listener);
+        return () => {
+          unsubRecords();
+          unsubRuntime();
+        };
+      },
+      evictSession: (record) => {
+        if (recordManager.get(record.scope) === record) {
+          recordManager.evict(record.scope);
+        }
+      },
+      connectionStatus: () => activeRuntime.getSnapshot().status,
+      scopeIdentity: () => {
+        const authority = activeRuntime.currentAuthority();
+        return {
+          endpoint: authority?.config.endpoint ?? "",
+          profileId:
+            activeProfileIdRef.current().trim() ||
+            authority?.config.profileId.trim() ||
+            "",
+          authorityEpoch: authEpochRef.current,
+        };
+      },
+    }),
+    [activeRuntime, recordManager],
+  );
+
   const openingConfig = transitioning
     ? launchTransitionRef.current.current()?.config
     : null;
@@ -2017,16 +2246,24 @@ export function useOctosSession({
     connection: {
       status: connectionSnapshot.status,
       closed: viewRecord?.closed ?? false,
-      error: connectionSnapshot.error,
+      error: transport.error,
       opened:
         connectionSnapshot.session?.opened ??
         (viewRecord?.closed || viewSuspended
           ? (viewRecord?.payload?.opened ?? null)
           : null),
       recovery: viewSuspended
-        ? { ...connectionSnapshot.recovery, phase: "reconnecting" }
+        ? {
+            ...connectionSnapshot.recovery,
+            ...transport.recovery,
+            sessionId: connectionSnapshot.recovery.sessionId,
+            phase:
+              transport.phase === "authenticated"
+                ? "hydrating"
+                : "reconnecting",
+          }
         : connectionSnapshot.recovery,
-      diagnostics: connectionSnapshot.diagnostics,
+      diagnostics: transport.diagnostics,
       capabilities:
         connectionSnapshot.session?.capabilities ??
         connectionSnapshot.serverCapabilities,
@@ -2079,6 +2316,22 @@ export function useOctosSession({
           ? viewRecord.controller.sendPendingNow()
           : Promise.resolve(),
       cancelQueuedPrompt: turnController.cancelQueuedPrompt,
+      canSteerQueued: (turn) =>
+        viewRecord?.controller.canSteerQueued(turn) ?? false,
+      steerQueued: (turnId, expectedTurnId) =>
+        viewRecord &&
+        !viewRecord.closed &&
+        recordManager.get(viewRecord.scope) === viewRecord
+          ? viewRecord.controller.steerQueued(turnId, expectedTurnId)
+          : false,
+      canFollowUpQueued: (turn) =>
+        viewRecord?.controller.canFollowUpQueued(turn) ?? false,
+      followUpQueued: (turnId, expectedTurnId) =>
+        viewRecord &&
+        !viewRecord.closed &&
+        recordManager.get(viewRecord.scope) === viewRecord
+          ? viewRecord.controller.followUpQueued(turnId, expectedTurnId)
+          : false,
       steeringEnabled: viewRecord?.controller.steeringEnabled() ?? false,
       steerUnknown: viewRecord?.controller.steerUnknown() ?? false,
       retrySteerDelivery: () => {
@@ -2129,11 +2382,15 @@ export function useOctosSession({
     },
     interactions: {
       ...interactionSnapshot,
-      respondApproval: (decision, scope) =>
+      respondApproval: (decision, scope, scopeOverride) =>
         interactionLedger?.getSnapshot().approval ===
         interactionSnapshot.approval
-          ? (interactionLedger?.respondApproval(decision, scope) ??
-            Promise.resolve())
+          ? (interactionLedger?.respondApproval(
+              decision,
+              scope,
+              undefined,
+              scopeOverride,
+            ) ?? Promise.resolve())
           : Promise.resolve(),
       respondQuestion: (answers) =>
         interactionLedger?.getSnapshot().question ===
@@ -2210,10 +2467,11 @@ export function useOctosSession({
     },
     protocol: {
       client: currentClient(),
+      sessionScopeKey: sessionScopeKey ?? undefined,
       authorityKey: (() => {
         const authority = currentAuthority();
-        return viewRecord
-          ? `${authority?.generation ?? 0}:${sessionRuntimeScopeKey(viewRecord.scope)}`
+        return sessionScopeKey
+          ? `${authority?.generation ?? 0}:${sessionScopeKey}`
           : `${authEpochRef.current}:${authority?.generation ?? 0}:${authority?.sessionId ?? ""}:${authority?.profileId ?? ""}`;
       })(),
       sessionId: currentSessionId(),
@@ -2226,6 +2484,20 @@ export function useOctosSession({
             authority.client,
             authority.sessionId,
           );
+      },
+      rehydrateActiveSession: async () => {
+        const authority = viewRecord?.runtime.currentAuthority();
+        const engine = viewRecord ? recordManager.engineFor(viewRecord) : null;
+        if (!viewRecord || !authority || !engine || !isViewCurrent()) return;
+        const lease = engine.acquireHistoryMutation(viewRecord, authority, {
+          workspaceWide: false,
+        });
+        if (!lease) return;
+        try {
+          await engine.rehydrateRecord(viewRecord, authority, lease);
+        } finally {
+          lease.release();
+        }
       },
       currentTurnId: () =>
         isViewCurrent()
@@ -2321,6 +2593,7 @@ export function useOctosSession({
           record: viewRecord,
         });
       },
+      backgroundSessions,
     },
   };
 }

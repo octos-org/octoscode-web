@@ -1,7 +1,7 @@
 import type {
   McpConnectorMutation,
   RuntimeMcpServer,
-} from "@octos-org/octoscode-client/inventory";
+} from "@octos-org/octospace-client/inventory";
 
 /**
  * A connector the server has saved but does not list yet. mcp/status/list only

@@ -22,7 +22,7 @@ import { usePreferences } from "./preferences.tsx";
 import { useUiText, type UiText } from "./ui-text.tsx";
 import styles from "./PreferencesTransfer.module.css";
 
-const EXPORT_FILENAME = "octoscode-preferences.json";
+const EXPORT_FILENAME = "octospace-preferences.json";
 
 export interface PreferencesTransferProps {
   readonly appearance?: ThemePreference;

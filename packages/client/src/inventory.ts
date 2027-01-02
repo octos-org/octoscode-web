@@ -8,10 +8,12 @@ import type { UiProtocolCapabilities } from "./types.ts";
 import {
   APPUI_INVENTORY_METHODS,
   MCP_CONNECTOR_METHODS,
+  MCP_CONNECTOR_TEST_METHOD,
   MCP_CHAT_ACCESS,
   MCP_CHAT_FORGET,
   MCP_CHAT_CONSENT_FEATURE,
   MCP_OAUTH_METHODS,
+  MCP_OAUTH_EXTENDED_METHODS,
 } from "./inventory-methods.ts";
 
 export interface RuntimeTool {
@@ -42,6 +44,7 @@ export interface RuntimeMcpServer {
   id: string;
   displayName?: string;
   transport?: string;
+  url?: string;
   status: string;
   enabled: boolean;
   authorization?: string;
@@ -50,6 +53,13 @@ export interface RuntimeMcpServer {
    * servers, which say nothing about whether a connector signs in.
    */
   oauth?: boolean;
+  /** Canonical OAuth provider family inferred by the server (e.g. `google`, `github`, `feishu`). */
+  oauthProvider?: string;
+  /**
+   * Server-side OAuth readiness mode:
+   * `broker` | `device_code` | `provider` | `env` | `custom_client` | `dcr` | `needs_client_id`.
+   */
+  oauthReadyMode?: string;
   toolCount: number;
   tools: string[];
   error?: string;
@@ -93,6 +103,24 @@ export interface RuntimeMcp {
 export interface McpConnectorPatch {
   name?: string;
   url?: string;
+  headers?: Record<string, string>;
+  clearHeaders?: boolean;
+}
+export interface McpConnectorTestRequest {
+  connectorId?: string;
+  url?: string;
+  headers?: Record<string, string>;
+  clearHeaders?: boolean;
+}
+export interface McpConnectorTestResult {
+  ok: boolean;
+  state: "connected" | "auth_required" | "error";
+  latencyMs: number;
+  toolCount: number;
+  tools: string[];
+  oauth?: boolean;
+  authorization?: string;
+  error?: string;
 }
 /** A connector as the server saved it, which may not be what it is running. */
 export interface McpConnectorSaved {
@@ -136,9 +164,33 @@ export interface McpOAuthStart {
    * `web_origin`: the provider sends the person back to this web app.
    * `manual_callback_url`: back to an address nothing answers on, which the
    * person copies into the page.
+   * `device_code`: RFC 8628 Device Flow; poll `mcp/oauth/device/poll`.
    */
   completion: string;
   expiresAt?: string;
+  userCode?: string;
+  verificationUri?: string;
+  verificationUriComplete?: string;
+  pollIntervalSecs?: number;
+  expiresInSecs?: number;
+}
+
+export interface McpOAuthDevicePollResult {
+  completed: boolean;
+  pending: boolean;
+  pollIntervalSecs?: number;
+  mutation?: McpConnectorMutation;
+}
+
+export interface McpOAuthProviderSummary {
+  provider: string;
+  clientIdMasked: string;
+  hasClientSecret: boolean;
+}
+
+export interface McpOAuthProviderListResult {
+  providers: McpOAuthProviderSummary[];
+  brokerEnabled: boolean;
 }
 
 const text = (value: unknown): value is string =>
@@ -150,6 +202,22 @@ const count = (value: unknown): value is number =>
 const nullableText = (value: unknown) => value == null || text(value);
 const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length <= 10000 && value.every(text);
+
+function sanitizeHeaders(
+  headers: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!headers) return undefined;
+  const out: Record<string, string> = {};
+  let hasAny = false;
+  for (const [rawKey, rawVal] of Object.entries(headers)) {
+    const key = rawKey.trim();
+    const val = rawVal.trim();
+    if (!key || !val) continue;
+    out[key] = val;
+    hasAny = true;
+  }
+  return hasAny ? out : undefined;
+}
 
 /** Only projected status fields enter the UI; arbitrary config/secret fields are discarded. */
 export function parseRuntimeTools(
@@ -267,6 +335,8 @@ export function parseRuntimeMcp(
     for (const row of value.connectors) {
       if (!isRecord(row) || !isRecord(row.connector)) continue;
       const c = row.connector;
+      if (profileId && nonempty(c.profile_id) && c.profile_id !== profileId)
+        return null;
       if (!nonempty(c.id)) continue;
       const enabled = c.enabled !== false;
       const rawState = text(row.state)
@@ -301,10 +371,25 @@ export function parseRuntimeMcp(
           : text(c.transport)
             ? c.transport
             : undefined;
+      const url =
+        isRecord(c.transport) && text(c.transport.url)
+          ? c.transport.url
+          : undefined;
       servers.push({
         id: c.id,
         ...(nonempty(c.name) ? { displayName: c.name } : {}),
         ...(transport ? { transport } : {}),
+        ...(url ? { url } : {}),
+        ...(typeof row.oauth === "boolean" ? { oauth: row.oauth } : {}),
+        ...(text(row.authorization)
+          ? { authorization: row.authorization }
+          : {}),
+        ...(text(row.oauth_provider)
+          ? { oauthProvider: row.oauth_provider }
+          : {}),
+        ...(text(row.oauth_ready_mode)
+          ? { oauthReadyMode: row.oauth_ready_mode }
+          : {}),
         status,
         enabled,
         toolCount: toolNames.length,
@@ -368,6 +453,12 @@ export function parseRuntimeMcp(
       ...(text(row.transport) ? { transport: row.transport } : {}),
       ...(text(row.authorization) ? { authorization: row.authorization } : {}),
       ...(typeof row.oauth === "boolean" ? { oauth: row.oauth } : {}),
+      ...(text(row.oauth_provider)
+        ? { oauthProvider: row.oauth_provider }
+        : {}),
+      ...(text(row.oauth_ready_mode)
+        ? { oauthReadyMode: row.oauth_ready_mode }
+        : {}),
       ...(text(row.error) ? { error: row.error } : {}),
     });
   }
@@ -477,17 +568,33 @@ export function parseMcpOAuthStart(value: unknown): McpOAuthStart | null {
     !isRecord(value) ||
     !nonempty(value.flow_id) ||
     !nonempty(value.authorization_url) ||
-    !nonempty(value.redirect_uri) ||
     !nonempty(value.completion) ||
     !webPage(value.authorization_url)
   )
     return null;
+  const isDeviceCode = value.completion === "device_code";
+  const redirectUri = text(value.redirect_uri) ? value.redirect_uri : "";
+  if (!isDeviceCode && !nonempty(redirectUri)) return null;
   return {
     flowId: value.flow_id,
     authorizationUrl: value.authorization_url,
-    redirectUri: value.redirect_uri,
+    redirectUri,
     completion: value.completion,
     ...(nonempty(value.expires_at) ? { expiresAt: value.expires_at } : {}),
+    ...(nonempty(value.user_code) ? { userCode: value.user_code } : {}),
+    ...(nonempty(value.verification_uri) && webPage(value.verification_uri)
+      ? { verificationUri: value.verification_uri }
+      : {}),
+    ...(nonempty(value.verification_uri_complete) &&
+    webPage(value.verification_uri_complete)
+      ? { verificationUriComplete: value.verification_uri_complete }
+      : {}),
+    ...(count(value.poll_interval_secs)
+      ? { pollIntervalSecs: value.poll_interval_secs }
+      : {}),
+    ...(count(value.expires_in_secs)
+      ? { expiresInSecs: value.expires_in_secs }
+      : {}),
   };
 }
 
@@ -565,6 +672,56 @@ export function supportsMcpConnectorManagement(
   );
 }
 
+export function supportsMcpConnectorTest(
+  capabilities: UiProtocolCapabilities | undefined,
+): boolean {
+  return supportsMethod(capabilities, MCP_CONNECTOR_TEST_METHOD);
+}
+
+function parseMcpConnectorTestResult(
+  value: unknown,
+): McpConnectorTestResult | null {
+  if (!isRecord(value) || typeof value.ok !== "boolean") return null;
+  const rawState = value.state;
+  const state: McpConnectorTestResult["state"] =
+    rawState === "connected" ||
+    rawState === "auth_required" ||
+    rawState === "error"
+      ? rawState
+      : value.ok
+        ? "connected"
+        : "error";
+  const rawTools = Array.isArray(value.tools) ? value.tools : [];
+  const tools: string[] = [];
+  for (const item of rawTools) {
+    if (typeof item === "string" && item.trim()) {
+      tools.push(item.trim());
+    } else if (isRecord(item) && typeof item.name === "string" && item.name.trim()) {
+      tools.push(item.name.trim());
+    }
+  }
+  const latencyMs =
+    typeof value.latency_ms === "number" && Number.isFinite(value.latency_ms)
+      ? Math.max(0, Math.round(value.latency_ms))
+      : 0;
+  const toolCount =
+    typeof value.tool_count === "number" && Number.isSafeInteger(value.tool_count)
+      ? Math.max(0, value.tool_count)
+      : tools.length;
+  return {
+    ok: value.ok,
+    state,
+    latencyMs,
+    toolCount,
+    tools,
+    ...(typeof value.oauth === "boolean" ? { oauth: value.oauth } : {}),
+    ...(nonempty(value.authorization)
+      ? { authorization: value.authorization }
+      : {}),
+    ...(nonempty(value.error) ? { error: value.error } : {}),
+  };
+}
+
 export function createInventoryCommands(
   client: { request(method: string, params: unknown): Promise<unknown> },
   sessionId: string,
@@ -576,6 +733,8 @@ export function createInventoryCommands(
   function available(method: string) {
     if (!supportsMethod(capabilities, method))
       throw new Error(`${method} is not advertised by this server`);
+    // Only the slim profile inventory is readable before session/open.
+    if (slim && !sessionId && method === APPUI_INVENTORY_METHODS.MCP) return;
     if (!sessionId || !profileId)
       throw new Error("A confirmed session and profile are required");
   }
@@ -590,8 +749,8 @@ export function createInventoryCommands(
   async function mcp(): Promise<RuntimeMcp> {
     available(APPUI_INVENTORY_METHODS.MCP);
     const value = await client.request(APPUI_INVENTORY_METHODS.MCP, {
-      session_id: sessionId,
-      profile_id: profileId,
+      ...(sessionId && { session_id: sessionId }),
+      ...(profileId && { profile_id: profileId }),
       include_disabled: true,
     });
     const result = parseRuntimeMcp(value, sessionId, profileId);
@@ -660,16 +819,31 @@ export function createInventoryCommands(
     async createHttpConnector(
       name: string,
       url: string,
+      headers?: Record<string, string>,
     ): Promise<McpConnectorMutation> {
       if (!nonempty(name) || !nonempty(url))
         throw new Error("A connector name and URL are required");
+      const cleanHeaders = sanitizeHeaders(headers);
       return manage(
         MCP_CONNECTOR_METHODS.CREATE,
         slim
-          ? { profile_id: profileId, name, transport: { type: "http", url } }
+          ? {
+              profile_id: profileId,
+              name,
+              transport: {
+                type: "http",
+                url,
+                ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+              },
+            }
           : {
               session_id: sessionId,
-              connector: { transport: "http", name, url },
+              connector: {
+                transport: "http",
+                name,
+                url,
+                ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+              },
             },
       );
     },
@@ -693,6 +867,7 @@ export function createInventoryCommands(
       connectorId: string,
       patch: McpConnectorPatch,
     ): Promise<McpConnectorMutation> {
+      const cleanHeaders = sanitizeHeaders(patch.headers);
       if (
         !nonempty(connectorId) ||
         !isRecord(patch) ||
@@ -701,17 +876,26 @@ export function createInventoryCommands(
       )
         throw new Error("A valid connector id and patch are required");
       const name = patch.name === undefined ? {} : { name: patch.name };
+      const hasTransportUpdate =
+        patch.url !== undefined ||
+        cleanHeaders !== undefined ||
+        patch.clearHeaders === true;
       return manage(
         MCP_CONNECTOR_METHODS.UPDATE,
         slim
           ? {
               id: connectorId,
               ...name,
-              // Never echo redacted headers from `mcp/status/list`; the server
-              // preserves decrypted headers on same-origin URL updates.
-              ...(patch.url === undefined
-                ? {}
-                : { transport: { type: "http", url: patch.url } }),
+              ...(hasTransportUpdate && patch.url !== undefined
+                ? {
+                    transport: {
+                      type: "http",
+                      url: patch.url,
+                      ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+                    },
+                  }
+                : {}),
+              ...(patch.clearHeaders ? { clear_headers: true } : {}),
             }
           : {
               session_id: sessionId,
@@ -719,6 +903,8 @@ export function createInventoryCommands(
               patch: {
                 ...name,
                 ...(patch.url === undefined ? {} : { url: patch.url }),
+                ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+                ...(patch.clearHeaders ? { clear_headers: true } : {}),
               },
             },
       );
@@ -744,10 +930,77 @@ export function createInventoryCommands(
       if (!nonempty(connectorId)) throw new Error("A connector id is required");
       return manage(MCP_CONNECTOR_METHODS.RECONNECT, target(connectorId));
     },
+    async testConnector(
+      request: McpConnectorTestRequest,
+    ): Promise<McpConnectorTestResult> {
+      const id = nonempty(request.connectorId) ? request.connectorId : undefined;
+      const url = nonempty(request.url) ? request.url : undefined;
+      const cleanHeaders = sanitizeHeaders(request.headers);
+      if (!id && !url)
+        throw new Error("A connector id or HTTP URL is required to test");
+      if (supportsMethod(capabilities, MCP_CONNECTOR_TEST_METHOD)) {
+        managementAvailable(MCP_CONNECTOR_TEST_METHOD);
+        const raw = await client.request(MCP_CONNECTOR_TEST_METHOD, {
+          ...(id ? { id } : {}),
+          ...(url
+            ? {
+                transport: {
+                  type: "http",
+                  url,
+                  ...(cleanHeaders ? { headers: cleanHeaders } : {}),
+                },
+              }
+            : {}),
+          ...(request.clearHeaders ? { clear_headers: true } : {}),
+        });
+        const parsed = parseMcpConnectorTestResult(raw);
+        if (!parsed) throw new Error("Invalid connector test result");
+        return parsed;
+      }
+      if (!id)
+        throw new Error(
+          `${MCP_CONNECTOR_TEST_METHOD} is not advertised by this server`,
+        );
+      // Graceful fallback for older servers without mcp/connector/test: time a reconnect probe.
+      const started = Date.now();
+      await manage(MCP_CONNECTOR_METHODS.RECONNECT, target(id));
+      const latencyMs = Math.max(0, Date.now() - started);
+      const status = await mcp();
+      const row = status.servers.find((s) => s.id === id);
+      if (!row) {
+        return {
+          ok: false,
+          state: "error",
+          latencyMs,
+          toolCount: 0,
+          tools: [],
+          error: "Connector not found after reconnect",
+        };
+      }
+      const authRequired =
+        row.authorization === "required" ||
+        (row.oauth === true && row.status !== "connected");
+      return {
+        ok: row.status === "connected",
+        state:
+          row.status === "connected"
+            ? "connected"
+            : authRequired
+              ? "auth_required"
+              : "error",
+        latencyMs,
+        toolCount: row.toolCount,
+        tools: row.tools,
+        ...(row.oauth !== undefined ? { oauth: row.oauth } : {}),
+        ...(row.authorization ? { authorization: row.authorization } : {}),
+        ...(row.error ? { error: row.error } : {}),
+      };
+    },
     /** Without a return address the server falls back to a pasted callback. */
     async startOAuth(
       connectorId: string,
       redirectUri?: string,
+      credentials?: { clientId?: string; clientSecret?: string },
     ): Promise<McpOAuthStart> {
       if (
         !nonempty(connectorId) ||
@@ -755,11 +1008,15 @@ export function createInventoryCommands(
       )
         throw new Error("A connector id is required");
       managementAvailable(MCP_OAUTH_METHODS.START);
+      const clientId = credentials?.clientId?.trim();
+      const clientSecret = credentials?.clientSecret?.trim();
       const result = parseMcpOAuthStart(
         await client.request(MCP_OAUTH_METHODS.START, {
           session_id: sessionId,
           connector_id: connectorId,
           ...(redirectUri === undefined ? {} : { redirect_uri: redirectUri }),
+          ...(clientId ? { client_id: clientId } : {}),
+          ...(clientSecret ? { client_secret: clientSecret } : {}),
         }),
       );
       if (!result) throw new Error("Invalid OAuth start result");
@@ -791,6 +1048,104 @@ export function createInventoryCommands(
         session_id: sessionId,
         connector_id: connectorId,
       });
+    },
+    async pollDeviceOAuth(flowId: string): Promise<McpOAuthDevicePollResult> {
+      if (!nonempty(flowId)) throw new Error("A sign-in is required");
+      managementAvailable(MCP_OAUTH_EXTENDED_METHODS.DEVICE_POLL);
+      const raw = await client.request(MCP_OAUTH_EXTENDED_METHODS.DEVICE_POLL, {
+        session_id: sessionId,
+        flow_id: flowId,
+      });
+      if (!isRecord(raw))
+        return { completed: false, pending: true, pollIntervalSecs: 5 };
+      const completed = raw.completed === true;
+      const pending = raw.pending === true || !completed;
+      return {
+        completed,
+        pending,
+        ...(count(raw.poll_interval_secs)
+          ? { pollIntervalSecs: raw.poll_interval_secs }
+          : {}),
+        ...(completed ? { mutation: parseMcpConnectorMutation(raw) } : {}),
+      };
+    },
+    async listOAuthProviders(): Promise<McpOAuthProviderListResult> {
+      managementAvailable(MCP_OAUTH_EXTENDED_METHODS.PROVIDER_LIST);
+      const raw = await client.request(
+        MCP_OAUTH_EXTENDED_METHODS.PROVIDER_LIST,
+        {},
+      );
+      const providers: McpOAuthProviderSummary[] = [];
+      if (isRecord(raw) && Array.isArray(raw.providers)) {
+        for (const item of raw.providers) {
+          if (!isRecord(item) || !nonempty(item.provider)) continue;
+          providers.push({
+            provider: item.provider,
+            clientIdMasked: text(item.client_id_hint)
+              ? item.client_id_hint
+              : text(item.client_id_masked)
+                ? item.client_id_masked
+                : "",
+            hasClientSecret:
+              item.has_secret === true || item.has_client_secret === true,
+          });
+        }
+      }
+      return {
+        providers,
+        brokerEnabled: isRecord(raw) && raw.broker_enabled === true,
+      };
+    },
+    async setOAuthProvider(params: {
+      provider: string;
+      clientId?: string;
+      clientSecret?: string;
+      credentialsJson?: string;
+    }): Promise<McpOAuthProviderSummary[]> {
+      if (!nonempty(params.provider))
+        throw new Error("An OAuth provider is required");
+      managementAvailable(MCP_OAUTH_EXTENDED_METHODS.PROVIDER_SET);
+      const raw = await client.request(
+        MCP_OAUTH_EXTENDED_METHODS.PROVIDER_SET,
+        {
+          provider: params.provider,
+          ...(params.clientId?.trim()
+            ? { client_id: params.clientId.trim() }
+            : {}),
+          ...(params.clientSecret?.trim()
+            ? { client_secret: params.clientSecret.trim() }
+            : {}),
+          ...(params.credentialsJson?.trim()
+            ? { credentials_json: params.credentialsJson.trim() }
+            : {}),
+        },
+      );
+      const providers: McpOAuthProviderSummary[] = [];
+      if (isRecord(raw) && Array.isArray(raw.providers)) {
+        for (const item of raw.providers) {
+          if (!isRecord(item) || !nonempty(item.provider)) continue;
+          providers.push({
+            provider: item.provider,
+            clientIdMasked: text(item.client_id_hint)
+              ? item.client_id_hint
+              : text(item.client_id_masked)
+                ? item.client_id_masked
+                : "",
+            hasClientSecret:
+              item.has_secret === true || item.has_client_secret === true,
+          });
+        }
+      }
+      return providers;
+    },
+    async deleteOAuthProvider(provider: string): Promise<boolean> {
+      if (!nonempty(provider)) throw new Error("An OAuth provider is required");
+      managementAvailable(MCP_OAUTH_EXTENDED_METHODS.PROVIDER_DELETE);
+      const raw = await client.request(
+        MCP_OAUTH_EXTENDED_METHODS.PROVIDER_DELETE,
+        { provider },
+      );
+      return isRecord(raw) && raw.deleted === true;
     },
   };
 }

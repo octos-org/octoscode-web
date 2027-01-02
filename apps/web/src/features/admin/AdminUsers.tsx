@@ -4,7 +4,7 @@ import type {
   AdminCommands,
   AdminUser,
   UserRole,
-} from "@octos-org/octoscode-client/admin";
+} from "@octos-org/octospace-client/admin";
 import { ErrorNotice } from "../error/ErrorNotice.tsx";
 import { usePreferences } from "../preferences/preferences.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";

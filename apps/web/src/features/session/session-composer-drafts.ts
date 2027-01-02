@@ -4,7 +4,7 @@ import {
   supportsMethod,
   type OctosUiClient,
   type TurnMedia,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { reasoningEffort, type ReasoningEffort } from "../reasoning/model.ts";
 import type { AttachmentDraftStore } from "../media/attachment-drafts.ts";
 import type { SessionRecord } from "./session-record-manager.ts";
@@ -172,7 +172,12 @@ export class SessionComposerDrafts {
     this.options.changed();
     return restore.text;
   }
-  enqueue(record: Record, text: string, queueOnly = false): boolean {
+  enqueue(
+    record: Record,
+    text: string,
+    queueOnly = false,
+    onCompleted?: PromptTurn["onCompleted"],
+  ): boolean {
     if (!this.options.isRetained(record)) return false;
     const draft = this.get(record);
     const admit = (media: TurnMedia[]) =>
@@ -181,6 +186,7 @@ export class SessionComposerDrafts {
         : record.controller.submitTurn)({
         turnId: randomUUID(),
         text,
+        ...(onCompleted ? { onCompleted } : {}),
         ...(draft.effort ? { reasoningEffort: draft.effort } : {}),
         ...(media.length ? { media } : {}),
       });

@@ -1,7 +1,7 @@
 import type {
   ContextSnapshot,
   TokenCostUpdate,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 /** Billing input counts are cumulative provider usage, not context occupancy. */
 export function contextUsage(

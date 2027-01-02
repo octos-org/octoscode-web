@@ -1,3 +1,4 @@
+import { isDotWindow } from "../features/connection/dot.ts";
 import {
   lazy,
   Suspense,
@@ -108,6 +109,8 @@ interface ConnectionPanelOwnedProps {
   readonly onDisconnect: () => void;
   readonly onForget: () => void;
   readonly onPreferences: () => void;
+  readonly theme?: ThemePreference;
+  readonly onThemeChange?: (next: ThemePreference) => void;
   readonly storageWarning?: string;
 }
 
@@ -296,7 +299,7 @@ export function ConnectionGate() {
 
   // Probe only the last saved origin when this tab has no credential.
   useEffect(() => {
-    if (pairingLink || handoff.kind !== "none") return;
+    if (isDotWindow || pairingLink || handoff.kind !== "none") return;
     if (restoreConnectionRef.current || connection.token.trim()) return;
     const last = loadDurableEndpoint(browserStorage("localStorage"));
     if (!last) return;
@@ -439,6 +442,8 @@ export function ConnectionGate() {
     onDisconnect: disconnect,
     onForget: forgetConnection,
     onPreferences: () => setPreferencesOpen(true),
+    theme,
+    onThemeChange: setTheme,
     ...(cleanupFailed ? { storageWarning: STORAGE_CLEAR_WARNING } : {}),
   };
 

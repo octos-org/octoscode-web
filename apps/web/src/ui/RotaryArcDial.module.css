@@ -1,0 +1,382 @@
+/* Shared hover-blooming 180° semicircular rotary dial (Apple Watch / Teenage Engineering craft) */
+
+.control {
+  position: relative;
+  flex: none;
+  border-radius: 999px;
+}
+
+.trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 60px;
+  height: 28px;
+  padding: 0 9px 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: 0.77rem;
+  font-weight: 560;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 120ms ease;
+}
+
+.trigger:not([data-dial-tinted="true"]):hover:not(:disabled),
+.trigger:not([data-dial-tinted="true"])[aria-expanded="true"]:not(:disabled) {
+  background: rgba(15, 23, 42, 0.055);
+  border-color: rgba(15, 23, 42, 0.1);
+  color: var(--dsw-alias-label-primary);
+}
+
+:global([data-theme="dark"]) .trigger:not([data-dial-tinted="true"]):hover:not(:disabled),
+:global([data-theme="dark"]) .trigger:not([data-dial-tinted="true"])[aria-expanded="true"]:not(:disabled),
+:global(.dark) .trigger:not([data-dial-tinted="true"]):hover:not(:disabled),
+:global(.dark) .trigger:not([data-dial-tinted="true"])[aria-expanded="true"]:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.13);
+  color: var(--dsw-alias-label-primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .trigger:not([data-dial-tinted="true"]):hover:not(:disabled),
+  :global(:root:not([data-theme="light"])) .trigger:not([data-dial-tinted="true"])[aria-expanded="true"]:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.13);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.trigger:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .trigger {
+    height: var(--dsw-control-h-lg);
+  }
+}
+
+@keyframes dialBloom {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  z-index: 60;
+  width: 268px;
+  padding-bottom: 14px;
+  border-radius: 134px 134px 22px 22px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  box-shadow:
+    0 14px 34px -6px rgba(15, 23, 42, 0.15),
+    0 3px 10px -2px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  user-select: none;
+  animation: dialBloom 200ms cubic-bezier(0.22, 1.24, 0.36, 1) forwards;
+}
+
+.popoverWithBase {
+  padding-bottom: 10px;
+}
+
+/* Wide invisible hover bridge so gliding from trigger up into the semicircle never drops hover */
+.popover::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 16px;
+}
+
+:global([data-theme="dark"]) .popover,
+:global(.dark) .popover {
+  border-color: rgba(255, 255, 255, 0.13);
+  background: #202126;
+  box-shadow:
+    0 18px 42px -8px rgba(0, 0, 0, 0.72),
+    0 2px 10px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .popover {
+    border-color: rgba(255, 255, 255, 0.13);
+    background: #202126;
+    box-shadow:
+      0 18px 42px -8px rgba(0, 0, 0, 0.72),
+      0 2px 10px rgba(0, 0, 0, 0.4),
+      inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  }
+}
+
+.svg {
+  display: block;
+  width: 268px;
+  height: 132px;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+
+.popover[data-dial-dragging="true"] .svg {
+  cursor: grabbing;
+}
+
+.svg:focus-visible {
+  border-radius: 134px 134px 0 0;
+  box-shadow: inset 0 0 0 2px #6366f1;
+}
+
+.tick {
+  stroke: rgba(15, 23, 42, 0.17);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+}
+
+.tickMajor {
+  stroke: rgba(15, 23, 42, 0.34);
+  stroke-width: 1.45;
+  stroke-linecap: round;
+}
+
+:global([data-theme="dark"]) .tick,
+:global(.dark) .tick {
+  stroke: rgba(255, 255, 255, 0.18);
+}
+
+:global([data-theme="dark"]) .tickMajor,
+:global(.dark) .tickMajor {
+  stroke: rgba(255, 255, 255, 0.36);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .tick {
+    stroke: rgba(255, 255, 255, 0.18);
+  }
+  :global(:root:not([data-theme="light"])) .tickMajor {
+    stroke: rgba(255, 255, 255, 0.36);
+  }
+}
+
+.tickActive {
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+.track {
+  fill: none;
+  stroke: rgba(15, 23, 42, 0.09);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+:global([data-theme="dark"]) .track,
+:global(.dark) .track {
+  stroke: rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .track {
+    stroke: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.fill {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.stopGroup {
+  cursor: pointer;
+}
+
+.dot {
+  fill: rgba(15, 23, 42, 0.28);
+  stroke: none;
+}
+
+:global([data-theme="dark"]) .dot,
+:global(.dark) .dot {
+  fill: rgba(255, 255, 255, 0.3);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .dot {
+    fill: rgba(255, 255, 255, 0.3);
+  }
+}
+
+.dotPassed {
+  fill: #ffffff;
+  stroke: none;
+  opacity: 0.94;
+}
+
+.stopLabel {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  fill: var(--dsw-alias-label-tertiary);
+  transition: fill 140ms ease;
+}
+
+.stopGroup:hover .stopLabel {
+  fill: var(--dsw-alias-label-primary);
+}
+
+.stopLabelActive {
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  fill: var(--dsw-alias-label-primary);
+}
+
+.knobGroup {
+  pointer-events: none;
+}
+
+.knobHalo {
+  opacity: 0.17;
+  transition: r 150ms ease, opacity 150ms ease;
+}
+
+.knobHaloMuted {
+  opacity: 0.08;
+}
+
+.knob {
+  fill: #ffffff;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.22));
+  transition: r 150ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.knobAuto {
+  fill: var(--dsw-alias-bg-base);
+  stroke-width: 2;
+  stroke-dasharray: 2.5 2;
+  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.14));
+}
+
+:global([data-theme="dark"]) .knob,
+:global(.dark) .knob {
+  fill: #f8fafc;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .knob {
+    fill: #f8fafc;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+  }
+}
+
+.centerValue {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  fill: var(--dsw-alias-label-primary);
+  pointer-events: none;
+}
+
+.centerHint {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 450;
+  fill: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
+}
+
+.baseRow {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: -4px;
+}
+
+.basePill {
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.035);
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: 0.69rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.basePill:hover {
+  background: rgba(15, 23, 42, 0.075);
+  color: var(--dsw-alias-label-primary);
+}
+
+.basePill[aria-pressed="true"] {
+  border-color: rgba(99, 102, 241, 0.28);
+  background: rgba(99, 102, 241, 0.1);
+  color: #4f46e5;
+  font-weight: 600;
+}
+
+:global([data-theme="dark"]) .basePill,
+:global(.dark) .basePill {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+:global([data-theme="dark"]) .basePill[aria-pressed="true"],
+:global(.dark) .basePill[aria-pressed="true"] {
+  border-color: rgba(129, 140, 248, 0.34);
+  background: rgba(99, 102, 241, 0.2);
+  color: #c7d2fe;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .basePill {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  :global(:root:not([data-theme="light"])) .basePill[aria-pressed="true"] {
+    border-color: rgba(129, 140, 248, 0.34);
+    background: rgba(99, 102, 241, 0.2);
+    color: #c7d2fe;
+  }
+}

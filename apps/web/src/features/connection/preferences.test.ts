@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ConnectionDraft } from "./ConnectionPanel.tsx";
+import {
+  defaults,
+  signedIn as value,
+} from "../../test-fixtures/preferences.ts";
 import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
 import {
   loadAutoConnect,
@@ -8,26 +11,10 @@ import {
   setAutoConnect,
 } from "./preferences.ts";
 
-const defaults: ConnectionDraft = {
-  endpoint: "http://127.0.0.1:50080",
-  token: "",
-  sessionId: "coding:local:main",
-  profileId: "",
-  cwd: "",
-};
-
 describe("connection preferences", () => {
   it("keeps only origin durably and scopes credentials plus session to the tab", () => {
     const durable = new MemoryStorage();
     const tab = new MemoryStorage();
-    const value = {
-      endpoint: "https://octos.example",
-      token: "secret",
-      sessionId: "web-session",
-      profileId: "coding",
-      cwd: "/srv/work/octoscode-web",
-    };
-
     saveConnectionPreferences(value, durable, tab);
 
     expect(loadConnectionPreferences(defaults, durable, tab)).toEqual(value);

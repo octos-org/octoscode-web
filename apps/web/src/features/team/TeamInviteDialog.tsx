@@ -7,9 +7,9 @@ import {
   type InvitationPreview,
   type InvitationAcceptance,
   type TeamCommands,
-} from "@octos-org/octoscode-client/team";
+} from "@octos-org/octospace-client/team";
 
-import type { UiProtocolCapabilities } from "@octos-org/octoscode-client/protocol";
+import type { UiProtocolCapabilities } from "@octos-org/octospace-client/protocol";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 

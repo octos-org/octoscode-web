@@ -1,11 +1,13 @@
 import {
   CORE_UI_METHODS,
   isRecord,
+  parseCitationList,
   parseProjectionEnvelope,
+  type CitationRef,
   type RpcNotification,
   type SessionHydrateResult,
   type TurnMedia,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   addSystemMessage,
   hasTerminal,
@@ -14,6 +16,7 @@ import {
   type TimelineEntry,
   type TimelineKind,
   type TimelineStatus,
+  type TimelineTurnUsage,
 } from "./entry-model.ts";
 import { structuredWritePath, writtenArtifactPath } from "./artifact-tools.ts";
 
@@ -91,6 +94,9 @@ export function timelineFromHydrate(
     } else entries[index] = entry;
   };
   const userInputsByTurn = new Map<string, number>();
+  const lifecycle = new Map(
+    result.turns?.map(({ turn_id, state }) => [turn_id, state]),
+  );
   const previousTools = new Map(
     (identities.previous ?? [])
       .filter((entry) => entry.kind === "tool")
@@ -181,6 +187,31 @@ export function timelineFromHydrate(
       role === "user" &&
       turnId !== undefined &&
       userInputsByTurn.get(turnId) === 1;
+    const turnUsage =
+      role === "assistant" && message.usage
+        ? projectionUsageParts(message.usage)
+        : undefined;
+    const isErrorRow = role === "error";
+    // Slim hydrate reports the active turn separately and persists failures as
+    // error messages. Keep one terminal at its actual position in the transcript.
+    if (isErrorRow && turnId && !lifecycle.has(turnId)) {
+      const stopped = /^\[(cancelled|canceled|interrupted)\]/i.test(
+        message.content,
+      );
+      const outcome = stopped ? "interrupted" : "errored";
+      hydrateEntry({
+        id: `terminal:${turnId}`,
+        kind: "system",
+        title: stopped ? "Turn stopped" : "Turn failed",
+        body: appendMedia(message.content, message.media),
+        status: stopped ? "info" : "error",
+        latestTurnOutcome: outcome,
+        turnId,
+        ...(message.message_id ? { messageId: message.message_id } : {}),
+      });
+      lifecycle.set(turnId, outcome);
+      continue;
+    }
     hydrateEntry({
       id: soleUserOfTurn ? `user:${turnId}` : `hydrated:${stableId}`,
       kind:
@@ -196,18 +227,22 @@ export function timelineFromHydrate(
             ? message.source === "background"
               ? "Background agent"
               : "Octos"
-            : message.role,
-      ...(role === "user" || role === "assistant"
+            : isErrorRow
+              ? "Turn failed"
+              : message.role,
+      ...(role === "user" || role === "assistant" || isErrorRow
         ? {}
         : { serverTitle: true as const }),
       ...(message.unavailable_media?.length
         ? { unavailableMedia: message.unavailable_media }
         : {}),
+      ...(message.citations?.length ? { citations: message.citations } : {}),
+      ...(turnUsage ? { turnUsage } : {}),
       // Chat rows carry attachments; system rows keep paths in their text.
       ...(role === "user" || role === "assistant"
         ? { body: message.content, ...withMedia(message.media) }
         : { body: appendMedia(message.content, message.media) }),
-      status: "complete",
+      status: isErrorRow ? "error" : "complete",
       ...(turnId ? { turnId } : {}),
       ...(message.message_id ? { messageId: message.message_id } : {}),
     });
@@ -331,11 +366,9 @@ export function timelineFromHydrate(
     });
   }
   const terminalTurns = new Map(
-    (result.turns ?? [])
-      .filter((turn) =>
-        ["completed", "errored", "interrupted"].includes(turn.state),
-      )
-      .map((turn) => [turn.turn_id, turn.state]),
+    [...lifecycle].filter(([, state]) =>
+      ["completed", "errored", "interrupted"].includes(state),
+    ),
   );
   const runningTurns = new Set(
     entries
@@ -489,6 +522,9 @@ export function withHydratedTurnTiming(
         : {}),
       ...(Number.isFinite(startedAtMs) ? { turnStartedAtMs: startedAtMs } : {}),
       ...(Number.isFinite(endedAtMs) ? { turnEndedAtMs: endedAtMs } : {}),
+      ...(turn.has_model_activity === true
+        ? { turnHasModelActivity: true }
+        : {}),
     };
   });
 }
@@ -589,6 +625,38 @@ export function foldNotification(
   }
 
   switch (notification.method) {
+    case "turn/follow_up_applied":
+    case "turn/steer_applied": {
+      if (
+        turnId === "unscoped" ||
+        typeof params.text !== "string" ||
+        !params.text.trim()
+      )
+        return entries.slice();
+      const id = nextNoticeId(entries, `steered:${turnId}`);
+      // Keep the visible reply before the new instruction. The next deltas
+      // must start fresh rows, even though the turn identity stays the same.
+      const previous = entries.flatMap((entry): TimelineEntry[] => {
+        if (
+          entry.id !== `assistant:${turnId}` &&
+          entry.id !== `reasoning:${turnId}`
+        )
+          return [entry];
+        if (!entry.body.trim() && !entry.media?.length) return [];
+        return [{ ...entry, id: `${entry.id}:${id}`, status: "complete" }];
+      });
+      return [
+        ...previous,
+        {
+          id,
+          kind: "user",
+          title: "You",
+          body: params.text,
+          status: "complete",
+          turnId,
+        },
+      ];
+    }
     case CORE_UI_METHODS.MESSAGE_DELTA:
       return appendText(
         settleReasoning(entries, turnId),
@@ -625,7 +693,7 @@ export function foldNotification(
       });
     }
     case CORE_UI_METHODS.TOOL_PROGRESS:
-      return progressTool(entries, toolEntryId(turnId, params.tool_call_id), {
+      return progressTool(entries, turnId, params.tool_call_id, {
         body: typeof params.message === "string" ? params.message : undefined,
       });
     case CORE_UI_METHODS.TOOL_COMPLETED:
@@ -637,14 +705,21 @@ export function foldNotification(
         statusLabel: params.success === false ? "Failed" : "Done",
         failure: params.success === false ? params.output_preview : undefined,
       });
-    case CORE_UI_METHODS.TURN_COMPLETED:
+    case CORE_UI_METHODS.TURN_COMPLETED: {
+      const citations = parseCitationList(params.citations);
+      const media = mediaOf(params.media);
+      let next = citations.length
+        ? attachTurnCitations(entries, turnId, citations)
+        : entries;
+      if (media.length) next = attachTurnMedia(next, turnId, media);
       return settleTimelineTurn(
-        entries,
+        next,
         turnId,
         "completed",
         usageText(params),
         legacyUsageParts(params),
       );
+    }
     case CORE_UI_METHODS.TURN_ERROR:
       return settleTimelineTurn(
         entries,
@@ -814,7 +889,7 @@ function foldProjection(
       });
     }
     case "tool_progress":
-      return progressTool(entries, toolEntryId(turnId, data.tool_call_id), {
+      return progressTool(entries, turnId, data.tool_call_id, {
         body: typeof data.message === "string" ? data.message : "",
       });
     case "tool_end": {
@@ -1043,7 +1118,7 @@ export function settleTimelineTurn(
   turnId: string,
   outcome: string,
   body = "",
-  usage?: { input: number; output: number },
+  usage?: TimelineTurnUsage,
   errorCode?: string,
 ): TimelineEntry[] {
   const previousTerminal = entries.find(
@@ -1090,6 +1165,38 @@ export function settleTimelineTurn(
     endedAtMs: durableEndedAtMs ?? endedAtMs,
     ...(usage ? { turnUsage: usage } : {}),
   });
+}
+
+function attachTurnCitations(
+  entries: readonly TimelineEntry[],
+  turnId: string,
+  citations: readonly CitationRef[],
+): TimelineEntry[] {
+  const index = entries.findLastIndex(
+    (entry) => entry.turnId === turnId && entry.kind === "assistant",
+  );
+  if (index < 0) return entries.slice();
+  const updated = entries.slice();
+  updated[index] = { ...updated[index]!, citations };
+  return updated;
+}
+
+function attachTurnMedia(
+  entries: readonly TimelineEntry[],
+  turnId: string,
+  media: readonly string[],
+): TimelineEntry[] {
+  const index = entries.findLastIndex(
+    (entry) => entry.turnId === turnId && entry.kind === "assistant",
+  );
+  if (index < 0) return entries.slice();
+  const updated = entries.slice();
+  const existing = updated[index]!.media ?? [];
+  updated[index] = {
+    ...updated[index]!,
+    media: [...new Set([...existing, ...media])],
+  };
+  return updated;
 }
 
 function mediaOf(value: unknown): string[] {
@@ -1146,16 +1253,37 @@ function startTool(
 
 function progressTool(
   entries: readonly TimelineEntry[],
-  id: string,
+  turnId: string,
+  toolCallId: unknown,
   patch: { body?: string | undefined },
 ): TimelineEntry[] {
+  const id = toolEntryId(turnId, toolCallId);
   const existing = entries.find((entry) => entry.id === id);
   if (existing?.toolSettled) {
     return entries.slice();
   }
+  if (!existing) {
+    // Reconnecting mid-tool can deliver tool/progress without an earlier
+    // tool/started in this client's timeline; materialize the live tool card
+    // instead of silently dropping progress updates.
+    if (typeof toolCallId !== "string" || !toolCallId.trim()) {
+      return entries.slice();
+    }
+    const background = hasTerminal(entries, turnId);
+    return upsert(entries, {
+      id,
+      kind: "tool",
+      title: "Working step",
+      body: patch.body ?? "",
+      status: background ? "info" : "running",
+      ...(background ? { statusLabel: "Background" } : {}),
+      turnId,
+      startedAtMs: Date.now(),
+    });
+  }
   return patchEntry(entries, id, {
     ...patch,
-    ...(existing?.turnId && hasTerminal(entries, existing.turnId)
+    ...(existing.turnId && hasTerminal(entries, existing.turnId)
       ? { status: "info", statusLabel: "Background" }
       : {}),
   });
@@ -1442,7 +1570,9 @@ function failoverReason(reason: string): string {
 
 function legacyUsageParts(
   value: Record<string, unknown>,
-): { input: number; output: number } | undefined {
+): TimelineTurnUsage | undefined {
+  const nested = projectionUsageParts(value.usage);
+  if (nested) return nested;
   const input = typeof value.tokens_in === "number" ? value.tokens_in : null;
   const output = typeof value.tokens_out === "number" ? value.tokens_out : null;
   return input === null && output === null
@@ -1450,23 +1580,59 @@ function legacyUsageParts(
     : { input: input ?? 0, output: output ?? 0 };
 }
 
-function projectionUsageParts(
-  value: unknown,
-): { input: number; output: number } | undefined {
+function projectionUsageParts(value: unknown): TimelineTurnUsage | undefined {
   if (!isRecord(value)) return undefined;
   const input =
     typeof value.input_tokens === "number" ? value.input_tokens : null;
   const output =
     typeof value.output_tokens === "number" ? value.output_tokens : null;
-  return input === null && output === null
-    ? undefined
-    : { input: input ?? 0, output: output ?? 0 };
+  const cacheRead =
+    typeof value.cache_read_tokens === "number"
+      ? value.cache_read_tokens
+      : undefined;
+  const cacheWrite =
+    typeof value.cache_write_tokens === "number"
+      ? value.cache_write_tokens
+      : undefined;
+  const semanticBoundaryId =
+    typeof value.semantic_boundary_id === "string" && value.semantic_boundary_id
+      ? value.semantic_boundary_id
+      : undefined;
+  const semanticRestoredTokens =
+    typeof value.semantic_restored_tokens === "number"
+      ? value.semantic_restored_tokens
+      : undefined;
+  const semanticAnchorCount =
+    typeof value.semantic_anchor_count === "number"
+      ? value.semantic_anchor_count
+      : undefined;
+  const tokPerS =
+    typeof value.tok_per_s === "number" && Number.isFinite(value.tok_per_s)
+      ? value.tok_per_s
+      : undefined;
+  if (
+    input === null &&
+    output === null &&
+    cacheRead === undefined &&
+    semanticRestoredTokens === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    input: input ?? 0,
+    output: output ?? 0,
+    ...(cacheRead !== undefined ? { cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+    ...(semanticBoundaryId !== undefined ? { semanticBoundaryId } : {}),
+    ...(semanticRestoredTokens !== undefined ? { semanticRestoredTokens } : {}),
+    ...(semanticAnchorCount !== undefined ? { semanticAnchorCount } : {}),
+    ...(tokPerS !== undefined ? { tokPerS } : {}),
+  };
 }
 
 function usageText(value: Record<string, unknown>): string {
-  const input = typeof value.tokens_in === "number" ? value.tokens_in : null;
-  const output = typeof value.tokens_out === "number" ? value.tokens_out : null;
-  return input === null && output === null
-    ? "The server settled this turn."
-    : `${input ?? 0} in · ${output ?? 0} out`;
+  const parts = legacyUsageParts(value);
+  return parts
+    ? `${parts.input} in · ${parts.output} out`
+    : "The server settled this turn.";
 }

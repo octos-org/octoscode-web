@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type {
   OctosUiClient,
   UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   supportsChatConnectorConsent,
   type RuntimeTools,
   type RuntimeMcp,
-} from "@octos-org/octoscode-client/inventory";
+} from "@octos-org/octospace-client/inventory";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import styles from "./InventoryDialog.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";

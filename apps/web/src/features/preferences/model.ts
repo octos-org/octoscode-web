@@ -182,7 +182,7 @@ export class DisplayPreferencesStore {
   #saved: DisplayPreferences;
   #snapshot: PreferencesSnapshot;
 
-  constructor(storage: DisplayStorage | null = null, browserLanguage = "en") {
+  constructor(storage: DisplayStorage | null = null, defaultLanguage = "zh") {
     this.#storage = storage;
     let saved: DisplayPreferences | null = null;
     let templates = NO_SHORTCUTS;
@@ -195,7 +195,7 @@ export class DisplayPreferencesStore {
     }
     this.#saved = saved ?? {
       theme: "terminal",
-      language: /^zh(?:-|_|$)/i.test(browserLanguage) ? "zh" : "en",
+      language: isUiLanguage(defaultLanguage) ? defaultLanguage : "zh",
       vimMode: false,
       textSize: "medium",
       density: "comfortable",
@@ -276,6 +276,12 @@ export class DisplayPreferencesStore {
 
   setLanguage = (language: UiLanguage): void => {
     if (isUiLanguage(language)) this.#publish({ ...this.#snapshot, language });
+  };
+
+  /** One-tap language switch: apply and remember in this browser at once. */
+  toggleLanguage = (): void => {
+    this.setLanguage(this.#snapshot.language === "zh" ? "en" : "zh");
+    this.save();
   };
 
   setVimMode = (vimMode: boolean): void => {

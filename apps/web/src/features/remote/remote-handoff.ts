@@ -1,4 +1,8 @@
-import { connectionEndpointError } from "../connection/validation.ts";
+import { loopbackOrigin } from "../connection/pairing.ts";
+import {
+  connectionEndpointError,
+  serverOrigin,
+} from "../connection/validation.ts";
 import { isRecord } from "../../shared/guards.ts";
 
 export type RemoteHandoff =
@@ -61,8 +65,10 @@ export function createRemoteHandoffUrl(
   href: string,
   endpoint: string,
   folders: readonly string[],
-): string {
+): string | null {
   const server = handoffEndpoint(endpoint);
+  if (loopbackOrigin(href) || (server && loopbackOrigin(serverOrigin(server))))
+    return null;
   const paths = [
     ...new Set(folders.map((path) => path.trim()).filter(Boolean)),
   ];

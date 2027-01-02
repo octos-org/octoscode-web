@@ -1,5 +1,6 @@
 .preview {
   display: flex;
+  flex: 1 1 auto;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -12,10 +13,18 @@
 }
 
 .embedded {
+  flex: none;
+  height: auto;
   min-height: 0;
+  overflow: visible;
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+
+.embedded .body {
+  overflow: visible;
+  overscroll-behavior: auto;
 }
 
 .header {
@@ -60,6 +69,9 @@
 
 .actions button,
 .actions button:hover:not(:disabled) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
@@ -76,8 +88,10 @@
 }
 
 .embeddedActions {
-  padding: var(--dsw-space-1) var(--dsw-space-3);
+  padding: var(--dsw-space-2) var(--dsw-space-3);
   border-top: 1px solid var(--dsw-alias-border-l1);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
 }
 
 .body {
@@ -85,7 +99,8 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: auto;
 }
 
 .message {
@@ -116,6 +131,25 @@
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
+.markdownPage {
+  box-sizing: border-box;
+  padding: var(--dsw-space-4) var(--dsw-space-5);
+}
+
+.loadMoreRow {
+  display: flex;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.loadMoreRow .loadMore {
+  flex: 1;
+  border-top: 0;
+}
+
+.loadMoreRow .loadMore + .loadMore {
+  border-inline-start: 1px solid var(--dsw-alias-border-l1);
+}
+
 .loadMore {
   min-height: 36px;
   border: 0;
@@ -130,12 +164,20 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.imagePage {
+.imagePage,
+.cover {
   display: grid;
   min-height: 240px;
   place-items: center;
   padding: var(--dsw-space-3);
   background: var(--dsw-specific-sidebar-fill);
+}
+
+.cover {
+  margin: 0;
+  gap: var(--dsw-space-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-micro);
 }
 
 .imageTrigger {
@@ -155,7 +197,8 @@
   outline-offset: 3px;
 }
 
-.imagePage img {
+.imagePage img,
+.cover img {
   display: block;
   max-width: 100%;
   height: auto;
@@ -164,13 +207,63 @@
   object-fit: contain;
 }
 
+.sandboxWrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.sandboxWrapFullScreen {
+  flex: 1 1 auto;
+}
+
+.sandboxWrapFullScreen .sandbox {
+  min-height: 0;
+  height: 100%;
+}
+
+.sandboxBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dsw-space-2);
+  padding: var(--dsw-space-1) var(--dsw-space-3);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--dsw-font-size-xs);
+}
+
+.sandboxBar button {
+  min-height: 26px;
+  padding: 0 var(--dsw-space-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sandboxBar button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 .sandbox {
   display: block;
+  flex: 1 1 auto;
   width: 100%;
   min-height: 360px;
   height: 100%;
   border: 0;
   background: white;
+}
+
+.embedded .sandbox {
+  min-height: min(65dvh, 640px);
 }
 
 .srOnly {
@@ -281,4 +374,39 @@
 .source :global(.tok-comment) {
   color: var(--dsw-alias-label-secondary);
   font-style: italic;
+}
+
+.outline {
+  max-width: 800px;
+  margin: auto;
+  padding: 12px 4% 32px;
+  overflow-wrap: anywhere;
+}
+.outline > p,
+.outline li > span {
+  font-size: 0.8125rem;
+  color: var(--dsw-alias-label-secondary);
+}
+.outline ol {
+  list-style: none;
+  display: grid;
+  gap: 16px;
+  padding: 0;
+}
+.outline li {
+  background: var(--dsw-alias-bg-base);
+  padding: 20px 6%;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 16px;
+}
+.outline h3 {
+  margin: 0.5em 0;
+  font-size: 1.2rem;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.outline li p {
+  white-space: pre-line;
+  line-height: 1.65;
+  margin: 0.5em 0;
 }

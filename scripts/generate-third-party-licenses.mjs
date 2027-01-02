@@ -21,7 +21,7 @@ const inventory = JSON.parse(
     pnpm,
     [
       "--filter",
-      "@octos-org/octoscode-web",
+      "@octos-org/octospace-web",
       "licenses",
       "list",
       "--prod",

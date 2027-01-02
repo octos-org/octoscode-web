@@ -3,7 +3,7 @@ import {
   type DragEvent as ReactDragEvent,
   type ReactNode,
 } from "react";
-import type { WorkMode } from "@octos-org/octoscode-client/protocol";
+import type { WorkMode } from "@octos-org/octospace-client/protocol";
 import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
 import { WORK_MODE_NAMES } from "./work-mode.ts";
 import { MenuIcon } from "../../ui/ShellIcons.tsx";

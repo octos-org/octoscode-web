@@ -1,12 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { httpResponses } from "../tests/fixtures/http.ts";
+import { describe, expect, it } from "vitest";
 import { createAdminCommands, parseAccess } from "./admin.ts";
-
-const answer = (status: number, body?: unknown) =>
-  vi.fn().mockResolvedValue(
-    new Response(body === undefined ? null : JSON.stringify(body), {
-      status,
-    }),
-  );
 
 describe("Core administration client", () => {
   it("trusts Core's portal over the role, and the role only without one", () => {
@@ -21,10 +15,15 @@ describe("Core administration client", () => {
   });
 
   it("sends the token as a bearer header and says why Core refused", async () => {
-    const fetch = answer(409, {
-      code: "already_rotated",
-      message: "x".repeat(900),
-    });
+    const { fetch, requests } = httpResponses(
+      Response.json(
+        {
+          code: "already_rotated",
+          message: "x".repeat(900),
+        },
+        { status: 409 },
+      ),
+    );
     const admin = createAdminCommands({
       endpoint: "ws://core.test/api/ui-protocol/ws",
       token: "admin-secret",
@@ -36,11 +35,9 @@ describe("Core administration client", () => {
       code: "already_rotated",
     });
     expect(refusal.serverMessage).toHaveLength(300);
-    const [url, init] = fetch.mock.calls[0]!;
+    const { url, headers } = requests[0]!;
     expect(String(url)).toBe("http://core.test/api/admin/users/login-link");
-    expect(new Headers(init.headers).get("Authorization")).toBe(
-      "Bearer admin-secret",
-    );
+    expect(headers.get("Authorization")).toBe("Bearer admin-secret");
     for (const [status, kind] of [
       [401, "signed-out"],
       [403, "forbidden"],
@@ -48,7 +45,7 @@ describe("Core administration client", () => {
     ] as const) {
       const failed = createAdminCommands({
         endpoint: "http://core.test",
-        fetch: answer(status),
+        fetch: httpResponses(new Response(null, { status })).fetch,
       });
       await expect(failed.users()).rejects.toMatchObject({ kind });
     }

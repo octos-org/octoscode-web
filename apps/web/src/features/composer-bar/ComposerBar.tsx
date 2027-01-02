@@ -1,32 +1,39 @@
+import { useSkillsList, type SkillsLoad } from "../skills/use-skills-list.ts";
 import {
   SkillActionsContent,
   useSkillActionsState,
   type SkillActionsStateProps,
 } from "./SkillActionsChip.tsx";
 import {
-  useEffect,
   useId,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { InstalledSkill } from "@octos-org/octoscode-client/skills";
+import { RotaryArcDial, type RotaryDialStop } from "../../ui/RotaryArcDial.tsx";
+import dialStyles from "../../ui/RotaryArcDial.module.css";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import {
   ChevronDownIcon,
   FolderIcon,
   LinkIcon,
   PlusIcon,
+  ArrowLeftIcon,
+  FileIcon,
+  UsageIcon,
   StarIcon,
 } from "../../ui/Icon.tsx";
 import { svgProps } from "../../ui/svg-props.ts";
 import {
   ModelMenu,
+  modelTriggerDisplayLabel,
   useOutsideDismiss,
   type ModelControlProps,
 } from "../product-controls/SessionControlBar.tsx";
 import controlStyles from "../product-controls/SessionControlBar.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { REASONING_CHOICES, type ReasoningEffort } from "../reasoning/model.ts";
 import { usePreferences } from "../preferences/preferences.tsx";
 import {
   formatTokenCount,
@@ -38,7 +45,7 @@ import styles from "./ComposerBar.module.css";
 
 /**
  * The composer's settings row: where the next message runs (folder), who
- * answers (model), what it may do (permission), and which skills to lean on.
+ * answers (model), how much to reason, what it may do, and which skills to use.
  * Every chip shows its current value and is a plain button or menu button.
  */
 export function ComposerSettingsRow({ children }: { children: ReactNode }) {
@@ -78,53 +85,156 @@ function usePopover() {
   return { open, setOpen, close, rootRef, triggerRef, onKeyDown };
 }
 
-export function FolderChip({
-  name,
-  path,
-  disabled,
-  iconOnly = false,
-  onChoose,
+/** Five monotonic intensity stops evenly spaced every 45° along the 180° arc:
+ *  0 = Off (180°), 1 = Low (135°), 2 = Medium (90° apex), 3 = High (45°), 4 = Max (0°).
+ *  Profile default (`value === undefined`) lives on a dedicated "Auto" reset pill at the base. */
+const DIAL_CHOICES = REASONING_CHOICES.slice(1); // none, low, medium, high, max
+const DIAL_STOPS = DIAL_CHOICES.length;
+
+const STOP_ACCENT: readonly string[] = [
+  "#64748b", // Off
+  "#0ea5e9", // Low
+  "#6366f1", // Medium
+  "#8b5cf6", // High
+  "#a855f7", // Max
+];
+
+const DIAL_SHORT_LABEL: Record<string, string> = {
+  none: "Off",
+  low: "Low",
+  medium: "Med",
+  high: "High",
+  max: "Max",
+};
+
+/** Small live semicircular gauge icon inside the composer trigger button. */
+function EffortDial({
+  step,
+  isDefault,
 }: {
-  name: string;
-  path: string;
-  disabled: boolean;
-  /** Phones: the header already names the folder, so the chip is its icon. */
-  iconOnly?: boolean;
-  onChoose: () => void;
+  step: number;
+  isDefault: boolean;
+}) {
+  const deg = isDefault
+    ? 0
+    : -90 + (Math.max(0, Math.min(DIAL_STOPS - 1, step)) / (DIAL_STOPS - 1)) * 180;
+  const active = !isDefault && step > 0;
+  return (
+    <svg {...svgProps(15, "0 0 16 16", styles.dial)}>
+      <path
+        d="M2.2 12a5.8 5.8 0 0 1 11.6 0"
+        strokeWidth={1.55}
+        opacity={active ? 0.3 : 0.7}
+      />
+      {active ? (
+        <path
+          d="M2.2 12a5.8 5.8 0 0 1 11.6 0"
+          strokeWidth={1.8}
+          strokeDasharray={18.22}
+          strokeDashoffset={18.22 * (1 - step / (DIAL_STOPS - 1))}
+          className={styles.dialMiniArc}
+        />
+      ) : null}
+      <g
+        className={styles.dialMiniNeedle}
+        style={{ transform: `rotate(${deg}deg)` }}
+      >
+        <path d="M8 11.6V6.6" strokeWidth={1.6} />
+      </g>
+      <circle cx="8" cy="11.6" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/**
+ * Hover-blooming semicircular rotary dial for Thinking effort.
+ * Powered by the shared `RotaryArcDial` widget.
+ */
+export function EffortChip({
+  value,
+  onSelect,
+}: {
+  value: ReasoningEffort | undefined;
+  onSelect: (value: ReasoningEffort | undefined) => void;
 }) {
   const t = useUiText();
+  const isDefault = value === undefined;
+  const activeDialIdx = isDefault
+    ? -1
+    : Math.max(
+        0,
+        DIAL_CHOICES.findIndex((item) => item.value === value),
+      );
+  const defaultChoice = REASONING_CHOICES[0];
+  const activeChoice = isDefault
+    ? defaultChoice
+    : (DIAL_CHOICES[activeDialIdx] ?? defaultChoice);
+  const activeTriggerLabel = isDefault
+    ? t("Default")
+    : t(DIAL_SHORT_LABEL[activeChoice.value] ?? activeChoice.label);
+  const activeFullLevel = isDefault ? t("Default") : t(activeChoice.label);
+  const title = t("Thinking effort · {level}", { level: activeFullLevel });
+
+  const stops: RotaryDialStop[] = DIAL_CHOICES.map((item, i) => ({
+    id: item.value,
+    rimLabel: t(DIAL_SHORT_LABEL[item.value] ?? item.label),
+    title: t(item.label),
+    hint: t(item.hint),
+    accent: STOP_ACCENT[i] ?? "#64748b",
+    lit: i > 0,
+  }));
+
   return (
-    <button
-      type="button"
-      className={
-        iconOnly
-          ? `${controlStyles.trigger} ${styles.iconTrigger}`
-          : controlStyles.trigger
+    <RotaryArcDial
+      ariaLabel={t("Thinking effort")}
+      stops={stops}
+      activeIndex={activeDialIdx}
+      autoCopy={{ title: t("Default"), hint: t(defaultChoice.hint) }}
+      gradient={["#38bdf8", "#6366f1", "#a855f7"]}
+      triggerClassName={styles.effortTrigger ?? ""}
+      triggerAriaLabel={title}
+      triggerDataTip={title}
+      triggerDataAttrs={{
+        "data-effort-tier": isDefault ? "auto" : value,
+        "data-effort-set": value ? "true" : undefined,
+        "data-dial-tinted":
+          !isDefault && value !== "none" ? "true" : undefined,
+      }}
+      triggerContent={
+        <>
+          <EffortDial step={Math.max(0, activeDialIdx)} isDefault={isDefault} />
+          <span className={styles.effortTriggerBadge}>{activeTriggerLabel}</span>
+        </>
       }
-      title={path}
-      aria-label={t("Folder {path}. Start a new session in another folder", {
-        path,
-      })}
-      disabled={disabled}
-      onClick={onChoose}
-    >
-      <span className={controlStyles.triggerIcon}>
-        <FolderIcon size={14} />
-      </span>
-      {iconOnly ? null : (
-        <span className={controlStyles.triggerLabel}>{name}</span>
-      )}
-    </button>
+      onSelectIndex={(idx) => {
+        const picked = DIAL_CHOICES[idx];
+        if (!picked) return;
+        const nextEffort = picked.value || undefined;
+        if (nextEffort !== value) onSelect(nextEffort);
+      }}
+      baseFooter={
+        <button
+          type="button"
+          aria-pressed={isDefault}
+          className={dialStyles.basePill}
+          onClick={() => onSelect(undefined)}
+        >
+          {isDefault ? t("Auto (Default)") : t("Reset to auto")}
+        </button>
+      }
+    />
   );
 }
 
 export function ModelChip({
+  onManage,
   runtimeLabel,
   pendingLabel,
   control,
   facts,
 }: {
-  /** What this Session's runtime serves; the chip's value. */
+  onManage?: (() => void) | undefined;
+  /** Explicit session override. Otherwise the chip follows the profile. */
   runtimeLabel: string | null;
   /** A saved Profile default the server has not started using yet. */
   pendingLabel?: string | null | undefined;
@@ -135,9 +245,10 @@ export function ModelChip({
   const t = useUiText();
   const popover = usePopover();
   const menuId = useId();
-  const selectedName = control.groups
-    .find((group) => group.id === control.selected?.providerId)
-    ?.models.find((model) => model.id === control.selected?.modelId)?.name;
+  const selectedName = modelTriggerDisplayLabel(
+    control.groups,
+    control.selected,
+  );
   const label =
     runtimeLabel ??
     selectedName ??
@@ -153,7 +264,7 @@ export function ModelChip({
       <button
         ref={popover.triggerRef}
         type="button"
-        className={controlStyles.trigger}
+        className={`${controlStyles.trigger} ${styles.modelTrigger}`}
         aria-label={
           pendingLabel
             ? t("Model: {model}. {pending} after the server restarts", {
@@ -162,7 +273,8 @@ export function ModelChip({
               })
             : t("Model: {model}", { model: label })
         }
-        title={facts?.length ? facts.join(" · ") : undefined}
+        data-tip={facts?.length ? [label, ...facts].join(" · ") : label}
+        data-tip-side="top"
         aria-haspopup="menu"
         aria-expanded={popover.open}
         aria-controls={popover.open ? menuId : undefined}
@@ -179,9 +291,28 @@ export function ModelChip({
         <ModelMenu
           menuId={menuId}
           className={styles.leftMenu}
-          note={t(
-            "Sets this Profile’s default model for every session. The server may need a restart to switch.",
-          )}
+          note={
+            control.groups.length
+              ? t(
+                  "Changes the profile default from the next turn. Sessions with a model override keep it.",
+                )
+              : undefined
+          }
+          footer={
+            onManage ? (
+              <button
+                type="button"
+                role="menuitem"
+                className={`${controlStyles.option} ${styles.menuFooter}`}
+                onClick={() => {
+                  popover.close(false);
+                  onManage();
+                }}
+              >
+                {t("Manage models…")}
+              </button>
+            ) : null
+          }
           state={control.state}
           groups={control.groups}
           selected={control.selected}
@@ -203,32 +334,7 @@ export function ModelChip({
   );
 }
 
-type SkillsLoad =
-  | { status: "idle" | "loading" }
-  | { status: "ready"; skills: InstalledSkill[] }
-  | { status: "error" };
-
-/** Loads the Profile's skills each time the owning menu opens. */
-function useSkillsList(open: boolean, load: () => Promise<InstalledSkill[]>) {
-  const [list, setList] = useState<SkillsLoad>({ status: "idle" });
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  useEffect(() => {
-    if (!open) return;
-    let current = true;
-    setList({ status: "loading" });
-    loadRef.current().then(
-      (skills) => current && setList({ status: "ready", skills }),
-      () => current && setList({ status: "error" }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [open]);
-  return list;
-}
-
-/** The skills menu body, shared by the Skills chip and the phone's + menu. */
+/** Keep the selected skills visible and editable in the draft. */
 function SkillsMenuItems({
   list,
   isSelected,
@@ -314,108 +420,7 @@ function SkillsMenuItems({
   );
 }
 
-export function SkillsChip({
-  load,
-  isSelected,
-  onUse,
-  showWorkflows,
-  onManage,
-}: {
-  load: () => Promise<InstalledSkill[]>;
-  isSelected: (name: string) => boolean;
-  onUse: (name: string) => void;
-  showWorkflows: boolean;
-  onManage: (mode: "workflows" | "skills") => void;
-}) {
-  const t = useUiText();
-  const popover = usePopover();
-  const menuId = useId();
-  const list = useSkillsList(popover.open, load);
-  return (
-    <div
-      ref={popover.rootRef}
-      className={controlStyles.control}
-      onKeyDown={popover.onKeyDown}
-    >
-      <button
-        ref={popover.triggerRef}
-        type="button"
-        className={controlStyles.trigger}
-        aria-haspopup="menu"
-        aria-expanded={popover.open}
-        aria-controls={popover.open ? menuId : undefined}
-        onClick={() => popover.setOpen((value) => !value)}
-      >
-        <span className={controlStyles.triggerIcon}>
-          <StarIcon size={14} />
-        </span>
-        <span className={controlStyles.triggerLabel}>{t("Skills")}</span>
-        <Chevron open={popover.open} />
-      </button>
-      {popover.open ? (
-        <div
-          id={menuId}
-          className={`${controlStyles.menu} ${styles.leftMenu}`}
-          role="menu"
-          aria-label={t("Skills")}
-          aria-busy={list.status === "loading"}
-        >
-          <SkillsMenuItems
-            list={list}
-            isSelected={isSelected}
-            onUse={(name) => {
-              popover.close(false);
-              onUse(name);
-            }}
-            showWorkflows={showWorkflows}
-            onManage={(mode) => {
-              popover.close(false);
-              onManage(mode);
-            }}
-          />
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 const attachmentLimits = "Files up to 50 MiB · Images up to 20 MiB";
-
-export function ConnectorsChip({ onOpen }: { onOpen: () => void }) {
-  const t = useUiText();
-  return (
-    <button type="button" className={controlStyles.trigger} onClick={onOpen}>
-      <span className={controlStyles.triggerIcon}>
-        <LinkIcon />
-      </span>
-      <span className={controlStyles.triggerLabel}>{t("Connectors")}</span>
-    </button>
-  );
-}
-
-export function AttachChip({ onOpen }: { onOpen: () => void }) {
-  const t = useUiText();
-  const limitsId = useId();
-  return (
-    <div className={styles.attachWithLimits}>
-      <button
-        type="button"
-        className={controlStyles.trigger}
-        aria-label={t("Attach files")}
-        aria-describedby={limitsId}
-        onClick={onOpen}
-      >
-        <span className={controlStyles.triggerIcon}>
-          <PaperclipIcon />
-        </span>
-        <span className={controlStyles.triggerLabel}>{t("Files")}</span>
-      </button>
-      <small id={limitsId} className={styles.fileLimits}>
-        {t(attachmentLimits)}
-      </small>
-    </div>
-  );
-}
 
 /** The "+" menu's skill-actions section; hooks stay unconditional here. */
 function AddMenuSkillActions({
@@ -441,11 +446,9 @@ function AddMenuSkillActions({
   );
 }
 
-/**
- * Phones (美-9): Skills and Images fold into one "+" so the settings row fits
- * a line. One level deep: files first, then the skills list in place.
- */
+/** Files, the working folder and optional tools share the same menu on every screen. */
 export function ComposerAddMenu({
+  folder,
   onConnectors,
   skills,
   skillActions,
@@ -458,7 +461,12 @@ export function ComposerAddMenu({
     showWorkflows: boolean;
     onManage: (mode: "workflows" | "skills") => void;
   } | null;
-  /** Phone entry to skill actions (T-0422): same content as the desktop chip. */
+  folder?: {
+    name: string;
+    path: string;
+    disabled: boolean;
+    onChoose: () => void;
+  } | null;
   onConnectors: (() => void) | null;
   skillActions: SkillActionsStateProps | null;
   onAttachFiles: ((kind?: "files" | "photos") => void) | null;
@@ -468,91 +476,72 @@ export function ComposerAddMenu({
   const menuId = useId();
   const limitsId = useId();
   const skillsHeadingId = useId();
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const skillsRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const showMain = () => {
+    setSkillsOpen(false);
+    requestAnimationFrame(() => skillsRef.current?.focus());
+  };
   const actionsHeadingId = useId();
-  const list = useSkillsList(popover.open && skills !== null, () =>
-    skills ? skills.load() : Promise.resolve([]),
+  const list = useSkillsList(
+    popover.open && skillsOpen && skills !== null,
+    () => (skills ? skills.load() : Promise.resolve([])),
   );
   return (
     <div
       ref={popover.rootRef}
       className={controlStyles.control}
-      onKeyDown={popover.onKeyDown}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && popover.open && skillsOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          showMain();
+        } else popover.onKeyDown(event);
+      }}
     >
       <button
         ref={popover.triggerRef}
         type="button"
         className={`${controlStyles.trigger} ${styles.iconTrigger}`}
-        aria-label={
-          skills && onAttachFiles
-            ? t("Add skills or files")
-            : skills
-              ? t("Skills")
-              : t("Attach files")
-        }
-        title={
-          skills && onAttachFiles
-            ? t("Add skills or files")
-            : skills
-              ? t("Skills")
-              : t("Attach files")
-        }
+        aria-label={t("Add skills or files")}
+        data-tip={t("Add skills or files")}
+        data-tip-side="top"
         aria-haspopup="menu"
         aria-expanded={popover.open}
         aria-controls={popover.open ? menuId : undefined}
-        onClick={() => popover.setOpen((value) => !value)}
+        onClick={() => {
+          setSkillsOpen(false);
+          popover.setOpen((value) => !value);
+        }}
       >
-        <PlusIcon />
+        <PlusIcon size={19} />
       </button>
       {popover.open ? (
         <div
           id={menuId}
-          className={`${controlStyles.menu} ${styles.leftMenu}`}
+          className={`${controlStyles.menu} ${styles.leftMenu} ${styles.addMenu}`}
           role="menu"
           aria-label={t("Add")}
           aria-busy={list.status === "loading"}
         >
-          {onAttachFiles ? (
-            <>
-              <small id={limitsId} className={styles.fileLimits}>
-                {t(attachmentLimits)}
-              </small>
-              <button
-                type="button"
-                role="menuitem"
-                className={`${controlStyles.option} ${styles.addOption}`}
-                onClick={() => {
-                  popover.close(false);
-                  onAttachFiles();
-                }}
-                aria-describedby={limitsId}
-              >
-                <PaperclipIcon />
-                <span>{t("Attach files")}</span>
-              </button>
-            </>
-          ) : null}
-          {onAttachFiles ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={`${controlStyles.option} ${styles.addOption}`}
-              onClick={() => {
-                popover.close(false);
-                onAttachFiles("photos");
-              }}
-            >
-              {t("Choose photos")}
-            </button>
-          ) : null}
-          {skills ? (
+          {skillsOpen && skills ? (
             <div
               role="group"
               aria-labelledby={skillsHeadingId}
               className={styles.addSection}
             >
-              <p id={skillsHeadingId} className={styles.addHeading}>
+              <button
+                id={skillsHeadingId}
+                type="button"
+                role="menuitem"
+                ref={backRef}
+                className={`${controlStyles.option} ${styles.addOption}`}
+                onClick={showMain}
+              >
+                <ArrowLeftIcon size={16} />
                 {t("Skills")}
-              </p>
+              </button>
               <SkillsMenuItems
                 list={list}
                 isSelected={skills.isSelected}
@@ -567,38 +556,116 @@ export function ComposerAddMenu({
                 }}
               />
             </div>
-          ) : null}
-          {onConnectors && (
-            <button
-              type="button"
-              role="menuitem"
-              className={controlStyles.option}
-              onClick={() => {
-                popover.close(false);
-                onConnectors();
-              }}
-            >
-              {t("Connectors")}
-            </button>
+          ) : (
+            <>
+              {onAttachFiles ? (
+                <>
+                  <small id={limitsId} className={styles.fileLimits}>
+                    {t(attachmentLimits)}
+                  </small>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`${controlStyles.option} ${styles.addOption}`}
+                    onClick={() => {
+                      popover.close(false);
+                      onAttachFiles();
+                    }}
+                    aria-describedby={limitsId}
+                  >
+                    <PaperclipIcon />
+                    <span>{t("Attach files")}</span>
+                  </button>
+                </>
+              ) : null}
+              {onAttachFiles ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`${controlStyles.option} ${styles.addOption}`}
+                  onClick={() => {
+                    popover.close(false);
+                    onAttachFiles("photos");
+                  }}
+                >
+                  <FileIcon size={16} /> {t("Choose photos")}
+                </button>
+              ) : null}
+              {folder && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={folder.disabled}
+                  title={folder.path}
+                  aria-label={t(
+                    "Folder {path}. Start a new session in another folder",
+                    { path: folder.path },
+                  )}
+                  className={`${controlStyles.option} ${styles.addOption}`}
+                  onClick={() => {
+                    popover.close(false);
+                    folder.onChoose();
+                  }}
+                >
+                  <FolderIcon size={16} />
+                  <span className={controlStyles.triggerLabel}>
+                    {t("Change folder")} · {folder.name}
+                  </span>
+                </button>
+              )}
+              {skills && (
+                <button
+                  ref={skillsRef}
+                  type="button"
+                  role="menuitem"
+                  className={`${controlStyles.option} ${styles.addOption}`}
+                  onClick={() => {
+                    setSkillsOpen(true);
+                    requestAnimationFrame(() => backRef.current?.focus());
+                  }}
+                >
+                  <StarIcon size={16} />
+                  <span>{t("Skills")}</span>
+                  <ChevronDownIcon className={styles.submenuIcon} />
+                </button>
+              )}
+              {onConnectors && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`${controlStyles.option} ${styles.addOption}`}
+                  onClick={() => {
+                    popover.close(false);
+                    onConnectors();
+                  }}
+                >
+                  <LinkIcon size={16} />
+                  {t("Connectors")}
+                </button>
+              )}
+              {skillActions ? (
+                <AddMenuSkillActions
+                  props={skillActions}
+                  listening={popover.open}
+                  headingId={actionsHeadingId}
+                />
+              ) : null}
+            </>
           )}
-          {skillActions ? (
-            <AddMenuSkillActions
-              props={skillActions}
-              listening={popover.open}
-              headingId={actionsHeadingId}
-            />
-          ) : null}
         </div>
       ) : null}
     </div>
   );
 }
 
+/** One control for the current draft estimate and the session's reported usage. */
 export function UsageChip({
   usage,
   contextPercent,
+  estimate,
 }: {
-  usage: SessionUsage;
+  usage: SessionUsage | null | undefined;
+  estimate: DraftEstimate | null;
   contextPercent: number | null;
 }) {
   const t = useUiText();
@@ -606,14 +673,33 @@ export function UsageChip({
   const locale = language === "zh" ? "zh-CN" : "en-US";
   const popover = usePopover();
   const panelId = useId();
-  const tokens = usage.inputTokens + usage.outputTokens;
-  const summary = [
-    t("{count} tokens", { count: formatTokenCount(tokens, locale) }),
-    usage.plan
-      ? t("Included in plan")
-      : usage.costUsd
-        ? `≈${formatUsd(usage.costUsd)}`
-        : null,
+  const summary = usage
+    ? [
+        t("{count} tokens", {
+          count: formatTokenCount(
+            usage.inputTokens + usage.outputTokens,
+            locale,
+          ),
+        }),
+        usage.plan
+          ? t("Included in plan")
+          : usage.costUsd
+            ? `≈${formatUsd(usage.costUsd)}`
+            : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  const count = estimate ? formatTokenCount(estimate.draftTokens, locale) : "";
+  const label = estimate ? t("This message ≈{count} tokens", { count }) : "";
+  const nearlyFull = estimate?.reachesThreshold;
+  const description = [
+    label &&
+      (nearlyFull
+        ? t("{label}, estimated. The server will compact first.", { label })
+        : t("{label}, estimated", { label })),
+    summary && t("This session used {summary}", { summary }),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -623,114 +709,23 @@ export function UsageChip({
       ref={popover.rootRef}
       className={controlStyles.control}
       onKeyDown={popover.onKeyDown}
-    >
-      <button
-        ref={popover.triggerRef}
-        type="button"
-        className={`${controlStyles.trigger} ${styles.usage}`}
-        aria-label={t("This session used {summary}", { summary })}
-        aria-expanded={popover.open}
-        aria-controls={popover.open ? panelId : undefined}
-        onClick={() => popover.setOpen((value) => !value)}
-      >
-        <span className={controlStyles.triggerLabel}>{summary}</span>
-      </button>
-      {popover.open ? (
-        <div
-          id={panelId}
-          className={`${controlStyles.menu} ${styles.rightMenu} ${styles.usagePanel}`}
-          role="group"
-          aria-label={t("Session usage")}
-        >
-          <dl>
-            <div>
-              <dt>{t("Input tokens")}</dt>
-              <dd>{exact(usage.inputTokens)}</dd>
-            </div>
-            <div>
-              <dt>{t("Output tokens")}</dt>
-              <dd>{exact(usage.outputTokens)}</dd>
-            </div>
-            {usage.cachedTokens > 0 ? (
-              <div>
-                <dt>{t("Cached input tokens")}</dt>
-                <dd>{exact(usage.cachedTokens)}</dd>
-              </div>
-            ) : null}
-            <div>
-              <dt>{t("Estimated cost")}</dt>
-              <dd>
-                {usage.plan
-                  ? t("Included in plan")
-                  : usage.costUsd !== undefined
-                    ? formatUsd(usage.costUsd)
-                    : t("Not reported")}
-              </dd>
-            </div>
-            {contextPercent !== null ? (
-              <div>
-                <dt>{t("Context window used")}</dt>
-                <dd>{contextPercent}%</dd>
-              </div>
-            ) : null}
-          </dl>
-          <p>
-            {t(
-              "Totals for this session as reported by the server. Cost is the server’s estimate from its price table, not a bill.",
-            )}
-          </p>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * Before sending: this message's size and what the context will hold, both
- * estimates and labelled so. No money: nothing here knows a price, and the
- * reply, tool calls and attachments are not counted.
- */
-export function DraftEstimateChip({
-  estimate,
-  compact = false,
-}: {
-  estimate: DraftEstimate;
-  compact?: boolean;
-}) {
-  const t = useUiText();
-  const { language } = usePreferences();
-  const locale = language === "zh" ? "zh-CN" : "en-US";
-  const popover = usePopover();
-  const panelId = useId();
-  const count = formatTokenCount(estimate.draftTokens, locale);
-  const exact = (value: number) => new Intl.NumberFormat(locale).format(value);
-  const nearlyFull = estimate.reachesThreshold;
-  const label = t("This message ≈{count} tokens", { count });
-  return (
-    <div
-      ref={popover.rootRef}
-      className={controlStyles.control}
-      onKeyDown={popover.onKeyDown}
-      data-draft-estimate
+      data-draft-estimate={estimate ? true : undefined}
     >
       <button
         ref={popover.triggerRef}
         type="button"
         className={`${controlStyles.trigger} ${styles.usage}`}
         data-tone={nearlyFull ? "attention" : undefined}
-        aria-label={
-          nearlyFull
-            ? t("{label}, estimated. The server will compact first.", {
-                label,
-              })
-            : t("{label}, estimated", { label })
-        }
+        aria-label={description}
+        title={description}
         aria-expanded={popover.open}
         aria-controls={popover.open ? panelId : undefined}
         onClick={() => popover.setOpen((value) => !value)}
       >
-        <span className={controlStyles.triggerLabel}>
-          {compact ? `≈${count}` : label}
+        <span className={styles.usageLabel}>{label || summary}</span>
+        <span className={styles.usageCompact} aria-hidden="true">
+          <UsageIcon size={16} />
+          {count && <span>≈{count}</span>}
         </span>
       </button>
       {popover.open ? (
@@ -738,85 +733,133 @@ export function DraftEstimateChip({
           id={panelId}
           className={`${controlStyles.menu} ${styles.rightMenu} ${styles.usagePanel}`}
           role="group"
-          aria-label={t("Before sending")}
+          aria-label={estimate ? t("Before sending") : t("Session usage")}
+          tabIndex={0}
         >
-          <dl>
-            <div>
-              <dt>{t("This message")}</dt>
-              <dd>≈{exact(estimate.draftTokens)}</dd>
-            </div>
-            <div>
-              <dt>{t("Context so far")}</dt>
-              <dd>
-                {estimate.contextTokens !== null
-                  ? `≈${exact(estimate.contextTokens)}`
-                  : t("Not reported")}
-              </dd>
-            </div>
-            {estimate.afterPercent !== null && estimate.window !== null ? (
-              <div>
-                <dt>{t("After sending")}</dt>
-                <dd>
-                  {t("≈{percent}% of {window}", {
-                    percent: estimate.afterPercent,
-                    window: exact(estimate.window),
-                  })}
-                </dd>
-              </div>
-            ) : null}
-            {estimate.attachments > 0 ? (
-              <div>
-                <dt>{t("Attachments")}</dt>
-                <dd>{t("Not counted")}</dd>
-              </div>
-            ) : null}
-          </dl>
-          {nearlyFull && estimate.threshold !== null ? (
-            <p className={styles.estimateWarning}>
-              {t(
-                "With this message the context reaches the server’s compaction threshold of about {threshold}, so it will compact older messages first.",
-                { threshold: exact(estimate.threshold) },
-              )}
-            </p>
-          ) : null}
-          <p>
-            {[
-              t(
-                "Estimated from the character count, the same way the server estimates its context. The model’s own count will differ.",
-              ),
-              estimate.contextSource === "prompt"
-                ? t(
-                    "The context is the server’s most recently reported estimate, instructions and tool definitions included; it updates when the change passes a threshold, so it can lag.",
-                  )
-                : estimate.contextSource === "transcript"
-                  ? t(
-                      "The context is the server’s estimate of the conversation so far; instructions and tool definitions sent with every request are not in it.",
-                    )
-                  : t(
-                      "This server has not reported the context for this session.",
-                    ),
-              estimate.window === null
-                ? t(
-                    "The context window is known once this session replies while this page is open.",
-                  )
-                : null,
-              t(
-                "Not included: the reply, and this turn’s tool calls and their output.",
-              ),
-              estimate.attachments > 0
-                ? t(
-                    "{count} attachments are not counted; their size is only known once sent.",
-                    { count: estimate.attachments },
-                  )
-                : null,
-              t(
-                "Usage and the server’s estimated cost for this turn appear after the reply.",
-              ),
-            ]
-              .filter(Boolean)
-              // Chinese sentences run on without a space after 。
-              .join(language === "zh" ? "" : " ")}
-          </p>
+          {estimate && (
+            <section>
+              <strong>{t("Before sending")}</strong>
+              <dl>
+                <div>
+                  <dt>{t("This message")}</dt>
+                  <dd>≈{exact(estimate.draftTokens)}</dd>
+                </div>
+                <div>
+                  <dt>{t("Context so far")}</dt>
+                  <dd>
+                    {estimate.contextTokens !== null
+                      ? `≈${exact(estimate.contextTokens)}`
+                      : t("Not reported")}
+                  </dd>
+                </div>
+                {estimate.afterPercent !== null && estimate.window !== null ? (
+                  <div>
+                    <dt>{t("After sending")}</dt>
+                    <dd>
+                      {t("≈{percent}% of {window}", {
+                        percent: estimate.afterPercent,
+                        window: exact(estimate.window),
+                      })}
+                    </dd>
+                  </div>
+                ) : null}
+                {estimate.attachments > 0 ? (
+                  <div>
+                    <dt>{t("Attachments")}</dt>
+                    <dd>{t("Not counted")}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              {nearlyFull && estimate.threshold !== null ? (
+                <p className={styles.estimateWarning}>
+                  {t(
+                    "With this message the context reaches the server’s compaction threshold of about {threshold}, so it will compact older messages first.",
+                    { threshold: exact(estimate.threshold) },
+                  )}
+                </p>
+              ) : null}
+              <p>
+                {[
+                  t(
+                    "Estimated from the character count, the same way the server estimates its context. The model’s own count will differ.",
+                  ),
+                  estimate.contextSource === "prompt"
+                    ? t(
+                        "The context is the server’s most recently reported estimate, instructions and tool definitions included; it updates when the change passes a threshold, so it can lag.",
+                      )
+                    : estimate.contextSource === "transcript"
+                      ? t(
+                          "The context is the server’s estimate of the conversation so far; instructions and tool definitions sent with every request are not in it.",
+                        )
+                      : t(
+                          "This server has not reported the context for this session.",
+                        ),
+                  estimate.window === null
+                    ? t(
+                        "The context window is known once this session replies while this page is open.",
+                      )
+                    : null,
+                  t(
+                    "Not included: the reply, and this turn’s tool calls and their output.",
+                  ),
+                  estimate.attachments > 0
+                    ? t(
+                        "{count} attachments are not counted; their size is only known once sent.",
+                        { count: estimate.attachments },
+                      )
+                    : null,
+                  t(
+                    "Usage and the server’s estimated cost for this turn appear after the reply.",
+                  ),
+                ]
+                  .filter(Boolean)
+                  // Chinese sentences run on without a space after 。
+                  .join(language === "zh" ? "" : " ")}
+              </p>
+            </section>
+          )}
+          {usage && (
+            <section>
+              <strong>{t("Session usage")}</strong>
+              <dl>
+                <div>
+                  <dt>{t("Input tokens")}</dt>
+                  <dd>{exact(usage.inputTokens)}</dd>
+                </div>
+                <div>
+                  <dt>{t("Output tokens")}</dt>
+                  <dd>{exact(usage.outputTokens)}</dd>
+                </div>
+                {usage.cachedTokens > 0 ? (
+                  <div>
+                    <dt>{t("Cached input tokens")}</dt>
+                    <dd>{exact(usage.cachedTokens)}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt>{t("Estimated cost")}</dt>
+                  <dd>
+                    {usage.plan
+                      ? t("Included in plan")
+                      : usage.costUsd !== undefined
+                        ? formatUsd(usage.costUsd)
+                        : t("Not reported")}
+                  </dd>
+                </div>
+                {contextPercent !== null ? (
+                  <div>
+                    <dt>{t("Context window used")}</dt>
+                    <dd>{contextPercent}%</dd>
+                  </div>
+                ) : null}
+              </dl>
+              <p>
+                {t(
+                  "Totals for this session as reported by the server. Cost is the server’s estimate from its price table, not a bill.",
+                )}
+              </p>
+            </section>
+          )}
         </div>
       ) : null}
     </div>

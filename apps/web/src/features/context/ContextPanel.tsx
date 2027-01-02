@@ -4,7 +4,7 @@ import {
   type ContextSnapshot,
   type TokenCostUpdate,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { contextUsage } from "./model.ts";
 import styles from "./ContextPanel.module.css";
 import { useUiText } from "../preferences/ui-text.tsx";

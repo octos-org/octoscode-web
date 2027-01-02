@@ -1,4 +1,5 @@
 import { isProtocolUuid as isPreviewId } from "./protocol-id.ts";
+import { slimPermissionToSelection } from "./permission-profiles.ts";
 export { isProtocolUuid as isPreviewId } from "./protocol-id.ts";
 import { isRecord } from "./rpc.ts";
 import type {
@@ -14,25 +15,6 @@ import type {
   PermissionProfileSetResult,
   WorkspaceGitDiffMeta,
 } from "./types.ts";
-
-function slimPermissionToSelection(
-  id: unknown,
-): PermissionProfileSelection | null {
-  switch (id) {
-    case "read_only":
-    case "read-only":
-      return { mode: "read_only", network: "deny" };
-    case "sandbox":
-    case "workspace_write":
-      return { mode: "workspace_write", network: "deny" };
-    case "full":
-    case "full_access":
-    case "danger_full_access":
-      return { mode: "danger_full_access", network: "allow" };
-    default:
-      return null;
-  }
-}
 
 export function parsePermissionProfileListResult(
   value: unknown,

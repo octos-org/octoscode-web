@@ -4,7 +4,7 @@ import {
   supportsFeature,
   supportsMethod,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 const CODING_SESSION_METHODS = [
   CORE_UI_METHODS.SESSION_OPEN,

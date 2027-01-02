@@ -2,7 +2,7 @@ import type {
   LlmCatalogResult,
   ProfileLlmConfigResult,
   ProfileLlmModel,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { isSubscriptionPlan } from "../onboarding/provider-presentation.ts";
 import type { UiText } from "../preferences/ui-text.tsx";
 import { formatTokenCount } from "./session-usage.ts";

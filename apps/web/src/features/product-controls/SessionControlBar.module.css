@@ -119,6 +119,87 @@
   color: var(--dsw-alias-state-error-text);
 }
 
+/* Unified Web & Access Rotary Dial Trigger (fixed compact width — zero horizontal shift!) */
+.permissionCluster {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 3px;
+  min-width: 0;
+}
+
+.accessDialTrigger {
+  min-width: 68px;
+}
+
+.accessDialTrigger[data-access-tier="online"] {
+  background: rgba(16, 185, 129, 0.11);
+  border-color: rgba(16, 185, 129, 0.28);
+  color: #047857;
+}
+
+.accessDialTrigger[data-access-tier="online"]:hover:not(:disabled),
+.accessDialTrigger[data-access-tier="online"][aria-expanded="true"] {
+  background: rgba(16, 185, 129, 0.17);
+  border-color: rgba(16, 185, 129, 0.38);
+  color: #047857;
+}
+
+.accessDialTrigger[data-access-tier="full"] {
+  background: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+}
+
+:global([data-theme="dark"]) .accessDialTrigger[data-access-tier="online"],
+:global(.dark) .accessDialTrigger[data-access-tier="online"] {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(52, 211, 153, 0.32);
+  color: #6ee7b7;
+}
+
+:global([data-theme="dark"]) .accessDialTrigger[data-access-tier="online"]:hover:not(:disabled),
+:global([data-theme="dark"]) .accessDialTrigger[data-access-tier="online"][aria-expanded="true"],
+:global(.dark) .accessDialTrigger[data-access-tier="online"]:hover:not(:disabled),
+:global(.dark) .accessDialTrigger[data-access-tier="online"][aria-expanded="true"] {
+  background: rgba(16, 185, 129, 0.21);
+  border-color: rgba(52, 211, 153, 0.44);
+  color: #6ee7b7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .accessDialTrigger[data-access-tier="online"] {
+    background: rgba(16, 185, 129, 0.15);
+    border-color: rgba(52, 211, 153, 0.32);
+    color: #6ee7b7;
+  }
+  :global(:root:not([data-theme="light"])) .accessDialTrigger[data-access-tier="online"]:hover:not(:disabled),
+  :global(:root:not([data-theme="light"])) .accessDialTrigger[data-access-tier="online"][aria-expanded="true"] {
+    background: rgba(16, 185, 129, 0.21);
+    border-color: rgba(52, 211, 153, 0.44);
+    color: #6ee7b7;
+  }
+}
+
+.accessDialIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.accessDialTrigger[data-network-on="true"] .accessDialIcon {
+  transform: rotate(18deg);
+}
+
+.accessDialIcon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.accessDialLabel {
+  line-height: 1;
+}
+
 .menu {
   position: absolute;
   bottom: calc(100% + 8px);
@@ -138,8 +219,35 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.permissionMenu {
+.composerMenu {
   left: 0;
+}
+
+/* Earlier chips can push the trigger to either edge of a wrapped row. */
+@media (min-width: 561px) {
+  :global(.composer-footer):has(.composerMenu) {
+    position: relative;
+  }
+
+  :global(.composer-footer) .control:has(> .composerMenu) {
+    position: static;
+  }
+
+  :global(.composer-footer) .composerMenu {
+    left: 50%;
+    max-width: min(420px, calc(100% - 16px));
+    transform: translateX(-50%);
+  }
+}
+
+/* Short windows can have several rows of settings below the menu. */
+@media (min-width: 561px) and (max-height: 660px) {
+  :global(.composer-footer) .composerMenu {
+    position: fixed;
+    bottom: 50%;
+    max-height: calc(100dvh - 32px);
+    transform: translate(-50%, 50%);
+  }
 }
 
 .modelMenu {
@@ -262,6 +370,12 @@
   line-height: 1.125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.composerMenu .optionName,
+.composerMenu .optionDescription {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .optionFacts {
@@ -509,9 +623,22 @@
   word-break: break-word;
 }
 
-@container (max-width: 460px) {
-  .trigger:has(.triggerIcon) .triggerLabel {
+@container (max-width: 640px) {
+  .permissionTrigger .triggerLabel {
     display: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .trigger .chevron,
+  .trigger .chevronOpen {
+    display: none;
+  }
+
+  .trigger {
+    padding-inline: 6px;
+    min-width: 32px;
+    justify-content: center;
   }
 }
 

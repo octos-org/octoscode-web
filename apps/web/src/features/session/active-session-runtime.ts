@@ -11,7 +11,7 @@ import {
   type SessionOpened,
   type UiCursor,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type {
   CandidateSessionClient,
   CandidateSessionSnapshot,
@@ -1140,14 +1140,11 @@ export class ActiveSessionRuntime<
     const baseDelay = Math.min(500 * 2 ** Math.min(attempt - 1, 4), 5_000);
     const random = (this.#options.random ?? Math.random)();
     const delayMs = Math.round(baseDelay * (0.8 + random * 0.4));
-    if (this.#target.kind === "session") {
-      this.#projection.beginReconnect(attempt);
-      this.#recovering = true;
-      this.#recoveryBuffer = [];
-    } else {
-      this.#recovering = false;
-      this.#recoveryBuffer = [];
-    }
+    // Pooled transports retry without a Session of their own. They still
+    // own the attempt count for every suspended record.
+    this.#projection.beginReconnect(attempt);
+    this.#recovering = this.#target.kind === "session";
+    this.#recoveryBuffer = [];
     this.#phase = "reconnect_wait";
     this.#logDiagnostic("reconnect-scheduled");
     this.#publish();
@@ -1231,6 +1228,8 @@ export class ActiveSessionRuntime<
         this.#error = null;
         this.#identityValidated = true;
         this.#retryAttempt = 0;
+        this.#projection.reset("");
+        this.#logDiagnostic("recovered");
         this.#publish();
         this.#emit({
           type: "authenticated",
@@ -1442,7 +1441,9 @@ export class ActiveSessionRuntime<
     }
 
     const decision = this.#projection.observe(notification, options);
-    this.#publish();
+    // Text deltas belong to the timeline. Publishing an unchanged connection
+    // snapshot here also forces a synchronous external-store render per token.
+    if (decision.kind !== "ignore") this.#publish();
     if (decision.kind === "recover") {
       if (entry.retriedAfterHydrate) {
         this.#failCurrent(

@@ -7,7 +7,7 @@ import {
   type LocalModelChoice,
 } from "../models/local-model-route.ts";
 import { useEffect, useRef } from "react";
-import type { UiProtocolCapabilities } from "@octos-org/octoscode-client/protocol";
+import type { UiProtocolCapabilities } from "@octos-org/octospace-client/protocol";
 import type { ModelSettingsClient } from "../models/model-settings.ts";
 import { useModelSettings } from "../models/use-model-settings.ts";
 import {
@@ -47,12 +47,22 @@ export function ModelManagementSettings({
     profileId: () => profileId,
   });
   const { configureCapabilities, reset, refresh } = management;
+  // With no session yet, the 3.0 server scopes an omitted profile to the caller.
+  const canReadProfile = Boolean(client && (profileId || client.isSlim));
 
   useEffect(() => {
     configureCapabilities(capabilities);
-    if (client && profileId) void refresh();
+    if (canReadProfile) void refresh();
     return reset;
-  }, [capabilities, client, configureCapabilities, profileId, refresh, reset]);
+  }, [
+    canReadProfile,
+    capabilities,
+    client,
+    configureCapabilities,
+    profileId,
+    refresh,
+    reset,
+  ]);
   // A new Profile default changes which provider is primary, so re-read the
   // configuration, but in place: the projection keeps the known providers on
   // screen while it loads. Resetting here blanked the section to "Loading
@@ -61,13 +71,13 @@ export function ModelManagementSettings({
   useEffect(() => {
     if (profileDefaultKeyRef.current === profileDefaultKey) return;
     profileDefaultKeyRef.current = profileDefaultKey;
-    if (client && profileId) void refresh();
-  }, [client, profileDefaultKey, profileId, refresh]);
+    if (canReadProfile) void refresh();
+  }, [canReadProfile, profileDefaultKey, profileId, refresh]);
 
   const state = management.state;
   const projection = projectModelManagement(state);
   const operationCapabilities = state.capabilities;
-  const viewState = profileId
+  const viewState = canReadProfile
     ? projection.state
     : {
         status: "unavailable" as const,
@@ -93,6 +103,7 @@ export function ModelManagementSettings({
       draft.apiKey,
     );
     if (!result) throw new Error("The provider model catalog was unavailable.");
+    if (result.reason && !result.models.length) throw new Error(result.reason);
     return result.models.map((id) => ({ id }));
   };
 
@@ -183,6 +194,7 @@ export function ModelManagementSettings({
         />
       )}
       <ModelManagementSection
+        managedRoutes={client?.isSlim === true}
         state={viewState}
         providers={projection.providers}
         families={projection.families}

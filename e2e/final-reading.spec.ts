@@ -1,17 +1,18 @@
-import { interceptRequests, sendEnvelope, sendResult } from "./wire";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { submitWithEnter, messageBox, startSession } from "./fixture-session";
+import { interceptRequests, acceptStream } from "./wire";
+import { expect, test, type Locator } from "@playwright/test";
 import {
-  openSettings,
+  readingHistory,
+  submitWithEnter,
+  messageBox,
+  startSession,
+} from "./fixture-session";
+import {
+  disconnect,
+  newSessionIn,
   productNavigation,
   selectedSessionId,
   selectSession,
 } from "./sessions";
-
-async function start(page: Page) {
-  await startSession(page, "/workspace/final-reading");
-  await expect(messageBox(page)).toBeVisible();
-}
 
 async function stablePosition(read: () => Promise<number>) {
   let previous = Number.NaN;
@@ -39,47 +40,21 @@ test("360-message history stays readable while new output streams and unsafe Mar
   page.on("request", (request) => {
     if (request.url().includes("example.invalid")) unwanted.push(request.url());
   });
-  let emit: ((type: string, data: Record<string, unknown>) => void) | undefined;
-  const wideText = "LongUnbrokenCode".repeat(80);
+  let emit: ReturnType<typeof acceptStream> | undefined;
+  const history = readingHistory(180);
   await interceptRequests(
     page,
     (request, socket) => {
-      if (request.method === "turn/start") {
-        sendResult(socket, request.id, { accepted: true });
-        let seq = 0;
-        emit = (type, data) =>
-          sendEnvelope(
-            socket,
-            request.params,
-            { thread: "reading-final", seq: ++seq, cursor: 500 + seq },
-            type,
-            data,
-          );
-        return true;
-      }
+      if (request.method !== "turn/start") return;
+      emit = acceptStream(socket, request, "reading-final", 500);
+      return true;
     },
     (response, request) => {
-      if (request?.method === "session/hydrate") {
-        response.result.messages = Array.from({ length: 360 }, (_, index) => ({
-          seq: index + 1,
-          role: index % 2 ? "assistant" : "user",
-          turn_id: `history-${Math.floor(index / 2)}`,
-          persisted_at: "2026-09-15T00:00:00Z",
-          media: [],
-          content:
-            // prettier-ignore
-            index === 359
-              ? ["## Final history entry", "", `[safe link](https://example.com/) [unsafe link](javascript:alert(1))`, "![inert remote image](https://example.invalid/leak.png)", "<script>window.readingAuditExecuted = true</script>", "", "| Header | Header | Header | Header |", "| --- | --- | --- | --- |", `| ${wideText} | next | third | last |`, "", "```text", wideText, "```"].join("\n")
-              : `History ${index + 1}: ${"A stable paragraph for sustained reading. ".repeat(4)}`,
-        }));
-        response.result.turns = Array.from({ length: 180 }, (_, index) => ({
-          turn_id: `history-${index}`,
-          state: "completed",
-        }));
-      }
+      if (request?.method === "session/hydrate")
+        Object.assign(response.result, history);
     },
   );
-  await start(page);
+  await startSession(page, "/workspace/final-reading");
   const rows = page.locator(".timeline-entry");
   const table = page.locator(".md-table-scroll");
   const earlier100 = page.getByRole("button", {
@@ -113,13 +88,9 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await readingA.scrollIntoViewIfNeeded();
   await expect(backToLatest).toBeVisible();
   const readingATop = await stablePosition(() => topOf(readingA));
-  // prettier-ignore
-  await page.getByRole("button", { name: "final-reading", exact: true }).hover();
-  // prettier-ignore
-  await page.getByRole("button", { name: "New session in final-reading", exact: true }).click();
+  const sessionB = await newSessionIn(navigation, "final-reading");
   // Reused hydrate entry IDs must not borrow A's expansion or reading position.
   await expect(rows).toHaveCount(40);
-  const sessionB = await selectedSessionId(navigation);
   await earlier100.click();
   await expect(rows).toHaveCount(140);
   const readingB = rows.nth(40);
@@ -230,12 +201,8 @@ test("360-message history stays readable while new output streams and unsafe Mar
   await expect(backToLatest).toBeHidden();
 
   // Reading memory ends with the authenticated scope, even for the same IDs.
-  const settings = await openSettings(page);
-  // prettier-ignore
-  await settings.getByRole("button", { name: "Disconnect", exact: true }).click();
-  // prettier-ignore
-  await expect(page.getByRole("heading", { name: "Connect to Octos" })).toBeVisible();
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  const form = await disconnect(page);
+  await form.connect.click();
   await selectSession(navigation, sessionA);
   await expect(rows).toHaveCount(40);
   await expect(earlier100).toBeAttached();

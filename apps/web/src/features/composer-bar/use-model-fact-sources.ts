@@ -6,7 +6,7 @@ import {
   type OctosUiClient,
   type ProfileLlmConfigResult,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 export interface ModelFactSources {
   catalog: LlmCatalogResult | null;

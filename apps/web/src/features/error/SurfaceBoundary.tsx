@@ -110,7 +110,7 @@ function UnavailableSurface({
           <p>
             {updated
               ? t(
-                  "Octoscode was updated on the server, so this window can no longer load this view. Reload to use the new version.",
+                  "OctoSpace was updated on the server, so this window can no longer load this view. Reload to use the new version.",
                 )
               : t(
                   "Something went wrong in this view. Try opening it again here.",

@@ -1,8 +1,8 @@
-import { isRecord } from "@octos-org/octoscode-client/protocol";
+import { isRecord } from "@octos-org/octospace-client/protocol";
 import type {
   SkillActionJob,
   SkillActionJobStatus,
-} from "@octos-org/octoscode-client/skill-actions";
+} from "@octos-org/octospace-client/skill-actions";
 import type { UiText } from "../preferences/ui-text.tsx";
 
 /** One status wording for every surface that lists action jobs. */

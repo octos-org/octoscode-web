@@ -1,4 +1,5 @@
 import { supportsMethod } from "./interaction.ts";
+import { UI_PROTOCOL_V2 } from "./contract.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import type { UiProtocolCapabilities } from "./types.ts";
 import { serverApiUrl, serverFetch } from "./server-url.ts";
@@ -87,17 +88,25 @@ export function createMediaCommands(options: {
     return new Headers({ "X-Profile-Id": options.profileId });
   }
   async function request(url: URL, init: RequestInit): Promise<Response> {
+    let status = 0;
     try {
       const response = await serverFetch(options, url, {
         ...init,
         headers: headers(),
       });
-      if (!response.ok)
+      if (!response.ok) {
+        status = response.status;
         throw new Error("Blob request failed with HTTP " + response.status);
+      }
       return response;
     } catch (cause) {
       // Do not project response bodies (which may echo credentials or private paths).
       if (cause instanceof Error && cause.name === "AbortError") throw cause;
+      if (status === 404) {
+        throw new Error(
+          "This file is no longer in the workspace (it may have been moved or removed).",
+        );
+      }
       throw new Error(
         "Authenticated file transfer failed; check the connection and server file permissions",
       );
@@ -170,7 +179,10 @@ export function createMediaCommands(options: {
       if (!path || path.length > 16384 || /\p{Cc}/u.test(path))
         throw new Error("Invalid file reference");
       const url = blobApiUrl(options.endpoint, "files");
-      if (options.isSlimServer) {
+      const isSlim =
+        Boolean(options.isSlimServer) ||
+        options.capabilities.version.protocol === UI_PROTOCOL_V2.protocol;
+      if (isSlim) {
         if (path.startsWith("up/")) {
           url.searchParams.set("handle", path);
         } else {

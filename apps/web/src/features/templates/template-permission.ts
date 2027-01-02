@@ -1,7 +1,35 @@
 import type {
   OctosUiClient,
+  PermissionProfileMode,
   PermissionProfileSelection,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
+import type { TaskTemplateAccess } from "./task-templates.ts";
+
+/**
+ * Decide whether applying or sending a template should auto-switch the session
+ * to read-only. Never override an explicit user permission choice (manual
+ * selection in this session, overriding after template apply, or an explicit
+ * `danger_full_access` session/default).
+ */
+export function shouldEnforceTemplateReadOnly(options: {
+  templateAccess: TaskTemplateAccess | undefined;
+  currentMode: PermissionProfileMode | undefined;
+  pendingDefaultMode?: PermissionProfileMode | undefined;
+  permissionOverridden: boolean;
+  userManuallySelectedPermission: boolean;
+}): boolean {
+  if (options.templateAccess !== "read") return false;
+  if (options.permissionOverridden || options.userManuallySelectedPermission) {
+    return false;
+  }
+  if (
+    options.currentMode === "danger_full_access" ||
+    options.pendingDefaultMode === "danger_full_access"
+  ) {
+    return false;
+  }
+  return options.currentMode !== "read_only";
+}
 
 /** Apply and verify one complete template permission selection. */
 export async function applyTemplatePermission(

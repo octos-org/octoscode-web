@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import type { UiProtocolCapabilities } from "@octos-org/octoscode-client/protocol";
+import type { UiProtocolCapabilities } from "@octos-org/octospace-client/protocol";
 import {
   emptyModelSettingsState,
   ModelSettingsController,

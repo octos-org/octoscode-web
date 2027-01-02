@@ -5,6 +5,7 @@ import {
 } from "./interaction.ts";
 import { CORE_UI_METHODS } from "./generated/core-contract.ts";
 import { isRecord } from "./rpc.ts";
+import { parseCitationList } from "./notebook.ts";
 import { parseProjectionEnvelope } from "./projection.ts";
 import type {
   HydratedFileMutation,
@@ -13,12 +14,34 @@ import type {
   ImGroupSender,
   ProjectionEnvelopeV2,
   SessionHydrateResult,
+  TurnUsageMetrics,
 } from "./types.ts";
 import {
   copyOptionalStrings,
   isNonNegativeInteger,
   parseUiCursor,
 } from "./wire-decoders.ts";
+
+/** Return the persisted row count only for an unbroken, complete history. */
+export function completeMessageCount(
+  history: SessionHydrateResult,
+): number | null {
+  const messages = history.messages;
+  if (!messages || history.omitted_messages) return null;
+  if (history.message_count === undefined) {
+    return messages.every((row, index) => row.seq === index)
+      ? messages.length
+      : null;
+  }
+  // v2 starts at 1. A tool call precedes and shares its parent record's seq.
+  let count = 0;
+  for (const [index, row] of messages.entries()) {
+    if (row.seq !== count + 1) return null;
+    if (row.role === "tool" && messages[index + 1]?.seq === row.seq) continue;
+    count++;
+  }
+  return count === history.message_count ? count : null;
+}
 
 export function parseSessionHydrateResult(
   value: unknown,
@@ -36,11 +59,11 @@ export function parseSessionHydrateResult(
     for (const raw of rawMessages) {
       if (
         !isRecord(raw) ||
-        typeof raw.seq !== "number" ||
+        !isNonNegativeInteger(raw.seq) ||
         typeof raw.role !== "string" ||
         typeof raw.content !== "string"
       )
-        continue;
+        return null;
       const persistedAt =
         typeof raw.created_at === "string"
           ? raw.created_at
@@ -85,6 +108,8 @@ export function parseSessionHydrateResult(
           });
         }
       }
+      const citations = parseCitationList(raw.citations);
+      const usage = parseTurnUsage(raw.usage);
       messages.push({
         seq: raw.seq,
         role: raw.role,
@@ -92,7 +117,11 @@ export function parseSessionHydrateResult(
         persisted_at: persistedAt,
         media,
         ...(unavailable.length ? { unavailable_media: unavailable } : {}),
-        ...(typeof raw.turn_id === "string" ? { turn_id: raw.turn_id } : {}),
+        ...(citations.length ? { citations } : {}),
+        ...(usage ? { usage } : {}),
+        ...(typeof raw.turn_id === "string"
+          ? { turn_id: raw.turn_id, thread_id: raw.turn_id }
+          : {}),
         ...(typeof raw.id === "string" ? { message_id: raw.id } : {}),
         ...(typeof raw.reasoning === "string" && raw.reasoning
           ? { reasoning_content: raw.reasoning }
@@ -100,19 +129,129 @@ export function parseSessionHydrateResult(
       });
     }
     const turnState = isRecord(value.turn_state) ? value.turn_state : null;
-    const turns: HydratedTurn[] =
+    const activeTurnId =
       turnState?.running === true &&
       typeof turnState.active_turn_id === "string"
-        ? [
-            {
-              turn_id: turnState.active_turn_id,
-              state: "active",
-              ...(typeof turnState.started_at === "string"
-                ? { started_at: turnState.started_at }
+        ? turnState.active_turn_id
+        : null;
+    const turnsById = new Map<string, HydratedTurn>();
+    for (const msg of messages) {
+      const tid = msg.turn_id;
+      if (!tid) continue;
+      const prev = turnsById.get(tid);
+      if (msg.role === "user") {
+        if (!prev) {
+          turnsById.set(tid, {
+            turn_id: tid,
+            state: tid === activeTurnId ? "active" : "interrupted",
+            started_at: msg.persisted_at,
+          });
+        }
+      } else if (msg.role === "assistant") {
+        turnsById.set(tid, {
+          ...(prev ?? { turn_id: tid }),
+          turn_id: tid,
+          state: tid === activeTurnId ? "active" : "completed",
+          completed_at: msg.persisted_at,
+          completed_at_durable: true,
+        });
+      } else if (msg.role === "error") {
+        turnsById.set(tid, {
+          ...(prev ?? { turn_id: tid }),
+          turn_id: tid,
+          state: tid === activeTurnId ? "active" : "errored",
+          completed_at: msg.persisted_at,
+          completed_at_durable: true,
+        });
+      }
+    }
+    if (activeTurnId) {
+      const prev = turnsById.get(activeTurnId);
+      turnsById.delete(activeTurnId);
+      turnsById.set(activeTurnId, {
+        ...(prev ?? { turn_id: activeTurnId }),
+        turn_id: activeTurnId,
+        state: "active",
+        ...(typeof turnState?.started_at === "string"
+          ? { started_at: turnState.started_at }
+          : {}),
+        ...(turnState?.has_model_activity === true
+          ? { has_model_activity: true }
+          : {}),
+      });
+    }
+    const turns: HydratedTurn[] = [...turnsById.values()];
+    const replayedToolEnvelopes: ProjectionEnvelopeV2[] = [];
+    if (activeTurnId && Array.isArray(turnState?.active_tools)) {
+      let synthSeq = 1;
+      for (const rawTool of turnState.active_tools) {
+        if (
+          !isRecord(rawTool) ||
+          typeof rawTool.tool_call_id !== "string" ||
+          !rawTool.tool_call_id.trim() ||
+          typeof rawTool.name !== "string" ||
+          !rawTool.name.trim()
+        ) {
+          continue;
+        }
+        const toolCallId = rawTool.tool_call_id;
+        replayedToolEnvelopes.push({
+          session_id: sessionId,
+          thread_id: activeTurnId,
+          seq: synthSeq++,
+          turn_id: activeTurnId,
+          payload: {
+            type: "tool_start",
+            data: {
+              tool_call_id: toolCallId,
+              name: rawTool.name,
+              ...(typeof rawTool.arguments_preview === "string"
+                ? { arguments_preview: rawTool.arguments_preview }
                 : {}),
             },
-          ]
-        : [];
+          },
+        });
+        if (
+          rawTool.status === "running" &&
+          typeof rawTool.latest_progress === "string" &&
+          rawTool.latest_progress.length > 0
+        ) {
+          replayedToolEnvelopes.push({
+            session_id: sessionId,
+            thread_id: activeTurnId,
+            seq: synthSeq++,
+            turn_id: activeTurnId,
+            payload: {
+              type: "tool_progress",
+              data: {
+                tool_call_id: toolCallId,
+                message: rawTool.latest_progress,
+              },
+            },
+          });
+        } else if (
+          rawTool.status === "complete" ||
+          rawTool.status === "error"
+        ) {
+          replayedToolEnvelopes.push({
+            session_id: sessionId,
+            thread_id: activeTurnId,
+            seq: synthSeq++,
+            turn_id: activeTurnId,
+            payload: {
+              type: "tool_end",
+              data: {
+                tool_call_id: toolCallId,
+                status: rawTool.status,
+                ...(typeof rawTool.output_preview === "string"
+                  ? { output_preview: rawTool.output_preview }
+                  : {}),
+              },
+            },
+          });
+        }
+      }
+    }
     const pendingApprovals = Array.isArray(turnState?.pending_approvals)
       ? turnState.pending_approvals.map(
           (entry) =>
@@ -130,12 +269,18 @@ export function parseSessionHydrateResult(
       : [];
     return {
       session_id: sessionId,
+      message_count: isNonNegativeInteger(value.session.message_count)
+        ? value.session.message_count
+        : rawMessages.length,
       cursor: {
         stream: sessionId,
         seq: messages.length,
       },
       messages,
       turns,
+      ...(replayedToolEnvelopes.length
+        ? { replayed_tool_envelopes: replayedToolEnvelopes }
+        : {}),
       pending_approvals: pendingApprovals,
       pending_questions: pendingQuestions,
     };
@@ -313,6 +458,7 @@ function parseHydratedMessage(value: unknown): HydratedMessage | null {
   ) {
     return null;
   }
+  const usage = parseTurnUsage(value.usage);
   return {
     seq: value.seq,
     role: value.role,
@@ -322,7 +468,64 @@ function parseHydratedMessage(value: unknown): HydratedMessage | null {
       ? { is_error: value.is_error }
       : {}),
     media: (value.media as string[] | undefined) ?? [],
+    ...(usage ? { usage } : {}),
     ...copyOptionalStrings(value, optionalStrings),
+  };
+}
+
+function parseTurnUsage(value: unknown): TurnUsageMetrics | undefined {
+  if (!isRecord(value)) return undefined;
+  const input =
+    typeof value.input_tokens === "number" ? value.input_tokens : null;
+  const output =
+    typeof value.output_tokens === "number" ? value.output_tokens : null;
+  const cacheRead =
+    typeof value.cache_read_tokens === "number"
+      ? value.cache_read_tokens
+      : undefined;
+  const cacheWrite =
+    typeof value.cache_write_tokens === "number"
+      ? value.cache_write_tokens
+      : undefined;
+  const semanticBoundaryId =
+    typeof value.semantic_boundary_id === "string" && value.semantic_boundary_id
+      ? value.semantic_boundary_id
+      : undefined;
+  const semanticRestored =
+    typeof value.semantic_restored_tokens === "number"
+      ? value.semantic_restored_tokens
+      : undefined;
+  const semanticAnchors =
+    typeof value.semantic_anchor_count === "number"
+      ? value.semantic_anchor_count
+      : undefined;
+  const tokPerS =
+    typeof value.tok_per_s === "number" && Number.isFinite(value.tok_per_s)
+      ? value.tok_per_s
+      : undefined;
+  if (
+    input === null &&
+    output === null &&
+    cacheRead === undefined &&
+    semanticRestored === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    input_tokens: input ?? 0,
+    output_tokens: output ?? 0,
+    ...(cacheRead !== undefined ? { cache_read_tokens: cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cache_write_tokens: cacheWrite } : {}),
+    ...(semanticBoundaryId !== undefined
+      ? { semantic_boundary_id: semanticBoundaryId }
+      : {}),
+    ...(semanticRestored !== undefined
+      ? { semantic_restored_tokens: semanticRestored }
+      : {}),
+    ...(semanticAnchors !== undefined
+      ? { semantic_anchor_count: semanticAnchors }
+      : {}),
+    ...(tokPerS !== undefined ? { tok_per_s: tokPerS } : {}),
   };
 }
 

@@ -1,22 +1,22 @@
 <div align="center">
 
-# octoscode-web
+# OctoSpace
 
-**Octoscode, in the browser.**
+**Octos, in your browser workspace.**
 
-A focused Web client for the Octos coding UI Protocol.
+A focused Web workspace for the Octos UI Protocol.
 
-[![CI](https://github.com/octos-org/octoscode-web/actions/workflows/ci.yml/badge.svg)](https://github.com/octos-org/octoscode-web/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/octos-org/octoscode-web?include_prereleases&sort=semver)](https://github.com/octos-org/octoscode-web/releases)
-[![License](https://img.shields.io/github/license/octos-org/octoscode-web)](LICENSE)
+[![CI](https://github.com/octos-org/octospace/actions/workflows/ci.yml/badge.svg)](https://github.com/octos-org/octospace/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/octos-org/octospace?include_prereleases&sort=semver)](https://github.com/octos-org/octospace/releases)
+[![License](https://img.shields.io/github/license/octos-org/octospace)](LICENSE)
 
 [Get started](docs/getting-started.md) · [Documentation](docs/README.md) ·
-[Releases](https://github.com/octos-org/octoscode-web/releases) ·
+[Releases](https://github.com/octos-org/octospace/releases) ·
 [中文](README.zh-CN.md)
 
 </div>
 
-octoscode-web brings the interaction model of
+OctoSpace brings the interaction model of
 [Octoscode](https://github.com/octos-org/octoscode) to a browser workspace. It
 is intentionally separate from the general-purpose
 [`octos-web`](https://github.com/octos-org/octos-web) product.
@@ -28,7 +28,7 @@ is intentionally separate from the general-purpose
 ```text
  Octoscode TUI ──┐
                  ├── Octos UI Protocol ── octos serve
-octoscode-web ───┘                        agents · tools · sessions · tasks
+ OctoSpace ──────┘                        agents · tools · sessions · tasks
 ```
 
 The two clients share server-owned runtime truth. The Web app does not contain a
@@ -56,10 +56,10 @@ review. **Confirm local commit** commits only the changes recorded for that
 turn. Unrelated staged and unstaged changes stay in place. The commit stays
 local.
 
-From octoscode-web 1.0, both modes are on by default. **1.0 has not been
-released yet.** Until it is, releases up to v0.22 have Code mode only, and
-builds of `main` show Code only unless a tester turns on the Chat preview in
-that browser. See [Use Chat mode](docs/getting-started.md#use-chat-mode).
+From OctoSpace 1.0, both modes are on by default. **1.0 has not been released
+yet.** Until it is, releases up to v0.22 have Code mode only, and builds of
+`main` show Code only unless a tester turns on the Chat preview in that browser.
+See [Use Chat mode](docs/getting-started.md#use-chat-mode).
 
 - [Product scope](docs/product.md#code-and-chat-modes): what Chat mode does and
   how it is kept apart from Code.
@@ -142,7 +142,7 @@ This client accepts `octos-ui/v2` (Octos 3.0) and `octos-ui/v1alpha1` (Octos
 2.x). Update Web before switching the server. The connected server advertises
 which actions are available. The 2.x mode and release instructions below apply
 to the legacy server. For a rollback, use the matching
-[Web](https://github.com/octos-org/octoscode-web/tree/release/v2) and
+[Web](https://github.com/octos-org/octospace/tree/release/v2) and
 [Octos](https://github.com/octos-org/octos/tree/release/v2) sources together
 with your original 2.x data.
 
@@ -224,21 +224,21 @@ keeps its data in `~/.octos`.
 **3. Get and start this app**, in another terminal:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/octos-org/octoscode-web.git
-cd octoscode-web
+git clone --branch v1.0.0 https://github.com/octos-org/octospace.git
+cd octospace
 pnpm install --frozen-lockfile
 pnpm build
-OCTOSCODE_DEV_PROXY_TARGET=http://127.0.0.1:50080 \
-OCTOSCODE_DEV_PROXY_ORIGIN=http://127.0.0.1:50080 \
-pnpm --filter @octos-org/octoscode-web exec vite preview --host 127.0.0.1
+OCTOSPACE_DEV_PROXY_TARGET=http://127.0.0.1:50080 \
+OCTOSPACE_DEV_PROXY_ORIGIN=http://127.0.0.1:50080 \
+pnpm --filter @octos-org/octospace-web exec vite preview --host 127.0.0.1
 ```
 
 `--branch` picks a release;
-[Releases](https://github.com/octos-org/octoscode-web/releases) lists them, and
+[Releases](https://github.com/octos-org/octospace/releases) lists them, and
 `main` is unreleased work. Until 1.0 is published, use `--branch v0.22.0`, which
-has Code mode only. Each release also has an archive,
-`octoscode-web-<tag>.tar.gz`, with the same app already built, for hosting
-behind a web server; see [Deployment](docs/deployment.md).
+has Code mode only. Each release also has an archive, `octospace-<tag>.tar.gz`,
+with the same app already built, for hosting behind a web server; see
+[Deployment](docs/deployment.md).
 
 With Corepack, run `corepack install` in the checkout before `pnpm install`. It
 downloads the pnpm version the repository pins, without asking. Skip it and the
@@ -247,7 +247,7 @@ first pnpm command asks
 and `Do you want to continue? [Y/n]`: answer `Y`. That is a one-time download,
 not an error.
 
-Keep both `OCTOSCODE_DEV_PROXY_*` variables. They make the browser talk only to
+Keep both `OCTOSPACE_DEV_PROXY_*` variables. They make the browser talk only to
 this app's own address, which forwards to the server. Leave them out and the
 server refuses the browser, because by default it trusts only its own address —
 and the page reports a connection failure that blames your server and token,
@@ -296,7 +296,7 @@ conversation from the browser. See
 | pnpm warns that the `"pnpm"` field in package.json is no longer read (v0.22)   | Harmless: the lockfile pins the same versions. Later releases keep that setting in `pnpm-workspace.yaml` |
 | `sha256sum: command not found` on a Mac                                        | `shasum -a 256 -c "$ASSET.sha256"`                                                                       |
 | "This server cannot onboard from the Web"                                      | Restart the server with `--solo`                                                                         |
-| A connection failure, though the server runs and token is right                | Restart step 3 with both `OCTOSCODE_DEV_PROXY_*` variables set                                           |
+| A connection failure, though the server runs and token is right                | Restart step 3 with both `OCTOSPACE_DEV_PROXY_*` variables set                                           |
 | **Chat** is disabled and says the server cannot give every chat its own folder | The server is older than v2.1.0: install v2.1.0 (step 1) and restart it                                  |
 | Nothing to pick after `/resume` in the terminal                                | Send one message in the browser first; a session lists once it has a turn                                |
 

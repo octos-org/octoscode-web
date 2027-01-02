@@ -3,8 +3,8 @@ import {
   APPUI_INVENTORY_METHODS,
   APPUI_SKILL_METHODS,
   supportsMethod,
-} from "@octos-org/octoscode-client/protocol";
-import type { SkillPackage } from "@octos-org/octoscode-client/skills";
+} from "@octos-org/octospace-client/protocol";
+import type { SkillPackage } from "@octos-org/octospace-client/skills";
 import { ModalSurface } from "../../ui/ModalSurface.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
 import { SitePresetPicker } from "./SitePresetPicker.tsx";

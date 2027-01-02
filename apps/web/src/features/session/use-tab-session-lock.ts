@@ -36,8 +36,16 @@ export function useTabSessionLock(sessionKey: string | null) {
       setState({ kind: "unsupported" });
       return;
     }
-    controller.acquire(sessionKey, false);
-    return () => controller.dispose();
+    // A rapid unmount/remount (including StrictMode) can otherwise contend
+    // with an acquisition from the same tab that has not been granted yet.
+    let current = true;
+    queueMicrotask(() => {
+      if (current) controller.acquire(sessionKey, false);
+    });
+    return () => {
+      current = false;
+      controller.dispose();
+    };
   }, [controller, sessionKey]);
 
   const takeOver = useCallback(() => {

@@ -101,7 +101,8 @@ export function OnboardingPanel({
 
   const busy = state.phase !== "ready";
   const routeId = customEndpoint ? CUSTOM_OPENAI_ROUTE : OFFICIAL_ROUTE;
-  const customUrlValid = !customEndpoint || isHttpUrl(baseUrl);
+  const customUrlValid =
+    !customEndpoint || isHttpUrl(baseUrl, familyId === "oasp");
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (step === "service") {
@@ -161,7 +162,7 @@ export function OnboardingPanel({
       role="dialog"
       aria-labelledby="launch-decision-title"
     >
-      <span className="eyebrow">{t("Octoscode setup")}</span>
+      <span className="eyebrow">{t("OctoSpace setup")}</span>
       <h2 id="launch-decision-title">{t("Set up your coding assistant")}</h2>
       <p>
         {t(
@@ -353,17 +354,19 @@ export function OnboardingPanel({
                   </small>
                 </div>
               ) : null}
-              {requiresApiKey && keyGuide?.defaultBaseUrl ? (
+              {keyGuide?.defaultBaseUrl && !localModel ? (
                 <small className={styles.defaultBase}>
                   {t("Default address: {value0} · usually no need to change", {
                     value0: keyGuide.defaultBaseUrl,
                   })}
                 </small>
               ) : null}
-              {requiresApiKey ? (
+              {requiresApiKey || (familyId === "oasp" && !localModel) ? (
                 <label className={styles.secret}>
                   <span>
-                    {customEndpoint ? t("API key (optional)") : t("API key")}
+                    {customEndpoint || familyId === "oasp"
+                      ? t("API key (optional)")
+                      : t("API key")}
                   </span>
                   <span className={styles.secretRow}>
                     <input
@@ -403,7 +406,7 @@ export function OnboardingPanel({
                     </small>
                   ) : null}
                   <small>
-                    {customEndpoint
+                    {customEndpoint || familyId === "oasp"
                       ? t(
                           "Leave it empty if your endpoint needs no key. A key is sent only to your Octos server for test and save; never stored by this browser client.",
                         )
@@ -435,18 +438,70 @@ export function OnboardingPanel({
                       setCustomEndpoint(event.target.checked)
                     }
                   />
-                  <span>{t("Use a custom OpenAI-compatible endpoint")}</span>
+                  <span>
+                    {familyId === "oasp"
+                      ? t("Use a custom OASP endpoint")
+                      : t("Use a custom OpenAI-compatible endpoint")}
+                  </span>
                 </label>
               )}
               {customEndpoint ? (
                 <>
+                  {familyId === "oasp" ? (
+                    <div
+                      className={styles.oaspPresets}
+                      role="group"
+                      aria-label={t("OASP transport presets")}
+                    >
+                      <button
+                        type="button"
+                        className={styles.oaspPresetBtn}
+                        aria-pressed={baseUrl.trim().startsWith("ws://")}
+                        disabled={busy}
+                        onClick={() =>
+                          setBaseUrl("ws://127.0.0.1:8000/v1/oasp/ws")
+                        }
+                      >
+                        {t("Local WS")}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.oaspPresetBtn}
+                        aria-pressed={baseUrl.trim().startsWith("wss://")}
+                        disabled={busy}
+                        onClick={() =>
+                          setBaseUrl("wss://oasp.example.com/v1/oasp/ws")
+                        }
+                      >
+                        {t("TLS WSS")}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.oaspPresetBtn}
+                        aria-pressed={baseUrl.trim().startsWith("unix://")}
+                        disabled={busy}
+                        onClick={() => setBaseUrl("unix:///var/run/oasp.sock")}
+                      >
+                        {t("Unix Socket")}
+                      </button>
+                    </div>
+                  ) : null}
                   <label>
-                    <span>{t("Custom OpenAI-compatible base URL")}</span>
+                    <span>
+                      {familyId === "oasp"
+                        ? t("Custom OASP endpoint URL")
+                        : t("Custom OpenAI-compatible base URL")}
+                    </span>
                     <input
                       name="base-url"
-                      type="url"
+                      type={familyId === "oasp" ? "text" : "url"}
+                      inputMode="url"
                       value={baseUrl}
-                      placeholder="http://127.0.0.1:8080/v1"
+                      placeholder={
+                        familyId === "oasp"
+                          ? "ws://127.0.0.1:8000/v1/oasp/ws"
+                          : "http://127.0.0.1:8080/v1"
+                      }
                       disabled={busy}
                       autoComplete="off"
                       spellCheck={false}
@@ -456,9 +511,13 @@ export function OnboardingPanel({
                   {/* Sibling, not a label child: the field's accessible name
                       must stay exactly the span text (existing e2e contract). */}
                   <small className={styles.advancedHint}>
-                    {t(
-                      "Required only for self-hosted or proxy services. Paste the http(s)://…/v1 address of your OpenAI-compatible service; the key above becomes optional if this endpoint needs none.",
-                    )}
+                    {familyId === "oasp"
+                      ? t(
+                          "Connect to a stateful OASP server over WebSocket (ws://, wss://), Unix socket (unix:///path/to/oasp.sock), or HTTP(S).",
+                        )
+                      : t(
+                          "Required only for self-hosted or proxy services. Paste the http(s)://…/v1 address of your OpenAI-compatible service; the key above becomes optional if this endpoint needs none.",
+                        )}
                   </small>
                 </>
               ) : null}
@@ -580,11 +639,19 @@ export function OnboardingPanel({
   );
 }
 
-function isHttpUrl(value: string): boolean {
+function isHttpUrl(value: string, allowOasp = false): boolean {
+  const trimmed = value.trim();
+  if (allowOasp && trimmed.startsWith("unix://") && trimmed.length > 7) {
+    return true;
+  }
   try {
-    const url = new URL(value.trim());
+    const url = new URL(trimmed);
+    const allowedProtocol =
+      url.protocol === "http:" ||
+      url.protocol === "https:" ||
+      (allowOasp && (url.protocol === "ws:" || url.protocol === "wss:"));
     return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
+      allowedProtocol &&
       !url.username &&
       !url.password &&
       !url.search &&

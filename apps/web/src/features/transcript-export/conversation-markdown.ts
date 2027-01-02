@@ -1,4 +1,4 @@
-import type { HydratedMessage } from "@octos-org/octoscode-client/protocol";
+import type { HydratedMessage } from "@octos-org/octospace-client/protocol";
 
 /**
  * Markdown for a conversation, built from the server's canonical history

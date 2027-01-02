@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AdminRequestError } from "@octos-org/octoscode-client/admin";
+import { AdminRequestError } from "@octos-org/octospace-client/admin";
 import type { UiText } from "../preferences/ui-text.tsx";
 
 export type Read<T> =

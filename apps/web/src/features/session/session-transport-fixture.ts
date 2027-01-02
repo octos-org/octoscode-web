@@ -1,7 +1,7 @@
 import type {
   ConnectionStatus,
   RpcNotification,
-} from "@octos-org/octoscode-client";
+} from "@octos-org/octospace-client";
 
 /** In-memory session transport shared by foreground, background and pooled clients. */
 export class SessionTransport {

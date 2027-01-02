@@ -1,12 +1,35 @@
+import { isDotWindow } from "../features/connection/dot.ts";
 import { ConnectorFieldPrompt } from "../features/connectors/ConnectorFieldPrompt.tsx";
+import type { MediaCapabilities } from "@octos-org/octospace-client/media-proxy";
+import type { InstalledSkill } from "@octos-org/octospace-client/skills";
+import type { PodcastLiveStatus } from "../features/podcast/PodcastStudioView.tsx";
+import {
+  DEEP_RESEARCH_PRESET,
+  studioNoteForTurn,
+  type StudioPreset,
+} from "../features/notebook/studio-presets.ts";
+import {
+  buildDeepResearchPrompt,
+  planNotebookGeneration,
+  type MediaStudioSeed,
+  type NotebookGenerationAction,
+} from "../features/notebook/notebook-generation.ts";
+import {
+  useNotebook,
+  type NotebookTurnSelection,
+} from "../features/notebook/use-notebook.ts";
 import { DesktopLaunch } from "../features/desktop/DesktopLaunch.tsx";
 import { isAppWindow } from "../features/desktop/DesktopFrame.tsx";
 import { useAppBadge } from "../features/desktop/app-badge.ts";
 import {
+  isRecord,
   SESSION_HISTORY_SEARCH,
+  supportsNotebook,
+  SESSION_TITLE_UPDATED,
+  TURN_FOLLOWUP_SUGGESTED,
   supportsSnapshotShares,
-} from "@octos-org/octoscode-client/protocol";
-import { GOAL_METHODS, type Goal } from "@octos-org/octoscode-client/goals";
+} from "@octos-org/octospace-client/protocol";
+import { GOAL_METHODS, type Goal } from "@octos-org/octospace-client/goals";
 import "./styles.css";
 import { SessionBranches } from "../features/history/SessionBranches.tsx";
 import { errorMessage } from "../shared/errors.ts";
@@ -23,7 +46,7 @@ import {
   canSetTeamOwner,
   canIssueMemberLoginLink,
   probeTeamManagement,
-} from "@octos-org/octoscode-client/team-management";
+} from "@octos-org/octospace-client/team-management";
 import { SettingsDialog } from "../features/product-controls/SettingsDialog.tsx";
 import { AppearanceSettings } from "../features/product-settings/AppearanceSettings.tsx";
 import { BrowserPreferencesSettings } from "../features/product-settings/BrowserPreferencesSettings.tsx";
@@ -33,17 +56,12 @@ import {
   type ModelControlProps,
 } from "../features/product-controls/SessionControlBar.tsx";
 import {
-  AttachChip,
   ComposerAddMenu,
   ComposerSettingsRow,
-  ConnectorsChip,
-  FolderChip,
+  EffortChip,
   ModelChip,
-  SkillsChip,
   UsageChip,
-  DraftEstimateChip,
 } from "../features/composer-bar/ComposerBar.tsx";
-import { SkillActionsChip } from "../features/composer-bar/SkillActionsChip.tsx";
 import {
   type ModelFacts,
   modelFactLabels,
@@ -77,7 +95,7 @@ import {
   type SharedWorkspace,
   type TeamGrantRevokedEvent,
   type TeamSeat,
-} from "@octos-org/octoscode-client/team";
+} from "@octos-org/octospace-client/team";
 import {
   addSystemMessage,
   timelineActivity,
@@ -88,7 +106,10 @@ import { waitingFeedback } from "../features/session/waiting-feedback.ts";
 import { useCompactLayout } from "../features/shell/use-compact-layout.ts";
 import { NavigationSurface } from "../features/shell/NavigationSurface.tsx";
 import { parseSavedSessionReference } from "../features/session-links/saved-session-link.ts";
-import { QueuedPrompts } from "../features/composer/QueuedPrompts.tsx";
+import {
+  QueuedPrompts,
+  TurnInstructionInput,
+} from "../features/composer/QueuedPrompts.tsx";
 import { archivedScope } from "../features/shell/archived-scope.ts";
 import {
   loadArchivedSessions,
@@ -108,7 +129,7 @@ import {
 import {
   supportsChatConnectorConsent,
   supportsMcpConnectorManagement,
-} from "@octos-org/octoscode-client/inventory";
+} from "@octos-org/octospace-client/inventory";
 import type { DiscoveryTarget } from "../features/discovery/registry.ts";
 import { AttachmentTray } from "../features/media/AttachmentTray.tsx";
 import { attachmentRejectionNotice } from "../features/media/rejection-notice.ts";
@@ -141,6 +162,7 @@ import {
   CORE_UI_FEATURES,
   branchAtSessionOpen,
   CORE_UI_METHODS,
+  TURN_STEER_ACTIVE_ONLY,
   supportsFeature,
   supportsConnectorForm,
   supportsMethod,
@@ -151,7 +173,7 @@ import {
   type PlanUpdated,
   type ProfileLlmModel,
   type WorkMode,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { useExecutionEnvironment } from "../features/session-config/use-execution-environment.ts";
 import {
   shortcutTargetIsTextInput,
@@ -200,6 +222,7 @@ import {
 } from "../features/commands/registry.ts";
 import {
   useOctosSession,
+  type PromptSubmissionOptions,
   type WorkspaceOpenOutcome,
 } from "../features/session/use-octos-session.ts";
 import { codingProductCapabilities } from "../features/session/coding-capabilities.ts";
@@ -246,7 +269,6 @@ import {
   permissionControlState,
   permissionOptionId,
   permissionOptions,
-  profileDefaultNeedsRestart,
   selectedModel,
 } from "../features/shell/product-projection.ts";
 import { isPermissionEscalation } from "../features/shell/permission-projection.ts";
@@ -276,6 +298,7 @@ import { TurnStopButton } from "../features/product-controls/TurnStopButton.tsx"
 import type { SessionStripState } from "../features/session-config/SessionStatusStrip.tsx";
 import {
   loadSessionDefaults,
+  defaultNetworkForPermissionMode,
   saveSessionDefaults,
   type SessionDefaults,
 } from "../features/session-config/session-defaults.ts";
@@ -312,6 +335,7 @@ import {
   forgetWorkspace,
   loadRecentWorkspaces,
   mergeRecentWorkspaces,
+  recentWorkspacesFromSessions,
   saveRecentWorkspaces,
   touchWorkspace,
   workspaceName,
@@ -377,12 +401,15 @@ import {
 import {
   applyTemplatePermission,
   applyTemplateReadOnly,
+  shouldEnforceTemplateReadOnly,
 } from "../features/templates/template-permission.ts";
 import { SkeletonRows } from "../ui/Skeleton.tsx";
 import { OctopusLogo } from "../ui/OctopusLogo.tsx";
 import { RefreshIcon, MenuIcon, HelpIcon } from "../ui/ShellIcons.tsx";
-import { ArrowLeftIcon, PanelRightIcon } from "../ui/Icon.tsx";
+import { ArrowLeftIcon, BookOpenIcon, PanelRightIcon } from "../ui/Icon.tsx";
+import { resolveEffectiveTheme } from "./use-theme.ts";
 import { CopySessionLinkButton } from "../features/session-links/CopySessionLinkButton.tsx";
+import { pickAutoPreviewDeliverable } from "../features/timeline/artifact-tools.ts";
 import {
   readPanelLayout,
   writePanelLayout,
@@ -402,6 +429,11 @@ import type { NativeReviewBinding } from "../features/review/native-review.ts";
 import type { ResumeBinding } from "../features/resume/resume-binding.ts";
 import type { LocalReport } from "../features/commands/local-report.ts";
 import { usePreferences } from "../features/preferences/preferences.tsx";
+import {
+  draftSkills,
+  removeDraftSkills,
+  setDraftSkill,
+} from "../features/skills/draft.ts";
 import { useUiText, type UiText } from "../features/preferences/ui-text.tsx";
 
 function lazyNamed<TModule, TProps extends object>(
@@ -464,7 +496,7 @@ import { TurnUndoControl } from "../features/history/TurnUndoControl.tsx";
 import { turnReceiptSource } from "../features/timeline/turn-receipt-source.ts";
 import type { TurnUndoSlot } from "../features/timeline/Timeline.tsx";
 import { useSessionTurnUndone } from "../features/history/turn-undo.ts";
-import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octoscode-client/history";
+import { APPUI_SNAPSHOT_METHODS } from "@octos-org/octospace-client/history";
 const ConversationSearch = lazyNamed(
   () => import("../features/timeline/ConversationSearch.tsx"),
   (module) => module.ConversationSearch,
@@ -489,10 +521,15 @@ let searchPaletteModule:
   typeof import("../features/commands/SearchPalette.tsx") | undefined;
 const openSearchPalette = (open: () => void) => {
   if (searchPaletteModule) return open();
-  void import("../features/commands/SearchPalette.tsx").then((module) => {
-    searchPaletteModule = module;
-    open();
-  });
+  void import("../features/commands/SearchPalette.tsx")
+    .then((module) => {
+      searchPaletteModule = module;
+      open();
+    })
+    .catch((err) => {
+      console.error("Failed to load SearchPalette chunk:", err);
+      window.location.reload();
+    });
 };
 const ContextDialog = lazyNamed(
   () => import("../features/context/ContextDialog.tsx"),
@@ -505,6 +542,9 @@ const ReasoningDialog = lazyNamed(
 const HistoryDialog = lazyNamed(
   () => import("../features/history/HistoryDialog.tsx"),
   (module) => module.HistoryDialog,
+);
+const ConversationExportDialog = lazy(
+  () => import("../features/transcript-export/ConversationExportDialog.tsx"),
 );
 const NativeReviewDialog = lazyNamed(
   () => import("../features/review/NativeReviewDialog.tsx"),
@@ -539,6 +579,18 @@ const RecentOutputsPage = lazyNamed(
 const DiscoveryPage = lazyNamed(
   () => import("../features/discovery/DiscoveryPage.tsx"),
   (module) => module.DiscoveryPage,
+);
+const VideoStudioView = lazyNamed(
+  () => import("../features/video/VideoStudioView.tsx"),
+  (module) => module.VideoStudioView,
+);
+const PodcastStudioView = lazyNamed(
+  () => import("../features/podcast/PodcastStudioView.tsx"),
+  (module) => module.PodcastStudioView,
+);
+const VoiceCallView = lazyNamed(
+  () => import("../features/voice/VoiceCallView.tsx"),
+  (module) => module.VoiceCallView,
 );
 const REMOTE_REFRESH_MS = 15_000;
 /** Typing pauses this long before the composer re-estimates the draft. */
@@ -597,11 +649,51 @@ const SavedSessionLinkPanel = lazyNamed(
   () => import("../features/session-links/SavedSessionLinkPanel.tsx"),
   (module) => module.SavedSessionLinkPanel,
 );
+const GroundingBar = lazyNamed(
+  () => import("../features/notebook/GroundingBar.tsx"),
+  (module) => module.GroundingBar,
+);
+const NotebookGuide = lazyNamed(
+  () => import("../features/notebook/NotebookGuide.tsx"),
+  (module) => module.NotebookGuide,
+);
+const SourcesTab = lazyNamed(
+  () => import("../features/notebook/SourcesTab.tsx"),
+  (module) => module.SourcesTab,
+);
 
 const COMMAND_PALETTE_ID = "composer-command-palette";
 
-/** Chat outputs and, when advertised, instruction sources. */
+/** Chat outputs and, when advertised, instruction sources and Notebook panels. */
 const CHAT_PANEL_TABS: readonly SessionPanelTab[] = ["outputs", "instructions"];
+const CHAT_NOTEBOOK_TABS: readonly SessionPanelTab[] = [
+  "sources",
+  "studio",
+  "notes",
+  "outputs",
+  "instructions",
+];
+const DESKTOP_NOTEBOOK_RIGHT_TABS_CODE: readonly SessionPanelTab[] = [
+  "studio",
+  "notes",
+  "files",
+  "changes",
+  "outputs",
+];
+const DESKTOP_NOTEBOOK_RIGHT_TABS_CHAT: readonly SessionPanelTab[] = [
+  "studio",
+  "notes",
+  "outputs",
+  "instructions",
+];
+const MOBILE_NOTEBOOK_TABS: readonly SessionPanelTab[] = [
+  "sources",
+  "studio",
+  "notes",
+  "outputs",
+  "files",
+  "changes",
+];
 
 /**
  * N90: a control loads its code and binds to the open session. Only a changed
@@ -612,7 +704,7 @@ function bindingFailureBody(error: unknown, changed: string, t: UiText) {
   return /authority changed|Open a confirmed Session/i.test(errorMessage(error))
     ? t(changed)
     : t(
-        "Its controls could not be loaded. Check the connection and try again; if Octoscode was just updated, reload the page.",
+        "Its controls could not be loaded. Check the connection and try again; if OctoSpace was just updated, reload the page.",
       );
 }
 
@@ -668,7 +760,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // asks for Chat's features only under the flag; Chat needs the server's
   // durable work mode and a workspace per chat, and without them the switch
   // shows Chat as unavailable and everything stays Code.
-  const [twoModes] = useState(twoModesFlagOn);
+  const [twoModes] = useState(() => isDotWindow || twoModesFlagOn());
+  const notebookTurnSelectionRef = useRef<{
+    sessionId: string;
+    selection: NotebookTurnSelection | null;
+  }>({ sessionId: "", selection: null });
   const {
     connection: session,
     protocol,
@@ -678,7 +774,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     models,
     work,
     workspaceProduct,
-  } = useOctosSession({ twoModes });
+  } = useOctosSession({
+    twoModes,
+    getNotebookGrounding: (sessionId) =>
+      notebookTurnSelectionRef.current.sessionId === sessionId
+        ? notebookTurnSelectionRef.current.selection
+        : null,
+  });
   const teamOpenedWorkspaceRoot = session.opened?.workspace_root ?? "";
   const teamOpenedSessionId = session.opened?.session_id ?? "";
   const revokedActiveSession = Boolean(
@@ -747,7 +849,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   /** A Connect pressed while this shell was still loading is claimed once. */
   const pendingConnectClaimedRef = useRef(false);
   const durableDraftScopeRef = useRef<string | null>(null);
+  const resolvedPrincipalIdentityRef = useRef<string | null>(null);
   const [draftScope, setDraftScope] = useState<string | null>(null);
+  const [draftPrincipal, setDraftPrincipal] = useState<string | null>(null);
   /** While the stored drafts re-enter the cache, their durable copies stay:
       a passive reload must not delete another tab's draft. */
   const suppressDurableEvictionRef = useRef(false);
@@ -809,6 +913,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const composerBoxRef = useRef<HTMLDivElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  const [exportTarget, setExportTarget] = useState<{
+    sessionId: string;
+    workspaceRoot: string;
+    title: string;
+  } | null>(null);
+  const exportPrintHostRef = useRef<HTMLDivElement>(null);
   // Boolean (not the object) so effect deps stay stable across hydrates.
   const sessionOpenForShortcuts = Boolean(session.opened);
   const compact = useCompactLayout();
@@ -890,8 +1000,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     setSettingsOpen(true);
   };
   const [productRoute, setProductRoute] = useState<
-    "discover" | "recent-outputs" | "goals" | null
-  >(null);
+    | "discover"
+    | "recent-outputs"
+    | "goals"
+    | "podcast"
+    | "video"
+    | "voice"
+    | null
+  >(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("view") === "space" && !params.has("s")
+      ? "recent-outputs"
+      : null;
+  });
   const [discoveryChoice, setDiscoveryChoice] = useState<{
     authority: string;
     target: DiscoveryTarget | { kind: "connector-source" };
@@ -905,6 +1026,91 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const discoverRouteActive = productRoute === "discover";
   const recentOutputsRouteActive = productRoute === "recent-outputs";
   const goalsRouteActive = productRoute === "goals";
+  const podcastRouteActive = productRoute === "podcast";
+  const videoRouteActive = productRoute === "video";
+  const voiceRouteActive = productRoute === "voice";
+  // Keep Podcast, Video, and Voice Call views mounted once visited so switching
+  // to Notes/Chat never interrupts an active call, draft, synthesis, or render.
+  const [podcastMounted, setPodcastMounted] = useState(false);
+  const [videoMounted, setVideoMounted] = useState(false);
+  const [voiceMounted, setVoiceMounted] = useState(false);
+  const [podcastBusy, setPodcastBusy] = useState(false);
+  const [podcastLiveStatus, setPodcastLiveStatus] =
+    useState<PodcastLiveStatus | null>(null);
+  const [podcastFocusStudioNonce, setPodcastFocusStudioNonce] = useState(0);
+  const [podcastPlaying, setPodcastPlaying] = useState(false);
+  const [videoBusy, setVideoBusy] = useState(false);
+  const [voiceCallActive, setVoiceCallActive] = useState(false);
+  const voicePopupInit = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") !== "voice") return null;
+    const rawLang = params.get("lang");
+    const speechLang: "zh" | "en" | "auto" | undefined =
+      rawLang === "zh" || rawLang === "en" || rawLang === "auto"
+        ? rawLang
+        : undefined;
+    const rawPersona = params.get("persona") ?? params.get("style");
+    const persona:
+      "nangong" | "hanli" | "ziling" | "yinyue" | "modern" | "orb" | undefined =
+      rawPersona === "nangong" ||
+      rawPersona === "hanli" ||
+      rawPersona === "ziling" ||
+      rawPersona === "yinyue" ||
+      rawPersona === "modern" ||
+      rawPersona === "orb"
+        ? rawPersona
+        : rawPersona === "portrait"
+          ? "nangong"
+          : undefined;
+    return {
+      voice: params.get("voice") || undefined,
+      speechLang,
+      webSearch: params.has("web") ? params.get("web") !== "0" : undefined,
+      persona,
+      sessionId: params.get("session") || undefined,
+      workspaceRoot: params.get("ws") || undefined,
+      autoStart: params.get("autostart") === "1",
+    };
+  }, []);
+  const [standaloneVoiceWindow, setStandaloneVoiceWindow] = useState(() =>
+    Boolean(voicePopupInit),
+  );
+  const pendingVoiceNotebookSessionRef = useRef<string | null>(null);
+  const studioClientRef = useRef<typeof protocol.client>(null);
+  const studioWorkspaceRootRef = useRef<string | undefined>(undefined);
+  if (protocol.client) {
+    studioClientRef.current = protocol.client;
+  }
+  if (session.opened?.workspace_root) {
+    studioWorkspaceRootRef.current = session.opened.workspace_root;
+  }
+  const stableStudioClient = protocol.client ?? studioClientRef.current;
+  useEffect(() => {
+    if (podcastRouteActive) setPodcastMounted(true);
+  }, [podcastRouteActive]);
+  useEffect(() => {
+    if (videoRouteActive) setVideoMounted(true);
+  }, [videoRouteActive]);
+  useEffect(() => {
+    if (voiceRouteActive) setVoiceMounted(true);
+  }, [voiceRouteActive]);
+  useEffect(() => {
+    if (!session.authenticated && session.status === "disconnected") {
+      studioClientRef.current = null;
+      setPodcastMounted(false);
+      setVideoMounted(false);
+      setVoiceMounted(false);
+      setPodcastBusy(false);
+      setPodcastLiveStatus(null);
+      setPodcastPlaying(false);
+      setVideoBusy(false);
+      setVoiceCallActive(false);
+    }
+  }, [session.authenticated, session.status]);
+  const [podcastStudioSeed, setPodcastStudioSeed] =
+    useState<MediaStudioSeed | null>(null);
+  const [videoStudioSeed, setVideoStudioSeed] =
+    useState<MediaStudioSeed | null>(null);
   const [revealTurnId, setRevealTurnId] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(() => {
     try {
@@ -964,6 +1170,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   }, [conversation.timeline]);
   const onBackFromProductRoute = () => {
     setProductRoute(null);
+    setPodcastStudioSeed(null);
+    setVideoStudioSeed(null);
   };
   const [sessionDefaults, setSessionDefaults] =
     useState<SessionDefaults | null>(() => {
@@ -1054,6 +1262,57 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     },
     [connection.endpoint, recentsNamespace],
   );
+  // On Octos 3.0 slim servers, auto-discover workspaces that already have saved
+  // conversations so a fresh browser, restart, or new origin shows history
+  // immediately instead of an empty "No workspaces yet." sidebar.
+  const discoveredSlimWorkspacesRef = useRef("");
+  useEffect(() => {
+    const client = protocol.client;
+    if (
+      !session.authenticated ||
+      !client?.isSlim ||
+      !supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_LIST)
+    ) {
+      return;
+    }
+    const discoveryKey = `${protocol.authorityKey}\n${recentsNamespace ?? ""}`;
+    if (discoveredSlimWorkspacesRef.current === discoveryKey) return;
+    let cancelled = false;
+    void client
+      .listSessions({})
+      .then((result) => {
+        if (cancelled) return;
+        discoveredSlimWorkspacesRef.current = discoveryKey;
+        const discovered = recentWorkspacesFromSessions(result.sessions, {
+          excludeChat: twoModes,
+        });
+        if (discovered.length === 0) return;
+        changeRecents((storage, namespace) =>
+          saveRecentWorkspaces(
+            storage,
+            namespace,
+            mergeRecentWorkspaces(
+              loadRecentWorkspaces(storage, namespace),
+              discovered,
+            ),
+          ),
+        );
+      })
+      .catch(() => {
+        // Leave discoveryKey unset so reconnect retries if the server restarted mid-flight.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    changeRecents,
+    protocol.authorityKey,
+    protocol.client,
+    recentsNamespace,
+    session.authenticated,
+    session.capabilities,
+    twoModes,
+  ]);
   const [knownSessions, setKnownSessions] = useState<KnownSessionRef[]>(() =>
     loadKnownSessions(browserStorage("sessionStorage"), connection),
   );
@@ -1093,7 +1352,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     resetIdentity: () => {
       principalRequestRef.current?.abort();
       durableDraftScopeRef.current = null;
+      resolvedPrincipalIdentityRef.current = null;
+      discoveredSlimWorkspacesRef.current = "";
       setDraftScope(null);
+      setDraftPrincipal(null);
       setSessionOrgPrincipal(null);
       pendingDraftEditsRef.current.clear();
       setRecentWorkspaces([]);
@@ -1199,6 +1461,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   )
     ? protocol.client
     : null;
+  const browseSignedInProfile = Boolean(
+    session.authenticated && !session.opened && protocol.client?.isSlim,
+  );
   const skillsSettingsAvailable =
     Boolean(protocol.client && session.opened) &&
     (supportsMethod(session.capabilities, APPUI_SKILL_METHODS.LIST) ||
@@ -1256,6 +1521,71 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     attachmentProfileId,
     attachmentWorkspaceRoot,
   ]);
+  const notebookUpload = useCallback(
+    async (file: File) => {
+      if (!protocol.client || !session.opened || !session.capabilities) {
+        throw new Error("Session is not connected");
+      }
+      const media = await protocol.client.mediaCommands(
+        session.opened.session_id,
+        attachmentProfileId,
+        session.capabilities,
+      );
+      const uploaded = await media.upload(file);
+      return { handle: uploaded.path, mime: uploaded.mime };
+    },
+    [
+      protocol.client,
+      session.opened,
+      session.capabilities,
+      attachmentProfileId,
+    ],
+  );
+  const notebook = useNotebook({
+    client: protocol.client,
+    connected: session.connected,
+    sessionId: session.opened?.session_id ?? null,
+    capabilities: session.capabilities,
+    sessionWorkMode: session.opened?.work_mode,
+    canWrite: session.connected && !teamReviewer,
+    uploadFile: notebookUpload,
+  });
+  notebookTurnSelectionRef.current = {
+    sessionId: session.opened?.session_id ?? "",
+    selection: notebook.turnSelection,
+  };
+  const [mediaCapabilities, setMediaCapabilities] =
+    useState<MediaCapabilities | null>(null);
+  const mediaCapableServer = supportsNotebook(session.capabilities);
+  useEffect(() => {
+    if (!session.authenticated && session.status === "disconnected") {
+      setMediaCapabilities(null);
+      return;
+    }
+    if (!protocol.client || !mediaCapableServer) {
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+    void protocol.client
+      .mediaProxyCommands()
+      .then((proxy) => proxy.capabilities(controller.signal))
+      .then((caps) => {
+        if (active) setMediaCapabilities(caps);
+      })
+      .catch(() => {
+        // Preserve previously attested capabilities across transient session switches
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    protocol.client,
+    mediaCapableServer,
+    session.authenticated,
+    session.status,
+  ]);
   const [deletedSessionIds, setDeletedSessionIds] = useState<readonly string[]>(
     [],
   );
@@ -1272,7 +1602,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   // conversation or a retitled one shows up without a reload. It is keyed to
   // the profile this connection opens sessions under; before the first open
   // there is nothing to scope it to and the sidebar stays tab-only.
-  const [workMode, setWorkMode] = useState<WorkMode>("code");
+  const [workMode, setWorkMode] = useState<WorkMode>(
+    isDotWindow ? "chat" : "code",
+  );
   // T-0707 (r9 F-01): before any Session is opened this connection (e.g. a
   // reload that lands on a deleted selection), the profile is unknown and the
   // scoped catalog would never list — the sidebar would sit on placeholders.
@@ -1335,7 +1667,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     (knownProfiles.size === 1 ? [...knownProfiles][0]! : "") ||
     (knownProfiles.size === 0 && recentProfiles.size === 1
       ? [...recentProfiles][0]!
-      : "");
+      : "") ||
+    (protocol.client?.isSlim ? (draftPrincipal?.trim() ?? "") : "");
   const sessionCatalog = useWorkspaceSessionCatalog({
     client: protocol.client,
     capabilities: session.capabilities,
@@ -1919,6 +2252,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
 
   useEffect(() => {
     if (!session.authenticated) return;
+    const identityKey = `${connection.endpoint}\n${connection.token}`;
+    if (
+      resolvedPrincipalIdentityRef.current === identityKey &&
+      durableDraftScopeRef.current !== null
+    ) {
+      return;
+    }
     const request = new AbortController();
     principalRequestRef.current = request;
     void resolveDraftPrincipal(
@@ -1937,6 +2277,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         tabRecentsAreUsersRef.current =
           migrateTabDrafts || draftPrincipalRef.current === principal;
         draftPrincipalRef.current = principal;
+        resolvedPrincipalIdentityRef.current = identityKey;
         rememberDraftPrincipal(
           browserStorage("sessionStorage"),
           connection,
@@ -1945,6 +2286,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         const scope = durableDraftScope(connection.endpoint, principal);
         durableDraftScopeRef.current = scope;
         setDraftScope(scope);
+        setDraftPrincipal(principal);
         // N78: browser-local templates share the drafts' server+user scope,
         // narrowed to the workspace (T-0882 rework): one shelf per workspace,
         // nothing copied across.
@@ -2022,7 +2364,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         }
       });
     return () => request.abort();
-  }, [session.authenticated, connection.endpoint, connection.token]);
+  }, [
+    session.authenticated,
+    protocol.authorityKey,
+    connection.endpoint,
+    connection.token,
+  ]);
 
   useEffect(() => {
     if (!session.authenticated || !session.restoreRejected) return;
@@ -2318,14 +2665,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     supportsMethod(session.capabilities, CORE_UI_METHODS.SESSION_ROLLBACK);
   const latestRecoveryTimeline = useRef(conversation.timeline);
   latestRecoveryTimeline.current = conversation.timeline;
+  const selectedDraftSkills = draftSkills(draft);
+  const strictSkillConflict =
+    notebook.active &&
+    notebook.groundingMode === "strict_sources" &&
+    selectedDraftSkills.length > 0;
   const latestSubmit = useRef<typeof submit>(null);
   const submit = async (
     override?: string | RecoveryPrompt | { held: HeldMessage },
-    queueOnly = false,
-    _spendingChecked = false,
-    expectedSteerTurn?: string,
+    options: PromptSubmissionOptions = {},
   ): Promise<void> => {
-    if (teamReviewer) return;
+    if (teamReviewer || (override === undefined && strictSkillConflict)) return;
     const held =
       typeof override === "object" && "held" in override ? override.held : null;
     const recovery =
@@ -2351,7 +2701,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         noteAttachment(t("Tell Octos what to do with the attached files."));
       return;
     }
-    if (offlineHold && expectedSteerTurn) return;
+    if (offlineHold && options.expectedSteerTurn) return;
     if (offlineHold && override === undefined) {
       holdComposerDraft(text, attachedFiles);
       return;
@@ -2402,11 +2752,23 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       return;
     if (
       intent.kind === "prompt" &&
-      appliedTemplate?.access === "read" &&
-      currentPermission?.mode !== "read_only"
+      shouldEnforceTemplateReadOnly({
+        templateAccess: appliedTemplate?.access,
+        currentMode: currentPermission?.mode,
+        pendingDefaultMode:
+          permissionDefaultGate?.mode ??
+          pendingPermissionDefaultRef.current?.defaults.permissionMode,
+        permissionOverridden: Boolean(
+          templateNotice?.kind === "applied" &&
+          templateNotice.sessionKey === activeSessionKey &&
+          templateNotice.permissionOverridden,
+        ),
+        userManuallySelectedPermission:
+          manualPermissionSessionsRef.current.has(activeSessionKey),
+      })
     ) {
       const confirmed = await ensureTemplateReadOnly(
-        appliedTemplate,
+        appliedTemplate!,
         activeSessionKey,
       );
       if (!confirmed) {
@@ -2437,20 +2799,41 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       (intent.kind === "prompt" || intent.kind === "native-review")
     )
       return;
-    if (
-      intent.kind === "prompt" &&
-      !(held
-        ? dispatchHeld(held)
-        : recovery
-          ? conversation.redoRequest(intent.text, recovery.media)
-          : conversation.enqueuePrompt(
-              intent.text,
-              queueOnly,
-              expectedSteerTurn,
-            ))
-    )
-      return;
-    if (intent.kind === "prompt") noteAttachment(null);
+    if (intent.kind === "prompt") {
+      const research = override === undefined && notebook.composingResearch;
+      let accepted: boolean;
+      if (held) {
+        accepted = dispatchHeld(held);
+      } else if (recovery) {
+        accepted = conversation.redoRequest(intent.text, recovery.media);
+      } else if (research) {
+        const plan = planNotebookGeneration(
+          { kind: "deep_research", prompt: intent.text },
+          {
+            language: preferences.language,
+            currentGroundingMode: notebook.groundingMode,
+            selectedSourceIds: notebook.selectedSourceIds,
+          },
+        );
+        if (plan.kind !== "submit_chat_turn") return;
+        notebookTurnSelectionRef.current = {
+          sessionId: opened.session_id,
+          selection: {
+            groundingMode: plan.groundingMode,
+            sourceIds: notebook.selectedSourceIds,
+          },
+        };
+        accepted = conversation.enqueuePrompt(
+          plan.prompt,
+          studioNoteSubmissionOptions(plan.autoSaveNote, plan.queueOnly),
+        );
+        if (accepted) notebook.setGroundingMode(plan.groundingMode);
+      } else {
+        accepted = conversation.enqueuePrompt(intent.text, options);
+      }
+      if (!accepted) return;
+      noteAttachment(null);
+    }
 
     if (appliedTemplate && !held) {
       setTemplateNotice(null);
@@ -2493,7 +2876,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           }
           setCommandError(
             t(
-              "The command could not be loaded, so nothing was sent. Try it again; if Octoscode was just updated, reload the page.",
+              "The command could not be loaded, so nothing was sent. Try it again; if OctoSpace was just updated, reload the page.",
             ),
           );
           append((current) =>
@@ -2651,7 +3034,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         showLocalReport({
           kind: "status",
           workspace: opened.workspace_root ?? undefined,
-          runtimeModel: undefined,
+          sessionModel: opened.model,
+          route: profileDefault?.route_label,
           profileDefault: profileDefault?.title ?? profileDefault?.model,
           permission: currentPermission
             ? {
@@ -2767,14 +3151,54 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const activeTurnWaitRef = useRef<{
     turnId: string;
     startedAtMs: number;
+    lastActivityAtMs: number;
+    hasProgress: boolean;
+    lastSig: string;
   } | null>(null);
   const [waitNow, setWaitNow] = useState(() => Date.now());
   if (activeTurnId) {
-    if (activeTurnWaitRef.current?.turnId !== activeTurnId)
+    const lastEntry = conversation.timeline.at(-1);
+    const sig = `${conversation.timeline.length}:${lastEntry?.id ?? ""}:${lastEntry?.body.length ?? 0}:${lastEntry?.status ?? ""}:${activityLabel ?? ""}`;
+    const turnStartedAtMs = conversation.timeline.find(
+      (entry) =>
+        entry.turnId === activeTurnId && entry.turnStartedAtMs !== undefined,
+    )?.turnStartedAtMs;
+    const hasObservedTurnActivity = conversation.timeline.some(
+      (entry) =>
+        entry.turnId === activeTurnId &&
+        (entry.kind === "tool" ||
+          entry.kind === "reasoning" ||
+          entry.kind === "assistant" ||
+          entry.turnHasModelActivity === true),
+    );
+    if (activeTurnWaitRef.current?.turnId !== activeTurnId) {
+      const now = Date.now();
       activeTurnWaitRef.current = {
         turnId: activeTurnId,
-        startedAtMs: Date.now(),
+        startedAtMs:
+          turnStartedAtMs !== undefined && turnStartedAtMs <= now
+            ? turnStartedAtMs
+            : now,
+        lastActivityAtMs: now,
+        hasProgress: hasObservedTurnActivity,
+        lastSig: sig,
       };
+    } else {
+      if (
+        turnStartedAtMs !== undefined &&
+        turnStartedAtMs < activeTurnWaitRef.current.startedAtMs
+      ) {
+        activeTurnWaitRef.current.startedAtMs = turnStartedAtMs;
+      }
+      if (hasObservedTurnActivity && !activeTurnWaitRef.current.hasProgress) {
+        activeTurnWaitRef.current.hasProgress = true;
+      }
+      if (activeTurnWaitRef.current.lastSig !== sig) {
+        activeTurnWaitRef.current.lastSig = sig;
+        activeTurnWaitRef.current.lastActivityAtMs = Date.now();
+        activeTurnWaitRef.current.hasProgress = true;
+      }
+    }
   } else activeTurnWaitRef.current = null;
   useEffect(() => {
     if (!activeTurnId) return;
@@ -2788,6 +3212,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         elapsedMs: activeTurnWaitRef.current
           ? waitNow - activeTurnWaitRef.current.startedAtMs
           : 0,
+        silentMs: activeTurnWaitRef.current
+          ? waitNow - activeTurnWaitRef.current.lastActivityAtMs
+          : 0,
+        hasProgress: activeTurnWaitRef.current?.hasProgress ?? false,
       })
     : null;
   const localizedActivityLabel = activityLabel
@@ -2852,6 +3280,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   );
   const activeWorkspaceName =
     activeSharedWorkspace?.label ?? workspaceName(activeWorkspacePath);
+  const activeConversationTitle =
+    session.opened && !revokedActiveSession
+      ? visibleCatalog
+          .get(activeWorkspacePath)
+          ?.sessions.find(
+            (row) =>
+              row.sessionId === session.opened?.session_id &&
+              row.profileId === settingsProfileId,
+          )
+          ?.title?.trim()
+      : undefined;
   // 0555: during a history mutation (fork receipt) `session.opened` can be
   // transiently absent; the sidebar selection key must survive that window
   // ("Your selection was not changed") instead of unselecting every row.
@@ -2938,7 +3377,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ? TASK_TEMPLATES.filter((template) => template.category === "code")
       : TASK_TEMPLATES;
   const openingSession = workspaceProduct.openingSession;
-  const tabLock = useTabSessionLock(activeSessionKey);
+  const tabLock = useTabSessionLock(
+    activeSessionKey
+      ? JSON.stringify([connection.endpoint, activeSessionKey])
+      : null,
+  );
 
   // N79: while the open session waits for Octos to come back, the composer
   // keeps working and Send holds the message here. Held messages share the
@@ -3026,7 +3469,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         return;
       }
     }
-    holdMessage(activeSessionKey, { text, ...(media ? { media } : {}) });
+    holdMessage(activeSessionKey, {
+      text: notebook.composingResearch ? researchRequest(text) : text,
+      ...(media ? { media } : {}),
+    });
+    if (notebook.composingResearch) notebook.setGroundingMode("hybrid");
     noteAttachment(null);
     setCommandError(null);
     draftRef.current = "";
@@ -3256,29 +3703,71 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       session.opened &&
       supportsMethod(session.opened.capabilities, INSTRUCTIONS_READ),
     );
-  const [chatPanelTab, setChatPanelTab] = useState<"outputs" | "instructions">(
-    "outputs",
-  );
+  const [chatPanelTab, setChatPanelTab] = useState<SessionPanelTab>("outputs");
+  const [sidebarRegionTab, setSidebarRegionTab] = useState<
+    "sessions" | "sources"
+  >("sessions");
+
+  const notebookSourcesInSidebar =
+    !compact &&
+    Boolean(session.opened) &&
+    notebook.available &&
+    !productRoute &&
+    !modeHomeActive;
+
+  const openSidebarSources = () => {
+    setSidebarCollapsed(false);
+    setSidebarRegionTab("sources");
+  };
+
+  const panelOnlyTabs =
+    notebookSourcesInSidebar && !compact
+      ? chatOnScreen
+        ? DESKTOP_NOTEBOOK_RIGHT_TABS_CHAT
+        : DESKTOP_NOTEBOOK_RIGHT_TABS_CODE
+      : chatOnScreen
+        ? notebook.available
+          ? CHAT_NOTEBOOK_TABS
+          : CHAT_PANEL_TABS
+        : notebook.active && compact
+          ? MOBILE_NOTEBOOK_TABS
+          : undefined;
+
   const selectedPanelTab = chatOnScreen ? chatPanelTab : panelLayout.tab;
-  const activePanelTab =
-    selectedPanelTab === "instructions" && !instructionsAvailable
+  const activePanelTab: SessionPanelTab =
+    (selectedPanelTab === "instructions" && !instructionsAvailable) ||
+    ((selectedPanelTab === "sources" ||
+      selectedPanelTab === "studio" ||
+      selectedPanelTab === "notes") &&
+      !notebook.available)
       ? chatOnScreen
         ? "outputs"
         : "overview"
-      : selectedPanelTab;
-  const chatOutputsOnly = chatOnScreen && !instructionsAvailable;
+      : panelOnlyTabs && !panelOnlyTabs.includes(selectedPanelTab)
+        ? (panelOnlyTabs[0] ?? "overview")
+        : selectedPanelTab;
+  const chatOutputsOnly =
+    chatOnScreen && !instructionsAvailable && !notebook.available;
   const panelOpen = compact
     ? panelDrawerOpen
     : chatOnScreen
       ? chatPanelOpen
       : panelLayout.open;
   const showPanel = (tab: SessionPanelTab, overlay = compact) => {
+    if (tab === "sources" && !overlay && notebook.available) {
+      notebook.activateNotebook();
+      openSidebarSources();
+      return;
+    }
     if (chatOnScreen) {
-      setChatPanelTab(
+      const allowedChatTab: SessionPanelTab =
         tab === "instructions" && instructionsAvailable
           ? "instructions"
-          : "outputs",
-      );
+          : (tab === "sources" || tab === "studio" || tab === "notes") &&
+              notebook.available
+            ? tab
+            : "outputs";
+      setChatPanelTab(allowedChatTab);
       if (overlay) setPanelDrawerOpen(true);
       else setChatPanelOpen(true);
       return;
@@ -3290,6 +3779,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     }));
     if (overlay) setPanelDrawerOpen(true);
   };
+  useEffect(() => {
+    const pendingSid = pendingVoiceNotebookSessionRef.current;
+    if (!pendingSid || session.opened?.session_id !== pendingSid) return;
+    pendingVoiceNotebookSessionRef.current = null;
+    notebook.activateNotebook();
+    showPanel("notes");
+  }, [session.opened?.session_id, notebook, showPanel]);
   const closePanelColumn = () =>
     chatOnScreen
       ? setChatPanelOpen(false)
@@ -3335,7 +3831,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     () => [
       ...new Set(
         conversation.timeline.flatMap((entry) =>
-          entry.kind === "assistant" ? (entry.media ?? []) : [],
+          entry.kind === "assistant"
+            ? (entry.media ?? [])
+            : entry.deliveredPath
+              ? [entry.deliveredPath]
+              : [],
         ),
       ),
     ],
@@ -3359,7 +3859,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       "--session-panel-width",
       `${panelLayout.width}px`,
     );
-  }, [panelLayout.width]);
+  }, [panelLayout.width, panelColumn, session.opened?.session_id]);
   // T-0433: undo / redo of the latest turn, inside its summary. Offered only
   // to servers that advertise both snapshot methods; whether this turn has an
   // undo point is Core's answer, read by the control itself.
@@ -3416,13 +3916,296 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     conversation.timeline.findLast((entry) => entry.turnId !== undefined)
       ?.turnId ?? null;
   const turnUndone = useSessionTurnUndone(turnUndoScope, latestTurnId);
+
+  const [followUpSuggestion, setFollowUpSuggestion] = useState<{
+    sessionId: string;
+    text: string;
+  } | null>(null);
+  const activeTurnIdRef = useRef<string | null>(activeTurnId);
+  activeTurnIdRef.current = activeTurnId;
+  useEffect(() => {
+    setFollowUpSuggestion(null);
+  }, [session.opened?.session_id]);
+  useEffect(() => {
+    if (activeTurnId) setFollowUpSuggestion(null);
+  }, [activeTurnId]);
+  useEffect(() => {
+    const client = protocol.client;
+    if (!client) return;
+    return client.subscribeNotifications((event) => {
+      if (
+        event.method !== SESSION_TITLE_UPDATED &&
+        event.method !== "goal/updated"
+      )
+        return;
+      setCatalogRefreshNonce((current) => current + 1);
+    });
+  }, [protocol.client]);
+  useEffect(() => {
+    const client = protocol.client;
+    const currentSessionId = session.opened?.session_id ?? null;
+    if (!client || !currentSessionId) return;
+    return client.subscribeNotifications((event) => {
+      if (event.method !== TURN_FOLLOWUP_SUGGESTED) return;
+      if (!isRecord(event.params)) return;
+      if (event.params.session_id !== currentSessionId) return;
+      if (activeTurnIdRef.current) return;
+      const body = isRecord(event.params.payload)
+        ? event.params.payload
+        : event.params;
+      const suggestion =
+        typeof body.suggestion === "string" ? body.suggestion.trim() : "";
+      if (!suggestion) return;
+      setFollowUpSuggestion({
+        sessionId: currentSessionId,
+        text: suggestion,
+      });
+    });
+  }, [protocol.client, session.opened?.session_id]);
+
+  // A workflow can deliver its report while the parent turn is still running.
+  // Open the panel once, so closing it while the agent continues is respected.
+  const prevTurnForPreviewRef = useRef<{
+    sessionId: string | null;
+    turnId: string | null;
+  }>({ sessionId: null, turnId: null });
+  const autoPreviewedTurnRef = useRef<string | null>(null);
+  useEffect(() => {
+    const currentSessionId = session.opened?.session_id ?? null;
+    if (!currentSessionId) {
+      prevTurnForPreviewRef.current = { sessionId: null, turnId: null };
+      return;
+    }
+    if (prevTurnForPreviewRef.current.sessionId !== currentSessionId) {
+      prevTurnForPreviewRef.current = {
+        sessionId: currentSessionId,
+        turnId: activeTurnId,
+      };
+    }
+    const turnId = activeTurnId ?? prevTurnForPreviewRef.current.turnId;
+    prevTurnForPreviewRef.current.turnId = activeTurnId;
+    if (compact || !turnId || autoPreviewedTurnRef.current === turnId) {
+      return;
+    }
+    const terminal = conversation.timeline.find(
+      (entry) => entry.id === `terminal:${turnId}`,
+    );
+    if (
+      terminal &&
+      (terminal.latestTurnOutcome === "failed" ||
+        terminal.latestTurnOutcome === "interrupted")
+    ) {
+      return;
+    }
+    const deliverable = pickAutoPreviewDeliverable(
+      conversation.timeline,
+      turnId,
+      activeWorkspacePath,
+      activeTurnId ? "running" : "finished",
+    );
+    if (!deliverable) return;
+    autoPreviewedTurnRef.current = turnId;
+    panelSelection.select(deliverable);
+    showPanel("outputs", false);
+  }, [
+    activeTurnId,
+    activeWorkspacePath,
+    compact,
+    conversation.timeline,
+    session.opened?.session_id,
+  ]);
+
+  const composeResearch = () => {
+    notebook.setGroundingMode("research");
+    closePanelDrawer();
+    requestAnimationFrame(() => composerRef.current?.focus());
+  };
+
+  const studioNoteSubmissionOptions = (
+    autoSaveNote?: { titlePrefix: string; fallbackTitle: string },
+    queueOnly = true,
+  ): PromptSubmissionOptions => ({
+    queueOnly,
+    ...(autoSaveNote
+      ? {
+          onCompleted(turnId, timeline) {
+            const note = studioNoteForTurn(
+              timeline,
+              turnId,
+              autoSaveNote.titlePrefix,
+              t(autoSaveNote.fallbackTitle),
+            );
+            if (!note) return;
+            const deliverable = pickAutoPreviewDeliverable(
+              timeline,
+              turnId,
+              activeWorkspacePath,
+            );
+            void notebook.saveNote(note).then((saved) => {
+              if (
+                !saved ||
+                activeSessionKeyRef.current !== activeSessionKey ||
+                activeSessionClientRef.current !== protocol.client
+              )
+                return;
+              if (!deliverable) showPanel("studio");
+            });
+          },
+        }
+      : {}),
+  });
+
+  // Single unified submission path for EVERY Notebook generation entry point:
+  // StudioTab presets, NotesTab synthesis & preset actions, NotebookGuide
+  // questions & quick studio, and Podcast/Video Studio handoffs.
+  const runNotebookGeneration = (action: NotebookGenerationAction) => {
+    const plan = planNotebookGeneration(action, {
+      language: preferences.language,
+      currentGroundingMode: notebook.groundingMode,
+      selectedSourceIds: notebook.selectedSourceIds,
+    });
+    if (plan.kind === "noop") return;
+    if (plan.kind === "open_media_studio") {
+      if (plan.target === "podcast") {
+        setPodcastStudioSeed(plan.seed);
+        setProductRoute("podcast");
+      } else {
+        setVideoStudioSeed(plan.seed);
+        setProductRoute("video");
+      }
+      setSettingsOpen(false);
+      return;
+    }
+    if (!session.opened || activeTurnId) return;
+    if (action.kind !== "grounded_question" && !notebook.canWrite) return;
+    notebook.activateNotebook();
+    if (plan.kind === "compose_research") {
+      composeResearch();
+      return;
+    }
+    if (plan.kind === "insert_skill_draft") {
+      notebook.setGroundingMode(plan.groundingMode);
+      closePanelDrawer();
+      updateSkillDraft(
+        setDraftSkill(
+          draftRef.current,
+          plan.skillName,
+          preferences.language,
+          true,
+        ),
+      );
+      return;
+    }
+    notebook.setGroundingMode(plan.groundingMode);
+    notebookTurnSelectionRef.current = {
+      sessionId: session.opened.session_id,
+      selection: {
+        groundingMode: plan.groundingMode,
+        sourceIds: notebook.selectedSourceIds,
+      },
+    };
+    void submit(
+      plan.prompt,
+      studioNoteSubmissionOptions(plan.autoSaveNote, plan.queueOnly),
+    );
+  };
+
+  const handleGenerateStudioPreset = (preset: StudioPreset) =>
+    runNotebookGeneration({ kind: "studio_preset", preset });
+
+  const handleSynthesizeNotes = (
+    selectedNotes: readonly import("@octos-org/octospace-client/protocol").NotebookNoteRecord[],
+  ) =>
+    runNotebookGeneration({ kind: "synthesize_notes", notes: selectedNotes });
+
+  const handleAskNotebookQuestion = (prompt: string) =>
+    runNotebookGeneration({
+      kind: "grounded_question",
+      prompt,
+      groundingMode:
+        notebook.groundingMode === "strict_sources"
+          ? "strict_sources"
+          : "hybrid",
+    });
+
+  const handleCreatePodcastFromNotes = (
+    selectedNotes: readonly import("@octos-org/octospace-client/protocol").NotebookNoteRecord[],
+  ) => {
+    if (!selectedNotes.length) return;
+    runNotebookGeneration({
+      kind: "media_handoff",
+      target: "podcast",
+      notes: selectedNotes,
+    });
+  };
+
+  const handleCreateVideoFromNotes = (
+    selectedNotes: readonly import("@octos-org/octospace-client/protocol").NotebookNoteRecord[],
+  ) => {
+    if (!selectedNotes.length) return;
+    runNotebookGeneration({
+      kind: "media_handoff",
+      target: "video",
+      notes: selectedNotes,
+    });
+  };
+
+  const handleOpenStudioWithNotes = (
+    selectedNotes: readonly import("@octos-org/octospace-client/protocol").NotebookNoteRecord[],
+  ) => {
+    if (!selectedNotes.length || !notebook.canWrite) return;
+    void (async () => {
+      for (const note of selectedNotes) {
+        await notebook.promoteNote(note.id);
+      }
+      if (
+        activeSessionKeyRef.current !== activeSessionKey ||
+        activeSessionClientRef.current !== protocol.client
+      ) {
+        return;
+      }
+      notebook.activateNotebook();
+      showPanel("studio");
+    })();
+  };
+
+  const handleRunStudioPresetOnNotes = (
+    preset: StudioPreset,
+    selectedNotes: readonly import("@octos-org/octospace-client/protocol").NotebookNoteRecord[],
+  ) =>
+    runNotebookGeneration({
+      kind: "studio_preset",
+      preset,
+      notes: selectedNotes,
+    });
+
+  const handleSaveOutputToNote = async (title: string, markdown: string) => {
+    if (!notebook.available || !notebook.canWrite) return;
+    const saved = await notebook.saveNote({
+      title,
+      contentMarkdown: markdown,
+    });
+    if (
+      saved &&
+      activeSessionKeyRef.current === activeSessionKey &&
+      activeSessionClientRef.current === protocol.client
+    ) {
+      notebook.activateNotebook();
+      showPanel("notes");
+    }
+  };
+
   const sessionPanel = (presentation: "column" | "drawer") => (
     <SessionPanelHost
-      key={`${protocol.authorityKey}:${session.opened?.session_id ?? ""}`}
+      key={
+        activePanelTab === "notes" && protocol.sessionScopeKey
+          ? protocol.sessionScopeKey
+          : protocol.authorityKey
+      }
       presentation={presentation}
       className={productStyles.panelSlot}
       tab={activePanelTab}
-      only={chatOnScreen ? CHAT_PANEL_TABS : undefined}
+      only={panelOnlyTabs}
       chat={chatOnScreen}
       headerNote={chatFileOutputsControl}
       onCompose={
@@ -3442,8 +4225,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         workspaceMainRef.current?.clientWidth ?? window.innerWidth
       }
       onTabChange={(tab) => {
-        if (chatOnScreen)
-          setChatPanelTab(tab === "instructions" ? tab : "outputs");
+        if (chatOnScreen) setChatPanelTab(tab);
         else setPanelLayout((current) => ({ ...current, tab }));
       }}
       onWidthChange={(width) =>
@@ -3490,12 +4272,86 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       planAvailable={planAvailable}
       plan={livePlan}
       finishedPlan={finishedPlan}
+      oaspClient={protocol.client}
+      sessionId={session.opened?.session_id ?? null}
+      canWrite={!teamReviewer}
+      mediaCapabilities={mediaCapabilities}
+      onOpenPodcastStudio={
+        mediaCapabilities?.podcast || mediaCapabilities?.tts
+          ? (seed) =>
+              runNotebookGeneration({
+                kind: "media_handoff",
+                target: "podcast",
+                seed,
+              })
+          : undefined
+      }
+      onOpenVideoStudio={
+        mediaCapabilities?.video
+          ? (seed) =>
+              runNotebookGeneration({
+                kind: "media_handoff",
+                target: "video",
+                seed,
+              })
+          : undefined
+      }
+      onOpenForkedSession={(forked) => {
+        void moveToProductSession(
+          workspaceSessionKey(
+            forked.workspace_root,
+            forked.profile_id,
+            forked.session_id,
+          ),
+        );
+      }}
+      onBranchSwitched={() => protocol.rehydrateActiveSession()}
+      onInsertCommand={(slashCommand) => {
+        changeComposerDraft(slashCommand);
+        requestAnimationFrame(() => composerRef.current?.focus());
+      }}
       delivered={deliveredFiles}
       editCommands={deliveredTextCommands}
       mayEdit={mayEditDeliveredText}
       editBusy={Boolean(activeTurnId)}
       editScope={JSON.stringify([protocol.authorityKey, editSession])}
       access={attachmentAccess}
+      notebook={notebook}
+      sourcesRailOpen={notebookSourcesInSidebar}
+      language={preferences.language}
+      turnRunning={Boolean(activeTurnId)}
+      onGenerateStudioPreset={handleGenerateStudioPreset}
+      loadStudioSkills={skillsCapabilities ? loadSkills : undefined}
+      onSynthesizeNotes={handleSynthesizeNotes}
+      onCreatePodcastFromNotes={
+        mediaCapabilities?.podcast || mediaCapabilities?.tts
+          ? handleCreatePodcastFromNotes
+          : undefined
+      }
+      onCreateVideoFromNotes={
+        mediaCapabilities?.video ? handleCreateVideoFromNotes : undefined
+      }
+      onOpenStudioWithNotes={
+        notebook.canWrite ? handleOpenStudioWithNotes : undefined
+      }
+      onRunStudioPresetOnNotes={
+        notebook.canWrite ? handleRunStudioPresetOnNotes : undefined
+      }
+      onSaveOutputToNote={
+        notebook.available && notebook.canWrite
+          ? handleSaveOutputToNote
+          : undefined
+      }
+      onJumpToSource={(sourceId) => {
+        notebook.inspectSource(sourceId);
+        if (!compact) openSidebarSources();
+        else showPanel("sources");
+      }}
+      onSelectCitation={(citation, list) => {
+        notebook.openCitation(citation, list);
+        if (!compact) openSidebarSources();
+        else showPanel("sources");
+      }}
       instructions={
         instructionsAvailable && protocol.client && session.opened
           ? {
@@ -3748,9 +4604,15 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
 
   useEffect(() => {
     if (!activeSessionKey || compact) return;
-    const frame = requestAnimationFrame(() => composerRef.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      const el = conversationScrollRef.current;
+      if (el && el.scrollHeight - el.scrollTop - el.clientHeight >= 48) {
+        return;
+      }
+      composerRef.current?.focus();
+    });
     return () => cancelAnimationFrame(frame);
-  }, [activeSessionKey, compact]);
+  }, [activeSessionKey, compact, conversationScrollRef]);
 
   // The approval card takes the composer's place, so closing it remounts the
   // composer with nothing focused. A phone composer does not take focus on
@@ -3796,6 +4658,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         text: string;
         previousDraft: string;
         sampleFile?: string;
+        permissionOverridden?: boolean;
       }
     | null
   >(() => {
@@ -3838,6 +4701,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     sessionKey: string;
     selection: PermissionProfileSelection;
   } | null>(null);
+  // Sessions where the user explicitly changed permission; starter templates
+  // must never silently downgrade an explicit user permission choice.
+  const manualPermissionSessionsRef = useRef<Set<string>>(new Set());
   const readOnlyPermissionError = () =>
     t(
       "Read-only permission is not confirmed. Current permission is still workspace write; sending is blocked.",
@@ -4014,6 +4880,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     const previousDraft = draftRef.current;
     draftRef.current = text;
     setDraft(text);
+    const enforceReadOnly = shouldEnforceTemplateReadOnly({
+      templateAccess: template.access,
+      currentMode: currentPermission?.mode,
+      pendingDefaultMode:
+        permissionDefaultGate?.mode ??
+        pendingPermissionDefaultRef.current?.defaults.permissionMode,
+      permissionOverridden: false,
+      userManuallySelectedPermission:
+        manualPermissionSessionsRef.current.has(sessionKey),
+    });
+    const permissionOverridden =
+      template.access === "read" &&
+      !enforceReadOnly &&
+      currentPermission?.mode !== "read_only";
     setTemplateNotice({
       kind: "applied",
       templateId: template.id,
@@ -4021,8 +4901,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       text,
       previousDraft,
       ...(sampleFile ? { sampleFile } : {}),
+      ...(permissionOverridden ? { permissionOverridden: true } : {}),
     });
-    if (template.access === "read") {
+    if (enforceReadOnly) {
       if (!templatePermissionOriginRef.current && currentPermission) {
         templatePermissionOriginRef.current = {
           sessionKey,
@@ -4030,7 +4911,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         };
       }
       void ensureTemplateReadOnly(template, sessionKey);
-    } else if (templatePermissionOriginRef.current) {
+    } else if (
+      template.access !== "read" &&
+      templatePermissionOriginRef.current
+    ) {
       void restoreTemplatePermission(template, sessionKey);
     } else if (!templatePermissionRequestRef.current) {
       setTemplatePermission(null);
@@ -4086,13 +4970,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     )
       return;
     if (templateNotice.launchId) {
-      if (
-        session.opened.session_id !==
-        bindWebSessionIdToProfile(
-          templateNotice.launchId,
-          session.opened.active_profile_id ?? "",
-        )
-      )
+      if (launchMatch(session.opened, templateNotice.launchId) !== "exact")
         return;
       if (
         !saveTemplateLaunch(browserStorage("sessionStorage"), connection, null)
@@ -4125,6 +5003,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             kind: "applied",
             templateId: templateNotice.templateId,
             sampleFile: templateNotice.sampleFile,
+            permissionOverridden: templateNotice.permissionOverridden,
             // Undo only while the box still holds the untouched template.
             onUndo:
               draft === templateNotice.text
@@ -4231,6 +5110,40 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSessionKey, session.opened]);
   const [composerDropping, setComposerDropping] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
+  const composerWrapRef = useRef<HTMLDivElement>(null);
+  const releaseComposerFocus = useCallback(() => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      composerWrapRef.current?.contains(active) &&
+      !active.closest('[data-dock="true"]')
+    ) {
+      active.blur();
+    }
+    setComposerFocused(false);
+  }, []);
+  useEffect(() => {
+    if (showJumpLatest) releaseComposerFocus();
+  }, [showJumpLatest, releaseComposerFocus]);
+  const handleConversationScroll = useCallback(() => {
+    syncConversationFollow();
+    const el = conversationScrollRef.current;
+    if (
+      showJumpLatest &&
+      composerFocused &&
+      el &&
+      el.scrollHeight - el.scrollTop - el.clientHeight >= 48
+    ) {
+      releaseComposerFocus();
+    }
+  }, [
+    syncConversationFollow,
+    conversationScrollRef,
+    showJumpLatest,
+    composerFocused,
+    releaseComposerFocus,
+  ]);
   const [attachNotice, setAttachNotice] = useState<{
     sessionKey: string | null;
     text: string;
@@ -4297,15 +5210,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const openProductSession = async (
     productSessionId: string,
     keepNavigation = false,
+    listedOutput?: RecentOutputRecord,
   ): Promise<boolean> => {
-    const target = navigableSessions.find(
-      (item) =>
-        workspaceSessionKey(
-          item.workspaceRoot,
-          item.profileId,
-          item.sessionId,
-        ) === productSessionId,
-    );
+    const target =
+      listedOutput ??
+      navigableSessions.find(
+        (item) =>
+          workspaceSessionKey(
+            item.workspaceRoot,
+            item.profileId,
+            item.sessionId,
+          ) === productSessionId,
+      );
     if (!target || productSessionId === openingSessionKey) return false;
     if (productSessionId === activeSessionKey) {
       workspaceProduct.cancelPendingNavigation();
@@ -4354,7 +5270,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       record.profileId,
       record.sessionId,
     );
-    const moved = await openProductSession(key);
+    if (key !== activeSessionKey && (navigationBlocked || activeTurnId))
+      return false;
+    const moved = await openProductSession(key, false, record);
     if (!moved) return false;
     if (twoModes) setWorkMode(record.workMode);
     setRevealTurnId(record.turnId);
@@ -4395,6 +5313,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   };
   const goalCommands = useMemo(
     () => (goalsRouteActive ? protocol.client?.goalCommands() : undefined),
+    [goalsRouteActive, protocol.client],
+  );
+  const goalImCommands = useMemo(
+    () => (goalsRouteActive ? protocol.client?.imChannelCommands() : undefined),
     [goalsRouteActive, protocol.client],
   );
   const dismissSavedLink = () => {
@@ -5270,11 +6192,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   };
   const matchesDesktopSession = (id: string) => {
     const opened = session.opened;
-    return Boolean(
-      opened &&
-      bindWebSessionIdToProfile(id, opened.active_profile_id ?? "") ===
-        opened.session_id,
-    );
+    return Boolean(opened && launchMatch(opened, id) === "exact");
   };
   const requestNewSession = (workspaceId?: string, forcePicker = false) => {
     if (mode === "chat") {
@@ -5432,9 +6350,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     models: models.state.models,
   });
   const currentProfileModel = selectedModel(models.state.models);
-  const runtimeModel = undefined as
-    { title?: string; model: string; provider: string } | undefined;
-  const runtimeModelLabel: string | null = null;
+  const selectedProfileEntry = models.state.models.find(
+    (model) => model.selected,
+  );
+  const profileModelLabel = selectedProfileEntry
+    ? selectedProfileEntry.title || selectedProfileEntry.model
+    : null;
+  const runtimeModelLabel = session.opened?.model ?? null;
   const selectModel = async (selection: ModelSelection) => {
     const target = findModel(models.state.models, selection);
     if (!target) return;
@@ -5444,26 +6366,59 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     ? {
         state: permissionControlState(safety.permission),
         options: projectedPermissionOptions,
+        allowReselect: permissionDefaultGate?.phase === "failed",
         selectedId: currentPermission
           ? permissionOptionId(
               currentPermission.mode,
               currentPermission.network,
             )
           : null,
+        busy: safety.permission.busy || permissionTransition === "applying",
         locked:
           runtimeMutationBlocked ||
-          safety.permission.busy ||
-          Boolean(permissionTransition) ||
+          (Boolean(permissionTransition) &&
+            permissionTransition !== "applying") ||
           (templatePermission?.sessionKey === activeSessionKey &&
             templatePermission.busy) ||
           !safety.permission.editable,
         labels: translateLabels(PERMISSION_LABELS, t),
         riskCopy: translateLabels(PERMISSION_RISK_COPY, t),
         onSelect: (option: (typeof projectedPermissionOptions)[number]) => {
-          void safety.updatePermission({
-            mode: option.mode,
-            network: option.network,
-          });
+          const selectedSessionKey = activeSessionKey;
+          const selectedSessionId = session.opened?.session_id;
+          void safety
+            .updatePermission({
+              mode: option.mode,
+              network: option.network,
+            })
+            .then((applied) => {
+              if (!applied) return;
+              if (selectedSessionKey) {
+                manualPermissionSessionsRef.current.add(selectedSessionKey);
+                if (
+                  templatePermissionOriginRef.current?.sessionKey ===
+                  selectedSessionKey
+                ) {
+                  templatePermissionOriginRef.current = null;
+                }
+                setTemplatePermission((current) =>
+                  current?.sessionKey === selectedSessionKey ? null : current,
+                );
+                setTemplateNotice((current) =>
+                  current?.kind === "applied" &&
+                  current.sessionKey === selectedSessionKey
+                    ? { ...current, permissionOverridden: true }
+                    : current,
+                );
+              }
+              if (selectedSessionId) {
+                setPermissionDefaultGates((gates) =>
+                  gates[selectedSessionId]?.phase === "failed"
+                    ? withoutPermissionDefaultGate(gates, selectedSessionId)
+                    : gates,
+                );
+              }
+            });
         },
         onRetry: () => void safety.rereadPermission(),
       }
@@ -5499,9 +6454,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
   const modelLocale = preferences.language === "zh" ? "zh-CN" : "en-US";
   const labelsFor = (facts: ModelFacts) =>
     modelFactLabels(facts, t, modelLocale);
-  const defaultModelFacts = factsFor(
-    models.state.models.find((model) => model.selected),
-  );
+  const defaultModelFacts = factsFor(selectedProfileEntry);
   const modelGroupsWithFacts = projectedModelGroups.map((group) => ({
     ...group,
     models: group.models.map((option) => {
@@ -5519,17 +6472,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       };
     }),
   }));
-  // The chip names what the runtime serves, which a pending default may not be.
-  // Runtime status names the provider and model but omits the route.
-  // Two matching routes cannot establish which one's capabilities apply.
-  const servingModels = models.state.models.filter((entry) =>
-    runtimeModel
-      ? entry.model === runtimeModel.model &&
-        entry.provider === runtimeModel.provider
-      : entry.selected,
-  );
+  // A session model override uses the active route, even when another route
+  // advertises the same name. Never borrow that other route's limits.
   const servingFacts = factsFor(
-    servingModels.length === 1 ? servingModels[0] : undefined,
+    runtimeModelLabel
+      ? models.state.models.find(
+          (entry) =>
+            entry.route === selectedProfileEntry?.route &&
+            entry.provider === selectedProfileEntry?.provider &&
+            entry.model === runtimeModelLabel,
+        )
+      : selectedProfileEntry,
   );
   const modelControl: ModelControlProps = {
     state: modelControlState(models.state),
@@ -5636,13 +6589,36 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         session.opened.workspace_root !== undefined,
       )
     : null;
-  // Fleet is a transient destination, not a second session route. Any real
-  // navigation state change (including browser history and settings/pickers)
-  // returns to that destination; moveToProductSession also covers selecting
-  // the already-active session, whose key does not change.
+  // A bookmarked Space can open before the tab restores its last session.
+  // Explicit session navigation also closes the page in moveToProductSession.
+  const routeSession = useRef(activeSessionKey);
   useEffect(() => {
-    setProductRoute(null);
+    const restoring = !routeSession.current;
+    routeSession.current = activeSessionKey;
+    setProductRoute((route) =>
+      restoring && route === "recent-outputs" ? route : null,
+    );
   }, [activeSessionKey]);
+
+  // The Space bookmark carries no session identifier or file path.
+  useEffect(() => {
+    if (remote || !session.authenticated) return;
+    const url = new URL(window.location.href);
+    if (recentOutputsRouteActive) {
+      url.searchParams.set("view", "space");
+      url.searchParams.delete("s");
+    } else if (url.searchParams.get("view") === "space") {
+      url.searchParams.delete("view");
+      if (activeSessionKey) url.searchParams.set("s", activeSessionKey);
+    }
+    if (url.href !== window.location.href)
+      window.history.replaceState(window.history.state, "", url);
+  }, [
+    recentOutputsRouteActive,
+    activeSessionKey,
+    remote,
+    session.authenticated,
+  ]);
   useEffect(() => {
     if (
       settingsOpen ||
@@ -5655,7 +6631,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     ) {
       setProductRoute((route) =>
         route === "discover" &&
-        ((settingsOpen && settingsSection === "connectors") ||
+        ((settingsOpen &&
+          (settingsSection === "connectors" || settingsSection === "skills")) ||
           profileExtensionsMode === "skills")
           ? route
           : null,
@@ -5671,18 +6648,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     inventoryMode,
     savedLink,
   ]);
-  const restartPending = profileDefaultNeedsRestart(
-    runtimeModel,
-    models.state.models,
-    models.state.restartHint,
-  );
-  const selectedProfileModel = models.state.models.find(
-    (model) => model.selected,
-  );
+  const restartPending = models.state.restartHint;
   const pendingProfileDefault = restartPending
-    ? selectedProfileModel?.title ||
-      selectedProfileModel?.model ||
-      t("saved model")
+    ? (profileModelLabel ?? t("saved model"))
     : undefined;
   // The context as the server last described it: the open-time read, then
   // whatever `context/*` notifications have said since, kept per session so
@@ -5744,19 +6712,56 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       ))
       ? { client: protocol.client, capabilities: session.opened.capabilities }
       : null;
+  const [installedSkills, setInstalledSkills] = useState<InstalledSkill[]>([]);
   const loadSkills = async () => {
     if (!skillsCapabilities) return [];
     const commands = await skillsCapabilities.client.skillCommands(
-      protocol.profileId,
+      skillsProfileId,
       skillsCapabilities.capabilities,
     );
     return commands.list();
   };
-  /** A visible, editable line: Core has no per-session skill selection. */
-  const skillInstruction = (name: string) =>
-    t("Use the {name} skill.", { name });
+  const canListComposerSkills = Boolean(
+    protocol.client &&
+      session.capabilities &&
+      (supportsMethod(session.capabilities, APPUI_SKILL_METHODS.LIST) ||
+        supportsMethod(session.capabilities, APPUI_SKILL_METHODS.SLIM_LIST)),
+  );
+  useEffect(() => {
+    if (!canListComposerSkills || !protocol.client || !session.capabilities) {
+      setInstalledSkills([]);
+      return;
+    }
+    if (discoverRouteActive || settingsOpen || profileExtensionsMode === "skills") {
+      return;
+    }
+    let active = true;
+    void protocol.client
+      .skillCommands(skillsProfileId, session.capabilities)
+      .then((commands) => commands.list())
+      .then((list) => {
+        if (active) setInstalledSkills(list);
+      })
+      .catch(() => {
+        // Keep previously loaded skills if a transient error occurs.
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    canListComposerSkills,
+    protocol.client,
+    session.capabilities,
+    skillsProfileId,
+    discoverRouteActive,
+    settingsOpen,
+    profileExtensionsMode,
+  ]);
+  const researchRequest = (text: string) =>
+    buildDeepResearchPrompt(text, preferences.language);
   const skillSelected = (name: string) =>
-    draft.split("\n").includes(skillInstruction(name));
+    (notebook.composingResearch && name === DEEP_RESEARCH_PRESET.skillName) ||
+    selectedDraftSkills.includes(name);
   const openComposerConnectors = () => {
     setSettingsSection("connectors");
     setSettingsOpen(true);
@@ -5775,12 +6780,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     });
   };
   const askForSkill = (name: string) => {
-    const line = skillInstruction(name);
-    const lines = draftRef.current.split("\n");
-    const index = lines.indexOf(line);
-    if (index < 0) lines.unshift(line);
-    else lines.splice(index, 1);
-    const next = lines.join("\n");
+    const text = draftRef.current;
+    const selected = draftSkills(text).includes(name);
+    const next = setDraftSkill(text, name, preferences.language, !selected);
+    if (
+      notebook.active &&
+      notebook.canWrite &&
+      name === DEEP_RESEARCH_PRESET.skillName
+    ) {
+      if (selected) updateSkillDraft(next);
+      if (notebook.composingResearch) notebook.setGroundingMode("hybrid");
+      else if (!selected) composeResearch();
+      return;
+    }
     updateSkillDraft(next);
   };
   const chooseOtherFolder = () => {
@@ -5789,27 +6801,85 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
       : null;
     requestNewSession(undefined, true);
   };
-  const mobileFollowUp = Boolean(
-    compact &&
+  const followUp = Boolean(
     steerDraft &&
     !offlineHold &&
     session.opened &&
     resolveComposerIntent(draft, session.opened.capabilities, activeTurnId)
       .kind === "prompt",
   );
+  const steerFollowUp =
+    followUp && !notebook.composingResearch && conversation.canSteerInput;
   const sendLabel = offlineHold
     ? t("Keep to send after reconnecting")
-    : mobileFollowUp
-      ? conversation.canSteerInput
-        ? t("Update this turn")
-        : t("Queue for next turn")
-      : activeTurnId && !compact
-        ? conversation.canSteerInput
-          ? t("Steer prompt")
-          : t("Queue prompt")
+    : steerFollowUp
+      ? t("Add to this turn")
+      : followUp
+        ? t("Queue for next turn")
         : t("Send prompt");
+  const followUpOptions = (): PromptSubmissionOptions =>
+    steerFollowUp && activeTurnId
+      ? { expectedSteerTurn: activeTurnId }
+      : { queueOnly: followUp };
+  const canPromoteQueued = Boolean(
+    activeTurnId &&
+    session.connected &&
+    !offlineHold &&
+    !profileMutationBusy &&
+    !workspaceProduct.transitioning &&
+    !navigationPending &&
+    !permissionDefaultGate &&
+    !conversation.turnRecovery &&
+    !phoneSendBlockedReason &&
+    tabLock.state.kind !== "held-elsewhere" &&
+    !sendingNow,
+  );
   const attachmentsAvailable =
     session.connected && codingCapabilities.turnStartAvailable;
+  const queuedPrompts = (
+    <QueuedPrompts
+      active={conversation.queue.active}
+      prompts={conversation.queue.pending}
+      canSteer={(turn) => canPromoteQueued && conversation.canSteerQueued(turn)}
+      onSteer={(turnId) => {
+        if (
+          canPromoteQueued &&
+          activeTurnId &&
+          session.opened &&
+          !safety.permissionHeld(session.opened.session_id) &&
+          !mutationLeases.current!.held(profileMutationScope)
+        ) {
+          conversation.steerQueued(turnId, activeTurnId);
+        }
+      }}
+      canFollowUp={(turn) =>
+        canPromoteQueued && conversation.canFollowUpQueued(turn)
+      }
+      onFollowUp={(turnId) => {
+        if (
+          canPromoteQueued &&
+          activeTurnId &&
+          session.opened &&
+          !safety.permissionHeld(session.opened.session_id) &&
+          !mutationLeases.current!.held(profileMutationScope)
+        ) {
+          conversation.followUpQueued(turnId, activeTurnId);
+        }
+      }}
+      onRemove={(turnId) => conversation.cancelQueuedPrompt(turnId)}
+    />
+  );
+  const changeComposerDraft = (value: string) => {
+    draftRef.current = value;
+    setDraft(value);
+    if (!value && appliedTemplate && activeSessionKey) {
+      void restoreTemplatePermission(appliedTemplate, activeSessionKey);
+      setTemplateNotice(null);
+    }
+    setAttachNotice(null);
+    setSelectedCommandIndex(0);
+    setCommandPaletteDismissed(false);
+  };
   const noteAttachment = (
     text: string | null,
     options: { untilUploaded?: boolean; officeName?: string | undefined } = {},
@@ -6148,6 +7218,106 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     );
   }
 
+  const openVoiceNotebookSession = (sid: string, wsRoot?: string) => {
+    const targetRoot =
+      wsRoot ??
+      session.opened?.workspace_root ??
+      studioWorkspaceRootRef.current ??
+      "";
+    const targetProfile =
+      session.opened?.active_profile_id ?? catalogProfileId ?? "";
+    const openNotes = () => {
+      setProductRoute(null);
+      setSettingsOpen(false);
+      revealRemoteSession();
+      notebook.activateNotebook();
+      showPanel("notes");
+    };
+    if (sid && sid !== session.opened?.session_id) {
+      pendingVoiceNotebookSessionRef.current = sid;
+      setProductRoute(null);
+      setSettingsOpen(false);
+      void workspaceProduct
+        .openSession({
+          sessionId: sid,
+          cwd: targetRoot,
+          ...(targetProfile
+            ? {
+                profileId: targetProfile,
+                resolveLaunch: false,
+              }
+            : {}),
+        })
+        .then((outcome) => {
+          if (outcome === "opened") {
+            setCatalogRefreshNonce((n) => n + 1);
+            revealRemoteSession();
+            notebook.activateNotebook();
+            showPanel("notes");
+          }
+        });
+    } else {
+      openNotes();
+    }
+  };
+
+  if (standaloneVoiceWindow) {
+    if (mediaCapabilities && !mediaCapabilities.voice_duplex) {
+      return (
+        <div className="app-shell">
+          <DeferredSurface
+            label={
+              preferences.language === "zh"
+                ? "当前服务器不支持实时语音通话"
+                : "Real-time voice is unavailable on this server"
+            }
+          />
+        </div>
+      );
+    }
+    return (
+      <div className="app-shell">
+        {stableStudioClient && mediaCapabilities?.voice_duplex ? (
+          <Suspense fallback={<DeferredSurface label="Loading Voice…" />}>
+            <VoiceCallView
+              client={stableStudioClient}
+              workspaceRoot={
+                voicePopupInit?.workspaceRoot ??
+                session.opened?.workspace_root ??
+                studioWorkspaceRootRef.current
+              }
+              activeSessionId={voicePopupInit?.sessionId}
+              initialVoice={voicePopupInit?.voice}
+              initialSpeechLang={voicePopupInit?.speechLang}
+              initialWebSearch={voicePopupInit?.webSearch}
+              initialPersona={voicePopupInit?.persona}
+              autoStart={voicePopupInit?.autoStart}
+              standalone
+              language={preferences.language}
+              onExitStandalone={() => {
+                setStandaloneVoiceWindow(false);
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.delete("view");
+                nextUrl.searchParams.delete("autostart");
+                window.history.replaceState(null, "", nextUrl.href);
+              }}
+              onOpenNotebookSession={(sid, wsRoot) => {
+                setStandaloneVoiceWindow(false);
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.delete("view");
+                nextUrl.searchParams.delete("autostart");
+                window.history.replaceState(null, "", nextUrl.href);
+                openVoiceNotebookSession(sid, wsRoot);
+              }}
+            />
+          </Suspense>
+        ) : (
+          <DeferredSurface label="Connecting to Octo Live Voice…" />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <DesktopLaunch
@@ -6221,6 +7391,48 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               historyAuthority={protocol.authorityKey}
               activity={activity}
               collapsed={sidebarCollapsed}
+              language={preferences.language}
+              onToggleLanguage={() => preferences.toggleLanguage()}
+              darkTheme={resolveEffectiveTheme(theme) === "dark"}
+              onToggleTheme={() =>
+                setTheme(
+                  resolveEffectiveTheme(theme) === "dark" ? "light" : "dark",
+                )
+              }
+              sourcesTab={
+                notebookSourcesInSidebar ? sidebarRegionTab : undefined
+              }
+              onSourcesTabChange={
+                notebookSourcesInSidebar ? setSidebarRegionTab : undefined
+              }
+              sourcesBadge={
+                notebookSourcesInSidebar
+                  ? `${notebook.selectedSourceIds.length}/${notebook.sources.length}`
+                  : undefined
+              }
+              sourcesContent={
+                notebookSourcesInSidebar ? (
+                  <SurfaceBoundary
+                    key={`nb-sources:${activeSessionKey}`}
+                    name="Notebook sources"
+                    onDismiss={() => setSidebarRegionTab("sessions")}
+                    fallback={<DeferredSurface label="Loading sources…" />}
+                  >
+                    <Suspense
+                      fallback={<DeferredSurface label="Loading sources…" />}
+                    >
+                      <SourcesTab
+                        notebook={notebook}
+                        access={attachmentAccess}
+                        onOpenWorkspaceFile={(path) => {
+                          panelSelection.select(path);
+                          showPanel("outputs", false);
+                        }}
+                      />
+                    </Suspense>
+                  </SurfaceBoundary>
+                ) : undefined
+              }
               recentWorkspaces={sidebarWorkspaces}
               knownSessions={sidebarKnownSessions}
               sessionCatalog={visibleCatalog}
@@ -6245,6 +7457,77 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               error={sidebarError}
               settingsActive={settingsOpen}
               discoverActive={discoverRouteActive}
+              notebookActive={notebook.active && !productRoute && !settingsOpen}
+              notebookBusy={Boolean(hasUnfinishedWork || turnStarting)}
+              onNotebook={
+                session.opened && notebook.available
+                  ? () => {
+                      setProductRoute(null);
+                      setSettingsOpen(false);
+                      notebook.activateNotebook();
+                      if (compact) {
+                        setSidebarCollapsed(true);
+                        showPanel("sources");
+                      } else {
+                        openSidebarSources();
+                      }
+                    }
+                  : undefined
+              }
+              voiceAvailable={Boolean(
+                protocol.client && mediaCapabilities?.voice_duplex,
+              )}
+              voiceActive={voiceRouteActive}
+              voiceLive={voiceCallActive}
+              onVoice={
+                protocol.client && mediaCapabilities?.voice_duplex
+                  ? () => {
+                      setProductRoute("voice");
+                      setSettingsOpen(false);
+                      if (compact) setSidebarCollapsed(true);
+                    }
+                  : undefined
+              }
+              podcastAvailable={Boolean(
+                protocol.client &&
+                (mediaCapabilities?.podcast || mediaCapabilities?.tts),
+              )}
+              podcastActive={podcastRouteActive}
+              podcastBusy={podcastBusy}
+              podcastLiveLabel={
+                podcastLiveStatus
+                  ? preferences.language === "zh"
+                    ? `${podcastLiveStatus.phase === "synthesizing" ? "语音合成中" : "撰写脚本中"} · ${podcastLiveStatus.title} (${podcastLiveStatus.elapsedSec}s)`
+                    : `${podcastLiveStatus.phase === "synthesizing" ? "Synthesizing" : "Drafting"} · ${podcastLiveStatus.title} (${podcastLiveStatus.elapsedSec}s)`
+                  : undefined
+              }
+              podcastPlaying={podcastPlaying}
+              onPodcast={
+                protocol.client &&
+                (mediaCapabilities?.podcast || mediaCapabilities?.tts)
+                  ? () => {
+                      setPodcastStudioSeed(null);
+                      setProductRoute("podcast");
+                      setSettingsOpen(false);
+                      if (compact) setSidebarCollapsed(true);
+                    }
+                  : undefined
+              }
+              videoAvailable={Boolean(
+                protocol.client && mediaCapabilities?.video,
+              )}
+              videoActive={videoRouteActive}
+              videoBusy={videoBusy}
+              onVideo={
+                protocol.client && mediaCapabilities?.video
+                  ? () => {
+                      setVideoStudioSeed(null);
+                      setProductRoute("video");
+                      setSettingsOpen(false);
+                      if (compact) setSidebarCollapsed(true);
+                    }
+                  : undefined
+              }
               onDiscover={() => {
                 setDiscoveryChoice(null);
                 setProductRoute("discover");
@@ -6260,11 +7543,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               sharedByRoot={sharedByRoot}
               recentOutputsAvailable={Boolean(
                 protocol.client &&
-                session.opened &&
-                supportsMethod(
+                session.authenticated &&
+                (session.opened ||
+                  (protocol.client.isSlim &&
+                    supportsMethod(
+                      session.capabilities,
+                      CORE_UI_METHODS.SESSION_LIST,
+                    ))) &&
+                (supportsMethod(
                   session.capabilities,
                   CORE_UI_METHODS.SESSION_HYDRATE,
-                ),
+                ) ||
+                  supportsMethod(
+                    session.capabilities,
+                    CORE_UI_METHODS.SESSION_FILES_LIST,
+                  )),
               )}
               recentOutputsActive={recentOutputsRouteActive}
               goalsAvailable={Boolean(
@@ -6295,8 +7588,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               }
               chatMode={mode === "chat"}
               onNewChat={newChatAvailable ? () => void createChat() : undefined}
+              cloudAddress={isDotWindow ? connection.endpoint : undefined}
               modeSwitch={
-                mode ? (
+                mode && (!isDotWindow || chatAvailable) ? (
                   <WorkModeSwitch
                     mode={mode}
                     chatAvailable={chatAvailable}
@@ -6304,7 +7598,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   />
                 ) : null
               }
-              onCollapsedChange={setSidebarCollapsed}
+              onCollapsedChange={(collapsed) => {
+                setSidebarCollapsed(collapsed);
+              }}
               searchRequest={sessionSearchRequest}
               onNewSession={requestNewSession}
               onAddWorkspace={() => {
@@ -6372,6 +7668,24 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   ? (rowKey) => deleteSessionRow(rowKey)
                   : undefined
               }
+              onSessionExport={
+                protocol.client &&
+                supportsMethod(
+                  session.capabilities,
+                  CORE_UI_METHODS.SESSION_HYDRATE,
+                )
+                  ? (rowKey, title) => {
+                      const reference = parseSavedSessionReference(rowKey);
+                      if (!reference) return;
+                      setExportTarget({
+                        sessionId: reference.sessionId,
+                        workspaceRoot:
+                          reference.workspaceRoot || activeWorkspacePath,
+                        title: title.trim() || t("Conversation"),
+                      });
+                    }
+                  : undefined
+              }
               bulk={
                 remote
                   ? undefined
@@ -6422,7 +7736,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
         <main
           id="workspace-main"
           ref={workspaceMainRef}
-          className={`${productStyles.workspaceMain} ${panelColumn ? productStyles.workspaceMainWithPanel : ""}`}
+          className={`${productStyles.workspaceMain} ${
+            panelColumn ? productStyles.workspaceMainWithPanel : ""
+          }`}
           tabIndex={-1}
         >
           <section
@@ -6430,7 +7746,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             hidden={
               productRoute !== null || remoteView === "home" || modeHomeActive
             }
-            {...(attachmentsAvailable
+            {...(attachmentsAvailable || (notebook.active && notebook.canWrite)
               ? {
                   onDragOver: (event: ReactDragEvent) => {
                     if (!event.dataTransfer.types.includes("Files")) return;
@@ -6450,7 +7766,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     setComposerDropping(false);
                     if (!event.dataTransfer.files.length) return;
                     event.preventDefault();
-                    void attachFiles([...event.dataTransfer.files]);
+                    const dropped = [...event.dataTransfer.files];
+                    if (notebook.active && notebook.canWrite) {
+                      void notebook.addFiles(dropped);
+                    } else if (attachmentsAvailable) {
+                      void attachFiles(dropped);
+                    }
                   },
                   onPaste: (event: ReactClipboardEvent) => {
                     if (
@@ -6459,15 +7780,19 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     )
                       return;
                     event.preventDefault();
-                    void attachFiles(
-                      [...event.clipboardData.files],
-                      "clipboard",
-                    );
+                    if (attachmentsAvailable) {
+                      void attachFiles(
+                        [...event.clipboardData.files],
+                        "clipboard",
+                      );
+                    }
                   },
                 }
               : {})}
           >
-            <h1 className="sr-only">{t("Octoscode workspace")}</h1>
+            <h1 className="sr-only">
+              {isDotWindow ? t("Octo workspace") : t("OctoSpace workspace")}
+            </h1>
             <header className="conversation-header">
               <div className={productStyles.titleCluster}>
                 {remoteView === "session" ? (
@@ -6475,6 +7800,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     type="button"
                     className={productStyles.navigationTrigger}
                     aria-label={t("Back to remote control")}
+                    data-tip={t("Back to remote control")}
+                    data-tip-side="bottom"
                     onClick={() => {
                       setRemoteError(null);
                       setRemoteView("home");
@@ -6487,6 +7814,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     type="button"
                     className={productStyles.navigationTrigger}
                     aria-label={t("Open sessions")}
+                    data-tip={t("Open sessions")}
+                    data-tip-side="bottom"
                     aria-haspopup="dialog"
                     aria-expanded={!sidebarCollapsed}
                     onClick={() => setSidebarCollapsed(false)}
@@ -6503,11 +7832,18 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       </small>
                     </div>
                   ) : (
-                    <div className="workspace-title">
+                    <div
+                      className="workspace-title"
+                      title={
+                        revokedActiveSession || activeSharedWorkspace
+                          ? undefined
+                          : activeWorkspacePath
+                      }
+                    >
                       <span>
                         {revokedActiveSession || !activeWorkspacePath
                           ? t("Workspace")
-                          : activeWorkspaceName}
+                          : activeConversationTitle || activeWorkspaceName}
                       </span>
                       {teamSeat ? (
                         <span className="team-seat-chip" data-seat={teamSeat}>
@@ -6516,11 +7852,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             : t("Editor seat")}
                         </span>
                       ) : null}
-                      <small>
-                        {revokedActiveSession || activeSharedWorkspace
-                          ? ""
-                          : activeWorkspacePath || t("Choose a workspace")}
-                      </small>
+                      {!revokedActiveSession && activeConversationTitle && (
+                        <small>{activeWorkspaceName}</small>
+                      )}
                     </div>
                   )}
                   {session.connected && session.opened && (
@@ -6563,6 +7897,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               <div className="header-actions">
                 <button
                   ref={helpButtonRef}
+                  data-header-help
                   className={
                     compact
                       ? (productStyles.compactReview ?? "")
@@ -6570,15 +7905,73 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                   }
                   type="button"
                   aria-label={t("Help")}
-                  title={t("Help")}
+                  data-tip={t("Help")}
+                  data-tip-side="bottom"
                   onClick={(event) => {
                     event.currentTarget.focus();
                     setShortcutHelpOpen(true);
                   }}
                 >
                   <HelpIcon size={compact ? 20 : 16} />
-                  {compact ? null : t("Help")}
                 </button>
+                {session.opened && notebook.available ? (
+                  <button
+                    className={`${
+                      compact
+                        ? productStyles.compactReview
+                        : productStyles.headerAction
+                    }${notebook.active ? ` ${productStyles.headerActionActive}` : ""}`}
+                    type="button"
+                    aria-label={
+                      notebook.active
+                        ? t("Exit Notebook workspace")
+                        : t("Open Notebook workspace")
+                    }
+                    aria-pressed={notebook.active}
+                    data-tip={
+                      notebook.active
+                        ? t("Exit Notebook workspace")
+                        : t("Open Notebook workspace")
+                    }
+                    data-tip-side="bottom"
+                    onClick={(event) => {
+                      event.currentTarget.focus();
+                      if (notebook.active) {
+                        notebook.deactivateNotebook();
+                        setSidebarRegionTab("sessions");
+                        if (
+                          activePanelTab === "sources" ||
+                          activePanelTab === "studio" ||
+                          activePanelTab === "notes"
+                        ) {
+                          if (compact) closePanelDrawer();
+                          else closePanelColumn();
+                        }
+                      } else {
+                        notebook.activateNotebook();
+                        if (!compact) openSidebarSources();
+                        showPanel(!compact ? "studio" : "sources");
+                        setPanelFocusRequest((count) => count + 1);
+                      }
+                    }}
+                  >
+                    <BookOpenIcon size={compact ? 18 : 15} />
+                    {!compact && (
+                      <span className={productStyles.actionText}>
+                        {t("Notebook")}
+                      </span>
+                    )}
+                    {notebook.sources.length > 0 ? (
+                      <span
+                        className={productStyles.panelBadge}
+                        aria-hidden="true"
+                      >
+                        {" "}
+                        {notebook.sources.length}
+                      </span>
+                    ) : null}
+                  </button>
+                ) : null}
                 {session.opened ? (
                   <button
                     ref={panelTriggerRef}
@@ -6598,7 +7991,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           : t("Session panel")
                     }
                     aria-expanded={panelOpen}
-                    title={chatOutputsOnly ? t("Outputs") : t("Session panel")}
+                    data-tip={
+                      chatOutputsOnly ? t("Outputs") : t("Session panel")
+                    }
+                    data-tip-side="bottom"
                     onClick={(event) => {
                       // Safari does not focus buttons on pointer activation.
                       // Give the drawer a stable focus target to restore.
@@ -6611,11 +8007,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     }}
                   >
                     <PanelRightIcon size={compact ? 20 : 16} />
-                    {compact
-                      ? null
-                      : chatOutputsOnly
-                        ? t("Outputs")
-                        : t("Panel")}
+                    {!compact && (
+                      <span className={productStyles.actionText}>
+                        {chatOutputsOnly ? t("Outputs") : t("Panel")}
+                      </span>
+                    )}
                     {!chatOnScreen && safety.changes.length ? (
                       <span
                         className={productStyles.panelBadge}
@@ -6645,18 +8041,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         }
                       : undefined
                   }
-                  exportTitle={
-                    chatOnScreen
-                      ? chatTitle
-                      : activeWorkspacePath
-                        ? activeWorkspaceName
-                        : t("Conversation")
-                  }
-                  // The phone's visible Help entry: the desktop header has
-                  // its own button, so the menu item stays compact-only.
-                  onForkConversation={
-                    forkHistoryAvailable ? () => openHistory("fork") : undefined
-                  }
+                  // Keep Help in the overflow menu only on narrow layouts where
+                  // the header hides its standalone Help button.
                   onOpenHelp={
                     compact ? () => setShortcutHelpOpen(true) : undefined
                   }
@@ -6664,22 +8050,6 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     compact
                       ? (productStyles.compactReview ?? "")
                       : (productStyles.headerAction ?? "")
-                  }
-                  copySource={
-                    protocol.client &&
-                    session.opened &&
-                    supportsMethod(
-                      session.capabilities,
-                      CORE_UI_METHODS.SESSION_HYDRATE,
-                    )
-                      ? {
-                          client: protocol.client,
-                          sessionId: session.opened.session_id,
-                          workspaceRoot:
-                            session.opened.workspace_root ??
-                            activeWorkspacePath,
-                        }
-                      : undefined
                   }
                   phoneHandoff={
                     !compact && session.opened
@@ -6712,7 +8082,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               aria-label={t("Conversation")}
               aria-busy={Boolean(openingSession)}
               tabIndex={0}
-              onScroll={syncConversationFollow}
+              onScroll={handleConversationScroll}
             >
               <div
                 ref={conversationContentRef}
@@ -6961,6 +8331,58 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                   : undefined
                               }
                               onSaveTemplate={saveEntryAsTemplate}
+                              onSelectCitation={
+                                notebook.available
+                                  ? (citation, list) => {
+                                      notebook.openCitation(citation, list);
+                                      if (!compact) {
+                                        notebook.activateNotebook();
+                                        openSidebarSources();
+                                      } else {
+                                        showPanel("sources");
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              pinnedEntryIds={notebook.pinnedEntryIds}
+                              onForkConversation={
+                                forkHistoryAvailable
+                                  ? () => openHistory("fork")
+                                  : undefined
+                              }
+                              onPinToNote={
+                                notebook.available && notebook.canWrite
+                                  ? (entry) => {
+                                      const title =
+                                        entry.body
+                                          .split("\n")
+                                          .find((line) => line.trim())
+                                          ?.replace(/^#+\s*/, "")
+                                          .replace(/[*_`]+/g, "")
+                                          .slice(0, 60) || t("Saved answer");
+                                      void notebook
+                                        .saveNote({
+                                          entryId: entry.id,
+                                          title,
+                                          contentMarkdown: entry.body,
+                                          ...(entry.citations?.length
+                                            ? { citations: entry.citations }
+                                            : {}),
+                                        })
+                                        .then((saved) => {
+                                          if (
+                                            saved &&
+                                            activeSessionKeyRef.current ===
+                                              activeSessionKey &&
+                                            activeSessionClientRef.current ===
+                                              protocol.client
+                                          ) {
+                                            showPanel("notes");
+                                          }
+                                        });
+                                    }
+                                  : undefined
+                              }
                               searchQuery={
                                 searchOpen
                                   ? conversationSearch.query
@@ -7029,52 +8451,81 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 conversation.timeline.length === 0 &&
                                 !openingSession &&
                                 session.recovery.phase === "healthy" ? (
-                                  <TaskTemplateHome
-                                    variant="session"
-                                    activity={activity}
-                                    language={preferences.language}
-                                    workspaceName={activeWorkspaceName}
-                                    resume={chatOnScreen ? null : resumeTarget}
-                                    chat={chatOnScreen}
-                                    catalog={templateCatalog}
-                                    notice={templateHomeNotice}
-                                    mine={{
-                                      templates: myTemplates,
-                                      ...myTemplateHandlers,
-                                    }}
-                                    writeAccess={
-                                      templateWriteProfile
-                                        ? {
-                                            busy:
-                                              safety.permission.busy ||
-                                              Boolean(permissionTransition) ||
-                                              runtimeMutationBlocked,
-                                            onAllow: () =>
-                                              void safety.updatePermission(
-                                                templateWriteProfile,
-                                              ),
+                                  notebook.active ? (
+                                    <Suspense fallback={null}>
+                                      <NotebookGuide
+                                        notebook={notebook}
+                                        language={preferences.language}
+                                        onAskQuestion={
+                                          handleAskNotebookQuestion
+                                        }
+                                        onGeneratePreset={
+                                          handleGenerateStudioPreset
+                                        }
+                                        onOpenSources={(intent) => {
+                                          if (intent) {
+                                            notebook.requestSourceComposer(
+                                              intent,
+                                            );
                                           }
-                                        : null
-                                    }
-                                    readAccess={
-                                      appliedTemplate &&
-                                      templatePermission?.sessionKey ===
-                                        activeSessionKey
-                                        ? {
-                                            action: templatePermission.action,
-                                            busy: templatePermission.busy,
-                                            error: templatePermission.error,
+                                          if (!compact) {
+                                            openSidebarSources();
+                                          } else {
+                                            showPanel("sources");
                                           }
-                                        : null
-                                    }
-                                    templatesDisabled={
-                                      templatePermission?.sessionKey ===
-                                        activeSessionKey &&
-                                      templatePermission.busy
-                                    }
-                                    {...templateShortcuts}
-                                    onUse={chooseTemplate}
-                                  />
+                                        }}
+                                      />
+                                    </Suspense>
+                                  ) : (
+                                    <TaskTemplateHome
+                                      variant="session"
+                                      activity={activity}
+                                      language={preferences.language}
+                                      workspaceName={activeWorkspaceName}
+                                      resume={
+                                        chatOnScreen ? null : resumeTarget
+                                      }
+                                      chat={chatOnScreen}
+                                      catalog={templateCatalog}
+                                      notice={templateHomeNotice}
+                                      mine={{
+                                        templates: myTemplates,
+                                        ...myTemplateHandlers,
+                                      }}
+                                      writeAccess={
+                                        templateWriteProfile
+                                          ? {
+                                              busy:
+                                                safety.permission.busy ||
+                                                Boolean(permissionTransition) ||
+                                                runtimeMutationBlocked,
+                                              onAllow: () =>
+                                                void safety.updatePermission(
+                                                  templateWriteProfile,
+                                                ),
+                                            }
+                                          : null
+                                      }
+                                      readAccess={
+                                        appliedTemplate &&
+                                        templatePermission?.sessionKey ===
+                                          activeSessionKey
+                                          ? {
+                                              action: templatePermission.action,
+                                              busy: templatePermission.busy,
+                                              error: templatePermission.error,
+                                            }
+                                          : null
+                                      }
+                                      templatesDisabled={
+                                        templatePermission?.sessionKey ===
+                                          activeSessionKey &&
+                                        templatePermission.busy
+                                      }
+                                      {...templateShortcuts}
+                                      onUse={chooseTemplate}
+                                    />
+                                  )
                                 ) : undefined
                               }
                             />
@@ -7102,10 +8553,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                         />
                       </SurfaceBoundary>
                     ) : null}
-                    {activityLabel &&
+                    {session.connected &&
+                    activityLabel &&
                     !conversation.turnRecovery &&
                     !interactions.approval &&
-                    !interactions.question ? (
+                    !interactions.question &&
+                    (Boolean(longWait) ||
+                      turnStarting ||
+                      !(
+                        conversation.showReasoning &&
+                        activityLabel === "Thinking…" &&
+                        conversation.timeline.some(
+                          (entry) =>
+                            entry.kind === "reasoning" &&
+                            entry.status === "running",
+                        )
+                      )) ? (
                       <div className={productStyles.thinkingIndicator}>
                         <OctopusLogo
                           size={18}
@@ -7120,16 +8583,22 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           {longWait ? (
                             <small data-waiting-feedback="true">
                               <br />
-                              {t(longWait.phase)} ·{" "}
+                              {longWait.phase !== activityLabel ? (
+                                <>{t(longWait.phase)} · </>
+                              ) : null}
                               {t("Elapsed {value0}", {
                                 value0: waitDuration,
                               })}
-                              <br />
-                              <span aria-live="polite">
-                                {t(
-                                  "You can stop this turn, check the connection, or retry.",
-                                )}
-                              </span>
+                              {longWait.stalled ? (
+                                <>
+                                  <br />
+                                  <span aria-live="polite">
+                                    {t(
+                                      "You can stop this turn, check the connection, or retry.",
+                                    )}
+                                  </span>
+                                </>
+                              ) : null}
                             </small>
                           ) : null}
                         </span>
@@ -7140,10 +8609,41 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               </div>
             </div>
             <div
+              ref={composerWrapRef}
               className={`composer-wrap${revokedActiveSession || !session.opened || workspaceProduct.launch.decision ? " is-hidden" : ""}`}
+              data-tucked={
+                showJumpLatest &&
+                !composerFocused &&
+                !composerDropping &&
+                !interactions.approval &&
+                !interactions.question &&
+                !openingSession &&
+                !navigationPending
+                  ? "true"
+                  : undefined
+              }
+              onFocusCapture={(event) => {
+                if (!event.target.closest('[data-dock="true"]')) {
+                  setComposerFocused(true);
+                }
+              }}
+              onBlurCapture={(event) => {
+                const next = event.relatedTarget;
+                if (
+                  !(next instanceof Node) ||
+                  !event.currentTarget.contains(next) ||
+                  (next instanceof Element &&
+                    Boolean(next.closest('[data-dock="true"]')))
+                ) {
+                  setComposerFocused(false);
+                }
+              }}
             >
               {showJumpLatest || userNavState.total >= 2 ? (
-                <div className={productStyles.composerFloatingDock}>
+                <div
+                  className={productStyles.composerFloatingDock}
+                  data-dock="true"
+                >
                   <UserMessageNav
                     state={userNavState}
                     announcement={userJumpNotice}
@@ -7310,10 +8810,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     approval={interactions.approval}
                     busy={interactions.busy}
                     error={interactions.error}
-                    onDecide={(decision, scope) =>
+                    onDecide={(decision, scope, scopeOverride) =>
                       void interactions.respondApproval(
                         decision,
                         remote ? "request" : scope,
+                        remote ? undefined : scopeOverride,
                       )
                     }
                     {...(conversation.interruptible
@@ -7324,6 +8825,35 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     }
                     onceOnly={remote}
                     notice={readOnlyNotice(true)}
+                    instructions={
+                      canPromoteQueued &&
+                      activeTurnId &&
+                      !interactions.busy &&
+                      !appliedTemplate &&
+                      !notebook.composingResearch &&
+                      supportsFeature(
+                        session.capabilities,
+                        TURN_STEER_ACTIVE_ONLY,
+                      ) &&
+                      (!interactions.approval.turnId ||
+                        interactions.approval.turnId === activeTurnId) ? (
+                        <div className="approval-followup">
+                          {queuedPrompts}
+                          {conversation.canSteerInput ? (
+                            <TurnInstructionInput
+                              draft={draft}
+                              onChange={changeComposerDraft}
+                              enabled={steerFollowUp}
+                              onSubmit={() =>
+                                void submit(undefined, {
+                                  expectedSteerTurn: activeTurnId,
+                                })
+                              }
+                            />
+                          ) : null}
+                        </div>
+                      ) : undefined
+                    }
                   />
                 </SurfaceBoundary>
               ) : !offlineHold && interactions.question ? (
@@ -7350,7 +8880,17 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
               ) : (
                 <>
                   {commandError ? <p role="alert">{commandError}</p> : null}
-                  {permissionDefaultGate?.phase === "failed" ? (
+                  {permissionDefaultGate?.phase === "failed" &&
+                  permissionDefaultGate.network !==
+                    defaultNetworkForPermissionMode(
+                      permissionDefaultGate.mode,
+                    ) ? (
+                    <p className="field-note" role="alert">
+                      {t(
+                        "This server cannot apply the saved permission and network combination. Choose a permission below for this session and update your defaults in Settings.",
+                      )}
+                    </p>
+                  ) : permissionDefaultGate?.phase === "failed" ? (
                     <p className="field-note" role="alert">
                       {chatOnScreen
                         ? t(
@@ -7389,13 +8929,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             "Applying your new-session permission default. Sending waits until the server confirms it.",
                           )}
                     </p>
-                  ) : permissionTransition === "applying" ? (
-                    <p className="field-note" role="status">
-                      {t(
-                        "Changing the permission. Sending waits until the server confirms it.",
-                      )}
-                    </p>
-                  ) : permissionTransition ? (
+                  ) : permissionTransition &&
+                    permissionTransition !== "applying" ? (
                     <p className="field-note" role="status">
                       {permissionTransition === "elsewhere"
                         ? t(
@@ -7429,12 +8964,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       )}
                     </p>
                   ) : null}
-                  <QueuedPrompts
-                    prompts={conversation.queue.pending}
-                    onRemove={(turnId) =>
-                      conversation.cancelQueuedPrompt(turnId)
-                    }
-                  />
+                  {queuedPrompts}
                   {heldMessages.length ? (
                     <Suspense fallback={null}>
                       <HeldMessages
@@ -7472,19 +9002,12 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                       <p className="field-note" role="status">
                         {!steerDraft || compact
                           ? null
-                          : session.capabilities &&
-                              supportsMethod(
-                                session.capabilities,
-                                "turn/steer",
-                              ) &&
-                              session.capabilities.supported_features?.includes(
-                                CORE_UI_FEATURES.TURN_STEER_DROPPED_V1,
-                              )
+                          : steerFollowUp
                             ? t(
-                                "Steering enabled for this Session. Eligible mid-turn text is sent to the active turn; other inputs remain queued.",
+                                "Enter adds to this turn with its current settings. Tab queues for later.",
                               )
                             : t(
-                                "Steering enabled, but safe steering is unavailable on this server. Inputs remain queued.",
+                                "This message will start after the current response.",
                               )}
                         {conversation.steerUnknown ? (
                           <>
@@ -7505,6 +9028,62 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     ) : null}
                     {conversation.inputError ? (
                       <p role="alert">{t(conversation.inputError)}</p>
+                    ) : null}
+                    {notebook.active ? (
+                      <Suspense fallback={null}>
+                        <GroundingBar
+                          mode={notebook.groundingMode}
+                          composingResearch={notebook.composingResearch}
+                          onResearch={
+                            notebook.canWrite && skillsCapabilities
+                              ? composeResearch
+                              : undefined
+                          }
+                          sources={notebook.sources}
+                          selectedCount={notebook.selectedSourceIds.length}
+                          totalCount={notebook.sources.length}
+                          noteCount={notebook.notes.length}
+                          modelLocality={(() => {
+                            const m = models.state.models.find(
+                              (entry) => entry.selected,
+                            );
+                            if (!m) return null;
+                            const key = (m.family ?? m.provider).toLowerCase();
+                            return key === "oasp" ||
+                              key === "ollama" ||
+                              key === "lmstudio" ||
+                              key === "vllm"
+                              ? "local_oasp"
+                              : "cloud";
+                          })()}
+                          modelProviderLabel={
+                            models.state.models.find((entry) => entry.selected)
+                              ?.provider
+                          }
+                          onModeChange={notebook.setGroundingMode}
+                          onOpenSources={() => {
+                            if (!compact) {
+                              openSidebarSources();
+                            } else {
+                              showPanel("sources");
+                            }
+                          }}
+                          onOpenStudio={() => showPanel("studio")}
+                          onOpenNotes={() => showPanel("notes")}
+                          onDeselectSensitive={() =>
+                            void notebook.deselectSensitiveSources()
+                          }
+                          selectedSkills={selectedDraftSkills}
+                          onRemoveSkills={() =>
+                            updateSkillDraft(
+                              removeDraftSkills(draftRef.current),
+                            )
+                          }
+                          readOnlyPermission={
+                            currentPermission?.mode === "read_only"
+                          }
+                        />
+                      </Suspense>
                     ) : null}
                     {conversation.attachments ? (
                       <AttachmentTray
@@ -7584,28 +9163,30 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             ? workspaceTree
                             : null
                         }
+                        skills={installedSkills}
                         inputRef={composerRef}
                         focusOnMount={
                           !compact && !settingsOpen && !workspacePicker.open
                         }
                         sendBlockedReason={
-                          phoneSendBlockedReason ?? reviewerBlockedReason
+                          phoneSendBlockedReason ??
+                          reviewerBlockedReason ??
+                          (permissionDefaultGate
+                            ? t("Select a confirmed permission before sending.")
+                            : undefined)
                         }
                         value={draft}
-                        onChange={(value) => {
-                          draftRef.current = value;
-                          setDraft(value);
-                          if (!value && appliedTemplate && activeSessionKey) {
-                            void restoreTemplatePermission(
-                              appliedTemplate,
-                              activeSessionKey,
-                            );
-                            setTemplateNotice(null);
-                          }
-                          setAttachNotice(null);
-                          setSelectedCommandIndex(0);
-                          setCommandPaletteDismissed(false);
-                        }}
+                        followUpSuggestion={
+                          !notebook.composingResearch &&
+                          !activeTurnId &&
+                          followUpSuggestion &&
+                          followUpSuggestion.sessionId ===
+                            session.opened?.session_id
+                            ? followUpSuggestion.text
+                            : null
+                        }
+                        onDismissFollowUp={() => setFollowUpSuggestion(null)}
+                        onChange={changeComposerDraft}
                         onCommandMove={(delta) =>
                           setSelectedCommandIndex(
                             (current) =>
@@ -7624,10 +9205,13 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           const selected =
                             suggestedCommands[selectedCommandIndex];
                           if (selected) chooseCommand(selected);
-                          else void submit();
+                          else void submit(undefined, followUpOptions());
                         }}
                         {...(activeTurnId
-                          ? { onQueue: () => void submit(undefined, true) }
+                          ? {
+                              onQueue: () =>
+                                void submit(undefined, { queueOnly: true }),
+                            }
                           : {})}
                         {...(conversation.canSendPendingNow &&
                         // #218: interrupting the running turn to flush
@@ -7643,14 +9227,38 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           if (conversation.interruptible)
                             void conversation.interrupt();
                         }}
+                        onTranscribeAudio={
+                          protocol.client && mediaCapabilities?.asr
+                            ? async (audio, filename, language) => {
+                                const proxy =
+                                  await protocol.client!.mediaProxyCommands();
+                                const res = await proxy.transcribeAudio(
+                                  audio,
+                                  filename,
+                                  language,
+                                );
+                                return res.text;
+                              }
+                            : undefined
+                        }
                         placeholder={
                           (session.connected || session.opened) &&
                           codingCapabilities.turnStartAvailable
-                            ? chatOnScreen
-                              ? t("Ask Octos anything…")
-                              : t(
-                                  "Ask Octos to change, explain, or review code…",
-                                )
+                            ? notebook.active
+                              ? notebook.composingResearch
+                                ? t(
+                                    "What should I research and deliver? Try “Investigate solar power and make a 6-slide PPTX with sources.”",
+                                  )
+                                : t(
+                                    "Ask a grounded question about your sources…",
+                                  )
+                              : isDotWindow
+                                ? t("Message Octo")
+                                : chatOnScreen
+                                  ? t("Ask Octos anything…")
+                                  : t(
+                                      "Ask Octos to change, explain, or review code…",
+                                    )
                             : session.connected
                               ? t("This server cannot start coding turns")
                               : t("Connect a workspace to begin")
@@ -7682,28 +9290,79 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           }
                         >
                           <ComposerSettingsRow>
-                            {chatOnScreen ? null : (
-                              <FolderChip
-                                name={activeWorkspaceName}
-                                path={
-                                  activeSharedWorkspace
-                                    ? activeWorkspaceName
-                                    : activeWorkspacePath
+                            {!chatOnScreen ||
+                            skillsCapabilities ||
+                            composerConnectorsAvailable ||
+                            attachmentsAvailable ? (
+                              <ComposerAddMenu
+                                folder={
+                                  chatOnScreen
+                                    ? null
+                                    : {
+                                        name: activeWorkspaceName,
+                                        path: activeSharedWorkspace
+                                          ? activeWorkspaceName
+                                          : activeWorkspacePath,
+                                        disabled:
+                                          navigationBlocked ||
+                                          !codingCapabilities.sessionCreationAvailable,
+                                        onChoose: chooseOtherFolder,
+                                      }
                                 }
-                                iconOnly={compact}
-                                disabled={
-                                  navigationBlocked ||
-                                  !codingCapabilities.sessionCreationAvailable
+                                onConnectors={
+                                  composerConnectorsAvailable
+                                    ? openComposerConnectors
+                                    : null
                                 }
-                                onChoose={chooseOtherFolder}
+                                skills={
+                                  skillsCapabilities
+                                    ? {
+                                        load: loadSkills,
+                                        isSelected: skillSelected,
+                                        onUse: askForSkill,
+                                        showWorkflows: true,
+                                        onManage: setProfileExtensionsMode,
+                                      }
+                                    : null
+                                }
+                                skillActions={
+                                  skillsCapabilities && session.opened
+                                    ? {
+                                        client: skillsCapabilities.client,
+                                        profileId: protocol.profileId,
+                                        sessionId: session.opened.session_id,
+                                        capabilities:
+                                          skillsCapabilities.capabilities,
+                                      }
+                                    : null
+                                }
+                                onAttachFiles={
+                                  attachmentsAvailable
+                                    ? openAttachmentPicker
+                                    : null
+                                }
                               />
-                            )}
+                            ) : null}
                             <ModelChip
+                              onManage={
+                                showModelsSettings
+                                  ? openModelsSettings
+                                  : undefined
+                              }
                               runtimeLabel={runtimeModelLabel}
                               pendingLabel={pendingProfileDefault}
                               control={modelControl}
                               facts={labelsFor(servingFacts)}
                             />
+                            {session.connected &&
+                            codingCapabilities.turnStartAvailable &&
+                            !teamReviewer ? (
+                              <EffortChip
+                                key={protocol.authorityKey}
+                                value={conversation.reasoningEffort}
+                                onSelect={conversation.setReasoningEffort}
+                              />
+                            ) : null}
                             {permissionControl ? (
                               <PermissionControl
                                 {...permissionControl}
@@ -7712,87 +9371,20 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 {...(chatOnScreen ? { locked: true } : {})}
                               />
                             ) : null}
-                            {!compact && skillsCapabilities ? (
-                              <SkillsChip
-                                load={loadSkills}
-                                isSelected={skillSelected}
-                                onUse={askForSkill}
-                                showWorkflows
-                                onManage={setProfileExtensionsMode}
-                              />
-                            ) : null}
-                            {!compact &&
-                            skillsCapabilities &&
-                            session.opened ? (
-                              <SkillActionsChip
-                                client={skillsCapabilities.client}
-                                profileId={protocol.profileId}
-                                sessionId={session.opened.session_id}
-                                capabilities={skillsCapabilities.capabilities}
-                              />
-                            ) : null}
-                            {!compact && composerConnectorsAvailable && (
-                              <ConnectorsChip onOpen={openComposerConnectors} />
-                            )}
-                            {!compact && attachmentsAvailable ? (
-                              <AttachChip
-                                onOpen={() => openAttachmentPicker()}
-                              />
-                            ) : null}
                           </ComposerSettingsRow>
                         </SurfaceBoundary>
                       ) : null}
                       <div className="composer-actions">
-                        {/* 美-9: on phones "+" opens the row the way chat
-                            apps do, bottom left, and Skills and Images fold
-                            into it. */}
-                        {compact &&
-                        session.opened &&
-                        (skillsCapabilities ||
-                          attachmentsAvailable ||
-                          composerConnectorsAvailable) ? (
-                          <div className="composer-add">
-                            <ComposerAddMenu
-                              onConnectors={
-                                composerConnectorsAvailable
-                                  ? openComposerConnectors
-                                  : null
-                              }
-                              skills={
-                                skillsCapabilities
-                                  ? {
-                                      load: loadSkills,
-                                      isSelected: skillSelected,
-                                      onUse: askForSkill,
-                                      showWorkflows: true,
-                                      onManage: setProfileExtensionsMode,
-                                    }
-                                  : null
-                              }
-                              skillActions={
-                                skillsCapabilities && session.opened
-                                  ? {
-                                      client: skillsCapabilities.client,
-                                      profileId: protocol.profileId,
-                                      sessionId: session.opened.session_id,
-                                      capabilities:
-                                        skillsCapabilities.capabilities,
-                                    }
-                                  : null
-                              }
-                              onAttachFiles={
-                                attachmentsAvailable
-                                  ? openAttachmentPicker
-                                  : null
-                              }
-                            />
-                          </div>
-                        ) : null}
                         {session.opened ? (
                           <Suspense fallback={null}>
                             <SessionStatusStrip
                               compact
-                              model={runtimeModelLabel}
+                              model={
+                                runtimeModelLabel ??
+                                (profileModelLabel
+                                  ? `${t("Profile model")} ${profileModelLabel}`
+                                  : null)
+                              }
                               permissionMode={permissionModeLabel}
                               state={sessionStripState}
                               activity={turnActivityState}
@@ -7800,14 +9392,9 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             />
                           </Suspense>
                         ) : null}
-                        {draftHint ? (
-                          <DraftEstimateChip
-                            estimate={draftHint}
-                            compact={compact}
-                          />
-                        ) : null}
-                        {composerUsage ? (
+                        {draftHint || composerUsage ? (
                           <UsageChip
+                            estimate={draftHint}
                             usage={composerUsage}
                             contextPercent={contextPercent}
                           />
@@ -7834,17 +9421,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                           >
                             {sendingNow
                               ? t("Sending…")
-                              : t("Send now (Ctrl+X)")}
+                              : t("Stop and send next (Ctrl+X)")}
                           </button>
                         ) : null}
                         <div
                           className="composer-submit-actions"
-                          data-followup={mobileFollowUp || undefined}
+                          data-followup={followUp || undefined}
                         >
-                          {steerDraft &&
-                          (!compact ||
-                            (mobileFollowUp && conversation.canSteerInput)) &&
-                          !phoneSendBlockedReason ? (
+                          {steerFollowUp && !phoneSendBlockedReason ? (
                             <button
                               type="button"
                               className="button button-sm"
@@ -7853,42 +9437,30 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 profileMutationBusy ||
                                 workspaceProduct.transitioning ||
                                 Boolean(navigationPending) ||
-                                Boolean(conversation.turnRecovery)
+                                Boolean(conversation.turnRecovery) ||
+                                strictSkillConflict
                               }
                               title={t(
                                 "Queue for after the current response (Tab)",
                               )}
-                              onClick={() => submit(undefined, true)}
+                              onClick={() =>
+                                submit(undefined, { queueOnly: true })
+                              }
                             >
-                              {mobileFollowUp
-                                ? t("Queue for next turn")
-                                : t("Queue")}
+                              {t("Queue for next turn")}
                             </button>
                           ) : null}
                           {(!activeTurnId || draft.trim()) &&
                           !phoneSendBlockedReason ? (
                             <button
                               className={
-                                mobileFollowUp
+                                followUp
                                   ? "button button-sm button-primary"
                                   : "send-button"
                               }
                               type="button"
                               onClick={() => {
-                                if (
-                                  mobileFollowUp &&
-                                  activeTurnId &&
-                                  conversation.canSteerInput
-                                ) {
-                                  void submit(
-                                    undefined,
-                                    false,
-                                    false,
-                                    activeTurnId,
-                                  );
-                                } else {
-                                  void submit(undefined, mobileFollowUp);
-                                }
+                                void submit(undefined, followUpOptions());
                                 composerRef.current?.focus();
                               }}
                               disabled={
@@ -7897,12 +9469,14 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 workspaceProduct.transitioning ||
                                 Boolean(navigationPending) ||
                                 Boolean(conversation.turnRecovery) ||
+                                strictSkillConflict ||
                                 !draft.trim()
                               }
                               aria-label={sendLabel}
-                              title={sendLabel}
+                              data-tip={sendLabel}
+                              data-tip-side="top"
                             >
-                              {mobileFollowUp ? sendLabel : "↑"}
+                              {followUp ? sendLabel : "↑"}
                             </button>
                           ) : null}
                         </div>
@@ -8060,20 +9634,49 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             </div>
           ) : null}
           {discoverRouteActive && (
-            <div className="conversation experts-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
+            <div className="conversation discovery-pane">
               <Suspense
                 fallback={<DeferredSurface label="Loading registry…" />}
               >
                 <DiscoveryPage
+                  key={JSON.stringify([
+                    protocol.authorityKey,
+                    settingsProfileId,
+                    session.opened?.session_id,
+                  ])}
+                  client={protocol.client}
+                  capabilities={session.capabilities ?? undefined}
+                  profileId={settingsProfileId}
+                  sessionId={session.opened?.session_id ?? ""}
+                  {...(activeWorkspacePath
+                    ? { workspaceRoot: activeWorkspacePath }
+                    : {})}
+                  canViewSkills={
+                    skillsSettingsAvailable ||
+                    (browseSignedInProfile &&
+                      supportsMethod(
+                        session.capabilities,
+                        APPUI_SKILL_METHODS.SLIM_LIST,
+                      ))
+                  }
+                  canViewConnectors={
+                    connectorsSettingsAvailable ||
+                    (browseSignedInProfile &&
+                      supportsMethod(
+                        session.capabilities,
+                        APPUI_INVENTORY_METHODS.MCP,
+                      ))
+                  }
+                  refresh={settingsOpen || profileExtensionsMode === "skills"}
+                  onBack={onBackFromProductRoute}
+                  onManage={(group) => {
+                    setDiscoveryChoice(null);
+                    setSettingsSection(
+                      group === "skill" ? "skills" : "connectors",
+                    );
+                    setSettingsOpen(true);
+                  }}
+                  onOpenGoals={() => setProductRoute("goals")}
                   canReviewSkills={
                     skillsSettingsAvailable &&
                     supportsMethod(
@@ -8115,26 +9718,26 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           )}
           {goalsRouteActive ? (
             <div className="conversation recent-outputs-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
               {goalCommands ? (
                 <Suspense fallback={<DeferredSurface label="Loading goals…" />}>
                   <GoalsPage
                     key={protocol.authorityKey}
                     commands={goalCommands}
+                    imCommands={goalImCommands ?? null}
+                    client={protocol.client}
+                    language={preferences.language}
                     workspaceRoot={activeWorkspacePath || null}
                     workspaceName={activeWorkspaceName}
                     onOpenSession={(goal) => void openGoalSession(goal)}
                     onCreated={() =>
                       setCatalogRefreshNonce((nonce) => nonce + 1)
                     }
+                    onBack={onBackFromProductRoute}
+                    onOpenImSettings={() => setProductRoute("discover")}
+                    onOpenConnectors={() => {
+                      setSettingsSection("connectors");
+                      setSettingsOpen(true);
+                    }}
                   />
                 </Suspense>
               ) : (
@@ -8146,18 +9749,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           ) : null}
           {recentOutputsRouteActive ? (
             <div className="conversation recent-outputs-pane">
-              <header className="conversation-header">
-                <button
-                  type="button"
-                  className="scheduled-back"
-                  onClick={onBackFromProductRoute}
-                >
-                  {t("Back")}
-                </button>
-              </header>
-              {protocol.client && session.opened && session.capabilities ? (
+              {protocol.client &&
+              session.authenticated &&
+              session.capabilities ? (
                 <Suspense
-                  fallback={<DeferredSurface label="Loading recent outputs…" />}
+                  fallback={<DeferredSurface label="Loading library…" />}
                 >
                   <RecentOutputsPage
                     key={JSON.stringify([
@@ -8168,13 +9764,166 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     client={protocol.client}
                     capabilities={session.capabilities}
                     sessions={recentOutputSessions}
+                    profileId={catalogProfileId}
+                    onBack={onBackFromProductRoute}
+                    catalog={templateCatalog}
+                    workspaceName={activeWorkspaceName}
+                    canCreate={Boolean(
+                      (session.opened &&
+                        codingCapabilities.turnStartAvailable &&
+                        !teamReviewer) ||
+                      (!session.opened &&
+                        codingCapabilities.sessionCreationAvailable),
+                    )}
+                    onUseTemplate={(template, by) => {
+                      setProductRoute(null);
+                      if (activeSessionKey && draftRef.current.trim()) {
+                        updateSkillDraft(
+                          [
+                            draftRef.current.trimEnd(),
+                            template.copy[preferences.language].prompt,
+                          ].join("\n\n"),
+                        );
+                      } else {
+                        chooseTemplate(template, by);
+                      }
+                    }}
                     onOpenSourceSession={openRecentOutputSession}
+                    onOpenMediaStudio={(kind) => {
+                      setProductRoute(kind);
+                      setSettingsOpen(false);
+                    }}
                     initialSelectedId={recentOutputPick ?? undefined}
                   />
                 </Suspense>
               ) : (
                 <p className="product-route-note">
-                  {t("Connect to a server to see recent outputs.")}
+                  {t("Connect to a server to open Library.")}
+                </p>
+              )}
+            </div>
+          ) : null}
+          {voiceMounted || voiceRouteActive ? (
+            <div
+              className="conversation recent-outputs-pane"
+              hidden={!voiceRouteActive}
+              aria-hidden={!voiceRouteActive || undefined}
+            >
+              {stableStudioClient && mediaCapabilities?.voice_duplex ? (
+                <Suspense fallback={<DeferredSurface label="Loading Voice…" />}>
+                  <VoiceCallView
+                    key={
+                      session.opened?.workspace_root ??
+                      studioWorkspaceRootRef.current
+                    }
+                    client={stableStudioClient}
+                    workspaceRoot={
+                      session.opened?.workspace_root ??
+                      studioWorkspaceRootRef.current
+                    }
+                    language={preferences.language}
+                    onCallActiveChange={setVoiceCallActive}
+                    onOpenNotebookSession={openVoiceNotebookSession}
+                  />
+                </Suspense>
+              ) : null}
+            </div>
+          ) : null}
+          {podcastMounted || podcastRouteActive ? (
+            <div
+              className="conversation recent-outputs-pane"
+              hidden={!podcastRouteActive}
+              aria-hidden={!podcastRouteActive || undefined}
+            >
+              {stableStudioClient &&
+              (mediaCapabilities?.podcast || mediaCapabilities?.tts) ? (
+                <Suspense
+                  fallback={<DeferredSurface label="Loading Podcast Studio…" />}
+                >
+                  <PodcastStudioView
+                    client={stableStudioClient}
+                    sessionHost={protocol.backgroundSessions}
+                    workspaceRoot={
+                      session.opened?.workspace_root ??
+                      studioWorkspaceRootRef.current
+                    }
+                    language={preferences.language}
+                    active={podcastRouteActive}
+                    canCloneVoice={Boolean(
+                      mediaCapabilities?.voice_clone && !teamReviewer,
+                    )}
+                    composerConfig={{
+                      modelControl,
+                      runtimeModelLabel,
+                      pendingProfileDefault,
+                      modelFacts: labelsFor(servingFacts),
+                      onManageModels: showModelsSettings
+                        ? openModelsSettings
+                        : undefined,
+                      permissionProfiles: safety.permission.result?.profiles,
+                      initialPermission: currentPermission,
+                      permissionEditable:
+                        safety.permission.editable && !teamReviewer,
+                    }}
+                    initialSeed={podcastStudioSeed}
+                    focusStudioNonce={podcastFocusStudioNonce}
+                    onBusyChange={setPodcastBusy}
+                    onLiveStatusChange={setPodcastLiveStatus}
+                    onPlayingChange={setPodcastPlaying}
+                    onBack={onBackFromProductRoute}
+                  />
+                </Suspense>
+              ) : (
+                <p className="product-route-note">
+                  {t(
+                    "Connect to a server with Qwen3-TTS podcast synthesis enabled.",
+                  )}
+                </p>
+              )}
+            </div>
+          ) : null}
+          {videoMounted || videoRouteActive ? (
+            <div
+              className="conversation recent-outputs-pane"
+              hidden={!videoRouteActive}
+              aria-hidden={!videoRouteActive || undefined}
+            >
+              {stableStudioClient && mediaCapabilities?.video ? (
+                <Suspense
+                  fallback={<DeferredSurface label="Loading Video Studio…" />}
+                >
+                  <VideoStudioView
+                    client={stableStudioClient}
+                    sessionHost={protocol.backgroundSessions}
+                    workspaceRoot={
+                      session.opened?.workspace_root ??
+                      studioWorkspaceRootRef.current
+                    }
+                    language={preferences.language}
+                    active={videoRouteActive}
+                    composerConfig={{
+                      modelControl,
+                      runtimeModelLabel,
+                      pendingProfileDefault,
+                      modelFacts: labelsFor(servingFacts),
+                      onManageModels: showModelsSettings
+                        ? openModelsSettings
+                        : undefined,
+                      permissionProfiles: safety.permission.result?.profiles,
+                      initialPermission: currentPermission,
+                      permissionEditable:
+                        safety.permission.editable && !teamReviewer,
+                    }}
+                    initialSeed={videoStudioSeed}
+                    onBusyChange={setVideoBusy}
+                    onBack={onBackFromProductRoute}
+                  />
+                </Suspense>
+              ) : (
+                <p className="product-route-note">
+                  {t(
+                    "Connect to a server with MiniMax-H3 video generation enabled.",
+                  )}
                 </p>
               )}
             </div>
@@ -8191,6 +9940,48 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             </SurfaceBoundary>
           ) : null}
         </main>
+        {podcastLiveStatus && !podcastRouteActive ? (
+          <button
+            type="button"
+            className={productStyles.podcastLiveDock}
+            data-podcast-floating-live="true"
+            data-podcast-live-phase={podcastLiveStatus.phase}
+            data-tip={
+              preferences.language === "zh"
+                ? "点击返回播客工作室查看实时生成进度"
+                : "Click to return to Podcast Studio"
+            }
+            data-tip-side="top"
+            onClick={() => {
+              setPodcastStudioSeed(null);
+              setProductRoute("podcast");
+              setSettingsOpen(false);
+              setPodcastFocusStudioNonce((n) => n + 1);
+            }}
+          >
+            <span
+              className={productStyles.podcastLiveDockDot}
+              aria-hidden="true"
+            />
+            <span className={productStyles.podcastLiveDockBody}>
+              <span className={productStyles.podcastLiveDockPhase}>
+                {podcastLiveStatus.phase === "synthesizing"
+                  ? preferences.language === "zh"
+                    ? "播客语音合成中"
+                    : "Synthesizing podcast"
+                  : preferences.language === "zh"
+                    ? "播客脚本生成中"
+                    : "Drafting podcast"}
+              </span>
+              <span className={productStyles.podcastLiveDockTitle}>
+                {podcastLiveStatus.title}
+              </span>
+            </span>
+            <span className={productStyles.podcastLiveDockTimer}>
+              {podcastLiveStatus.elapsedSec}s
+            </span>
+          </button>
+        ) : null}
       </div>
       {session.opened && sessionConfigOpen ? (
         <Suspense
@@ -8211,15 +10002,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             }}
             modelSection={{
               control: modelControl,
-              savedProfileModel: currentProfileModel
-                ? (projectedModelGroups
-                    .find(
-                      (group) => group.id === currentProfileModel.providerId,
-                    )
-                    ?.models.find(
-                      (model) => model.id === currentProfileModel.modelId,
-                    )?.name ?? currentProfileModel.modelId)
-                : null,
+              savedProfileModel: profileModelLabel,
               runtimeModel: runtimeModelLabel,
               turnModel:
                 conversation.queue.active && runtimeModelLabel
@@ -8279,17 +10062,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                 setSettingsOpen(true);
               },
             }}
-            savedProfileModel={
-              currentProfileModel
-                ? (projectedModelGroups
-                    .find(
-                      (group) => group.id === currentProfileModel.providerId,
-                    )
-                    ?.models.find(
-                      (model) => model.id === currentProfileModel.modelId,
-                    )?.name ?? currentProfileModel.modelId)
-                : null
-            }
+            savedProfileModel={profileModelLabel}
             turnModel={
               conversation.queue.active && runtimeModelLabel
                 ? runtimeModelLabel
@@ -8436,6 +10209,21 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
           }}
           onClose={() => setPaletteOpen(false)}
         />
+      ) : null}
+      <div ref={exportPrintHostRef} hidden />
+      {exportTarget && protocol.client ? (
+        <Suspense fallback={null}>
+          <ConversationExportDialog
+            source={{
+              client: protocol.client,
+              sessionId: exportTarget.sessionId,
+              workspaceRoot: exportTarget.workspaceRoot,
+            }}
+            printHost={exportPrintHostRef}
+            title={exportTarget.title}
+            onClose={() => setExportTarget(null)}
+          />
+        </Suspense>
       ) : null}
       {shortcutHelpOpen ? (
         <ShortcutHelp
@@ -8606,7 +10394,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                                 state={modelControlState(models.state)}
                                 groups={projectedModelGroups}
                                 selected={currentProfileModel}
-                                runtimeModel={runtimeModelLabel}
+                                sessionModel={runtimeModelLabel}
+                                route={selectedProfileEntry?.route_label}
                                 restartRequired={restartPending}
                                 selectionEnabled={models.state.editable}
                                 locked={
@@ -8619,20 +10408,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                               />
                             ),
                           }}
-                          savedModelName={
-                            currentProfileModel
-                              ? (projectedModelGroups
-                                  .find(
-                                    (group) =>
-                                      group.id ===
-                                      currentProfileModel.providerId,
-                                  )
-                                  ?.models.find(
-                                    (model) =>
-                                      model.id === currentProfileModel.modelId,
-                                  )?.name ?? currentProfileModel.modelId)
-                              : null
-                          }
+                          savedModelName={profileModelLabel}
                           defaults={sessionDefaults}
                           onDefaultsChange={(next) => {
                             setSessionDefaults(next);
@@ -8713,7 +10489,8 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                             state={modelControlState(models.state)}
                             groups={projectedModelGroups}
                             selected={currentProfileModel}
-                            runtimeModel={runtimeModelLabel}
+                            sessionModel={runtimeModelLabel}
+                            route={selectedProfileEntry?.route_label}
                             restartRequired={restartPending}
                             selectionEnabled={models.state.editable}
                             locked={runtimeMutationBlocked || models.state.busy}
@@ -8850,6 +10627,16 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
             initialSnapshot={liveContext}
             usage={workspaceProduct.state.tokenCost}
             turnBusy={runtimeMutationBlocked}
+            canWrite={!teamReviewer}
+            onOpenForkedSession={(forked) => {
+              void moveToProductSession(
+                workspaceSessionKey(
+                  forked.workspace_root,
+                  forked.profile_id,
+                  forked.session_id,
+                ),
+              );
+            }}
             onClose={() => setContextOpen(false)}
           />
         </Suspense>

@@ -1,7 +1,7 @@
 import type {
   SessionHydrateParams,
   SessionHydrateResult,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { conversationMarkdown } from "./conversation-markdown.ts";
 
 export interface ConversationCopySource {
@@ -61,11 +61,12 @@ async function readConversationMarkdown(
 ): Promise<string> {
   return conversationMarkdown({
     ...source,
-    messages: (await readConversationMessages(source, "messages")) ?? [],
+    messages:
+      (await readConversationHistory(source, "messages")).messages ?? [],
   });
 }
 
-export async function readConversationMessages(
+export async function readConversationHistory(
   { client, sessionId }: Pick<ConversationCopySource, "client" | "sessionId">,
   section: "messages" | "complete_messages",
 ) {
@@ -75,5 +76,5 @@ export async function readConversationMessages(
   });
   if (history.session_id !== sessionId)
     throw new Error("History belongs to another Session.");
-  return history.messages;
+  return history;
 }

@@ -4,7 +4,7 @@ import {
   supportsFeature,
   type UiProtocolCapabilities,
   type WorkMode,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { StorageLike } from "../connection/preferences.ts";
 import type { UiLanguage } from "../preferences/model.ts";
 import type { SessionDefaults } from "../session-config/session-defaults.ts";

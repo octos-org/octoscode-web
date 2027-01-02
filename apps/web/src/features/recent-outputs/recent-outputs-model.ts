@@ -3,28 +3,14 @@ import {
   type ProjectionEnvelopeV2,
   type SessionHydrateParams,
   type SessionHydrateResult,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import {
   artifactExtension,
   artifactKind,
   type ArtifactKind,
 } from "../artifact-preview/artifact-kind.ts";
 import { attachmentName } from "../timeline/attachments.ts";
-
-type RecentOutputCategory =
-  "document" | "code" | "data" | "image" | "media" | "other";
-
-export type RecentOutputFilter = "all" | RecentOutputCategory;
-
-export const RECENT_OUTPUT_FILTERS: readonly RecentOutputFilter[] = [
-  "all",
-  "document",
-  "code",
-  "data",
-  "image",
-  "media",
-  "other",
-];
+import { isInternalScratchPath } from "../timeline/artifact-tools.ts";
 
 export const RECENT_OUTPUT_SESSION_PAGE = 24;
 
@@ -43,7 +29,6 @@ export interface RecentOutputRecord {
   reference: string;
   name: string;
   kind: ArtifactKind;
-  category: RecentOutputCategory;
   sessionId: string;
   profileId: string;
   workspaceRoot: string;
@@ -56,30 +41,6 @@ export interface RecentOutputRecord {
 
 export interface RecentOutputHydrateClient {
   hydrateSession(params: SessionHydrateParams): Promise<SessionHydrateResult>;
-}
-
-function categoryOfArtifactKind(kind: ArtifactKind): RecentOutputCategory {
-  switch (kind) {
-    case "markdown":
-    case "pdf":
-    case "html":
-    case "text":
-      return "document";
-    case "code":
-      return "code";
-    case "csv":
-    case "json":
-    case "yaml":
-      return "data";
-    case "image":
-    case "svg":
-      return "image";
-    case "audio":
-    case "video":
-      return "media";
-    case "unsupported":
-      return "other";
-  }
 }
 
 export function formatTypeLabel(
@@ -116,6 +77,10 @@ export function formatTypeLabel(
         : { key: "Code" };
     case "text":
       return { key: "Text" };
+    case "pptx":
+    case "xlsx":
+    case "docx":
+    case "designcraft":
     case "unsupported":
       return ext
         ? { key: ext.toUpperCase(), literal: ext.toUpperCase() }
@@ -174,17 +139,16 @@ function extractSessionDeliveries(
     const deliveredAtMs = parseTimestampMs(message.persisted_at);
     for (const rawRef of media) {
       const reference = typeof rawRef === "string" ? rawRef.trim() : "";
-      if (!reference) continue;
+      if (!reference || isInternalScratchPath(reference, session.workspaceRoot))
+        continue;
       const name = attachmentName(reference);
       const kind = artifactKind(reference);
-      const category = categoryOfArtifactKind(kind);
       const sizeBytes = sizes.get(reference);
       const record: RecentOutputRecord = {
         id: `${session.sessionId}\0${reference}`,
         reference,
         name,
         kind,
-        category,
         sessionId: session.sessionId,
         profileId: session.profileId,
         workspaceRoot: session.workspaceRoot,
@@ -221,14 +185,6 @@ export function sortRecentOutputs(
   );
 }
 
-export function filterRecentOutputs(
-  records: readonly RecentOutputRecord[],
-  filter: RecentOutputFilter,
-): RecentOutputRecord[] {
-  if (filter === "all") return [...records];
-  return records.filter((record) => record.category === filter);
-}
-
 /** N86: every word must appear in the name, folder or type; newest first. */
 export function searchRecentOutputs(
   records: readonly RecentOutputRecord[],
@@ -249,24 +205,6 @@ export function searchRecentOutputs(
       return words.every((word) => text.includes(word));
     }),
   );
-}
-
-export function countByCategory(
-  records: readonly RecentOutputRecord[],
-): Record<RecentOutputFilter, number> {
-  const counts: Record<RecentOutputFilter, number> = {
-    all: records.length,
-    document: 0,
-    code: 0,
-    data: 0,
-    image: 0,
-    media: 0,
-    other: 0,
-  };
-  for (const record of records) {
-    counts[record.category] += 1;
-  }
-  return counts;
 }
 
 export function orderSessionsForRecentOutputs(

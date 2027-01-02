@@ -4,7 +4,7 @@ import {
   type CommitReview,
   type CommitReceipt,
   type TurnCommitCommands,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import { useUiText } from "../preferences/ui-text.tsx";
 import styles from "./ChangesView.module.css";
 

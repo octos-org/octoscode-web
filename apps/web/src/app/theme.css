@@ -35,6 +35,8 @@
   --dsw-chart-series-4: light-dark(#8863a6, #bd91de);
   --dsw-chart-series-5: light-dark(#a24466, #dd8ca0);
   --dsw-chart-series-6: light-dark(#477e82, #85bbb8);
+  --im-qr-bg: #ffffff;
+  --im-qr-fg: #000000;
   --dsw-font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Noto Sans CJK SC", "Source Han Sans SC", "Hiragino Sans GB",
@@ -58,7 +60,7 @@
   /* Chat column: the transcript and its cards use --dsw-layout-chat, the
      composer (and anything aligned with it) the slightly wider -wide. It grows
      with the window so a large monitor is not left mostly empty. */
-  --dsw-layout-chat: clamp(736px, 62vw, 1040px);
+  --dsw-layout-chat: clamp(672px, 62vw, 800px);
   --dsw-layout-chat-wide: calc(var(--dsw-layout-chat) + 32px);
   --dsw-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --dsw-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -108,10 +110,10 @@
   /* Each color pair has one source of truth. Native color-scheme follows
      the OS in System mode; manual overrides only choose the active pair.
      light-dark() is supported in the Baseline 2024 browser set. */
-  --dsw-alias-bg-base: light-dark(#fff, #151517);
-  --dsw-alias-bg-layer-1: light-dark(#fff, #232324);
-  --dsw-alias-bg-layer-2: light-dark(#fff, #2c2c2e);
-  --dsw-alias-bg-layer-3: light-dark(#fff, #353638);
+  --dsw-alias-bg-base: light-dark(#fff, #050505);
+  --dsw-alias-bg-layer-1: light-dark(#fff, #161616);
+  --dsw-alias-bg-layer-2: light-dark(#fff, #242424);
+  --dsw-alias-bg-layer-3: light-dark(#fff, #2a2a2a);
   --dsw-alias-bg-mask-1: light-dark(rgb(0 0 0 / 24%), rgb(0 0 0 / 50%));
   --dsw-alias-bg-mask-strong: light-dark(rgb(0 0 0 / 42%), rgb(0 0 0 / 68%));
   --dsw-alias-border-l1: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%));
@@ -122,8 +124,8 @@
   );
   --dsw-alias-border-l3: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 16%));
   --dsw-alias-button-elevated-fill: light-dark(#fff, #43454a);
-  --dsw-alias-button-floating-fill: light-dark(#fff, #2c2c2e);
-  --dsw-alias-button-floating-hover: light-dark(#f1f3f5, #353638);
+  --dsw-alias-button-floating-fill: light-dark(#fff, #242424);
+  --dsw-alias-button-floating-hover: light-dark(#f1f3f5, #2a2a2a);
   --dsw-alias-button-info-fill: light-dark(#3564c6, #679efe);
   /* Hover steps away from the page: darker in light, lighter in dark
      (美-14: the old dark #4176e6 fell from 7.1:1 to 4.5:1). */
@@ -132,7 +134,7 @@
     rgb(38 49 72 / 6%),
     rgb(255 255 255 / 8%)
   );
-  --dsw-alias-interactive-bg-hover-solid: light-dark(#f1f3f5, #353638);
+  --dsw-alias-interactive-bg-hover-solid: light-dark(#f1f3f5, #2a2a2a);
   /* Painted over whatever fill the control has (hover included) while it is
      held down, so every surface gets a press step without its own token. */
   --dsw-alias-interactive-press-overlay: light-dark(
@@ -144,14 +146,14 @@
     rgb(242 90 90 / 15%)
   );
   --dsw-alias-highlight: light-dark(#ffe066, #8a6d00);
-  --dsw-alias-highlight-label: light-dark(#0f1115, #f9fafb);
+  --dsw-alias-highlight-label: light-dark(#0f1115, #f7f7f7);
   /* Dark caption sits on menus and selectors (#353638): #a0a4ab keeps 4.8:1
      there (was #81858c, 3.3:1) and stays below tertiary (T-0120). */
   --dsw-alias-label-caption: light-dark(#646970, #a0a4ab);
   --dsw-alias-label-primary: light-dark(#0f1115, #f9fafb);
   --dsw-alias-label-primary-dimmed: light-dark(#151517, #ebeef2);
-  --dsw-alias-label-secondary: light-dark(#61666b, #cfd3d6);
-  --dsw-alias-label-tertiary: light-dark(#5f646b, #adb2b8);
+  --dsw-alias-label-secondary: light-dark(#61666b, #c6c6c6);
+  --dsw-alias-label-tertiary: light-dark(#5f646b, #a1a1a1);
   --dsw-alias-label-on-accent: light-dark(#fff, #0f1115);
   --dsw-alias-state-business-primary: light-dark(#3564c6, #679efe);
   --dsw-alias-state-error-primary: light-dark(#ec1313, #ff6b6b);
@@ -168,12 +170,14 @@
   --dsw-alias-state-warn-text: light-dark(#8a4b00, #fbbf24);
   --dsw-alias-state-warn-secondary: #f7ad31;
   --dsw-alias-state-warn-tertiary: light-dark(#fef5e7, #27241f);
-  --dsw-specific-bubble: light-dark(#edf3fe, #353638);
-  --dsw-specific-input-major: light-dark(#fff, #2c2c2e);
-  --dsw-specific-menu: light-dark(#fff, #353638);
-  --dsw-specific-selector: light-dark(#f5f6f7, #353638);
-  --dsw-specific-sidebar-fill: light-dark(#f9fafb, #1b1b1c);
-  --dsw-specific-tip: light-dark(#f5f6f7, #353638);
+  --profile-avatar-fill: #ffd198;
+  --profile-avatar-ink: #633c1a;
+  --dsw-specific-bubble: light-dark(#f0f1f3, #252525);
+  --dsw-specific-input-major: light-dark(#fff, #242424);
+  --dsw-specific-menu: light-dark(#fff, #2a2a2a);
+  --dsw-specific-selector: light-dark(#f5f6f7, #2a2a2a);
+  --dsw-specific-sidebar-fill: light-dark(#fafafa, #050505);
+  --dsw-specific-tip: light-dark(#f5f6f7, #2a2a2a);
   --shiki-foreground: var(--dsw-alias-label-primary);
   --shiki-background: var(--dsw-specific-tip);
 
@@ -200,6 +204,14 @@
   --shiki-token-string-expression: light-dark(#2b6f3a, #8ce99a);
   --shiki-token-punctuation: light-dark(#495057, #ced4da);
   --shiki-token-link: light-dark(#1864ab, #74c0fc);
+  --vc-bg: #070914;
+  --vc-ink: #f4f7ff;
+  --vc-c1: #38bdf8;
+  --vc-c2: #6366f1;
+  --vc-c3: #10b981;
+  --vc-c4: #f59e0b;
+  --vc-c5: #f43f5e;
+  --vc-c6: #a855f7;
 }
 
 @media (prefers-reduced-motion: reduce) {

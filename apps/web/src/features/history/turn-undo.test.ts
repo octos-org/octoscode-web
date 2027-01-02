@@ -1,163 +1,55 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import {
-  CORE_UI_METHODS,
-  type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
-import { OctosUiRequestTimeoutError } from "@octos-org/octoscode-client";
-import { OctosUiProtocolError } from "@octos-org/octoscode-client/protocol";
-import {
-  APPUI_SNAPSHOT_METHODS,
-  type SnapshotList,
-  type WorkspaceSnapshot,
-} from "@octos-org/octoscode-client/history";
-import type { StorageLike } from "../connection/preferences.ts";
-import type { HistoryBinding } from "./history-binding.ts";
-import { resetTurnUndoControllers, turnUndoController } from "./turn-undo.ts";
-import { appuiCaps } from "../../test-fixtures/caps.ts";
-import { MemoryStorage } from "../../test-fixtures/memory-storage.ts";
+  OctosUiRequestTimeoutError,
+  OctosUiProtocolError,
+} from "@octos-org/octospace-client";
+import { APPUI_SNAPSHOT_METHODS as methods } from "@octos-org/octospace-client/history";
+import { snapshotSession, point, saved } from "../../test-fixtures/history.ts";
 
-const caps = (methods: string[]): UiProtocolCapabilities =>
-  appuiCaps({ methods });
-const FULL = caps([
-  CORE_UI_METHODS.SESSION_HYDRATE,
-  APPUI_SNAPSHOT_METHODS.LIST,
-  APPUI_SNAPSHOT_METHODS.RESTORE,
-]);
-const TURN = "00000000-0000-4000-8000-0000000000aa";
-const SCOPE = JSON.stringify(["ws://server.test/ui", "workspace-session"]);
-const preTurn: WorkspaceSnapshot = {
-  id: "aaaa1111",
-  label: `pre-turn ${TURN}`,
-  timestamp_unix: 100,
-  turn_id: TURN,
-};
-const preRestore: WorkspaceSnapshot = {
-  id: "bbbb2222",
-  label: "pre-restore",
-  timestamp_unix: 101,
-};
-const listing = (
-  snapshots: WorkspaceSnapshot[],
-  patch: Partial<SnapshotList> = {},
-): SnapshotList => ({
-  session_id: "s1",
-  enabled: true,
-  available: true,
-  snapshots,
-  ...patch,
+it("refreshes after an unanswered restore without replaying it or claiming success", async () => {
+  const { controller, hydrate, restore } = await snapshotSession();
+  restore.mockRejectedValueOnce(
+    new OctosUiRequestTimeoutError(methods.RESTORE),
+  );
+  await controller.run("undo");
+  expect(restore).toHaveBeenCalledExactlyOnceWith(point.id);
+  expect(hydrate).toHaveBeenCalledTimes(1);
+  expect(controller.view).toMatchObject({
+    status: "ready",
+    done: null,
+    failure: { kind: "uncertain" },
+  });
+  expect(controller.undone()).toBe(false);
 });
 
-function fake({
-  capabilities = FULL,
-  lists = [listing([preTurn])],
-}: { capabilities?: UiProtocolCapabilities; lists?: SnapshotList[] } = {}) {
-  let listed = 0;
-  const lease = {
-    isCurrent: vi.fn(() => true),
-    release: vi.fn(),
-    rehydrate: vi.fn(async () => ({}) as never),
-    openFork: vi.fn(),
-    applyPrefill: vi.fn(() => false),
-  };
-  const commands = {
-    listSnapshots: vi.fn(
-      async () => lists[Math.min(listed++, lists.length - 1)]!,
-    ),
-    restoreSnapshot: vi.fn(async (id: string) => ({
-      session_id: "s1",
-      restored: id,
-      snapshots: [{ ...preRestore }, preTurn],
-    })),
-  };
-  const binding = {
-    capabilities,
-    blockedReason: vi.fn((): string | null => null),
-    acquire: vi.fn(() => lease),
-    commands: vi.fn(async () => commands),
-  };
-  return {
-    binding,
-    lease,
-    commands,
-    source: async () => binding as unknown as HistoryBinding,
-  };
-}
-
-let storage: StorageLike;
-beforeEach(() => {
-  resetTurnUndoControllers();
-  storage = new MemoryStorage();
+it("can redo to a pre-restore point reused after a failed undo", async () => {
+  const { controller, restore, listing, session_id } = await snapshotSession();
+  // The failed attempt leaves a pre-restore point. Unchanged files cause
+  // the retry to reuse it without listing a new point.
+  restore.mockImplementationOnce(async () => {
+    listing.snapshots = [saved, point];
+    throw new OctosUiProtocolError(-32603, "restore incomplete: created.txt");
+  });
+  await controller.run("undo");
+  expect(controller.view.failure?.kind).toBe("refused");
+  restore.mockImplementation(async (restored) => ({
+    ...listing,
+    session_id,
+    restored,
+  }));
+  await controller.run("undo");
+  expect(controller.view).toMatchObject({ status: "undone", redo: "ok" });
+  await controller.run("redo");
+  expect(restore).toHaveBeenLastCalledWith(saved.id);
 });
-const controllerFor = (
-  source: () => Promise<HistoryBinding>,
-  onSettled = vi.fn(),
-) => {
-  const controller = turnUndoController(SCOPE, TURN, () => storage);
-  controller.attach(source, onSettled);
-  return { controller, onSettled };
-};
 
-describe("undo and redo", () => {
-  it("an unanswered restore is unknown: refreshed, not replayed, not claimed", async () => {
-    const setup = fake();
-    const { controller } = controllerFor(setup.source);
-    await controller.load();
-    setup.commands.restoreSnapshot.mockRejectedValueOnce(
-      new OctosUiRequestTimeoutError(APPUI_SNAPSHOT_METHODS.RESTORE),
-    );
-    await controller.run("undo");
-    expect(setup.commands.restoreSnapshot).toHaveBeenCalledTimes(1);
-    expect(setup.lease.rehydrate).toHaveBeenCalledTimes(1);
-    expect(controller.view).toMatchObject({
-      status: "ready",
-      done: null,
-      failure: { kind: "uncertain" },
-    });
-    expect(controller.undone()).toBe(false);
+it("leaves redo unclear when the reused point is not a pre-restore point", async () => {
+  const { controller, restore, session_id } = await snapshotSession();
+  restore.mockResolvedValueOnce({
+    session_id,
+    restored: point.id,
+    snapshots: [point],
   });
-
-  it("an undo retried after a failure can be redone to the point Core reused", async () => {
-    // The failed attempt's own pre-restore point; the retry finds the files
-    // unchanged, so Core reuses it and lists nothing new.
-    const failed = { ...preRestore, id: "cccc3333" };
-    const setup = fake({
-      lists: [
-        listing([preTurn]),
-        listing([preTurn]),
-        listing([failed, preTurn]),
-      ],
-    });
-    const { controller } = controllerFor(setup.source);
-    await controller.load();
-    setup.commands.restoreSnapshot.mockRejectedValueOnce(
-      new OctosUiProtocolError(-32603, "restore incomplete: created.txt"),
-    );
-    await controller.run("undo");
-    expect(controller.view).toMatchObject({ failure: { kind: "refused" } });
-    setup.commands.restoreSnapshot.mockResolvedValueOnce({
-      session_id: "s1",
-      restored: preTurn.id,
-      snapshots: [failed, preTurn],
-    });
-    await controller.run("undo");
-    expect(controller.view).toMatchObject({ status: "undone", redo: "ok" });
-    await controller.run("redo");
-    expect(setup.commands.restoreSnapshot).toHaveBeenLastCalledWith(failed.id);
-  });
-
-  it("a reused point that is not a pre-restore one leaves redo unclear", async () => {
-    const setup = fake();
-    const { controller } = controllerFor(setup.source);
-    await controller.load();
-    setup.commands.restoreSnapshot.mockResolvedValueOnce({
-      session_id: "s1",
-      restored: preTurn.id,
-      snapshots: [preTurn],
-    });
-    await controller.run("undo");
-    expect(controller.view).toMatchObject({
-      status: "undone",
-      redo: "unclear",
-    });
-  });
+  await controller.run("undo");
+  expect(controller.view).toMatchObject({ status: "undone", redo: "unclear" });
 });

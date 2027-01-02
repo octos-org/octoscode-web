@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseTurnStateGetResult } from "../src/turn-state.ts";
 import { supportsTurnStateGet } from "../src/interaction.ts";
-import type { UiProtocolCapabilities } from "../src/types.ts";
+import { makeCaps } from "./fixtures/caps.ts";
 
 const base = {
   session_id: "coding:local:main",
@@ -28,28 +28,19 @@ describe("Core rc.9 turn/state/get narrow contract", () => {
   });
 
   it("requires both negotiated feature and an advertised method without a denial", () => {
-    const capabilities: UiProtocolCapabilities = {
-      version: { protocol: "octos-ui", schema_version: 1, jsonrpc: "2.0" },
-      capabilities_schema_version: 2,
-      supported_methods: ["turn/state/get"],
-      supported_notifications: [],
-      supported_features: ["state.turn_state_get.v1"],
-    };
-    expect(supportsTurnStateGet(capabilities)).toBe(true);
-    expect(supportsTurnStateGet(undefined)).toBe(false);
-    expect(
-      supportsTurnStateGet({ ...capabilities, supported_features: [] }),
-    ).toBe(false);
-    expect(
-      supportsTurnStateGet({ ...capabilities, supported_methods: [] }),
-    ).toBe(false);
-    expect(
-      supportsTurnStateGet({
-        ...capabilities,
-        unsupported: [
-          { method: "turn/state/get", reason: "feature_not_negotiated" },
-        ],
-      }),
-    ).toBe(false);
+    const method = "turn/state/get";
+    const features = ["state.turn_state_get.v1"];
+    const methods = [method];
+    const caps = makeCaps({ methods, features });
+    expect(supportsTurnStateGet(caps)).toBe(true);
+    const unsupported = [{ method, reason: "feature_not_negotiated" }];
+    for (const missing of [
+      undefined,
+      makeCaps({ methods, features: [] }),
+      makeCaps({ features }),
+      { ...caps, unsupported },
+    ]) {
+      expect(supportsTurnStateGet(missing)).toBe(false);
+    }
   });
 });

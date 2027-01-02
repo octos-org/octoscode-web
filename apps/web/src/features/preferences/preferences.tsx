@@ -7,13 +7,23 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { bindPreferencesDocument, DisplayPreferencesStore } from "./model.ts";
+import {
+  bindPreferencesDocument,
+  DisplayPreferencesStore,
+  isUiLanguage,
+  type UiLanguage,
+} from "./model.ts";
 import { UiTextProvider } from "./ui-text.tsx";
 
 const PreferencesContext = createContext<DisplayPreferencesStore | null>(null);
 const fallbackStore = new DisplayPreferencesStore();
 const ignoreChange = () => {};
 const cannotSave = () => false;
+
+function defaultUiLanguage(): UiLanguage {
+  const configured = import.meta.env.VITE_OCTOS_DEFAULT_LANGUAGE?.trim();
+  return isUiLanguage(configured) ? configured : "zh";
+}
 
 function createBrowserStore() {
   let storage: Storage | null = null;
@@ -22,10 +32,7 @@ function createBrowserStore() {
   } catch {
     // Storage access may be disabled independently of the rest of the browser.
   }
-  return new DisplayPreferencesStore(
-    storage,
-    typeof navigator === "undefined" ? "en" : navigator.language,
-  );
+  return new DisplayPreferencesStore(storage, defaultUiLanguage());
 }
 
 /** Mount once above App. Display changes never key or replace the Session tree. */
@@ -66,6 +73,7 @@ export function usePreferences() {
       ...snapshot,
       setTheme: providedStore?.setTheme ?? ignoreChange,
       setLanguage: providedStore?.setLanguage ?? ignoreChange,
+      toggleLanguage: providedStore?.toggleLanguage ?? ignoreChange,
       setVimMode: providedStore?.setVimMode ?? ignoreChange,
       setTextSize: providedStore?.setTextSize ?? ignoreChange,
       setDensity: providedStore?.setDensity ?? ignoreChange,

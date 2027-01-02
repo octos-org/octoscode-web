@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 import type {
   SnapshotList,
   WorkspaceSnapshot,
-} from "@octos-org/octoscode-client/history";
-import { OctosUiProtocolError } from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/history";
+import { OctosUiProtocolError } from "@octos-org/octospace-client/protocol";
 import { boundedErrorMessage } from "../../shared/errors.ts";
 import { browserStorage, type StorageLike } from "../connection/preferences.ts";
 import type { HistoryBinding, HistoryMutation } from "./history-binding.ts";

@@ -1,6 +1,12 @@
-import type { ConnectionStatus } from "@octos-org/octoscode-client/protocol";
+import { isDotWindow } from "./dot.ts";
+import type { ConnectionStatus } from "@octos-org/octospace-client/protocol";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { OctopusLogo } from "../../ui/OctopusLogo.tsx";
+import {
+  resolveEffectiveTheme,
+  type ThemePreference,
+} from "../../app/use-theme.ts";
+import { usePreferences } from "../preferences/preferences.tsx";
 import { connectionEndpointError } from "./validation.ts";
 import { EmailSignInFields, useEmailSignIn } from "./EmailSignIn.tsx";
 import { signInSolo, signInWithLink } from "./email-sign-in.ts";
@@ -51,6 +57,8 @@ interface ConnectionPanelProps {
   onDisconnect: () => void;
   onForget: () => void;
   onPreferences?: () => void;
+  theme?: ThemePreference;
+  onThemeChange?: (next: ThemePreference) => void;
 }
 
 export function ConnectionPanel({
@@ -70,11 +78,17 @@ export function ConnectionPanel({
   onDisconnect,
   onForget,
   onPreferences,
+  theme = "system",
+  onThemeChange,
 }: ConnectionPanelProps) {
   const t = useUiText();
+  const preferences = usePreferences();
+  const effectiveTheme = resolveEffectiveTheme(theme);
   const connected = status === "connected";
   const connecting = status === "connecting";
   const endpointRef = useRef<HTMLInputElement>(null);
+  const soloRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => soloRequest.current?.abort(), []);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [showToken, setShowToken] = useState(false);
   const email = useEmailSignIn(value.endpoint, pairing || connected);
@@ -112,12 +126,19 @@ export function ConnectionPanel({
     }
     // Local `--solo` server: obtain a session token automatically on loopback.
     if (!value.token.trim() && !connectionEndpointError(value.endpoint)) {
-      void signInSolo(value.endpoint).then((solo) => {
-        if (!solo) return;
-        const next = { ...value, token: solo.token };
-        onChange(next);
-        onConnect(next);
-      });
+      soloRequest.current?.abort();
+      const request = new AbortController();
+      soloRequest.current = request;
+      void signInSolo(value.endpoint, { signal: request.signal }).then(
+        (solo) => {
+          if (request.signal.aborted) return;
+          soloRequest.current = null;
+          if (!solo) return;
+          const next = { ...value, token: solo.token };
+          onChange(next);
+          onConnect(next);
+        },
+      );
     }
   }, [connected, pairing, value, onChange, onConnect]);
   const pageOrigin =
@@ -127,13 +148,22 @@ export function ConnectionPanel({
   // type, so it takes focus unless the person is already in another field.
   useEffect(() => {
     if (connecting) return;
+    if (isDotWindow && !value.endpoint && !focusTokenField) {
+      endpointRef.current?.focus({ preventScroll: true });
+      return;
+    }
     if (focusTokenField || document.activeElement === document.body)
       tokenInputRef.current?.focus({ preventScroll: true });
-  }, [focusTokenField, connecting]);
+  }, [focusTokenField, connecting, Boolean(value.endpoint)]);
 
   const field = (key: keyof ConnectionDraft, next: string) => {
-    if (key === "endpoint") setValidationError(null);
-    onChange({ ...value, [key]: next });
+    soloRequest.current?.abort();
+    setValidationError(null);
+    onChange({
+      ...value,
+      ...(key === "endpoint" && isDotWindow ? { token: "" } : {}),
+      [key]: next,
+    });
   };
   const tokenInvalid = validationError === MISSING_ACCESS_TOKEN;
   const originInvalid = Boolean(validationError) && !tokenInvalid;
@@ -190,12 +220,14 @@ export function ConnectionPanel({
               <OctopusLogo size={30} />
             </span>
             <span>
-              <strong>octoscode</strong>
-              <small>web</small>
+              <strong>{isDotWindow ? "Octo" : "OctoSpace"}</strong>
+              <small>{isDotWindow ? t("Cloud assistant") : "Octos"}</small>
             </span>
           </div>
           <div className={styles.heading}>
-            <h1 id="connection-title">{t("Connect to Octos")}</h1>
+            <h1 id="connection-title">
+              {isDotWindow ? t("Connect to Octo") : t("Connect to Octos")}
+            </h1>
           </div>
           <div className={styles.connecting}>
             <span role="status">
@@ -230,19 +262,92 @@ export function ConnectionPanel({
         }}
         noValidate
       >
-        <div className={styles.brand}>
-          <span className={styles.mark} aria-hidden="true">
-            <OctopusLogo size={30} />
-          </span>
-          <span>
-            <strong>octoscode</strong>
-            <small>web</small>
-          </span>
+        <div className={styles.brandRow}>
+          <div className={styles.brand}>
+            <span className={styles.mark} aria-hidden="true">
+              <OctopusLogo size={30} />
+            </span>
+            <span>
+              <strong>{isDotWindow ? "Octo" : "OctoSpace"}</strong>
+              <small>{isDotWindow ? t("Cloud assistant") : "Octos"}</small>
+            </span>
+          </div>
+          <div className={styles.quickSwitches}>
+            <button
+              type="button"
+              className={styles.quickSwitchBtn}
+              lang={preferences.language === "zh" ? "en" : "zh"}
+              title={
+                preferences.language === "zh"
+                  ? t("Switch to English")
+                  : t("Switch to Chinese")
+              }
+              onClick={() => preferences.toggleLanguage()}
+            >
+              {preferences.language === "zh" ? "EN" : "中文"}
+            </button>
+            {onThemeChange ? (
+              <button
+                type="button"
+                className={styles.quickSwitchBtn}
+                aria-label={
+                  effectiveTheme === "dark"
+                    ? t("Switch to light mode")
+                    : t("Switch to dark mode")
+                }
+                title={
+                  effectiveTheme === "dark"
+                    ? t("Switch to light mode")
+                    : t("Switch to dark mode")
+                }
+                onClick={() =>
+                  onThemeChange(effectiveTheme === "dark" ? "light" : "dark")
+                }
+              >
+                {effectiveTheme === "dark" ? (
+                  <svg
+                    width={15}
+                    height={15}
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="8" cy="8" r="3" />
+                    <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M12.4 3.6l-1.05 1.05M4.65 11.35 3.6 12.4" />
+                  </svg>
+                ) : (
+                  <svg
+                    width={15}
+                    height={15}
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M13.25 9.85A5.5 5.5 0 0 1 6.15 2.75a5.75 5.75 0 1 0 7.1 7.1Z" />
+                  </svg>
+                )}
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className={styles.heading}>
-          <h1 id="connection-title">{t("Connect to Octos")}</h1>
+          <h1 id="connection-title">
+            {isDotWindow ? t("Connect to Octo") : t("Connect to Octos")}
+          </h1>
           <p>
-            {t("Connect your server, then open a project to start coding.")}
+            {isDotWindow
+              ? t(
+                  "Sign in to your cloud Octos server. This tab has its own conversations and files.",
+                )
+              : t("Connect your server, then open a project to start coding.")}
           </p>
         </div>
         {pairingError ? (
@@ -278,8 +383,12 @@ export function ConnectionPanel({
         <div className={styles.fields}>
           <div className={styles.tokenField}>
             <div className={styles.fieldHeading}>
-              <label htmlFor="connection-origin">{t("Server origin")}</label>
-              {pageOrigin && value.endpoint.trim() !== pageOrigin ? (
+              <label htmlFor="connection-origin">
+                {isDotWindow ? t("Cloud server address") : t("Server origin")}
+              </label>
+              {!isDotWindow &&
+              pageOrigin &&
+              value.endpoint.trim() !== pageOrigin ? (
                 <button
                   type="button"
                   className={styles.usePage}
@@ -310,9 +419,11 @@ export function ConnectionPanel({
               aria-describedby={`connection-origin-help${originInvalid ? " connection-origin-error" : ""}`}
             />
             <small id="connection-origin-help" className={styles.fieldHelp}>
-              {t(
-                "Usually the address of this page. Change it to use another server.",
-              )}
+              {isDotWindow
+                ? t("Enter the HTTPS or WSS address of your Octos service.")
+                : t(
+                    "Usually the address of this page. Change it to use another server.",
+                  )}
             </small>
             {validationError && originInvalid ? (
               <small

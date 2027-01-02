@@ -3,7 +3,7 @@ import {
   supportsMethod,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 import type { AttachmentAccess } from "./attachment-access.ts";
 import {
   uniqueProfileFileForWorkspacePath,
@@ -86,6 +86,10 @@ export function createSessionAttachmentAccess({
                 workspaceRoot,
               );
               if (!path || !canReadWorkspace) return null;
+              if (client.isSlim && canUseBlob) {
+                const sizeBytes = getSizeMetadata?.(reference);
+                if (sizeBytes !== undefined) return { sizeBytes };
+              }
               try {
                 return {
                   sizeBytes: await readSessionFileSize(client, sessionId, path),

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type {
   PermissionNetworkPolicy,
   PermissionProfileMode,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 /**
  * Presentation contracts for the session-level controls.

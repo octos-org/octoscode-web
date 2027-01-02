@@ -20,7 +20,14 @@ export function recentOutputsSignature(
   sessions: readonly RecentOutputSession[],
 ): string {
   return sessions
-    .map((row) => `${row.sessionId}\0${row.updatedAt ?? ""}`)
+    .map((row) =>
+      JSON.stringify([
+        row.profileId,
+        row.workspaceRoot,
+        row.sessionId,
+        row.updatedAt,
+      ]),
+    )
     .join("\n");
 }
 

@@ -13,7 +13,8 @@ export type LocalReport =
   | {
       kind: "status";
       workspace: string | undefined;
-      runtimeModel: string | undefined;
+      sessionModel: string | undefined;
+      route: string | undefined;
       profileDefault: string | undefined;
       permission: { mode: string; network: string } | null;
       working: boolean;
@@ -92,8 +93,11 @@ export function localCommandReport(
         title: t("Session status"),
         body: [
           `${t("Workspace")}: ${report.workspace ?? t("server default")}`,
-          `${t("Runtime model")}: ${report.runtimeModel ?? t("not reported")}`,
-          `${t("Profile default")}: ${report.profileDefault ?? t("not reported")}`,
+          `${t("Profile default")}: ${report.profileDefault ?? t("server default")}`,
+          ...(report.route ? [`${t("Provider route")}: ${report.route}`] : []),
+          ...(report.sessionModel
+            ? [`${t("Session override")}: ${report.sessionModel}`]
+            : []),
           `${t("Access")}: ${report.permission ? `${report.permission.mode} · network ${report.permission.network}` : t("server default")}`,
           `${t("Queue")}: ${t(report.working ? "working" : "idle")}`,
         ].join("\n"),

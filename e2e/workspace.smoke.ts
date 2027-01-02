@@ -8,7 +8,12 @@ import {
   startSession,
   submitWithEnter,
 } from "./fixture-session";
-import { productNavigation, stopButton } from "./sessions";
+import {
+  openSettings,
+  productNavigation,
+  settingsButton,
+  stopButton,
+} from "./sessions";
 
 function connect(page: Page) {
   return startSession(
@@ -84,7 +89,7 @@ test("workspace pages and search dialogs have no serious or critical accessibili
   await connect(page);
   await check("Workspace");
   const sidebar = productNavigation(page);
-  for (const name of ["Discover", "Recent outputs"]) {
+  for (const name of ["Plugins", "Library"]) {
     await sidebar.getByRole("button", { name, exact: true }).click();
     await expect(
       page.getByRole("heading", { name, exact: true }).first(),
@@ -92,11 +97,12 @@ test("workspace pages and search dialogs have no serious or critical accessibili
     await check(name);
   }
   await sidebar.getByRole("button", { name: "Search everything" }).click();
-  await page.getByRole("combobox").fill("dark");
-  await expect(page.getByRole("option").first()).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Search and commands" });
+  await palette.getByRole("combobox").fill("dark");
+  await expect(palette.getByRole("option").first()).toBeVisible();
   await check("Search and commands");
   await page.keyboard.press("Escape");
-  await sidebar.getByRole("button", { name: "Settings", exact: true }).click();
+  await openSettings(page);
   const search = page.getByRole("searchbox", { name: "Search settings" });
   await search.fill("dark");
   await expect(
@@ -110,7 +116,7 @@ test("theme choice and keyboard Settings navigation work with reduced motion", a
 }) => {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await connect(page);
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const settings = settingsButton(page);
   await settings.focus();
   await expect(settings).toBeFocused();
   await settings.press("Enter");

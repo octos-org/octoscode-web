@@ -1,0 +1,248 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: var(--dsw-alias-bg-base);
+  overscroll-behavior: contain;
+  animation: documentFullscreenFadeIn var(--dsw-motion-enter)
+    var(--dsw-ease-out);
+}
+
+.dialog {
+  display: grid;
+  width: 100%;
+  height: 100dvh;
+  max-width: 100vw;
+  min-width: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  outline: none;
+  animation: documentFullscreenRiseIn var(--dsw-motion-enter)
+    var(--dsw-ease-out);
+}
+
+.header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dsw-space-3);
+  padding: max(var(--dsw-space-2), env(safe-area-inset-top))
+    max(var(--dsw-space-4), env(safe-area-inset-right)) var(--dsw-space-2)
+    max(var(--dsw-space-4), env(safe-area-inset-left));
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.identity {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.titleRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--dsw-space-2);
+}
+
+.title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--dsw-font-size-body);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font: 500 var(--dsw-font-size-micro)/1.2 var(--dsw-font-family-code);
+}
+
+.path {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--dsw-font-family-code);
+  font-size: var(--dsw-font-size-micro);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--dsw-space-2);
+}
+
+.button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 var(--dsw-space-3);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--dsw-font-size-button);
+  line-height: 1;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dsw-motion-feedback) var(--dsw-ease-out),
+    border-color var(--dsw-motion-feedback) var(--dsw-ease-out);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.button[aria-pressed="true"] {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+
+.closeButton {
+  background: var(--dsw-alias-bg-layer-2);
+  font-weight: 500;
+}
+
+.stage {
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.markdownStage {
+  overflow: auto;
+  padding: var(--dsw-space-5)
+    max(var(--dsw-space-6), env(safe-area-inset-right))
+    max(var(--dsw-space-6), env(safe-area-inset-bottom))
+    max(var(--dsw-space-6), env(safe-area-inset-left));
+  background: var(--dsw-alias-bg-base);
+}
+
+.markdownSheet {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.markdownSheetWide {
+  max-width: 100%;
+}
+
+/* In full screen, fit multi-column Markdown tables cleanly to the full sheet
+   width so all columns wrap naturally side-by-side instead of overflowing horizontally
+   via max-content sizing, while still scrolling if a table has very many columns. */
+.markdownStage :global(.md-table-scroll) table {
+  width: 100%;
+  min-width: 100%;
+}
+
+.markdownStage :global(.md-table-scroll) :where(th, td) {
+  min-width: 96px;
+  max-width: none;
+  overflow-wrap: break-word;
+}
+
+.fillStage {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box;
+}
+
+@media (max-width: 680px) {
+  .header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--dsw-space-2);
+    padding: max(var(--dsw-space-2), env(safe-area-inset-top))
+      max(var(--dsw-space-3), env(safe-area-inset-right)) var(--dsw-space-2)
+      max(var(--dsw-space-3), env(safe-area-inset-left));
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+
+  .markdownStage {
+    padding: var(--dsw-space-4) var(--dsw-space-3)
+      max(var(--dsw-space-5), env(safe-area-inset-bottom));
+  }
+}
+
+@media (pointer: coarse) {
+  .button {
+    min-height: var(--dsw-control-h-lg);
+  }
+}
+
+@keyframes documentFullscreenFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes documentFullscreenRiseIn {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog {
+    animation: none;
+  }
+
+  .button {
+    transition: none;
+  }
+}

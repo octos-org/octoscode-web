@@ -1,7 +1,7 @@
 import type {
   ContextSnapshot,
   TokenCostUpdate,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 /**
  * Core's own rough count (`octos_llm::context::estimate_tokens`): a quarter

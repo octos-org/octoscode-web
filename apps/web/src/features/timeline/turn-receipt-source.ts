@@ -1,10 +1,10 @@
-import { supportsTurnStateGet } from "@octos-org/octoscode-client";
+import { supportsTurnStateGet } from "@octos-org/octospace-client";
 import {
   CORE_UI_METHODS,
   supportsMethod,
   type OctosUiClient,
   type UiProtocolCapabilities,
-} from "@octos-org/octoscode-client/protocol";
+} from "@octos-org/octospace-client/protocol";
 
 /** Read a single historical snapshot or lifecycle record only when requested. */
 export function turnReceiptSource(

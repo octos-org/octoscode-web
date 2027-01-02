@@ -61,6 +61,18 @@ export function isDefaultsNetworkPolicy(
   return NETWORKS.includes(value as DefaultsNetworkPolicy);
 }
 
+/**
+ * Default network policy paired with a new-session permission mode.
+ * `SettingsDefaultsSection` selects the preset by mode only, and slim servers
+ * pair `danger_full_access` with `allow` (`full`) and `read_only` /
+ * `workspace_write` with `deny`.
+ */
+export function defaultNetworkForPermissionMode(
+  mode: DefaultsPermissionMode,
+): DefaultsNetworkPolicy {
+  return mode === "danger_full_access" ? "allow" : "deny";
+}
+
 function scopedKey(endpoint?: string): string {
   const origin = endpoint?.trim();
   return origin
