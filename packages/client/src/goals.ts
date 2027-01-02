@@ -408,18 +408,31 @@ export function createGoalCommands(client: {
       });
     },
     async listMcpConnectors(): Promise<
-      { id: string; name: string; tools: string[] }[]
+      { id: string; name: string; status: string; enabled: boolean; tools: string[] }[]
     > {
       try {
         const value = await client.request("mcp/status/list", {
-          include_disabled: false,
+          include_disabled: true,
         });
         if (!isRecord(value) || !Array.isArray(value.connectors)) return [];
-        const out: { id: string; name: string; tools: string[] }[] = [];
+        const out: {
+          id: string;
+          name: string;
+          status: string;
+          enabled: boolean;
+          tools: string[];
+        }[] = [];
         for (const row of value.connectors) {
           if (!isRecord(row) || !isRecord(row.connector)) continue;
           const c = row.connector;
           if (typeof c.id !== "string" || !c.id) continue;
+          const enabled = c.enabled !== false;
+          const rawState =
+            typeof row.state === "string"
+              ? row.state
+              : enabled
+                ? "disconnected"
+                : "disabled";
           const tools = Array.isArray(row.tools)
             ? row.tools.flatMap((t) =>
                 isRecord(t) && typeof t.name === "string"
@@ -432,6 +445,8 @@ export function createGoalCommands(client: {
           out.push({
             id: c.id,
             name: typeof c.name === "string" && c.name ? c.name : c.id,
+            status: rawState,
+            enabled,
             tools,
           });
         }

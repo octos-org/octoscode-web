@@ -9680,6 +9680,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     );
                     setSettingsOpen(true);
                   }}
+                  onOpenGoals={() => setProductRoute("goals")}
                   canReviewSkills={
                     skillsSettingsAvailable &&
                     supportsMethod(
@@ -9737,6 +9738,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     }
                     onBack={onBackFromProductRoute}
                     onOpenImSettings={() => setProductRoute("discover")}
+                    onOpenConnectors={() => {
+                      setSettingsSection("connectors");
+                      setSettingsOpen(true);
+                    }}
                   />
                 </Suspense>
               ) : (

@@ -42,6 +42,11 @@ import {
   timezoneOptionsFor,
   validateFiveFieldCron,
 } from "./goal-schedule.ts";
+import {
+  OCTO_APPS,
+  type OctoAppConnectorInfo,
+} from "../octo-apps/catalog.ts";
+import { OctoAppsGallery } from "../octo-apps/OctoAppsGallery.tsx";
 import styles from "./GoalsPage.module.css";
 
 export interface GoalsNotificationEvent {
@@ -55,11 +60,7 @@ export interface GoalsNotificationClient {
   ): () => void;
 }
 
-interface McpConnectorChoice {
-  id: string;
-  name: string;
-  tools: string[];
-}
+interface McpConnectorChoice extends OctoAppConnectorInfo {}
 
 export interface GoalsPageProps {
   commands: Promise<GoalCommands> | GoalCommands;
@@ -72,6 +73,7 @@ export interface GoalsPageProps {
   onCreated?: () => void;
   onBack?: () => void;
   onOpenImSettings?: () => void;
+  onOpenConnectors?: () => void;
 }
 
 type FilterTab = "all" | "active" | "paused" | "completed" | "failed";
@@ -646,6 +648,7 @@ export function GoalsPage({
   onCreated,
   onBack,
   onOpenImSettings,
+  onOpenConnectors,
 }: GoalsPageProps) {
   const zh = language === "zh";
   const browserTz = useMemo(() => detectBrowserTimezone(), []);
@@ -653,6 +656,7 @@ export function GoalsPage({
   const [goals, setGoals] = useState<Goal[]>([]);
   const [channels, setChannels] = useState<ImChannelView[]>([]);
   const [mcpConnectors, setMcpConnectors] = useState<McpConnectorChoice[]>([]);
+  const [pageView, setPageView] = useState<"tasks" | "apps">("tasks");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -1771,7 +1775,7 @@ export function GoalsPage({
                     ← {zh ? "返回" : "Back"}
                   </button>
                 ) : null}
-                <h1>{zh ? "定时与自动化" : "Automations"}</h1>
+                <h1>{zh ? "应用与自动化" : "Apps & Automations"}</h1>
                 {channels.length > 0 ? (
                   channels.slice(0, 3).map((ch) => {
                     const online = isChannelOnline(ch);
@@ -1830,8 +1834,8 @@ export function GoalsPage({
               </div>
               <p className={styles.subtitle}>
                 {zh
-                  ? "按本地时间自动执行调研、日报与巡检，结果与附件直达 Telegram、飞书或微信。"
-                  : "Schedule research, briefings, and monitors in local time with direct Telegram, Feishu, or WeChat delivery."}
+                  ? "一键开启 GitHub PR 哨兵、会前简报与重要邮件雷达，或按本地时间/事件自动调度并直推 IM。"
+                  : "Enable ready-to-use GitHub, Calendar, and Email apps in one click, or build custom schedules & event triggers."}
               </p>
             </div>
 
@@ -1843,6 +1847,24 @@ export function GoalsPage({
                 disabled={loading}
               >
                 {zh ? "刷新" : "Refresh"}
+              </button>
+              <button
+                type="button"
+                data-open-apps-library
+                className={`${styles.btn} ${
+                  pageView === "apps" ? styles.btnTinted : ""
+                }`}
+                onClick={() =>
+                  setPageView((v) => (v === "apps" ? "tasks" : "apps"))
+                }
+              >
+                {pageView === "apps"
+                  ? zh
+                    ? `← 返回任务 (${goals.length})`
+                    : `← Back to tasks (${goals.length})`
+                  : zh
+                    ? `应用库 (${OCTO_APPS.length})`
+                    : `App Library (${OCTO_APPS.length})`}
               </button>
               <button
                 type="button"
@@ -2006,8 +2028,47 @@ export function GoalsPage({
             </section>
           ) : null}
 
+          {/* Top-level Octo App Library View */}
+          {!loading && pageView === "apps" ? (
+            <section className={styles.templateSection}>
+              <div className={styles.sectionHead}>
+                <span className={styles.sectionTitle}>
+                  {zh
+                    ? "Octo 应用库 — 无需手写 JSON，填 1 个参数即可一键开启"
+                    : "Octo App Library — enable proactive assistants in one step"}
+                </span>
+              </div>
+              <OctoAppsGallery
+                goalCommands={commands}
+                goals={goals}
+                connectors={mcpConnectors}
+                channels={channels}
+                workspaceRoot={workspaceRoot}
+                zh={zh}
+                onEnabled={(created) => {
+                  replaceGoal(created);
+                  onCreated?.();
+                  if (created.webhookPath) {
+                    setCreatedWebhook({
+                      title: created.title,
+                      url: `${window.location.origin}${created.webhookPath}`,
+                    });
+                  }
+                  showToast(
+                    zh
+                      ? `已开启「${created.title}」。`
+                      : `Enabled "${created.title}".`,
+                  );
+                }}
+                {...(onOpenConnectors ? { onOpenConnectors } : {})}
+                {...(onOpenImSettings ? { onOpenImSettings } : {})}
+                onOpenGoals={() => setPageView("tasks")}
+              />
+            </section>
+          ) : null}
+
           {/* Auto-Collapsed Quick Templates Strip when goals >= 1 */}
-          {!loading && goals.length > 0 ? (
+          {!loading && pageView === "tasks" && goals.length > 0 ? (
             templatesExpanded ? (
               <section className={styles.templateSection}>
                 <div className={styles.sectionHead}>
@@ -2086,7 +2147,7 @@ export function GoalsPage({
           ) : null}
 
           {/* Filter Tabs & Search Toolbar */}
-          {!loading && goals.length > 0 ? (
+          {!loading && pageView === "tasks" && goals.length > 0 ? (
             <div className={styles.toolbar}>
               <div
                 className={styles.tabs}
@@ -2157,7 +2218,7 @@ export function GoalsPage({
             <div className={styles.filterEmpty}>
               <span>{zh ? "正在加载定时任务…" : "Loading automations…"}</span>
             </div>
-          ) : goals.length === 0 ? (
+          ) : pageView === "apps" ? null : goals.length === 0 ? (
             <>
               {onlineChannels.length === 0 ? (
                 <div className={styles.warnBanner}>

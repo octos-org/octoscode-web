@@ -3723,6 +3723,11 @@ const catalog: Readonly<Record<string, string>> = {
   "Verification code": "授权验证码",
   "Waiting for sign-in confirmation…": "等待在浏览器中完成授权确认…",
   "Open verification page": "打开验证页面",
+  Apps: "应用",
+  "Search apps": "搜索应用",
+  "Octo Apps": "Octo 应用",
+  "Ready-to-use proactive assistants powered by your plugins and IM channels.":
+    "基于已连接插件与 IM 通道的开箱即用主动助理，填 1 个参数即可一键开启。",
 };
 
 export default catalog;
