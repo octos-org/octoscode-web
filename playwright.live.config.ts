@@ -24,6 +24,7 @@ export default defineConfig({
     url: webOrigin,
     env: {
       VITE_OCTOS_DEFAULT_ENDPOINT: webOrigin,
+      VITE_OCTOS_DEFAULT_LANGUAGE: "en",
       OCTOSPACE_DEV_PROXY_TARGET: proxyTarget,
       OCTOSPACE_DEV_PROXY_ORIGIN: proxyOrigin,
     },
