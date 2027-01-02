@@ -11,6 +11,7 @@ import {
   UploadIcon,
 } from "../../ui/Icon.tsx";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { micRecordingErrorMessage } from "../composer/mic-recording-error.ts";
 import {
   PODCAST_LANGUAGE_OPTIONS,
   cleanSpokenText,
@@ -302,11 +303,12 @@ export function AudioOverviewCard({
       cloneRecorderRef.current = recorder;
       setRecordingClone(true);
       recorder.start();
-    } catch {
+    } catch (error) {
+      cloneStreamRef.current?.getTracks().forEach((track) => track.stop());
+      cloneStreamRef.current = null;
+      cloneRecorderRef.current = null;
       setRecordingClone(false);
-      setError(
-        t("Microphone access was denied. Check your browser permissions."),
-      );
+      setError(micRecordingErrorMessage(error, t));
     }
   }
 

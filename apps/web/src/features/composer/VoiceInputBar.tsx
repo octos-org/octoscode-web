@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useUiText } from "../preferences/ui-text.tsx";
+import { micRecordingErrorMessage } from "./mic-recording-error.ts";
 import styles from "./ComposerInput.module.css";
 
 export interface VoiceInputBarProps {
@@ -190,11 +191,12 @@ export function VoiceInputBar({
       setElapsedSec(0);
       setPhase("recording");
       recorder.start();
-    } catch {
+    } catch (error) {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      recorderRef.current = null;
       setPhase("idle");
-      setStatusError(
-        t("Microphone access was denied. Check your browser permissions."),
-      );
+      setStatusError(micRecordingErrorMessage(error, t));
     }
   }
 
