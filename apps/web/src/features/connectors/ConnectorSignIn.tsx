@@ -32,6 +32,8 @@ interface ConnectorSignInProps {
   connectorId: string;
   connectorName: string;
   connectorUrl?: string | undefined;
+  oauthProvider?: string | undefined;
+  oauthReadyMode?: string | undefined;
   state: ConnectorOAuthState | undefined;
   needsSignIn: boolean;
   isAuthorized: boolean;
@@ -42,6 +44,82 @@ interface ConnectorSignInProps {
 
 const CALLBACK_SERVED = import.meta.env.BASE_URL === "/";
 const NON_DCR_HOST_RE = /(?:googleapis\.com|githubcopilot\.com|slack\.com)/i;
+const SERVER_READY_MODES = new Set([
+  "broker",
+  "device_code",
+  "provider",
+  "env",
+  "custom_client",
+  "dcr",
+]);
+
+function providerLabel(provider: string | undefined): string {
+  switch (provider) {
+    case "google":
+      return "Google";
+    case "github":
+      return "GitHub";
+    case "feishu":
+      return "Feishu";
+    case "slack":
+      return "Slack";
+    case "notion":
+      return "Notion";
+    case "linear":
+      return "Linear";
+    default:
+      return provider ?? "OAuth";
+  }
+}
+
+function tryParseGoogleCredentialsJson(
+  raw: string,
+): { clientId: string; clientSecret?: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("{") || !trimmed.includes("client_id")) return null;
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    const inner =
+      (parsed.web && typeof parsed.web === "object"
+        ? (parsed.web as Record<string, unknown>)
+        : null) ??
+      (parsed.installed && typeof parsed.installed === "object"
+        ? (parsed.installed as Record<string, unknown>)
+        : null) ??
+      parsed;
+    const cid =
+      typeof inner.client_id === "string" ? inner.client_id.trim() : "";
+    const csec =
+      typeof inner.client_secret === "string" ? inner.client_secret.trim() : "";
+    if (!cid) return null;
+    return { clientId: cid, ...(csec ? { clientSecret: csec } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+function readyChipLabel(
+  mode: string | undefined,
+  provider: string | undefined,
+  t: UiText,
+): string | null {
+  switch (mode) {
+    case "broker":
+      return t("1-click sign-in ready (managed)");
+    case "device_code":
+      return t("1-click device sign-in ready");
+    case "provider":
+      return t("Shared {provider} credentials ready", {
+        provider: providerLabel(provider),
+      });
+    case "env":
+      return t("Server OAuth credentials ready");
+    case "custom_client":
+      return t("Saved OAuth client ready");
+    default:
+      return null;
+  }
+}
 
 function failureText(
   reason: OAuthFailure,
@@ -128,6 +206,8 @@ export function ConnectorSignIn({
   connectorId,
   connectorName,
   connectorUrl,
+  oauthProvider,
+  oauthReadyMode,
   state,
   needsSignIn,
   isAuthorized,
@@ -137,14 +217,23 @@ export function ConnectorSignIn({
 }: ConnectorSignInProps) {
   const t = useUiText();
   const addressId = useId();
-  const knownNonDcr = Boolean(connectorUrl && NON_DCR_HOST_RE.test(connectorUrl));
+  const serverReady = Boolean(
+    oauthReadyMode && SERVER_READY_MODES.has(oauthReadyMode),
+  );
+  const knownNonDcr =
+    !serverReady &&
+    (oauthReadyMode === "client_id_required" ||
+      oauthReadyMode === "needs_client_id" ||
+      Boolean(connectorUrl && NON_DCR_HOST_RE.test(connectorUrl)));
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
+  const [importedJsonNotice, setImportedJsonNotice] = useState(false);
   const [showCustomClient, setShowCustomClient] = useState(knownNonDcr);
   const [copiedCallback, setCopiedCallback] = useState(false);
+  const [copiedDeviceCode, setCopiedDeviceCode] = useState(false);
   const [revealSecret, setRevealSecret] = useState(false);
 
   const busy =
@@ -152,10 +241,16 @@ export function ConnectorSignIn({
     state?.kind === "completing" ||
     state?.kind === "revoking";
   const waiting = state?.kind === "waiting" ? state : null;
+  const deviceWaiting = state?.kind === "device_waiting" ? state : null;
+  const anyWaiting = Boolean(waiting || deviceWaiting);
   const callbackUrl = `${window.location.origin}${OAUTH_CALLBACK_PATH}`;
   const needsClientIdPrompt =
     state?.kind === "failed" && state.reason === "client_id_required";
   const authorized = isAuthorized || state?.kind === "authorized";
+  const readyLabel =
+    !authorized && !anyWaiting
+      ? readyChipLabel(oauthReadyMode, oauthProvider, t)
+      : null;
 
   const commands = () =>
     client.inventoryCommands(sessionId, profileId, capabilities);
@@ -197,28 +292,32 @@ export function ConnectorSignIn({
   const message =
     state?.kind === "failed"
       ? failureText(state.reason, state.detail, t)
-      : waiting
-        ? waiting.manual
-          ? t(
-              "After allowing access, copy the full callback address from the popup and paste it below.",
-            )
-          : waiting.windowBlocked
+      : deviceWaiting
+        ? t("Enter the verification code below in the sign-in window. This page updates automatically.")
+        : waiting
+          ? waiting.manual
             ? t(
-                "The browser blocked the sign-in window. Open it with the link below.",
+                "After allowing access, copy the full callback address from the popup and paste it below.",
               )
-            : t(
-                "Finish signing in in the window that opened. This page updates automatically.",
-              )
-        : (stateText(state, t) ??
-          (authorized
-            ? t("Authorized via OAuth")
-            : knownNonDcr
+            : waiting.windowBlocked
               ? t(
-                  "Copy the callback URL to your provider console, enter Client ID, then authorize.",
+                  "The browser blocked the sign-in window. Open it with the link below.",
                 )
-              : needsSignIn
+              : t(
+                  "Finish signing in in the window that opened. This page updates automatically.",
+                )
+          : (stateText(state, t) ??
+            (authorized
+              ? t("Authorized via OAuth")
+              : serverReady
                 ? t("Sign in to authorize tool calls for this connector.")
-                : null));
+                : knownNonDcr
+                  ? t(
+                      "Copy the callback URL to your provider console, enter Client ID, then authorize.",
+                    )
+                  : needsSignIn
+                    ? t("Sign in to authorize tool calls for this connector.")
+                    : null));
 
   const triedBefore =
     state?.kind === "authorized" ||
@@ -234,12 +333,26 @@ export function ConnectorSignIn({
       : undefined;
 
   const showClientFields =
-    !waiting && !authorized && (showCustomClient || needsClientIdPrompt);
-  const isGoogle = Boolean(connectorUrl && /googleapis\.com/i.test(connectorUrl));
+    !anyWaiting && !authorized && (showCustomClient || needsClientIdPrompt);
+  const isGoogle =
+    oauthProvider === "google" ||
+    Boolean(connectorUrl && /googleapis\.com/i.test(connectorUrl));
+
+  function handleClientIdChange(rawValue: string) {
+    const imported = tryParseGoogleCredentialsJson(rawValue);
+    if (imported) {
+      setClientId(imported.clientId);
+      if (imported.clientSecret) setClientSecret(imported.clientSecret);
+      setImportedJsonNotice(true);
+      return;
+    }
+    setImportedJsonNotice(false);
+    setClientId(rawValue);
+  }
 
   return (
     <div className={local.signIn} data-sign-in={state?.kind ?? "idle"}>
-      {/* 1. Top status header + subtle escape hatch (NO premature blue CTA above inputs!) */}
+      {/* 1. Top status header + readiness badge */}
       <div className={local.signInHead}>
         <span
           className={`${local.signInLabel} ${
@@ -260,6 +373,14 @@ export function ConnectorSignIn({
           )}
           <span>{message}</span>
         </span>
+        {readyLabel ? (
+          <span
+            className={`${local.chip} ${local.chipReady}`}
+            data-oauth-ready-mode={oauthReadyMode}
+          >
+            {readyLabel}
+          </span>
+        ) : null}
       </div>
 
       {rawDetail ||
@@ -301,15 +422,20 @@ export function ConnectorSignIn({
               disabled={locked || busy}
               placeholder={
                 isGoogle
-                  ? t("e.g. {example}", {
-                      example: "123456789-abcdef.apps.googleusercontent.com",
-                    })
+                  ? t("Client ID or paste GCP client_secret_*.json")
                   : t("Paste OAuth Client ID")
               }
               autoComplete="off"
-              onChange={(event) => setClientId(event.target.value)}
+              onChange={(event) => handleClientIdChange(event.target.value)}
             />
           </label>
+          {importedJsonNotice ? (
+            <p className={local.diagDetail}>
+              {t(
+                "Parsed Google OAuth JSON — credentials will be shared across all Google Workspace connectors.",
+              )}
+            </p>
+          ) : null}
           <label className={local.field}>
             <span>
               {isGoogle
@@ -394,10 +520,41 @@ export function ConnectorSignIn({
         </form>
       ) : null}
 
+      {deviceWaiting ? (
+        <div className={local.deviceCodeBox} data-device-code-box>
+          <div className={local.deviceCodeRow}>
+            <span className={local.deviceCodeLabel}>
+              {t("Verification code")}
+            </span>
+            <code className={local.deviceCodeValue}>
+              {deviceWaiting.userCode}
+            </code>
+            <button
+              type="button"
+              className={`${local.btn} ${local.btnSm} ${local.btnSecondary}`}
+              onClick={() => {
+                void navigator.clipboard
+                  ?.writeText(deviceWaiting.userCode)
+                  .then(() => {
+                    setCopiedDeviceCode(true);
+                    setTimeout(() => setCopiedDeviceCode(false), 1800);
+                  });
+              }}
+            >
+              <CopyIcon size={12} />
+              {copiedDeviceCode ? t("Copied") : t("Copy")}
+            </button>
+          </div>
+          <p className={local.diagDetail}>
+            {t("Waiting for sign-in confirmation…")}
+          </p>
+        </div>
+      ) : null}
+
       {/* 3. Bottom CTA row — anchored cleanly BELOW the inputs */}
       <div className={local.signInFooter}>
         <div className={local.signInActions}>
-          {!authorized && !waiting && !showClientFields ? (
+          {!authorized && !anyWaiting && !showClientFields ? (
             <button
               type="button"
               className={`${local.btn} ${local.btnSm} ${local.btnGhost}`}
@@ -407,7 +564,7 @@ export function ConnectorSignIn({
               {t("Custom OAuth Client ID")}
             </button>
           ) : null}
-          {!authorized && !waiting && onUseBearerToken ? (
+          {!authorized && !anyWaiting && onUseBearerToken ? (
             <button
               type="button"
               className={`${local.btn} ${local.btnSm} ${local.btnGhost}`}
@@ -420,17 +577,24 @@ export function ConnectorSignIn({
         </div>
 
         <div className={local.signInFooterRight}>
-          {waiting ? (
+          {anyWaiting ? (
             <>
               <a
                 className={local.linkBtn}
-                href={waiting.authorizationUrl}
+                href={
+                  deviceWaiting
+                    ? (deviceWaiting.verificationUriComplete ??
+                      deviceWaiting.verificationUri)
+                    : waiting!.authorizationUrl
+                }
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {waiting.windowBlocked && !waiting.manual
-                  ? t("Open the sign-in page")
-                  : t("Open the sign-in page again")}
+                {deviceWaiting
+                  ? t("Open verification page")
+                  : waiting!.windowBlocked && !waiting!.manual
+                    ? t("Open the sign-in page")
+                    : t("Open the sign-in page again")}
               </a>
               <button
                 type="button"
@@ -465,12 +629,12 @@ export function ConnectorSignIn({
                   locked ||
                   busy ||
                   (!authorized &&
-                    (knownNonDcr || needsClientIdPrompt) &&
+                    (needsClientIdPrompt || (!serverReady && knownNonDcr)) &&
                     !clientId.trim())
                 }
                 title={
                   !authorized &&
-                  (knownNonDcr || needsClientIdPrompt) &&
+                  (needsClientIdPrompt || (!serverReady && knownNonDcr)) &&
                   !clientId.trim()
                     ? t("Enter an OAuth Client ID first")
                     : undefined

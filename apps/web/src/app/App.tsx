@@ -3933,7 +3933,11 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
     const client = protocol.client;
     if (!client) return;
     return client.subscribeNotifications((event) => {
-      if (event.method !== SESSION_TITLE_UPDATED) return;
+      if (
+        event.method !== SESSION_TITLE_UPDATED &&
+        event.method !== "goal/updated"
+      )
+        return;
       setCatalogRefreshNonce((current) => current + 1);
     });
   }, [protocol.client]);
@@ -9676,6 +9680,7 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     );
                     setSettingsOpen(true);
                   }}
+                  onOpenGoals={() => setProductRoute("goals")}
                   canReviewSkills={
                     skillsSettingsAvailable &&
                     supportsMethod(
@@ -9733,6 +9738,10 @@ export function App({ gate }: { gate: ConnectionGateApi }) {
                     }
                     onBack={onBackFromProductRoute}
                     onOpenImSettings={() => setProductRoute("discover")}
+                    onOpenConnectors={() => {
+                      setSettingsSection("connectors");
+                      setSettingsOpen(true);
+                    }}
                   />
                 </Suspense>
               ) : (

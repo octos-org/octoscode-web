@@ -1,7 +1,7 @@
-import type { Goal } from "@octos-org/octospace-client/goals";
+import type { Goal, GoalTrigger } from "@octos-org/octospace-client/goals";
 import type { ImChannelView } from "@octos-org/octospace-client/im-channels";
 
-export type TaskKind = "recurring" | "until-done";
+export type TaskKind = "recurring" | "trigger" | "until-done";
 export type RecurringFrequency =
   "daily" | "weekdays" | "weekly" | "interval" | "cron";
 
@@ -337,6 +337,25 @@ export function computeNextCronRuns(
 
 export function computeGoalNextRun(goal: Goal, now = new Date()): Date | null {
   if (goal.status !== "active" || goal.turnsRun >= goal.maxTurns) return null;
+  if (goal.trigger) {
+    if (goal.trigger.kind === "im_event" || goal.trigger.kind === "webhook") {
+      return null;
+    }
+    if (goal.trigger.kind === "run_at") {
+      return goal.trigger.at_ms > now.getTime()
+        ? new Date(goal.trigger.at_ms)
+        : null;
+    }
+    const pollSecs =
+      goal.intervalSecs ??
+      (goal.trigger.kind === "calendar_upcoming" ? 180 : 300);
+    const baseMs = goal.lastCheckedAt
+      ? Date.parse(goal.lastCheckedAt)
+      : goal.lastRunAt
+        ? Date.parse(goal.lastRunAt)
+        : Date.parse(goal.updatedAt) || now.getTime();
+    return new Date(Math.max(now.getTime() + 5_000, baseMs + pollSecs * 1000));
+  }
   if (goal.cronExpr) {
     return computeNextCronRuns(goal.cronExpr, goal.timezone, 1, now)[0] ?? null;
   }
@@ -356,12 +375,61 @@ export function computeGoalNextRun(goal: Goal, now = new Date()): Date | null {
 const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"] as const;
 const WEEKDAY_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
+export function formatTriggerHuman(
+  trigger: GoalTrigger,
+  intervalSecs: number | null,
+  zh: boolean,
+): string {
+  const intervalText = (secs: number) => {
+    if (secs >= 3600 && secs % 3600 === 0) {
+      return zh ? `每 ${secs / 3600}h` : `every ${secs / 3600}h`;
+    }
+    if (secs >= 60 && secs % 60 === 0) {
+      return zh ? `每 ${secs / 60}m` : `every ${secs / 60}m`;
+    }
+    return zh ? `每 ${secs}s` : `every ${secs}s`;
+  };
+  switch (trigger.kind) {
+    case "calendar_upcoming": {
+      const lead = trigger.lead_mins ?? 15;
+      return zh
+        ? `会前 ${lead} 分钟提醒（${intervalText(intervalSecs ?? 180)}巡检）`
+        : `Calendar -${lead}m (${intervalText(intervalSecs ?? 180)})`;
+    }
+    case "mcp_poll":
+      return zh
+        ? `MCP 轮询 · ${trigger.tool_name}（${intervalText(intervalSecs ?? 300)}）`
+        : `MCP poll · ${trigger.tool_name} (${intervalText(intervalSecs ?? 300)})`;
+    case "im_event": {
+      const parts: string[] = [];
+      if (trigger.on_mention) parts.push(zh ? "@提及" : "@mention");
+      if (trigger.keywords?.length) {
+        parts.push(trigger.keywords.slice(0, 3).join("/"));
+      }
+      const filterDesc = parts.length > 0 ? ` · ${parts.join(" / ")}` : "";
+      return zh ? `IM 事件监听${filterDesc}` : `IM watcher${filterDesc}`;
+    }
+    case "webhook": {
+      const provider = trigger.provider ? ` · ${trigger.provider}` : "";
+      return zh ? `Webhook 回调触发${provider}` : `Webhook trigger${provider}`;
+    }
+    case "run_at":
+      return zh
+        ? `一次性定时 · ${formatLocalDateTime(new Date(trigger.at_ms), null, true)}`
+        : `One-shot · ${formatLocalDateTime(new Date(trigger.at_ms), null, false)}`;
+  }
+}
+
 export function formatScheduleHuman(
   cronExpr: string | null,
   intervalSecs: number | null,
   timezone: string | null,
   zh: boolean,
+  trigger?: GoalTrigger | null,
 ): string {
+  if (trigger) {
+    return formatTriggerHuman(trigger, intervalSecs, zh);
+  }
   if (cronExpr) {
     const parsed = parseCronToForm(cronExpr);
     const tzShort = shortTzLabel(timezone);

@@ -389,6 +389,56 @@
   background: color-mix(in srgb, var(--dsw-alias-state-error-text) 14%, transparent);
 }
 
+.chipReady {
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 13%, transparent);
+}
+
+:global([data-theme="dark"]) .chipReady,
+:global(.dark) .chipReady {
+  color: #4ade80;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .chipReady {
+    color: #4ade80;
+  }
+}
+
+.deviceCodeBox {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, #2563eb 28%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, #2563eb 6%, var(--connector-input-bg));
+}
+
+.deviceCodeRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.deviceCodeLabel {
+  font-size: 0.74rem;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+}
+
+.deviceCodeValue {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-primary);
+}
+
 :global([data-theme="dark"]) .chipWarn,
 :global(.dark) .chipWarn {
   color: #fbbf24;

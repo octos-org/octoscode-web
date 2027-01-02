@@ -138,5 +138,25 @@ describe("goal-schedule helpers", () => {
     expect(
       formatScheduleHuman("30 16 * * 1-5", null, "America/Los_Angeles", true),
     ).toContain("工作日（周一至五）16:30");
+    expect(
+      formatScheduleHuman(null, 180, null, true, {
+        kind: "calendar_upcoming",
+        connector_id: "google-calendar-mcp",
+        lead_mins: 15,
+      }),
+    ).toContain("会前 15 分钟提醒");
+    expect(
+      formatScheduleHuman(null, 300, null, false, {
+        kind: "mcp_poll",
+        connector_id: "google-gmail-mcp",
+        tool_name: "list_messages",
+      }),
+    ).toContain("MCP poll · list_messages");
+    expect(
+      formatScheduleHuman(null, null, null, true, {
+        kind: "webhook",
+        provider: "github",
+      }),
+    ).toContain("Webhook 回调触发 · github");
   });
 });

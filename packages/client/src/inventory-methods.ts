@@ -25,5 +25,12 @@ export const MCP_OAUTH_METHODS = {
   REVOKE: "mcp/oauth/revoke",
 } as const;
 
+export const MCP_OAUTH_EXTENDED_METHODS = {
+  DEVICE_POLL: "mcp/oauth/device/poll",
+  PROVIDER_LIST: "mcp/oauth/provider/list",
+  PROVIDER_SET: "mcp/oauth/provider/set",
+  PROVIDER_DELETE: "mcp/oauth/provider/delete",
+} as const;
+
 /** Request during negotiation; Core #2912 omits this from SessionOpened's response. */
 export const MCP_CONNECTOR_MANAGE_V1 = "mcp.connector.manage.v1";

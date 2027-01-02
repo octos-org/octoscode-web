@@ -1,6 +1,7 @@
 import type {
   McpConnectorMutation,
   McpConnectorRuntime,
+  McpOAuthDevicePollResult,
   McpOAuthStart,
 } from "@octos-org/octospace-client/inventory";
 import {
@@ -55,6 +56,15 @@ export type ConnectorOAuthState =
       /** The browser refused to open the sign-in window. */
       windowBlocked: boolean;
     }
+  | {
+      kind: "device_waiting";
+      flowId: string;
+      userCode: string;
+      verificationUri: string;
+      verificationUriComplete?: string;
+      pollIntervalSecs: number;
+      windowBlocked: boolean;
+    }
   | { kind: "completing" }
   | { kind: "authorized"; takesEffect: OAuthTakesEffect }
   | { kind: "revoking" }
@@ -72,6 +82,7 @@ export interface OAuthCommands {
     flowId: string,
     callbackUrl: string,
   ): Promise<McpConnectorMutation>;
+  pollDeviceOAuth?(flowId: string): Promise<McpOAuthDevicePollResult>;
   cancelOAuth(flowId: string): Promise<void>;
   revokeOAuth(connectorId: string): Promise<McpConnectorMutation>;
 }
@@ -104,7 +115,10 @@ export function setOAuthChannelForTests(
   openChannel = factory;
   channel?.close();
   channel = null;
-  for (const flow of pending) if (flow.timer) clearTimeout(flow.timer);
+  for (const flow of pending) {
+    if (flow.timer) clearTimeout(flow.timer);
+    if (flow.pollTimer) clearTimeout(flow.pollTimer);
+  }
   pending.clear();
 }
 
@@ -181,6 +195,7 @@ interface Pending {
   commands: OAuthCommands;
   window: SignInWindow | null;
   timer: ReturnType<typeof setTimeout> | null;
+  pollTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const scopes = new WeakMap<object, Map<string, Scope>>();
@@ -322,9 +337,63 @@ function applyMutation(
 function finish(flow: Pending) {
   pending.delete(flow);
   if (flow.timer) clearTimeout(flow.timer);
+  if (flow.pollTimer) clearTimeout(flow.pollTimer);
   if (!pending.size && channel) {
     channel.close();
     channel = null;
+  }
+}
+
+function scheduleDevicePoll(flow: Pending, intervalSecs: number) {
+  const delayMs = Math.max(2, intervalSecs) * 1000;
+  flow.pollTimer = setTimeout(() => {
+    void pollDeviceOnce(flow, intervalSecs);
+  }, delayMs);
+}
+
+async function pollDeviceOnce(flow: Pending, fallbackIntervalSecs: number) {
+  if (!pending.has(flow)) return;
+  const { connection, profileId, connectorId } = flow;
+  if (!flow.commands.pollDeviceOAuth) {
+    finish(flow);
+    set(connection, profileId, connectorId, {
+      kind: "failed",
+      reason: "other",
+      detail: "Server does not advertise device OAuth polling.",
+    });
+    return;
+  }
+  try {
+    const result = await flow.commands.pollDeviceOAuth(flow.flowId);
+    if (!pending.has(flow)) return;
+    if (result.completed) {
+      finish(flow);
+      if (result.mutation) applyMutation(flow, result.mutation);
+      set(
+        connection,
+        profileId,
+        connectorId,
+        {
+          kind: "authorized",
+          takesEffect: takesEffect(result.mutation?.runtime),
+        },
+        true,
+      );
+      return;
+    }
+    scheduleDevicePoll(
+      flow,
+      Math.max(2, result.pollIntervalSecs ?? fallbackIntervalSecs),
+    );
+  } catch (reason) {
+    if (!pending.has(flow)) return;
+    finish(flow);
+    const message = String((reason as Error)?.message ?? reason).slice(0, 512);
+    set(connection, profileId, connectorId, {
+      kind: "failed",
+      reason: oauthFailure(message),
+      detail: message,
+    });
   }
 }
 
@@ -462,10 +531,16 @@ export async function startConnectorOAuth(
     });
     return;
   }
-  const manual = started.completion !== "web_origin";
+  const isDeviceCode = started.completion === "device_code";
+  const manual = !isDeviceCode && started.completion !== "web_origin";
+  const targetUrl = isDeviceCode
+    ? (started.verificationUriComplete ??
+      started.verificationUri ??
+      started.authorizationUrl)
+    : started.authorizationUrl;
   let windowBlocked = true;
   if (options.window && !options.window.closed) {
-    options.window.location.replace(started.authorizationUrl);
+    options.window.location.replace(targetUrl);
     windowBlocked = false;
   }
   const flow: Pending = {
@@ -473,10 +548,11 @@ export async function startConnectorOAuth(
     profileId,
     connectorId,
     flowId: started.flowId,
-    state: signInState(started.authorizationUrl),
+    state: isDeviceCode ? null : signInState(started.authorizationUrl),
     commands,
     window: options.window,
     timer: null,
+    pollTimer: null,
   };
   const expiresAt = Date.parse(started.expiresAt ?? "");
   if (Number.isFinite(expiresAt)) {
@@ -504,6 +580,22 @@ export async function startConnectorOAuth(
     );
   }
   pending.add(flow);
+  if (isDeviceCode) {
+    const pollIntervalSecs = Math.max(2, started.pollIntervalSecs ?? 5);
+    set(connection, profileId, connectorId, {
+      kind: "device_waiting",
+      flowId: started.flowId,
+      userCode: started.userCode ?? "",
+      verificationUri: started.verificationUri ?? started.authorizationUrl,
+      ...(started.verificationUriComplete
+        ? { verificationUriComplete: started.verificationUriComplete }
+        : {}),
+      pollIntervalSecs,
+      windowBlocked,
+    });
+    scheduleDevicePoll(flow, pollIntervalSecs);
+    return;
+  }
   if (!manual) listen(origin);
   set(connection, profileId, connectorId, {
     kind: "waiting",

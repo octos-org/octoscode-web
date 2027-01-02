@@ -5,6 +5,8 @@ import {
   type OctosUiClient,
   type UiProtocolCapabilities,
 } from "@octos-org/octospace-client/protocol";
+import type { Goal } from "@octos-org/octospace-client/goals";
+import type { ImChannelView } from "@octos-org/octospace-client/im-channels";
 import type { RuntimeMcpServer } from "@octos-org/octospace-client/inventory";
 import type { InstalledSkill } from "@octos-org/octospace-client/skills";
 import {
@@ -25,7 +27,8 @@ import {
   TrashIcon,
 } from "../../ui/Icon.tsx";
 import { errorMessage } from "../../shared/errors.ts";
-import { useUiText } from "../preferences/ui-text.tsx";
+import { useUiLanguage, useUiText } from "../preferences/ui-text.tsx";
+import { OctoAppsGallery } from "../octo-apps/OctoAppsGallery.tsx";
 import { useOutsideDismiss } from "../product-controls/SessionControlBar.tsx";
 import {
   loadDiscovery,
@@ -52,6 +55,7 @@ const ImChannelsSection = lazy(() =>
 
 const groups = {
   connector: "Plugins",
+  apps: "Apps",
   skill: "Skills",
   im: "IM Channels",
 } as const;
@@ -78,6 +82,7 @@ interface DiscoveryProps {
   onSkillSource: () => void;
   onConnectorSource: () => void;
   onManage: (group: ManageGroup) => void;
+  onOpenGoals?: () => void;
   onBack: () => void;
   refresh: boolean;
 }
@@ -114,16 +119,21 @@ export function DiscoveryPage({
   onSkillSource,
   onConnectorSource,
   onManage,
+  onOpenGoals,
   onBack,
   refresh,
 }: DiscoveryProps) {
   const t = useUiText();
+  const language = useUiLanguage();
+  const zh = language === "zh";
   const [entries, setEntries] = useState<DiscoveryEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [inventoryAttempt, setInventoryAttempt] = useState(0);
   const [registryAttempt, setRegistryAttempt] = useState(0);
   const [skills, setSkills] = useState<InstalledSkill[]>([]);
   const [servers, setServers] = useState<RuntimeMcpServer[]>([]);
+  const [appGoals, setAppGoals] = useState<Goal[]>([]);
+  const [appChannels, setAppChannels] = useState<ImChannelView[]>([]);
   const [loading, setLoading] = useState(false);
   const [inventoryErrors, setInventoryErrors] = useState<Group[]>([]);
   const [query, setQuery] = useState("");
@@ -543,8 +553,34 @@ export function DiscoveryPage({
             !entryInstallStatus(entry).installed &&
             matches(entry.name, entry.repo, entry.description, ...entry.skills),
         ) ?? []);
+  useEffect(() => {
+    if (group !== "apps" || !client) return;
+    let cancelled = false;
+    void Promise.all([
+      client
+        .goalCommands()
+        .then((api) => api.list())
+        .catch(() => [] as Goal[]),
+      client
+        .imChannelCommands()
+        .then((api) => api.list())
+        .catch(() => [] as ImChannelView[]),
+    ]).then(([loadedGoals, loadedChannels]) => {
+      if (cancelled) return;
+      setAppGoals(loadedGoals);
+      setAppChannels(loadedChannels);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [group, client, inventoryAttempt]);
+
   const searchLabel =
-    group === "skill" ? t("Search skills") : t("Search plugins");
+    group === "skill"
+      ? t("Search skills")
+      : group === "apps"
+        ? t("Search apps")
+        : t("Search plugins");
   const canView = group === "skill" ? canViewSkills : canViewConnectors;
   const switchGroup = (next: Group) => {
     setGroup(next);
@@ -763,7 +799,7 @@ export function DiscoveryPage({
             )}
         </header>
         <div className={styles.toolbar}>
-          {(["connector", "skill", "im"] as const).map((kind) => (
+          {(["connector", "apps", "skill", "im"] as const).map((kind) => (
             <button
               key={kind}
               type="button"
@@ -773,7 +809,7 @@ export function DiscoveryPage({
               {t(groups[kind])}
             </button>
           ))}
-          {group !== "im" && sessionId && canView && (
+          {group !== "im" && group !== "apps" && sessionId && canView && (
             <button
               className={styles.manage}
               type="button"
@@ -783,7 +819,7 @@ export function DiscoveryPage({
               <ArrowLeftIcon className={styles.diagonal} size={14} />
             </button>
           )}
-          {group !== "im" && (
+          {group !== "im" && group !== "apps" && (
             <div ref={filterRoot} className={styles.menuRoot}>
               <button
                 className={styles.filter}
@@ -831,6 +867,41 @@ export function DiscoveryPage({
               {...(workspaceRoot ? { workspaceRoot } : {})}
             />
           </Suspense>
+        ) : group === "apps" ? (
+          <section className={styles.group}>
+            <div className={styles.groupHead}>
+              <h3>{t("Octo Apps")}</h3>
+              <p className={styles.groupSub}>
+                {t(
+                  "Ready-to-use proactive assistants powered by your plugins and IM channels.",
+                )}
+              </p>
+            </div>
+            <OctoAppsGallery
+              goalCommands={client ? client.goalCommands() : null}
+              goals={appGoals}
+              connectors={servers.map((s) => ({
+                id: s.id,
+                name: s.displayName?.trim() || s.id,
+                status: s.status,
+                enabled: s.enabled,
+                tools: s.tools,
+              }))}
+              channels={appChannels}
+              workspaceRoot={workspaceRoot ?? null}
+              zh={zh}
+              searchQuery={query}
+              onEnabled={(created) =>
+                setAppGoals((prev) => [
+                  created,
+                  ...prev.filter((g) => g.id !== created.id),
+                ])
+              }
+              onOpenConnectors={() => onManage("connector")}
+              onOpenImSettings={() => switchGroup("im")}
+              {...(onOpenGoals ? { onOpenGoals } : {})}
+            />
+          </section>
         ) : (
           <>
             {visibleServers.length > 0 && (
