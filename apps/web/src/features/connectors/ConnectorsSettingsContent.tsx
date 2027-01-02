@@ -1620,6 +1620,8 @@ export function ConnectorsSettingsContent({
                         connectorId={server.id}
                         connectorName={name}
                         connectorUrl={server.url}
+                        oauthProvider={server.oauthProvider}
+                        oauthReadyMode={server.oauthReadyMode}
                         state={signIn}
                         needsSignIn={needsAuthorization}
                         isAuthorized={isOAuthAuthorized}
@@ -1847,6 +1849,7 @@ export function ConnectorsSettingsContent({
                       capabilities={capabilities}
                       connectorId={row.id}
                       connectorName={row.name}
+                      connectorUrl={row.url}
                       state={connectorOAuthState(client, profileId, row.id)}
                       needsSignIn={false}
                       isAuthorized={false}

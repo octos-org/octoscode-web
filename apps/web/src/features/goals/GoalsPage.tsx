@@ -3,6 +3,7 @@ import type {
   GoalCommands,
   GoalRun,
   GoalStatus,
+  GoalTrigger,
 } from "@octos-org/octospace-client/goals";
 import type {
   ImChannelCommands,
@@ -54,6 +55,12 @@ export interface GoalsNotificationClient {
   ): () => void;
 }
 
+interface McpConnectorChoice {
+  id: string;
+  name: string;
+  tools: string[];
+}
+
 export interface GoalsPageProps {
   commands: Promise<GoalCommands> | GoalCommands;
   imCommands?: Promise<ImChannelCommands> | ImChannelCommands | null;
@@ -86,6 +93,13 @@ interface LiveExecutionState {
   streamText: string;
 }
 
+type TriggerKindChoice =
+  | "calendar_upcoming"
+  | "mcp_poll"
+  | "im_event"
+  | "webhook"
+  | "run_at";
+
 interface EditorDraft {
   title: string;
   prompt: string;
@@ -97,6 +111,19 @@ interface EditorDraft {
   intervalUnit: "minutes" | "hours";
   customCron: string;
   timezone: string;
+  triggerKind: TriggerKindChoice;
+  triggerConnectorId: string;
+  triggerToolName: string;
+  triggerArgsJson: string;
+  triggerMatchContains: string;
+  triggerLeadMins: number;
+  triggerPollMins: number;
+  triggerImChannelId: string;
+  triggerImOnMention: boolean;
+  triggerImKeywords: string;
+  triggerWebhookProvider: string;
+  triggerWebhookEvents: string;
+  triggerRunAtLocal: string;
   deliverToIm: boolean;
   deliveryChannelId: string;
   deliveryChatId: string;
@@ -197,7 +224,25 @@ function extractToolDetail(args: unknown): string {
 }
 
 function hasGoalAttention(goal: Goal): boolean {
-  return goal.status === "failed" || goal.lastDeliveryStatus === "failed";
+  return (
+    goal.status === "waiting_approval" ||
+    goal.status === "failed" ||
+    goal.lastDeliveryStatus === "failed"
+  );
+}
+
+function isDeliveredStatus(status: string | null | undefined): boolean {
+  return status === "delivered" || status === "sent";
+}
+
+function toDatetimeLocalValue(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const mo = pad2(d.getMonth() + 1);
+  const day = pad2(d.getDate());
+  const h = pad2(d.getHours());
+  const mi = pad2(d.getMinutes());
+  return `${y}-${mo}-${day}T${h}:${mi}`;
 }
 
 function convertUtcTimeToTimezone(timeHm: string, targetTz: string): string {
@@ -250,6 +295,19 @@ function defaultEditorDraft(
     intervalUnit: "hours",
     customCron: "0 9 * * *",
     timezone: defaultTz,
+    triggerKind: "calendar_upcoming",
+    triggerConnectorId: "",
+    triggerToolName: "",
+    triggerArgsJson: "{}",
+    triggerMatchContains: "",
+    triggerLeadMins: 15,
+    triggerPollMins: 5,
+    triggerImChannelId: preferredChannel?.id ?? "",
+    triggerImOnMention: true,
+    triggerImKeywords: "",
+    triggerWebhookProvider: "generic",
+    triggerWebhookEvents: "",
+    triggerRunAtLocal: toDatetimeLocalValue(Date.now() + 3600_000),
     deliverToIm: preferredChannel !== null,
     deliveryChannelId: preferredChannel?.id ?? "",
     deliveryChatId: preferredChannel?.recent_chats?.[0]?.chat_id ?? "",
@@ -258,7 +316,8 @@ function defaultEditorDraft(
 }
 
 function draftFromGoal(goal: Goal, defaultTz: string): EditorDraft {
-  const isRecurring = Boolean(goal.cronExpr || goal.intervalSecs);
+  const hasTrigger = Boolean(goal.trigger);
+  const isRecurring = !hasTrigger && Boolean(goal.cronExpr || goal.intervalSecs);
   let frequency: RecurringFrequency = "daily";
   let time = "09:00";
   let weekdays: number[] = [1, 3, 5];
@@ -272,7 +331,7 @@ function draftFromGoal(goal: Goal, defaultTz: string): EditorDraft {
     time = parsed.time;
     weekdays = parsed.weekdays;
     customCron = goal.cronExpr;
-  } else if (goal.intervalSecs) {
+  } else if (goal.intervalSecs && !hasTrigger) {
     frequency = "interval";
     if (goal.intervalSecs >= 3600 && goal.intervalSecs % 3600 === 0) {
       intervalValue = goal.intervalSecs / 3600;
@@ -283,10 +342,53 @@ function draftFromGoal(goal: Goal, defaultTz: string): EditorDraft {
     }
   }
 
+  const tr = goal.trigger;
+  const triggerKind: TriggerKindChoice = tr ? tr.kind : "calendar_upcoming";
+  const triggerConnectorId =
+    tr && (tr.kind === "mcp_poll" || tr.kind === "calendar_upcoming")
+      ? tr.connector_id
+      : "";
+  const triggerToolName =
+    tr && tr.kind === "mcp_poll"
+      ? tr.tool_name
+      : tr && tr.kind === "calendar_upcoming"
+        ? (tr.tool_name ?? "")
+        : "";
+  const triggerArgsJson =
+    tr && tr.kind === "mcp_poll" && tr.arguments
+      ? JSON.stringify(tr.arguments, null, 2)
+      : "{}";
+  const triggerMatchContains =
+    tr && tr.kind === "mcp_poll" ? (tr.match_contains ?? "") : "";
+  const triggerLeadMins =
+    tr && tr.kind === "calendar_upcoming" ? (tr.lead_mins ?? 15) : 15;
+  const triggerPollMins =
+    hasTrigger && goal.intervalSecs
+      ? Math.max(1, Math.round(goal.intervalSecs / 60))
+      : triggerKind === "calendar_upcoming"
+        ? 3
+        : 5;
+  const triggerImChannelId =
+    tr && tr.kind === "im_event"
+      ? tr.channel_id
+      : (goal.deliveryChannelId ?? "");
+  const triggerImOnMention =
+    tr && tr.kind === "im_event" ? Boolean(tr.on_mention) : true;
+  const triggerImKeywords =
+    tr && tr.kind === "im_event" ? (tr.keywords ?? []).join(", ") : "";
+  const triggerWebhookProvider =
+    tr && tr.kind === "webhook" ? (tr.provider ?? "generic") : "generic";
+  const triggerWebhookEvents =
+    tr && tr.kind === "webhook" ? (tr.event_filter ?? []).join(", ") : "";
+  const triggerRunAtLocal =
+    tr && tr.kind === "run_at"
+      ? toDatetimeLocalValue(tr.at_ms)
+      : toDatetimeLocalValue(Date.now() + 3600_000);
+
   return {
     title: goal.title,
     prompt: goal.prompt,
-    taskKind: isRecurring ? "recurring" : "until-done",
+    taskKind: hasTrigger ? "trigger" : isRecurring ? "recurring" : "until-done",
     frequency,
     time,
     weekdays,
@@ -294,10 +396,23 @@ function draftFromGoal(goal: Goal, defaultTz: string): EditorDraft {
     intervalUnit,
     customCron,
     timezone: goal.timezone ?? (goal.cronExpr ? "UTC" : defaultTz),
+    triggerKind,
+    triggerConnectorId,
+    triggerToolName,
+    triggerArgsJson,
+    triggerMatchContains,
+    triggerLeadMins,
+    triggerPollMins,
+    triggerImChannelId,
+    triggerImOnMention,
+    triggerImKeywords,
+    triggerWebhookProvider,
+    triggerWebhookEvents,
+    triggerRunAtLocal,
     deliverToIm: Boolean(goal.deliveryChannelId),
     deliveryChannelId: goal.deliveryChannelId ?? "",
     deliveryChatId: goal.deliveryChatId ?? "",
-    maxTurns: goal.maxTurns || (isRecurring ? 365 : 6),
+    maxTurns: goal.maxTurns || (isRecurring || hasTrigger ? 365 : 6),
   };
 }
 
@@ -537,9 +652,18 @@ export function GoalsPage({
 
   const [goals, setGoals] = useState<Goal[]>([]);
   const [channels, setChannels] = useState<ImChannelView[]>([]);
+  const [mcpConnectors, setMcpConnectors] = useState<McpConnectorChoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [createdWebhook, setCreatedWebhook] = useState<{
+    title: string;
+    url: string;
+  } | null>(null);
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [resolvingApprovalId, setResolvingApprovalId] = useState<string | null>(
+    null,
+  );
 
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -653,12 +777,16 @@ export function GoalsPage({
             ? Promise.resolve(imCommands).catch(() => null)
             : Promise.resolve(null),
         ]);
-        const [loadedGoals, loadedChannels] = await Promise.all([
+        const [loadedGoals, loadedChannels, loadedMcp] = await Promise.all([
           goalApi.list(),
           imApi ? imApi.list().catch(() => []) : Promise.resolve([]),
+          goalApi.listMcpConnectors
+            ? goalApi.listMcpConnectors().catch(() => [])
+            : Promise.resolve([]),
         ]);
         setGoals(loadedGoals);
         setChannels(loadedChannels);
+        setMcpConnectors(loadedMcp);
       } catch (err) {
         setError(
           err instanceof Error
@@ -726,17 +854,40 @@ export function GoalsPage({
     historyGoalIdRef.current = historyGoalId;
   }, [historyGoalId]);
 
-  // Subscribe to real-time OUP session notifications for live steps, streaming preview & completion
+  // Subscribe to real-time OUP session notifications for live steps, streaming preview, approvals & completion
   useEffect(() => {
     if (!client) return;
     return client.subscribeNotifications((event) => {
       const params = isRecord(event.params) ? event.params : null;
       if (!params) return;
+      if (event.method === "goal/updated") {
+        void loadAll(true);
+        const updatedGoalId = isRecord(params.goal)
+          ? typeof params.goal.id === "string"
+            ? params.goal.id
+            : null
+          : typeof params.goal_id === "string"
+            ? params.goal_id
+            : null;
+        if (updatedGoalId && historyGoalIdRef.current === updatedGoalId) {
+          void loadRunsForGoal(updatedGoalId, true);
+        }
+        return;
+      }
       const sessionId =
         typeof params.session_id === "string" ? params.session_id : null;
       if (!sessionId) return;
       const goalId = sessionToGoalRef.current.get(sessionId);
       if (!goalId) return;
+
+      if (
+        event.method === CORE_UI_METHODS.APPROVAL_REQUESTED ||
+        event.method === CORE_UI_METHODS.APPROVAL_DECIDED ||
+        event.method === CORE_UI_METHODS.APPROVAL_CANCELLED
+      ) {
+        void loadAll(true);
+        return;
+      }
 
       if (event.method === CORE_UI_METHODS.TURN_STARTED) {
         const turnId =
@@ -791,7 +942,10 @@ export function GoalsPage({
             : typeof params.tool_call_id === "string"
               ? params.tool_call_id
               : null;
-        const failed = params.ok === false || params.is_error === true;
+        const failed =
+          params.success === false ||
+          params.ok === false ||
+          params.is_error === true;
         setLiveRuns((prev) => {
           const cur = prev[goalId];
           if (!cur) return prev;
@@ -1027,11 +1181,17 @@ export function GoalsPage({
       if (historyGoalIdRef.current === goal.id) {
         void loadRunsForGoal(goal.id, false);
       }
-      if (updated.lastDeliveryStatus === "sent") {
+      if (isDeliveredStatus(updated.lastDeliveryStatus)) {
         showToast(
           zh
             ? `「${updated.title}」执行完成并已推送到 IM。`
             : `"${updated.title}" finished and delivered to IM.`,
+        );
+      } else if (updated.lastDeliveryStatus === "skipped") {
+        showToast(
+          zh
+            ? `「${updated.title}」巡检完成，暂无新变化（已静默跳过推送）。`
+            : `"${updated.title}" checked with no new updates (quietly skipped).`,
         );
       } else if (updated.lastDeliveryStatus === "failed") {
         showToast(
@@ -1070,6 +1230,39 @@ export function GoalsPage({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleResolveApproval = async (
+    goal: Goal,
+    decision: "allow_once" | "allow_session" | "deny",
+  ) => {
+    const approval = goal.pendingApproval;
+    if (!approval || resolvingApprovalId === approval.requestId) return;
+    setResolvingApprovalId(approval.requestId);
+    setError(null);
+    try {
+      const goalApi = await commands;
+      await goalApi.respondApproval(
+        goal.sessionId,
+        approval.requestId,
+        decision,
+        decision === "allow_session" ? approval.suggestedScope : null,
+      );
+      showToast(
+        decision === "deny"
+          ? zh
+            ? `已拒绝「${goal.title}」的敏感操作请求。`
+            : `Denied approval request for "${goal.title}".`
+          : zh
+            ? `已批准「${goal.title}」继续执行，后台任务将自动恢复。`
+            : `Approved "${goal.title}" — background execution resuming.`,
+      );
+      void loadAll(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setResolvingApprovalId(null);
     }
   };
 
@@ -1349,12 +1542,120 @@ export function GoalsPage({
                 (draft.intervalUnit === "hours" ? 3600 : 60),
             ),
           )
-        : null;
+        : draft.taskKind === "trigger" &&
+            (draft.triggerKind === "mcp_poll" ||
+              draft.triggerKind === "calendar_upcoming")
+          ? Math.max(60, Math.round((draft.triggerPollMins || 5) * 60))
+          : null;
     const cronExpr =
       draft.taskKind === "recurring" && draft.frequency !== "interval"
         ? computedCronExpr
         : null;
     const timezone = cronExpr ? draft.timezone || browserTz : null;
+
+    let trigger: GoalTrigger | null = null;
+    if (draft.taskKind === "trigger") {
+      if (draft.triggerKind === "calendar_upcoming") {
+        const connectorId = draft.triggerConnectorId.trim();
+        if (!connectorId) {
+          setEditorError(
+            zh
+              ? "请选择或填写日历 MCP 连接器 ID（例如 google-calendar-mcp）。"
+              : "Enter or select a Calendar MCP connector ID.",
+          );
+          return;
+        }
+        trigger = {
+          kind: "calendar_upcoming",
+          connector_id: connectorId,
+          lead_mins: Math.max(1, Math.min(180, draft.triggerLeadMins || 15)),
+        };
+      } else if (draft.triggerKind === "mcp_poll") {
+        const connectorId = draft.triggerConnectorId.trim();
+        const toolName = draft.triggerToolName.trim();
+        if (!connectorId || !toolName) {
+          setEditorError(
+            zh
+              ? "请填写 MCP 连接器 ID 与轮询工具名称。"
+              : "Enter both MCP connector ID and tool name.",
+          );
+          return;
+        }
+        let parsedArgs: Record<string, unknown> = {};
+        if (draft.triggerArgsJson.trim()) {
+          try {
+            const raw = JSON.parse(draft.triggerArgsJson) as unknown;
+            if (!isRecord(raw)) {
+              throw new Error(
+                zh ? "工具参数必须是 JSON 对象。" : "Arguments must be a JSON object.",
+              );
+            }
+            parsedArgs = raw;
+          } catch (err) {
+            setEditorError(
+              err instanceof Error
+                ? err.message
+                : zh
+                  ? "工具参数 JSON 格式无效。"
+                  : "Invalid JSON arguments.",
+            );
+            return;
+          }
+        }
+        trigger = {
+          kind: "mcp_poll",
+          connector_id: connectorId,
+          tool_name: toolName,
+          arguments: parsedArgs,
+          ...(draft.triggerMatchContains.trim()
+            ? { match_contains: draft.triggerMatchContains.trim() }
+            : {}),
+        };
+      } else if (draft.triggerKind === "im_event") {
+        const channelId = draft.triggerImChannelId.trim();
+        if (!channelId) {
+          setEditorError(
+            zh
+              ? "请选择要监听的 IM 通道。"
+              : "Select an IM channel to watch.",
+          );
+          return;
+        }
+        const keywords = draft.triggerImKeywords
+          .split(/[,，\n]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        trigger = {
+          kind: "im_event",
+          channel_id: channelId,
+          on_mention: draft.triggerImOnMention,
+          keywords,
+        };
+      } else if (draft.triggerKind === "webhook") {
+        const events = draft.triggerWebhookEvents
+          .split(/[,，\n]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        trigger = {
+          kind: "webhook",
+          ...(draft.triggerWebhookProvider.trim() &&
+          draft.triggerWebhookProvider !== "generic"
+            ? { provider: draft.triggerWebhookProvider.trim() }
+            : {}),
+          event_filter: events,
+        };
+      } else if (draft.triggerKind === "run_at") {
+        const atMs = Date.parse(draft.triggerRunAtLocal);
+        if (!Number.isFinite(atMs)) {
+          setEditorError(
+            zh ? "请选择有效的触发时间。" : "Pick a valid trigger date/time.",
+          );
+          return;
+        }
+        trigger = { kind: "run_at", at_ms: atMs };
+      }
+    }
+
     const deliveryChannelId = draft.deliverToIm
       ? draft.deliveryChannelId
       : null;
@@ -1367,7 +1668,7 @@ export function GoalsPage({
       Math.min(
         10000,
         Math.round(
-          draft.maxTurns || (draft.taskKind === "recurring" ? 365 : 6),
+          draft.maxTurns || (draft.taskKind === "until-done" ? 6 : 365),
         ),
       ),
     );
@@ -1384,10 +1685,17 @@ export function GoalsPage({
           intervalSecs,
           cronExpr,
           timezone,
+          trigger,
           deliveryChannelId,
           deliveryChatId,
         });
         replaceGoal(updated);
+        if (updated.webhookPath) {
+          setCreatedWebhook({
+            title: updated.title,
+            url: `${window.location.origin}${updated.webhookPath}`,
+          });
+        }
         showToast(
           zh ? `已保存「${updated.title}」。` : `Saved "${updated.title}".`,
         );
@@ -1400,10 +1708,17 @@ export function GoalsPage({
           ...(intervalSecs ? { intervalSecs } : {}),
           ...(cronExpr ? { cronExpr } : {}),
           ...(timezone ? { timezone } : {}),
+          ...(trigger ? { trigger } : {}),
           ...(deliveryChannelId ? { deliveryChannelId } : {}),
           ...(deliveryChatId ? { deliveryChatId } : {}),
         });
         replaceGoal(created);
+        if (created.webhookPath) {
+          setCreatedWebhook({
+            title: created.title,
+            url: `${window.location.origin}${created.webhookPath}`,
+          });
+        }
         onCreated?.();
         showToast(
           zh
@@ -1550,6 +1865,48 @@ export function GoalsPage({
               >
                 {zh ? "知道了" : "Dismiss"}
               </button>
+            </div>
+          ) : null}
+
+          {createdWebhook ? (
+            <div className={styles.webhookBanner} role="status" data-webhook-banner>
+              <div className={styles.approvalHead}>
+                <strong>
+                  {zh
+                    ? `Webhook 地址已生成（${createdWebhook.title}）— 仅显示这一次，请及时复制保存`
+                    : `Webhook URL generated (${createdWebhook.title}) — shown once, copy now`}
+                </strong>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+                  onClick={() => setCreatedWebhook(null)}
+                >
+                  {zh ? "关闭" : "Dismiss"}
+                </button>
+              </div>
+              <div className={styles.webhookRow}>
+                <code className={styles.webhookCode}>{createdWebhook.url}</code>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnSm} ${styles.btnTinted}`}
+                  onClick={() => {
+                    void navigator.clipboard
+                      ?.writeText(createdWebhook.url)
+                      .then(() => {
+                        setCopiedWebhook(true);
+                        setTimeout(() => setCopiedWebhook(false), 1800);
+                      });
+                  }}
+                >
+                  {copiedWebhook
+                    ? zh
+                      ? "已复制"
+                      : "Copied"
+                    : zh
+                      ? "复制地址"
+                      : "Copy URL"}
+                </button>
+              </div>
             </div>
           ) : null}
 
@@ -1917,7 +2274,10 @@ export function GoalsPage({
                 const isRunning = Boolean(live);
                 const isBusy = busyGoalIds.has(goal.id);
                 const deliveryFailed = goal.lastDeliveryStatus === "failed";
-                const deliveryOk = goal.lastDeliveryStatus === "sent";
+                const deliveryOk = isDeliveredStatus(goal.lastDeliveryStatus);
+                const isWaitingApproval =
+                  goal.status === "waiting_approval" ||
+                  goal.pendingApproval !== null;
                 const channel = goal.deliveryChannelId
                   ? (channelById.get(goal.deliveryChannelId) ?? null)
                   : null;
@@ -1932,7 +2292,11 @@ export function GoalsPage({
                 let pillClass = styles.pillPaused;
                 let pillDot = styles.dotMuted;
                 let pillText = zh ? "已暂停" : "Paused";
-                if (isRunning) {
+                if (isWaitingApproval) {
+                  pillClass = styles.pillWarn;
+                  pillDot = `${styles.dotAmber} ${styles.dotPulse}`;
+                  pillText = zh ? "待审批" : "Awaiting approval";
+                } else if (isRunning) {
                   pillClass = styles.pillRunning;
                   pillDot = `${styles.dotBlue} ${styles.dotPulse}`;
                   pillText = zh
@@ -1958,10 +2322,10 @@ export function GoalsPage({
 
                 const cardClass = [
                   styles.card,
-                  isRunning
-                    ? styles.cardRunning
-                    : deliveryFailed
-                      ? styles.cardWarn
+                  isWaitingApproval || deliveryFailed
+                    ? styles.cardWarn
+                    : isRunning
+                      ? styles.cardRunning
                       : goal.status === "paused"
                         ? styles.cardPaused
                         : "",
@@ -1984,6 +2348,11 @@ export function GoalsPage({
                             <span className={`${styles.dot} ${pillDot}`} />
                             <span>{pillText}</span>
                           </span>
+                          {goal.trigger ? (
+                            <span className={styles.triggerPill}>
+                              {zh ? "事件驱动" : "Event"}
+                            </span>
+                          ) : null}
                           {goal.cronExpr && !goal.timezone ? (
                             <span
                               className={`${styles.statusPill} ${styles.pillWarn}`}
@@ -2029,9 +2398,24 @@ export function GoalsPage({
                                 goal.intervalSecs,
                                 goal.timezone,
                                 zh,
+                                goal.trigger,
                               )}
                             </span>
                           </span>
+
+                          {goal.lastCheckedAt && goal.trigger ? (
+                            <span className={styles.metaItem}>
+                              {zh ? "上次检查：" : "Checked: "}
+                              <span className={styles.mono}>
+                                {formatLocalDateTime(
+                                  new Date(goal.lastCheckedAt),
+                                  goal.timezone,
+                                  zh,
+                                  nowDate,
+                                )}
+                              </span>
+                            </span>
+                          ) : null}
 
                           {nextRun ? (
                             <span className={styles.metaItem}>
@@ -2115,6 +2499,85 @@ export function GoalsPage({
                         <span className={styles.switchThumb} />
                       </button>
                     </div>
+
+                    {/* Inline Approval Strip when waiting for user confirmation */}
+                    {goal.pendingApproval ? (
+                      <div
+                        className={styles.approvalStrip}
+                        data-goal-approval={goal.pendingApproval.requestId}
+                      >
+                        <div className={styles.approvalHead}>
+                          <span className={styles.approvalTitle}>
+                            <span>
+                              {zh
+                                ? "需要审批后继续执行"
+                                : "Approval required to continue"}
+                            </span>
+                            <span className={styles.approvalToolBadge}>
+                              {goal.pendingApproval.toolName}
+                            </span>
+                          </span>
+                        </div>
+                        <p className={styles.approvalSummary}>
+                          {goal.pendingApproval.summary}
+                        </p>
+                        <div className={styles.approvalFooter}>
+                          <span className={styles.approvalHint}>
+                            {goal.deliveryChannelId
+                              ? zh
+                                ? "已同步推送审批卡片到 IM，在此或手机端审批均可生效"
+                                : "Synced with IM approval card — respond here or in IM"
+                              : zh
+                                ? "批准后后台任务将自动继续"
+                                : "Background execution resumes immediately once approved"}
+                          </span>
+                          <div className={styles.actionGroup}>
+                            <button
+                              type="button"
+                              className={`${styles.btn} ${styles.btnSm} ${styles.btnPrimary}`}
+                              disabled={
+                                resolvingApprovalId ===
+                                goal.pendingApproval.requestId
+                              }
+                              onClick={() =>
+                                void handleResolveApproval(goal, "allow_once")
+                              }
+                            >
+                              {zh ? "允许一次" : "Allow once"}
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.btn} ${styles.btnSm}`}
+                              disabled={
+                                resolvingApprovalId ===
+                                goal.pendingApproval.requestId
+                              }
+                              onClick={() =>
+                                void handleResolveApproval(
+                                  goal,
+                                  "allow_session",
+                                )
+                              }
+                            >
+                              {zh ? "本会话允许" : "Allow session"}
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.btn} ${styles.btnSm} ${styles.btnErrorSoft}`}
+                              disabled={
+                                resolvingApprovalId ===
+                                goal.pendingApproval.requestId
+                              }
+                              onClick={() =>
+                                void handleResolveApproval(goal, "deny")
+                              }
+                            >
+                              {zh ? "拒绝" : "Deny"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
 
                     {/* Live Progress Strip when running */}
                     {isRunning && live ? (
@@ -2549,7 +3012,7 @@ export function GoalsPage({
                 />
               </label>
 
-              {/* Execution Kind: Recurring vs Until-Done */}
+              {/* Execution Kind: Recurring vs Event Trigger vs Until-Done */}
               <div className={styles.field}>
                 <span className={styles.fieldLabel}>
                   <span>{zh ? "运行方式" : "Execution mode"}</span>
@@ -2576,8 +3039,35 @@ export function GoalsPage({
                       </span>
                       <span className={styles.modeCardSub}>
                         {zh
-                          ? "按每天 / 每周 / 间隔持续触发"
-                          : "Daily, weekly, or fixed interval"}
+                          ? "按每天 / 每周 / 间隔触发"
+                          : "Daily, weekly, or interval"}
+                      </span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    data-mode-trigger
+                    className={`${styles.modeCard} ${
+                      draft.taskKind === "trigger"
+                        ? styles.modeCardActive
+                        : ""
+                    }`}
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        taskKind: "trigger",
+                        maxTurns: prev.maxTurns < 10 ? 365 : prev.maxTurns,
+                      }))
+                    }
+                  >
+                    <div>
+                      <span className={styles.modeCardTitle}>
+                        {zh ? "事件驱动" : "Event trigger"}
+                      </span>
+                      <span className={styles.modeCardSub}>
+                        {zh
+                          ? "邮件 / 日历 / IM / Webhook"
+                          : "Mail, Calendar, IM, Webhook"}
                       </span>
                     </div>
                   </button>
@@ -2602,13 +3092,500 @@ export function GoalsPage({
                       </span>
                       <span className={styles.modeCardSub}>
                         {zh
-                          ? "多轮自动推进，完成后自动结束"
-                          : "Multi-turn goal that stops on completion"}
+                          ? "多轮自动推进直到完成"
+                          : "Stops automatically when done"}
                       </span>
                     </div>
                   </button>
                 </div>
               </div>
+
+              {/* Event-Driven Proactive Trigger Builder */}
+              {draft.taskKind === "trigger" ? (
+                <div className={styles.triggerPanel} data-trigger-panel>
+                  <div className={styles.quickChipRow}>
+                    {(
+                      [
+                        {
+                          id: "calendar",
+                          label: zh ? "日历会前 15 分钟" : "Calendar -15m",
+                          apply: (prev: EditorDraft): EditorDraft => {
+                            const cal = mcpConnectors.find((c) =>
+                              /calendar/i.test(`${c.id} ${c.name}`),
+                            );
+                            return {
+                              ...prev,
+                              title:
+                                prev.title ||
+                                (zh ? "会前 15 分钟简报" : "Pre-meeting brief"),
+                              prompt:
+                                prev.prompt ||
+                                (zh
+                                  ? "为即将开始的会议整理 1 分钟会前简报：参会人背景、上次相关沟通要点与 3 条待确认事项。如无需提醒请仅回复 GOAL_NO_NOTIFY。"
+                                  : "Prepare a 1-minute pre-meeting briefing with attendee context, relevant notes, and 3 agenda items. Reply GOAL_NO_NOTIFY if nothing actionable."),
+                              triggerKind: "calendar_upcoming",
+                              triggerConnectorId:
+                                cal?.id ?? "google-calendar-mcp",
+                              triggerLeadMins: 15,
+                              triggerPollMins: 3,
+                            };
+                          },
+                        },
+                        {
+                          id: "gmail",
+                          label: zh ? "Gmail 重要新邮件" : "Gmail watcher",
+                          apply: (prev: EditorDraft): EditorDraft => {
+                            const gmail = mcpConnectors.find((c) =>
+                              /gmail|mail/i.test(`${c.id} ${c.name}`),
+                            );
+                            return {
+                              ...prev,
+                              title:
+                                prev.title ||
+                                (zh ? "重要新邮件提醒" : "Important Gmail alert"),
+                              prompt:
+                                prev.prompt ||
+                                (zh
+                                  ? "阅读新收到的未读邮件，仅当涉及紧急事项、重要客户或需要我回复时整理摘要并给出回复草稿；普通广告或通知直接回复 GOAL_NO_NOTIFY 静默跳过。"
+                                  : "Inspect new unread emails; summarize only urgent or actionable messages with a reply draft. Reply GOAL_NO_NOTIFY for newsletters or noise."),
+                              triggerKind: "mcp_poll",
+                              triggerConnectorId:
+                                gmail?.id ?? "google-gmail-mcp",
+                              triggerToolName:
+                                gmail?.tools.find((t) =>
+                                  /list|search/i.test(t),
+                                ) ?? "list_messages",
+                              triggerArgsJson: JSON.stringify(
+                                { q: "is:unread -category:promotions" },
+                                null,
+                                2,
+                              ),
+                              triggerPollMins: 5,
+                            };
+                          },
+                        },
+                        {
+                          id: "github",
+                          label: zh ? "GitHub 动态监控" : "GitHub monitor",
+                          apply: (prev: EditorDraft): EditorDraft => {
+                            const gh = mcpConnectors.find((c) =>
+                              /github/i.test(`${c.id} ${c.name}`),
+                            );
+                            return {
+                              ...prev,
+                              title:
+                                prev.title ||
+                                (zh ? "GitHub PR / CI 监控" : "GitHub PR/CI watcher"),
+                              prompt:
+                                prev.prompt ||
+                                (zh
+                                  ? "分析最新变更的 GitHub PR、Issue 或失败的 CI，给出核心原因与修复建议；无重要变化回复 GOAL_NO_NOTIFY。"
+                                  : "Inspect newly updated GitHub PRs, issues, or failing checks and suggest next actions. Reply GOAL_NO_NOTIFY if nothing requires attention."),
+                              triggerKind: "mcp_poll",
+                              triggerConnectorId: gh?.id ?? "github-mcp",
+                              triggerToolName:
+                                gh?.tools.find((t) =>
+                                  /notification|pull|issue/i.test(t),
+                                ) ?? "list_notifications",
+                              triggerArgsJson: "{}",
+                              triggerPollMins: 5,
+                            };
+                          },
+                        },
+                        {
+                          id: "im",
+                          label: zh ? "IM @/关键词监听" : "IM watcher",
+                          apply: (prev: EditorDraft): EditorDraft => ({
+                            ...prev,
+                            title:
+                              prev.title ||
+                              (zh ? "IM 群聊紧急关键词监听" : "IM urgent keyword watcher"),
+                            prompt:
+                              prev.prompt ||
+                              (zh
+                                ? "针对触发本次监听的群聊消息，先核实相关背景并给出精炼处理建议。若误触发请回复 GOAL_NO_NOTIFY。"
+                                : "Analyze the triggering IM message, gather context, and propose a concise response. Reply GOAL_NO_NOTIFY on false positives."),
+                            triggerKind: "im_event",
+                            triggerImChannelId:
+                              prev.triggerImChannelId ||
+                              channels[0]?.id ||
+                              "",
+                            triggerImOnMention: true,
+                            triggerImKeywords: zh
+                              ? "紧急, 线上故障, 报警"
+                              : "urgent, outage, alert",
+                          }),
+                        },
+                        {
+                          id: "webhook",
+                          label: zh ? "Webhook 回调" : "Webhook",
+                          apply: (prev: EditorDraft): EditorDraft => ({
+                            ...prev,
+                            title:
+                              prev.title ||
+                              (zh ? "Webhook 自动响应" : "Webhook responder"),
+                            prompt:
+                              prev.prompt ||
+                              (zh
+                                ? "解析收到的 Webhook 事件载荷，提炼关键变化并汇报处理建议；无需通知时回复 GOAL_NO_NOTIFY。"
+                                : "Parse the incoming webhook event payload, highlight key changes, and report next steps. Reply GOAL_NO_NOTIFY if quiet."),
+                            triggerKind: "webhook",
+                            triggerWebhookProvider: "github",
+                            triggerWebhookEvents: "pull_request, workflow_run",
+                          }),
+                        },
+                      ] as const
+                    ).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={styles.quickTplChip}
+                        onClick={() => setDraft((prev) => preset.apply(prev))}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className={styles.seg5} role="group">
+                    {(
+                      [
+                        ["calendar_upcoming", zh ? "日历会前" : "Calendar"],
+                        ["mcp_poll", zh ? "MCP 轮询" : "MCP Poll"],
+                        ["im_event", zh ? "IM 监听" : "IM Event"],
+                        ["webhook", "Webhook"],
+                        ["run_at", zh ? "单次定时" : "Run At"],
+                      ] as const
+                    ).map(([kind, label]) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        className={`${styles.segBtn} ${
+                          draft.triggerKind === kind ? styles.segBtnActive : ""
+                        }`}
+                        onClick={() =>
+                          setDraft((prev) => ({ ...prev, triggerKind: kind }))
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <datalist id="octos-goal-mcp-connectors">
+                    {mcpConnectors.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </datalist>
+
+                  {draft.triggerKind === "calendar_upcoming" ? (
+                    <>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>
+                          <span>{zh ? "日历 MCP 连接器" : "Calendar MCP connector"}</span>
+                        </span>
+                        <input
+                          type="text"
+                          list="octos-goal-mcp-connectors"
+                          className={styles.input}
+                          value={draft.triggerConnectorId}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              triggerConnectorId: e.target.value,
+                            }))
+                          }
+                          placeholder="google-calendar-mcp"
+                        />
+                      </label>
+                      <div className={styles.triggerRow2}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            <span>{zh ? "会前提前（分钟）" : "Lead time (min)"}</span>
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={180}
+                            className={`${styles.input} ${styles.mono}`}
+                            value={draft.triggerLeadMins}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                triggerLeadMins: Math.max(
+                                  1,
+                                  Number.parseInt(e.target.value, 10) || 15,
+                                ),
+                              }))
+                            }
+                          />
+                        </label>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            <span>{zh ? "零成本巡检间隔（分钟）" : "Zero-LLM poll (min)"}</span>
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            className={`${styles.input} ${styles.mono}`}
+                            value={draft.triggerPollMins}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                triggerPollMins: Math.max(
+                                  1,
+                                  Number.parseInt(e.target.value, 10) || 3,
+                                ),
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+                    </>
+                  ) : null}
+
+                  {draft.triggerKind === "mcp_poll" ? (
+                    <>
+                      <div className={styles.triggerRow2}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            <span>{zh ? "MCP 连接器" : "MCP connector"}</span>
+                          </span>
+                          <input
+                            type="text"
+                            list="octos-goal-mcp-connectors"
+                            className={styles.input}
+                            value={draft.triggerConnectorId}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                triggerConnectorId: e.target.value,
+                              }))
+                            }
+                            placeholder="google-gmail-mcp"
+                          />
+                        </label>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            <span>{zh ? "轮询工具名" : "MCP tool name"}</span>
+                          </span>
+                          <input
+                            type="text"
+                            className={`${styles.input} ${styles.mono}`}
+                            value={draft.triggerToolName}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                triggerToolName: e.target.value,
+                              }))
+                            }
+                            placeholder="list_messages"
+                          />
+                        </label>
+                      </div>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>
+                          <span>{zh ? "工具参数（JSON）" : "Tool arguments (JSON)"}</span>
+                        </span>
+                        <textarea
+                          className={`${styles.textarea} ${styles.mono}`}
+                          rows={2}
+                          value={draft.triggerArgsJson}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              triggerArgsJson: e.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                      <div className={styles.triggerRow2}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            <span>{zh ? "关键字过滤（可选）" : "Match contains (optional)"}</span>
+                          </span>
+                          <input
+                            type="text"
+                            className={styles.input}
+                            value={draft.triggerMatchContains}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                triggerMatchContains: e.target.value,
+                              }))
+                            }
+                            placeholder={zh ? "仅命中时唤醒模型" : "Wake only on match"}
+                          />
+                        </label>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            <span>{zh ? "轮询间隔（分钟）" : "Poll interval (min)"}</span>
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={1440}
+                            className={`${styles.input} ${styles.mono}`}
+                            value={draft.triggerPollMins}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                triggerPollMins: Math.max(
+                                  1,
+                                  Number.parseInt(e.target.value, 10) || 5,
+                                ),
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+                    </>
+                  ) : null}
+
+                  {draft.triggerKind === "im_event" ? (
+                    <>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>
+                          <span>{zh ? "监听的 IM 通道" : "Watched IM channel"}</span>
+                        </span>
+                        <select
+                          className={styles.select}
+                          value={draft.triggerImChannelId}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              triggerImChannelId: e.target.value,
+                            }))
+                          }
+                        >
+                          <option value="">
+                            {zh ? "请选择通道…" : "Select channel…"}
+                          </option>
+                          {channels.map((ch) => (
+                            <option key={ch.id} value={ch.id}>
+                              {ch.name} ({providerShortName(ch.provider, zh)})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className={styles.checkboxRow}>
+                        <input
+                          type="checkbox"
+                          checked={draft.triggerImOnMention}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              triggerImOnMention: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>
+                          {zh
+                            ? "有人 @ 机器人时自动唤醒"
+                            : "Trigger when the bot is @mentioned"}
+                        </span>
+                      </label>
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>
+                          <span>{zh ? "触发关键词（逗号分隔）" : "Keywords (comma-separated)"}</span>
+                        </span>
+                        <input
+                          type="text"
+                          className={styles.input}
+                          value={draft.triggerImKeywords}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              triggerImKeywords: e.target.value,
+                            }))
+                          }
+                          placeholder={zh ? "紧急, 故障, 报价" : "urgent, outage, invoice"}
+                        />
+                      </label>
+                    </>
+                  ) : null}
+
+                  {draft.triggerKind === "webhook" ? (
+                    <>
+                      <div className={styles.triggerRow2}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            <span>{zh ? "Webhook 来源" : "Provider"}</span>
+                          </span>
+                          <select
+                            className={styles.select}
+                            value={draft.triggerWebhookProvider}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                triggerWebhookProvider: e.target.value,
+                              }))
+                            }
+                          >
+                            <option value="generic">
+                              {zh ? "通用 JSON Webhook" : "Generic JSON"}
+                            </option>
+                            <option value="github">
+                              GitHub (X-Hub-Signature-256)
+                            </option>
+                            <option value="linear">Linear</option>
+                          </select>
+                        </label>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            <span>{zh ? "事件过滤（可选）" : "Event filter (optional)"}</span>
+                          </span>
+                          <input
+                            type="text"
+                            className={styles.input}
+                            value={draft.triggerWebhookEvents}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                triggerWebhookEvents: e.target.value,
+                              }))
+                            }
+                            placeholder="pull_request, workflow_run"
+                          />
+                        </label>
+                      </div>
+                      <span className={styles.fieldHint}>
+                        {zh
+                          ? "保存后会自动生成带独立密钥的 POST /api/goals/webhook/{id}/{secret} 地址。"
+                          : "A signed POST /api/goals/webhook/{id}/{secret} endpoint will be generated on save."}
+                      </span>
+                    </>
+                  ) : null}
+
+                  {draft.triggerKind === "run_at" ? (
+                    <label className={styles.field}>
+                      <span className={styles.fieldLabel}>
+                        <span>{zh ? "指定一次性执行时间" : "One-shot run date & time"}</span>
+                      </span>
+                      <input
+                        type="datetime-local"
+                        className={`${styles.input} ${styles.mono}`}
+                        value={draft.triggerRunAtLocal}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            triggerRunAtLocal: e.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                  ) : null}
+
+                  <span className={styles.fieldHint}>
+                    {zh
+                      ? "零空闲 Token：巡检无新变化时不调用模型；提示词中可要求无重要变化时回复 GOAL_NO_NOTIFY 静默跳过推送。"
+                      : "Zero idle tokens: LLM only wakes on new events. Instruct the agent to reply GOAL_NO_NOTIFY to suppress noisy notifications."}
+                  </span>
+                </div>
+              ) : null}
 
               {/* Recurring Schedule Builder */}
               {draft.taskKind === "recurring" ? (
@@ -3199,6 +4176,7 @@ export function GoalsPage({
                       historyGoal.intervalSecs,
                       historyGoal.timezone,
                       zh,
+                      historyGoal.trigger,
                     )}
                   </span>
                   {historyGoal.deliveryChannelId ? (
@@ -3425,11 +4403,17 @@ export function GoalsPage({
                           <span className={styles.previewMeta}>
                             {formatDurationMs(run.startedAt, run.finishedAt)}
                           </span>
-                          {run.deliveryStatus === "sent" ? (
+                          {isDeliveredStatus(run.deliveryStatus) ? (
                             <span
                               className={`${styles.statusPill} ${styles.pillScheduled}`}
                             >
-                              {zh ? "IM 已推送" : "IM sent"}
+                              {zh ? "IM 已推送" : "IM delivered"}
+                            </span>
+                          ) : run.deliveryStatus === "skipped" ? (
+                            <span
+                              className={`${styles.statusPill} ${styles.pillPaused}`}
+                            >
+                              {zh ? "无变化已跳过" : "Skipped"}
                             </span>
                           ) : run.deliveryStatus === "failed" ? (
                             <span

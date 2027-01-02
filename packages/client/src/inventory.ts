@@ -13,6 +13,7 @@ import {
   MCP_CHAT_FORGET,
   MCP_CHAT_CONSENT_FEATURE,
   MCP_OAUTH_METHODS,
+  MCP_OAUTH_EXTENDED_METHODS,
 } from "./inventory-methods.ts";
 
 export interface RuntimeTool {
@@ -52,6 +53,13 @@ export interface RuntimeMcpServer {
    * servers, which say nothing about whether a connector signs in.
    */
   oauth?: boolean;
+  /** Canonical OAuth provider family inferred by the server (e.g. `google`, `github`, `feishu`). */
+  oauthProvider?: string;
+  /**
+   * Server-side OAuth readiness mode:
+   * `broker` | `device_code` | `provider` | `env` | `custom_client` | `dcr` | `needs_client_id`.
+   */
+  oauthReadyMode?: string;
   toolCount: number;
   tools: string[];
   error?: string;
@@ -156,9 +164,33 @@ export interface McpOAuthStart {
    * `web_origin`: the provider sends the person back to this web app.
    * `manual_callback_url`: back to an address nothing answers on, which the
    * person copies into the page.
+   * `device_code`: RFC 8628 Device Flow; poll `mcp/oauth/device/poll`.
    */
   completion: string;
   expiresAt?: string;
+  userCode?: string;
+  verificationUri?: string;
+  verificationUriComplete?: string;
+  pollIntervalSecs?: number;
+  expiresInSecs?: number;
+}
+
+export interface McpOAuthDevicePollResult {
+  completed: boolean;
+  pending: boolean;
+  pollIntervalSecs?: number;
+  mutation?: McpConnectorMutation;
+}
+
+export interface McpOAuthProviderSummary {
+  provider: string;
+  clientIdMasked: string;
+  hasClientSecret: boolean;
+}
+
+export interface McpOAuthProviderListResult {
+  providers: McpOAuthProviderSummary[];
+  brokerEnabled: boolean;
 }
 
 const text = (value: unknown): value is string =>
@@ -352,6 +384,12 @@ export function parseRuntimeMcp(
         ...(text(row.authorization)
           ? { authorization: row.authorization }
           : {}),
+        ...(text(row.oauth_provider)
+          ? { oauthProvider: row.oauth_provider }
+          : {}),
+        ...(text(row.oauth_ready_mode)
+          ? { oauthReadyMode: row.oauth_ready_mode }
+          : {}),
         status,
         enabled,
         toolCount: toolNames.length,
@@ -415,6 +453,12 @@ export function parseRuntimeMcp(
       ...(text(row.transport) ? { transport: row.transport } : {}),
       ...(text(row.authorization) ? { authorization: row.authorization } : {}),
       ...(typeof row.oauth === "boolean" ? { oauth: row.oauth } : {}),
+      ...(text(row.oauth_provider)
+        ? { oauthProvider: row.oauth_provider }
+        : {}),
+      ...(text(row.oauth_ready_mode)
+        ? { oauthReadyMode: row.oauth_ready_mode }
+        : {}),
       ...(text(row.error) ? { error: row.error } : {}),
     });
   }
@@ -524,17 +568,33 @@ export function parseMcpOAuthStart(value: unknown): McpOAuthStart | null {
     !isRecord(value) ||
     !nonempty(value.flow_id) ||
     !nonempty(value.authorization_url) ||
-    !nonempty(value.redirect_uri) ||
     !nonempty(value.completion) ||
     !webPage(value.authorization_url)
   )
     return null;
+  const isDeviceCode = value.completion === "device_code";
+  const redirectUri = text(value.redirect_uri) ? value.redirect_uri : "";
+  if (!isDeviceCode && !nonempty(redirectUri)) return null;
   return {
     flowId: value.flow_id,
     authorizationUrl: value.authorization_url,
-    redirectUri: value.redirect_uri,
+    redirectUri,
     completion: value.completion,
     ...(nonempty(value.expires_at) ? { expiresAt: value.expires_at } : {}),
+    ...(nonempty(value.user_code) ? { userCode: value.user_code } : {}),
+    ...(nonempty(value.verification_uri) && webPage(value.verification_uri)
+      ? { verificationUri: value.verification_uri }
+      : {}),
+    ...(nonempty(value.verification_uri_complete) &&
+    webPage(value.verification_uri_complete)
+      ? { verificationUriComplete: value.verification_uri_complete }
+      : {}),
+    ...(count(value.poll_interval_secs)
+      ? { pollIntervalSecs: value.poll_interval_secs }
+      : {}),
+    ...(count(value.expires_in_secs)
+      ? { expiresInSecs: value.expires_in_secs }
+      : {}),
   };
 }
 
@@ -988,6 +1048,104 @@ export function createInventoryCommands(
         session_id: sessionId,
         connector_id: connectorId,
       });
+    },
+    async pollDeviceOAuth(flowId: string): Promise<McpOAuthDevicePollResult> {
+      if (!nonempty(flowId)) throw new Error("A sign-in is required");
+      managementAvailable(MCP_OAUTH_EXTENDED_METHODS.DEVICE_POLL);
+      const raw = await client.request(MCP_OAUTH_EXTENDED_METHODS.DEVICE_POLL, {
+        session_id: sessionId,
+        flow_id: flowId,
+      });
+      if (!isRecord(raw))
+        return { completed: false, pending: true, pollIntervalSecs: 5 };
+      const completed = raw.completed === true;
+      const pending = raw.pending === true || !completed;
+      return {
+        completed,
+        pending,
+        ...(count(raw.poll_interval_secs)
+          ? { pollIntervalSecs: raw.poll_interval_secs }
+          : {}),
+        ...(completed ? { mutation: parseMcpConnectorMutation(raw) } : {}),
+      };
+    },
+    async listOAuthProviders(): Promise<McpOAuthProviderListResult> {
+      managementAvailable(MCP_OAUTH_EXTENDED_METHODS.PROVIDER_LIST);
+      const raw = await client.request(
+        MCP_OAUTH_EXTENDED_METHODS.PROVIDER_LIST,
+        {},
+      );
+      const providers: McpOAuthProviderSummary[] = [];
+      if (isRecord(raw) && Array.isArray(raw.providers)) {
+        for (const item of raw.providers) {
+          if (!isRecord(item) || !nonempty(item.provider)) continue;
+          providers.push({
+            provider: item.provider,
+            clientIdMasked: text(item.client_id_hint)
+              ? item.client_id_hint
+              : text(item.client_id_masked)
+                ? item.client_id_masked
+                : "",
+            hasClientSecret:
+              item.has_secret === true || item.has_client_secret === true,
+          });
+        }
+      }
+      return {
+        providers,
+        brokerEnabled: isRecord(raw) && raw.broker_enabled === true,
+      };
+    },
+    async setOAuthProvider(params: {
+      provider: string;
+      clientId?: string;
+      clientSecret?: string;
+      credentialsJson?: string;
+    }): Promise<McpOAuthProviderSummary[]> {
+      if (!nonempty(params.provider))
+        throw new Error("An OAuth provider is required");
+      managementAvailable(MCP_OAUTH_EXTENDED_METHODS.PROVIDER_SET);
+      const raw = await client.request(
+        MCP_OAUTH_EXTENDED_METHODS.PROVIDER_SET,
+        {
+          provider: params.provider,
+          ...(params.clientId?.trim()
+            ? { client_id: params.clientId.trim() }
+            : {}),
+          ...(params.clientSecret?.trim()
+            ? { client_secret: params.clientSecret.trim() }
+            : {}),
+          ...(params.credentialsJson?.trim()
+            ? { credentials_json: params.credentialsJson.trim() }
+            : {}),
+        },
+      );
+      const providers: McpOAuthProviderSummary[] = [];
+      if (isRecord(raw) && Array.isArray(raw.providers)) {
+        for (const item of raw.providers) {
+          if (!isRecord(item) || !nonempty(item.provider)) continue;
+          providers.push({
+            provider: item.provider,
+            clientIdMasked: text(item.client_id_hint)
+              ? item.client_id_hint
+              : text(item.client_id_masked)
+                ? item.client_id_masked
+                : "",
+            hasClientSecret:
+              item.has_secret === true || item.has_client_secret === true,
+          });
+        }
+      }
+      return providers;
+    },
+    async deleteOAuthProvider(provider: string): Promise<boolean> {
+      if (!nonempty(provider)) throw new Error("An OAuth provider is required");
+      managementAvailable(MCP_OAUTH_EXTENDED_METHODS.PROVIDER_DELETE);
+      const raw = await client.request(
+        MCP_OAUTH_EXTENDED_METHODS.PROVIDER_DELETE,
+        { provider },
+      );
+      return isRecord(raw) && raw.deleted === true;
     },
   };
 }

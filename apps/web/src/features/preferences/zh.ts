@@ -3709,6 +3709,20 @@ const catalog: Readonly<Record<string, string>> = {
   "Enter a valid HTTP header name (letters, digits, hyphens).":
     "请输入合法的 HTTP 请求头名称（仅限字母、数字和连字符）。",
   "Enter a value for the custom header.": "请输入自定义请求头的值。",
+  "1-click sign-in ready (managed)": "托管一键授权已就绪",
+  "1-click device sign-in ready": "设备码一键登录已就绪",
+  "Shared {provider} credentials ready": "共享 {provider} 凭证已就绪（一键授权）",
+  "Server OAuth credentials ready": "服务端 OAuth 凭证已就绪",
+  "Saved OAuth client ready": "已保存 OAuth 客户端（一键授权）",
+  "Enter the verification code below in the sign-in window. This page updates automatically.":
+    "请在弹出的登录页面输入下方验证码，确认后本页会自动更新。",
+  "Client ID or paste GCP client_secret_*.json":
+    "填写 Client ID，或直接粘贴 GCP client_secret_*.json 内容",
+  "Parsed Google OAuth JSON — credentials will be shared across all Google Workspace connectors.":
+    "已自动解析 Google OAuth JSON，授权凭证将自动共享给全部 Google Workspace 连接器。",
+  "Verification code": "授权验证码",
+  "Waiting for sign-in confirmation…": "等待在浏览器中完成授权确认…",
+  "Open verification page": "打开验证页面",
 };
 
 export default catalog;
